@@ -165,6 +165,46 @@ input_boolean:
 {%- endfor %}
 
 template:
+{## --- HUAWEI BATTERY FORCED CHARGE CONTROL --- ##}
+{% raw %}
+  - number:
+      - name: "Batteries_Forcible Charge Power"
+        unique_id: batteries_forcible_charge_power
+        default_entity_id: number.batteries_forcible_charge_power
+        icon: mdi:battery-charging
+        unit_of_measurement: "W"
+        min: 0
+        max: 12000
+        step: 1
+
+        availability: >
+          {{ has_value('sensor.batteries_forcible_charge') }}
+
+        state: >
+          {% if state_attr('sensor.batteries_forcible_charge', 'mode')
+                | default('', true) | lower == 'charge' %}
+            {{ state_attr('sensor.batteries_forcible_charge',
+                          'charge_power') | int(0) }}
+          {% else %}
+            0
+          {% endif %}
+
+        set_value:
+          - choose:
+              - conditions: "{{ value | int(0) == 0 }}"
+                sequence:
+                  - action: huawei_solar.stop_forcible_charge
+                    data:
+                      device_id: a7ca1743255d1b7c24bdba9b2c4faeb5
+
+            default:
+              - action: huawei_solar.forcible_charge
+                data:
+                  device_id: a7ca1743255d1b7c24bdba9b2c4faeb5
+                  duration: 1440
+                  power: "{{ value | int(0) }}"
+{% endraw %}
+{## --- END HUAWEI BATTERY FORCED CHARGE CONTROL --- ##}
   - trigger:
       - platform: homeassistant
         event: start
