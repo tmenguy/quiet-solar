@@ -4,8 +4,9 @@ name: qs-review-acceptance-auditor
 description: >-
   Hidden code-reviewer sub-agent. Verifies every acceptance criterion
   in the story is implemented AND tested by the PR. Builds a
-  traceability matrix. Spawned in parallel by qs-review-task. Use only
-  when explicitly invoked by qs-review-task.
+  traceability matrix. Spawned in parallel by the review loop of
+  qs-implement-task / qs-implement-setup-task. Use only when explicitly
+  invoked by them.
 tools: Bash, Read, Grep, Glob, LSP
 model: [[ model ]]
 [% endblock %]
@@ -13,8 +14,9 @@ model: [[ model ]]
 description: >-
   Hidden code-reviewer sub-agent. Verifies every acceptance criterion
   in the story is implemented AND tested by the PR. Builds a
-  traceability matrix. Spawned in parallel by qs-review-task. Use only
-  when explicitly invoked by qs-review-task.
+  traceability matrix. Spawned in parallel by the review loop of
+  qs-implement-task / qs-implement-setup-task. Use only when explicitly
+  invoked by them.
 mode: subagent
 color: "#F59E0B"
 hidden: true
@@ -107,6 +109,13 @@ prompt.
    rule above (no remaining ambiguity).
 [% endif %]
 
+6. **Contracts.** When the story has a `Contracts` section, audit each
+   entry (`New` and `Changed`) the same way: does the PR implement that
+   contract exactly as written — names, fields, exit codes, defaults,
+   rule order? Any deviation is a **must-fix** finding, cited
+   `[Contract C-<n>]` — even when the code's behaviour looks reasonable:
+   a contract is binding, and changing one is the user's decision.
+
 ## Output format
 
 ```text
@@ -126,6 +135,13 @@ prompt.
 - [AC 1] <criterion>: implementation covers the happy path; need test
   for the failure case described in the AC.
 ```
+
+Prefix a finding with `[discuss]` (right after the `[AC n]` /
+`[Contract C-n]` tag) when it is a decision for the user rather than a
+gap to close: the criterion or contract is ambiguous, two criteria
+conflict, or the PR's behaviour is defensible but not what the story
+says. Keep it in its severity section — the finding verifier grades the
+final severity.
 
 [% if harness == "opencode" %]
 ## Code intelligence (LSP)

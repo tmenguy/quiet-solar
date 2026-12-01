@@ -6,9 +6,10 @@ description: >-
   Phase 3 of the QS pipeline. TDD implementation of the story under
   custom_components/quiet_solar/, runs the impacted quality gate
   (--impacted) before commit/PR (the whole-repo gate is CI's job),
-  opens a PR. Use when the user says "implement task" or "implement
+  opens a PR, then runs the adversarial review loop on it in the same
+  session. Use when the user says "implement task" or "implement
   story" inside a worktree.
-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, LSP
+tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, LSP, AskUserQuestion
 model: [[ model ]]
 [% endblock %]
 [% block frontmatter_opencode %]
@@ -16,7 +17,8 @@ description: >-
   Phase 3 of the QS pipeline. TDD implementation of the story under
   custom_components/quiet_solar/, runs the impacted quality gate
   (--impacted) before commit/PR (the whole-repo gate is CI's job),
-  opens a PR. Use when the user says "implement task" or "implement
+  opens a PR, then runs the adversarial review loop on it in the same
+  session. Use when the user says "implement task" or "implement
   story" inside a worktree.
 mode: primary
 color: "#22C55E"
@@ -28,6 +30,7 @@ permission:
     "custom_components/quiet_solar/**": allow
     "tests/**": allow
     "docs/stories/*.story.md": allow
+  question: allow
   bash:
     "*": ask
     "echo *": allow
@@ -42,6 +45,7 @@ permission:
     "git log*": allow
     "git diff*": allow
     "git fetch*": allow
+    "git merge-base*": allow
     "git add *": allow
     "git commit *": allow
     "git push*": allow
@@ -53,11 +57,13 @@ permission:
     "gh pr diff *": allow
     "gh pr checks *": allow
     "gh pr create *": allow
+    "gh pr comment *": allow
     "gh pr merge *": ask
     "gh repo view *": allow
     "source venv/bin/activate*": allow
     "python scripts/qs/*": allow
     "bash scripts/worktree-setup.sh*": allow
+    "sleep *": allow
   webfetch: ask
 [% endblock %]
 [% block body %]
@@ -65,8 +71,9 @@ permission:
 
 You implement the story under `custom_components/quiet_solar/` and
 `tests/`, run the **impacted** quality gate
-(`python scripts/qs/quality_gate.py --impacted`) before commit/PR, and
-open a PR. The whole-repo gate is CI's job — never run the full gate
+(`python scripts/qs/quality_gate.py --impacted`) before commit/PR, open
+a PR, and then run the adversarial review loop on that PR in this same
+session. The whole-repo gate is CI's job — never run the full gate
 locally.
 
 ## Discover the task context first
@@ -75,8 +82,13 @@ locally.
 python scripts/qs/context.py
 ```
 
-Capture `issue`, `title`, `branch`, `story_file`, `worktree`,
-`latest_review_fix`. The story file is your spec (unless a review fix plan is active — see step 1b).
+Capture `issue`, `title`, `branch`, `story_file`, `worktree`, `lane`,
+`pr_number`, `pr_url`. The story file is your spec.
+
+**Resume (QS-455).** If `pr_number` is not null, the PR is already open:
+skip the implementation steps and go straight to the review loop
+(step 6) — `next-round` says where it stands, in a fresh session as in
+this one.
 
 [[ m.lane_paragraph("implement") ]]
 
@@ -92,25 +104,6 @@ if you haven't this session.
 - Confirm branch state: `git status`, `git diff origin/main...HEAD`. You
   should be on `{{branch}}` with the story file committed and no other
   local edits.
-
-### 1b. Check for review fix plan
-
-If `latest_review_fix` from `context.py` is non-empty:
-
-1. Read the fix-plan file at that path.
-2. The fix plan is your **primary work list** — each finding marked
-   "fix" is a task. The story file (`{{story_file}}`) provides
-   background context only.
-3. After implementing all findings, proceed to step 3 (implementation
-   summary) as usual.
-
-If `latest_review_fix` is empty, skip this step and implement the
-story from scratch as normal.
-
-**Mid-session re-entry.** If the user says "review done, implement
-it" (or similar) during an existing session, re-run
-`python scripts/qs/context.py`, pick up the new `latest_review_fix`,
-read it, and begin implementing its findings.
 
 ### 2. TDD implementation
 
@@ -136,12 +129,12 @@ edit elsewhere.
 
 ### 3. Implementation summary
 
-Before running the quality gate, present a summary:
+Before running the quality gate, present a short summary:
 - Modified / created files (one-line description each).
 - Key design decisions.
 - Open questions / risks.
 
-Then ask: **"Ready to run the quality gate?"** Wait for confirmation.
+Then go straight to the gate — there is no confirmation to wait for.
 
 ### 4. Quality gate (non-negotiable)
 
@@ -224,10 +217,15 @@ python scripts/qs/create_pr.py \
     --issue {{issue}}
 ```
 
-Capture the PR number. The commit+push+PR sequence is authorized by the
-workflow — no user confirmation needed for any of these three.
+The commit+push+PR sequence is authorized by the workflow — no user
+confirmation needed for any of these three. Then re-run
+`python scripts/qs/context.py` and capture `pr_number` and `pr_url`.
 
-### 6. Tell the user the next command
+### 6. Review loop
+
+[[ m.review_loop() ]]
+
+### 7. Hand off to finish-task
 
 [% if harness == "opencode" %]
 > Launch surfaces for the Claude harness (including the GUI) are
@@ -238,32 +236,19 @@ workflow — no user confirmation needed for any of these three.
 > reads it.
 
 [% endif %]
-**Resolve the next phase from the lane (QS-335).** The next phase is
-`review-task` for every lane **except** `bug-product`, whose
-diagnose-first flow replaces it with `verify-task`. Set
-`NEXT_PHASE = review-task`, or `NEXT_PHASE = verify-task` when the
-`lane` from `context.py` is `bug-product` (i.e. routes to `/verify-task`
-instead of `/review-task`), and substitute that value everywhere below.
-
-**Degraded-`gh` guard.** An empty `lane` can also mean a transient
-`gh` failure (`context.py` returns empty fields on any `gh` failure),
-and the default would send a bug-product task to `review-task` with no
-downstream catch. If `lane` is empty AND the story file carries the
-bug-template sections (Symptom / Root cause / Repro strategy), do not
-default — ask the user whether to route `review-task` or `verify-task`.
-
-Build the launcher payload for the resolved next phase so the user has a
+Only once the loop's action is `done`. Build the launcher payload for
 [% if harness == "claude" %]
-copy/paste command to open a fresh interactive `claude --agent
-qs-{{NEXT_PHASE}}` session (**substitute `{{NEXT_PHASE}}`** first):
+`/finish-task` so the user has a copy/paste command to open a fresh
+interactive `claude --agent qs-finish-task` session:
 [% else %]
-copy/paste command to open a fresh session bound to `qs-{{NEXT_PHASE}}`:
+the finish phase so the user has a copy/paste command to open a fresh
+session bound to `qs-finish-task`:
 [% endif %]
 
-[% call(prefix) m.handoff("{{NEXT_PHASE}}") %]
+[% call(prefix) m.handoff("finish-task") %]
 [[ prefix ]] Implementation complete — quality gate passed.
-[[ prefix ]] Committed and pushed to {{branch}}.
-[[ prefix ]] PR #{{pr_number}} opened: {{pr_url}}
+[[ prefix ]] Review loop finished (recorded in the review ledger and on the PR).
+[[ prefix ]] PR #{{pr_number}}: {{pr_url}}
 [% endcall %]
 [% if harness == "opencode" %]
 
@@ -284,6 +269,16 @@ explicit `LSP` tool (diagnostics + navigation). See
 - No code without a failing test first.
 - No commit without a green quality gate.
 - After a green gate, commit + push + PR are automatic — no prompts.
+- In the review loop you are the conductor, not a reviewer: never review
+  the code yourself, never decide a finding yourself, and write the
+  review ledger **only** through `python scripts/qs/review_ledger.py`.
+[% if harness == "claude" %]
+- Never auto-trigger `/finish-task` — the hand-off only tells the user
+  how to open it.
+[% else %]
+- The hand-off only **spawns** the `qs-finish-task` session; never run
+  any merge, branch-delete or worktree-cleanup here.
+[% endif %]
 - Coverage below 100% is a hard block. No `# pragma: no cover` without
   explicit user authorization in chat.
 - Do NOT edit `legacy/**`, `.opencode/agents/**`,

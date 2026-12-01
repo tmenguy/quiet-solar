@@ -299,7 +299,7 @@ the directory to open.
   agent" — and nothing about that is GUI-specific. `claude -p …`, an
   Agent-SDK run, or any script whose `cwd` is inside a pinned worktree
   inherits the pin, with no interactive header to reveal it. Worst case:
-  after the review-task → finish-task handoff, a bare invocation in that
+  after the implement → finish-task handoff, a bare invocation in that
   worktree boots as the orchestrator whose job is to merge the PR and
   remove the worktree. **Pass `--agent` explicitly in any automation.**
 - **A corrupt or symlinked pin file produces no pin — and stays that way.**
@@ -396,7 +396,7 @@ hand-sets a model.
   |---|---|---|---|
   | `build` | `claude-opus-5-5` | `claude-opus-5.5` | `high` |
   | `deep` | `claude-opus-5-5` | `claude-opus-5.5` | `high` |
-  | `frontier` | `claude-opus-5-5` (temporary, QS-453) | `gpt-6-astra` | `high` |
+  | `frontier` | `claude-fable-5-2` | `gpt-6-astra` | `high` |
   | `light` | `claude-sonnet-5` | `claude-sonnet-5` | `medium` |
   | `fast` | `claude-haiku-5-5` | `claude-haiku-4.5` | — |
 
@@ -408,10 +408,11 @@ hand-sets a model.
 - **Declared asymmetries.** On OpenCode the `frontier` class runs GPT-6
   Astra because the `github-copilot` provider offers no Claude Fable —
   one `HARNESS_MODELS` cell to revert when it does. On Claude the
-  `frontier` class **temporarily** runs Opus 5.5 (`claude-opus-5-5`,
-  same as `deep`) because Fable needs usage credits (QS-453) — so on
-  Claude the planning / judgment agents share a model with the hunters
-  until it is switched back (one cell; `git revert` of that commit). **Effort is
+  `frontier` class runs Fable (`claude-fable-5-2`, QS-455) and `deep`
+  runs Opus 5.5, so the planning / judgment agents and the hunters do
+  not share a model; Fable needs usage credits, and a credit shortage
+  fails the `frontier` agents — falling back to Opus is a one-cell edit
+  of that row. **Effort is
   Claude-only** (OpenCode documents no per-agent effort): Claude
   sub-agents get frontmatter `effort:`, the Claude main session gets
   the pin's `effortLevel`; `fast` (`claude-haiku-5-5`) sets none.

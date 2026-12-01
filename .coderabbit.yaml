@@ -14,7 +14,15 @@
 #
 # Only the docstring pre-merge check is affected — all line-level review
 # capabilities remain fully enabled.
+#
+# QS-455 (C-17): CodeRabbit reviews a PR once. Its incremental re-review on
+# every push is switched off — the free plan's hourly limit was spent on
+# re-reviews (45 of 281 fix plans recorded it unavailable), and the review
+# loop reads it in round 1 only (`review_ledger.py start-round` decides when
+# the wrapper may ask for another one).
 reviews:
+  auto_review:
+    auto_incremental_review: false
   pre_merge_checks:
     docstrings:
       mode: "off"

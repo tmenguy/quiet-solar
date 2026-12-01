@@ -209,22 +209,18 @@ def test_stdout_is_byte_identical(
 ) -> None:
     """stdout equals ``json.dumps(expected, indent=2) + "\\n"``, key order included.
 
-    The ``with-story`` case also writes **two** review-fix files so the
-    truthy branch of ``latest_review_fix`` and ``find_latest_review_fix``'s
-    ``sorted(...)[-1]`` newest-wins selection are both reached through
-    ``main()`` — without it, that key is only ever asserted as ``""``
-    (review fix #01 S3).
+    The ``with-story`` case also writes a historical review-fix file next
+    to the story: fix plans are gone from the pipeline (QS-455), so it must
+    not surface anywhere in the context.
     """
     import utils  # type: ignore[import-not-found]
 
     stories = tmp_path / "docs" / "stories"
     story = stories / "QS-42.story.md"
-    review_fix = stories / "QS-42.story_review_fix_#02.md"
     if with_story:
         stories.mkdir(parents=True)
         story.write_text("# story\n")
         (stories / "QS-42.story_review_fix_#01.md").write_text("# fix 1\n")
-        review_fix.write_text("# fix 2\n")
 
     fake_run, _recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path)
     monkeypatch.setattr(utils, "run", fake_run)
@@ -238,7 +234,6 @@ def test_stdout_is_byte_identical(
         "title": "Fake title",
         "story_file": str(story) if with_story else "",
         "story_exists": with_story,
-        "latest_review_fix": str(review_fix) if with_story else "",
         "pr_number": 7,
         "pr_url": PR_URL,
         "worktree": str(tmp_path),
@@ -286,7 +281,6 @@ def test_stdout_is_byte_identical_labelled_task(
         "title": "Fake title",
         "story_file": "",
         "story_exists": False,
-        "latest_review_fix": "",
         "pr_number": 7,
         "pr_url": PR_URL,
         "worktree": str(tmp_path),

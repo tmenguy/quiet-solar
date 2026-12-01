@@ -1,4 +1,5 @@
 [% extends "_base.md.j2" %]
+[% import "_macros.md.j2" as m with context %]
 [% block frontmatter_claude %]
 name: qs-diag-root-cause-skeptic
 description: >-
@@ -90,7 +91,12 @@ code claims against actual source.
 
 #### clarify
 - ...
+
+#### discuss
+- ...
 ```
+
+[[ m.plan_finding_rules() ]]
 
 Categories:
 - `critical` — the causal chain does not hold, or the repro would not
@@ -98,6 +104,7 @@ Categories:
 - `redesign` — the diagnosis approach is fundamentally off.
 - `improve` — the chain holds but an evidence gap should be closed.
 - `clarify` — the cause is stated ambiguously enough to read two ways.
+- `discuss` — a decision for the user (see above).
 
 ## Hard rules
 

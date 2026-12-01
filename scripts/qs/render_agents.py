@@ -58,10 +58,10 @@ class RenderError(RuntimeError):
 
 # Orchestrators are exactly the agents a phase maps to (single source of
 # truth: ``launchers/phases.py`` — which imports nothing from here, so no
-# cycle). 10 stems.
+# cycle). 8 stems.
 ORCHESTRATORS: frozenset[str] = frozenset(PHASE_TO_AGENT.values())
 
-# The seven orchestrators whose phase protocol varies by lane; they carry
+# The five orchestrators whose phase protocol varies by lane; they carry
 # the lane file inlined and the ``lane_paragraph`` macro.
 LANE_AWARE: frozenset[str] = frozenset(
     {
@@ -70,12 +70,10 @@ LANE_AWARE: frozenset[str] = frozenset(
         "qs-diagnose-task",
         "qs-implement-task",
         "qs-implement-setup-task",
-        "qs-review-task",
-        "qs-verify-task",
     }
 )
 
-# The 13 hidden reviewer / helper sub-agents. They get nothing extra —
+# The 14 hidden reviewer / helper sub-agents. They get nothing extra —
 # no Task facts, no lane protocol, no Reference map — so their isolation
 # contracts ("plan text only", "diff only") hold.
 SUBAGENTS: frozenset[str] = frozenset(
@@ -84,6 +82,7 @@ SUBAGENTS: frozenset[str] = frozenset(
         "qs-plan-concrete-planner",
         "qs-plan-dev-proxy",
         "qs-plan-scope-guardian",
+        "qs-plan-premise-checker",
         "qs-plan-delta-auditor",
         "qs-diag-root-cause-skeptic",
         "qs-diag-fix-minimalist",
@@ -430,7 +429,26 @@ def render_all(
             out = out_path / _HARNESS_DIR[harness] / "agents" / f"{stem}.md"
             _atomic_write(out, text)
             written.append(out)
+    _prune_orphans(out_path, stems)
     return written
+
+
+def _prune_orphans(out_path: Path, stems: list[str]) -> None:
+    """Delete rendered ``qs-*.md`` agents that no longer have a template (QS-455 C-16).
+
+    Called only once every template is rendered and written, so a render
+    error deletes nothing: a removed phase must not stay launchable from a
+    stale file, and a broken render must not strand a worktree without its
+    agents. A file that cannot be removed is left in place — the render
+    itself succeeded.
+    """
+    keep = {f"{stem}.md" for stem in stems}
+    for harness in _HARNESSES:
+        agents_dir = out_path / _HARNESS_DIR[harness] / "agents"
+        for path in sorted(agents_dir.glob("qs-*.md")):
+            if path.name not in keep:
+                with contextlib.suppress(OSError):
+                    path.unlink()
 
 
 # ---------------------------------------------------------------------------

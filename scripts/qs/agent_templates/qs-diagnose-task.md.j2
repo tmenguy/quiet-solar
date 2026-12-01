@@ -10,7 +10,7 @@ description: >-
   commits and routes to the fix. Runs inside the worktree after
   /setup-task in the bug × product lane. Use when the user says
   "diagnose task" or "diagnose this bug".
-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, LSP
+tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, LSP, AskUserQuestion
 model: [[ model ]]
 [% endblock %]
 [% block frontmatter_opencode %]
@@ -29,6 +29,7 @@ permission:
   edit:
     "*": deny
     "docs/stories/QS-*.story.md": allow
+  question: allow
   bash:
     "*": ask
     "echo *": allow
@@ -106,6 +107,8 @@ Read [docs/workflow/project-rules.md](../../docs/workflow/project-rules.md)
 and [docs/workflow/project-context.md](../../docs/workflow/project-context.md)
 if you haven't this session.
 
+[[ m.ask_format() ]]
+
 ## Modes
 
 This phase is a **user-driven mode loop**, not a linear pipeline. You
@@ -132,6 +135,7 @@ move between four modes; DIAGNOSE is the durable default.
 - **Parent epic.** If `parent_epic_doc` from `context.py` is non-empty,
   read that epic document before scoping — it may be older than `main`;
   `git show origin/main:docs/epics/QS-<parent_epic>.md` gives the latest.
+- [[ m.intake_gate("bug") | indent(2) ]]
 - **Evidence gathering.** Ask the user for production data *before*
   theorising. Pick from the checklists in your lane file (generic:
   versions, timeline, expected vs observed, frequency/determinism,
@@ -165,14 +169,17 @@ move between four modes; DIAGNOSE is the durable default.
 - **Convergence → write the story file.** As soon as the first
   diagnosis round converges — the story has all the bug-template
   sections (Symptom, Evidence, Root cause, Repro strategy, Fix plan,
-  Iceberg check, Acceptance) **or** the user says "write it" — write
+  Iceberg check, Acceptance) plus `Decisions` (one row per choice the
+  user took or confirmed: decision, why, the alternative rejected)
+  **or** the user says "write it" — write
   `docs/stories/QS-{{issue}}.story.md` and **overwrite it on every later
   change**. Announce it is readable in the editor. The file stays
   **uncommitted** — it is **committed only at FINALIZE**.
 - **Fix plan.** Short, produced *by* the diagnosis. **Minimum-diff
   rule**: list the files the fix expects to touch and state a
   blast-radius. Implement may extend the list with a reasoned progress
-  note; verify flags **unexplained** excess as must-fix.
+  note; the review loop (`qs-review-regression-proof`) flags
+  **unexplained** excess as must-fix.
 - **Iceberg check.** Is the root cause local, or the tip of something
   generic? If iceberg → create a superseding issue labelled
   `kind:feature,target:product,scale:task` (or, for an epic,
@@ -236,9 +243,12 @@ sub-agent invocations**:
 Pass each diagnosis reviewer its artifact: `qs-diag-root-cause-skeptic`
 — story text + pointer to the code areas it names; `qs-diag-fix-minimalist`
 — story text + issue body. Each returns categories `critical` /
-`redesign` / `improve` / `clarify`. See
+`redesign` / `improve` / `clarify` / `discuss`, ranked — and
+"No findings." is a valid answer. See
 [docs/workflow/adversarial-review.md](../../docs/workflow/adversarial-review.md).
 → TRIAGE.
+
+[[ m.plan_auto_round_two() ]]
 
 ### TRIAGE
 
@@ -248,14 +258,15 @@ Pass each diagnosis reviewer its artifact: `qs-diag-root-cause-skeptic`
   not resurface as new; a `resolved` finding the delta-auditor says is
   still present flips back to `open`.
 - **Present deltas first.** Surface **new / changed / resolved** up
-  front, with the full list collapsed underneath.
-- Drive interactive triage: "fix all / skip all / one by one?".
+  front.
+- [[ m.plan_auto_triage("story") | indent(2) ]]
 - Fold accepted findings into the story file; record state in
   "Adversarial Review Notes"; set `changed-since-last-review` = false;
   → DIAGNOSE by default.
 
 ### FINALIZE (on confirmed intent)
 
+- [[ m.alignment_check("diagnosis") | indent(2) ]]
 - **Advisory gate — never hard-block** (and always **confirm before
   FINALIZE**):
   - if `changed-since-last-review` is true → "the diagnosis changed
@@ -313,8 +324,8 @@ Resolve exactly one exit, human-confirmed:
 
 **Superseded fix PR (exits 2/3).** Before handing off on exit 2 or 3,
 re-run `python scripts/qs/context.py` and capture `pr_number` — a fix
-loop may already have opened a PR (fix ran, verify showed the fix
-misses the cause, you re-entered diagnose). When `pr_number` is
+loop may already have opened a PR (fix ran, its review loop showed the
+fix misses the cause, you re-entered diagnose). When `pr_number` is
 non-null, close that PR first —
 `gh pr close {{pr_number}} --comment "superseded — see issue"` — so
 finish-task lands on its CLOSED-unmerged cleanup branch instead of
@@ -339,7 +350,7 @@ the handoff the genuine Case A no-PR cleanup.
    never applies: if the story file has not been written yet, **write
    it now** before this step — a confirmed fix exit implies the
    diagnosis converged, and the fix loop needs the story on disk
-   (verify-task hard-STOPs on an empty `story_file`). If the story is
+   (`qs-review-regression-proof` audits the fix against it). If the story is
    already committed with no pending edits —
    `git status --porcelain -- docs/stories/QS-{{issue}}.story.md`
    prints nothing (a FINALIZE re-run after a failed push/handoff) —

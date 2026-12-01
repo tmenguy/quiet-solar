@@ -43,7 +43,6 @@ import targets  # type: ignore[import-not-found]
 from harness import detect as detect_harness  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
-    find_latest_review_fix,
     find_pr_for_branch,
     find_story_file,
     get_current_branch,
@@ -182,7 +181,6 @@ def build_context(issue_override: int | None = None) -> dict:
             )
             # Local git work runs while both gh calls are in flight.
             story_path: Path | None = find_story_file(issue) if has_issue else None
-            review_fix_path: Path | None = find_latest_review_fix(issue) if has_issue else None
         except BaseException as local_exc:
             # The local work failed with both children still running: drain
             # them so neither exception is discarded, then let the local
@@ -221,7 +219,6 @@ def build_context(issue_override: int | None = None) -> dict:
         "title": fields["title"],
         "story_file": str(story_path) if story_path else "",
         "story_exists": bool(story_path),
-        "latest_review_fix": str(review_fix_path) if review_fix_path else "",
         "pr_number": pr_info["pr_number"] if pr_info else None,
         "pr_url": pr_info["url"] if pr_info else "",
         "worktree": str(repo_root),

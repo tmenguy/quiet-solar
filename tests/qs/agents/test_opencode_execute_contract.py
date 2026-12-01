@@ -1,7 +1,7 @@
 """Pin the OpenCode auto-execute contract (AC-4 / AC-5 / AC-6).
 
-OpenCode mid-pipeline agents (create-plan, implement-task,
-implement-setup-task, review-task) must instruct the agent to RUN
+OpenCode mid-pipeline agents (create-plan, diagnose-task, decompose-epic,
+implement-task, implement-setup-task) must instruct the agent to RUN
 ``new_context`` via the Bash tool and verify the binary
 ``status == "session_created"`` AND the resolved agent name contract.
 The OpenCode setup-task agent + every Claude agent preserve
@@ -64,8 +64,6 @@ OPENCODE_EXECUTE_AGENTS = (
     "qs-diagnose-task",
     "qs-implement-task",
     "qs-implement-setup-task",
-    "qs-review-task",
-    "qs-verify-task",
 )
 
 
@@ -170,24 +168,11 @@ def test_opencode_agent_no_emoji_in_success_block(name: str) -> None:
     )
 
 
-@pytest.mark.parametrize("filename", ["qs-review-task.md", "qs-verify-task.md"])
-def test_opencode_handoff_orchestrators_have_two_execute_blocks(filename: str) -> None:
-    """review-task / verify-task each have 2 next_step.py callsites — both
-    must auto-execute.
-
-    Counts occurrences of the EXECUTE_MARKER. Asserts ``>= 2`` so the
-    test is robust to future prose elaboration; the lower bound is
-    what matters. QS-335: qs-verify-task is the bug × product lane's
-    review-variant and hands off twice (zero-findings + fix-plan), same
-    as qs-review-task.
-    """
-    body = (OPENCODE_DIR / filename).read_text(encoding="utf-8")
-    count = body.count(EXECUTE_MARKER)
-    assert count >= 2, (
-        f"{filename} should auto-execute both new_context "
-        f"callsites (zero-findings + fix-plan); found {count} "
-        f"occurrences of {EXECUTE_MARKER!r}."
-    )
+@pytest.mark.parametrize("name", OPENCODE_EXECUTE_AGENTS)
+def test_opencode_agent_has_exactly_one_execute_block(name: str) -> None:
+    """QS-455: no orchestrator hands off twice any more — the fix-plan handoff is gone."""
+    body = (OPENCODE_DIR / f"{name}.md").read_text(encoding="utf-8")
+    assert body.count(EXECUTE_MARKER) == 1, name
 
 
 def test_opencode_setup_task_preserves_print_for_user() -> None:

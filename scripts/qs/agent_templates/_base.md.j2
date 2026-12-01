@@ -19,7 +19,7 @@ effort: [[ effort ]]
 - Lane: [[ lane if lane else lane_none ]][% if not (lane or "").startswith("epic-") %] · Story (path; may not exist yet): [[ story_file ]][% endif %]
 
 
-Volatile facts (PR number, latest review fix, story existence) are not rendered — run `python scripts/qs/context.py` for those.
+Volatile facts (PR number, story existence) are not rendered — run `python scripts/qs/context.py` for those.
 [% elif facts_state == "lookup_failed" %]
 Task QS_[[ issue ]] is bound but the issue lookup failed at render time — run `python scripts/qs/context.py`.
 [% else %]
@@ -45,8 +45,8 @@ prompt tight):
   the quality gate, harness sync, doc maintenance).
 - `docs/workflow/project-context.md` — what Quiet Solar is and how its
   pieces fit together.
-- `docs/workflow/adversarial-review.md` — the 4-reviewer pattern the
-  review phases run.
+- `docs/workflow/adversarial-review.md` — the plan reviewers, and the
+  code-review loop the implement phases run.
 - `docs/workflow/harness.md` — the multi-harness abstraction (Claude /
   OpenCode / Codex) and the GUI launch surface.
 - `docs/workflow/phase-protocols.md` (+ `docs/workflow/lanes/`) — every

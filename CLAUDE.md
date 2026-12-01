@@ -29,14 +29,20 @@ fan-out" for the rationale.
 | Decompose epic       | `claude --agent qs-decompose-epic`           | `/decompose-epic`        | worktree      |
 | Implement (product)  | `claude --agent qs-implement-task`           | `/implement-task`        | worktree      |
 | Implement (dev-env)  | `claude --agent qs-implement-setup-task`     | `/implement-setup-task`  | worktree      |
-| Review task          | `claude --agent qs-review-task`              | `/review-task`           | worktree      |
-| Verify task          | `claude --agent qs-verify-task`              | `/verify-task`           | worktree      |
 | Finish task          | `claude --agent qs-finish-task`              | `/finish-task`           | worktree      |
 | Release              | `claude --agent qs-release`                  | `/release`               | main checkout |
 
+There is no review phase (QS-455): each implement agent runs the
+adversarial review loop on its own PR in the same session — reviewer
+sub-agents, a finding verifier, fixes, re-review — with every rule
+computed by `scripts/qs/review_ledger.py`, then hands off to
+`finish-task`. Reopening the implement agent on a branch that already
+has a PR resumes the loop.
+
 The **bug × product** lane diverges (QS-335): `setup → diagnose → fix
-(implement) → verify → finish` — `diagnose-task` replaces `create-plan`
-and `verify-task` replaces `review-task` for that lane only (see
+(implement + review loop) → finish` — `diagnose-task` replaces
+`create-plan` for that lane only, and the review loop runs a bug roster
+(see
 [docs/workflow/lanes/bug-product.md](docs/workflow/lanes/bug-product.md)).
 The **epic × factory** lane (QS-340) is `setup → decompose → finish` in a
 short-lived docs-only worktree — no PR; the epic document lands on `main`
@@ -61,7 +67,7 @@ frontmatter on both harnesses, the thinking effort into Claude's only;
 
 - [docs/workflow/overview.md](docs/workflow/overview.md) — the static-agent pipeline
 - [docs/workflow/phase-protocols.md](docs/workflow/phase-protocols.md) — each phase's contract
-- [docs/workflow/adversarial-review.md](docs/workflow/adversarial-review.md) — the 4-reviewer pattern
+- [docs/workflow/adversarial-review.md](docs/workflow/adversarial-review.md) — the plan reviewers and the code-review loop
 - [docs/workflow/harness.md](docs/workflow/harness.md) — multi-harness abstraction (Claude / OpenCode / Codex)
 
 ## Quality gate

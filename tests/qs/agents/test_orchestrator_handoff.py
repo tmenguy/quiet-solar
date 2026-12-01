@@ -3,7 +3,7 @@ BOTH a launcher block (``claude --agent qs-<phase>``) AND a slash-command
 fallback block (``/<phase>``).
 
 This is the regression catch for QS-175 review-fix #07 — without it the
-two-block pattern is enforced only by manual review. QS-372: for the six
+two-block pattern is enforced only by manual review. QS-372: for the
 mid-pipeline orchestrators the block is now produced by the Claude
 launcher (``handoff_text``, golden-tested in ``test_claude_launcher.py``);
 the inline-block pins below cover ``qs-setup-task`` only.
@@ -63,20 +63,19 @@ _TWO_BLOCK_ORCHESTRATORS = [
     "qs-decompose-epic.md",
 ]
 
-# The six orchestrators whose Claude handoff prints ``handoff_text``
-# (QS-372). Their per-site shape is pinned in ``test_handoff_macro.py``.
+# The four orchestrators whose Claude handoff prints ``handoff_text``
+# (QS-372; QS-455 removed the review and verify orchestrators). Their
+# per-site shape is pinned in ``test_handoff_macro.py``.
 _HANDOFF_TEXT_ORCHESTRATORS = [
     "qs-create-plan.md",
     "qs-diagnose-task.md",
     "qs-implement-task.md",
     "qs-implement-setup-task.md",
-    "qs-review-task.md",
-    "qs-verify-task.md",
 ]
 
-# Every orchestrator that hands off into a worktree — the inline-block one
-# plus the six ``handoff_text`` ones. The OpenCode counterparts of all
-# seven carry the harness.md pointer block.
+# Every orchestrator that hands off into a worktree — the inline-block ones
+# plus the four ``handoff_text`` ones. The OpenCode counterparts of all
+# six carry the harness.md pointer block.
 _POINTER_ORCHESTRATORS = [
     "qs-setup-task.md",
     "qs-create-plan.md",
@@ -84,8 +83,6 @@ _POINTER_ORCHESTRATORS = [
     "qs-diagnose-task.md",
     "qs-implement-task.md",
     "qs-implement-setup-task.md",
-    "qs-review-task.md",
-    "qs-verify-task.md",
 ]
 
 # Those orchestrators whose inline fallback block names a fixed
@@ -376,13 +373,13 @@ def test_gui_block_orchestrator_set_tracks_two_block_set() -> None:
         _POINTER_ORCHESTRATORS
     )
     assert not set(_GUI_BLOCK_ORCHESTRATORS) & set(_HANDOFF_TEXT_ORCHESTRATORS)
-    # QS-340: the epic × factory lane adds ``qs-decompose-epic`` (8th).
-    assert len(_POINTER_ORCHESTRATORS) == 8
+    # QS-455: six left — the review and verify orchestrators are gone.
+    assert len(_POINTER_ORCHESTRATORS) == 6
 
 
 @pytest.mark.parametrize("filename", _HANDOFF_TEXT_ORCHESTRATORS)
 def test_handoff_text_orchestrator_prints_the_launcher_block(filename: str) -> None:
-    """QS-372: the six orchestrators delegate the GUI block to ``handoff_text``."""
+    """QS-372: these orchestrators delegate the GUI block to ``handoff_text``."""
     body = (AGENTS_DIR / filename).read_text()
     assert "`handoff_text` **verbatim**" in body
     assert _GUI_BLOCK_MARKER not in body
@@ -477,8 +474,8 @@ def test_gui_block_states_the_pin_conditionally(filename: str) -> None:
 
 
 # The sentence every orchestrator must carry in its `phase_agent_pinned:
-# false` branch. Byte-identical across all six sites (qs-review-task hands
-# off twice), so it is pinned here as one constant rather than described.
+# false` branch. Byte-identical across every site, so it is pinned here as
+# one constant rather than described.
 _STALE_PIN_SENTENCE = (
     "On `false` the worktree may still carry the **previous** phase's pin, "
     "which `false` cannot distinguish from no pin at all — so drop the GUI "
@@ -498,10 +495,10 @@ def test_false_branch_carries_the_stale_pin_hazard(filename: str) -> None:
     open a GUI session still bound to the previous phase's orchestrator —
     with the agent name displayed nowhere, and orchestrators commit and push.
 
-    Concrete trigger: an implement→review handoff where guard 1 fires because
-    the branch renamed or deleted `.claude/agents/qs-review-task.md` — which
-    is the kind of thing a branch editing agent files does. The GUI session
-    then boots `qs-implement-task` under the review phase's name.
+    Concrete trigger: a plan→implement handoff where guard 1 fires because
+    the branch renamed or deleted `.claude/agents/qs-implement-task.md` —
+    which is the kind of thing a branch editing agent files does. The GUI
+    session then boots `qs-create-plan` under the implement phase's name.
 
     Whitespace-normalised because the sentence line-wraps differently in the
     indented (`qs-create-plan`) and unindented sites; what must be identical
@@ -645,18 +642,13 @@ def test_pointer_block_stays_within_the_doc_line_width() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# QS-335 D3 — the two shared orchestrators carry the lane-resolved dynamic
-# handoff. ``qs-setup-task`` routes ``create-plan`` by default and
-# ``diagnose-task`` when the lane is ``bug-product``; ``qs-implement-task``
-# routes ``review-task`` by default and ``verify-task`` for ``bug-product``.
-# Both branches must appear in every one of the 2 harness copies. Pattern
-# of ``test_lane_steps_parity.py`` (HARNESS_DIRS-parametrized). QS-372:
-# for ``qs-implement-task`` both slash forms now come from the
-# resolution paragraph itself ("routes to `/verify-task` instead of
-# `/review-task`") — the fallback line is resolved by the launcher.
-# ``qs-create-plan``, ``qs-review-task``, ``qs-implement-setup-task`` stay
-# byte-unchanged — verified at review time by ``git diff`` against main
-# (AC-4), no parity test built.
+# QS-335 D3 — ``qs-setup-task`` carries the lane-resolved dynamic handoff: it
+# routes ``create-plan`` by default and ``diagnose-task`` when the lane is
+# ``bug-product``. Both branches must appear in each of the 2 harness copies.
+# Pattern of ``test_lane_steps_parity.py`` (HARNESS_DIRS-parametrized).
+# QS-455: ``qs-implement-task`` no longer routes by lane — it hands off to
+# finish-task in every lane, and the lane only picks the review roster,
+# inside ``review_ledger.py start-round``.
 # --------------------------------------------------------------------------- #
 
 _ROUTING_HARNESS_DIRS = (
@@ -667,7 +659,6 @@ _ROUTING_HARNESS_DIRS = (
 # agent file -> (default-lane phase token, bug-product-lane phase token)
 _LANE_ROUTING = {
     "qs-setup-task.md": ("/create-plan", "/diagnose-task"),
-    "qs-implement-task.md": ("/review-task", "/verify-task"),
 }
 
 
@@ -695,13 +686,20 @@ def test_shared_orchestrator_carries_both_lane_branches(
         f"{path}: the lane-resolved handoff must name the `bug-product` lane "
         f"that selects the alternate next phase (QS-335 D3)."
     )
-    # Discriminating pin (review-fix #05): without this assertion the
-    # resolution paragraph — the definition of ``{{NEXT_PHASE}}`` — could
-    # be reworded away while stray tokens elsewhere keep the test green.
-    assert "Resolve the next phase from the lane" in body, (
-        f"{path}: missing the lane-resolution paragraph that defines "
-        f"{{{{NEXT_PHASE}}}} (QS-335 D3)."
-    )
+
+
+@pytest.mark.parametrize(
+    "harness_dir", _ROUTING_HARNESS_DIRS, ids=lambda p: p.parent.name.lstrip(".")
+)
+@pytest.mark.parametrize("filename", ["qs-implement-task.md", "qs-implement-setup-task.md"])
+def test_implement_agents_hand_off_to_finish_task_in_every_lane(
+    harness_dir: Path, filename: str,
+) -> None:
+    """QS-455: one next phase, no lane resolution and no ``{{NEXT_PHASE}}`` left."""
+    body = (harness_dir / filename).read_text(encoding="utf-8")
+    assert '--next-cmd "finish-task"' in body
+    assert "{{NEXT_PHASE}}" not in body
+    assert "Resolve the next phase from the lane" not in body
 
 
 # --------------------------------------------------------------------------- #

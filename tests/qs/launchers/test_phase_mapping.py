@@ -20,8 +20,6 @@ _KNOWN_PHASES = (
     "diagnose-task",
     "implement-task",
     "implement-setup-task",
-    "review-task",
-    "verify-task",
     "finish-task",
     "release",
 )
@@ -168,141 +166,35 @@ def test_resolve_raises_unknown_phase_error_specifically() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# Review fix plan #02 — should-fix #6 / #12: build_existing_session_prompt edge cases
+# QS-455 — the review phases and the fix-plan prompt are gone (C-16)
 # --------------------------------------------------------------------------- #
 
+_REMOVED_PHASES = ("review-task", "verify-task")
 
-def test_build_existing_session_prompt_happy_path() -> None:
-    """Happy path: absolute fix-plan-path under work-dir → worktree-relative + #PR."""
-    from launchers.phases import build_existing_session_prompt  # type: ignore[import-not-found]
 
-    result = build_existing_session_prompt(
-        "/tmp/wt",
-        "/tmp/wt/docs/stories/QS-177.story_review_fix_#01.md",
-        179,
+@pytest.mark.parametrize("phase", _REMOVED_PHASES)
+@pytest.mark.parametrize("slash", ["", "/"])
+def test_removed_review_phases_are_unknown(phase: str, slash: str) -> None:
+    """The implement phases run the review loop; a removed phase never resolves to an agent."""
+    from launchers.phases import (  # type: ignore[import-not-found]
+        PHASE_TO_AGENT,
+        UnknownPhaseError,
+        resolve_agent_for_next_cmd,
     )
-    assert result is not None
-    assert "docs/stories/QS-177.story_review_fix_#01.md" in result
-    assert "#179" in result
-    assert "/tmp/wt/" not in result
+
+    assert phase not in PHASE_TO_AGENT
+    assert f"qs-{phase}" not in PHASE_TO_AGENT.values()
+    with pytest.raises(UnknownPhaseError) as excinfo:
+        resolve_agent_for_next_cmd(slash + phase)
+    assert phase not in excinfo.value.known
 
 
-def test_build_existing_session_prompt_omits_when_inputs_missing() -> None:
-    """Either input missing → ``None`` (caller omits the key)."""
-    from launchers.phases import build_existing_session_prompt  # type: ignore[import-not-found]
+def test_fix_plan_prompt_builder_is_gone() -> None:
+    """No launcher builds a paste-into-session prompt any more: the loop has no hand-off."""
+    import launchers.claude as claude  # type: ignore[import-not-found]
+    import launchers.codex as codex  # type: ignore[import-not-found]
+    import launchers.opencode as opencode  # type: ignore[import-not-found]
+    import launchers.phases as phases  # type: ignore[import-not-found]
 
-    assert build_existing_session_prompt("/work", None, 42) is None
-    assert build_existing_session_prompt("/work", "/work/x.md", None) is None
-    assert build_existing_session_prompt("/work", "", 42) is None
-
-
-@pytest.mark.parametrize("bad_path", ["   ", "\t", "\n", " \t \n "])
-def test_build_existing_session_prompt_rejects_whitespace_fix_plan_path(bad_path: str) -> None:
-    """Whitespace-only ``fix_plan_path`` is also rejected.
-
-    Without this guard, a value like ``"   "`` would produce a
-    confusing ``"A new review fix plan landed:    \n…"`` prompt.
-    Review fix #02 should-fix #12.
-    """
-    from launchers.phases import build_existing_session_prompt  # type: ignore[import-not-found]
-
-    assert build_existing_session_prompt("/work", bad_path, 42) is None
-
-
-def test_build_existing_session_prompt_handles_relpath_value_error(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """When ``os.path.relpath`` raises ``ValueError`` (cross-drive on Windows etc.), fall back to absolute.
-
-    On POSIX we simulate the failure by monkeypatching ``os.path.relpath``
-    to raise — the function should still return a valid prompt with
-    the absolute path embedded (the user can copy it).
-    """
-    import os.path
-
-    from launchers.phases import build_existing_session_prompt  # type: ignore[import-not-found]
-
-    def _raise(*_args: object, **_kwargs: object) -> str:
-        raise ValueError("path is on mount '/' which is not the start of work_dir")
-
-    monkeypatch.setattr(os.path, "relpath", _raise)
-
-    result = build_existing_session_prompt(
-        "/work", "/somewhere/else/fix-plan.md", 42,
-    )
-    assert result is not None
-    # Falls back to the absolute path verbatim — still functional.
-    assert "/somewhere/else/fix-plan.md" in result
-    assert "#42" in result
-
-
-# --------------------------------------------------------------------------- #
-# Review fix plan #03 — should-fix #2: pr_number > 0 at helper boundary
-# --------------------------------------------------------------------------- #
-
-
-@pytest.mark.parametrize("bad_pr", [0, -1, -100])
-def test_build_existing_session_prompt_rejects_non_positive_pr(bad_pr: int) -> None:
-    """Non-positive ``pr_number`` returns ``None`` at the helper boundary.
-
-    Parity with the CLI-layer ``parser.error("--pr-number must be a
-    positive integer")`` in ``next_step.py``. Programmer-direct
-    callers (and unit tests) get the same contract.
-    """
-    from launchers.phases import build_existing_session_prompt  # type: ignore[import-not-found]
-
-    assert build_existing_session_prompt("/work", "/work/fix.md", bad_pr) is None
-
-
-# --------------------------------------------------------------------------- #
-# Review fix plan #03 — should-fix #8: empty work_dir falls back to absolute
-# --------------------------------------------------------------------------- #
-
-
-@pytest.mark.parametrize("bad_work_dir", ["", "   ", "\t"])
-def test_build_existing_session_prompt_handles_empty_work_dir(bad_work_dir: str) -> None:
-    """Empty / whitespace ``work_dir`` falls back to the verbatim absolute path.
-
-    Without this guard, ``os.path.relpath("/abs/path/to/fix.md", "")``
-    returns ``"../../../../../abs/path/to/fix.md"`` (relative from
-    the CWD up to root, then back down) — a confusing artifact in
-    the user-visible prompt.
-    """
-    from launchers.phases import build_existing_session_prompt  # type: ignore[import-not-found]
-
-    result = build_existing_session_prompt(
-        bad_work_dir, "/abs/path/to/fix.md", 42,
-    )
-    assert result is not None
-    assert "/abs/path/to/fix.md" in result
-    # The traversal artifact must NOT appear.
-    assert "../" not in result
-    assert "#42" in result
-
-
-# --------------------------------------------------------------------------- #
-# Review fix plan #03 — should-fix #10: strip fix_plan_path after guard
-# --------------------------------------------------------------------------- #
-
-
-@pytest.mark.parametrize("path", [
-    "  docs/foo.md",      # leading
-    "docs/foo.md  ",      # trailing
-    "  docs/foo.md  ",    # both
-])
-def test_build_existing_session_prompt_strips_fix_plan_path(path: str) -> None:
-    """Surrounding whitespace is stripped from ``fix_plan_path`` after the empty guard.
-
-    The empty/whitespace guard validates a stripped view, but the
-    untrimmed value was then passed to ``os.path.isabs`` /
-    ``relpath`` — producing a prompt with leading or trailing
-    whitespace artifacts (review fix #03 should-fix #10).
-    """
-    from launchers.phases import build_existing_session_prompt  # type: ignore[import-not-found]
-
-    result = build_existing_session_prompt("/work", path, 42)
-    assert result is not None
-    # The path appears stripped in the prompt — no whitespace
-    # adjacent to ``landed:`` or just before ``\nRe-run``.
-    assert "landed: docs/foo.md\n" in result, result
-    assert "docs/foo.md  " not in result  # no trailing space
+    for module in (phases, claude, codex, opencode):
+        assert not hasattr(module, "build_existing_session_prompt"), module.__name__

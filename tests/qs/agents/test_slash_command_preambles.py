@@ -41,8 +41,6 @@ _SLASH_COMMAND_FILES = [
     "diagnose-task.md",
     "implement-task.md",
     "implement-setup-task.md",
-    "review-task.md",
-    "verify-task.md",
     "finish-task.md",
 ]
 

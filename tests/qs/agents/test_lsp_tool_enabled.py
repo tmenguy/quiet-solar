@@ -51,13 +51,15 @@ LSP_INCLUDE_AGENTS: tuple[str, ...] = (
     "qs-create-plan",
     "qs-implement-task",
     "qs-implement-setup-task",
-    "qs-review-task",
     "qs-plan-concrete-planner",
+    # QS-455 DEC-7: the dev proxy reads source now (fit lens), and the new
+    # premise checker verifies the plan's claims against the repo.
+    "qs-plan-dev-proxy",
+    "qs-plan-premise-checker",
     "qs-review-edge-case-hunter",
     "qs-review-acceptance-auditor",
     "qs-setup-task",
     "qs-diagnose-task",
-    "qs-verify-task",
     "qs-diag-root-cause-skeptic",
     "qs-decompose-epic",
     "qs-review-finding-verifier",
@@ -68,7 +70,7 @@ LSP_INCLUDE_AGENTS: tuple[str, ...] = (
 # ``LSP`` — it contradicts (or adds nothing to) their design.
 LSP_EXCLUDE_AGENTS: tuple[str, ...] = (
     "qs-plan-critic",
-    "qs-plan-dev-proxy",
+    # Reads source since QS-455 (Read, Glob, Grep) but needs no navigation.
     "qs-plan-scope-guardian",
     "qs-plan-delta-auditor",
     "qs-review-blind-hunter",

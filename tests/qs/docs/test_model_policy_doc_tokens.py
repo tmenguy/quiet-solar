@@ -59,11 +59,28 @@ def test_harness_md_carries_ac8_model_tokens() -> None:
         "claude-opus-5.5",
         "`build`",  # build class token + its model IDs
         "| `build` | `claude-opus-5-5` | `claude-opus-5.5` |",  # build row
+        "| `frontier` | `claude-fable-5-2` | `gpt-6-astra` |",  # frontier row (QS-455 C-19)
         "2.1.280",
     ):
         assert token in body, (
             f"harness.md must name AC8 token {token!r} (QS-367 S3)."
         )
+
+
+def test_harness_md_frontier_row_matches_the_policy() -> None:
+    """QS-455 C-19: the documented Claude ``frontier`` model is the one ``models.py`` renders,
+    and the QS-453 "temporary Opus" prose is gone."""
+    import sys
+
+    sys.path.insert(0, str(REPO_ROOT / "scripts" / "qs"))
+    import models  # type: ignore[import-not-found]
+
+    body = _normalised(HARNESS_MD)
+    frontier = models.HARNESS_MODELS["claude"]["frontier"]
+    assert frontier == "claude-fable-5-2"
+    assert f"| `frontier` | `{frontier}` |" in body
+    assert "temporary, QS-453" not in body
+    assert "**temporarily** runs Opus" not in body
 
 
 def test_glossary_carries_build_class_token() -> None:

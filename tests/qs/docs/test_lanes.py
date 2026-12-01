@@ -44,10 +44,12 @@ DIVERGED: frozenset[str] = frozenset({"bug-product.md", "epic-factory.md"})
 # checklist prose, which must stay free to evolve (D2).
 BUG_PRODUCT_SENTINELS: tuple[str, ...] = (
     # diverged flow banner
-    "setup → diagnose → fix (implement) → verify → finish",
-    # phase sections that replace create-plan / review-task
+    "setup → diagnose → fix (implement + review loop) → finish",
+    # the phase section that replaces create-plan, and (QS-455) the review
+    # loop's bug roster — there is no separate verify phase any more
     "## `diagnose-task` (agent: `qs-diagnose-task`)",
-    "## `verify-task` (agent: `qs-verify-task`)",
+    "### Review loop in the bug lane",
+    "review_ledger.py start-round --lane bug-product",
     # diagnose contract: checklist section headings (headings, not prose)
     "#### Generic evidence checklist",
     "#### Quiet-solar evidence checklist",
@@ -61,6 +63,7 @@ BUG_PRODUCT_SENTINELS: tuple[str, ...] = (
     # bug story template headings
     "### Bug story template",
     "**Symptom** · **Evidence** · **Root cause** · **Repro strategy** ·",
+    "**Decisions** (one row per choice",
     # diagnosis roster sentinel
     "`qs-diag-root-cause-skeptic` + `qs-diag-fix-minimalist`",
     # three FINALIZE exits
@@ -68,8 +71,9 @@ BUG_PRODUCT_SENTINELS: tuple[str, ...] = (
     # red-test implement protocol (sanctioned ::-form)
     "### Red-test protocol",
     "sanctioned `::`-form (`pytest <file>::<test> -v`)",
-    # verify-task roster sentinel
+    # the bug roster's own reviewer, and its `explained` input
     "`qs-review-regression-proof`",
+    "It receives `explained`",
     # escalation procedure
     "through the iceberg escalation",
 )
@@ -107,7 +111,7 @@ def test_exactly_the_six_lane_files_exist() -> None:
 def test_phase_protocols_still_exists() -> None:
     """The source stays in place and stays authoritative until lanes
     diverge (its removal would break the step-5 string pin in
-    ``tests/test_quality_gate.py`` and the qs-review-task reference)."""
+    ``tests/test_quality_gate.py``)."""
     assert PHASE_PROTOCOLS.is_file()
 
 

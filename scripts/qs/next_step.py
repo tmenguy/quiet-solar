@@ -131,33 +131,6 @@ def main() -> None:
         choices=harness_choices(),
         help="Override the detected harness.",
     )
-    # Optional flags for the review-task → implement-task common loop.
-    # When BOTH are provided, the launcher payload gains an
-    # ``existing_session_prompt`` field — the paste-into-existing-
-    # session prompt the user can drop into an already-running
-    # ``qs-implement-task`` session instead of spinning up a fresh
-    # terminal. Either flag absent → field omitted from the payload
-    # entirely (preserves back-compat with every existing caller).
-    # Review fix #01 should-fix #17.
-    parser.add_argument(
-        "--fix-plan-path",
-        default=None,
-        help=(
-            "Path to the review-fix plan markdown file (absolute or "
-            "worktree-relative). When provided alongside `--pr-number`, "
-            "the payload includes an `existing_session_prompt` for "
-            "pasting into an already-running implement-task session."
-        ),
-    )
-    parser.add_argument(
-        "--pr-number",
-        type=int,
-        default=None,
-        help=(
-            "PR number for the existing-session prompt. Paired with "
-            "`--fix-plan-path`; either flag alone is a no-op."
-        ),
-    )
     args = parser.parse_args()
 
     # Reject empty / whitespace-only --next-cmd for every harness
@@ -184,14 +157,6 @@ def main() -> None:
         parser.error("--work-dir must be a non-empty path")
     args.work_dir = args.work_dir.strip()
 
-    # GitHub PR numbers are always positive integers. ``type=int``
-    # accepts the full int range, so ``--pr-number 0`` or
-    # ``--pr-number -1`` would otherwise build a confusing
-    # ``existing_session_prompt`` with literal ``#0`` / ``#-1``
-    # (review fix #02 should-fix #11).
-    if args.pr_number is not None and args.pr_number <= 0:
-        parser.error("--pr-number must be a positive integer")
-
     # Canonicalize legacy aliases (review fix #01 N8) before dispatch
     # so the ``LAUNCHERS[harness]`` lookup is keyed on the canonical
     # name — even if the user typed an alias accepted by
@@ -213,11 +178,10 @@ def main() -> None:
     # QS-358: the lane feeds the Claude pin's effortLevel. Bound before the
     # ``try`` — ``render_context`` is unbound when the render raises, and the
     # handoff then falls back to the no-lane row. QS-367 N6: that fallback
-    # now degrades ``phase_model`` too, not just effort — when ``deep`` and
-    # ``frontier`` do not share a model (they do while QS-453 runs Claude
-    # ``frontier`` on Opus 5.5), a feature-lane ``create-plan`` handoff on a
-    # failed render would name the ``deep`` model instead of the
-    # ``frontier`` one. Reachable, not latent: when the render at
+    # now degrades ``phase_model`` too, not just effort — ``deep`` and
+    # ``frontier`` do not share a model on Claude (Opus vs Fable, QS-455
+    # C-19), so a feature-lane ``create-plan`` handoff on a failed render
+    # names the ``deep`` model instead of the ``frontier`` one. Reachable, not latent: when the render at
     # worktree birth fails, ``setup_task._fail_render`` tells the user to run
     # ``next_step.py --next-cmd create-plan`` by hand; that manual run
     # resolves ``lane`` via a ``gh`` issue lookup that returns ``None`` when
@@ -275,8 +239,6 @@ def main() -> None:
             next_cmd=args.next_cmd,
             next_prompt=args.next_prompt,
             caller="next_step",
-            fix_plan_path=args.fix_plan_path,
-            pr_number=args.pr_number,
             lane=lane,
         )
     except UnknownPhaseError as exc:
@@ -298,14 +260,6 @@ def main() -> None:
         })
         sys.exit(1)
     payload["harness"] = harness
-    # Review fix #01 S9: always emit ``existing_session_prompt`` so the
-    # consuming agent prose has a single shape to check
-    # (``null`` vs. non-empty string) instead of distinguishing
-    # ``key missing`` from ``key present but null``. The launchers
-    # only add the key when both ``--fix-plan-path`` and ``--pr-number``
-    # are provided; ``setdefault`` fills the gap without overriding a
-    # legitimate launcher-emitted value.
-    payload.setdefault("existing_session_prompt", None)
     output_json(payload)
     sys.exit(0)
 

@@ -31,10 +31,11 @@ TheDev demands:
 - **TDD discipline without ceremony**: `--quick` for the inner loop,
   full gate before commit, 100% coverage. No exceptions, no
   `# pragma: no cover` without authorization.
-- **Pipelined releases**: setup → plan → implement → review → finish.
+- **Pipelined releases**: setup → plan → implement (with its review
+  loop) → finish.
   Each phase is a single command. Agents auto-commit, auto-push,
   auto-open PRs.
-- **No GitHub UI for routine work**: PR creation, fix-plan iteration,
+- **No GitHub UI for routine work**: PR creation, review rounds,
   release tagging — all happen from the terminal.
 - **Hostile to gold-plating**: a feature that needs three meetings to
   justify is a feature that shouldn't exist.
@@ -43,9 +44,9 @@ TheDev demands:
 
 ```text
 Idea → /setup-task → worktree on QS_<N>
-→ /create-plan → story + 4-reviewer adversarial review
-→ /implement-task or /implement-setup-task → TDD loop, quality gate, PR
-→ /review-task → 4-reviewer adversarial review of the PR
+→ /create-plan → story + adversarial plan review, alignment check
+→ /implement-task or /implement-setup-task → TDD loop, quality gate, PR,
+  then the adversarial review loop on that PR (same session)
 → /finish-task → merge, cleanup, return to main
 ```
 

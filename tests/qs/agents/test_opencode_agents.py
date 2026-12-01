@@ -73,8 +73,6 @@ PHASE_AGENT_NAMES: tuple[str, ...] = (
     "qs-diagnose-task",
     "qs-implement-task",
     "qs-implement-setup-task",
-    "qs-review-task",
-    "qs-verify-task",
     "qs-finish-task",
     "qs-release",
 )
@@ -84,6 +82,7 @@ SUB_AGENT_NAMES: tuple[str, ...] = (
     "qs-plan-concrete-planner",
     "qs-plan-dev-proxy",
     "qs-plan-scope-guardian",
+    "qs-plan-premise-checker",
     "qs-plan-delta-auditor",
     "qs-review-blind-hunter",
     "qs-review-edge-case-hunter",

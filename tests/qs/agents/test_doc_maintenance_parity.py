@@ -1,22 +1,21 @@
-"""Pin the doc-maintenance step across the six orchestrator agents.
+"""Pin the doc-maintenance step across the five orchestrator agents.
 
 QS-185 introduced an addressable documentation hierarchy under
 ``docs/agents/`` plus a drift-checker script
 (``scripts/qs/check_doc_drift.py``). For the drift checker to be
-useful, six agent bodies must invoke it at the right phase:
+useful, five agent bodies must invoke it at the right phase:
 
 - ``qs-create-plan``      — during plan drafting, run
   ``check_doc_drift.py --paths <planned_files>``.
 - ``qs-diagnose-task``    — during diagnosis (bug × product lane), same
   ``--paths`` form as create-plan.
 - ``qs-implement-task``   — at the quality gate, run
-  ``check_doc_drift.py`` on the staged diff.
+  ``check_doc_drift.py`` on the staged diff; then, in its review loop
+  (QS-455), during consolidation, flag a must-fix finding if the PR
+  shows no ``## Doc maintenance`` justification and
+  ``check_doc_drift.py`` fails on the PR diff.
 - ``qs-implement-setup-task`` — same.
-- ``qs-review-task``      — during consolidation, flag a must-fix
-  finding if the PR shows no ``## Doc maintenance`` justification
-  and ``check_doc_drift.py`` would have failed.
-- ``qs-verify-task``      — the bug × product lane's review-variant,
-  same PR-diff audit as qs-review-task.
+- ``qs-decompose-epic``   — on the epic document.
 
 Body content is mirrored across both harnesses (Claude /
 OpenCode) — the frontmatter format is harness-specific and stays
@@ -37,17 +36,14 @@ from tests.qs.agents._rendered import agents_dir
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
-# The six orchestrator agents that carry the doc-maintenance step:
-# four required by QS-185 AC-9, plus the two bug × product lane
-# orchestrators qs-diagnose-task and qs-verify-task (QS-335), which
-# lift the create-plan / review-task doc-maintenance step.
+# The five orchestrator agents that carry the doc-maintenance step: the
+# planners (create-plan, diagnose-task, decompose-epic) and the two
+# implement agents, which since QS-455 also run the review-time audit.
 DOC_MAINTENANCE_AGENT_NAMES: tuple[str, ...] = (
     "qs-create-plan",
     "qs-implement-task",
     "qs-implement-setup-task",
-    "qs-review-task",
     "qs-diagnose-task",
-    "qs-verify-task",
     "qs-decompose-epic",
 )
 
@@ -72,11 +68,11 @@ IMPLEMENT_AGENT_NAMES: tuple[str, ...] = (
     "qs-implement-setup-task",
 )
 
-# Review-variant agents (post-PR): the doc-maintenance step inspects
-# the PR diff, not a "staged" diff (no canonical staged state exists
-# at review time). Pinned post-review-fix #01 S1. QS-335: qs-verify-task
-# is the bug × product lane's review-variant, lifted from qs-review-task.
-REVIEW_AGENT_NAMES: tuple[str, ...] = ("qs-review-task", "qs-verify-task")
+# Agents that run the review-time audit (post-PR): that step inspects the
+# PR diff, not a "staged" diff (no canonical staged state exists at
+# review time). Pinned post-review-fix #01 S1. QS-455: the review loop —
+# and so this audit — lives in the implement agents.
+REVIEW_AGENT_NAMES: tuple[str, ...] = IMPLEMENT_AGENT_NAMES
 
 
 # Review-fix #01 N6: strip the leading dot from harness ids so

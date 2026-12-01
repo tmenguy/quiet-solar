@@ -7976,7 +7976,8 @@ class TestFinishTaskRefreshesBaseline:
 
 
 class TestImplementAgentsDefaultImpacted:
-    """AC#10: implement agents default to --impacted; review-task untouched."""
+    """AC#10: implement agents default to --impacted (the gate of the implementation and of
+    every review-loop fix — the review phases themselves are gone since QS-455)."""
 
     @pytest.mark.parametrize("harness", [".claude", ".opencode"])
     @pytest.mark.parametrize("agent", ["qs-implement-task", "qs-implement-setup-task"])
@@ -8020,11 +8021,6 @@ class TestImplementAgentsDefaultImpacted:
         assert "must pass the full quality gate" not in flat
         # The intro/description names the impacted gate instead.
         assert "impacted quality gate" in flat
-
-    @pytest.mark.parametrize("harness", [".claude", ".opencode"])
-    def test_review_task_untouched_by_impacted(self, harness: str) -> None:
-        body = (_AGENTS_ROOT / harness / "agents" / "qs-review-task.md").read_text()
-        assert "--impacted" not in body
 
 
 def _run_testmon(repo: Path, *, cov: bool = False, xml: Path | None = None) -> subprocess.CompletedProcess[str]:

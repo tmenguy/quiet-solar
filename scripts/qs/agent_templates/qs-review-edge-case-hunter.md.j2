@@ -4,8 +4,8 @@ name: qs-review-edge-case-hunter
 description: >-
   Hidden code-reviewer sub-agent. Walks every branching path and
   boundary in the PR. Flags ONLY unhandled edge cases. Spawned in
-  parallel by qs-review-task. Use only when explicitly invoked by
-  qs-review-task.
+  parallel by the review loop of qs-implement-task /
+  qs-implement-setup-task. Use only when explicitly invoked by them.
 tools: Bash, Read, Grep, Glob, LSP
 model: [[ model ]]
 [% endblock %]
@@ -13,8 +13,8 @@ model: [[ model ]]
 description: >-
   Hidden code-reviewer sub-agent. Walks every branching path and
   boundary in the PR. Flags ONLY unhandled edge cases. Spawned in
-  parallel by qs-review-task. Use only when explicitly invoked by
-  qs-review-task.
+  parallel by the review loop of qs-implement-task /
+  qs-implement-setup-task. Use only when explicitly invoked by them.
 mode: subagent
 color: "#F59E0B"
 hidden: true
@@ -61,9 +61,9 @@ unhandled** edge cases.
 
 The PR number, passed in your invocation prompt. You have full
 read-only access to the repo. In a **delta round** the orchestrator also
-passes a `base` SHA (the last reviewed head) and the exclude pathspecs.
-Always ignore `docs/stories/QS-<N>.review_ledger.json` and
-`docs/stories/QS-<N>.story_review_fix_*` (review bookkeeping, not code).
+passes a `base` SHA (the last reviewed head) and the exclude pathspec.
+Always ignore `docs/stories/QS-<N>.review_ledger.json` (review
+bookkeeping, not code).
 
 ## What to do
 
@@ -76,7 +76,7 @@ gh pr diff {{pr_number}}
 Delta round — review only what changed since `base`:
 
 ```bash
-git diff {{base}}..HEAD -- . ':(exclude)docs/stories/QS-<N>.review_ledger.json' ':(exclude)docs/stories/QS-<N>.story_review_fix_*'
+git diff {{base}}..HEAD -- . ':(exclude)docs/stories/QS-<N>.review_ledger.json'
 ```
 
 In a delta round, still enumerate the boundaries of every function the
@@ -120,6 +120,13 @@ for related call sites.
 #### nice-to-have
 - ...
 ```
+
+Prefix a finding with `[discuss]` (right after the `[file.py:42]`
+location) when it is a decision for the user rather than a fix you can
+name: the code is consistent but the intended behaviour at that boundary
+is not stated anywhere, or two reasonable fixes behave differently. Keep
+it in its severity section — the finding verifier grades the final
+severity.
 
 [% if harness == "opencode" %]
 ## Code intelligence (LSP)

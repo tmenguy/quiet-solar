@@ -27,10 +27,11 @@ Expected outcome:
 - Story written to `docs/stories/QS-<N>.story.md` as the discussion
   converges (acceptance criteria + task breakdown), readable in the
   editor before being committed.
-- Adversarial review available on demand: round 1 runs the 4 global
+- Adversarial review available on demand: round 1 runs the 5 global
   plan reviewers in parallel; round 2+ adds `qs-plan-delta-auditor`
-  fed an in-context diff. Findings are triaged interactively and folded
-  back into the story.
+  fed an in-context diff. The planner triages the findings itself and
+  folds them back into the story; only decisions (`discuss` findings)
+  come back to you.
 - At FINALIZE (advisory gate, never hard-blocked) the story is committed
   and pushed.
 - Next-phase command printed: launcher form (`claude --agent

@@ -262,10 +262,11 @@ def test_overview_documents_claude_desktop_limitation() -> None:
 # --------------------------------------------------------------------------- #
 # QS-417 -- the Mermaid diagram of the static-agent pipeline.
 #
-# "The six phases" keeps its one-line text sketch (the default path) and
+# "The five phases" keeps its one-line text sketch (the default path) and
 # adds, right after it, one Mermaid flowchart with the lane variants, the
-# review/implement fix loop and a hand (maintainer touchpoint) line in each
-# phase node. The test pins the placement, the lead-in and the diagram's
+# review loop inside the implement phase (QS-455: a self-edge — the review
+# and verify phases are gone) and a hand (maintainer touchpoint) line in
+# each phase node. The test pins the placement, the lead-in and the diagram's
 # full structure: every line must parse (_parse_pipeline_diagram), and the
 # node set, the phase names in each node, the hand in each node, the edges
 # with their arrow style and label, and the subgraph membership are all
@@ -284,8 +285,6 @@ PIPELINE_DIAGRAM_NODE_PHASES: dict[str, tuple[str, ...]] = {
     "diag": ("diagnose-task",),
     "dec": ("decompose-epic",),
     "impl": ("implement-task", "implement-setup-task"),
-    "rev": ("review-task",),
-    "ver": ("verify-task",),
     "fin": ("finish-task",),
     "rel": ("release",),
 }
@@ -302,12 +301,10 @@ PIPELINE_DIAGRAM_EDGES: dict[tuple[str, str], tuple[str, str | None]] = {
     ("setup", "dec"): ("-->", None),
     ("plan", "impl"): ("-->", "story committed"),
     ("diag", "impl"): ("-->", "diagnosis committed"),
-    ("impl", "rev"): ("-->", "PR open"),
-    ("impl", "ver"): ("-->", "PR open (bug \u00d7 product)"),
-    ("rev", "impl"): ("-->", "review-fix plan #NN"),
-    ("ver", "impl"): ("-->", "review-fix plan #NN"),
-    ("rev", "fin"): ("-->", "nothing to fix / all skipped"),
-    ("ver", "fin"): ("-->", "nothing to fix / all skipped"),
+    # QS-455: the review runs inside the implement phase (a self-edge), and
+    # implement hands off to finish in every lane.
+    ("impl", "impl"): ("-->", "review loop"),
+    ("impl", "fin"): ("-->", "review loop done"),
     ("diag", "fin"): ("-->", "superseded / no defect"),
     ("dec", "fin"): ("-->", "epic doc landed"),
     ("fin", "rel"): ("-.->", "separate decision"),
@@ -315,8 +312,8 @@ PIPELINE_DIAGRAM_EDGES: dict[tuple[str, str], tuple[str, str | None]] = {
 
 # Subgraph id -> its member node ids.
 PIPELINE_DIAGRAM_SUBGRAPHS = {
-    "STD": {"plan", "rev"},
-    "BUG": {"diag", "ver"},
+    "STD": {"plan"},
+    "BUG": {"diag"},
     "EPIC": {"dec"},
 }
 
@@ -454,10 +451,10 @@ def _assert_pipeline_diagram(block: str) -> None:
             )
 
 
-def _six_phases_section() -> str:
-    """Return the text of the ``## The six phases`` section of overview.md."""
+def _phases_section() -> str:
+    """Return the text of the ``## The five phases`` section of overview.md."""
     body = OVERVIEW.read_text(encoding="utf-8")
-    heading = "## The six phases"
+    heading = "## The five phases"
     assert heading in body, f"overview.md is missing the {heading!r} section."
     start = body.index(heading) + len(heading)
     m = re.search(r"^## ", body[start:], re.M)
@@ -469,17 +466,17 @@ def _mermaid_blocks(section: str) -> list[str]:
     return re.findall(r"^```mermaid\n(.*?)^```", section, re.S | re.M)
 
 
-def test_six_phases_section_has_pipeline_diagram() -> None:
+def test_phases_section_has_pipeline_diagram() -> None:
     """QS-417: one Mermaid flowchart after the text sketch, fully pinned."""
-    section = _six_phases_section()
+    section = _phases_section()
     blocks = _mermaid_blocks(section)
     assert len(blocks) == 1, (
-        f"overview.md 'The six phases' must hold exactly one ```mermaid "
+        f"overview.md 'The five phases' must hold exactly one ```mermaid "
         f"block (QS-417), found {len(blocks)}."
     )
 
     assert "```text" in section, (
-        "The one-line ```text sketch must stay in 'The six phases' (QS-417)."
+        "The one-line ```text sketch must stay in 'The five phases' (QS-417)."
     )
     text_idx = section.index("```text")
     mermaid_idx = section.index("```mermaid")
@@ -494,9 +491,9 @@ def test_six_phases_section_has_pipeline_diagram() -> None:
     _assert_pipeline_diagram(blocks[0])
 
 
-def _move_ver_out_of_bug(block: str) -> str:
-    """Remove the ``ver`` node line and re-add it after the last ``end``."""
-    line = next(ln for ln in block.splitlines(keepends=True) if "ver[" in ln)
+def _move_plan_out_of_std(block: str) -> str:
+    """Remove the ``plan`` node line and re-add it after the last ``end``."""
+    line = next(ln for ln in block.splitlines(keepends=True) if "plan[" in ln)
     head, sep, tail = block.replace(line, "").rpartition("    end\n")
     return head + sep + line + tail
 
@@ -513,13 +510,14 @@ def _move_setup_edge_into_std(block: str) -> str:
 PIPELINE_DIAGRAM_MUTATIONS: dict[str, Callable[[str], str]] = {
     "solid-separate-decision": lambda b: b.replace("fin -.->", "fin -->"),
     "dashed-decompose-edge": lambda b: b.replace("dec -->", "dec -.->"),
-    "dropped-fix-plan-label": lambda b: b.replace(
-        'rev -->|"review-fix plan #NN"| impl', "rev --> impl"
+    "dropped-review-loop-label": lambda b: b.replace(
+        'impl -->|"review loop"| impl', "impl --> impl"
     ),
+    "dropped-review-loop": lambda b: b.replace('    impl -->|"review loop"| impl\n', ""),
     "thick-arrow-edge": lambda b: b + "    rel ==> setup\n",
     "chained-edge": lambda b: b + "    rel --> setup --> plan\n",
     "round-node-shape": lambda b: b + '    x("stray")\n',
-    "ver-moved-out-of-bug-lane": _move_ver_out_of_bug,
+    "plan-moved-out-of-std": _move_plan_out_of_std,
     "phase-name-only-in-comment": lambda b: (
         b.replace('rel["release ', 'rel["') + "    %% release\n"
     ),
@@ -527,7 +525,7 @@ PIPELINE_DIAGRAM_MUTATIONS: dict[str, Callable[[str], str]] = {
     "duplicate-node-declaration": lambda b: b.replace(
         "flowchart TB\n", 'flowchart TB\n    setup["setup-task"]\n'
     ),
-    "ampersand-edge": lambda b: b + "    rev & ver --> rel\n",
+    "ampersand-edge": lambda b: b + "    plan & diag --> rel\n",
     "dash-text-label": lambda b: b + "    rel -- again --> setup\n",
     "semicolon-edge": lambda b: b.replace(
         "setup --> plan\n", "setup --> plan;\n"
@@ -545,7 +543,7 @@ PIPELINE_DIAGRAM_MUTATIONS: dict[str, Callable[[str], str]] = {
     # members of that subgraph, so the parser rejects it.
     "edge-inside-subgraph": _move_setup_edge_into_std,
     "invisible-link-inside-subgraph": lambda b: b.replace(
-        "    end\n", "    impl ~~~ rev\n    end\n", 1
+        "    end\n", "    impl ~~~ plan\n    end\n", 1
     ),
     "hand-not-on-own-line": lambda b: b.replace(
         "<br/>✋ merge authorization", " ✋ merge authorization"
@@ -563,7 +561,7 @@ PIPELINE_DIAGRAM_MUTATIONS: dict[str, Callable[[str], str]] = {
 @pytest.mark.parametrize("case", sorted(PIPELINE_DIAGRAM_MUTATIONS))
 def test_pipeline_diagram_rejects_mutation(case: str) -> None:
     """QS-417 review fix #01: each structural drift fails the pin."""
-    (block,) = _mermaid_blocks(_six_phases_section())
+    (block,) = _mermaid_blocks(_phases_section())
     mutated = PIPELINE_DIAGRAM_MUTATIONS[case](block)
     assert mutated != block, f"Mutation {case!r} no longer applies (stale case)."
     with pytest.raises(AssertionError):
@@ -572,7 +570,7 @@ def test_pipeline_diagram_rejects_mutation(case: str) -> None:
 
 def test_pipeline_diagram_accepts_top_level_invisible_link() -> None:
     """QS-417 review fix #02: a top-level ``~~~`` stays allowed, not an edge."""
-    (block,) = _mermaid_blocks(_six_phases_section())
+    (block,) = _mermaid_blocks(_phases_section())
     with_link = block + "    plan ~~~ diag\n"
     _assert_pipeline_diagram(with_link)
     parsed = _parse_pipeline_diagram(with_link)

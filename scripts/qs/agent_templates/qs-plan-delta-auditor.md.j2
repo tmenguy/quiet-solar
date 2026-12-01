@@ -1,4 +1,5 @@
 [% extends "_base.md.j2" %]
+[% import "_macros.md.j2" as m with context %]
 [% block frontmatter_claude %]
 name: qs-plan-delta-auditor
 description: >-
@@ -49,14 +50,16 @@ round. You see only what is in your prompt.
 2. Scan the diff for NEW contradictions, regressions, or scope drift the edits
    introduced.
 3. Do NOT re-litigate the whole plan — stay strictly on the delta. Do NOT
-   duplicate findings the global four already cover.
+   duplicate findings the global five already cover.
 
 ## Output format
-Same 4 categories as the other plan reviewers:
-#### critical / #### redesign / #### improve / #### clarify
+Same 5 categories as the other plan reviewers:
+#### critical / #### redesign / #### improve / #### clarify / #### discuss
 - **Finding** / **Evidence** (quote the diff) / **Suggestion**
 Plus a short "Resolution check" list mapping each prior accepted finding →
 resolved | partial | not-addressed.
+
+[[ m.plan_finding_rules() ]]
 
 ## Hard rules
 [% if harness == "claude" %]

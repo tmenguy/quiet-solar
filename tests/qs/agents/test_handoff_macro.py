@@ -6,8 +6,8 @@ implement variant is routed by the declared target (``implement_routing``).
   "Before running" sentence; the GUI prose no longer lives in the agents.
 - AC3: every OpenCode handoff site carries the canonical auto-execute
   contract, clause by clause and in order.
-- AC4: create-plan / review-task route the implement variant from
-  ``target`` and STOP with a stable message when it is unusable.
+- AC4: create-plan routes the implement variant from ``target`` and STOPs
+  with a stable message when it is unusable.
 - AC5: no path-list routing phrase survives in any rendered orchestrator
   (unbound + bound renders, both harnesses) or in ``.claude/commands``.
 """
@@ -25,21 +25,15 @@ import render_agents  # type: ignore[import-not-found]  # isort: skip
 
 _HARNESSES = ("claude", "opencode")
 
-# The closed list of 8 handoff sites (story §3), in file order:
-# (next_cmd, fix_plan, rerun).
-_SITES: dict[str, list[tuple[str, bool, str]]] = {
-    "qs-create-plan.md": [("{{NEXT_PHASE}}", False, "")],
-    "qs-diagnose-task.md": [("{{NEXT_PHASE}}", False, "")],
-    "qs-implement-task.md": [("{{NEXT_PHASE}}", False, "")],
-    "qs-implement-setup-task.md": [("review-task", False, "")],
-    "qs-review-task.md": [
-        ("finish-task", False, ""),
-        ("{{next_implement}}", True, "review-task"),
-    ],
-    "qs-verify-task.md": [
-        ("finish-task", False, ""),
-        ("implement-task", True, "verify-task"),
-    ],
+# The closed list of handoff sites, in file order: the ``--next-cmd`` each
+# passes. QS-455: the implement phases hand off to finish-task (the review
+# loop runs inside them); the review / verify orchestrators and the fix-plan
+# handoff variant (``fix_plan`` / ``rerun``) are gone.
+_SITES: dict[str, list[str]] = {
+    "qs-create-plan.md": ["{{NEXT_PHASE}}"],
+    "qs-diagnose-task.md": ["{{NEXT_PHASE}}"],
+    "qs-implement-task.md": ["finish-task"],
+    "qs-implement-setup-task.md": ["finish-task"],
 }
 
 _VERBATIM = "`handoff_text` **verbatim**"
@@ -83,7 +77,7 @@ def test_sites_pass_the_expected_next_cmd(harness: str, filename: str) -> None:
     body = _body(harness, filename)
     fences = [f for f in _BASH_FENCE_RE.findall(body) if "scripts/qs/next_step.py" in f]
     got = [m for f in fences for m in _NEXT_CMD_RE.findall(f)]
-    assert got == [site[0] for site in _SITES[filename]]
+    assert got == _SITES[filename]
     # No indented (list-nested) next_step.py invocation left behind.
     indented = [
         line for line in body.splitlines()
@@ -100,12 +94,12 @@ def test_sites_carry_the_generated_before_running_sentence(
     """The macro-generated sentence names every placeholder of its site."""
     paras = _before_running(_body(harness, filename))
     assert len(paras) == len(_SITES[filename])
-    for para, (next_cmd, fix_plan, _rerun) in zip(paras, _SITES[filename], strict=True):
+    for para, next_cmd in zip(paras, _SITES[filename], strict=True):
         text = _norm(para)
         for placeholder in ("{{worktree}}", "{{issue}}", "{{title}}"):
             assert f"`{placeholder}`" in text
         for placeholder in ("{{fix_plan_path}}", "{{pr_number}}"):
-            assert (f"`{placeholder}`" in text) is fix_plan
+            assert f"`{placeholder}`" not in text
         clause = f"substitute `{next_cmd}` with the value you resolved above"
         assert (clause in text) is next_cmd.startswith("{{"), text
 
@@ -135,22 +129,29 @@ def test_claude_sites_stop_on_launcher_error(filename: str) -> None:
     assert text.count("or if it has no `handoff_text`, STOP") == len(_SITES[filename])
 
 
-def test_claude_fix_plan_sites_carry_the_rerun_trailer() -> None:
-    """Sites 6 and 8 end their report with the re-run trailer."""
-    for filename, rerun in (("qs-review-task.md", "review-task"), ("qs-verify-task.md", "verify-task")):
-        text = _norm(_body("claude", filename))
-        assert (
-            f"Then re-run /{rerun} (or open a fresh `claude --agent qs-{rerun}` "
-            f"session) to verify." in text
-        )
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", sorted(_SITES))
+def test_no_site_carries_the_fix_plan_variant(harness: str, filename: str) -> None:
+    """QS-455: no site passes a fix plan, pastes a prompt into a running session, or asks for a re-run."""
+    body = _body(harness, filename)
+    for gone in (
+        "--fix-plan-path",
+        "--pr-number",
+        "existing_session_prompt",
+        "Already running an implementation session?",
+        "to verify.",
+    ):
+        assert gone not in body, gone
 
 
-def test_review_task_captures_worktree() -> None:
-    """The generated sentence names ``{{worktree}}``, so review-task must capture it."""
+@pytest.mark.parametrize("filename", ["qs-implement-task.md", "qs-implement-setup-task.md"])
+def test_implement_agents_capture_worktree(filename: str) -> None:
+    """The generated sentence names ``{{worktree}}``, so the implement agents must capture it."""
     for harness in _HARNESSES:
-        paras = [p for p in _paragraphs(_body(harness, "qs-review-task.md")) if p.startswith("Capture `issue`")]
+        paras = [p for p in _paragraphs(_body(harness, filename)) if p.startswith("Capture `issue`")]
         assert len(paras) == 1
         assert "`worktree`" in paras[0]
+        assert "`pr_number`" in _norm(paras[0]) and "`lane`" in _norm(paras[0])
 
 
 # --------------------------------------------------------------------------- #
@@ -180,8 +181,8 @@ def _opencode_sections(filename: str) -> list[str]:
     return sections
 
 
-def _clauses(next_cmd: str, fix_plan: bool, rerun: str) -> list[str]:
-    clauses = [
+def _clauses(next_cmd: str) -> list[str]:
+    return [
         _BEFORE_RUNNING,
         "--harness opencode",
         "Parse the JSON output of ``next_step.py``.",
@@ -189,13 +190,6 @@ def _clauses(next_cmd: str, fix_plan: bool, rerun: str) -> list[str]:
         "has no `new_context`**, STOP",
         "**If the `next_step.py` JSON contains an `error` key**, STOP",
         "Otherwise capture the ``new_context`` string",
-    ]
-    if fix_plan:
-        clauses += [
-            "it is NOT a session-spawn command. Do NOT execute it.",
-            "omit the \"Already running an implementation session?\" block",
-        ]
-    clauses += [
         "**Run `new_context` via the Bash tool**",
         "python scripts/qs/spawn_session.py --agent qs-<phase>",
         "Do NOT extract only the prompt",
@@ -208,22 +202,10 @@ def _clauses(next_cmd: str, fix_plan: bool, rerun: str) -> list[str]:
         f"(here: `qs-{next_cmd}`)",
         f"[OK] Next phase session created: qs-{next_cmd}",
         "(visible in the OpenCode session list on the left)",
+        "**Anything else**",
+        *_FAILURE_MODES,
+        _SECTION_END,
     ]
-    if fix_plan:
-        clauses += [
-            "Already running an implementation session?",
-            "Paste this prompt into it:",
-            "{{existing_session_prompt}}",
-        ]
-    if rerun:
-        clauses.append(f"Then re-activate `qs-{rerun}` (or open a fresh session bound to it) to verify.")
-    if fix_plan:
-        clauses.append(
-            "(Omit the \"Already running an implementation session?\" block when "
-            "`existing_session_prompt` is missing or null.)"
-        )
-    clauses += ["**Anything else**", *_FAILURE_MODES, _SECTION_END]
-    return clauses
 
 
 @pytest.mark.parametrize("filename", sorted(_SITES))
@@ -234,17 +216,10 @@ def test_opencode_sites_carry_the_contract_in_order(filename: str) -> None:
     for section, site in zip(sections, _SITES[filename], strict=True):
         text = _norm(section)
         pos = 0
-        for clause in _clauses(*site):
+        for clause in _clauses(site):
             found = text.find(_norm(clause), pos)
-            assert found >= 0, f"{filename} site {site[0]}: missing/out of order: {clause!r}"
+            assert found >= 0, f"{filename} site {site}: missing/out of order: {clause!r}"
             pos = found + 1
-
-
-@pytest.mark.parametrize(("filename", "index"), [("qs-review-task.md", 1), ("qs-verify-task.md", 1)])
-def test_opencode_omit_note_sits_after_the_report_fence(filename: str, index: int) -> None:
-    """The omit-when-null note is prose after the fence, never inside the report."""
-    section = _opencode_sections(filename)[index]
-    assert "  ```\n\n  (Omit the \"Already running an implementation session?\" block" in section
 
 
 @pytest.mark.parametrize("filename", sorted(_SITES))
@@ -274,10 +249,7 @@ _STOP_PREFIX = "Cannot pick the implement variant:"
 
 
 @pytest.mark.parametrize("harness", _HARNESSES)
-@pytest.mark.parametrize(
-    ("filename", "var"),
-    [("qs-create-plan.md", "NEXT_PHASE"), ("qs-review-task.md", "{{next_implement}}")],
-)
+@pytest.mark.parametrize(("filename", "var"), [("qs-create-plan.md", "NEXT_PHASE")])
 def test_implement_variant_routes_by_declared_target(
     harness: str, filename: str, var: str,
 ) -> None:
@@ -361,22 +333,6 @@ def test_implement_variant_routes_by_declared_target(
     assert f"`{var} = /implement" not in text
 
 
-@pytest.mark.parametrize(
-    ("harness", "expected"),
-    [
-        ("claude", "review-task → `/{{next_implement}}` is the"),
-        ("opencode", "review-task → `{{next_implement}}` is the"),
-    ],
-)
-def test_review_task_loop_prose_uses_slash_on_claude_only(
-    harness: str, expected: str,
-) -> None:
-    """N3: the loop-describing prose renders the slash form on Claude only —
-    it is prose, not a `= implement-…` assignment, so AC4's no-slash rule
-    (which targets assignments) still holds."""
-    assert expected in _body(harness, "qs-review-task.md")
-
-
 # --------------------------------------------------------------------------- #
 # AC5
 # --------------------------------------------------------------------------- #
@@ -396,8 +352,8 @@ _ORCHESTRATOR_FILES = sorted(f"{stem}.md" for stem in render_agents.ORCHESTRATOR
 
 
 def test_orchestrator_file_list_is_populated() -> None:
-    # QS-340: the epic × factory lane's qs-decompose-epic is the 10th.
-    assert len(_ORCHESTRATOR_FILES) == 10
+    # QS-455: 8 orchestrators — the review and verify phases are gone.
+    assert len(_ORCHESTRATOR_FILES) == 8
 
 
 @pytest.mark.parametrize("mode", ["unbound", "bound"])

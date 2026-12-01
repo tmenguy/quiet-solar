@@ -22,9 +22,12 @@ slash-command fallback (`/<phase>`; in the Claude Code GUI the phase
 agent can run directly instead — see
 [harness.md](harness.md) → "GUI launch surface (Claude Code Desktop)"):
 
-- **`qs-setup-task`** → **`qs-create-plan`** → **`qs-implement-task`** → **`qs-review-task`** → **`qs-finish-task`** → **`qs-release`**
+- **`qs-setup-task`** → **`qs-create-plan`** → **`qs-implement-task`** → **`qs-finish-task`** → **`qs-release`**
+  - there is no review phase (QS-455): the implement agent runs the
+    adversarial review loop on its own PR in the same session (see
+    [adversarial-review.md](adversarial-review.md))
   - bug × product lane (QS-335): **`qs-create-plan`** is replaced by
-    **`qs-diagnose-task`** and **`qs-review-task`** by **`qs-verify-task`**
+    **`qs-diagnose-task`**, and the review loop runs a bug roster
     (see [lanes/bug-product.md](lanes/bug-product.md))
   - epic × factory lane (QS-340): **`qs-setup-task`** →
     **`qs-decompose-epic`** → **`qs-finish-task`** — no implement phase,

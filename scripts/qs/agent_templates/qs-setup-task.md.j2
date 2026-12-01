@@ -217,8 +217,7 @@ the new workspace's OpenCode instance. We cannot ``spawn_session.py``
 across workspaces — the HTTP API only knows about the current
 workspace. Sibling OpenCode agents (``qs-create-plan``,
 ``qs-decompose-epic``, ``qs-diagnose-task``, ``qs-implement-task``,
-``qs-implement-setup-task``, ``qs-review-task``, ``qs-verify-task``)
-execute ``new_context`` in-band because they stay in the same worktree.
+``qs-implement-setup-task``) execute ``new_context`` in-band because they stay in the same worktree.
 [% endif %]
 
 For `--no-worktree`, pass `--no-worktree`. The script:

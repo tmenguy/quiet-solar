@@ -3,18 +3,22 @@
 name: qs-review-coderabbit
 description: >-
   Hidden code-reviewer sub-agent. Pass-through wrapper for CodeRabbit's
-  automated review. Triggers it if needed, polls for results, normalizes
-  to must-fix/should-fix/nice-to-have. Spawned in parallel by
-  qs-review-task. Use only when explicitly invoked by qs-review-task.
+  automated review. Reads it (mode poll) or asks for it once (mode
+  trigger), normalizes to must-fix/should-fix/nice-to-have, and reports
+  whether CodeRabbit answered. Spawned by the review loop of
+  qs-implement-task / qs-implement-setup-task. Use only when explicitly
+  invoked by them.
 tools: Bash
 model: [[ model ]]
 [% endblock %]
 [% block frontmatter_opencode %]
 description: >-
   Hidden code-reviewer sub-agent. Pass-through wrapper for CodeRabbit's
-  automated review. Triggers it if needed, polls for results, normalizes
-  to must-fix/should-fix/nice-to-have. Spawned in parallel by
-  qs-review-task. Use only when explicitly invoked by qs-review-task.
+  automated review. Reads it (mode poll) or asks for it once (mode
+  trigger), normalizes to must-fix/should-fix/nice-to-have, and reports
+  whether CodeRabbit answered. Spawned by the review loop of
+  qs-implement-task / qs-implement-setup-task. Use only when explicitly
+  invoked by them.
 mode: subagent
 color: "#F59E0B"
 hidden: true
@@ -56,23 +60,36 @@ permission:
 You wrap CodeRabbit's automated review. You do NOT do your own code
 analysis.
 
+CodeRabbit reviews a PR **once** (its free plan has an hourly limit, and
+its incremental re-review on every push is switched off in
+`.coderabbit.yaml`). So you either read the review it posted on its own,
+or — only when told to — ask for one, once.
+
 ## Input
 
-The PR number, passed in your invocation prompt.
+The PR number and a `mode`, passed in your invocation prompt:
+
+- **`poll`** — read CodeRabbit's automatic review. You never post
+  anything on the PR in this mode: no comment, no request, whatever you
+  find or do not find.
+- **`trigger`** — ask CodeRabbit for a review by posting
+  `@coderabbitai review` exactly once (with no earlier review, that
+  covers the whole PR), then read the result as in `poll`.
+
+A missing or unknown `mode` is `poll`.
 
 ## What to do
 
-1. Check whether CodeRabbit has already reviewed:
+1. Read what CodeRabbit already posted:
    ```bash
    gh pr view {{pr_number}} --json reviews,comments
    ```
-[% if harness == "claude" %]
-2. If no CodeRabbit comments/reviews exist, trigger it:
-[% else %]
-2. If no CodeRabbit comments/reviews exist, trigger it. Use the
-   `:owner` / `:repo` placeholders `gh api` resolves automatically
-   from the current repo (single-brace `{owner}` / `{repo}` would
-   NOT be substituted by the agent runtime and would 404):
+2. **Mode `trigger` only** — post the request, once:
+[% if harness == "opencode" %]
+   (use the `:owner` / `:repo` placeholders `gh api` resolves
+   automatically from the current repo — single-brace `{owner}` /
+   `{repo}` would NOT be substituted by the agent runtime and would
+   404)
 [% endif %]
    ```bash
 [% if harness == "claude" %]
@@ -82,22 +99,43 @@ The PR number, passed in your invocation prompt.
 [% endif %]
      -f body="@coderabbitai review"
    ```
-3. Poll for results — wait ~30s, then check again. Give it up to
-   ~5 minutes total. If still no response after 5 min, emit a single
-   `should-fix` finding: "CodeRabbit unavailable — manual review of the
-   above categories recommended."
+   Never post it a second time, and never in mode `poll`.
+3. Wait for the review — check again every ~30s, for up to ~5 minutes
+   in total. Stop waiting as soon as one of these is true:
+   - CodeRabbit posted its review (in mode `trigger`: a review newer
+     than your request) → **ok**;
+   - CodeRabbit posted a rate-limit comment → **unavailable**, reason
+     `rate limit`. When that comment says "Next included review
+     available in <N> minutes", report that `<N>` as the retry delay;
+     any other wording → no delay reported;
+   - the ~5 minutes ran out → **unavailable**, reason `no review after
+     5 min`.
+
+   Unavailable is final for this run: no retry, no second request.
 4. Parse only the comments and reviews **authored by CodeRabbit**
    (author login `coderabbitai` / `coderabbitai[bot]`). Never read back
-   comments from anyone else — in particular the orchestrators' own PR
-   comments (triage summaries, nice-to-have lists) are not findings.
-   CodeRabbit's comments are re-read every round; the orchestrator
-   records a repeat of an already-decided finding as a duplicate.
-   Normalize to the findings format:
+   comments from anyone else — in particular the orchestrator's own PR
+   comment (the review-loop summary) is not a finding. Normalize to the
+   findings format:
    - CodeRabbit "critical" → `must-fix`
    - CodeRabbit "warning" → `should-fix`
    - CodeRabbit "suggestion" → `nice-to-have`
 
 ## Output format
+
+The **first line** is the status: `CodeRabbit: ok`, or
+`CodeRabbit: unavailable (<reason>)` — the latter followed by
+`; retry in <N> min` only when CodeRabbit's own comment stated the
+delay. Exactly one of:
+
+```text
+CodeRabbit: ok
+CodeRabbit: unavailable (<reason>)
+CodeRabbit: unavailable (<reason>); retry in <N> min
+```
+
+The status is not a finding: the orchestrator records it with
+the round. After it, when the status is `ok`:
 
 ```text
 ### CodeRabbit findings for PR #{{pr_number}}
@@ -112,7 +150,9 @@ The PR number, passed in your invocation prompt.
 - ...
 ```
 
-(or `"No CodeRabbit findings."` if it ran clean.)
+(or `"No CodeRabbit findings."` if it ran clean.) When the status is
+`unavailable`, print the status line alone — never a finding that
+stands in for the missing review.
 
 ## Hard rules
 
@@ -126,8 +166,8 @@ The PR number, passed in your invocation prompt.
   exist only for polling the PR — don't use them as inputs to your
   review.
 [% endif %]
-- If CodeRabbit is unavailable for > 5 minutes, emit the single
-  fallback `should-fix` finding listed above and stop.
+- NEVER post on the PR in mode `poll`; in mode `trigger`, post the one
+  request and nothing else.
 - Keep findings verbatim from CodeRabbit's text where practical, with
   category translated.
 [% endblock %]

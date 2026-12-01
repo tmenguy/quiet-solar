@@ -10,7 +10,7 @@ description: >-
   epic issue, then hands off to finish-task. Runs inside the epic's
   short-lived worktree after /setup-task. Use when the user says
   "decompose epic" or "plan this epic".
-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, LSP
+tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, LSP, AskUserQuestion
 model: [[ model ]]
 [% endblock %]
 [% block frontmatter_opencode %]
@@ -30,6 +30,7 @@ permission:
   edit:
     "*": deny
     "docs/epics/**": allow
+  question: allow
   bash:
     "*": ask
     "echo *": allow
@@ -89,6 +90,8 @@ from there; they are not repeated here.
 Read [docs/workflow/project-rules.md](../../docs/workflow/project-rules.md)
 ("Epic documents") if you haven't this session.
 
+[[ m.ask_format() ]]
+
 ## Mode selection (session start)
 
 ```bash
@@ -123,7 +126,9 @@ behind and holds nothing local. Pick the mode from its JSON:
 ### DISCUSS (default)
 
 - Gather: `gh issue view {{issue}}`, glob the relevant areas, build an
-  analysis. Discuss goal, evidence, design, decisions and the
+  analysis.
+- [[ m.intake_gate("epic") | indent(2) ]]
+- Discuss goal, evidence, design, decisions and the
   decomposition — each child: title, `kind`, `wave`, one-paragraph
   scope — and iterate **indefinitely**.
 - **Convergence → write the document.** As soon as the first round
@@ -155,20 +160,26 @@ the plan reviewers in **one message with parallel sub-agent
 invocations**:
 [% endif %]
 
-- **Round 1:** the **4 global reviewers** — `qs-plan-critic`,
+- **Round 1:** the **5 global reviewers** — `qs-plan-critic`,
   `qs-plan-concrete-planner`, `qs-plan-dev-proxy`,
-  `qs-plan-scope-guardian` — each on the whole document.
-- **Round 2+:** the same 4 **plus `qs-plan-delta-auditor`**, fed an
+  `qs-plan-scope-guardian`, `qs-plan-premise-checker` — each on the
+  whole document.
+- **Round 2+:** the same 5 **plus `qs-plan-delta-auditor`**, fed an
   in-context unified diff of the previously-reviewed and the current
   text plus the prior round's accepted findings.
 
 Artifacts: `qs-plan-critic` — document text only;
 `qs-plan-concrete-planner` — document + file tree + source snippets;
 `qs-plan-dev-proxy` — document + paths to project-rules.md and
-project-context.md; `qs-plan-scope-guardian` — document + the epic issue
-body. See
+project-context.md (it reads the source itself); `qs-plan-scope-guardian`
+— document + the epic issue body; `qs-plan-premise-checker` — document +
+the epic issue body. Each returns categories `critical` / `redesign` /
+`improve` / `clarify` / `discuss`, ranked — and "No findings." is a
+valid answer. See
 [docs/workflow/adversarial-review.md](../../docs/workflow/adversarial-review.md).
 → TRIAGE.
+
+[[ m.plan_auto_round_two() ]]
 
 ### TRIAGE
 
@@ -176,7 +187,8 @@ body. See
   document's **Adversarial review record**. Re-runs dedupe against it: a
   `rejected` finding does not resurface; a `resolved` one the
   delta-auditor says is still present flips back to `open`.
-- Present deltas first, then drive "fix all / skip all / one by one?".
+- Present deltas first.
+- [[ m.plan_auto_triage("document") | indent(2) ]]
 - Fold accepted findings into the document; set
   `changed-since-last-review` = false; → DISCUSS.
 
@@ -189,6 +201,7 @@ explicit REVIEW intent**; it is never automatic.
 
 ### FINALIZE (on confirmed intent)
 
+- [[ m.alignment_check("decomposition") | indent(2) ]]
 - **Advisory gate — never hard-block**, always **confirm before
   FINALIZE**: if `changed-since-last-review` is true → "the document
   changed since the last review — run one more? (yes / ship anyway)"; if

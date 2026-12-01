@@ -1,9 +1,11 @@
-"""QS-453 — review pipeline contract: finding verifier, ledger, triage buckets.
+"""QS-453 / QS-455 — review pipeline contract: the loop, the verifier, the reviewers.
 
-Pins the prompt text of the two code-review orchestrators
-(``qs-review-task``, ``qs-verify-task``), the new
-``qs-review-finding-verifier`` sub-agent and the touched reviewers, on the
-unbound render of both harnesses. Behaviour beyond the prompt text is the
+QS-455 moved the code review into the implement session: the two implement
+agents carry one shared ``review_loop`` macro, and the ``qs-review-task`` /
+``qs-verify-task`` orchestrators are gone. This file pins the prompt text
+of that loop (AC-8), of the ``qs-review-finding-verifier`` sub-agent and of
+the reviewers (AC-11), and that nothing names a removed phase any more
+(AC-10). Behaviour beyond the prompt text — every rule of the loop — is the
 ledger script's job (``tests/qs/test_review_ledger.py``).
 """
 
@@ -11,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -20,25 +23,36 @@ from tests.qs.agents._rendered import REPO_ROOT, agents_dir
 
 import models  # type: ignore[import-not-found]  # isort: skip
 import render_agents  # type: ignore[import-not-found]  # isort: skip
+import review_ledger  # type: ignore[import-not-found]  # isort: skip
 
 _HARNESSES = ("claude", "opencode")
-_ORCHESTRATORS = ("qs-review-task.md", "qs-verify-task.md")
+_MODES = ("unbound", "bound")
+_IMPLEMENT = ("qs-implement-task.md", "qs-implement-setup-task.md")
 _VERIFIER = "qs-review-finding-verifier"
-_BASH_FENCE_RE = re.compile(r"^```bash\n(.*?)\n^```$", re.DOTALL | re.MULTILINE)
-_HEADINGS = (
-    "### 3. Consolidate findings",
-    "### 4. Verify findings",
-    "### 5. Record findings",
-    "### 6. Zero-blocking fast path",
-    "### 7. Interactive triage",
-    "### 8. Record decisions, fix plan, commit",
+_REVIEWERS = (
+    "qs-review-blind-hunter",
+    "qs-review-edge-case-hunter",
+    "qs-review-acceptance-auditor",
+    "qs-review-regression-proof",
+    "qs-review-coderabbit",
 )
-_BUCKETS = ("FLIP-FLOP", "Reopened", "Unverified", "Dropped by verifier", "Blocking", "Nice-to-have")
+_REMOVED = ("qs-review-task", "qs-verify-task")
+_BASH_FENCE_RE = re.compile(r"^ *```bash\n(.*?)\n^ *```$", re.DOTALL | re.MULTILINE)
 _LEDGER_EXCLUDE = "':(exclude)docs/stories/*.review_ledger.json'"
+_SEVERITIES = ("must-fix", "should-fix", "nice-to-have")
+_BUCKETS = (
+    "Discuss",
+    "FLIP-FLOP",
+    "Unverified",
+    "Dropped by verifier",
+    "Late should-fix",
+    "Blocking",
+    "Nice-to-have",
+)
 
 
-def _body(harness: str, filename: str) -> str:
-    return (agents_dir(harness) / filename).read_text(encoding="utf-8")
+def _body(harness: str, filename: str, mode: str = "unbound") -> str:
+    return (agents_dir(harness, mode) / filename).read_text(encoding="utf-8")
 
 
 def _frontmatter(text: str) -> dict:
@@ -47,11 +61,12 @@ def _frontmatter(text: str) -> dict:
 
 
 def _section(body: str, heading: str) -> str:
-    """Text from the column-0 ``heading`` up to the next column-0 ``##``/``###`` heading."""
+    """Text from the column-0 ``heading`` up to the next column-0 heading of the same or a higher level."""
     match = re.search(rf"^{re.escape(heading)}$", body, re.MULTILINE)
     assert match, f"missing column-0 heading {heading!r}"
+    level = len(heading) - len(heading.lstrip("#"))
     rest = body[match.end() :]
-    nxt = re.search(r"^#{2,3} ", rest, re.MULTILINE)
+    nxt = re.search(rf"^#{{2,{level}}} ", rest, re.MULTILINE)
     return rest[: nxt.start()] if nxt else rest
 
 
@@ -59,22 +74,13 @@ def _norm(text: str) -> str:
     return " ".join(text.split())
 
 
-def unfinished_block(body: str) -> str:
-    """The step-1 bullet about a committed-unfinished round (normalised)."""
-    flat = _norm(body)
-    start = flat.index('"round N committed unfinished"')
-    return flat[start : flat.index("- `status: no-change`", start)]
-
-
 # --------------------------------------------------------------------------- #
-# AC-1 — the verifier sub-agent
+# The verifier sub-agent (QS-453 AC-1, QS-455 AC-11)
 # --------------------------------------------------------------------------- #
 
 
 def test_verifier_registered_as_deep_subagent() -> None:
     assert _VERIFIER in render_agents.SUBAGENTS
-    assert len(render_agents.SUBAGENTS) == 13
-    assert len(render_agents.SUBAGENTS | render_agents.ORCHESTRATORS) == 23
     assert models.resolve(None, _VERIFIER) == "deep"
 
 
@@ -91,6 +97,12 @@ def test_verifier_opencode_permissions_deny_edit_and_bash() -> None:
     assert fm["permission"]["bash"] == {"*": "deny"}
 
 
+def _verifier_example(body: str) -> dict:
+    example = re.search(r"^```json\n(.*?)\n^```$", body, re.DOTALL | re.MULTILINE)
+    assert example, "missing literal example object"
+    return json.loads(example.group(1))
+
+
 @pytest.mark.parametrize("harness", _HARNESSES)
 def test_verifier_body_has_key_table_and_literal_example(harness: str) -> None:
     body = _body(harness, f"{_VERIFIER}.md")
@@ -100,15 +112,16 @@ def test_verifier_body_has_key_table_and_literal_example(harness: str) -> None:
         "| `findings[].verdict` |",
         "| `findings[].evidence` |",
         "| `findings[].reproduces_when` |",
-        "| `findings[].severity_action` |",
+        "| `findings[].graded` |",
+        "| `findings[].needs_user` |",
         "| `findings[].relation` |",
         "| `findings[].note` |",
+        "| `dropped` |",
     ):
         assert row in body, row
-    example = re.search(r"^```json\n(.*?)\n^```$", body, re.DOTALL | re.MULTILINE)
-    assert example, "missing literal example object"
-    obj = json.loads(example.group(1))
-    assert set(obj) == {"mode", "checks", "findings"}
+    assert "severity_action" not in body  # derived by `add` since QS-455, never an input
+    obj = _verifier_example(body)
+    assert set(obj) == {"mode", "checks", "findings", "dropped"}
     assert set(obj["findings"][0]) == {
         "key",
         "source",
@@ -118,161 +131,219 @@ def test_verifier_body_has_key_table_and_literal_example(harness: str) -> None:
         "verdict",
         "evidence",
         "reproduces_when",
-        "severity_action",
+        "graded",
+        "needs_user",
         "relation",
         "note",
     }
     assert "[[" not in body.split("\n---\n", 1)[1]
 
 
-# --------------------------------------------------------------------------- #
-# AC-2 / AC-4 — orchestrator protocol shape
-# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("harness", _HARNESSES)
+def test_verifier_literal_example_is_accepted_by_add(harness: str) -> None:
+    """The example the verifier copies from passes the ledger's own validation."""
+    obj = _verifier_example(_body(harness, f"{_VERIFIER}.md"))
+    snapshot = {check["ref"]: {"state": "accepted"} for check in obj["checks"]}
+    review_ledger._validate(obj, snapshot, [f["key"] for f in obj["findings"]])
+    assert obj["dropped"] == []
 
 
 @pytest.mark.parametrize("harness", _HARNESSES)
-@pytest.mark.parametrize("filename", _ORCHESTRATORS)
-def test_orchestrator_headings_in_order(harness: str, filename: str) -> None:
-    body = _body(harness, filename)
-    positions = []
-    for heading in _HEADINGS:
-        match = re.search(rf"^{re.escape(heading)}$", body, re.MULTILINE)
-        assert match, f"{filename}: missing column-0 {heading!r}"
-        positions.append(match.start())
-    assert positions == sorted(positions)
-    assert re.search(r"^### 1\. Fetch the PR diff and open the round$", body, re.MULTILINE)
-
-
-@pytest.mark.parametrize("harness", _HARNESSES)
-@pytest.mark.parametrize("filename", _ORCHESTRATORS)
-def test_orchestrator_step4_names_verifier_and_fallback(harness: str, filename: str) -> None:
-    step4 = _norm(_section(_body(harness, filename), "### 4. Verify findings"))
-    assert f"`{_VERIFIER}`" in step4
-    assert '"mode": "fallback"' in step4
-    for clause in (
-        '"verdict": null',
-        '"evidence": null',
-        '"reproduces_when": null',
-        '"severity_action": "keep"',
-        '"note": "unverified"',
-        '"checks": []',
-    ):
-        assert clause in step4, clause
-
-
-@pytest.mark.parametrize("harness", _HARNESSES)
-@pytest.mark.parametrize("filename", _ORCHESTRATORS)
-def test_orchestrator_uses_every_ledger_subcommand(harness: str, filename: str) -> None:
-    body = _body(harness, filename)
-    for sub in ("start-round", "add", "set", "check-round", "show"):
-        assert f"review_ledger.py {sub}" in body, sub
-    assert "<<'QS_LEDGER'" in body
-    # Fix #02 F-015: add is told which consolidated keys must come back.
-    assert "review_ledger.py add --issue {{issue}} --keys" in body
-    # Fix #03 F-032: the empty-key case is spelled out.
-    assert '--keys ""' in body
-    # Fix #05 F-050: the recovery "none" branch hands off to finish-task, never restarts into no-change.
-    assert "finish-task handoff" in unfinished_block(body)
-    # Fix #06 F-050 / F-053: restart only when code changed; otherwise step 8's all-skip finish, named explicitly.
-    assert "`changed_since_round`" in unfinished_block(body)
-    assert "all skipped" in unfinished_block(body)
-    # Fix #07 F-055: a requested full review survives the recovery.
-    assert "`--force-full`" in unfinished_block(body)
-    # Fix #03 F-037: recovery-accepted findings are routed to a fix plan.
-    assert "recovery" in unfinished_block(body) and "fix plan" in unfinished_block(body)
-    # Fix #02 F-016 / F-019: clean worktree checked and heads synced before the diff is fetched.
-    step1 = _section(body, "### 1. Fetch the PR diff and open the round")
-    assert "git status --porcelain" in step1
-    assert step1.index("git fetch origin {{branch}}") < step1.index("gh pr diff {{pr_number}}")
-    # Fix #02 F-027: a set refused after an in-round supersede is expected.
-    assert "is `superseded`" in _norm(_section(body, "### 8. Record decisions, fix plan, commit"))
-    # Fix #01 F-003: a committed-unfinished round is recovered through the CLI.
-    unfinished = _norm(body)[_norm(body).index('"round N committed unfinished"') :][:400]
-    assert "review_ledger.py set" in unfinished
-
-
-@pytest.mark.parametrize("harness", _HARNESSES)
-@pytest.mark.parametrize("filename", _ORCHESTRATORS)
-def test_orchestrator_triage_buckets_in_order_with_defaults(harness: str, filename: str) -> None:
-    step7 = _section(_body(harness, filename), "### 7. Interactive triage")
-    rows = re.findall(r"^\| (\d) \| `([^`]+)` \|(.*)\|$", step7, re.MULTILINE)
-    assert [label for _n, label, _rest in rows] == list(_BUCKETS)
-    assert [int(n) for n, _l, _r in rows] == list(range(1, 7))
-    defaults = {label: rest for _n, label, rest in rows}
-    assert "none — explicit decision" in defaults["FLIP-FLOP"]
-    assert "none — explicit decision" in defaults["Unverified"]
-    assert "reject" in defaults["Dropped by verifier"]
-    assert "fix" in defaults["Reopened"]
-    assert "fix" in defaults["Blocking"]
-    assert "reject (opt-in)" in defaults["Nice-to-have"]
-    assert '"fix all" covers rows 2 + 5' in _norm(step7)
-
-
-@pytest.mark.parametrize("harness", _HARNESSES)
-@pytest.mark.parametrize("filename", _ORCHESTRATORS)
-def test_orchestrator_fast_path_only_in_verified_mode(harness: str, filename: str) -> None:
-    step6 = _norm(_section(_body(harness, filename), "### 6. Zero-blocking fast path"))
-    assert "only in `verified` mode" in step6
-    assert "accepted_unchecked" in step6
-
-
-@pytest.mark.parametrize("harness", _HARNESSES)
-@pytest.mark.parametrize("filename", _ORCHESTRATORS)
-def test_orchestrator_check_round_before_fix_plan(harness: str, filename: str) -> None:
-    body = _body(harness, filename)
-    step8 = _section(body, "### 8. Record decisions, fix plan, commit")
-    assert "review_ledger.py check-round" in step8
-    assert step8.index("review_ledger.py check-round") < step8.index("next_review_fix_path")
-    # The fix-plan template (a fenced block with its own headings) names findings by ledger ID.
-    assert body.index("next_review_fix_path") < body.index("### [must-fix] F-003 — <title>")
+def test_verifier_contract(harness: str) -> None:
+    """AC-11: the severity grid (C-7), ``graded``, ``needs_user``, ``dropped``, and the C-11 inputs."""
+    body = _body(harness, f"{_VERIFIER}.md")
+    flat = _norm(body)
+    # C-7 — the grid, one row per severity, in order.
+    rows = re.findall(r"^ *\| `(must-fix|should-fix|nice-to-have)` \| (.+) \|$", body, re.MULTILINE)
+    assert [sev for sev, _ in rows] == list(_SEVERITIES)
+    grid = dict(rows)
+    assert "`CONFIRMED`" in grid["must-fix"] and "normal use" in grid["must-fix"]
+    assert "acceptance criterion or Contract" in grid["must-fix"]
+    assert "does not claim to handle" in grid["should-fix"]
+    assert "no concrete scenario" in grid["nice-to-have"]
+    # C-9 — graded is final, in both directions.
+    assert "`graded`" in flat and "both directions" in flat
+    # C-11 — needs_user's three triggers.
+    assert "`needs_user: true`" in flat
+    for trigger in ("`[discuss]`", "`Contracts`", "acceptance criterion", "differ in observable behaviour"):
+        assert trigger in flat, trigger
+    # C-11 — the two new inputs.
+    assert "story path" in flat
+    assert "raw output" in flat and "verbatim" in flat
+    # C-9 / DEC-21 — dropped.
+    assert "`dropped`" in flat
+    # The grid is the verifier's alone: no reviewer or implement agent renders it.
+    for other in (*_REVIEWERS, "qs-implement-task", "qs-implement-setup-task"):
+        assert "does not claim to handle" not in _body(harness, f"{other}.md"), other
 
 
 # --------------------------------------------------------------------------- #
-# AC-5 — ledger commit fences
+# The loop in the implement agents (AC-8)
 # --------------------------------------------------------------------------- #
 
-
-@pytest.mark.parametrize("harness", _HARNESSES)
-@pytest.mark.parametrize("filename", _ORCHESTRATORS)
-def test_orchestrator_commit_fences_carry_the_ledger(harness: str, filename: str) -> None:
-    commits = [f for f in _BASH_FENCE_RE.findall(_body(harness, filename)) if "git commit" in f]
-    assert len(commits) >= 2
-    for fence in commits:
-        assert "review_ledger.json" in fence
-
-
-# --------------------------------------------------------------------------- #
-# AC-6 — delta mode per orchestrator
-# --------------------------------------------------------------------------- #
-
-_DELTA = {
-    "qs-review-task.md": {
-        "qs-review-blind-hunter": "delta",
-        "qs-review-edge-case-hunter": "delta",
-        "qs-review-acceptance-auditor": "always full",
-        "qs-review-coderabbit": "always full",
-    },
-    "qs-verify-task.md": {
-        "qs-review-edge-case-hunter": "delta",
-        "qs-review-coderabbit": "always full",
-        "qs-review-regression-proof": "always full",
-    },
+_LOOP_COMMANDS = (
+    "review_ledger.py next-round --issue {{issue}}",
+    "review_ledger.py triage --issue {{issue}}",
+    "review_ledger.py set --issue {{issue}} --id <F-x> --to accepted",
+    "review_ledger.py set --issue {{issue}} --id <F-x> --to rejected --by user",
+    "review_ledger.py check-round --issue {{issue}}",
+    "review_ledger.py add --issue {{issue}} --keys",
+    "review_ledger.py cap --issue {{issue}} --decision",
+    "review_ledger.py show --issue {{issue}} --format md",
+    "gh pr comment {{pr_number}}",
+)
+_ACTIONS = ("review", "triage", "fix-then-review", "done", "ask-user")
+_INPUT_TABLE = {
+    "qs-review-blind-hunter": ("PR number", "the delta diff text, pasted"),
+    "qs-review-edge-case-hunter": ("PR number + worktree", "+ `base` + the ledger exclude pathspec"),
+    "qs-review-acceptance-auditor": ("PR number + story path", "—"),
+    "qs-review-regression-proof": ("PR number + story path + `explained`", "—"),
+    "qs-review-coderabbit": (None, "—"),
 }
 
 
+@pytest.mark.parametrize("mode", _MODES)
 @pytest.mark.parametrize("harness", _HARNESSES)
-@pytest.mark.parametrize("filename", _ORCHESTRATORS)
-def test_orchestrator_delta_roster(harness: str, filename: str) -> None:
-    body = _body(harness, filename)
-    rows = dict(re.findall(r"^\| `(qs-review-[a-z-]+)` \| (delta|always full)\b", body, re.MULTILINE))
-    assert rows == _DELTA[filename]
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_loop_contract(harness: str, filename: str, mode: str) -> None:
+    body = _body(harness, filename, mode)
     flat = _norm(body)
-    assert "docs/stories/QS-{{issue}}.review_ledger.json" in flat
-    assert "docs/stories/QS-{{issue}}.story_review_fix_*" in flat
+    loop = _section(body, "### 6. Review loop")
+
+    # Every ledger command of the loop, and the PR comment.
+    for command in _LOOP_COMMANDS:
+        assert command in loop, command
+    lane = "feature-factory" if mode == "bound" else "{{lane}}"
+    assert f"review_ledger.py start-round --issue {{{{issue}}}} --head <head> --lane {lane} <flags>" in loop
+    assert "<<'QS_LEDGER'" in loop and '--keys ""' in loop
+    assert "--coderabbit <ok|unavailable>" in loop and "--coderabbit-wait <N>" in loop
+
+    # One section per action `next-round` can return — and nothing else decides.
+    headings = re.findall(r"^#### Action `([a-z-]+)`$", loop, re.MULTILINE)
+    assert headings == list(_ACTIONS)
+    assert set(headings) == {"review", "triage", "fix-then-review", "done", "ask-user"}
+    assert "STOP and show the JSON" in _norm(loop)
+
+    # The flags the user's requests and the ask-user answers map to.
+    for flag in ("`--force-full`", "`--coderabbit`", "`cap --decision extend`", "`cap --decision finish"):
+        assert flag in _norm(loop), flag
+    for reason in ("`cap`", "`unverified`", "`coderabbit`"):
+        assert f"- {reason} —" in _norm(_section(loop, "#### Action `ask-user`")), reason
+    assert "sleep <coderabbit_wait>" in loop
+
+    # One push per round: the ledger commit waits for the fix.
+    triage = _section(loop, "#### Action `triage`")
+    assert "no push yet" in triage
+    assert "git push" not in triage
+    commits = [f for f in _BASH_FENCE_RE.findall(triage) if "git commit" in f]
+    assert len(commits) == 1 and 'git commit -m "QS-{{issue}}: review round <R>"' in commits[0]
+    assert commits[0].count("review_ledger.json") >= 2  # add + the commit's own pathspec
+    fix = _section(loop, "#### Action `fix-then-review`")
+    assert "QS-{{issue}}: fix review round <R>" in _norm(fix)
+    assert "git push origin {{branch}}" in fix
+
+    # The reviewer-input table: the roster's inputs, per round mode.
+    rows = {
+        agent: (full.strip(), delta.strip())
+        for agent, full, delta in re.findall(r"^ *\| `(qs-review-[a-z-]+)` \| (.+?) \| (.+?) \|$", loop, re.MULTILINE)
+    }
+    assert set(rows) == set(_INPUT_TABLE)
+    for agent, (full, delta) in _INPUT_TABLE.items():
+        assert rows[agent][1] == delta, agent
+        if full is not None:
+            assert rows[agent][0] == full, agent
+    assert "`poll` or `trigger`" in rows["qs-review-coderabbit"][0]
+    assert "git diff --name-only <rounds[0].head>..<head>" in loop  # `explained` (C-20)
+    assert "Spawn **exactly** the agents listed in `roster`" in flat
+    assert f"`{_VERIFIER}` **once**" in flat
+    assert "re-spawned **once**" in flat
+
+    # The doc-maintenance audit, uncapped form.
+    assert "gh pr diff {{pr_number}} --name-only" in loop
+    assert "`orchestrator:doc-maintenance`" in loop
+
+    # Resume: an open PR skips the implementation.
+    resume = flat[flat.index("**Resume (QS-455).**") :][:400]
+    assert "`pr_number` is not null" in resume and "review loop" in resume
+    assert flat.index("**Resume (QS-455).**") < flat.index("### 1. Load context")
+    assert "re-run `python scripts/qs/context.py` and capture `pr_number`" in flat
+
+    # The hand-off is finish-task, after the loop.
+    assert body.index("### 6. Review loop") < body.index("### 7. Hand off to finish-task")
+    assert '--next-cmd "finish-task"' in _section(body, "### 7. Hand off to finish-task")
+
+    # Gone: the wait before the gate, the fix-plan step, the review hand-off.
+    for gone in (
+        "Ready to run the quality gate?",
+        "latest_review_fix",
+        "fix plan",
+        "### 1b.",
+        "review-task",
+        "verify-task",
+        "existing_session_prompt",
+        "stale_fix_plans",
+        "story_review_fix",
+    ):
+        assert gone not in body, gone
+    assert "[[" not in body and "[%" not in body
+
+
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_implement_agents_can_run_loop(filename: str) -> None:
+    """AC-8: the implement agents hold the permissions the loop needs, on both harnesses."""
+    claude = _frontmatter(_body("claude", filename))
+    assert "Agent" in {t.strip() for t in claude["tools"].split(",")}
+    bash = _frontmatter(_body("opencode", filename))["permission"]["bash"]
+    for pattern in ("git merge-base*", "gh pr comment *", "python scripts/qs/*", "git push*", "git commit *"):
+        assert bash.get(pattern) == "allow", pattern
+    assert bash["*"] == "ask"
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_loop_names_every_ledger_rule_holder_not_the_rules(harness: str, filename: str) -> None:
+    """DEC-4: the rules live in ``review_ledger.py``. The loop text names no bucket default, no
+    roster per lane and no round arithmetic — it reads them from the JSON."""
+    loop = _section(_body(harness, filename), "### 6. Review loop")
+    # Only the three user buckets are named (they are what `triage` returns in `user`).
+    for bucket in ("Dropped by verifier", "Blocking", "Nice-to-have"):
+        assert bucket not in loop, bucket
+    assert "bug-product" not in loop
+    assert not re.search(r"round (?:≥|>=|≤|<=) ?\d", loop)
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_loop_actions_match_the_ledger(harness: str, filename: str) -> None:
+    """Every action ``_next_action`` can return has its section, and no section is orphaned."""
+    source = (REPO_ROOT / "scripts" / "qs" / "review_ledger.py").read_text(encoding="utf-8")
+    start = source.index("def _next_action(")
+    returned = set(re.findall(r'return out\("([a-z-]+)"', source[start : source.index("def _next(", start)]))
+    loop = _section(_body(harness, filename), "### 6. Review loop")
+    assert returned == set(re.findall(r"^#### Action `([a-z-]+)`$", loop, re.MULTILINE))
+    assert list(review_ledger._BUCKET_DEFAULTS) == list(_BUCKETS)
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_implement_git_add_excludes_ledger(harness: str, filename: str) -> None:
+    """A ``git add`` that stages code paths never takes the ledger along; the loop's own
+    ledger-only ``git add`` is the one line that stages it."""
+    adds = [
+        line.strip()
+        for fence in _BASH_FENCE_RE.findall(_body(harness, filename))
+        for line in fence.splitlines()
+        if line.strip().startswith("git add ")
+    ]
+    code_adds = [line for line in adds if line != 'git add "docs/stories/QS-{{issue}}.review_ledger.json"']
+    assert code_adds, "no implementation git add line"
+    assert len(adds) - len(code_adds) == 1, "exactly one ledger-only git add (the loop's)"
+    for line in code_adds:
+        assert _LEDGER_EXCLUDE in line, line
 
 
 # --------------------------------------------------------------------------- #
-# AC-7 / AC-8 / AC-9 — reviewers and verify-task specifics
+# Reviewers (QS-453 AC-7, QS-455 AC-11)
 # --------------------------------------------------------------------------- #
 
 
@@ -285,17 +356,39 @@ def test_blind_hunter_is_muzzled(harness: str) -> None:
 
 
 @pytest.mark.parametrize("harness", _HARNESSES)
-def test_verify_task_keeps_pr_comments(harness: str) -> None:
-    flat = _norm(_body(harness, "qs-verify-task.md"))
-    assert "post them as a PR comment" in flat
-    assert "post the triage summary as a PR comment" in flat
-    assert "only durable record" not in flat
-    assert "handoff as step 4" not in flat
+@pytest.mark.parametrize(
+    "agent", ["qs-review-edge-case-hunter", "qs-review-acceptance-auditor", "qs-review-regression-proof"]
+)
+def test_reviewers_render_discuss(harness: str, agent: str) -> None:
+    """C-14: three reviewers may tag a finding ``[discuss]``; severity sections are unchanged."""
+    body = _body(harness, f"{agent}.md")
+    assert "`[discuss]`" in body
+    assert "must-fix" in body and "should-fix" in body
 
 
 @pytest.mark.parametrize("harness", _HARNESSES)
-def test_regression_proof_counts_ledger_as_explained(harness: str) -> None:
-    assert "docs/stories/QS-<N>.review_ledger.json" in _body(harness, "qs-review-regression-proof.md")
+def test_reviewers_without_discuss(harness: str) -> None:
+    """The diff-only reviewer and the CodeRabbit wrapper have no decision to raise."""
+    for agent in ("qs-review-blind-hunter", "qs-review-coderabbit"):
+        assert "[discuss]" not in _body(harness, f"{agent}.md"), agent
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+def test_acceptance_auditor_audits_contracts(harness: str) -> None:
+    flat = _norm(_body(harness, "qs-review-acceptance-auditor.md"))
+    assert "`Contracts`" in flat
+    assert "deviation" in flat and "must-fix" in flat
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+def test_regression_proof_uses_explained_paths(harness: str) -> None:
+    """C-20: the files a review fix touched come from the orchestrator, not from fix plans."""
+    body = _body(harness, "qs-review-regression-proof.md")
+    flat = _norm(body)
+    assert "+ `explained`" in flat  # an input, passed by the orchestrator
+    assert "paths passed as `explained`" in flat  # … and what audit (c) counts as explained
+    assert "docs/stories/QS-<N>.review_ledger.json" in flat
+    assert "story_review_fix" not in body
 
 
 @pytest.mark.parametrize("harness", _HARNESSES)
@@ -303,8 +396,90 @@ def test_coderabbit_parses_coderabbit_authored_only(harness: str) -> None:
     assert "authored by CodeRabbit" in _norm(_body(harness, "qs-review-coderabbit.md"))
 
 
+@pytest.mark.parametrize("harness", _HARNESSES)
+def test_coderabbit_modes(harness: str) -> None:
+    """C-18: ``poll`` never posts; ``trigger`` posts once; the first output line is a status."""
+    body = _body(harness, "qs-review-coderabbit.md")
+    flat = _norm(body)
+    assert "`mode`" in flat and "`poll`" in flat and "`trigger`" in flat
+    poll = flat[flat.index("**`poll`**") : flat.index("**`trigger`**")]
+    assert "never post" in poll
+    assert "@coderabbitai review" not in poll
+    trigger = flat[flat.index("**`trigger`**") :][:500]
+    assert "`@coderabbitai review`" in trigger and "once" in trigger
+    assert "`CodeRabbit: ok`" in flat
+    assert "`CodeRabbit: unavailable (<reason>)`" in flat
+    assert "; retry in <N> min" in flat
+    assert "Next included review available in <N> minutes" in flat
+    # The old should-fix fallback finding is gone.
+    assert "CodeRabbit unavailable" not in body
+    assert "### [should-fix] CodeRabbit" not in body
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("agent", [*_REVIEWERS, _VERIFIER])
+def test_review_subagents_name_the_implement_agents(harness: str, agent: str) -> None:
+    """D5: the six code-review sub-agents are spawned by the implement agents now."""
+    body = _body(harness, f"{agent}.md")
+    for removed in _REMOVED:
+        assert removed not in body, removed
+    assert "story_review_fix" not in body
+    assert "qs-implement-task" in body
+
+
 # --------------------------------------------------------------------------- #
-# AC-11 / AC-12 — permissions and implement phases
+# Removals (C-16, AC-10)
+# --------------------------------------------------------------------------- #
+
+_G1 = (
+    r"review-task|verify-task|latest_review_fix|next_review_fix_path|find_latest_review_fix"
+    r"|fix[-_]plan[-_]path|existing_session_prompt|story_review_fix|stale_fix_plans"
+)
+_G2 = r"4 global|global four|4-reviewer|Ready to run the quality gate"
+_AC10_PATHS = (
+    "scripts/qs",
+    ".claude/commands",
+    ".claude/settings.json",
+    "opencode.json",
+    "docs/workflow",
+    "docs/agents",
+    "CLAUDE.md",
+    "AGENTS.md",
+)
+
+
+@pytest.mark.parametrize("pattern", [_G1, _G2], ids=["G1", "G2"])
+def test_removed_phases_are_gone(pattern: str) -> None:
+    """AC-10: no tracked pipeline file names a removed phase, flag, helper or count."""
+    tracked = subprocess.run(
+        ["git", "ls-files", "-z", "--", *_AC10_PATHS], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+    ).stdout.split("\0")
+    regex = re.compile(pattern)
+    hits = []
+    for rel in filter(None, tracked):
+        path = REPO_ROOT / rel
+        if not path.is_file():  # deleted in the working tree, not yet committed
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        hits += [f"{rel}:{n}: {line.strip()}" for n, line in enumerate(text.splitlines(), 1) if regex.search(line)]
+    assert not hits, "\n".join(hits)
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+def test_removed_orchestrators_are_not_rendered(harness: str) -> None:
+    rendered = {p.stem for p in agents_dir(harness).glob("*.md")}
+    assert not rendered & set(_REMOVED)
+    assert not set(_REMOVED) & (render_agents.ORCHESTRATORS | render_agents.LANE_AWARE | models.STEMS)
+    for name in ("review-task", "verify-task"):
+        assert not (REPO_ROOT / ".claude" / "commands" / f"{name}.md").exists()
+        assert not (REPO_ROOT / "scripts" / "qs" / "agent_templates" / f"qs-{name}.md.j2").exists()
+
+
+# --------------------------------------------------------------------------- #
+# Permissions
 # --------------------------------------------------------------------------- #
 
 
@@ -312,20 +487,6 @@ def test_claude_settings_allow_review_ledger() -> None:
     allow = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"]["allow"]
     assert "Bash(python scripts/qs/review_ledger.py:*)" in allow
     assert "Bash(python **/scripts/qs/review_ledger.py:*)" in allow
-
-
-@pytest.mark.parametrize("harness", _HARNESSES)
-@pytest.mark.parametrize("filename", ["qs-implement-task.md", "qs-implement-setup-task.md"])
-def test_implement_git_add_excludes_ledger(harness: str, filename: str) -> None:
-    adds = [
-        line
-        for fence in _BASH_FENCE_RE.findall(_body(harness, filename))
-        for line in fence.splitlines()
-        if line.startswith("git add ")
-    ]
-    assert adds
-    for line in adds:
-        assert _LEDGER_EXCLUDE in line, line
 
 
 def test_paths_exist() -> None:

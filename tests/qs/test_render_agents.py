@@ -344,6 +344,62 @@ def test_render_writes_nothing_to_stdout(tmp_path: Path, capsys) -> None:
     assert captured.out == ""
 
 
+def _stale_agents(out: Path) -> dict[str, list[Path]]:
+    """Plant, in both harness dirs, an orphan ``qs-*.md``, a non-``qs`` file and a non-agent file."""
+    planted: dict[str, list[Path]] = {"orphan": [], "kept": []}
+    for hdir in (".claude", ".opencode"):
+        agents = out / hdir / "agents"
+        _write(agents / "qs-review-task.md", "a phase removed from the templates\n")
+        _write(agents / "my-own-agent.md", "not a qs agent\n")
+        _write(agents / "qs-notes.txt", "not an agent file\n")
+        _write(out / hdir / "qs-elsewhere.md", "not in agents/\n")
+        planted["orphan"].append(agents / "qs-review-task.md")
+        planted["kept"] += [agents / "my-own-agent.md", agents / "qs-notes.txt", out / hdir / "qs-elsewhere.md"]
+    return planted
+
+
+def test_render_prunes_orphans(tmp_path: Path) -> None:
+    """QS-455 C-16: a rendered ``qs-*.md`` without a template is removed, in both harness dirs."""
+    tdir = _synthetic_templates(tmp_path)
+    out = tmp_path / "out"
+    planted = _stale_agents(out)
+    written = r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=out, templates_dir=tdir)
+    assert len(written) == 2
+    assert all(p.is_file() for p in written)
+    assert not any(p.exists() for p in planted["orphan"])
+    assert all(p.is_file() for p in planted["kept"])
+    for hdir in (".claude", ".opencode"):
+        assert {p.name for p in (out / hdir / "agents").glob("qs-*.md")} == {"qs-synthetic.md"}
+
+
+def test_render_error_prunes_nothing(tmp_path: Path) -> None:
+    """A render that fails — at any template, before or after others were written — deletes nothing."""
+    tdir = _synthetic_templates(tmp_path)
+    # Sorted after ``qs-synthetic``: the first template is already written when this one fails.
+    _write(tdir / "qs-zz-broken.md.j2", '[% extends "_base.md.j2" %][% block body %][[ nope ]][% endblock %]')
+    out = tmp_path / "out"
+    planted = _stale_agents(out)
+    with pytest.raises(r.RenderError):
+        r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=out, templates_dir=tdir)
+    assert (out / ".claude" / "agents" / "qs-synthetic.md").is_file()
+    assert all(p.is_file() for p in planted["orphan"] + planted["kept"])
+
+
+def test_render_prune_survives_an_unremovable_orphan(tmp_path: Path, monkeypatch) -> None:
+    """The render succeeded: a file that cannot be removed is left in place, not an error."""
+    tdir = _synthetic_templates(tmp_path)
+    out = tmp_path / "out"
+    planted = _stale_agents(out)
+
+    def _deny(self: Path, *a, **k) -> None:
+        raise PermissionError(str(self))
+
+    monkeypatch.setattr(Path, "unlink", _deny)
+    written = r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=out, templates_dir=tdir)
+    assert len(written) == 2
+    assert all(p.is_file() for p in planted["orphan"])
+
+
 def test_render_underscore_files_skipped(tmp_path: Path) -> None:
     tdir = _synthetic_templates(tmp_path)
     written = r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=tmp_path / "o", templates_dir=tdir)
@@ -412,7 +468,7 @@ def test_render_policy_path_translates_per_harness(tmp_path: Path) -> None:
     assert (agents_o / "qs-finish-task.md").read_text() == (
         "model=github-copilot/claude-haiku-4.5 effort=None\n"
     )
-    assert (agents_c / "qs-create-plan.md").read_text() == "model=claude-opus-5-5 effort=high\n"
+    assert (agents_c / "qs-create-plan.md").read_text() == "model=claude-fable-5-2 effort=high\n"
     assert (agents_o / "qs-create-plan.md").read_text() == (
         "model=github-copilot/gpt-6-astra effort=high\n"
     )
@@ -551,7 +607,7 @@ def test_main_in_process(tmp_path: Path, capsys, monkeypatch) -> None:
     assert rc == 0
     out = capsys.readouterr().out
     assert str(tmp_path / ".claude" / "agents") in out
-    assert len(list((tmp_path / ".claude" / "agents").glob("*.md"))) == 23
+    assert len(list((tmp_path / ".claude" / "agents").glob("*.md"))) == 22
 
 
 def test_main_render_error(tmp_path: Path, capsys, monkeypatch) -> None:
@@ -570,7 +626,7 @@ def test_main_subprocess(tmp_path: Path) -> None:
         cwd=REPO_ROOT, capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stderr
-    assert len(list((tmp_path / ".opencode" / "agents").glob("*.md"))) == 23
+    assert len(list((tmp_path / ".opencode" / "agents").glob("*.md"))) == 22
 
 
 # ---------------------------------------------------------------------------
@@ -582,11 +638,11 @@ def test_registry_invariants() -> None:
     assert r.LANE_AWARE <= r.ORCHESTRATORS
     assert set() == r.ORCHESTRATORS & r.SUBAGENTS
     union = r.ORCHESTRATORS | r.SUBAGENTS
-    assert len(union) == 23
+    assert len(union) == 22
     glob = {p.name.removesuffix(".md.j2") for p in TEMPLATES_DIR.glob("*.md.j2") if not p.name.startswith("_")}
     assert glob == union
-    assert len(r.ORCHESTRATORS) == 10
-    assert len(r.SUBAGENTS) == 13
+    assert len(r.ORCHESTRATORS) == 8
+    assert len(r.SUBAGENTS) == 14
 
 
 # ---------------------------------------------------------------------------
@@ -616,7 +672,7 @@ def test_all_templates_render_both_modes(tmp_path: Path) -> None:
         out = _render_real(tmp_path, bound=bound)
         for hdir in (".claude", ".opencode"):
             files = list((out / hdir / "agents").glob("*.md"))
-            assert len(files) == 23
+            assert len(files) == 22
             for f in files:
                 text = f.read_text()
                 assert "[[" not in text
@@ -632,7 +688,7 @@ def test_all_templates_render_bound_to_an_epic_factory_context(tmp_path: Path) -
     out = _render_real(tmp_path, bound=True, labels=_EPIC_FACTORY_LABELS)
     for hdir in (".claude", ".opencode"):
         files = list((out / hdir / "agents").glob("*.md"))
-        assert len(files) == 23
+        assert len(files) == 22
         for f in files:
             text = f.read_text()
             assert "[[" not in text
@@ -675,9 +731,9 @@ def test_claude_frontmatter_contract(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("labels", "stem", "expected"),
     [
-        (["kind:feature", "target:factory", "scale:task"], "qs-create-plan", "claude-opus-5-5"),
+        (["kind:feature", "target:factory", "scale:task"], "qs-create-plan", "claude-fable-5-2"),
         (["kind:bug", "target:product", "scale:task"], "qs-diagnose-task", "claude-opus-5-5"),
-        (["target:factory", "scale:epic"], "qs-create-plan", "claude-opus-5-5"),
+        (["target:factory", "scale:epic"], "qs-create-plan", "claude-fable-5-2"),
     ],
 )
 def test_claude_frontmatter_model_by_lane(
@@ -728,10 +784,7 @@ def test_lane_aware_inlining_bound(tmp_path: Path) -> None:
 
 def test_lane_aware_fallback_unbound(tmp_path: Path) -> None:
     out = _render_real(tmp_path, bound=False)
-    readonly = {
-        "qs-create-plan", "qs-decompose-epic", "qs-diagnose-task", "qs-review-task",
-        "qs-verify-task",
-    }
+    readonly = {"qs-create-plan", "qs-decompose-epic", "qs-diagnose-task"}
     for stem in r.LANE_AWARE:
         text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
         assert "**Lane (QS-332).** Also capture `lane`" in text
@@ -789,7 +842,7 @@ def test_pinned_task_facts_texts(tmp_path: Path) -> None:
     bound = _render_real(tmp_path, bound=True)
     btext = (bound / ".claude" / "agents" / "qs-setup-task.md").read_text()
     assert "## Task facts (rendered)\n- Issue: #42 — A title" in btext
-    assert "Volatile facts (PR number, latest review fix, story existence) are not rendered" in btext
+    assert "Volatile facts (PR number, story existence) are not rendered" in btext
 
 
 def test_lookup_failed_task_facts(tmp_path: Path, monkeypatch) -> None:

@@ -48,7 +48,7 @@ python scripts/qs/quality_gate.py --seed-testmon-status  # read-only: report the
 - **Logging**: lazy `%s`, no f-strings in log calls, no periods at end.
 - **Translations**: NEVER edit `translations/en.json` — edit `strings.json`, run `bash scripts/generate-translations.sh`.
 
-## Pipeline — seven static agents
+## Pipeline — eight phase agents
 
 Each phase runs as an OpenCode session with the corresponding static
 agent activated (via the agent picker in the OpenCode UI):
@@ -57,12 +57,16 @@ agent activated (via the agent picker in the OpenCode UI):
 | -------------------- | ------------------------- | ------------- |
 | Setup task           | `qs-setup-task`           | main checkout |
 | Create plan          | `qs-create-plan`          | worktree      |
+| Diagnose task        | `qs-diagnose-task`        | worktree      |
 | Decompose epic       | `qs-decompose-epic`       | worktree      |
 | Implement (product)  | `qs-implement-task`       | worktree      |
 | Implement (dev-env)  | `qs-implement-setup-task` | worktree      |
-| Review task          | `qs-review-task`          | worktree      |
 | Finish task          | `qs-finish-task`          | worktree      |
 | Release              | `qs-release`              | main checkout |
+
+There is no review phase (QS-455): each implement agent runs the
+adversarial review loop on its own PR in the same session, then hands
+off to `finish-task`.
 
 Static agents live in `.opencode/agents/`. They discover task context
 at runtime via `python scripts/qs/context.py` (no per-task rendering).

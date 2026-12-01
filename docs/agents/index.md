@@ -113,9 +113,10 @@ This tree stays in sync with the code via three layered defences:
   files it claims to describe. The drift checker
   (`scripts/qs/check_doc_drift.py`) validates that every path
   exists; missing paths → exit 2.
-- **Agent body steps** — the create-plan, implement-task,
-  implement-setup-task, and review-task agents each invoke
-  `check_doc_drift.py` at the right phase. See
+- **Agent body steps** — the create-plan, diagnose-task,
+  decompose-epic, implement-task and implement-setup-task agents each
+  invoke `check_doc_drift.py` at the right phase (the implement agents
+  twice: before the commit, and in their review loop on the PR diff). See
   [../workflow/project-rules.md](../workflow/project-rules.md) ("Doc
   maintenance" subsection) for the contract; the agent templates under
   `scripts/qs/agent_templates/` are the implementation (the
