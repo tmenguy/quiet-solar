@@ -413,13 +413,15 @@ Paste the block's **inner** JSON (without the fence) into `add`, and
 pass every consolidated key with `--keys` — `add` rejects an object that
 drops or invents a finding. With no consolidated findings, pass
 `--keys ""` (the round still records its checks). Pass `--coderabbit`
-exactly when `start-round` returned a non-null `coderabbit`: `ok` when
-the wrapper's first line is `CodeRabbit: ok`, `unavailable` otherwise
-(also when the wrapper itself was lost); when that line ends with
-`; retry in <N> min`, add `--coderabbit-wait <N>`:
+exactly when `start-round` returned a non-null `coderabbit` — and never
+otherwise: `ok` when the wrapper's first line is `CodeRabbit: ok`,
+`unavailable` otherwise (also when the wrapper itself was lost). Add
+`--coderabbit-wait <N>` only with `unavailable`, and only when that line
+ends with `; retry in <N> min`. Both flags are optional in the command
+below:
 
 ```bash
-python scripts/qs/review_ledger.py add --issue {{issue}} --keys <C-1,C-2,…> --coderabbit <ok|unavailable> --coderabbit-wait <N> <<'QS_LEDGER'
+python scripts/qs/review_ledger.py add --issue {{issue}} --keys <C-1,C-2,…> [--coderabbit <ok|unavailable>] [--coderabbit-wait <N>] <<'QS_LEDGER'
 <the JSON object>
 QS_LEDGER
 ```
@@ -431,6 +433,8 @@ QS_LEDGER
 - exit 1 `"consolidation dropped findings"` → consolidate again with the
   listed `dropped` items under their own keys, re-run the verifier, and
   `add` once more; a second such refusal → STOP and show it.
+- exit 1 whose error names a `--coderabbit` flag → the object is not in
+  cause: fix the flags and run `add` again.
 - any other exit 1 on the verifier's object → show the error and re-ask
   the verifier once with it; a second exit 1 → use the fallback above.
 - exit 1 on the fallback object, or a lifecycle error → HALT with the
@@ -481,10 +485,12 @@ and `coderabbit_wait`.
 
 #### Action `review`
 
-1. **CodeRabbit wait.** When `coderabbit_wait` is not `null`: wait that
-   many seconds first (`sleep <coderabbit_wait>` — in the background, or
-   with the harness's own wait, when a long foreground sleep is
-   blocked), and the extra flag of this round is `--coderabbit`.
+1. **CodeRabbit wait.** When `next-round` itself answered `review` with a
+   `coderabbit_wait` that is not `null`: wait that many seconds first
+   (`sleep <coderabbit_wait>` — in the background, or with the harness's
+   own wait, when a long foreground sleep is blocked), and the extra
+   flag of this round is `--coderabbit`. A `review` you run on the
+   user's answer or request never waits.
 2. **Open the round.**
 
    [[ review_open_round("<flags>") | indent(3) ]]
@@ -502,7 +508,7 @@ and `coderabbit_wait`.
    | `qs-review-edge-case-hunter` | PR number + worktree | + `base` + the ledger exclude pathspec |
    | `qs-review-acceptance-auditor` | PR number + story path | — |
    | `qs-review-regression-proof` | PR number + story path + `explained` | — |
-   | `qs-review-coderabbit` | PR number + `mode` (the round's `coderabbit`: `poll` or `trigger`) | — |
+   | `qs-review-coderabbit` | PR number + `mode` (the round's `coderabbit`: `poll` or `trigger`) + `already_read` (`yes` / `no`: the round's `coderabbit_read`) | the same |
 
    `explained` is the list of files a review fix touched: the ledger
    path plus `git diff --name-only <rounds[0].head>..<head>`
@@ -605,6 +611,12 @@ once** — the ledger commit and the fix commit together:
 git push origin {{branch}}
 ```
 
+A fix that commits nothing — an edit of the PR body, or a finding that
+turns out to need no change — leaves the code where the last round saw
+it, so `next-round` would answer `fix-then-review` again. Push the
+ledger commit, then run the action `review` with `--force-full`: its
+verifier checks the accepted findings.
+
 #### Action `done`
 
 The loop is over.
@@ -649,7 +661,8 @@ QS_COMMENT
   fix. Show the remaining delay when `coderabbit_wait` is not `null`.
   "finish without CodeRabbit" (recommended) →
   `cap --decision finish --note "CodeRabbit unavailable"`; "launch it
-  now" → the action `review` with `--coderabbit`; "come back later" →
+  now" → the action `review` with `--coderabbit`, without waiting (it
+  may come back rate-limited); "come back later" →
   record nothing and stop here: the next `next-round` answers from the
   clock.
 

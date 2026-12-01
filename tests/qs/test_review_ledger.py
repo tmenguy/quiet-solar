@@ -725,6 +725,14 @@ def test_add_coderabbit_flag_wait_rejects_negative_and_non_integer(led: Ledger) 
     ].startswith("usage:")
 
 
+def test_add_coderabbit_flag_wait_out_of_range_is_a_json_error(led: Ledger) -> None:
+    """Review fix F-012: a garbled delay never surfaces as a traceback."""
+    led.start()
+    err = led.fail("add", "--coderabbit", "unavailable", "--coderabbit-wait", "99999999999", stdin=_obj())
+    assert "--coderabbit-wait" in err["error"]
+    assert led.data()["rounds"][-1]["added"] is False
+
+
 def test_add_coderabbit_flag_wait_stores_retry_time(led: Ledger, mod: ModuleType) -> None:
     led.monkeypatch.setattr(mod, "_now", lambda: NOW)
     led.start()
@@ -1038,6 +1046,7 @@ def test_start_round_first_round_is_full(led: Ledger) -> None:
             "qs-review-coderabbit",
         ],
         "coderabbit": "poll",
+        "coderabbit_read": False,
     }
     assert led.data()["rounds"] == [
         {"n": 1, "head": _head(led.repo), "added": False, "mode": "full", "coderabbit_expected": "poll"}
@@ -1092,6 +1101,7 @@ def test_start_round_no_change_same_head(led: Ledger) -> None:
         "reason": None,
         "roster": [],
         "coderabbit": None,
+        "coderabbit_read": True,
     }
     assert len(led.data()["rounds"]) == 1
 
@@ -1743,6 +1753,7 @@ def _round1(led: Ledger, coderabbit: str) -> None:
     ("case", "expected", "mode"),
     [
         ("round-1", "poll", "full"),
+        ("round-1-flag", "poll", "full"),  # review fix F-010: nothing to ask again before the first read
         ("round-2-after-ok", None, "full"),
         ("round-2-after-unavailable", "trigger", "full"),
         ("round-2-flag", "trigger", "full"),
@@ -1758,7 +1769,7 @@ def test_start_round_coderabbit(led: Ledger, case: str, expected: str | None, mo
     extra: tuple[str, ...] = ("--coderabbit",) if "flag" in case else ()
     if "forced" in case:
         extra = (*extra, "--force-full")
-    if case != "round-1":
+    if not case.startswith("round-1"):
         _round1(led, "ok" if case == "round-2-after-ok" else "unavailable")
         if not case.startswith("unchanged"):
             _commit(led.repo, "a.py", "two\n")
@@ -1786,11 +1797,72 @@ def test_start_round_coderabbit_only_round_on_unchanged_head(led: Ledger) -> Non
         "reason": "coderabbit only",
         "roster": [_RABBIT],
         "coderabbit": "trigger",
+        "coderabbit_read": False,
     }
     led.auto_coderabbit = False
     led.fail("add", "--keys=", stdin=_obj())  # the result is required
     led.ok("add", "--coderabbit", "ok", stdin=_obj([_finding(source=_RABBIT)]))
     assert led.data()["rounds"][-1]["coderabbit"] == "ok"
+
+
+def test_start_round_coderabbit_waits_for_the_stated_retry_time(led: Ledger, mod: ModuleType) -> None:
+    """Review fix F-002: the one retry is not spent before CodeRabbit's stated retry time.
+
+    Round 1 is unavailable for 30 minutes and has a fix. Round 2 starts 10 minutes later: no
+    CodeRabbit. Round 3 starts after the retry time: the retry happens there, in a delta round.
+    """
+    led.monkeypatch.setattr(mod, "_now", lambda: NOW)
+    led.start()
+    led.ok("add", "--coderabbit", "unavailable", "--coderabbit-wait", "30", stdin=_obj([_finding()]))
+    led.set("F-001", "accepted")
+    led.commit_ledger()
+    _commit(led.repo, "a.py", "fix 1\n")
+
+    led.monkeypatch.setattr(mod, "_now", lambda: NOW + timedelta(minutes=10))
+    out2 = led.start()
+    assert (out2["round"], out2["coderabbit"], out2["coderabbit_read"]) == (2, None, False)
+    assert _RABBIT not in out2["roster"]
+    led.add(_obj([_finding()], [_check("F-001")]))
+    led.set("F-002", "accepted")
+    led.commit_ledger()
+    _commit(led.repo, "a.py", "fix 2\n")
+
+    led.monkeypatch.setattr(mod, "_now", lambda: NOW + timedelta(minutes=30))
+    out3 = led.start()
+    assert (out3["round"], out3["mode"], out3["coderabbit"]) == (3, "delta", "trigger")
+    assert out3["roster"] == [_EDGE, _BLIND, _RABBIT]
+    led.ok("add", "--coderabbit", "ok", stdin=_obj([], [_check("F-002")]))
+    led.commit_ledger()
+    _commit(led.repo, "a.py", "later\n")
+    out4 = led.start()  # the retry is spent, and a review was read
+    assert (out4["coderabbit"], out4["coderabbit_read"]) == (None, True)
+
+
+@pytest.mark.parametrize(("first", "expected"), [("ok", True), ("unavailable", False)])
+def test_start_round_reports_whether_a_coderabbit_review_was_read(led: Ledger, first: str, expected: bool) -> None:
+    """Review fix F-005: the wrapper is told whether a CodeRabbit review was already read."""
+    assert led.start()["coderabbit_read"] is False
+    led.ok("add", "--coderabbit", first, stdin=_obj())
+    led.commit_ledger()
+    assert led.start("--coderabbit")["coderabbit_read"] is expected
+
+
+@pytest.mark.parametrize("new_code", [False, True])
+def test_start_round_committed_unadded_round_fails(led: Ledger, new_code: bool) -> None:
+    """Review fix F-003: a round committed before its findings were recorded is a hand-made
+    state. start-round stops with an error instead of answering no-change (an endless
+    next-round / start-round loop) or stacking a new round on top of it."""
+    led.start()
+    led.commit_ledger()  # committed between start-round and add
+    if new_code:
+        _commit(led.repo, "a.py", "two\n")
+    before = led.path.read_bytes()
+    assert led.next()["action"] == "review"
+    err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE)
+    assert err["error"] == "round 1 was committed before its findings were recorded"
+    assert err["round"] == 1 and "hint" in err
+    assert led.path.read_bytes() == before
+    assert len(led.data()["rounds"]) == 1
 
 
 @pytest.mark.parametrize("lane", [None, "feature", "review-task"])
@@ -1903,6 +1975,13 @@ def _t_flip_flop(led: Ledger) -> None:
     led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001")], [_check("F-001")]))
 
 
+def _t_needs_user_challenged(led: Ledger) -> None:
+    led.round(_obj([_finding()]), {"F-001": ("rejected", "user")})
+    _commit(led.repo, "a.py", "two\n")
+    led.start()
+    led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001", needs_user=True)]))
+
+
 def _t_needs_user_flip_flop(led: Ledger) -> None:
     _accepted_round1(led)
     led.start()
@@ -1958,7 +2037,10 @@ _TRIAGE_CASES: dict[str, tuple[Callable[[Ledger], None], str, str, tuple[str, ..
     "reopened-needs-user": (_t_reopened_needs_user, "F-001", "Discuss", ("user", "fix")),
     "challenged": (_t_challenged, "F-001", "FLIP-FLOP", ("user", "skip")),
     "flip-flop": (_t_flip_flop, "F-002", "FLIP-FLOP", ("user", "skip")),
-    "needs-user-outranks-flip-flop": (_t_needs_user_flip_flop, "F-002", "Discuss", ("user", "fix")),
+    # Review fix F-013: still the user's (Discuss outranks FLIP-FLOP), but the recommended
+    # option keeps the earlier decision, as for any flip-flop.
+    "needs-user-outranks-flip-flop": (_t_needs_user_flip_flop, "F-002", "Discuss", ("user", "skip")),
+    "needs-user-outranks-challenged": (_t_needs_user_challenged, "F-001", "Discuss", ("user", "skip")),
     "fallback-must-fix": (_t_fallback("must-fix"), "F-001", "Unverified", ("user", "fix")),
     "fallback-should-fix": (_t_fallback("should-fix"), "F-001", "Unverified", ("user", "skip")),
     "fallback-nice-to-have": (
@@ -2223,6 +2305,46 @@ def _n_resolved_round_2(led: Ledger) -> None:
     led.round(_obj([], [_check("F-001")]))
 
 
+def _n_code_after_clean_round(led: Ledger) -> None:
+    led.round(_obj())
+    _commit(led.repo, "a.py", "landed after the review\n")
+
+
+def _n_code_after_resolved_round_2(led: Ledger) -> None:
+    _n_resolved_round_2(led)
+    _commit(led.repo, "a.py", "landed after the review\n")
+
+
+def _n_code_after_coderabbit_unavailable(led: Ledger) -> None:
+    _n_coderabbit(5)(led)
+    _commit(led.repo, "a.py", "landed after the review\n")
+
+
+def _n_unknown_head_after_clean_round(led: Ledger) -> None:
+    led.round(_obj())
+    data = led.data()
+    data["rounds"][-1]["head"] = "0" * 40  # not a commit of this repo: nothing provable
+    led.write(data)
+    led.commit_ledger()
+
+
+def _n_coderabbit_owed_after_round_2(wait: int) -> Callable[[Ledger], None]:
+    """Round 1: CodeRabbit unavailable for ``wait`` minutes, and one fix. Round 2 starts at
+    once (before the retry time, so without CodeRabbit) and resolves it."""
+
+    def build(led: Ledger) -> None:
+        led.start()
+        led.ok("add", "--coderabbit", "unavailable", "--coderabbit-wait", str(wait), stdin=_obj([_finding()]))
+        led.set("F-001", "accepted")
+        led.commit_ledger()
+        _commit(led.repo, "a.py", "fix\n")
+        assert led.start()["coderabbit"] is None
+        led.add(_obj([], [_check("F-001")]))
+        led.commit_ledger()
+
+    return build
+
+
 # case → (builder, action, reason or None, fields)
 _NEXT_CASES: dict[str, tuple[Callable[[Ledger], None], str, str | None, dict[str, Any]]] = {
     "r1-no-ledger": (_n_no_ledger, "review", None, {"round": 0, "max": 4}),
@@ -2233,6 +2355,24 @@ _NEXT_CASES: dict[str, tuple[Callable[[Ledger], None], str, str | None, dict[str
     "r4-open": (_n_open, "triage", None, {"open": ["F-001"], "fix": []}),
     "r4-decided-uncommitted": (_n_decided_uncommitted, "triage", None, {"open": [], "fix": ["F-001"]}),
     "r4-extend-uncommitted": (_n_extended_uncommitted, "triage", None, {"max": 5}),
+    # Review fix F-014: a clean loop does not hand unreviewed code to finish-task.
+    "r4b-code-after-clean-round": (_n_code_after_clean_round, "review", None, {"round": 1, "coderabbit_wait": None}),
+    "r4b-code-after-resolved-round-2": (_n_code_after_resolved_round_2, "review", None, {"round": 2}),
+    "r4b-code-outranks-coderabbit": (_n_code_after_coderabbit_unavailable, "review", None, {"coderabbit_wait": None}),
+    "r6-unknown-head-is-not-a-change": (_n_unknown_head_after_clean_round, "done", None, {"round": 1}),
+    # Review fix F-002: the retry is still owed after a round that started before the retry time.
+    "r5-owed-after-round-2-in-5-min": (
+        _n_coderabbit_owed_after_round_2(5),
+        "review",
+        None,
+        {"round": 2, "coderabbit_wait": 300},
+    ),
+    "r5-owed-after-round-2-in-46-min": (
+        _n_coderabbit_owed_after_round_2(46),
+        "ask-user",
+        "coderabbit",
+        {"round": 2, "coderabbit_wait": 2760},
+    ),
     "r5-retry-in-5-min": (_n_coderabbit(5), "review", None, {"coderabbit_wait": 300, "round": 1}),
     "r5-retry-in-10-min": (_n_coderabbit(10), "review", None, {"coderabbit_wait": 600}),
     "r5-retry-time-passed": (_n_coderabbit(0), "review", None, {"coderabbit_wait": 0}),

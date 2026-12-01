@@ -67,7 +67,9 @@ or — only when told to — ask for one, once.
 
 ## Input
 
-The PR number and a `mode`, passed in your invocation prompt:
+The PR number, a `mode` and `already_read` (`yes` / `no` — whether the
+orchestrator already read a CodeRabbit review of this PR in an earlier
+round), passed in your invocation prompt:
 
 - **`poll`** — read CodeRabbit's automatic review. You never post
   anything on the PR in this mode: no comment, no request, whatever you
@@ -76,7 +78,8 @@ The PR number and a `mode`, passed in your invocation prompt:
   `@coderabbitai review` exactly once (with no earlier review, that
   covers the whole PR), then read the result as in `poll`.
 
-A missing or unknown `mode` is `poll`.
+A missing or unknown `mode` is `poll`; a missing `already_read` is
+`yes` (post, as asked).
 
 ## What to do
 
@@ -84,7 +87,11 @@ A missing or unknown `mode` is `poll`.
    ```bash
    gh pr view {{pr_number}} --json reviews,comments
    ```
-2. **Mode `trigger` only** — post the request, once:
+2. **Mode `trigger` only.** When `already_read` is `no` and step 1 shows
+   a review CodeRabbit already posted: do not post anything — that
+   review was never read (it landed after an earlier wait ran out).
+   Read it in step 4; the status is `CodeRabbit: ok`. Otherwise post the
+   request, once:
 [% if harness == "opencode" %]
    (use the `:owner` / `:repo` placeholders `gh api` resolves
    automatically from the current repo — single-brace `{owner}` /
@@ -104,8 +111,9 @@ A missing or unknown `mode` is `poll`.
    in total. Stop waiting as soon as one of these is true:
    - CodeRabbit posted its review (in mode `trigger`: a review newer
      than your request) → **ok**;
-   - CodeRabbit posted a rate-limit comment → **unavailable**, reason
-     `rate limit`. When that comment says "Next included review
+   - CodeRabbit posted a rate-limit comment (in mode `trigger`: one
+     newer than your request — an older one is a past limit) →
+     **unavailable**, reason `rate limit`. When that comment says "Next included review
      available in <N> minutes", report that `<N>` as the retry delay;
      any other wording → no delay reported;
    - the ~5 minutes ran out → **unavailable**, reason `no review after

@@ -202,9 +202,14 @@ def _now() -> datetime:
 # --- start-round --------------------------------------------------------------
 
 
+def _diff_rc(ctx: _Ctx, base: str, head: str) -> int:
+    """``git diff --quiet`` on the code (the ledger excluded): 0 same, 1 differs, else a git error."""
+    return _git(ctx.root, "diff", "--quiet", base, head, "--", ".", *ctx.excludes).returncode
+
+
 def _changed_since(ctx: _Ctx, base: str, head: str) -> bool:
     """Code (the ledger excluded) differs between ``base`` and ``head``; git error → changed."""
-    return _git(ctx.root, "diff", "--quiet", base, head, "--", ".", *ctx.excludes).returncode != 0
+    return _diff_rc(ctx, base, head) != 0
 
 
 # The routing lives in one place — ``next-round`` (C-1 rule 4 sends an open
@@ -224,18 +229,30 @@ def _roster(lane: str, mode: str) -> list[str]:
     return ["qs-review-blind-hunter", "qs-review-edge-case-hunter", "qs-review-acceptance-auditor"]
 
 
-def _coderabbit(rounds: list[dict[str, Any]], n: int, mode: str, flag: bool) -> str | None:
+def _coderabbit_owed(rounds: list[dict[str, Any]]) -> bool:
+    """Round 1 got no CodeRabbit review and it was not asked again since (DEC-13: one retry)."""
+    return (
+        bool(rounds)
+        and rounds[0].get("coderabbit") == "unavailable"
+        and not any(r.get("coderabbit_expected") for r in rounds[1:])
+    )
+
+
+def _coderabbit(rounds: list[dict[str, Any]], n: int, mode: str, flag: bool, now: datetime) -> str | None:
     """What the CodeRabbit wrapper does in round ``n``: ``poll``, ``trigger`` or nothing (C-4, DEC-13).
 
     ``rounds`` are the rounds before ``n``. CodeRabbit reviews once per PR:
-    read in round 1, retried in a full round 2 only when round 1 got no
-    result, otherwise only on the user's explicit request (``flag``).
+    read in round 1 (``poll`` wins there — nothing was read yet, so there
+    is nothing to ask again); retried once when round 1 got no result, in
+    the first later round that starts at or after its stated retry time
+    (round 2 when no time was stated); otherwise only on the user's
+    explicit request (``flag``).
     """
-    if flag or mode == "coderabbit":
-        return "trigger"
     if n == 1:
         return "poll"
-    if n == 2 and mode == "full" and rounds and rounds[0].get("coderabbit") == "unavailable":
+    if flag or mode == "coderabbit":
+        return "trigger"
+    if _coderabbit_owed(rounds) and not _coderabbit_wait(rounds[0], now):
         return "trigger"
     return None
 
@@ -299,6 +316,16 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     data = load(ctx.path)
     rounds = data["rounds"]
     common = {"discarded": discarded}
+    if rounds and not rounds[-1].get("added"):
+        # The ledger is clean here (a dirty unfinished round was discarded above), so this
+        # round was committed by hand between start-round and add: stop, never loop on it
+        # (``no-change``) nor stack a new round on top of it.
+        _fail(
+            f"round {rounds[-1]['n']} was committed before its findings were recorded",
+            round=rounds[-1]["n"],
+            hint="hand-made state: remove that round from the ledger's history (revert its commit), then run next-round",
+            **common,
+        )
     if rounds:
         open_ids = [f["id"] for f in data["findings"] if f["state"] == "open"]
         if open_ids:
@@ -314,8 +341,12 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     if args.lane not in LANES:
         _fail("--lane is required (one of the six lanes)", lane=args.lane, lanes=list(LANES))
 
+    # Whether a CodeRabbit review was already read: the wrapper then knows that a review
+    # sitting on the PR is an old one (``trigger`` asks for a new one) or an unread one.
+    read = any(r.get("coderabbit") == "ok" for r in rounds)
+
     def new_round(n: int, mode: str, base: str | None, reason: str | None) -> dict[str, Any]:
-        expected = _coderabbit(rounds, n, mode, args.coderabbit)
+        expected = _coderabbit(rounds, n, mode, args.coderabbit, _now())
         roster = _roster(args.lane, mode) + ([CODERABBIT_AGENT] if expected else [])
         rounds.append({"n": n, "head": head, "added": False, "mode": mode, "coderabbit_expected": expected})
         save(ctx.path, data)
@@ -328,6 +359,7 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             "reason": reason,
             "roster": roster,
             "coderabbit": expected,
+            "coderabbit_read": read,
         }
 
     if not rounds:
@@ -347,6 +379,7 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             "reason": None,
             "roster": [],
             "coderabbit": None,
+            "coderabbit_read": read,
         }
     mode, base, reason = "full", None, None
     if args.force_full:
@@ -712,7 +745,10 @@ def _coderabbit_result(rnd: dict[str, Any], args: argparse.Namespace) -> tuple[s
         _fail("--coderabbit-wait is only valid with --coderabbit unavailable")
     if args.coderabbit_wait < 0:
         _fail("--coderabbit-wait must be >= 0", value=args.coderabbit_wait)
-    retry_at = _now() + timedelta(minutes=args.coderabbit_wait)
+    try:
+        retry_at = _now() + timedelta(minutes=args.coderabbit_wait)
+    except OverflowError:
+        _fail("--coderabbit-wait is out of range", value=args.coderabbit_wait)
     return args.coderabbit, retry_at.isoformat(timespec="seconds")
 
 
@@ -812,7 +848,7 @@ def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
     severity = finding["severity"]
     if finding.get("needs_user", False):
         return "Discuss"
-    if (rnd.get("effects") or {}).get(finding["id"]) in ("flip-flop", "challenged"):
+    if (rnd.get("effects") or {}).get(finding["id"]) in _FLIP_EFFECTS:
         return "FLIP-FLOP"
     if rnd.get("verify_mode") == "fallback" and severity != "nice-to-have":
         return "Unverified"
@@ -825,11 +861,19 @@ def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
     return "Nice-to-have"
 
 
-def _recommended(bucket: str, severity: str) -> str:
+_FLIP_EFFECTS = ("flip-flop", "challenged")
+
+
+def _recommended(bucket: str, severity: str, effect: str | None) -> str:
+    """The option listed first for a finding the user decides (C-2).
+
+    A flip-flop or a challenge — in its own bucket, or in ``Discuss`` because
+    it also needs the user — recommends keeping the earlier decision.
+    """
+    if bucket == "FLIP-FLOP" or (bucket == "Discuss" and effect in _FLIP_EFFECTS):
+        return "skip"
     if bucket == "Discuss":
         return "fix"
-    if bucket == "FLIP-FLOP":
-        return "skip"  # keep the earlier decision
     return "fix" if severity == "must-fix" else "skip"
 
 
@@ -855,7 +899,7 @@ def cmd_triage(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
                     "severity": f["severity"],
                     "title": f["title"],
                     "note": f["note"],
-                    "recommended": _recommended(bucket, f["severity"]),
+                    "recommended": _recommended(bucket, f["severity"], (rnd.get("effects") or {}).get(f["id"])),
                 }
             )
             continue
@@ -896,12 +940,15 @@ def _coderabbit_wait(rnd: dict[str, Any], now: datetime) -> int | None:
     return max(0, math.ceil((retry_at - now).total_seconds()))
 
 
-def _next_action(data: dict[str, Any], dirty: bool, changed: bool, now: datetime) -> dict[str, Any]:
+def _next_action(
+    data: dict[str, Any], dirty: bool, changed: bool, now: datetime, *, moved: bool = False
+) -> dict[str, Any]:
     """What the review loop does next — the rule table of C-1, first match.
 
     ``dirty``: the ledger file differs from ``HEAD``. ``changed``: code
-    differs between the last round's head and ``HEAD``. ``now``: the clock
-    rule 5 reads.
+    differs between the last round's head and ``HEAD``, or git could not
+    tell. ``moved``: it provably differs (rule 4b never starts a round on
+    a head git cannot diff). ``now``: the clock rule 5 reads.
     """
     rounds = data["rounds"]
     limit = data.get("max_review_rounds", MAX_REVIEW_ROUNDS)
@@ -930,12 +977,14 @@ def _next_action(data: dict[str, Any], dirty: bool, changed: bool, now: datetime
     if isinstance(closed, dict) and closed.get("round") == n:
         return out("done", "the loop was closed on the user's decision")  # rule 2
     if not last.get("added"):
-        return out("review", f"round {n} was started but never recorded: start-round redoes it")  # rule 3
+        return out("review", f"round {n} was started but never recorded")  # rule 3
     if open_ids or dirty:
         return out("triage", "open findings" if open_ids else "the ledger has uncommitted changes")  # rule 4
     if not fix and not unchecked:
-        if n == 1 and last.get("coderabbit") == "unavailable":
-            wait = _coderabbit_wait(last, now)
+        if moved:
+            return out("review", "code changed since the last reviewed head")  # rule 4b
+        if _coderabbit_owed(rounds):
+            wait = _coderabbit_wait(rounds[0], now)
             if wait is not None and wait <= CODERABBIT_AUTO_WAIT_S:
                 return out("review", "CodeRabbit was unavailable: wait, then one CodeRabbit-only round", wait)  # rule 5
             return out("ask-user", "coderabbit", wait)  # rule 5
@@ -950,8 +999,8 @@ def _next_action(data: dict[str, Any], dirty: bool, changed: bool, now: datetime
 
 
 def _next(ctx: _Ctx, data: dict[str, Any]) -> dict[str, Any]:
-    changed = bool(data["rounds"]) and _changed_since(ctx, data["rounds"][-1]["head"], "HEAD")
-    return _next_action(data, _dirty(ctx), changed, _now())
+    rc = _diff_rc(ctx, data["rounds"][-1]["head"], "HEAD") if data["rounds"] else 0
+    return _next_action(data, _dirty(ctx), rc != 0, _now(), moved=rc == 1)
 
 
 def cmd_next_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:

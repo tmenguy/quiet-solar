@@ -237,7 +237,11 @@ loop from the ledger — `next-round` says where it stands.
 - **Then delta rounds** — against the last reviewed head — while the
   previous round accepted a finding. A forced, non-ancestor or
   merge-crossing round is full.
-- **Every fix is followed by a review round.**
+- **Every fix is followed by a review round** — forced when the fix
+  left no commit (a PR-body edit).
+- **A clean loop does not end on unreviewed code**: when nothing is left
+  to fix but code changed since the last reviewed head, the next action
+  is a review, not the end.
 - **The cap is 4 rounds.** At the cap the user is asked *before* any
   further fix: "fix and run one more round" or "finish".
 - **From round 3 on, only must-fix findings are fixed.** A confirmed
@@ -259,13 +263,16 @@ plus `qs-review-coderabbit` when CodeRabbit is due (below).
 
 CodeRabbit's free plan has an hourly limit, and its re-review on every
 push is switched off (`.coderabbit.yaml`). Its wrapper **reads** the
-automatic review in round 1 (`mode: poll` — it never posts), **asks**
-for one in round 2 only when round 1 got none (`mode: trigger`), and
-otherwise runs only on the user's request ("CodeRabbit again"). When
-round 1 leaves nothing to fix and CodeRabbit was unavailable: a stated
-delay of 10 minutes or less → the loop waits, then runs one
-CodeRabbit-only round; a longer or unknown delay → the user is asked.
-One retry; still unavailable → the loop ends and the PR comment says so.
+automatic review in round 1 (`mode: poll` — it never posts). When round
+1 got none, it **asks** for one once (`mode: trigger`), in the first
+later round that starts at or after CodeRabbit's stated retry time
+(round 2 when it stated none) — and if a review landed on the PR in the
+meantime, it reads that one instead of asking again. Otherwise it runs
+only on the user's request ("CodeRabbit again"). When nothing is left to
+fix and that retry is still owed: a remaining delay of 10 minutes or
+less → the loop waits, then runs one CodeRabbit-only round; a longer or
+unknown delay → the user is asked. One retry; still unavailable → the
+loop ends and the PR comment says so.
 
 ### The finding verifier grades
 

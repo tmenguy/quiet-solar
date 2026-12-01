@@ -198,7 +198,8 @@ _INPUT_TABLE = {
     "qs-review-edge-case-hunter": ("PR number + worktree", "+ `base` + the ledger exclude pathspec"),
     "qs-review-acceptance-auditor": ("PR number + story path", "—"),
     "qs-review-regression-proof": ("PR number + story path + `explained`", "—"),
-    "qs-review-coderabbit": (None, "—"),
+    # Review fix F-006: CodeRabbit can be in a delta roster ("CodeRabbit again"), same inputs.
+    "qs-review-coderabbit": (None, "the same"),
 }
 
 
@@ -216,7 +217,7 @@ def test_loop_contract(harness: str, filename: str, mode: str) -> None:
     lane = "feature-factory" if mode == "bound" else "{{lane}}"
     assert f"review_ledger.py start-round --issue {{{{issue}}}} --head <head> --lane {lane} <flags>" in loop
     assert "<<'QS_LEDGER'" in loop and '--keys ""' in loop
-    assert "--coderabbit <ok|unavailable>" in loop and "--coderabbit-wait <N>" in loop
+    assert "[--coderabbit <ok|unavailable>] [--coderabbit-wait <N>]" in loop  # review fix F-007: optional flags
 
     # One section per action `next-round` can return — and nothing else decides.
     headings = re.findall(r"^#### Action `([a-z-]+)`$", loop, re.MULTILINE)
@@ -253,6 +254,7 @@ def test_loop_contract(harness: str, filename: str, mode: str) -> None:
         if full is not None:
             assert rows[agent][0] == full, agent
     assert "`poll` or `trigger`" in rows["qs-review-coderabbit"][0]
+    assert "`already_read`" in rows["qs-review-coderabbit"][0] and "`coderabbit_read`" in rows["qs-review-coderabbit"][0]
     assert "git diff --name-only <rounds[0].head>..<head>" in loop  # `explained` (C-20)
     assert "Spawn **exactly** the agents listed in `roster`" in flat
     assert f"`{_VERIFIER}` **once**" in flat
@@ -491,3 +493,64 @@ def test_claude_settings_allow_review_ledger() -> None:
 
 def test_paths_exist() -> None:
     assert Path(REPO_ROOT / "scripts" / "qs" / "review_ledger.py").is_file()
+
+
+# --------------------------------------------------------------------------- #
+# Review fixes, round 1 (QS-455 PR 456)
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_fix_f001_a_fix_without_a_commit_forces_a_review(harness: str, filename: str) -> None:
+    """F-001: a fix that commits nothing (a PR-body edit) must not leave ``next-round``
+    answering ``fix-then-review`` forever."""
+    fix = _norm(_section(_section(_body(harness, filename), "### 6. Review loop"), "#### Action `fix-then-review`"))
+    clause = fix[fix.index("commits nothing") :][:400]
+    assert "the action `review` with `--force-full`" in clause
+    assert "PR body" in clause
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_fix_f007_add_flag_errors_are_not_verifier_errors(harness: str, filename: str) -> None:
+    """F-007: an error about ``add``'s own flags is fixed and retried — it never burns the
+    verifier re-ask and the fallback."""
+    loop = _norm(_section(_body(harness, filename), "### 6. Review loop"))
+    flags = loop.index("names a `--coderabbit` flag")
+    assert "fix the flags and run `add` again" in loop[flags:][:300]
+    assert flags < loop.index("any other exit 1 on the verifier's object")
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_fix_f011_launch_it_now_does_not_wait(harness: str, filename: str) -> None:
+    """F-011: the wait belongs to the ``review`` that ``next-round`` itself answered."""
+    loop = _section(_body(harness, filename), "### 6. Review loop")
+    step1 = _norm(_section(loop, "#### Action `review`"))[:500]
+    assert "When `next-round` itself answered `review` with a `coderabbit_wait`" in step1
+    ask = _norm(_section(loop, "#### Action `ask-user`"))
+    now = ask[ask.index('"launch it now"') :][:200]
+    assert "with `--coderabbit`" in now and "without waiting" in now
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+def test_fix_f004_f005_coderabbit_trigger_reads_before_it_posts(harness: str) -> None:
+    """F-005: in ``trigger`` mode an unread review already on the PR is read, not asked again.
+    F-004: a rate-limit comment older than the request does not end the wait."""
+    flat = _norm(_body(harness, "qs-review-coderabbit.md"))
+    assert "`already_read`" in flat
+    unread = flat[flat.index("`already_read` is `no`") :][:400]
+    assert "do not post" in unread and "CodeRabbit: ok" in unread
+    limit = flat[flat.index("posted a rate-limit comment") :][:200]
+    assert "newer than your request" in limit
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+def test_fix_f008_completeness_walk_follows_the_document_template(harness: str) -> None:
+    """F-008: on an epic document or a diagnosis story the walk does not report sections
+    their template does not define."""
+    flat = _norm(_body(harness, "qs-plan-concrete-planner.md"))
+    walk = flat[flat.index("**Completeness**") :]
+    assert "only when the document has" in walk
+    assert "epic document" in walk and "not a finding" in walk
