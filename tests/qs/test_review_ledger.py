@@ -1049,7 +1049,7 @@ def test_start_round_first_round_is_full(led: Ledger) -> None:
         "coderabbit_read": False,
     }
     assert led.data()["rounds"] == [
-        {"n": 1, "head": _head(led.repo), "added": False, "mode": "full", "coderabbit_expected": "poll"}
+        {"n": 1, "head": _head(led.repo), "added": False, "mode": "full", "coderabbit_expected": "poll", "flags": []}
     ]
 
 
@@ -1058,8 +1058,7 @@ def test_start_round_unknown_head_fails(led: Ledger) -> None:
 
 
 def test_start_round_discards_untracked_ledger(led: Ledger) -> None:
-    led.start()
-    led.add(_obj([_finding()]))
+    led.start()  # started, never recorded
     out = led.start()
     assert out["discarded"] is True
     assert out["round"] == 1
@@ -1070,8 +1069,7 @@ def test_start_round_discards_dirty_tracked_ledger(led: Ledger) -> None:
     led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
     committed = led.path.read_text(encoding="utf-8")
     _commit(led.repo, "a.py", "two\n")
-    led.start()
-    led.add(_obj([_finding()], [_check("F-001")]))
+    led.start()  # round 2 started, never recorded
     _git(led.repo, "add", "--", LEDGER_REL)  # staged counts as dirty too
     out = led.start()
     assert out["discarded"] is True
@@ -1419,17 +1417,21 @@ def test_scenario_3_user_reject_challenged_vs_default_skip_new(led: Ledger) -> N
     assert led.finding("F-002")["state"] == "rejected"
 
 
-def test_scenario_4_crash_after_add_then_new_push_redoes_round(led: Ledger) -> None:
+def test_scenario_4_crash_after_add_is_finished_by_triage_not_redone(led: Ledger) -> None:
+    """QS-455 review fix F-019: a recorded round is never thrown away. A crash after ``add``
+    resumes at ``triage`` (next-round rule 4), and the code pushed meanwhile gets its own round."""
     led.start()
     led.add(_obj([_finding()]))  # crash: never decided nor committed
     _commit(led.repo, "a.py", "pushed\n")
-    out = led.start()
-    assert (out["status"], out["discarded"], out["round"], out["mode"]) == ("new", True, 1, "full")
-    led.add(_obj([_finding()]))
-    led.set("F-001", "accepted")
+    assert led.next()["action"] == "triage"
+    err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE)
+    assert err["error"] == "round 1 is recorded but not committed"
+    assert led.ok("triage")["applied"] == [{"id": "F-001", "bucket": "Blocking", "to": "accepted", "by": "auto"}]
     led.ok("check-round")
     led.commit_ledger()
     assert [f["id"] for f in led.data()["findings"]] == ["F-001"]
+    assert led.next()["action"] == "review"  # the push is this round's fix as far as the ledger can tell
+    assert led.start()["round"] == 2
 
 
 def test_scenario_5_fallback_round_then_verified_checks_it(led: Ledger) -> None:
@@ -1870,7 +1872,16 @@ def test_start_round_requires_lane(led: Ledger, lane: str | None) -> None:
     args = () if lane is None else ("--lane", lane)
     err = led.fail("start-round", "--head", _head(led.repo), *args)
     assert "--lane is required" in err["error"]
+    assert err["discarded"] is False
     assert not led.path.exists()
+
+
+def test_start_round_lane_error_says_a_round_was_discarded(led: Ledger) -> None:
+    """Review fix F-020: the dirty unfinished round is reset before the lane check — say so."""
+    led.start()
+    err = led.fail("start-round", "--head", _head(led.repo))
+    assert "--lane is required" in err["error"]
+    assert err["discarded"] is True
 
 
 def test_start_round_requires_lane_after_the_existing_checks(led: Ledger) -> None:
@@ -2558,6 +2569,7 @@ def test_legacy_ledger(legacy: Ledger) -> None:
             "effects": {},
             "coderabbit": None,
             "coderabbit_retry_at": None,
+            "flags": [],
         }
     assert [{k: v for k, v in f.items() if k != "needs_user"} for f in shown["findings"]] == raw["findings"]
 
@@ -2585,3 +2597,98 @@ def test_legacy_finding_reopens(legacy: Ledger) -> None:
     legacy.ok("check-round")
     legacy.commit_ledger()
     assert legacy.next()["action"] == "ask-user"  # round 10 is past the cap of 4
+
+
+# ---------------------------------------------------------------------------
+# QS-455 PR 456, review round 2 — requested rounds (F-017, F-018, F-019)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("flag", "mode", "coderabbit"),
+    [("--force-full", "full", None), ("--coderabbit", "coderabbit", "trigger")],
+)
+def test_start_round_redoes_a_discarded_requested_round(
+    led: Ledger, flag: str, mode: str, coderabbit: str | None
+) -> None:
+    """F-017: a round the user asked for ("Review again" / "CodeRabbit again") and that was
+    interrupted before ``add`` is redone as it was opened, not answered ``no-change``."""
+    led.round(_obj())
+    first = led.start(flag)
+    assert (first["round"], first["mode"], first["coderabbit"]) == (2, mode, coderabbit)
+    assert led.data()["rounds"][-1]["flags"] == [flag.removeprefix("--")]
+    assert led.next()["action"] == "review"  # rule 3: started, never recorded
+    redo = led.start()  # the resumed session passes no flag
+    assert (redo["status"], redo["discarded"]) == ("new", True)
+    assert (redo["round"], redo["mode"], redo["coderabbit"]) == (2, mode, coderabbit)
+    assert redo["roster"] == first["roster"]
+    assert led.data()["rounds"][-1]["flags"] == [flag.removeprefix("--")]
+
+
+def test_start_round_redo_of_a_plain_round_is_unchanged(led: Ledger) -> None:
+    led.round(_obj())
+    _commit(led.repo, "a.py", "two\n")
+    assert led.start()["mode"] == "full"
+    redo = led.start()
+    assert (redo["discarded"], redo["round"], redo["reason"]) == (True, 2, None)
+    assert led.data()["rounds"][-1]["flags"] == []
+
+
+@pytest.mark.parametrize("flag", ["--force-full", "--coderabbit"])
+def test_start_round_refuses_a_requested_round_before_the_fix(led: Ledger, flag: str) -> None:
+    """F-018: a round requested while the last round's accepted findings are not fixed would
+    reopen them as STILL-PRESENT one round later — and skip a should-fix as "late"."""
+    led.round(_obj([_finding(severity="should-fix")]), {"F-001": ("accepted", None)})
+    before = led.path.read_bytes()
+    err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE, flag)
+    assert err["error"] == "round 1 has accepted findings that are not fixed yet"
+    assert (err["round"], err["fix"], err["discarded"]) == (1, ["F-001"], False)
+    assert "--fixed-no-commit" in err["hint"]
+    assert led.path.read_bytes() == before
+    _commit(led.repo, "a.py", "the fix\n")
+    assert led.start(flag)["round"] == 2  # once the fix is committed the request is served
+
+
+def test_start_round_fixed_no_commit_declares_a_fix_without_a_commit(led: Ledger) -> None:
+    """DEC-24 / F-001: the one way past that refusal is to say the fix left no commit."""
+    led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
+    assert led.next()["action"] == "fix-then-review"
+    assert led.start()["status"] == "no-change"
+    out = led.start("--fixed-no-commit")
+    assert (out["status"], out["round"], out["mode"], out["reason"]) == ("new", 2, "full", "fixed without a commit")
+    assert led.data()["rounds"][-1]["flags"] == ["fixed-no-commit"]
+    led.add(_obj([], [_check("F-001")]))
+    led.commit_ledger()
+    assert led.next()["action"] == "done"
+
+
+def test_start_round_requested_round_is_served_when_only_unchecked_findings_remain(led: Ledger) -> None:
+    """The ``unverified`` question's "re-run the round" is ``--force-full`` on unchecked findings."""
+    _n_unchecked(led)
+    assert led.next()["reason"] == "unverified"
+    assert led.start("--force-full")["round"] == 3
+
+
+@pytest.mark.parametrize("decided", [False, True])
+def test_start_round_refuses_to_discard_a_recorded_round(led: Ledger, decided: bool) -> None:
+    """F-019: a round ``add`` recorded — with the user's decisions — is not reset by a new
+    request; it is finished by ``triage`` first."""
+    led.start()
+    led.add(_obj([_finding(needs_user=True)]))
+    if decided:
+        led.set("F-001", "accepted", note="option B")
+    before = led.path.read_bytes()
+    err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE, "--force-full")
+    assert err["error"] == "round 1 is recorded but not committed"
+    assert (err["round"], err["discarded"]) == (1, False)
+    assert "next-round" in err["hint"]
+    assert led.path.read_bytes() == before
+    assert led.next()["action"] == "triage"
+
+
+def test_start_round_refuses_to_discard_an_uncommitted_cap_answer(led: Ledger) -> None:
+    _accepting_rounds(led, 4)
+    led.ok("cap", "--decision", "extend")
+    err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE, "--force-full")
+    assert err["error"] == "round 4 is recorded but not committed"
+    assert led.data()["max_review_rounds"] == 5

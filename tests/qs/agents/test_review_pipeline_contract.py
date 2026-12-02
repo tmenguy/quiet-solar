@@ -507,7 +507,8 @@ def test_fix_f001_a_fix_without_a_commit_forces_a_review(harness: str, filename:
     answering ``fix-then-review`` forever."""
     fix = _norm(_section(_section(_body(harness, filename), "### 6. Review loop"), "#### Action `fix-then-review`"))
     clause = fix[fix.index("commits nothing") :][:400]
-    assert "the action `review` with `--force-full`" in clause
+    # Round 2 (F-018): the dedicated flag — `--force-full` is refused while fixes are not committed.
+    assert "the action `review` with `--fixed-no-commit`" in clause
     assert "PR body" in clause
 
 
@@ -554,3 +555,53 @@ def test_fix_f008_completeness_walk_follows_the_document_template(harness: str) 
     walk = flat[flat.index("**Completeness**") :]
     assert "only when the document has" in walk
     assert "epic document" in walk and "not a finding" in walk
+
+
+# --------------------------------------------------------------------------- #
+# Review fixes, round 2 (QS-455 PR 456)
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_fix_f015_done_always_pushes(harness: str, filename: str) -> None:
+    """F-015: ``triage`` leaves its ledger commit unpushed, so ``done`` pushes in every case —
+    not only when it had a ledger change of its own to commit."""
+    done = _norm(_section(_section(_body(harness, filename), "### 6. Review loop"), "#### Action `done`"))
+    step1 = done[: done.index("2. Post **one** PR comment")]
+    assert "Then `git push origin {{branch}}` in every case" in step1
+    assert "then `git push origin {{branch}}`." not in step1  # the old push, inside the "if dirty" clause
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_fix_f016_resume_on_a_finished_loop_does_not_run_done_again(harness: str, filename: str) -> None:
+    flat = _norm(_body(harness, filename))
+    resume = flat[flat.index("**Resume (QS-455).**") : flat.index("**Lane (QS-332).**")]
+    assert "the first `next-round` of this session answers `done`" in resume
+    assert "do not run the action `done` again" in resume
+    assert "comment" in resume and "the user's request" in resume
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_fix_f017_f018_f019_start_round_answers_are_named(harness: str, filename: str) -> None:
+    """Every new ``start-round`` exit has a named way out — never the catch-all STOP for a
+    state the loop itself can produce."""
+    loop = _norm(_section(_body(harness, filename), "### 6. Review loop"))
+    assert '"is recorded but not committed"' in loop
+    unfixed = loop[loop.index('"has accepted findings that are not fixed yet"') :][:300]
+    assert "`fix-then-review`" in unfixed
+    assert "`--fixed-no-commit`" in loop
+    assert "redoing it" in loop
+
+
+def test_start_round_errors_named_in_the_loop_exist_in_the_ledger() -> None:
+    source = (REPO_ROOT / "scripts" / "qs" / "review_ledger.py").read_text(encoding="utf-8")
+    for phrase in (
+        "is recorded but not committed",
+        "has accepted findings that are not fixed yet",
+        "committed unfinished",
+        "recovery decisions are not committed yet",
+    ):
+        assert phrase in source, phrase

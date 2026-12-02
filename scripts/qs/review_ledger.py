@@ -91,7 +91,11 @@ _ROUND_DEFAULTS: dict[str, Any] = {
     "effects": {},
     "coderabbit": None,
     "coderabbit_retry_at": None,
+    "flags": [],
 }
+# The flags a round can be opened with; stored on the round so an interrupted
+# round is redone as it was asked for (QS-455 review fix F-017).
+ROUND_FLAGS = ("force-full", "coderabbit", "fixed-no-commit")
 _WHERE_RE = re.compile(r"^(?P<path>[^\s:]+)(:\d+(-\d+)?)?$")
 _LIVE = ("accepted", "resolved")
 
@@ -290,9 +294,22 @@ def _commit_sha(ctx: _Ctx, rev: str) -> str:
     return proc.stdout.strip()
 
 
+def _working_copy(ctx: _Ctx) -> dict[str, Any] | None:
+    """The ledger as it is on disk, or ``None`` when it does not load."""
+    try:
+        return load(ctx.path)
+    except LedgerError:
+        return None
+
+
 def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     head = _commit_sha(ctx, args.head)
     discarded = False
+    flags = {
+        name
+        for name, given in zip(ROUND_FLAGS, (args.force_full, args.coderabbit, args.fixed_no_commit), strict=True)
+        if given
+    }
     working = _recovery_copy(ctx) if _dirty(ctx) else None
     if working is not None:
         _fail(
@@ -304,6 +321,21 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             discarded=False,
         )
     if _dirty(ctx):
+        pending = _working_copy(ctx)
+        if pending is not None and pending["rounds"]:
+            unfinished = pending["rounds"][-1]
+            if unfinished.get("added"):
+                # Recorded (and maybe decided, or capped) but not committed: never reset it —
+                # ``triage`` finishes that round (next-round rule 4). Only a round that was
+                # started and never recorded is redone (review fix F-019).
+                _fail(
+                    f"round {unfinished['n']} is recorded but not committed",
+                    round=unfinished["n"],
+                    hint=_RECOVERY_HINT,
+                    discarded=False,
+                )
+            # Redo the interrupted round as it was asked for (review fix F-017).
+            flags |= {name for name in unfinished.get("flags") or [] if name in ROUND_FLAGS}
         if _git(ctx.root, "cat-file", "-e", f"HEAD:{ctx.rel}").returncode == 0:
             restore = _git(ctx.root, "checkout", "HEAD", "--", ctx.rel)
         else:
@@ -339,16 +371,45 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             )
     # After the head and lifecycle checks, so their error outputs are unchanged (C-4).
     if args.lane not in LANES:
-        _fail("--lane is required (one of the six lanes)", lane=args.lane, lanes=list(LANES))
+        _fail("--lane is required (one of the six lanes)", lane=args.lane, lanes=list(LANES), **common)
+    forced = bool(flags & {"force-full", "fixed-no-commit"})
+    closed = data.get("closed")
+    left_as_is = isinstance(closed, dict) and bool(rounds) and closed.get("round") == rounds[-1]["n"]
+    if rounds and flags & {"force-full", "coderabbit"} and not left_as_is:
+        # A round asked for while the last round's accepted findings are not fixed would only
+        # reopen them one round later (review fix F-018). A fix that left no commit is declared
+        # with --fixed-no-commit instead (DEC-24). After a ``cap --decision finish`` the user
+        # chose to leave them: a later "Review again" is served.
+        unfixed = [
+            f["id"] for f in data["findings"] if f["state"] == "accepted" and f["decided_round"] == rounds[-1]["n"]
+        ]
+        if unfixed and not _changed_since(ctx, rounds[-1]["head"], head):
+            _fail(
+                f"round {rounds[-1]['n']} has accepted findings that are not fixed yet",
+                round=rounds[-1]["n"],
+                fix=unfixed,
+                hint="fix them first (next-round answers fix-then-review); "
+                "a fix that left no commit is declared with --fixed-no-commit",
+                **common,
+            )
 
     # Whether a CodeRabbit review was already read: the wrapper then knows that a review
     # sitting on the PR is an old one (``trigger`` asks for a new one) or an unread one.
     read = any(r.get("coderabbit") == "ok" for r in rounds)
 
     def new_round(n: int, mode: str, base: str | None, reason: str | None) -> dict[str, Any]:
-        expected = _coderabbit(rounds, n, mode, args.coderabbit, _now())
+        expected = _coderabbit(rounds, n, mode, "coderabbit" in flags, _now())
         roster = _roster(args.lane, mode) + ([CODERABBIT_AGENT] if expected else [])
-        rounds.append({"n": n, "head": head, "added": False, "mode": mode, "coderabbit_expected": expected})
+        rounds.append(
+            {
+                "n": n,
+                "head": head,
+                "added": False,
+                "mode": mode,
+                "coderabbit_expected": expected,
+                "flags": [name for name in ROUND_FLAGS if name in flags],
+            }
+        )
         save(ctx.path, data)
         return {
             "status": "new",
@@ -367,8 +428,8 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     last = rounds[-1]
     changed = _changed_since(ctx, last["head"], head)
     n = last["n"] + 1
-    if not changed and not args.force_full:
-        if args.coderabbit:
+    if not changed and not forced:
+        if "coderabbit" in flags:
             return new_round(n, "coderabbit", None, "coderabbit only")
         return {
             "status": "no-change",
@@ -382,7 +443,9 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             "coderabbit_read": read,
         }
     mode, base, reason = "full", None, None
-    if args.force_full:
+    if "fixed-no-commit" in flags:
+        reason = "fixed without a commit"
+    elif forced:
         reason = "forced"
     elif n >= 3:
         anc = _git(ctx.root, "merge-base", "--is-ancestor", last["head"], head).returncode
@@ -1114,6 +1177,11 @@ def build_parser() -> argparse.ArgumentParser:
     sr.add_argument("--force-full", action="store_true")
     sr.add_argument("--lane", help="the task's lane (required; checked after the head and lifecycle checks)")
     sr.add_argument("--coderabbit", action="store_true", help="the user's explicit request for a CodeRabbit review")
+    sr.add_argument(
+        "--fixed-no-commit",
+        action="store_true",
+        help="the accepted findings are fixed although no commit shows it (forces a full round)",
+    )
     common("next-round")
     ad = common("add")
     ad.add_argument("--keys", required=True, help="comma-separated consolidated finding keys (C-1,C-2,…)")

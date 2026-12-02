@@ -319,7 +319,7 @@ Then open the round on that head (`<head>` below). `--lane` is always
 passed[[ "" if lane else " — `{{lane}}` is the `lane` of `context.py`; if it is empty, re-run
 `context.py` once, and STOP if it is still empty (the roster depends on
 it)" ]]; `[[ flags ]]` stands for the extra flags this action named
-(none, `--force-full` or `--coderabbit`):
+(none, `--force-full`, `--coderabbit` or `--fixed-no-commit`):
 
 ```bash
 python scripts/qs/review_ledger.py start-round --issue {{issue}} --head <head> --lane [[ lane if lane else "{{lane}}" ]] [[ flags ]]
@@ -328,13 +328,18 @@ python scripts/qs/review_ledger.py start-round --issue {{issue}} --head <head> -
 Read the JSON:
 
 - `discarded: true` → tell the user "round N was not finished — redoing
-  it".
+  it" (`start-round` redoes it as it was asked for, flags included).
 - `mode: full` with a non-null `reason` → report the reason.
 - `status: no-change` → nothing to review on this head: go back to
   `next-round`.
-- exit 1 whose error ends with "committed unfinished" (or "recovery
-  decisions are not committed yet") → go back to `next-round`: it
-  answers `triage`.
+- exit 1 whose error ends with "committed unfinished", "recovery
+  decisions are not committed yet" or "is recorded but not committed" →
+  go back to `next-round`: it answers `triage`, which finishes that
+  round first.
+- exit 1 whose error ends with "has accepted findings that are not fixed
+  yet" → the round the user asked for cannot run before the fix: go back
+  to `next-round` (it answers `fix-then-review`), and serve the request
+  after the fix is pushed.
 - otherwise keep `round` (`<R>` below), `mode`, `base`, `roster` and
   `coderabbit`. If the ledger already has findings, show it:
 
@@ -614,7 +619,8 @@ git push origin {{branch}}
 A fix that commits nothing — an edit of the PR body, or a finding that
 turns out to need no change — leaves the code where the last round saw
 it, so `next-round` would answer `fix-then-review` again. Push the
-ledger commit, then run the action `review` with `--force-full`: its
+ledger commit, then run the action `review` with `--fixed-no-commit`
+(`start-round` refuses `--force-full` while a fix shows no commit): its
 verifier checks the accepted findings.
 
 #### Action `done`
@@ -622,8 +628,9 @@ verifier checks the accepted findings.
 The loop is over.
 
 1. If `git status --porcelain` lists the ledger, commit it alone (the
-   two `git add` / `git commit` lines of `triage`), then
-   `git push origin {{branch}}`.
+   two `git add` / `git commit` lines of `triage`). Then
+   `git push origin {{branch}}` in every case: `triage` left its ledger
+   commit unpushed.
 2. Post **one** PR comment — a summary line, the CodeRabbit status and
    the ledger table:
 

@@ -88,7 +88,11 @@ Capture `issue`, `title`, `branch`, `story_file`, `worktree`, `lane`,
 **Resume (QS-455).** If `pr_number` is not null, the PR is already open:
 skip the implementation steps and go straight to the review loop
 (step 6) — `next-round` says where it stands, in a fresh session as in
-this one.
+this one. One exception: when the first `next-round` of this session
+answers `done`, the loop already ended in an earlier session and its PR
+comment is posted — do not run the action `done` again. Say that the
+loop is finished and handle the user's request ("review again",
+"CodeRabbit again", or the finish-task hand-off of step 7).
 
 [[ m.lane_paragraph("implement") ]]
 
