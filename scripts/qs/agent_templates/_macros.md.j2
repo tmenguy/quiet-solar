@@ -632,9 +632,13 @@ The loop is over.
    `git push origin {{branch}}` in every case: `triage` left its ledger
    commit unpushed.
 2. Post **one** PR comment — a summary line, the CodeRabbit status and
-   the ledger table:
+   the ledger table — unless the PR already carries it. A resumed
+   session may run `done` a second time: look first, and skip the
+   comment when one of the PR's comments starts with
+   `Review loop: <R> round(s)` for this same `<R>`:
 
 ```bash
+gh pr view {{pr_number}} --json comments --jq '.comments[].body' | grep -c "^Review loop: <R> round"
 python scripts/qs/review_ledger.py show --issue {{issue}} --format md
 gh pr comment {{pr_number}} --body-file - <<'QS_COMMENT'
 Review loop: <R> round(s), <N> finding(s) — <A> fixed, <B> skipped.

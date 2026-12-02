@@ -575,12 +575,21 @@ def test_fix_f015_done_always_pushes(harness: str, filename: str) -> None:
 
 @pytest.mark.parametrize("harness", _HARNESSES)
 @pytest.mark.parametrize("filename", _IMPLEMENT)
-def test_fix_f016_resume_on_a_finished_loop_does_not_run_done_again(harness: str, filename: str) -> None:
-    flat = _norm(_body(harness, filename))
+def test_fix_f016_f022_a_resumed_done_runs_but_posts_its_comment_once(harness: str, filename: str) -> None:
+    """F-016 then F-022 (the user's option B): a resumed session runs ``done`` in full — the
+    commit and the push are idempotent — and only the PR comment is skipped, when the PR already
+    carries it. No Resume exception: ``done`` may never have run (a crash after triage's commit)."""
+    body = _body(harness, filename)
+    flat = _norm(body)
     resume = flat[flat.index("**Resume (QS-455).**") : flat.index("**Lane (QS-332).**")]
-    assert "the first `next-round` of this session answers `done`" in resume
-    assert "do not run the action `done` again" in resume
-    assert "comment" in resume and "the user's request" in resume
+    assert "do not run the action `done` again" not in resume
+    assert "safe to run again" in resume
+    done = _norm(_section(_section(body, "### 6. Review loop"), "#### Action `done`"))
+    step2 = done[done.index("2. Post **one** PR comment") :]
+    already = step2[step2.index("unless the PR already carries it") :][:500]
+    assert "gh pr view {{pr_number}} --json comments" in step2
+    assert "`Review loop: <R> round(s)`" in already
+    assert step2.index("gh pr view {{pr_number}} --json comments") < step2.index("gh pr comment {{pr_number}}")
 
 
 @pytest.mark.parametrize("harness", _HARNESSES)

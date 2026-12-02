@@ -2692,3 +2692,30 @@ def test_start_round_refuses_to_discard_an_uncommitted_cap_answer(led: Ledger) -
     err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE, "--force-full")
     assert err["error"] == "round 4 is recorded but not committed"
     assert led.data()["max_review_rounds"] == 5
+
+
+# ---------------------------------------------------------------------------
+# QS-455 PR 456, review round 3 — F-021
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("extra", ["--coderabbit", "--force-full"])
+def test_start_round_fixed_no_commit_passes_the_refusal_with_another_flag(led: Ledger, extra: str) -> None:
+    """F-021: a fix declared without a commit is not "not fixed yet", whatever else is asked."""
+    led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
+    out = led.start("--fixed-no-commit", extra)
+    assert (out["status"], out["round"], out["mode"], out["reason"]) == ("new", 2, "full", "fixed without a commit")
+    assert out["coderabbit"] == ("trigger" if extra == "--coderabbit" else None)
+    assert led.data()["rounds"][-1]["flags"] == sorted(
+        {"fixed-no-commit", extra.removeprefix("--")}, key=["force-full", "coderabbit", "fixed-no-commit"].index
+    )
+
+
+def test_start_round_redo_of_a_fixed_no_commit_round_accepts_coderabbit(led: Ledger) -> None:
+    """F-021: the flags of an interrupted --fixed-no-commit round are merged, not refused."""
+    led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
+    led.start("--fixed-no-commit")  # interrupted before add
+    redo = led.start("--coderabbit")  # "CodeRabbit again" in the resumed session
+    assert (redo["status"], redo["discarded"], redo["round"]) == ("new", True, 2)
+    assert (redo["reason"], redo["coderabbit"]) == ("fixed without a commit", "trigger")
+    assert led.data()["rounds"][-1]["flags"] == ["coderabbit", "fixed-no-commit"]

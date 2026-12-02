@@ -375,11 +375,12 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     forced = bool(flags & {"force-full", "fixed-no-commit"})
     closed = data.get("closed")
     left_as_is = isinstance(closed, dict) and bool(rounds) and closed.get("round") == rounds[-1]["n"]
-    if rounds and flags & {"force-full", "coderabbit"} and not left_as_is:
+    if rounds and flags & {"force-full", "coderabbit"} and "fixed-no-commit" not in flags and not left_as_is:
         # A round asked for while the last round's accepted findings are not fixed would only
         # reopen them one round later (review fix F-018). A fix that left no commit is declared
-        # with --fixed-no-commit instead (DEC-24). After a ``cap --decision finish`` the user
-        # chose to leave them: a later "Review again" is served.
+        # with --fixed-no-commit (DEC-24), which lifts the refusal whatever else is asked
+        # (F-021). After a ``cap --decision finish`` the user chose to leave them: a later
+        # "Review again" is served.
         unfixed = [
             f["id"] for f in data["findings"] if f["state"] == "accepted" and f["decided_round"] == rounds[-1]["n"]
         ]
