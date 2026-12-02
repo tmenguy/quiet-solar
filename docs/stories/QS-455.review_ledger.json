@@ -1,0 +1,1244 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "a054f62d28fa03433a98f0310d35a94a0d151349",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "poll",
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
+    },
+    {
+      "n": 2,
+      "head": "a20cf80ac6d756e0010b5359bc7bdc47985f7626",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "trigger",
+      "verify_mode": "verified",
+      "effects": {
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
+    },
+    {
+      "n": 3,
+      "head": "af2f93e4600a8a9dc40491f207d4236358e23a3e",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-024": "new",
+        "F-025": "new",
+        "F-015": "resolved",
+        "F-016": "resolved",
+        "F-017": "resolved",
+        "F-018": "resolved",
+        "F-019": "resolved",
+        "F-020": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
+    },
+    {
+      "n": 4,
+      "head": "258906955b8ea83ef4ca22a7def84de2ecefe312",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-016": "reopened",
+        "F-026": "new",
+        "F-027": "new",
+        "F-028": "new",
+        "F-029": "new",
+        "F-030": "new",
+        "F-021": "resolved",
+        "F-022": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/qs/review_ledger.py:947-949",
+      "title": "next-round answers fix-then-review forever when an accepted fix produces no code commit",
+      "note": "Traced: rule 10 is the only outcome while changed is false, and the only way out is the user saying 'Review again'. This blocks a pipeline step the story delivers (the doc-maintenance audit is part of D2). Decision: (a) prose fallback in fix-then-review: when the fix commits nothing, run the action review with --force-full (no Contract change, but a prose branch against DEC-4), or (b) a new C-1 rule in review_ledger.py (changes Contract C-1).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:947-949",
+      "reproduces_when": "product lane, PR created via create_pr.py --summary (no '## Doc maintenance' heading in the body) with docs-tracked sources changed: the doc-maintenance audit (_macros.md.j2:523-530) adds a must-fix, triage auto-accepts it, the only fix in qs-implement-task's edit scope (qs-implement-task.md.j2:126-128, OpenCode edit deny) is a PR-body edit, HEAD stays equal to rounds[-1].head, so next-round returns fix-then-review again and git commit has nothing to commit",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (a): when the fix commits nothing, run the action review with --force-full (loop text, no Contract change)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:614-618"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:238",
+      "title": "CodeRabbit's stated retry time is ignored when round 1 also has fixes",
+      "note": "The code matches C-1/C-4 as written (DEC-13 allows one retry and then ending the loop), so no Contract is broken. The problem is that the one retry is spent before CodeRabbit's stated retry time. Decision, since either fix changes C-1/C-4: (a) wait for the stated time before the round-2 trigger, or (b) defer the trigger to the first round after the retry time.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:238",
+      "reproduces_when": "round 1 add --coderabbit unavailable --coderabbit-wait 30 with one auto-accepted must-fix, fix committed within 30 min: next-round rule 9 (line 947) returns review with coderabbit_wait null, start-round round 2 returns trigger before the retry time; a second unavailable then ends at rule 6 (n == 2) with no question",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (b): trigger CodeRabbit again only in the first round after its stated retry time (changes C-1/C-4)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:255"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:932-933",
+      "title": "a committed round that was started but never added loops between next-round and start-round",
+      "note": "This needs a hand commit, which the story puts out of scope. But the story's out-of-scope rule says the loop must stop and show the error, and here it loops instead. Decision, since both options touch a Contract (C-1 rule 3 or the start-round behaviour relied on): (a) start-round redoes a committed un-added round, or (b) stop with an error.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:338-350",
+      "reproduces_when": "the ledger is committed by hand between start-round and add (e.g. git add -A && git commit after a crash), head unchanged: next-round rule 3 says review, start-round sees a clean ledger and no change and returns no-change, and the macro (_macros.md.j2:333-334) sends the agent back to next-round",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (b): stop with an error on a committed round that was never added (changes C-1/C-4)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:319-328"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/qs-review-coderabbit.md.j2:103-110",
+      "title": "in mode trigger an old rate-limit comment ends the wait as unavailable",
+      "note": "Only the review bullet carries 'newer than your request'; the rate-limit bullet does not. Whether the model treats the old comment as new depends on how it reads the prompt, so the verdict is PLAUSIBLE, not CONFIRMED. Fix: apply the same recency qualifier to the rate-limit bullet.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/qs-review-coderabbit.md.j2:105-110",
+      "reproduces_when": "round 1 was rate-limited (the CodeRabbit comment stays on the PR); round 2 trigger (or a coderabbit-only round) reads that old comment in step 1/3 and stops with unavailable (rate limit)",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-review-coderabbit.md.j2:114-116"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/qs-review-coderabbit.md.j2:87",
+      "title": "mode trigger posts a second request when the automatic review landed after round 1's 5-minute poll",
+      "note": "Step 2 posts the request unconditionally, so a second quota slot is spent. The claim that the findings are lost is weaker than stated: step 4 (line 115) parses every CodeRabbit-authored review, the late one included. Decision, since both change C-18: (a) in trigger mode, skip posting when an unread CodeRabbit review already exists and read that one, or (b) post '@coderabbitai full review'.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/qs-review-coderabbit.md.j2:87-102",
+      "reproduces_when": "round 1 records unavailable (no review after 5 min), as on this PR; the automatic review lands later; round 2 (full, after a fix) or 'launch it now' gets trigger and posts @coderabbitai review anyway",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (a): in trigger mode read an existing unread CodeRabbit review and post nothing (changes C-18)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-review-coderabbit.md.j2:90-94"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:505",
+      "title": "the reviewer-input table gives CodeRabbit no input in a delta round, but start-round can put it in a delta roster",
+      "note": "This needs the user's explicit request. Fix the table row so the wrapper gets the PR number and mode in any round where it is in roster.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:234-235",
+      "reproduces_when": "round 3+ after a fix commit, the user says 'CodeRabbit again': start-round --coderabbit returns mode delta with qs-review-coderabbit in roster (review_ledger.py:319) while the table row (_macros.md.j2:505) gives it '—' in the Delta column",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:511"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:422",
+      "title": "an add flag error is routed as a verifier-object error, so the round halts",
+      "note": "This needs the agent to misapply the prose above the example. Fix: route flag errors to 'fix the flags and retry', and/or show the flags as optional in the example.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:722",
+      "reproduces_when": "the agent copies the example add line verbatim (--coderabbit <ok|unavailable> --coderabbit-wait <N>) in a round whose coderabbit is null, or passes --coderabbit-wait with ok: _coderabbit_result fails before stdin is read, the macro (_macros.md.j2:434-436) re-asks the verifier, then the fallback add fails the same way and the round HALTs",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:424-437"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/qs-plan-concrete-planner.md.j2:71",
+      "title": "the Completeness walk raises missing Contracts / Verified-by findings on epic documents",
+      "note": "Spurious findings are likely, and plan_auto_triage lets the planner reject them, so the effect fades without data loss. Fix: limit the walk to feature stories, or skip sections the document's template does not define.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/qs-plan-concrete-planner.md.j2:71-82",
+      "reproduces_when": "decompose-epic REVIEW round 1 on docs/epics/QS-<N>.md: the epic template (docs/workflow/lanes/epic-factory.md:174-214) has no Contracts or Acceptance criteria section, and qs-decompose-epic.md.j2:164 spawns concrete-planner on it",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-plan-concrete-planner.md.j2:72-76"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:489-490",
+      "title": "[discuss] add enforces an exit-1 rule that Contract C-9 does not list (no verdict → nice-to-have)",
+      "note": "All three rules C-9 names are enforced. The extra 'graded' half matches the verifier template ('no verdict → nice-to-have') and never fires when the verifier follows it, so the story text and the code drift apart with no effect in normal use. Decision: add the rule to Contract C-9 (one line), or drop the graded half and its _VALIDATION_CASES['promote_unverified'] case.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:489-490",
+      "reproduces_when": "verified object, source qs-review-acceptance-auditor, severity nice-to-have, verdict null, graded should-fix: add exits 1 'a must/should finding needs a verdict'",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: add the no-verdict rule to Contract C-9 in the story"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-455.story.md:272-273"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:234-237",
+      "title": "[discuss] start-round --coderabbit in round 1 returns trigger, not poll — C-4 does not say which wins",
+      "note": "The trigger is rare and C-4 is ambiguous. Decision: state in C-4 which wins in round 1, (a) poll (do not spend a second review while the automatic one is pending) or (b) trigger (the user's request wins), then pin it with a test_start_round_coderabbit case.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:234-237",
+      "reproduces_when": "the user says 'CodeRabbit again' before any round exists: _coderabbit([], 1, 'full', True) returns trigger and the wrapper posts @coderabbitai review while the automatic review is pending",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (a): poll wins in round 1 (states the precedence in C-4), plus a test case"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:251-252"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:484",
+      "title": "[discuss] \"launch it now\" sleeps coderabbit_wait before launching",
+      "note": "Decision: (a) apply the wait only when next-round itself answered review, so 'launch it now' really launches now and risks a rate limit, or (b) keep the wait and rename the option, e.g. 'launch at the retry time'.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:484-487",
+      "reproduces_when": "rule 5 ask-user/coderabbit with a known delay > 600 s (review_ledger.py:941 returns the wait), the user picks 'launch it now' (_macros.md.j2:651-652), and step 1 of review sleeps that many seconds first",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (a): apply the wait only when next-round itself answered review"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:488-493"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:715",
+      "title": "a very large --coderabbit-wait raises an uncaught OverflowError",
+      "note": "Re-graded up by the grid: the bug is real but needs garbled input the story does not claim to handle. Fix: bound the value, or catch OverflowError into the JSON error contract.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:713-715",
+      "reproduces_when": "add ... --coderabbit unavailable --coderabbit-wait 99999999999 (a garbled 'retry in <N> min' parse): _now() + timedelta overflows past year 9999, and main (line 1106) catches only LedgerError",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:748-751"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:813-816",
+      "title": "[discuss] a FLIP-FLOP finding with needs_user lands in Discuss with recommended \"fix\"",
+      "note": "The code follows C-12/C-2 as written; the gap is in the Contract itself. Decision: (a) FLIP-FLOP outranks Discuss, or (b) Discuss keeps priority but recommends 'skip' when the effect is flip-flop/challenged (changes C-2/C-12).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:813-816",
+      "reproduces_when": "the verifier emits relation FLIP-FLOP with needs_user true (e.g. a [discuss]-tagged re-raise): _bucket returns Discuss and _recommended (line 829-830) returns fix, so the 'trust you' shortcut would undo the earlier decision",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (b): Discuss keeps priority but recommends skip when the effect is flip-flop/challenged (changes C-2/C-12)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:873"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:936-942",
+      "title": "[discuss] done and ask-user coderabbit ignore code committed after the last reviewed head",
+      "note": "This needs a hand commit. The code follows C-1 rules 5/6 as written. Decision: (a) rule 5/6 return review when changed (changes C-1), or (b) keep as is and rely on 'Review again'.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:936-942",
+      "reproduces_when": "the last round left nothing to fix, then a code commit lands (e.g. by the user before a resumed session), then next-round returns done with the commit unreviewed",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (a): rules 5/6 answer review when code changed since the last reviewed head (changes C-1)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:984-985"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:624",
+      "title": "the done action never pushes the ledger commit that triage left unpushed",
+      "note": "Traced: the only push in done is inside the 'if the ledger is dirty' branch, but triage already committed it. D2 says done = commit if changed; push. Happens at the end of nearly every loop, and the last round's ledger record never reaches the merged PR. Fix: push unconditionally in step 1.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:624-626",
+      "reproduces_when": "any loop whose last round leaves nothing to fix (e.g. a clean round 1, or a round whose triage rejects everything): add -> triage commits the ledger with 'no push yet' (_macros.md.j2:586) -> next-round rule 6 done -> step 1 is skipped because the ledger is clean -> PR comment posted and finish-task runs 'gh pr merge' (qs-finish-task.md.j2:287) on a PR without the final ledger commit",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:630-633"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:656",
+      "title": "resuming a finished loop posts the summary PR comment again",
+      "note": "Graded down: the extra finish-task session still asks before it merges (qs-finish-task.md.j2:275-279), so nothing is lost or merged. The story also lists a repeated resume side effect as a known risk (story:899). This is the second hand-off that F-016 reported. It came back because the user's option B for F-022 runs done in full. Decision: (a) on resume, skip the hand-off when the PR already carries the comment, which misses a crash between the comment and the hand-off; (b) make done's hand-off depend on the user's request, or ask the user first; (c) keep it as option B literally says and track it as a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:656",
+      "reproduces_when": "OpenCode, a loop that already ended with done (comment posted, qs-finish-task session spawned); the user reopens the implement agent to say 'review again' with no new commit (project-rules.md:307). The first next-round answers done, step 2 skips the comment, and step 3 runs handoff -> new_context -> spawn_session.py (_macros.md.j2:111-119), which creates and prompts a second qs-finish-task session before the request is served",
+      "needs_user": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (c): on Resume, when the first next-round answers done, do not run done again - handle the user's request first (loop text)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-implement-task.md.j2:91-95"
+        },
+        {
+          "round": 4,
+          "from": "resolved",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-1); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/agent_templates/qs-implement-task.md.j2:88\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/agent_templates/qs-implement-task.md.j2:88-91\", \"reproduces_when\": \"a loop that already ended with done (comment posted), then the user reopens qs-implement-task (or qs-implement-setup-task) on the branch to say 'review again', as project-rules.md:307 routes it: Resume -> next-round rule 6 done -> _macros.md.j2:627-639 posts a second 'Review loop: ...' comment and hands off again, before the request is handled\", \"note\": \"Real, on the documented resume path. Effect: a duplicate PR comment and a second hand-off; nothing is lost or blocked. Decision, since the fixes behave differently: (a) the ledger records that the summary comment was posted (changes C-8), (b) done skips the comment when one for the same round is already on the PR, or (c) on Resume, when next-round answers done, handle the user's request before running done.\", \"needs_user\": true}"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: user chose option C: keep done as option B says, track the repeated hand-off as a follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:979-980",
+      "title": "an interrupted round the user asked for is dropped without being redone on resume",
+      "note": "Traced. The agent says 'redoing it' (_macros.md.j2:330-331) and then does not redo it. The loop state stays consistent and the code did not change, so the cost is the user's ad-hoc request, which they must make again. Automatic --force-full/--coderabbit rounds recover on their own (rules 10 and 5 fire again). Decision: (a) next-round rule 3 reports the unfinished round's mode/forced flag so the redo keeps it (changes C-1), (b) start-round redoes a discarded forced or coderabbit round in the same mode (changes C-4), or (c) keep it and change only the message.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:370-383",
+      "reproduces_when": "a finished loop at an unchanged head; the user says 'Review again' (start-round --force-full opens round 2) or 'CodeRabbit again'; the session dies before add; on resume next-round rule 3 answers review with no flag, start-round discards the dirty round (306-315) and answers no-change, and next-round answers done again",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (b): start-round redoes a discarded forced or coderabbit round in the same mode (changes C-4)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:338"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:843-861",
+      "title": "[discuss] a round requested before the accepted fixes are committed makes an accepted should-fix a \"Late should-fix\"",
+      "note": "Traced. It needs a user request in the middle of a fix, which the story does not claim to handle. The dropped fix still shows up as a follow-up in the PR comment. Tagged [discuss]: (a) a coderabbit-only round, or a round started while accepted findings are unfixed, does not count toward LATE_ROUND (changes C-12), or (b) the template refuses these requests while fix is non-empty.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:857-858",
+      "reproduces_when": "round 2 triage auto-accepts a should-fix F-002 (next-round: fix-then-review); before fixing, the user says 'CodeRabbit again' or 'Review again'; start-round opens round 3 (370-372); the verifier reports F-002 STILL-PRESENT, which reopens it (703); triage puts it in Late should-fix (n >= LATE_ROUND) and rejects it as default-skip follow-up",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (b), in the ledger: start-round refuses --force-full / --coderabbit while accepted fixes of the last round are not committed (changes C-4)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:378-394"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:296-315",
+      "title": "start-round discards a recorded and triaged round whose ledger commit is still pending",
+      "note": "Traced. The data is lost, but only if the user interjects inside one action, between set and the ledger commit, which the story does not claim to handle. discarded:true is shown, and the forced round re-reviews, so the findings come back and the user decides again. Decision: (a) start-round exits 1 instead of discarding a dirty ledger whose last round is add-ed, and the template goes to next-round -> triage (adds a C-4 exit), or (b) a prose rule: a user request runs only after the current action's ledger commit (a prose branch, against DEC-4).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:280",
+      "reproduces_when": "round 2 add -> triage (F-002 in Discuss) -> set --id F-002 --to accepted; the user says 'Review again' before the triage action's git commit; _recovery_copy returns None because the HEAD ledger is not committed-unfinished (280); start-round restores HEAD (306-315), so round 2, its verifier result and the user's decision are lost (also an uncommitted cap --decision extend)",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (a): start-round exits 1 instead of discarding a dirty ledger whose last round is added; next-round answers triage (changes C-4)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:327-336"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:306-342",
+      "title": "start-round discards the dirty ledger before it checks --lane, and the error does not say so",
+      "note": "Graded up: the scenario is concrete, so the grid rules out nice-to-have. It needs the agent to ignore the template's STOP on an empty lane (_macros.md.j2:319-321). The only effect is that the user is never told the round was discarded, and the round is redone anyway. Fix: add 'discarded' to the lane error, or check the lane before the discard.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:341-342",
+      "reproduces_when": "an unfinished round left dirty, then start-round with an empty or invalid --lane: the ledger is restored to HEAD (306-315), then exit 1 with only the lane error and no 'discarded' key",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:374"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:378",
+      "title": "--fixed-no-commit is not exempt from the \"not fixed yet\" refusal when combined with --coderabbit or --force-full",
+      "note": "Traced. The guard at line 378 never checks for fixed-no-commit. Graded should-fix: it needs a user request made during a fix that then commits nothing. Running --fixed-no-commit alone still works, and CodeRabbit can be asked for in the next round, so nothing is lost. Decision, because the fix changes how Contract C-4 describes this exit: (a) let --fixed-no-commit through the refusal and add that to C-4, or (b) keep C-4 as it is and only correct the hint.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:378",
+      "reproduces_when": "the last round has an accepted finding and the code has not changed since its head. Then either start-round --fixed-no-commit --coderabbit runs (the user's 'CodeRabbit again', served after a fix that committed nothing), or an interrupted --fixed-no-commit round is redone with --coderabbit (the flags are merged at line 338). Either way start-round exits 1 at line 387, and its hint tells the caller to pass --fixed-no-commit, which it already passed",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: user chose option A: let --fixed-no-commit through the refusal (changes C-4)"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:378"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/qs-implement-task.md.j2:91",
+      "title": "[discuss] the Resume exception skips done in states where done never ran",
+      "note": "Traced in next-round's rules and the Resume text; it is a side effect of F-016's chosen fix (c), which itself is in place. Graded should-fix: the session has to end between two automatic steps, with no user turn in between. Decision, because the fix changes the Resume rule of DEC-33: (a) on a resumed done, still run step 1 (commit if dirty, push) and skip only the comment; the comment is then still missing in these states. (b) Skip the comment only when the PR already has one, the alternative DEC-33 rejected; this covers every state. (c) Keep it and list it as a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/qs-implement-task.md.j2:91-95",
+      "reproduces_when": "the session ends after triage committed the ledger of a clean last round (no push yet) and before done, or after cap --decision finish and before the ledger commit. A new implement session starts with pr_number set. Its first next-round answers done (rule 6 at review_ledger.py:1054, or rule 2 at 1040-1041, which comes before the dirty-ledger rule 4). The exception then skips done, so nothing is pushed and no summary comment is posted. finish-task merges and force-removes the worktree, which loses the ledger commit",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: user chose option B: run done again on resume, skip the PR comment only when it is already on the PR (replaces DEC-33)"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-implement-task.md.j2:88-93"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:335",
+      "title": "the loop text says next-round answers triage after \"is recorded but not committed\", but it answers done after an uncommitted cap finish",
+      "note": "Graded up: the scenario is concrete, and the grid does not allow nice-to-have for that. Within the loop the effect is only a wrong expectation in the text: done still runs and commits. It needs the user to step in within one action. Fix: name done (after a cap finish) next to triage in that bullet.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1040-1041",
+      "reproduces_when": "cap --decision finish is written, then the user says 'Review again' before done commits the ledger. start-round exits 1 with 'round N is recorded but not committed' (review_ledger.py:331), and next-round then answers done (rule 2), not triage as _macros.md.j2:335-338 states",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:338",
+      "title": "a non-list flags value on a dirty unfinished round raises an uncaught TypeError",
+      "note": "Graded up by the grid: it is real but needs a hand-edited ledger. The loop still stops on the error, only not as JSON. Fix: ignore a flags value that is not a list.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:338",
+      "reproduces_when": "a hand-edited working ledger whose last round is not added and holds \"flags\": 1. load() does not check round fields (review_ledger.py:152-163), and main catches only LedgerError (line 1223), so start-round crashes with a TypeError traceback instead of a JSON error",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:446",
+      "title": "--fixed-no-commit is accepted when nothing was fixed, and reports \"fixed without a commit\"",
+      "note": "Not verified as a runtime defect. The loop passes --fixed-no-commit only from fix-then-review, and next-round answers that only when there is something to fix (review_ledger.py:1055-1061). Anywhere else the reason just repeats what the caller declared, which is what C-4 specifies.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:641",
+      "title": "the comment check exits 1 on zero matches, which the loop's STOP rule does not name",
+      "note": "Real in the text: done names no exit code for the check, and the global rule says to stop on any exit code it does not name. Whether the agent actually stops depends on how it reads the rule, which likely refers to the ledger JSON ('show the JSON'). So the verdict is PLAUSIBLE, which rules out must-fix.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:641",
+      "reproduces_when": "the first done of any loop: the PR has no 'Review loop: <R> round' comment, so grep -c prints 0 and exits 1. An agent that applies the STOP rule (_macros.md.j2:483-484) to that exit code stops before it posts the comment and before the hand-off",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:640-650",
+      "title": "the comment check and the post are in one bash block with no condition between them",
+      "note": "The skip exists only in the prose at lines 635-638. Running the block in one call needs the show table already pasted into the heredoc, so this is an unlikely way to run it (PLAUSIBLE). The effect is the duplicate comment the story already lists as a risk (story:899).",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:640-650",
+      "reproduces_when": "a resumed done on a PR that already carries 'Review loop: <R> round(s)', and the agent runs lines 641-649 as one Bash call: nothing makes the gh pr comment depend on the grep count, so a second identical comment is posted",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-028",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:641",
+      "title": "the comment check matches any line of any comment, not the first line of the summary comment",
+      "note": "Traced: the prose (line 637) says 'starts with', but the command matches the start of any line. It needs a third-party comment the story does not claim to handle, and the only effect is a missing summary comment.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:641",
+      "reproduces_when": "another comment on the PR (a human or bot reply) has a line that begins with 'Review loop: <R> round' for the same <R>, not quoted with '>': --jq '.comments[].body' prints each body line by line, grep's ^ matches that line, and done skips the real summary comment",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:641",
+      "title": "a failed gh pr view reads as \"no comment yet\" and the comment is posted twice",
+      "note": "Not verified as a runtime defect. When gh pr view fails, its error is printed to stderr in the same tool output as grep's 0, so the agent sees the failure. It needs both a transient API failure and an agent that ignores the error.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-030",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:626-641",
+      "title": "done does not say where <R> comes from in a resumed session",
+      "note": "Not verified: next-round returns round, 'the last round' (_macros.md.j2:486), which is the <R> the first done used. A different count (for example one that leaves out coderabbit rounds) is an assumption about the agent, not a path in the text.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ]
+}

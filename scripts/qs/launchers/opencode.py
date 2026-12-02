@@ -44,7 +44,6 @@ from pathlib import Path
 from typing import Literal
 
 from launchers.phases import (  # type: ignore[import-not-found]
-    build_existing_session_prompt,
     resolve_agent_for_next_cmd,
 )
 
@@ -279,8 +278,6 @@ def build_payload(
     next_cmd: str,
     next_prompt: str | None = None,
     caller: Caller = "next_step",
-    fix_plan_path: str | None = None,
-    pr_number: int | None = None,
     lane: str | None = None,
 ) -> dict:
     """Return the OpenCode launcher payload for ``next_cmd``.
@@ -296,18 +293,12 @@ def build_payload(
             ``DEFAULT_KICKOFF`` when ``None``.
         caller: ``"next_step"`` (default) → HTTP API form; or
             ``"setup_task"`` → CLI form (cross-workspace launch).
-        fix_plan_path: Optional path to a review-fix plan markdown
-            file. When both ``fix_plan_path`` and ``pr_number`` are
-            provided, the payload gains an ``existing_session_prompt``
-            field — the paste-into-existing-session prompt for the
-            review-task → implement-task common loop.
-        pr_number: Optional PR number for the existing-session prompt.
         lane: Reserved, used by the Claude launcher's GUI pin (QS-358);
             accepted and ignored here.
 
     Returns:
-        Dict with ``tool``, ``agent``, ``same_context``,
-        ``new_context``, and optionally ``existing_session_prompt``.
+        Dict with ``tool``, ``agent``, ``same_context`` and
+        ``new_context``.
 
     Raises:
         UnknownPhaseError: when ``next_cmd`` is not a known phase. The
@@ -333,9 +324,4 @@ def build_payload(
         "same_context": next_cmd,
         "new_context": new_context,
     }
-    existing_prompt = build_existing_session_prompt(
-        work_dir, fix_plan_path, pr_number,
-    )
-    if existing_prompt is not None:
-        payload["existing_session_prompt"] = existing_prompt
     return payload

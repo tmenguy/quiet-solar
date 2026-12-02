@@ -29,13 +29,12 @@ _FLAT_TABLE = [
     ("qs-plan-concrete-planner", "deep"),
     ("qs-plan-dev-proxy", "build"),
     ("qs-plan-scope-guardian", "frontier"),
+    ("qs-plan-premise-checker", "deep"),  # QS-455 C-5: code-grounded, like the concrete planner
     ("qs-plan-delta-auditor", "light"),
     ("qs-diag-root-cause-skeptic", "deep"),
     ("qs-diag-fix-minimalist", "frontier"),
     ("qs-implement-task", "build"),
     ("qs-implement-setup-task", "build"),
-    ("qs-review-task", "frontier"),
-    ("qs-verify-task", "frontier"),
     ("qs-review-blind-hunter", "deep"),
     ("qs-review-edge-case-hunter", "deep"),
     ("qs-review-acceptance-auditor", "frontier"),
@@ -51,7 +50,7 @@ _FLAT_TABLE = [
 _ROW_LITERALS = [
     ("claude", "build", "claude-opus-5-5"),
     ("claude", "deep", "claude-opus-5-5"),
-    ("claude", "frontier", "claude-opus-5-5"),
+    ("claude", "frontier", "claude-fable-5-2"),  # QS-455 C-19
     ("claude", "light", "claude-sonnet-5"),
     ("claude", "fast", "claude-haiku-5-5"),
     ("opencode", "build", "github-copilot/claude-opus-5.5"),
@@ -77,7 +76,7 @@ def test_classes_exact() -> None:
 
 
 def test_stems_match_registry_and_templates() -> None:
-    assert len(models.STEMS) == 23
+    assert len(models.STEMS) == 22
     assert models.STEMS == render_agents.ORCHESTRATORS | render_agents.SUBAGENTS
     assert set(render_agents._discover_stems(TEMPLATES_DIR)) == models.STEMS
 
@@ -139,6 +138,14 @@ def test_harness_rows_complete() -> None:
 @pytest.mark.parametrize(("harness", "cls", "literal"), _ROW_LITERALS)
 def test_row_literals(harness: str, cls: str, literal: str) -> None:
     assert models.model_for(harness, cls) == literal
+
+
+def test_claude_frontier_is_not_the_deep_model() -> None:
+    """QS-455 C-19 / QS-358 D2: the judgment agents and the hunters do not share a model."""
+    row = models.HARNESS_MODELS["claude"]
+    assert row["frontier"] == "claude-fable-5-2"
+    assert row["frontier"] != row["deep"]
+    assert models.CLAUDE_CLI_FLOOR == (2, 1, 280)  # unchanged by C-19
 
 
 def test_claude_row_has_no_bare_alias() -> None:

@@ -194,7 +194,12 @@ def test_staging_command_includes_dev_tooling_tests(harness_dir: Path) -> None:
     its guard because the story carried a hand-staging warning.)
     """
     body = _body(harness_dir)
-    add_lines = [ln for ln in body.splitlines() if ln.strip().startswith("git add ")]
+    # QS-455: the review loop's own ``git add`` stages the ledger alone, by
+    # design (the ledger commit) — it is not the implementation's staging command.
+    ledger_only = 'git add "docs/stories/QS-{{issue}}.review_ledger.json"'
+    add_lines = [
+        ln for ln in body.splitlines() if ln.strip().startswith("git add ") and ln.strip() != ledger_only
+    ]
     assert add_lines, f"{harness_dir / f'{AGENT_NAME}.md'}: no `git add` command found"
     for line in add_lines:
         assert "tests/qs/" in line, (

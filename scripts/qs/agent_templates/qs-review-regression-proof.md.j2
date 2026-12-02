@@ -5,8 +5,8 @@ description: >-
   Hidden code-reviewer sub-agent (bug × product lane). Audits the fix
   PR: recorded red-test output present and failing for the diagnosed
   reason, root-cause-vs-symptom, diff-vs-plan discipline, fallback-path
-  evidence. Spawned in parallel by qs-verify-task. Use only when
-  explicitly invoked by qs-verify-task.
+  evidence. Spawned in parallel by the review loop of qs-implement-task
+  (bug × product lane). Use only when explicitly invoked by it.
 tools: Bash, Read, Grep, Glob
 model: [[ model ]]
 [% endblock %]
@@ -15,8 +15,8 @@ description: >-
   Hidden code-reviewer sub-agent (bug × product lane). Audits the fix
   PR: recorded red-test output present and failing for the diagnosed
   reason, root-cause-vs-symptom, diff-vs-plan discipline, fallback-path
-  evidence. Spawned in parallel by qs-verify-task. Use only when
-  explicitly invoked by qs-verify-task.
+  evidence. Spawned in parallel by the review loop of qs-implement-task
+  (bug × product lane). Use only when explicitly invoked by it.
 mode: subagent
 color: "#F59E0B"
 hidden: true
@@ -56,8 +56,10 @@ test** whose red state was recorded.
 
 ## Input
 
-The PR number + the story file path, passed in your invocation prompt.
-Use `gh pr diff` / `gh pr view` to read the change set. You MAY run the
+The PR number + the story file path + `explained` (a list of repo
+paths), passed in your invocation prompt. `explained` names the files a
+review fix touched after the first review round, plus the review ledger:
+the orchestrator computes it, you take it as given. Use `gh pr diff` / `gh pr view` to read the change set. You MAY run the
 [% if harness == "claude" %]
 new test on the **head branch** to confirm it passes. Do NOT run the
 [% else %]
@@ -81,14 +83,11 @@ merge-base — v1 audits the *recorded* red output (user ruling).
      cause, or merely mask the symptom? Is the blast radius consistent
      with the story's statement?
    - **(c) Diff-vs-plan discipline** — every changed file appears in the
-     fix plan's stated file list (or carries a reasoned amendment note).
-     Files listed in committed
-     `docs/stories/QS-<N>.story_review_fix_*.md` plans, those plan
-     files themselves, the diagnosis story
-     `docs/stories/QS-<N>.story.md` itself (its progress notes are
-     mandated by the red-test protocol), and the review ledger
-     `docs/stories/QS-<N>.review_ledger.json` (written by the verify
-     orchestrator, QS-453) count as explained.
+     story's stated file list (or carries a reasoned amendment note).
+     The paths passed as `explained` (review fixes, and the review
+     ledger `docs/stories/QS-<N>.review_ledger.json`) and the diagnosis
+     story `docs/stories/QS-<N>.story.md` itself (its progress notes are
+     mandated by the red-test protocol) count as explained.
      Unexplained excess is **must-fix**.
    - **(d) Fallback path** — if the story carries an accepted
      `Fallback accepted:` line, the PR body presents the alternative
@@ -112,12 +111,18 @@ merge-base — v1 audits the *recorded* red output (user ruling).
 - ...
 ```
 
-Categories (mirroring the verify-task consolidation buckets):
+Categories:
 - `must-fix` — a symptom patch that leaves the cause, a fix approach
   that does not address the diagnosed cause, missing or greenwashed
   red output, or unexplained excess files.
 - `should-fix` — the fix is correct but the recorded evidence is thin.
 - `nice-to-have` — the red output or file list is ambiguous.
+
+Prefix a finding with `[discuss]` (first word of the **Finding** line)
+when it is a decision for the user rather than a defect to fix — the
+diagnosis itself looks wrong, or the fix is correct but goes beyond the
+diagnosed cause. Keep it in its severity section — the finding verifier
+grades the final severity.
 
 ## Hard rules
 

@@ -242,15 +242,14 @@ The agent-facing documentation hierarchy lives under
 via `covers:` frontmatter. The drift checker
 `scripts/qs/check_doc_drift.py` validates that every `covers:` path
 exists and flags docs whose source was modified without a
-co-modification. The seven orchestrator agents
+co-modification. The five orchestrator agents
 ([qs-create-plan](../../scripts/qs/agent_templates/qs-create-plan.md.j2),
 [qs-decompose-epic](../../scripts/qs/agent_templates/qs-decompose-epic.md.j2),
 [qs-diagnose-task](../../scripts/qs/agent_templates/qs-diagnose-task.md.j2),
 [qs-implement-task](../../scripts/qs/agent_templates/qs-implement-task.md.j2),
-[qs-implement-setup-task](../../scripts/qs/agent_templates/qs-implement-setup-task.md.j2),
-[qs-review-task](../../scripts/qs/agent_templates/qs-review-task.md.j2),
-[qs-verify-task](../../scripts/qs/agent_templates/qs-verify-task.md.j2)) wire the
-checker into their phase protocol. Taxonomy: **concept** (one source
+[qs-implement-setup-task](../../scripts/qs/agent_templates/qs-implement-setup-task.md.j2)) wire the
+checker into their phase protocol — the implement agents twice: on the
+staged diff before the commit, and on the PR diff in their review loop. Taxonomy: **concept** (one source
 file), **principle** (cross-cutting rule), **use-case** (end-to-end
 scenario), **persona** (user archetype).
 
@@ -305,17 +304,23 @@ which phase to use — infer from context.
 | "Diagnose task" (bug × product lane)                         | `claude --agent qs-diagnose-task`        | `/diagnose-task`   |
 | "Decompose epic" (epic × factory lane, in the epic worktree) | `claude --agent qs-decompose-epic`       | `/decompose-epic`  |
 | "Implement task" (inside worktree)                           | `claude --agent qs-implement-task`       | `/implement-task`  |
-| "Review PR #5" or "review task"                              | `claude --agent qs-review-task`          | `/review-task`     |
-| "Verify task" (bug × product lane)                           | `claude --agent qs-verify-task`          | `/verify-task`     |
+| "Review PR #5" / "review again" (inside worktree)            | the implement agent of the task — its Resume path enters the review loop on the open PR | `/implement-task` or `/implement-setup-task` |
 | "Merge PR #5" or "finish task"                               | `claude --agent qs-finish-task`          | `/finish-task`     |
 | "Create a release"                                           | `claude --agent qs-release` on main      | `/release`         |
 | Bug fix / small fix                                          | `claude --agent qs-setup-task` on main   | `/setup-task`      |
 
+**There is no review phase (QS-455).** The implement agent runs the
+adversarial review loop on its own PR, in the same session: reviewer
+sub-agents, a finding verifier that grades each finding, the fixes,
+another round — every rule computed by `scripts/qs/review_ledger.py`
+(`next-round` says what to do). Reopening the implement agent on a
+branch that already has a PR resumes that loop. See
+[adversarial-review.md](adversarial-review.md) "The code-review loop".
+
 The **bug × product** lane (QS-335) runs a diagnose-first flow:
-`create-plan` → `diagnose-task` and `review-task` → `verify-task` for
-that lane only. `qs-setup-task` / `qs-implement-task` resolve the next
-phase from the lane; see
-[lanes/bug-product.md](lanes/bug-product.md).
+`create-plan` → `diagnose-task` for that lane only, and the review loop
+runs a bug roster. `qs-setup-task` resolves the next phase from the
+lane; see [lanes/bug-product.md](lanes/bug-product.md).
 
 The **epic × factory** lane (QS-340) runs `setup → decompose → finish`:
 `qs-setup-task` cuts a short-lived docs-only worktree and routes to

@@ -54,7 +54,8 @@ the user runs to open a new session on the worktree.
 **Side effects**: writes story file to
 `docs/stories/QS-<N>.story.md` (written as soon as the first discussion
 round converges, **committed only at FINALIZE**).
-**Output**: story file with acceptance criteria + task breakdown +
+**Output**: story file with decisions, binding contracts, acceptance
+criteria (`AC-<n>`, each with a `Verified by:`), task breakdown, and
 adversarial review notes appended.
 **Next phase**: `claude --agent qs-implement-task` or
 `claude --agent qs-implement-setup-task` in the worktree (preferred —
@@ -66,34 +67,47 @@ fresh interactive session), or `/implement-task` /
 **Phase protocol** — a **user-driven mode loop** (DISCUSS / REVIEW /
 TRIAGE / FINALIZE), not a linear pipeline. DISCUSS is the durable
 default; REVIEW is invoked on demand and repeatable; the story file is
-the living document:
+the living document. Questions are closed questions asked with the
+harness's question tool (QS-455 — see
+[adversarial-review.md](adversarial-review.md) "The planner's three
+question moments"):
 
 - **DISCUSS (default)**: read the issue (`gh issue view`), read
-  `project-rules.md` / `project-context.md`, glob the relevant code,
-  and discuss scope/risks/acceptance with the user — iterate
-  indefinitely. As soon as the first round **converges** (the plan has
-  all required headings, or the user says "write it"), write the story
-  file and overwrite it on every later change; announce it is readable.
-  Run the doc-maintenance sub-step (`check_doc_drift.py --paths`). Print
-  the status banner and offer REVIEW once per stable version. The story
-  stays uncommitted.
+  `project-rules.md` / `project-context.md`, glob the relevant code.
+  **Intake questions** come first, and only when something is missing:
+  no identifiable code area, nothing that says what "done" looks like,
+  or a design fork. Then discuss scope/risks/acceptance with the user —
+  iterate indefinitely. As soon as the first round **converges** (the
+  plan has all required headings — `Problem`, `Goal`, `Decisions`,
+  `Contracts`, `Design`, `Acceptance criteria`, `Task breakdown` — or
+  the user says "write it"), write the story file and overwrite it on
+  every later change; announce it is readable. Run the doc-maintenance
+  sub-step (`check_doc_drift.py --paths`). Print the status banner and
+  offer REVIEW once per stable version. The story stays uncommitted.
 - **REVIEW (invoked)**: spawn the plan reviewers in parallel (one
-  message). Round 1 = the **4 global reviewers**; round 2+ = the same 4
+  message). Round 1 = the **5 global reviewers**; round 2+ = the same 5
   **plus `qs-plan-delta-auditor`** fed an in-context diff + the prior
-  round's accepted findings. See [adversarial-review.md](adversarial-review.md).
+  round's accepted findings. Round 2 runs automatically, once, when
+  round 1 accepted a `critical` finding. See
+  [adversarial-review.md](adversarial-review.md).
 - **TRIAGE**: dedupe via the finding-state model
-  (`open`/`resolved`/`rejected`), present deltas first, drive
-  interactive triage, fold accepted findings into the story, then return
-  to DISCUSS.
-- **FINALIZE (on confirmed intent)**: an **advisory** gate (never
-  hard-blocks) — if the plan changed since the last review, or open
-  criticals remain, the agent asks but the user decides. Determine
-  `NEXT_PHASE`, chosen by the task's declared target
-  (`target:factory` → `implement-setup-task`, `target:product` →
-  `implement-task`; QS-321 — never inferred from paths; an unusable
-  target STOPs and asks the user), commit + push, then emit the
-  launcher payload (preferred, `claude --agent qs-implement-task` /
-  `qs-implement-setup-task`) plus the slash-command fallback.
+  (`open`/`resolved`/`rejected`), present deltas first. The planner
+  triages the findings **itself** (accept / reject with a reason /
+  defer to `Open questions`); only `discuss` findings go to the user, in
+  one batch. The rejected list is shown and reopenable. Fold accepted
+  findings into the story, then return to DISCUSS.
+- **FINALIZE (on confirmed intent)**: first the **alignment check** —
+  3–6 questions about what the plan does in concrete situations; a
+  mismatch is integrated or challenged until agreed (skipped only on
+  "skip alignment"). Then an **advisory** gate (never hard-blocks) — if
+  the plan changed since the last review, or open criticals remain, the
+  agent asks but the user decides. Determine `NEXT_PHASE`, chosen by the
+  task's declared target (`target:factory` → `implement-setup-task`,
+  `target:product` → `implement-task`; QS-321 — never inferred from
+  paths; an unusable target STOPs and asks the user), commit + push,
+  then emit the launcher payload (preferred,
+  `claude --agent qs-implement-task` / `qs-implement-setup-task`) plus
+  the slash-command fallback.
 
 **Hard rules**:
 - Do not write code in this phase.
@@ -109,16 +123,22 @@ the living document:
 **Inputs**: story file from `create-plan`.
 **Side effects**: writes code under `custom_components/quiet_solar/` and
 `tests/` (or `scripts/`, `.claude/`, etc. for `implement-setup-task`);
-auto-commits, pushes, opens PR after green quality gate.
-**Output**: PR opened with quality checklist and risk assessment.
-**Next phase**: `claude --agent qs-review-task` in the worktree
-(preferred — fresh interactive session), or `/review-task` as fallback.
+auto-commits, pushes, opens PR after green quality gate; then runs the
+**review loop** on that PR in the same session and records every round
+in the review ledger `docs/stories/QS-<N>.review_ledger.json` (via
+`scripts/qs/review_ledger.py`).
+**Output**: PR opened with quality checklist and risk assessment,
+reviewed, fixed, and summarised in one PR comment.
+**Next phase**: `claude --agent qs-finish-task` in the worktree
+(preferred — fresh interactive session), or `/finish-task` as fallback.
 
 **Phase protocol**:
-1. Read story file. Confirm branch state.
+1. Read story file. Confirm branch state. **Resume**: when the branch
+   already has an open PR, skip the implementation and go to the review
+   loop (step 6).
 2. TDD: write failing tests → implement minimum code → refactor.
-3. Present implementation summary (files modified, design decisions,
-   risks). Ask "Ready to run the quality gate?".
+3. Present a short implementation summary (files modified, design
+   decisions, risks) and go straight to the gate — no confirmation.
 4. **ALWAYS** run the impacted inner-loop gate
    (`python scripts/qs/quality_gate.py --impacted`) before commit/PR —
    it proves the *changed lines* are 100% covered in seconds and
@@ -136,6 +156,28 @@ auto-commits, pushes, opens PR after green quality gate.
    before commit (testmon cannot see non-Python files).
 5. Auto-commit, push, open PR. No confirmation prompt — authorized by
    the workflow.
+6. **Review loop** (QS-455 — see
+   [adversarial-review.md](adversarial-review.md) "The code-review
+   loop"). Repeat `review_ledger.py next-round`, then do its action:
+   - `review` — open a round (`start-round`), spawn **in parallel**
+     exactly the reviewers it returns, consolidate (plus the
+     doc-maintenance audit), spawn `qs-review-finding-verifier` once — a
+     sequential post-pass that grades every finding — and record the
+     round (`add`);
+   - `triage` — `triage` applies the default decisions; the user is
+     asked, in one batch of closed questions, only what is theirs to
+     decide (`Discuss`, `FLIP-FLOP`, `Unverified`); `check-round`;
+     commit the ledger alone;
+   - `fix-then-review` — fix exactly the accepted findings (TDD, the
+     same gates), commit, push once (the ledger commit and the fix
+     together);
+   - `ask-user` — the round cap (4), an unverified round, or CodeRabbit
+     unavailable: the user chooses, `cap` records it;
+   - `done` — commit the ledger, push, post one PR comment (summary,
+     CodeRabbit status, follow-ups, the ledger table).
+7. Hand off: emit the launcher payload (preferred,
+   `claude --agent qs-finish-task`) plus the slash-command fallback
+   (`/finish-task`).
 
 **Edit scope**:
 - `qs-implement-task`: `custom_components/quiet_solar/**`, `tests/**`,
@@ -144,86 +186,22 @@ auto-commits, pushes, opens PR after green quality gate.
   `.opencode/**`, `legacy/**` (frozen — `git mv` INTO only),
   `docs/**`, `.github/**`,
   top-level config files, plus the story file.
+- Both: the review ledger is written only through
+  `scripts/qs/review_ledger.py`.
 
 **Hard rules**:
 - No code without a failing test first.
 - No commit without a green quality gate.
 - Coverage below 100% is a hard block. No `# pragma: no cover` without
   explicit user authorization.
-
----
-
-## `review-task` (agent: `qs-review-task`)
-
-**Runs on**: worktree.
-**Inputs**: PR number (resolved from branch).
-**Side effects**: writes fix-plan files under
-`docs/stories/QS-<N>.story_review_fix_#NN.md` (if fixes
-are needed) and records every round in the review ledger
-`docs/stories/QS-<N>.review_ledger.json` (via
-`scripts/qs/review_ledger.py`, committed at the end of the round).
-**Output**: triaged findings; either "ready for finish-task" or a fix
-plan + instructions for the user to apply fixes.
-**Next phase**: `claude --agent qs-finish-task` in the worktree
-(preferred — fresh interactive session), or `/finish-task` as fallback.
-When fixes are needed, re-run `claude --agent qs-implement-task` or
-`claude --agent qs-implement-setup-task` — chosen by the task's declared
-target (`target:factory` → `implement-setup-task`, `target:product` →
-`implement-task`; QS-321 — never inferred from paths), same rule as
-`/create-plan` — with `/implement-task` or
-`/implement-setup-task` as the slash-command fallback — then re-run
-`claude --agent qs-review-task` (or `/review-task`).
-
-**Phase protocol** (QS-453 — see
-[adversarial-review.md](adversarial-review.md) "Finding verification and
-the review ledger"):
-1. Fetch PR diff and open the round (`review_ledger.py start-round`):
-   rounds 1–2 full, then delta rounds against the last reviewed head;
-   nothing changed → no round.
-2. **Spawn 4 reviewer subagents in parallel** (one message, 4
-   invocations):
-   - `qs-review-blind-hunter` — diff only, no repo context
-   - `qs-review-edge-case-hunter` — diff + repo read-only
-   - `qs-review-acceptance-auditor` — diff + story file
-   - `qs-review-coderabbit` — wraps CodeRabbit's review
-3. Consolidate (dedupe, key `C-1…`; doc-maintenance audit).
-4. **Verify findings**: spawn `qs-review-finding-verifier` once — a
-   sequential post-pass after the fan-out, not a fifth parallel
-   reviewer. Unverified fallback if it fails.
-5. Record findings in the ledger (`review_ledger.py add`).
-6. **Zero-blocking fast path** (verified rounds only): if every open
-   finding lands in the `Dropped by verifier` or `Nice-to-have` bucket
-   of step 7 — bucket precedence first, so a reopened or FLIP-FLOP
-   finding never takes this path — reject them with their defaults,
-   commit the ledger, and emit the launcher payload
-   (preferred, `claude --agent qs-finish-task`) plus the slash-command
-   fallback (`/finish-task`).
-7. Interactive triage in buckets (`FLIP-FLOP`, `Reopened`,
-   `Unverified`, `Dropped by verifier`, `Blocking`, `Nice-to-have`) →
-   ask "fix all / skip all / one by one?" → collect decisions → confirm.
-8. Record the decisions (`review_ledger.py set`, `check-round`), then,
-   if fixes are needed, write the fix-plan file (auto-incremented suffix
-   `#01`, `#02`, …) and emit the launcher payload (`claude --agent
-   qs-implement-task` or `claude --agent qs-implement-setup-task`,
-   chosen by the task's declared target
-   (`target:factory` → `implement-setup-task`, `target:product` →
-   `implement-task`; QS-321 — never inferred from paths) — same
-   rule as `/create-plan`)
-   plus the matching slash-command fallback (`/implement-task` or
-   `/implement-setup-task`) for the user to apply the fix plan; the
-   ledger and the fix plan are committed together. If every decision is
-   "skip", there is no fix plan: commit the ledger alone and emit the
-   finish-task launcher payload (as in step 6).
-9. When fixes pushed, the user re-runs `claude --agent qs-review-task`
-   (or `/review-task` as fallback) — loop back to step 1 until clean.
-
-**Hard rules**:
-- This agent is an orchestrator — do not review code yourself. Always
-  delegate to the 4 subagents and the finding verifier.
-- Edit scope is the fix-plan files only; the review ledger is written
-  only through `scripts/qs/review_ledger.py`.
+- In the review loop the agent is the conductor, not a reviewer: it
+  never reviews the code itself and never decides a finding itself —
+  the reviewers report, the finding verifier grades, `review_ledger.py`
+  decides, the user settles the rest.
 - Reviewer spawning must be parallel, not serial — the finding verifier
   is the one sequential post-pass.
+- A fix that would add or change a story Contract or an acceptance
+  criterion is never applied silently: it is the user's decision.
 
 ---
 

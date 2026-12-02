@@ -53,7 +53,7 @@ def test_claude_payload_carries_handoff_text(tmp_path: Path) -> None:
     """QS-372 AC1: the ``--harness claude-code`` JSON carries ``handoff_text``."""
     result = _run(
         [
-            "--next-cmd", "review-task",
+            "--next-cmd", "finish-task",
             "--work-dir", "/tmp/work",
             "--issue", "372",
             "--title", "Fix bug",
@@ -64,9 +64,10 @@ def test_claude_payload_carries_handoff_text(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
     text = payload["handoff_text"]
-    assert text.startswith("Next phase: review-task.\n")
+    assert text.startswith("Next phase: finish-task.\n")
     assert payload["new_context"] in text
-    assert "  /review-task" in text
+    assert "  /finish-task" in text
+    assert "Already running an implementation session?" not in text
 
 
 def test_slash_form_accepted_for_back_compat(tmp_path: Path) -> None:
@@ -111,7 +112,8 @@ def test_unknown_phase_emits_error_json_and_exits_nonzero(tmp_path: Path) -> Non
     "create-plan",
     "implement-task",
     "implement-setup-task",
-    "review-task",
+    "diagnose-task",
+    "decompose-epic",
     "finish-task",
     "release",
 ])
@@ -253,46 +255,32 @@ def test_codex_passes_known_phase_through_unchanged(tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# Review fix plan #01 — should-fix #17: existing-session prompt for the
-# review-task → implement-task common loop. When both `--fix-plan-path`
-# and `--pr-number` are provided, the payload carries an
-# `existing_session_prompt` field; either flag absent omits the key.
+# QS-455 — the fix-plan flags, the paste-into-session prompt and the review
+# phases are gone (C-16): the implement session runs the review loop itself.
 # --------------------------------------------------------------------------- #
 
 
-def test_existing_session_prompt_emitted_when_fix_plan_and_pr_provided(tmp_path: Path) -> None:
-    """Both flags present → payload has ``existing_session_prompt`` with #PR and rel path."""
+@pytest.mark.parametrize("harness", ["claude-code", "codex", "opencode"])
+def test_payload_has_no_existing_session_prompt(harness: str, tmp_path: Path) -> None:
     result = _run(
         [
             "--next-cmd", "implement-task",
             "--work-dir", "/tmp/wt",
             "--issue", "177",
             "--title", "Test",
-            "--harness", "claude-code",
-            "--fix-plan-path", "/tmp/wt/docs/stories/QS-177.story_review_fix_#01.md",
-            "--pr-number", "179",
+            "--harness", harness,
         ],
         cwd=str(tmp_path),
     )
     assert result.returncode == 0, result.stderr
-    payload = json.loads(result.stdout)
-    assert "existing_session_prompt" in payload
-    prompt = payload["existing_session_prompt"]
-    # Path is worktree-relative — no absolute prefix leakage.
-    assert "docs/stories/QS-177.story_review_fix_#01.md" in prompt
-    assert "/tmp/wt/" not in prompt
-    # PR number is surfaced for the user.
-    assert "#179" in prompt
+    assert "existing_session_prompt" not in json.loads(result.stdout)
 
 
-def test_existing_session_prompt_null_when_flags_missing(tmp_path: Path) -> None:
-    """Neither flag provided → payload carries ``existing_session_prompt: null``.
-
-    Review fix #01 S9: the key is always present so the consuming
-    agent prose has a single shape to check (``null`` vs.
-    non-empty string) instead of having to disambiguate ``key
-    missing`` from ``key present but null``.
-    """
+@pytest.mark.parametrize(
+    "flag", [["--fix-plan-path", "/tmp/wt/docs/stories/QS-177.story_review_fix_#01.md"], ["--pr-number", "179"]]
+)
+def test_fix_plan_flags_are_rejected(tmp_path: Path, flag: list[str]) -> None:
+    """A stale caller still passing a removed flag fails loudly (argparse exit 2), never silently."""
     result = _run(
         [
             "--next-cmd", "implement-task",
@@ -300,74 +288,31 @@ def test_existing_session_prompt_null_when_flags_missing(tmp_path: Path) -> None
             "--issue", "177",
             "--title", "Test",
             "--harness", "claude-code",
+            *flag,
         ],
         cwd=str(tmp_path),
     )
-    assert result.returncode == 0, result.stderr
-    payload = json.loads(result.stdout)
-    assert "existing_session_prompt" in payload
-    assert payload["existing_session_prompt"] is None
+    assert result.returncode == 2, result.stdout
+    assert "unrecognized arguments" in result.stderr
 
 
-def test_existing_session_prompt_null_when_only_fix_plan_provided(tmp_path: Path) -> None:
-    """``--fix-plan-path`` alone (no PR) → key present with null value (review fix #01 S9)."""
+@pytest.mark.parametrize("harness", ["claude-code", "opencode"])
+@pytest.mark.parametrize("phase", ["review-task", "verify-task"])
+def test_removed_review_phases_are_unknown(tmp_path: Path, harness: str, phase: str) -> None:
     result = _run(
         [
-            "--next-cmd", "implement-task",
+            "--next-cmd", phase,
             "--work-dir", "/tmp/wt",
             "--issue", "177",
             "--title", "Test",
-            "--harness", "claude-code",
-            "--fix-plan-path", "/tmp/wt/docs/stories/QS-177.story_review_fix_#01.md",
+            "--harness", harness,
         ],
         cwd=str(tmp_path),
     )
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 1, result.stdout
     payload = json.loads(result.stdout)
-    assert "existing_session_prompt" in payload
-    assert payload["existing_session_prompt"] is None
-
-
-def test_existing_session_prompt_null_when_only_pr_provided(tmp_path: Path) -> None:
-    """``--pr-number`` alone (no fix-plan path) → key present with null value (review fix #01 S9)."""
-    result = _run(
-        [
-            "--next-cmd", "implement-task",
-            "--work-dir", "/tmp/wt",
-            "--issue", "177",
-            "--title", "Test",
-            "--harness", "claude-code",
-            "--pr-number", "179",
-        ],
-        cwd=str(tmp_path),
-    )
-    assert result.returncode == 0, result.stderr
-    payload = json.loads(result.stdout)
-    assert "existing_session_prompt" in payload
-    assert payload["existing_session_prompt"] is None
-
-
-# --------------------------------------------------------------------------- #
-# Review fix plan #02 — should-fix #11: --pr-number rejects non-positive values
-# --------------------------------------------------------------------------- #
-
-
-@pytest.mark.parametrize("bad_pr", ["0", "-1", "-100"])
-def test_pr_number_rejects_non_positive(tmp_path: Path, bad_pr: str) -> None:
-    """``--pr-number 0`` / negative exits 2 — GitHub PR numbers are always positive."""
-    result = _run(
-        [
-            "--next-cmd", "implement-task",
-            "--work-dir", "/tmp/wt",
-            "--issue", "177",
-            "--title", "Test",
-            "--harness", "claude-code",
-            "--fix-plan-path", "/tmp/wt/x.md",
-            "--pr-number", bad_pr,
-        ],
-        cwd=str(tmp_path),
-    )
-    assert result.returncode == 2, result.stderr
+    assert (payload["error"], payload["value"]) == ("unknown phase", phase)
+    assert phase not in payload["known"]
 
 
 # --------------------------------------------------------------------------- #
@@ -397,31 +342,6 @@ def test_next_step_rejects_empty_work_dir(
         cwd=str(tmp_path),
     )
     assert result.returncode == 2, result.stderr
-
-
-@pytest.mark.parametrize("harness", ["claude-code", "codex", "opencode"])
-def test_existing_session_prompt_emitted_for_all_harnesses(
-    harness: str, tmp_path: Path,
-) -> None:
-    """Every launcher emits ``existing_session_prompt`` with the same prompt body."""
-    result = _run(
-        [
-            "--next-cmd", "implement-task",
-            "--work-dir", "/tmp/wt",
-            "--issue", "177",
-            "--title", "Test",
-            "--harness", harness,
-            "--fix-plan-path", "/tmp/wt/docs/stories/QS-177.story_review_fix_#01.md",
-            "--pr-number", "179",
-        ],
-        cwd=str(tmp_path),
-    )
-    assert result.returncode == 0, result.stderr
-    payload = json.loads(result.stdout)
-    assert "existing_session_prompt" in payload
-    prompt = payload["existing_session_prompt"]
-    assert "docs/stories/QS-177.story_review_fix_#01.md" in prompt
-    assert "#179" in prompt
 
 
 @pytest.mark.parametrize(

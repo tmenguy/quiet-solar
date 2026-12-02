@@ -16,9 +16,11 @@ Pattern follows ``test_doc_maintenance_parity.py``.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 from tests.qs.agents._rendered import agents_dir
 
@@ -74,8 +76,10 @@ CREATE_PLAN_FORBIDDEN_MARKERS: tuple[str, ...] = (
 DELTA_AUDITOR_NAME = "qs-plan-delta-auditor"
 
 
-# AC8 — the three workflow docs must describe the 5th reviewer and the
-# round asymmetry (review-fix #01 should-fix). ``check_doc_drift.py``
+# AC8 — the three workflow docs must describe the plan reviewers (five
+# global lenses + the diff-aware delta auditor), the round asymmetry
+# (review-fix #01 should-fix) and, since QS-455, the one code-review loop
+# and its stop rule. ``check_doc_drift.py``
 # only enforces co-modification (that the docs were *edited* alongside
 # the agents), not content, so without these pins a future edit could
 # silently drop the round-asymmetry paragraph. Per-doc marker sets
@@ -86,17 +90,39 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
         "Round 2+",
         "diff-aware",
         "in-context diff",
+        # QS-455: five global lenses, and one review loop inside implement.
+        "5 global plan reviewers",
+        "qs-plan-premise-checker",
+        "There is no separate review phase",
+        "review_ledger.py",
     ),
     "docs/workflow/adversarial-review.md": (
         "qs-plan-delta-auditor",
         "Round asymmetry",
         "round 2+",
         "diff-aware",
+        # QS-455: the five lenses, the loop, the stop rule, the grid, the buckets.
+        "five global plan reviewers",
+        "### `qs-plan-premise-checker`",
+        "## The code-review loop (QS-455)",
+        "### Stop rule",
+        "The cap is 4 rounds",
+        "From round 3 on, only must-fix findings are fixed",
+        "`graded` is final, in both directions",
+        "### Triage buckets",
+        "`Late should-fix`",
+        "### CodeRabbit reviews once per PR",
+        "review_ledger.py next-round",
     ),
     "docs/workflow/phase-protocols.md": (
         "qs-plan-delta-auditor",
         "round 2+",
         "in-context diff",
+        # QS-455: the loop is a step of the implement phase.
+        "the **5 global reviewers**",
+        "**Review loop** (QS-455",
+        "review_ledger.py next-round",
+        "alignment check",
     ),
 }
 
@@ -151,10 +177,11 @@ def test_create_plan_body_drops_linear_pipeline_marker(
     # is the clean, filterable id.
     ids=list(DOC_AC8_MARKERS.keys()),
 )
-def test_workflow_docs_describe_fifth_reviewer(
+def test_workflow_docs_describe_reviewers(
     doc_rel: str, markers: tuple[str, ...],
 ) -> None:
-    """AC8 — the workflow docs pin the 5th reviewer + round asymmetry.
+    """AC8 / QS-455 AC-15 — the workflow docs describe the five plan lenses + the
+    delta auditor, the round asymmetry, and one code-review loop with its stop rule.
 
     Content pin (review-fix #01): ``check_doc_drift.py`` enforces only
     that these docs are co-edited with the agents, not what they say.
@@ -166,9 +193,9 @@ def test_workflow_docs_describe_fifth_reviewer(
     body = path.read_text(encoding="utf-8")
     for marker in markers:
         assert marker in body, (
-            f"{doc_rel}: missing AC8 marker {marker!r} — the doc must keep "
-            f"describing the 5th reviewer (qs-plan-delta-auditor) and the "
-            f"round-1 vs round-2+ asymmetry."
+            f"{doc_rel}: missing marker {marker!r} — the doc must keep "
+            f"describing the plan reviewers (five global lenses + "
+            f"qs-plan-delta-auditor in round 2+) and the one code-review loop."
         )
 
 
@@ -182,3 +209,247 @@ def test_delta_auditor_exists_in_every_harness(harness_dir: Path) -> None:
         f"(parity enforced by this pinning test, not the drift checker — a "
         f"brand-new single-harness agent is exempt from co-modification)."
     )
+
+
+# ---------------------------------------------------------------------------
+# QS-455 — plan and diagnosis reviewers (C-5, C-13, DEC-7, DEC-8; AC-14)
+# ---------------------------------------------------------------------------
+
+PLAN_REVIEWERS: tuple[str, ...] = (
+    "qs-plan-critic",
+    "qs-plan-concrete-planner",
+    "qs-plan-dev-proxy",
+    "qs-plan-scope-guardian",
+    "qs-plan-premise-checker",
+    "qs-plan-delta-auditor",
+)
+DIAGNOSIS_REVIEWERS: tuple[str, ...] = ("qs-diag-root-cause-skeptic", "qs-diag-fix-minimalist")
+PREMISE_CHECKER = "qs-plan-premise-checker"
+
+# The reviewers that read the repo: read-only on both harnesses.
+_READ_ONLY_CLAUDE_TOOLS = {
+    "qs-plan-premise-checker": {"Read", "Glob", "Grep", "LSP"},
+    "qs-plan-dev-proxy": {"Read", "Glob", "Grep", "LSP"},
+    "qs-plan-scope-guardian": {"Read", "Glob", "Grep"},
+    "qs-plan-concrete-planner": {"Read", "Glob", "Grep", "LSP"},
+}
+_READ_ONLY_BASH = {"*": "ask", "grep *": "allow", "rg *": "allow", "ls *": "allow", "wc *": "allow"}
+
+
+def _frontmatter(path: Path) -> dict:
+    text = path.read_text(encoding="utf-8")
+    return yaml.safe_load(text[4 : text.find("\n---\n", 4)])
+
+
+def _flat(path: Path) -> str:
+    return " ".join(path.read_text(encoding="utf-8").split())
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+@pytest.mark.parametrize("name", PLAN_REVIEWERS + DIAGNOSIS_REVIEWERS)
+def test_plan_reviewer_contract(harness_dir: Path, name: str) -> None:
+    """C-13: every plan / diagnosis reviewer has the ``discuss`` category, ranks its
+    findings, and may answer "No findings." — none carries a quota."""
+    path = harness_dir / f"{name}.md"
+    assert path.is_file(), f"Missing reviewer: {path}"
+    body = path.read_text(encoding="utf-8")
+    flat = _flat(path)
+    assert re.search(r"^#### discuss$", body, re.MULTILINE) or "#### discuss" in flat, name
+    assert "`discuss`" in flat and "decision for the user" in flat
+    assert '"No findings."' in flat and "valid" in flat
+    assert "most important finding first" in flat
+    assert "You never ask the user yourself" in flat
+    for quota in ("at least 5 findings", "Produce at least", "at least five"):
+        assert quota not in flat, f"{name}: {quota!r}"
+    for cat in ("critical", "redesign", "improve", "clarify"):
+        assert f"#### {cat}" in flat, cat
+
+
+@pytest.mark.parametrize("name", sorted(_READ_ONLY_CLAUDE_TOOLS))
+def test_plan_reviewers_that_read_source_are_read_only(name: str) -> None:
+    """AC-14: the premise checker, the dev proxy and the scope guardian read the repo
+    but cannot change it, on either harness — same grant as the concrete planner."""
+    claude = _frontmatter(agents_dir("claude") / f"{name}.md")
+    assert {t.strip() for t in claude["tools"].split(",")} == _READ_ONLY_CLAUDE_TOOLS[name]
+    opencode = _frontmatter(agents_dir("opencode") / f"{name}.md")
+    assert opencode["mode"] == "subagent" and opencode["hidden"] is True
+    assert opencode["permission"]["edit"] == "deny"
+    assert opencode["permission"]["bash"] == _READ_ONLY_BASH
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+def test_premise_checker_checks_claims_against_the_repo(harness_dir: Path) -> None:
+    """C-5: input = plan text + issue body; a finding is a contradicting ``path:line``
+    or "no evidence found"."""
+    flat = _flat(harness_dir / f"{PREMISE_CHECKER}.md")
+    assert "issue body" in flat
+    assert "`path:line`" in flat
+    assert '"no evidence found"' in flat
+    for subject in ("existing code", "tool", "root cause"):
+        assert subject in flat, subject
+
+
+def test_premise_checker_has_a_deep_row() -> None:
+    import models  # type: ignore[import-not-found]
+    import render_agents  # type: ignore[import-not-found]
+
+    assert PREMISE_CHECKER in render_agents.SUBAGENTS
+    assert models.resolve(None, PREMISE_CHECKER) == "deep"
+    assert models.resolve("feature-factory", PREMISE_CHECKER) == "deep"
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+def test_dev_proxy_reads_source_and_judges_fit(harness_dir: Path) -> None:
+    """DEC-7: the dev proxy is no longer blind, and gains the fit lens."""
+    body = (harness_dir / "qs-plan-dev-proxy.md").read_text(encoding="utf-8")
+    flat = _flat(harness_dir / "qs-plan-dev-proxy.md")
+    for gone in ("No source code access", "NEVER read source code", "never reading actual source"):
+        assert gone not in body and gone not in flat, gone
+    assert "**Fit**" in flat
+    for lens in ("duplicat", "wrong layer", "single source of truth", "`path:line`"):
+        assert lens in flat, lens
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+def test_scope_guardian_respects_decisions_and_raises_too_little(harness_dir: Path) -> None:
+    flat = _flat(harness_dir / "qs-plan-scope-guardian.md")
+    assert "`Decisions`" in flat and "not drift" in flat
+    assert "too little" in flat.lower()
+    assert "cost" in flat and "benefit" in flat
+    assert "NEVER read repo files" not in flat
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+def test_concrete_planner_walks_the_plan_for_completeness(harness_dir: Path) -> None:
+    flat = _flat(harness_dir / "qs-plan-concrete-planner.md")
+    assert "**Completeness**" in flat
+    assert "`Verified by:`" in flat
+    assert "`Contracts`" in flat
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+def test_delta_auditor_names_the_global_five(harness_dir: Path) -> None:
+    flat = _flat(harness_dir / "qs-plan-delta-auditor.md")
+    assert "global five" in flat
+    assert "global four" not in flat
+
+
+# ---------------------------------------------------------------------------
+# QS-455 — the planners' question moments (C-6, D6, DEC-17, DEC-19, DEC-23; AC-13)
+# ---------------------------------------------------------------------------
+
+# planner → (what the alignment check is about, the text that commits / lands its document)
+PLANNERS: dict[str, tuple[str, str]] = {
+    "qs-create-plan": ("plan", 'git commit -m "QS-{{issue}}: create plan"'),
+    "qs-diagnose-task": ("diagnosis", 'git commit -m "QS-{{issue}}: diagnose"'),
+    "qs-decompose-epic": ("decomposition", "`epic_doc.py land … --dry-run` preflight"),
+}
+IMPLEMENT_AGENTS: tuple[str, ...] = ("qs-implement-task", "qs-implement-setup-task")
+INTERACTIVE_AGENTS: tuple[str, ...] = (*PLANNERS, *IMPLEMENT_AGENTS)
+TEXT_FALLBACK = "answered `1A 2B …`"
+STORY_HEADINGS: tuple[str, ...] = (
+    "Problem",
+    "Goal",
+    "Decisions",
+    "Contracts",
+    "Design",
+    "Acceptance criteria",
+    "Task breakdown",
+    "Out of scope",
+    "Open questions",
+    "Doc maintenance",
+    "Risks",
+    "Adversarial Review Notes",
+)
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+@pytest.mark.parametrize("name", sorted(PLANNERS))
+def test_planners_render_question_moments(harness_dir: Path, name: str) -> None:
+    subject, commit_marker = PLANNERS[name]
+    flat = _flat(harness_dir / f"{name}.md")
+
+    # Intake gate: asked before drafting, only when something is missing.
+    intake = flat[flat.index("**Intake questions (QS-455).**") :][:1200]
+    for trigger in ("no code area", 'what "done" looks like', "design fork"):
+        assert trigger in intake, trigger
+    assert "ask nothing" in intake
+
+    # Both question formats, and the text fallback.
+    assert "**Decision format**" in flat and "**Alignment format**" in flat
+    assert '"apply every recommended option"' in flat
+    assert TEXT_FALLBACK in flat
+
+    # The planner triages the findings itself; only `discuss` goes to the user.
+    triage = flat[flat.index("**You triage the findings yourself (QS-455).**") :][:1500]
+    for word in ("**accept**", "**reject**", "**defer**", "`Open questions`", "`discuss`"):
+        assert word in triage, word
+    assert "reopen" in triage
+    assert "fix all / skip all / one by one" not in flat
+
+    # DEC-19: one automatic round 2, when round 1 accepted a critical.
+    auto = flat[flat.index("**Automatic round 2 (once).**") :][:500]
+    assert "`critical`" in auto and "without asking" in auto and "once" in auto
+
+    # The alignment check is the first step of FINALIZE, before the commit / the landing.
+    check = flat.index("**Alignment check (QS-455)**")
+    assert f"about what the {subject} **does**" in flat[check:][:900]
+    assert '"skip alignment"' in flat[check:][:1500]
+    finalize = flat.index("### FINALIZE (on confirmed intent)")
+    assert finalize < check < flat.index("**Advisory gate")
+    assert check < flat.index(commit_marker), commit_marker
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+def test_create_plan_names_the_story_structure(harness_dir: Path) -> None:
+    """C-15: the headings whose presence is convergence, and the AC / Contracts shapes."""
+    flat = _flat(harness_dir / "qs-create-plan.md")
+    structure = flat[flat.index("**Story structure (QS-455).**") :][:1600]
+    for heading in STORY_HEADINGS:
+        assert f"`{heading}`" in structure, heading
+    for shape in ("`AC-<n>`", "`Verified by:`", "`New`", "`Changed`", '"None"'):
+        assert shape in structure, shape
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+def test_diagnose_story_adds_decisions(harness_dir: Path) -> None:
+    assert "`Decisions`" in _flat(harness_dir / "qs-diagnose-task.md")
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+@pytest.mark.parametrize("name", ["qs-create-plan", "qs-decompose-epic"])
+def test_plan_roster_is_five_global_plus_delta(harness_dir: Path, name: str) -> None:
+    """DEC-7: round 1 = the 5 global lenses; round 2+ = the same 5 + the delta auditor."""
+    flat = _flat(harness_dir / f"{name}.md")
+    assert "**5 global reviewers**" in flat
+    for reviewer in PLAN_REVIEWERS:
+        assert f"`{reviewer}`" in flat, reviewer
+    assert "the same 5" in flat
+    for stale in ("4 global", "global four", "the same 4", "run the 4 reviewers"):
+        assert stale not in flat, stale
+
+
+def test_question_tool_on_interactive_agents() -> None:
+    """C-6 / DEC-23: the three planners and the two implement agents hold the question
+    tool on both harnesses; no other agent does — sub-agents never ask."""
+    import render_agents  # type: ignore[import-not-found]
+
+    every = render_agents.ORCHESTRATORS | render_agents.SUBAGENTS
+    assert set(INTERACTIVE_AGENTS) <= render_agents.ORCHESTRATORS
+    for stem in sorted(every):
+        claude = _frontmatter(agents_dir("claude") / f"{stem}.md")
+        opencode = _frontmatter(agents_dir("opencode") / f"{stem}.md")
+        tools = {t.strip() for t in str(claude.get("tools", "")).split(",")}
+        has_claude = "AskUserQuestion" in tools
+        has_opencode = opencode["permission"].get("question") == "allow"
+        assert "question" not in (opencode["permission"].get("bash") or {}), stem
+        expected = stem in INTERACTIVE_AGENTS
+        assert has_claude is expected, f"{stem}: Claude AskUserQuestion"
+        assert has_opencode is expected, f"{stem}: OpenCode question"
+        if expected:
+            for harness in ("claude", "opencode"):
+                assert TEXT_FALLBACK in _flat(agents_dir(harness) / f"{stem}.md"), f"{stem} ({harness})"
+    for stem in sorted(render_agents.SUBAGENTS):
+        for harness in ("claude", "opencode"):
+            body = (agents_dir(harness) / f"{stem}.md").read_text(encoding="utf-8")
+            assert "AskUserQuestion" not in body, f"{stem} ({harness})"

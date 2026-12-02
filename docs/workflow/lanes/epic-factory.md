@@ -15,8 +15,8 @@ document, files the children, lands the document on `main` and syncs
 the epic issue, and `finish-task` only discards the worktree. The epic
 issue stays **open** for the epic's lifetime (`scale:epic` is exempt
 from the stale bot) — nothing in this lane ever closes it.
-`create-plan`, `implement-*` and `review-task` do **not** run in this
-lane; each child is its own task, in its own lane.
+`create-plan` and `implement-*` (with its review loop) do **not** run
+in this lane; each child is its own task, in its own lane.
 
 The same flow is **re-entered** to file the next wave of children or to
 amend the document (see "Re-entry" below).
@@ -73,20 +73,27 @@ and has nothing local):
 The same loop as `create-plan` (DISCUSS / REVIEW / TRIAGE / FINALIZE,
 the same banner and the same three intents), on the epic document:
 
-- **DISCUSS** — read the epic issue, glob the relevant areas, discuss
+- **DISCUSS** — read the epic issue, glob the relevant areas. Intake
+  questions come first, and only when something is missing (the outcome,
+  the boundaries, the order). Then discuss
   goal, evidence, design, decisions and the decomposition (each child:
   title, `kind`, `wave`, one-paragraph scope). Write the document from
   the template below as soon as the first round converges; overwrite it
   on every change; it stays uncommitted until FINALIZE. Maintainer
   decisions go into its **Decisions** section, not only into chat.
-- **REVIEW** — round 1 the 4 global plan reviewers (`qs-plan-critic`,
+- **REVIEW** — round 1 the 5 global plan reviewers (`qs-plan-critic`,
   `qs-plan-concrete-planner`, `qs-plan-dev-proxy`,
-  `qs-plan-scope-guardian`) on the document, in parallel; round 2+ plus
-  `qs-plan-delta-auditor` with the in-context diff. The scope-guardian
-  gets the epic issue body.
+  `qs-plan-scope-guardian`, `qs-plan-premise-checker`) on the document,
+  in parallel; round 2+ plus `qs-plan-delta-auditor` with the in-context
+  diff. The scope-guardian and the premise-checker get the epic issue
+  body. Round 2 runs automatically, once, when round 1 accepted a
+  `critical` finding.
 - **TRIAGE** — the `open` / `resolved` / `rejected` finding states,
-  recorded in the document's **Adversarial review record**.
-- **FINALIZE** — the create-plan advisory gate (the document changed
+  recorded in the document's **Adversarial review record**. The
+  decompose agent triages the findings itself; only `discuss` findings
+  go to the user, in one batch.
+- **FINALIZE** — first the alignment check (what each child delivers,
+  what is left out, the order), then the create-plan advisory gate (the document changed
   since the last review, or `critical` findings are still `open` → ask
   "ship anyway?"; never hard-block), then the procedure below.
 

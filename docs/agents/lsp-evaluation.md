@@ -77,15 +77,15 @@ forbids reading the codebase / the repo) and the merge/release agents
 | `qs-create-plan` | ✅ | Globs/reads code while planning |
 | `qs-implement-task` | ✅ | Edits code — post-edit diagnostics are the headline win |
 | `qs-implement-setup-task` | ✅ | Edits scripts/config — same diagnostics win |
-| `qs-review-task` | ✅ | Navigates code during consolidation |
 | `qs-plan-concrete-planner` | ✅ | Reads file tree + source snippets to verify diffs |
+| `qs-plan-dev-proxy` | ✅ | Reads the source the plan lands in — fit lens (QS-455) |
+| `qs-plan-premise-checker` | ✅ | Checks the plan's claims about existing code against the repo (QS-455) |
 | `qs-review-edge-case-hunter` | ✅ | Walks branching paths in the PR source |
 | `qs-review-acceptance-auditor` | ✅ | Builds a traceability matrix over source |
 | `qs-review-finding-verifier` | ✅ | Reads the code to confirm or refute each finding (QS-453) |
 | `qs-setup-task` | ✅ | Carries `LSP` for capability parity with the other code-reading agents — but see the note below |
 | `qs-plan-critic` | ❌ | **Blind** — reviews plan text only |
-| `qs-plan-dev-proxy` | ❌ | **Blind** — never reads source |
-| `qs-plan-scope-guardian` | ❌ | **Blind** — plan + issue only |
+| `qs-plan-scope-guardian` | ❌ | Reads code only to judge scope (`Read`, `Glob`, `Grep`) — no navigation needed |
 | `qs-review-blind-hunter` | ❌ | **Blind** — diff only |
 | `qs-review-coderabbit` | ❌ | Pass-through wrapper; no code navigation |
 | `qs-finish-task` | ❌ | Merge / cleanup only |

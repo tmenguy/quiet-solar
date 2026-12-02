@@ -27,7 +27,7 @@ open-ended back-and-forth is exactly the UX this fallback can't offer.
 Expected outcome:
 - Epic document written to `docs/epics/QS-<N>.md` as the discussion
   converges, readable in the editor before it lands.
-- Adversarial review on demand: the 4 global plan reviewers in
+- Adversarial review on demand: the 5 global plan reviewers in
   parallel; round 2+ adds `qs-plan-delta-auditor`.
 - At FINALIZE: the children whose turn it is filed, the document landed
   on `main` by `python scripts/qs/epic_doc.py land`, the epic issue

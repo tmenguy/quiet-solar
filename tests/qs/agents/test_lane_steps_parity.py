@@ -5,9 +5,8 @@ and AC-5):
 
 (a) the **declaration step** — including the amended speed-rule wording —
     in ``qs-setup-task`` ×2;
-(b) the **lane-read step** in the 4 orchestrators
-    (qs-create-plan, qs-implement-task, qs-implement-setup-task,
-    qs-review-task) ×2;
+(b) the **lane-read step** in the lane-aware orchestrators
+    (qs-create-plan, qs-implement-task, qs-implement-setup-task, …) ×2;
 (c) the **ask-and-backfill-on-declaration-FAIL step** in the implement
     variants ×2 ×2.
 
@@ -39,9 +38,7 @@ LANE_READ_AGENT_NAMES: tuple[str, ...] = (
     "qs-create-plan",
     "qs-implement-task",
     "qs-implement-setup-task",
-    "qs-review-task",
     "qs-diagnose-task",
-    "qs-verify-task",
     "qs-decompose-epic",
 )
 
@@ -63,9 +60,7 @@ LANE_BLOCK_TERMINALS: dict[str, str] = {
     "qs-create-plan": "on the fallback.\n",
     "qs-implement-task": "a parallel path).\n",
     "qs-implement-setup-task": "a parallel path).\n",
-    "qs-review-task": "on the fallback.\n",
     "qs-diagnose-task": "adopt it\nas the current diagnosis state (resume, don't restart).\n",
-    "qs-verify-task": "on the fallback.\n",
     "qs-decompose-epic": "on the fallback.\n",
 }
 

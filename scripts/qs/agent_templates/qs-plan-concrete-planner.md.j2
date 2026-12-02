@@ -1,20 +1,23 @@
 [% extends "_base.md.j2" %]
+[% import "_macros.md.j2" as m with context %]
 [% block frontmatter_claude %]
 name: qs-plan-concrete-planner
 description: >-
-  Hidden plan-reviewer sub-agent. File-level concreteness review —
-  verifies the plan translates to concrete diffs (exact paths,
-  functions, test specs). Spawned in parallel by qs-create-plan. Use
-  only when explicitly invoked by qs-create-plan.
+  Hidden plan-reviewer sub-agent. File-level concreteness and
+  completeness review — verifies the plan translates to concrete diffs
+  (exact paths, functions, test specs) and that nothing an implementer
+  needs is missing. Spawned in parallel by qs-create-plan. Use only when
+  explicitly invoked by qs-create-plan.
 tools: Read, Glob, Grep, LSP
 model: [[ model ]]
 [% endblock %]
 [% block frontmatter_opencode %]
 description: >-
-  Hidden plan-reviewer sub-agent. File-level concreteness review —
-  verifies the plan translates to concrete diffs (exact paths,
-  functions, test specs). Spawned in parallel by qs-create-plan. Use
-  only when explicitly invoked by qs-create-plan.
+  Hidden plan-reviewer sub-agent. File-level concreteness and
+  completeness review — verifies the plan translates to concrete diffs
+  (exact paths, functions, test specs) and that nothing an implementer
+  needs is missing. Spawned in parallel by qs-create-plan. Use only when
+  explicitly invoked by qs-create-plan.
 mode: subagent
 color: "#3B82F6"
 hidden: true
@@ -65,6 +68,23 @@ For each task in the plan, evaluate:
 - **Test concreteness**: "Write tests" is vague. "Add `test_X_handles_empty`
   to `tests/test_solver.py` that asserts ..." is concrete.
 
+Then **Completeness** — walk the plan once from the first task to the
+last, as the implementer who has only this document. The first two
+points apply only when the document has an acceptance-criteria and a
+`Contracts` section to check — a feature story. An epic document or a
+diagnosis story follows its own template: a section that template does
+not define is not a finding.
+
+- Every acceptance criterion ends with a `Verified by:` — a test id, a
+  command, or a named manual check — and that test or command is one a
+  task actually writes or the repo already has.
+- Every contract a task touches (a function signature, a CLI flag, a
+  file format, an exit code, a rendered token) is written down in the
+  plan's `Contracts` section, `New` or `Changed`. A task that changes an
+  interface the section does not name is a finding.
+- Every file a task must edit to stay consistent (a registry, a test
+  that pins a count, a doc that names the thing) is assigned to a task.
+
 ## Output format
 
 ```text
@@ -87,7 +107,12 @@ For each task in the plan, evaluate:
 
 #### clarify
 - ...
+
+#### discuss
+- ...
 ```
+
+[[ m.plan_finding_rules() ]]
 
 [% if harness == "opencode" %]
 ## Code intelligence (LSP)

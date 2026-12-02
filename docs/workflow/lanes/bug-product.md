@@ -4,12 +4,13 @@ This lane **diverges** from
 [phase-protocols.md](../phase-protocols.md): fixing a bug is not
 building a feature. The flow is **diagnose-first**:
 
-`setup → diagnose → fix (implement) → verify → finish`
+`setup → diagnose → fix (implement + review loop) → finish`
 
-`create-plan` and `review-task` do **not** run in this lane. They are
-replaced by `diagnose-task` (agent `qs-diagnose-task`) and `verify-task`
-(agent `qs-verify-task`). Every other phase follows the shared contract;
-only the divergent details are spelled out below. Each phase has a
+`create-plan` does **not** run in this lane: it is replaced by
+`diagnose-task` (agent `qs-diagnose-task`). The fix is implemented by
+`implement-task`, whose review loop runs a **bug roster** (see "Review
+loop in the bug lane" below). Every other phase follows the shared
+contract; only the divergent details are spelled out below. Each phase has a
 static agent under `.claude/agents/` (mirrored in
 `.opencode/agents/`); agents discover task context at runtime via
 `python scripts/qs/context.py`.
@@ -76,8 +77,9 @@ evidence before hypotheses, hypotheses before cause, cause before plan.
 - **Fix plan** — short, produced *by* the diagnosis. **Minimum-diff
   rule**: the fix plan lists the files it expects to touch; a
   blast-radius statement is mandatory. Amendment path: implement may
-  extend the list with a reasoned progress note in the story; verify
-  flags **unexplained** excess as must-fix.
+  extend the list with a reasoned progress note in the story; the
+  review loop (`qs-review-regression-proof`) flags **unexplained**
+  excess as must-fix.
 - **Iceberg check** — is the root cause local, or the tip of something
   generic? If iceberg → create a new issue labelled
   `kind:feature,target:product,scale:task` (or, for an epic,
@@ -106,16 +108,24 @@ evidence before hypotheses, hypotheses before cause, cause before plan.
 The diagnosis story carries these sections:
 **Symptom** · **Evidence** · **Root cause** · **Repro strategy** ·
 **Fix plan** · **Iceberg check** · **Acceptance** (the red test(s), or
-the fallback proof + the `Fallback accepted:` acceptance line).
+the fallback proof + the `Fallback accepted:` acceptance line) ·
+**Decisions** (one row per choice the user took or confirmed: decision,
+why, the alternative rejected).
 
 ### REVIEW / TRIAGE (invoked, on demand)
 
 Same loop mechanics as create-plan, with the **bug diagnosis roster**:
 round 1 = `qs-diag-root-cause-skeptic` + `qs-diag-fix-minimalist` in
 parallel; round 2+ adds `qs-plan-delta-auditor`. Review stays
-**on-demand** (user-invoked, offered once per stable version). Findings
-use the `critical/redesign/improve/clarify` categories and the same
-finding-state triage model as create-plan.
+**on-demand** (user-invoked, offered once per stable version) — except
+that round 2 runs automatically, once, when round 1 accepted a
+`critical` finding. Findings use the
+`critical/redesign/improve/clarify/discuss` categories and the same
+finding-state model as create-plan: the diagnose agent triages them
+itself, and only `discuss` findings go to the user. The same three
+question moments apply — intake (symptom, expected vs actual, evidence
+at hand), the `discuss` batch, and the alignment check at FINALIZE
+(root cause, fix plan, red test).
 
 ### FINALIZE (three exits, all human-confirmed)
 
@@ -167,45 +177,34 @@ with the **red-test protocol** below.
 4. **Fallback path**: with an accepted `Fallback accepted:` line in the
    story, implement per plan and document the alternative evidence in
    the PR body.
-5. Run the impacted gate before commit; next-phase handoff routes to
-   **`verify-task`**.
+5. Run the impacted gate before commit, open the PR, then run the
+   review loop on it (below).
 
-**Next phase**: `claude --agent qs-verify-task` (preferred), or
-`/verify-task` as fallback.
+**Next phase**: `claude --agent qs-finish-task` (preferred), or
+`/finish-task` as fallback.
 
----
+### Review loop in the bug lane
 
-## `verify-task` (agent: `qs-verify-task`)
+The loop is the shared one (see
+[adversarial-review.md](../adversarial-review.md) "The code-review
+loop"): `implement-task` runs it on its own PR, in the same session,
+and `scripts/qs/review_ledger.py` decides every step. Only the
+**roster** differs — `review_ledger.py start-round --lane bug-product`
+returns it:
 
-**Runs on**: worktree.
-**Inputs**: PR number (resolved from branch).
-**Side effects**: writes fix-plan files under
-`docs/stories/QS-<N>.story_review_fix_#NN.md` (if fixes are needed) and
-records every round in the review ledger
-`docs/stories/QS-<N>.review_ledger.json` (via
-`scripts/qs/review_ledger.py`, committed at the end of the round).
-**Output**: triaged findings; either "ready for finish-task" or a fix
-plan. `qs-review-task` does **not** run in this lane.
-**Next phase**: `finish-task` (clean), or `implement-task` then re-run
-`verify-task` (fixes).
-
-Orchestrator — spawns the **fix-verification roster** in parallel (one
-message): `qs-review-edge-case-hunter` (regression is the dominant
-risk) + `qs-review-coderabbit` + `qs-review-regression-proof`, after
-opening the round (`review_ledger.py start-round`: rounds 1–2 full, then
-delta rounds — only the edge-case-hunter sees the delta). Consolidate,
-then run the **finding verifier** (`qs-review-finding-verifier`) once — a
-sequential post-pass after the parallel fan-out — record the findings in
-the ledger, drive bucketed triage (QS-453 — see
-[adversarial-review.md](../adversarial-review.md) "Finding verification
-and the review ledger"), and either fast-path to `finish-task` (zero
-blocking findings; nice-to-haves still posted as a PR comment) or write a
-fix plan and loop through `implement-task`. The ledger is written only
-through `scripts/qs/review_ledger.py`.
+- **full round**: `qs-review-edge-case-hunter` (regression is the
+  dominant risk) + `qs-review-regression-proof` (the recorded red
+  output, root cause vs symptom, diff-vs-plan discipline);
+- **delta round**: `qs-review-edge-case-hunter` alone;
+- plus `qs-review-coderabbit` when CodeRabbit is due (read in round 1).
 
 `qs-review-blind-hunter` and `qs-review-acceptance-auditor` do **not**
 run in this lane — for a bug, acceptance *is* the red test, which
-`qs-review-regression-proof` audits.
+`qs-review-regression-proof` audits. It receives `explained`: the files
+a review fix touched after round 1, plus the review ledger — they count
+as explained in its diff-vs-plan audit. The **finding verifier**
+(`qs-review-finding-verifier`) runs once per round, after the fan-out,
+as in every lane.
 
 ---
 
@@ -231,7 +230,7 @@ independent of any task.
 See [adversarial-review.md](../adversarial-review.md). This lane runs
 **dedicated minimal rosters**: 2 diagnosis reviewers
 (`qs-diag-root-cause-skeptic`, `qs-diag-fix-minimalist`; round 2+ adds
-`qs-plan-delta-auditor`) at diagnose time, and 3 fix-verification
-reviewers (`qs-review-edge-case-hunter`, `qs-review-coderabbit`,
-`qs-review-regression-proof`) at verify time, followed by the
+`qs-plan-delta-auditor`) at diagnose time, and the bug roster of the
+review loop (`qs-review-edge-case-hunter`, `qs-review-regression-proof`,
+plus `qs-review-coderabbit` when due), followed by the
 `qs-review-finding-verifier` post-pass.

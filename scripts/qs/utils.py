@@ -181,27 +181,6 @@ def find_story_file(issue: int) -> Path | None:
     return None
 
 
-def find_latest_review_fix(issue: int) -> Path | None:
-    """Return the most recent ``QS-<N>.story_review_fix_#NN.md`` (if any)."""
-    root = get_repo_root()
-    pattern = f"QS-{issue}.story_review_fix_*.md"
-    matches = sorted((root / STORY_DIR).glob(pattern))
-    return matches[-1] if matches else None
-
-
-def next_review_fix_path(issue: int) -> Path:
-    """Compute the next auto-incremented review-fix file path."""
-    root = get_repo_root()
-    counter = 1
-    existing = sorted((root / STORY_DIR).glob(f"QS-{issue}.story_review_fix_#*.md"))
-    if existing:
-        last = existing[-1]
-        match = re.search(r"_review_fix_#(\d+)\.md$", last.name)
-        if match:
-            counter = int(match.group(1)) + 1
-    return root / STORY_DIR / f"QS-{issue}.story_review_fix_#{counter:02d}.md"
-
-
 # ---------------------------------------------------------------------------
 # Risk detection
 # ---------------------------------------------------------------------------

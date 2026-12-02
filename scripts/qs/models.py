@@ -48,7 +48,7 @@ HARNESS_MODELS: dict[str, dict[str, str]] = {
     "claude": {  # Claude Code ≥ 2.1.280 (required by ``claude-opus-5-5``), first-party API
         "build": "claude-opus-5-5",  # maintainer 2026-10-04: build moves to Opus 5.5 (was 4.8, QS-367 E1)
         "deep": "claude-opus-5-5",  # QS-367 E2: analysis/review
-        "frontier": "claude-opus-5-5",  # QS-453 temporary: Fable needs usage credits (was claude-fable-5-1)
+        "frontier": "claude-fable-5-2",  # QS-455 C-19: back to Fable — model diversity across reviewers (QS-358 D2)
         "light": "claude-sonnet-5",
         "fast": "claude-haiku-5-5",  # maintainer 2026-10-09: Haiku 4.5 deprecated; 5.5 has auto mode
     },
@@ -91,14 +91,13 @@ _FLAT: dict[str, str] = {
     "qs-plan-concrete-planner": "deep",
     "qs-plan-dev-proxy": "build",
     "qs-plan-scope-guardian": "frontier",
+    "qs-plan-premise-checker": "deep",  # QS-455 C-5: code-grounded, like the concrete planner
     "qs-plan-delta-auditor": "light",
     "qs-diag-root-cause-skeptic": "deep",
     "qs-diag-fix-minimalist": "frontier",
     "qs-decompose-epic": "frontier",  # QS-340: a planning conversation, like create-plan
     "qs-implement-task": "build",
     "qs-implement-setup-task": "build",
-    "qs-review-task": "frontier",
-    "qs-verify-task": "frontier",
     "qs-review-blind-hunter": "deep",
     "qs-review-edge-case-hunter": "deep",
     "qs-review-acceptance-auditor": "frontier",

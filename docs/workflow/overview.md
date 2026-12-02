@@ -5,38 +5,35 @@ identically across Claude Code, OpenCode, and Codex;
 harness-specific machinery (session spawning, launcher emission) is
 isolated in `scripts/qs/launchers/`.
 
-## The six phases
+## The five phases
 
 ```text
-  setup-task → create-plan → implement-task → review-task → finish-task → release
-                                                                            (independent)
+  setup-task → create-plan → implement-task → finish-task → release
+                                                             (independent)
 ```
 
 The sketch above is the default path. The diagram below is the full
-picture: the lane variants, the review ⇄ implement fix loop, and, marked
-✋, where the maintainer decides in each phase. Red-outlined boxes
-(review-task, verify-task) are the review phases that can send a fix plan
-back to implement; the dashed arrow is a separate decision.
+picture: the lane variants, the review loop that runs inside the
+implement phase, and, marked ✋, where the maintainer decides in each
+phase. The dashed arrow is a separate decision.
 
 ```mermaid
 flowchart TB
     setup["setup-task · main checkout<br/>issue · lane · branch · worktree<br/>✋ lane question (if undeclared)"]
 
     subgraph STD["feature × product/factory · bug × factory"]
-        plan["create-plan<br/>story file · adversarial plan review<br/>✋ scope · triage · finalize"]
-        rev["review-task<br/>parallel code reviewers<br/>✋ triage: fix all / skip all / one by one"]
+        plan["create-plan<br/>story file · adversarial plan review<br/>✋ intake · decisions · alignment check"]
     end
 
     subgraph BUG["bug × product"]
-        diag["diagnose-task<br/>root cause · red-test spec<br/>✋ evidence · triage · finalize"]
-        ver["verify-task<br/>fix-verification review<br/>✋ triage"]
+        diag["diagnose-task<br/>root cause · red-test spec<br/>✋ evidence · decisions · alignment check"]
     end
 
     subgraph EPIC["epic × factory · no implement, no PR"]
-        dec["decompose-epic<br/>epic doc · children filed · landed on main<br/>✋ decomposition · finalize"]
+        dec["decompose-epic<br/>epic doc · children filed · landed on main<br/>✋ decomposition · alignment check"]
     end
 
-    impl["implement-task / implement-setup-task<br/>TDD · --impacted gate · PR<br/>✋ ready to run the gate?"]
+    impl["implement-task / implement-setup-task<br/>TDD · --impacted gate · PR · review loop<br/>✋ review decisions · round cap"]
     fin["finish-task<br/>CI checks · merge (if a PR is open) · worktree cleanup<br/>✋ merge authorization"]
     rel["release · main checkout<br/>✋ confirm the dry run"]
 
@@ -45,29 +42,29 @@ flowchart TB
     setup --> dec
     plan -->|"story committed"| impl
     diag -->|"diagnosis committed"| impl
-    impl -->|"PR open"| rev
-    impl -->|"PR open (bug × product)"| ver
-    rev -->|"review-fix plan #NN"| impl
-    ver -->|"review-fix plan #NN"| impl
-    rev -->|"nothing to fix / all skipped"| fin
-    ver -->|"nothing to fix / all skipped"| fin
+    impl -->|"review loop"| impl
+    impl -->|"review loop done"| fin
     diag -->|"superseded / no defect"| fin
     dec -->|"epic doc landed"| fin
     fin -.->|"separate decision"| rel
 
     classDef phase fill:#EDF2FF,stroke:#3B5BDB,color:#212529
-    classDef loop fill:#FFF5F5,stroke:#C92A2A,color:#212529
     class setup,plan,diag,dec,impl,fin,rel phase
-    class rev,ver loop
     style STD fill:#F8F9FA,stroke:#868E96,color:#212529
     style BUG fill:#F8F9FA,stroke:#868E96,color:#212529
     style EPIC fill:#F8F9FA,stroke:#868E96,color:#212529
 ```
 
+There is no separate review phase (QS-455): the implement phase reviews
+its own PR in the same session — reviewer sub-agents, a finding
+verifier, the fixes, another round — and hands off to `finish-task` once
+the loop is done. See [adversarial-review.md](adversarial-review.md)
+"The code-review loop".
+
 The **bug × product** lane (QS-335) diverges into a diagnose-first flow:
-`create-plan` is replaced by `diagnose-task` and `review-task` by
-`verify-task` for that lane only
-(`setup → diagnose → fix → verify → finish`). See
+`create-plan` is replaced by `diagnose-task` for that lane only
+(`setup → diagnose → fix (implement + review loop) → finish`), and its
+review loop runs a bug roster. See
 [lanes/bug-product.md](lanes/bug-product.md).
 
 The **epic × factory** lane (QS-340) has no implement phase and no PR:
@@ -82,10 +79,8 @@ See [lanes/epic-factory.md](lanes/epic-factory.md).
 | `setup-task`     | main checkout        | issue, branch `QS_<N>`, worktree            |
 | `create-plan`    | worktree             | story file at `docs/stories/QS-<N>.story.md` via an interactive discuss/review/finalize loop, committed at finalize |
 | `diagnose-task`  | worktree             | bug × product lane only — replaces `create-plan`: diagnosis story (root cause, red-test spec) via an interactive diagnose/review/finalize loop |
-| `decompose-epic` | worktree             | epic × factory lane only — replaces `create-plan` … `review-task`: epic document on `main` (direct commit), children filed just in time, epic issue synced |
-| `implement-task` | worktree             | TDD code, green quality gate, PR opened     |
-| `review-task`    | worktree             | parallel adversarial review, fix-plan loop  |
-| `verify-task`    | worktree             | bug × product lane only — replaces `review-task`: fix-verification review, fix-plan loop |
+| `decompose-epic` | worktree             | epic × factory lane only — replaces `create-plan` and `implement-task`: epic document on `main` (direct commit), children filed just in time, epic issue synced |
+| `implement-task` | worktree             | TDD code, green quality gate, PR opened — then the review loop on that PR (parallel reviewers, finding verifier, fixes, re-review), recorded in the review ledger |
 | `finish-task`    | worktree             | PR merged, worktree removed                 |
 | `release`        | main checkout        | tag, manifest bump, GitHub Release          |
 
@@ -104,7 +99,7 @@ prose's literal `{{...}}` placeholders inert.
 
 The lane-aware orchestrators are rendered with their **task facts and lane
 protocol inlined** into the system prompt, so a session starts oriented;
-only volatile facts (PR number, story existence, latest review fix) stay a
+only volatile facts (PR number, story existence) stay a
 runtime `python scripts/qs/context.py` lookup. Rendering happens
 automatically at worktree birth (`setup_task.py`), at every phase handoff
 (`next_step.py`), and post-merge on `main` (`qs-finish-task`); a fresh clone
@@ -119,24 +114,26 @@ Two phases fan out into parallel sub-agents that each look at the same
 input through a different lens:
 
 - **create-plan** is an on-demand, repeatable review inside its mode
-  loop. **Round 1** spawns the 4 global plan reviewers —
+  loop. **Round 1** spawns the 5 global plan reviewers —
   `qs-plan-critic`, `qs-plan-concrete-planner`, `qs-plan-dev-proxy`,
-  `qs-plan-scope-guardian`. **Round 2+** spawns those four **plus
-  `qs-plan-delta-auditor`**, a fifth diff-aware reviewer fed an
-  in-context diff of the plan's edits + the prior round's accepted
-  findings.
-- **review-task** always spawns four: `qs-review-blind-hunter`,
-  `qs-review-edge-case-hunter`, `qs-review-acceptance-auditor`,
-  `qs-review-coderabbit` — then one `qs-review-finding-verifier`
-  post-pass over their consolidated findings (QS-453), recorded in the
-  per-PR review ledger.
+  `qs-plan-scope-guardian`, `qs-plan-premise-checker`. **Round 2+**
+  spawns those five **plus `qs-plan-delta-auditor`**, a sixth diff-aware
+  reviewer fed an in-context diff of the plan's edits + the prior
+  round's accepted findings. The planner triages the findings itself;
+  only decisions come back to the user.
+- **implement-task** reviews its own PR in a loop. A full round spawns
+  `qs-review-blind-hunter`, `qs-review-edge-case-hunter` and
+  `qs-review-acceptance-auditor` (plus `qs-review-coderabbit` when
+  CodeRabbit is due); a delta round spawns the two hunters — then one
+  `qs-review-finding-verifier` post-pass grades their consolidated
+  findings, recorded in the per-PR review ledger. Which reviewers run,
+  and what happens next, is computed by `scripts/qs/review_ledger.py`.
 
 All of a round's reviewers must be spawned in **one message with
-parallel sub-agent invocations** (four, or five for a round-2+ plan
-review) — serial spawning defeats the design (later reviewers see
-earlier findings and conform to them). The code-review finding
-verifier is the one sequential step: it runs once, after the fan-out,
-because it judges the reviewers' output. See
+parallel sub-agent invocations** — serial spawning defeats the design
+(later reviewers see earlier findings and conform to them). The
+code-review finding verifier is the one sequential step: it runs once,
+after the fan-out, because it judges the reviewers' output. See
 [adversarial-review.md](adversarial-review.md) for the full pattern.
 
 ## Orchestrators are interactive sessions; sub-agents are parallel fan-out
@@ -146,23 +143,24 @@ launcher distinction matters.
 
 **Phase orchestrators** (`qs-setup-task`, `qs-create-plan`,
 `qs-decompose-epic`, `qs-diagnose-task`, `qs-implement-task`,
-`qs-implement-setup-task`, `qs-review-task`, `qs-verify-task`,
-`qs-finish-task`, `qs-release`; `qs-diagnose-task` / `qs-verify-task`
-run only in the bug × product lane, `qs-decompose-epic` only in the
-epic × factory lane) are meant to run as **interactive
+`qs-implement-setup-task`, `qs-finish-task`, `qs-release`;
+`qs-diagnose-task` runs only in the bug × product lane,
+`qs-decompose-epic` only in the epic × factory lane) are meant to run as
+**interactive
 `claude --agent qs-<phase>` sessions**. Claude Code launches a fresh
 session whose system prompt IS the agent body, and the user converses
-with the persona mid-flight — answering clarifying questions in
-`qs-create-plan` step 2, authorizing the quality gate in
-`qs-implement-task` step 4, driving "fix all / skip all" triage in
-`qs-review-task`, and so on. One phase = one session (the system prompt
+with the persona mid-flight — answering the intake questions and the
+alignment check in `qs-create-plan`, deciding the `Discuss` findings and
+the round cap of the review loop in `qs-implement-task`, and so on. One
+phase = one session (the system prompt
 is immutable mid-session). The launcher (`scripts/qs/launchers/`) emits
 a `claude --agent qs-<phase>` invocation in the new_context for exactly
 this reason.
 
-**Sub-agents** are the plan reviewers spawned by `qs-create-plan` (4;
-5 in round 2+ with the delta-auditor), the 4 code reviewers spawned
-by `qs-review-task`, and the finding verifier that follows them. They **stay as
+**Sub-agents** are the plan reviewers spawned by `qs-create-plan` (5;
+6 in round 2+ with the delta-auditor), the code reviewers spawned by
+the implement agents' review loop, and the finding verifier that follows
+them. They never ask the user anything. They **stay as
 `Agent`-tool fan-out** — non-interactive, parallel, returning a final
 findings report. That's the right shape for them: they're independent
 parallel workers, which is exactly what the `Agent` tool is good at.
@@ -221,8 +219,7 @@ an attempt to automate the GUI with brittle clipboard tricks.
 
 ## Phase routing
 
-`create-plan` (and `review-task`, for a fix plan) chooses between two
-implement-phase variants by the task's **declared target** — the
+`create-plan` chooses between two implement-phase variants by the task's **declared target** — the
 `target:*` label that `python scripts/qs/context.py` returns as
 `target` (QS-321 — never inferred from the files a task touches). An
 empty target (no or ambiguous label) STOPs the orchestrator, which asks
@@ -279,7 +276,7 @@ Code intelligence is opt-in per harness: Claude agents carry a native pyright `L
 - [project-rules.md](project-rules.md) — architecture constraints, commands, workflow routing
 - [project-context.md](project-context.md) — 42-rule code style set
 - [phase-protocols.md](phase-protocols.md) — what each phase does, in detail
-- [adversarial-review.md](adversarial-review.md) — the 4-reviewer pattern
+- [adversarial-review.md](adversarial-review.md) — the plan reviewers and the code-review loop
 - [harness.md](harness.md) — adding a new harness
 
 ## Quality gate

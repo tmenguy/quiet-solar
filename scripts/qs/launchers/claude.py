@@ -40,7 +40,6 @@ from typing import Literal
 
 import models  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
-    build_existing_session_prompt,
     resolve_agent_for_next_cmd,
 )
 
@@ -559,7 +558,7 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
 
 # QS-372: the Claude user-facing handoff block, produced here once instead of
 # being re-typed (and drifting) at every phase template's handoff site. The
-# wording is byte-for-byte the pre-QS-372 rendered review-task block, except
+# wording is byte-for-byte the pre-QS-372 rendered handoff block, except
 # the new unpinned notice (``_GUI_UNPINNED_BLOCK``, QS-372 AC6 (3)); the
 # templates now print ``handoff_text`` verbatim. ``_FALLBACK_PREAMBLE`` and the
 # GUI blocks are fixed text; only the values in braces vary.
@@ -604,15 +603,11 @@ def _handoff_text(
     issue: int | str,
     phase_model: str,
     pinned: bool,
-    existing_session_prompt: str | None,
 ) -> str:
     """Return the ready-to-print Claude handoff block (QS-372).
 
     Blocks are separated by one blank line; there is no trailing newline.
-    The existing-session block appears only for a non-empty
-    ``existing_session_prompt`` (every non-empty prompt line indented two
-    spaces; blank lines stay empty); the GUI block depends on ``pinned``
-    (see ``_GUI_UNPINNED_BLOCK``).
+    The GUI block depends on ``pinned`` (see ``_GUI_UNPINNED_BLOCK``).
     """
     phase = agent.removeprefix("qs-")
     blocks = [
@@ -620,14 +615,6 @@ def _handoff_text(
         f"Preferred (opens a fresh interactive `claude --agent {agent}` session):\n"
         f"  {new_context}",
     ]
-    if existing_session_prompt:
-        prompt = "\n".join(
-            f"  {line}" if line else "" for line in existing_session_prompt.split("\n")
-        )
-        blocks.append(
-            "Already running an implementation session?\n"
-            f"Paste this prompt into it:\n{prompt}"
-        )
     blocks.append(f"{_FALLBACK_PREAMBLE}\n  /{phase}")
     if pinned:
         blocks.append(
@@ -649,8 +636,6 @@ def build_payload(
     next_cmd: str,
     next_prompt: str | None = None,
     caller: Caller = "next_step",
-    fix_plan_path: str | None = None,
-    pr_number: int | None = None,
     lane: str | None = None,
 ) -> dict:
     """Build the launcher payload for Claude Code.
@@ -684,14 +669,6 @@ def build_payload(
             mid-pipeline phase handoff) additionally gets ``handoff_text``;
             ``"setup_task"`` keeps its own inline block in the setup-task
             agent, so its payload gains no unread key (QS-372 D2).
-        fix_plan_path: Optional path to a review-fix plan markdown
-            file. When both ``fix_plan_path`` and ``pr_number`` are
-            provided, the payload gains an ``existing_session_prompt``
-            field — the prompt the user can paste into an already-
-            running ``qs-implement-task`` session (review-task →
-            implement-task common loop). See
-            ``launchers/phases.py::build_existing_session_prompt``.
-        pr_number: Optional PR number for the existing-session prompt.
         lane: The task's lane (e.g. ``"feature-factory"``) or ``None``;
             selects the planning orchestrators' class, hence the pinned
             ``effortLevel`` (QS-358).
@@ -699,8 +676,7 @@ def build_payload(
     Returns:
         A dict with ``tool``, ``agent``, ``phase_agent_pinned``,
         ``phase_model`` (the Claude model the GUI user must pick — QS-367
-        E7), ``same_context``, ``new_context``, optionally
-        ``existing_session_prompt``, for ``caller == "next_step"`` a
+        E7), ``same_context``, ``new_context``, for ``caller == "next_step"`` a
         ``handoff_text`` (the ready-to-print user-facing handoff block —
         see ``_handoff_text``, QS-372), and (on macOS with PyCharm installed)
         ``pycharm_context`` / ``pycharm_applescript_context`` keys.
@@ -753,12 +729,6 @@ def build_payload(
         "new_context": new_context,
     }
 
-    existing_prompt = build_existing_session_prompt(
-        work_dir, fix_plan_path, pr_number,
-    )
-    if existing_prompt is not None:
-        payload["existing_session_prompt"] = existing_prompt
-
     if caller == "next_step":
         payload["handoff_text"] = _handoff_text(
             agent=agent,
@@ -767,7 +737,6 @@ def build_payload(
             issue=issue,
             phase_model=phase_model,
             pinned=pinned,
-            existing_session_prompt=existing_prompt,
         )
 
     pycharm_bin = _pycharm_bin()

@@ -131,20 +131,17 @@ def test_every_callsite_fence_carries_explicit_harness_flag(
     )
 
 
-def test_aggregate_callsites_at_least_thirteen() -> None:
-    """Sanity-pin (S3): the AC-1 enumeration table lists 13 callsites.
+def test_aggregate_callsites_at_least_twelve() -> None:
+    """Sanity-pin (S3): the scan really finds the callsites it claims to check.
 
-    The QS-190 table enumerated 13 of them (its single Cursor row
-    went away with the Cursor harness in QS-357, and the Claude /
-    OpenCode trees have grown past that count since); a future
-    legitimate addition should not break this test as long as
-    the new callsite ALSO carries its ``--harness`` flag — that
-    invariant is enforced per-file by
+    QS-455 removed the review and verify orchestrators (two handoff
+    sites each, on both harnesses) and moved the implement agents'
+    handoff to finish-task: 12 callsites remain — setup-task (2),
+    create-plan, diagnose-task, decompose-epic and the two implement
+    agents (1 each), times two harnesses. A future legitimate addition
+    should not break this test as long as the new callsite ALSO carries
+    its ``--harness`` flag — that invariant is enforced per-file by
     ``test_every_callsite_fence_carries_explicit_harness_flag``.
-
-    Authoritative reference: the AC-1 enumeration table in
-    ``docs/stories/QS-190.story.md`` (look for the row table headed
-    "Given any of the 13 next_step.py / setup_task.py callsites").
     """
     total = 0
     for dir_path in HARNESS_BY_DIR:
@@ -152,9 +149,7 @@ def test_aggregate_callsites_at_least_thirteen() -> None:
             body = f.read_text(encoding="utf-8")
             for fence in _callsite_fences(body):
                 total += len(_CALLSITE_RE.findall(fence))
-    assert total >= 13, (
-        f"Expected at least 13 scripts/qs/next_step.py / setup_task.py "
-        f"callsites across the harness dirs; found {total}. The "
-        f"AC-1 enumeration table in docs/stories/QS-190.story.md lists "
-        f"the canonical 13."
+    assert total >= 12, (
+        f"Expected at least 12 scripts/qs/next_step.py / setup_task.py "
+        f"callsites across the harness dirs; found {total}."
     )

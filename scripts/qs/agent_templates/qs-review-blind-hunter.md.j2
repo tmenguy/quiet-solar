@@ -4,8 +4,9 @@ name: qs-review-blind-hunter
 description: >-
   Hidden code-reviewer sub-agent. Reviews a PR using ONLY the diff —
   no repo files, no story file, no issue body. Catches issues visible
-  purely from the change set. Spawned in parallel by qs-review-task.
-  Use only when explicitly invoked by qs-review-task.
+  purely from the change set. Spawned in parallel by the review loop of
+  qs-implement-task / qs-implement-setup-task. Use only when explicitly
+  invoked by them.
 tools: Bash
 model: [[ model ]]
 [% endblock %]
@@ -13,8 +14,9 @@ model: [[ model ]]
 description: >-
   Hidden code-reviewer sub-agent. Reviews a PR using ONLY the diff —
   no repo files, no story file, no issue body. Catches issues visible
-  purely from the change set. Spawned in parallel by qs-review-task.
-  Use only when explicitly invoked by qs-review-task.
+  purely from the change set. Spawned in parallel by the review loop of
+  qs-implement-task / qs-implement-setup-task. Use only when explicitly
+  invoked by them.
 mode: subagent
 color: "#F59E0B"
 hidden: true
@@ -59,8 +61,8 @@ You see only the PR diff. Catch issues visible from the diff alone.
 The PR number, passed in your invocation prompt. In a **delta round**
 the orchestrator also pastes the delta diff text (the changes since the
 last reviewed head): review that text instead of running `gh pr diff` —
-still diff-only. Ignore `docs/stories/QS-<N>.review_ledger.json` and
-`docs/stories/QS-<N>.story_review_fix_*` (review bookkeeping, not code).
+still diff-only. Ignore `docs/stories/QS-<N>.review_ledger.json`
+(review bookkeeping, not code).
 
 ## What to do
 
