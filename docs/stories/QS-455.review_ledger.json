@@ -82,6 +82,27 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 4,
+      "head": "258906955b8ea83ef4ca22a7def84de2ecefe312",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-016": "reopened",
+        "F-026": "new",
+        "F-027": "new",
+        "F-028": "new",
+        "F-029": "new",
+        "F-030": "new",
+        "F-021": "resolved",
+        "F-022": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -674,20 +695,20 @@
       "id": "F-016",
       "round": 2,
       "source": "qs-review-blind-hunter",
-      "reported_severity": "should-fix",
-      "severity_action": "keep",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
       "severity": "should-fix",
-      "where": "scripts/qs/agent_templates/qs-implement-task.md.j2:88",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:656",
       "title": "resuming a finished loop posts the summary PR comment again",
-      "note": "Real, on the documented resume path. Effect: a duplicate PR comment and a second hand-off; nothing is lost or blocked. Decision, since the fixes behave differently: (a) the ledger records that the summary comment was posted (changes C-8), (b) done skips the comment when one for the same round is already on the PR, or (c) on Resume, when next-round answers done, handle the user's request before running done.",
+      "note": "Graded down: the extra finish-task session still asks before it merges (qs-finish-task.md.j2:275-279), so nothing is lost or merged. The story also lists a repeated resume side effect as a known risk (story:899). This is the second hand-off that F-016 reported. It came back because the user's option B for F-022 runs done in full. Decision: (a) on resume, skip the hand-off when the PR already carries the comment, which misses a crash between the comment and the hand-off; (b) make done's hand-off depend on the user's request, or ask the user first; (c) keep it as option B literally says and track it as a follow-up.",
       "verdict": "CONFIRMED",
-      "evidence": "scripts/qs/agent_templates/qs-implement-task.md.j2:88-91",
-      "reproduces_when": "a loop that already ended with done (comment posted), then the user reopens qs-implement-task (or qs-implement-setup-task) on the branch to say 'review again', as project-rules.md:307 routes it: Resume -> next-round rule 6 done -> _macros.md.j2:627-639 posts a second 'Review loop: ...' comment and hands off again, before the request is handled",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:656",
+      "reproduces_when": "OpenCode, a loop that already ended with done (comment posted, qs-finish-task session spawned); the user reopens the implement agent to say 'review again' with no new commit (project-rules.md:307). The first next-round answers done, step 2 skips the comment, and step 3 runs handoff -> new_context -> spawn_session.py (_macros.md.j2:111-119), which creates and prompts a second qs-finish-task session before the request is served",
       "needs_user": true,
       "relation": null,
-      "state": "resolved",
-      "rejected_by": null,
-      "decided_round": 2,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 4,
       "history": [
         {
           "round": 2,
@@ -706,6 +727,18 @@
           "from": "accepted",
           "to": "resolved",
           "note": "check RESOLVED: scripts/qs/agent_templates/qs-implement-task.md.j2:91-95"
+        },
+        {
+          "round": 4,
+          "from": "resolved",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-1); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/agent_templates/qs-implement-task.md.j2:88\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/agent_templates/qs-implement-task.md.j2:88-91\", \"reproduces_when\": \"a loop that already ended with done (comment posted), then the user reopens qs-implement-task (or qs-implement-setup-task) on the branch to say 'review again', as project-rules.md:307 routes it: Resume -> next-round rule 6 done -> _macros.md.j2:627-639 posts a second 'Review loop: ...' comment and hands off again, before the request is handled\", \"note\": \"Real, on the documented resume path. Effect: a duplicate PR comment and a second hand-off; nothing is lost or blocked. Decision, since the fixes behave differently: (a) the ledger records that the summary comment was posted (changes C-8), (b) done skips the comment when one for the same round is already on the PR, or (c) on Resume, when next-round answers done, handle the user's request before running done.\", \"needs_user\": true}"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: user chose option C: keep done as option B says, track the repeated hand-off as a follow-up"
         }
       ]
     },
@@ -880,7 +913,7 @@
       "reproduces_when": "the last round has an accepted finding and the code has not changed since its head. Then either start-round --fixed-no-commit --coderabbit runs (the user's 'CodeRabbit again', served after a fix that committed nothing), or an interrupted --fixed-no-commit round is redone with --coderabbit (the flags are merged at line 338). Either way start-round exits 1 at line 387, and its hint tells the caller to pass --fixed-no-commit, which it already passed",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -895,6 +928,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: user chose option A: let --fixed-no-commit through the refusal (changes C-4)"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:378"
         }
       ]
     },
@@ -913,7 +952,7 @@
       "reproduces_when": "the session ends after triage committed the ledger of a clean last round (no push yet) and before done, or after cap --decision finish and before the ledger commit. A new implement session starts with pr_number set. Its first next-round answers done (rule 6 at review_ledger.py:1054, or rule 2 at 1040-1041, which comes before the dirty-ledger rule 4). The exception then skips done, so nothing is pushed and no summary comment is posted. finish-task merges and force-removes the worktree, which loses the ledger commit",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -928,6 +967,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: user chose option B: run done again on resume, skip the PR comment only when it is already on the PR (replaces DEC-33)"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-implement-task.md.j2:88-93"
         }
       ]
     },
@@ -1024,6 +1069,171 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:641",
+      "title": "the comment check exits 1 on zero matches, which the loop's STOP rule does not name",
+      "note": "Real in the text: done names no exit code for the check, and the global rule says to stop on any exit code it does not name. Whether the agent actually stops depends on how it reads the rule, which likely refers to the ledger JSON ('show the JSON'). So the verdict is PLAUSIBLE, which rules out must-fix.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:641",
+      "reproduces_when": "the first done of any loop: the PR has no 'Review loop: <R> round' comment, so grep -c prints 0 and exits 1. An agent that applies the STOP rule (_macros.md.j2:483-484) to that exit code stops before it posts the comment and before the hand-off",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:640-650",
+      "title": "the comment check and the post are in one bash block with no condition between them",
+      "note": "The skip exists only in the prose at lines 635-638. Running the block in one call needs the show table already pasted into the heredoc, so this is an unlikely way to run it (PLAUSIBLE). The effect is the duplicate comment the story already lists as a risk (story:899).",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:640-650",
+      "reproduces_when": "a resumed done on a PR that already carries 'Review loop: <R> round(s)', and the agent runs lines 641-649 as one Bash call: nothing makes the gh pr comment depend on the grep count, so a second identical comment is posted",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-028",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:641",
+      "title": "the comment check matches any line of any comment, not the first line of the summary comment",
+      "note": "Traced: the prose (line 637) says 'starts with', but the command matches the start of any line. It needs a third-party comment the story does not claim to handle, and the only effect is a missing summary comment.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:641",
+      "reproduces_when": "another comment on the PR (a human or bot reply) has a line that begins with 'Review loop: <R> round' for the same <R>, not quoted with '>': --jq '.comments[].body' prints each body line by line, grep's ^ matches that line, and done skips the real summary comment",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:641",
+      "title": "a failed gh pr view reads as \"no comment yet\" and the comment is posted twice",
+      "note": "Not verified as a runtime defect. When gh pr view fails, its error is printed to stderr in the same tool output as grep's 0, so the agent sees the failure. It needs both a transient API failure and an agent that ignores the error.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-030",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:626-641",
+      "title": "done does not say where <R> comes from in a resumed session",
+      "note": "Not verified: next-round returns round, 'the last round' (_macros.md.j2:486), which is the <R> the first done used. A different count (for example one that leaves out coderabbit rounds) is an assumption about the agent, not a path in the text.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
