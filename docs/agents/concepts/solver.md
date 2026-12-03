@@ -98,7 +98,8 @@ before consuming those buckets from a flipped-command call.
 `solve()` emits `CMD_FORCE_CHARGE` only through `_plan_grid_charge`, run
 **last** — after the surplus pre-discharge, right before the final battery
 recompute — and only when `battery.charge_from_grid` (number usable and the
-QS switch ON), not off-grid, and at least two prices. It is an analytical
+QS switch ON), the battery charge is known, not off-grid, and at least two
+prices. It is an analytical
 pass, not a constraint: for each off-peak window (a maximal run of
 lowest-price slots, processed chronologically on a running result list) it
 simulates a **hold baseline** (the window as `CMD_GREEN_CHARGE_ONLY`) with a
@@ -112,7 +113,9 @@ the forward battery room `min(full − charge)` — so a battery solar will fill
 before the peak is not grid-charged. Hybrid (DC) PV displacement comes first
 (sunny slots forced at `ceil_q(pv × 1.1)`, latest-first), then grid
 (profitable only when `p_low < e²·p`), water-filled at one constant level
-over the window and quantised to `battery.grid_charge_quantum_w`; per-slot
+over the window and quantised to `battery.grid_charge_quantum_w` (a held
+floor's free credit only counts for slots actually forced — credited slots
+rounding below the quantum are dropped so the level concentrates); per-slot
 totals are capped by `max_charging_power` and the amps budget left by the
 loads (`_grid_charge_amps_caps`, from the battery's father or home). A window
 with nothing forced keeps its original commands. The forced consign is the

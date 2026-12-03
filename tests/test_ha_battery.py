@@ -2451,7 +2451,7 @@ async def test_switch_off_stop_retried_until_number_reads_zero(
 async def test_switch_back_on_clears_pending_stop(
     hass, battery_config_entry, battery_home, battery_hass_data, recorded_service_calls
 ):
-    """Turning the switch back ON hands the number back to the plan: the pending stop is dropped."""
+    """Switch back ON while the plan force-charges: the number is the plan's again, the pending stop drops."""
     battery = QSBattery(
         hass=hass,
         config_entry=battery_config_entry,
@@ -2466,10 +2466,12 @@ async def test_switch_back_on_clears_pending_stop(
     battery.qs_battery_grid_charge_off_peak = False
     await battery.request_grid_charge_stop()
     battery.qs_battery_grid_charge_off_peak = True
+    battery.current_command = copy_command(CMD_FORCE_CHARGE, power_consign=3000)
     await _async_set_state(hass, "number.grid_charge", "3000", GRID_ATTRS)
     await battery.ensure_grid_charge_stopped()
     await battery.ensure_grid_charge_stopped()
     assert not [c for c in recorded_service_calls if c[2].get(ATTR_ENTITY_ID) == "number.grid_charge"]
+    assert battery._grid_charge_stop_pending is False
 
 
 @pytest.mark.asyncio
@@ -2493,3 +2495,118 @@ async def test_pending_stop_retry_without_time_uses_now(
     await battery.ensure_grid_charge_stopped()
     assert [c[2]["value"] for c in recorded_service_calls if c[2].get(ATTR_ENTITY_ID) == "number.grid_charge"] == [0]
     assert battery.grid_charge_write_age_s(datetime.now(pytz.UTC)) < 5.0
+
+
+def _grid_battery(hass, battery_config_entry, battery_home, **extra):
+    return QSBattery(
+        hass=hass,
+        config_entry=battery_config_entry,
+        home=battery_home,
+        **{
+            CONF_NAME: "Test Battery",
+            CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER: "number.grid_charge",
+            CONF_BATTERY_CAPACITY: 10000,
+            CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 5000,
+            **extra,
+        },
+    )
+
+
+def _grid_writes(recorded_service_calls):
+    return [c[2]["value"] for c in recorded_service_calls if c[2].get(ATTR_ENTITY_ID) == "number.grid_charge"]
+
+
+@pytest.mark.asyncio
+async def test_stop_owed_when_number_unusable_is_retried(
+    hass, battery_config_entry, battery_home, battery_hass_data, recorded_service_calls
+):
+    """F-017: a command-driven stop skipped while the number was unusable is retried when it returns."""
+    battery = _grid_battery(hass, battery_config_entry, battery_home)
+    await _async_set_state(hass, "number.grid_charge", STATE_UNAVAILABLE)
+    battery.current_command = copy_command(CMD_GREEN_CHARGE_AND_DISCHARGE)
+
+    await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_AND_DISCHARGE)
+    assert _grid_writes(recorded_service_calls) == []
+
+    # the number comes back still force-charging: the next cycle stops it
+    await _async_set_state(hass, "number.grid_charge", "3000", GRID_ATTRS)
+    await battery.ensure_grid_charge_stopped()
+    assert _grid_writes(recorded_service_calls) == [0]
+
+
+@pytest.mark.asyncio
+async def test_switch_off_manual_takeover_drops_pending_stop(
+    hass, battery_config_entry, battery_home, battery_hass_data, recorded_service_calls
+):
+    """F-019: after switch OFF, a reading that differs from the stopped value is a manual takeover."""
+    from datetime import timedelta
+
+    battery = _grid_battery(hass, battery_config_entry, battery_home)
+    t0 = datetime(2024, 1, 1, 22, 0, tzinfo=pytz.UTC)
+    await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
+    await battery.execute_command(t0, copy_command(CMD_FORCE_CHARGE, power_consign=3000))
+    assert _grid_writes(recorded_service_calls) == [3000]
+
+    # switch OFF while the number is unavailable: nothing can be written
+    await _async_set_state(hass, "number.grid_charge", STATE_UNAVAILABLE)
+    battery.qs_battery_grid_charge_off_peak = False
+    await battery.request_grid_charge_stop(t0 + timedelta(seconds=120))
+
+    # the user sets 1500 W by hand: not the stopped 3000 W, so QS leaves it alone for good
+    await _async_set_state(hass, "number.grid_charge", "1500", GRID_ATTRS)
+    await battery.ensure_grid_charge_stopped(t0 + timedelta(seconds=300))
+    await battery.ensure_grid_charge_stopped(t0 + timedelta(seconds=600))
+    assert _grid_writes(recorded_service_calls) == [3000]
+    assert battery._grid_charge_stop_pending is False
+
+
+@pytest.mark.asyncio
+async def test_switch_off_still_at_stopped_value_is_stopped(
+    hass, battery_config_entry, battery_home, battery_hass_data, recorded_service_calls
+):
+    """F-019: a reading still equal to the stopped value is not a takeover — 0 is written."""
+    from datetime import timedelta
+
+    battery = _grid_battery(hass, battery_config_entry, battery_home)
+    t0 = datetime(2024, 1, 1, 22, 0, tzinfo=pytz.UTC)
+    await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
+    await battery.execute_command(t0, copy_command(CMD_FORCE_CHARGE, power_consign=3000))
+    await _async_set_state(hass, "number.grid_charge", STATE_UNAVAILABLE)
+    battery.qs_battery_grid_charge_off_peak = False
+    await battery.request_grid_charge_stop(t0 + timedelta(seconds=120))
+    await _async_set_state(hass, "number.grid_charge", "3000", GRID_ATTRS)
+    await battery.ensure_grid_charge_stopped(t0 + timedelta(seconds=300))
+    assert _grid_writes(recorded_service_calls) == [3000, 0]
+
+
+@pytest.mark.parametrize(("switch_on", "expected_writes"), [(True, [0]), (False, [])])
+@pytest.mark.asyncio
+async def test_release_grid_charge_on_removal(
+    hass, battery_config_entry, battery_home, battery_hass_data, recorded_service_calls, switch_on, expected_writes
+):
+    """F-020: removing / unloading the battery writes 0 while QS owns the number (switch ON)."""
+    battery = _grid_battery(hass, battery_config_entry, battery_home)
+    await _async_set_state(hass, "number.grid_charge", "3000", GRID_ATTRS)
+    battery.qs_battery_grid_charge_off_peak = switch_on
+    battery.schedule_grid_charge_release()
+    await hass.async_block_till_done()
+    assert _grid_writes(recorded_service_calls) == expected_writes
+
+
+@pytest.mark.parametrize(
+    "attrs",
+    [
+        {"unit_of_measurement": "W", "min": 0, "max": 0},
+        {"unit_of_measurement": "kW", "min": 0, "max": 0.01},
+    ],
+)
+@pytest.mark.asyncio
+async def test_number_with_max_below_quantum_is_invalid(
+    hass, battery_config_entry, battery_home, battery_hass_data, caplog, attrs
+):
+    """F-021: a number that cannot take even one quantum cannot run a forced charge — invalid."""
+    battery = _grid_battery(hass, battery_config_entry, battery_home)
+    await _async_set_state(hass, "number.grid_charge", "0", attrs)
+    with caplog.at_level(logging.ERROR):
+        assert battery.charge_from_grid is False
+    assert "grid charge disabled" in caplog.text

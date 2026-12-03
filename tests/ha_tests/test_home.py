@@ -3529,3 +3529,14 @@ async def test_pending_grid_charge_stop_retried_each_cycle(hass: HomeAssistant, 
     await home._launch_battery_command(_QS457_T0)
 
     battery.set_grid_charge_power.assert_awaited_once_with(0, _QS457_T0)
+
+
+async def test_remove_battery_releases_grid_charge(hass: HomeAssistant, home_config_entry: ConfigEntry) -> None:
+    """F-020: removing / unloading the battery releases the grid-charge number."""
+    home, battery = await _qs457_home_with_battery(hass, home_config_entry, grid_reading="3000")
+    battery.schedule_grid_charge_release = MagicMock()
+
+    home.remove_device(battery)
+
+    battery.schedule_grid_charge_release.assert_called_once_with()
+    assert home.physical_battery is None

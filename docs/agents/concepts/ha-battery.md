@@ -159,8 +159,8 @@ they match vacuously (a fully-unconfigured battery probes `True`, not
   it; its state must drop to 0 when the device charge ends and its `min`
   must be 0. The legacy `battery_charge_from_grid_switch` key is popped and
   ignored (debug log) — QS never drives a switch.
-- **Validity** (D16, evaluated lazily): `min > 0` → invalid (error logged
-  once), unknown/unavailable → unusable (info logged once); the log latch
+- **Validity** (D16, evaluated lazily): `min > 0`, or a `max` below one
+  quantum, → invalid (error logged once), unknown/unavailable → unusable (info logged once); the log latch
   re-arms when the status changes. Invalid/unusable → `charge_from_grid` is
   False and nothing is written.
 - **`charge_from_grid`** (D9) = number usable **and** the QS switch
@@ -169,8 +169,12 @@ they match vacuously (a fully-unconfigured battery probes `True`, not
   command (no write, the probe ignores the number); turning it OFF by hand
   stops the charge through `request_grid_charge_stop` — 0 written at once,
   then retried by the home (`ensure_grid_charge_stopped`, ≤ 1 per 60 s)
-  until the number reads 0 or the switch is ON again — never on restore;
-  any toggle forces the next solve.
+  until the number reads 0, the plan force-charges again (switch ON), or a
+  value set by hand shows up (manual takeover) — never on restore; any
+  toggle forces the next solve. A non-forced command that finds the number
+  unusable owes the same stop (latched, retried); removing / unloading the
+  battery (`schedule_grid_charge_release`, from `QSHome.remove_device`)
+  writes 0 while QS owns the number.
 - **Mapping** (D7): `CMD_FORCE_CHARGE(P)` → discharge floor, max-charge =
   `max_charging_power` (wide open), then `P` to the grid number (snap down,
   write time stamped). Any other command writes 0 **first**. The probe

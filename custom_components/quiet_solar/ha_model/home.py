@@ -2081,6 +2081,8 @@ class QSHome(QSDynamicGroup):
 
         if isinstance(device, QSBattery):
             self.physical_battery = None
+            # F-020: no forced charge may outlive QS's ownership of the number
+            device.schedule_grid_charge_release()
         elif isinstance(device, QSCar):
             for charger in self._chargers:
                 if charger.car is device:

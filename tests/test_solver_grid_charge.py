@@ -354,7 +354,8 @@ def _car(start: datetime, hours: int, power: float) -> TestLoad:
 def test_force_charge_capped_by_amps_budget(variant):
     """AC-5: total consign <= max charge power and <= the amps cap left after the loads."""
     battery = _battery(capacity=60000.0, charge=0.0, max_charge=5000.0)
-    home = _BudgetHome(max_amps=32.0)
+    # a 780 W cap left after house + car: nearest rounding would give 800, the floor clamp 750
+    home = _BudgetHome(max_amps=(2000.0 + 4600.0 + 780.0) / 230.0)
     if variant == "car_with_pv":
         battery = _battery(capacity=60000.0, charge=0.0, max_charge=8000.0)
         home = _BudgetHome(max_amps=40.0)
@@ -471,12 +472,47 @@ def test_headroom_limited_deficit(case):
 
 def test_headroom_subtracts_discharge_in_emptying_slot():
     """AC-6: the delivery already done in the emptying slot is subtracted, never negative."""
-    battery = _battery(capacity=60000.0, charge=1000.0, max_discharge=1000.0)
-    solver = _solver(battery, house=3000.0)
+    # 1 h window (TOL 25 Wh) then 3 h of peak; 100 Wh left empties in the first peak slot
+    start = datetime(2024, 1, 15, 21, 0, tzinfo=pytz.UTC)
+    battery = _battery(capacity=60000.0, charge=100.0, max_discharge=1000.0, max_charge=6000.0)
+    solver = _solver(
+        battery, house=3000.0, start=start, hours=4, tariffs=[(start, HC), (start + timedelta(hours=1), HP)]
+    )
     solver.solve()
-    # initial 1000 Wh delivers 950 Wh at peak; the rest of the 16 h x 1000 W headroom is charged
-    expected_stored = (16 * 1000.0 - 950.0) / E
-    assert _planned_grid_wh(solver) == pytest.approx(expected_stored / E, abs=_tol_wh(solver))
+    slot_headroom_wh = 1000.0 * 0.25
+    # first peak slot: 250 Wh of headroom minus the e x 100 Wh already delivered; then 11 full slots
+    delivered = (slot_headroom_wh - E * 100.0) + 11 * slot_headroom_wh
+    assert _planned_grid_wh(solver) == pytest.approx(delivered / E / E, abs=_tol_wh(solver))
+
+
+def test_deficit_requires_empty_battery(monkeypatch):
+    """AC-6: grid import while the battery is not empty is not a deficit (discharge not limited by charge)."""
+    from custom_components.quiet_solar.home_model.solver import BatteryChargingPower
+
+    battery = _battery(charge=5000.0)
+    solver = _solver(battery, house=500.0)
+    n = len(solver._prices)
+    real = solver._battery_get_charging_power
+
+    def baseline(**kwargs):
+        res = real(**kwargs)
+        # a held battery that never discharges: grid import on every peak slot, charge stays 5 kWh
+        return BatteryChargingPower(
+            battery_ext_consumption_power=res.battery_ext_consumption_power * 0.0,
+            battery_charge=res.battery_charge * 0.0 + 5000.0,
+            battery_commands=res.battery_commands,
+            prices_discharged_energy_buckets={},
+            prices_remaining_grid_energy_buckets={},
+            excess_solar_energy=0.0,
+            remaining_grid_energy=0.0,
+            battery_possible_discharge=res.battery_possible_discharge,
+            prices_leak_energy_buckets={},
+        )
+
+    monkeypatch.setattr(solver, "_battery_get_charging_power", baseline)
+    cmds = [copy_command(CMD_GREEN_CHARGE_AND_DISCHARGE) for _ in range(n)]
+    out = solver._plan_grid_charge(cmds)
+    assert not any(c.is_like(CMD_FORCE_CHARGE) for c in out)
 
 
 # ---------------------------------------------------------------------------
@@ -484,8 +520,8 @@ def test_headroom_subtracts_discharge_in_emptying_slot():
 # ---------------------------------------------------------------------------
 
 
-def test_grid_charge_with_pre_discharge():
-    """AC-7: with a solar surplus filling the battery before the peak, no grid charge."""
+def test_grid_charge_with_pre_discharge(caplog):
+    """AC-7: pre-discharge active, a real evening deficit, but the battery hits full before it: no grid charge."""
     battery = _battery(capacity=10000.0, charge=4000.0)
     boiler = TestLoad(name="boiler")
     boiler.push_live_constraint(
@@ -504,8 +540,17 @@ def test_grid_charge_with_pre_discharge():
     def pv(t: datetime) -> float:
         return 9000.0 if 8 <= t.hour < 17 else 0.0
 
-    solver = _solver(battery, house=500.0, pv=pv, loads=[boiler], tariffs=_hc_tariffs(START, [(0, 10)]))
-    solver.solve()
+    def house(t: datetime) -> float:
+        # an evening far above the battery: a deficit the night grid charge could not reach
+        return 4000.0 if 18 <= t.hour < 22 else 500.0
+
+    solver = _solver(battery, house=house, pv=pv, loads=[boiler], tariffs=_hc_tariffs(START, [(0, 10)]))
+    with caplog.at_level("INFO"):
+        solver.solve()
+    assert "surplus pre-discharge envelope" in caplog.text
+    # the evening deficit is real ...
+    assert _peak_import_lossy(solver) > 1000.0
+    # ... but the battery is full at midday, so a night grid charge would only be wasted
     assert _forced(solver) == {}
 
 
@@ -563,6 +608,28 @@ def test_two_windows_nearest_only():
     assert _peak_import_lossy(solver) <= Q / 2.0 * 10.0
 
 
+def test_second_window_baseline_includes_first_plan():
+    """AC-8: window 2 is sized on top of window 1's plan (its rounding residue reaches window 2)."""
+    battery = _battery(capacity=60000.0, charge=0.0)
+    tariffs = _hc_tariffs(START, [(0, 8), (14, 16)])
+    peak_1 = 512.6  # makes window 1's level 426 W, rounded UP to 450 W: a residue at 12:00
+
+    def house(t: datetime) -> float:
+        return peak_1 if START + timedelta(hours=8) <= t < START + timedelta(hours=14) else 500.0
+
+    solver = _solver(battery, house=house, tariffs=tariffs)
+    solver.solve()
+    forced = _forced(solver)
+    first = {p for i, p in forced.items() if i < 32}
+    second = {p for i, p in forced.items() if i >= 32}
+    assert first == {450.0}
+    residue = 450.0 * 8.0 * E - 6 * peak_1 / E  # stored Wh left at 12:00
+    with_residue = (8 * 500.0 / E - residue) / E / 2.0
+    without_residue = 8 * 500.0 / E / E / 2.0
+    assert without_residue - with_residue > Q  # the two readings are distinguishable
+    assert all(abs(p - with_residue) <= Q / 2.0 + 1e-6 for p in second)
+
+
 def test_window_without_energy_keeps_commands():
     """AC-8: a window with nothing to allocate keeps its original commands."""
     battery = _battery(charge=19000.0)
@@ -574,12 +641,43 @@ def test_window_without_energy_keeps_commands():
 
 
 def test_unknown_initial_charge():
-    """AC-8: an unknown initial charge starts from empty."""
+    """AC-8 (review F-018): an unknown battery charge plans no grid charge at all."""
     battery = _battery(charge=None)
     solver = _solver(battery, house=500.0)
     solver.solve()
-    expected_stored = 16 * 500.0 / E
-    assert _planned_grid_wh(solver) == pytest.approx(expected_stored / E, abs=_tol_wh(solver))
+    assert _forced(solver) == {}
+
+
+def test_hold_baseline_sizes_the_window():
+    """AC-2 / D1c: the window is sized against the HELD battery (room = full - held charge)."""
+    battery = _battery(capacity=10000.0, charge=9000.0)
+
+    def house(t: datetime) -> float:
+        return 500.0 if t < START + timedelta(hours=8) else 1000.0
+
+    solver = _solver(battery, house=house)
+    # window commands left free to discharge: only the pass's own hold keeps the 9 kWh
+    cmds = [copy_command(CMD_GREEN_CHARGE_AND_DISCHARGE) for _ in solver._prices]
+    out = solver._plan_grid_charge(cmds)
+    forced = {i: c.power_consign for i, c in enumerate(out) if c.is_like(CMD_FORCE_CHARGE)}
+    assert forced
+    # held at 9 kWh, the battery has exactly 1 kWh of room: 1 kWh stored = 1 / e kWh bought
+    planned = sum(p * float(solver._durations_s[i]) / 3600.0 for i, p in forced.items())
+    assert planned == pytest.approx(1000.0 / E, abs=_tol_wh(solver))
+
+
+def test_floor_credit_only_counted_for_forced_slots():
+    """F-016: when the held floor alone covers the need, enough slots are still forced to realise it."""
+    # F 500 W against a 500 W night load: the hold baseline discharges 4.2 kWh in the window,
+    # more than the stored need of the peak, so the free credit alone "covers" it
+    battery = _battery(capacity=20000.0, charge=9000.0, floor=500.0)
+    solver = _solver(battery, house=500.0)
+    cmds = [copy_command(CMD_GREEN_CHARGE_AND_DISCHARGE) for _ in solver._prices]
+    out = solver._plan_grid_charge(cmds)
+    forced = [c.power_consign for c in out if c.is_like(CMD_FORCE_CHARGE)]
+    assert forced, "the free credit must be realised by forcing slots"
+    assert all(p >= Q for p in forced)
+    assert _peak_import_lossy(solver, out) <= _tol_wh(solver)
 
 
 def test_window_without_peak_after_is_skipped():
@@ -615,7 +713,8 @@ def _signed_hold_power(solver: PeriodSolver) -> list[float]:
 def test_window_with_solar_ac_consign_includes_baseline_charge():
     """AC-9: AC forced slots carry ceil_q(max(0, s_i)) + one common grid part."""
     battery = _battery(charge=2000.0)
-    solver = _solver(battery, house=500.0, pv=lambda t: 1037.0 if t < START + timedelta(hours=8) else 0.0)
+    # solar (537 W surplus, not a multiple of q) only in the first half of the window
+    solver = _solver(battery, house=500.0, pv=lambda t: 1037.0 if t < START + timedelta(hours=4) else 0.0)
     solver.solve()
     forced = _forced(solver)
     assert forced
@@ -627,6 +726,11 @@ def test_window_with_solar_ac_consign_includes_baseline_charge():
         grid_parts.add(p - base)
     assert len(grid_parts) == 1
     assert grid_parts.pop() >= Q
+    sunny_slots = [p for i, p in forced.items() if i < 16]
+    dark_slots = [p for i, p in forced.items() if i >= 16]
+    assert sunny_slots and dark_slots
+    # the solar slots carry exactly ceil_q(537) = 550 W more than the dark ones
+    assert {p - dark_slots[0] for p in sunny_slots} == {550.0}
 
 
 def _dc_solver(
@@ -720,6 +824,28 @@ def test_dc_hybrid_displacement_then_grid():
         assert p <= 6000.0
 
 
+def test_dc_hybrid_grid_level_capped_by_inverter():
+    """AC-9: DC grid level <= pv + inv - base (sunny) and <= inv (dark), both binding here."""
+    battery = _battery(capacity=60000.0, charge=0.0, dc=True, max_charge=8000.0)
+
+    def pv_window(slot: int) -> float:
+        return 0.0 if slot < 4 else 2000.0
+
+    inverter = 500.0
+    solver = _dc_solver(battery, pv_window=pv_window, inverter=inverter)
+    solver.solve()
+    forced = _forced(solver)
+    assert len(forced) == 16
+    for i, p in forced.items():
+        pv_i = float(solver._solar_production[i])
+        if i < 4:
+            assert pv_i < Q
+            assert p == inverter
+        else:
+            base = _ceil_q(pv_i * 1.1)
+            assert p - base == math.floor((pv_i + inverter - base) / Q + 1e-9) * Q
+
+
 @pytest.mark.parametrize("pv_low", [False, True])
 def test_dc_hybrid_never_curtails(pv_low):
     """AC-9: every forced DC slot is at least ceil_q(pv x 1.1); pv < q is not sunny."""
@@ -734,13 +860,19 @@ def test_dc_hybrid_never_curtails(pv_low):
     solver.solve()
     forced = _forced(solver)
     assert forced
+    grid_parts = set()
     for i, p in forced.items():
         pv_i = float(solver._solar_production[i])
         if pv_i >= Q:
             assert p >= _ceil_q(pv_i * 1.1)
+            grid_parts.add(p - _ceil_q(pv_i * 1.1))
         else:
             # not sunny: grid only, no base
-            assert p % Q == 0
+            grid_parts.add(p)
+    if pv_low:
+        assert all(i in forced for i in range(4))
+    # one common grid part: a "sunny" 30 W slot would carry a 50 W base on top
+    assert len(grid_parts) == 1
 
 
 @pytest.mark.parametrize("case", ["placed_load", "base_over_cap"])

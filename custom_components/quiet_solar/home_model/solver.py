@@ -816,13 +816,22 @@ class PeriodSolver:
                 planned[j] = LoadCommand(command=CMD_FORCE_CHARGE.command, power_consign=base[j])
                 forced_any = True
         else:
-            grid_energy = max(0.0, (used_grid - free_cap) / e)
+            # F-016: a slot's free credit (its held floor) is only realised when that slot
+            # is forced (grid part >= q). While a non-forced slot still counts credit, drop
+            # it (earliest first): its credit becomes grid energy, concentrated on fewer slots.
             fill = [i for i in window if forceable[i]]
-            level = self._water_fill_level([max(0.0, cap[i]) for i in fill], [dur[i] for i in fill], grid_energy)
+            while True:
+                credit = sum(max(0.0, -signed[i]) * dur[i] / 3600.0 for i in fill if not sunny[i])
+                grid_energy = max(0.0, (used_grid - credit) / e)
+                level = self._water_fill_level([max(0.0, cap[i]) for i in fill], [dur[i] for i in fill], grid_energy)
+                deltas = {i: min(round_q(min(level, cap[i])), floor_q(cap[i])) for i in fill}
+                weak_with_credit = [i for i in fill if not sunny[i] and deltas[i] < q and signed[i] < 0.0]
+                if not weak_with_credit:
+                    break
+                fill.remove(weak_with_credit[0])
             for i in fill:
-                delta = min(round_q(min(level, cap[i])), floor_q(cap[i]))
-                if sunny[i] or delta >= q:
-                    planned[i] = LoadCommand(command=CMD_FORCE_CHARGE.command, power_consign=base[i] + delta)
+                if sunny[i] or deltas[i] >= q:
+                    planned[i] = LoadCommand(command=CMD_FORCE_CHARGE.command, power_consign=base[i] + deltas[i])
                     forced_any = True
 
         if not forced_any:
@@ -1984,6 +1993,7 @@ class PeriodSolver:
             battery_commands is not None
             and not is_off_grid
             and self._battery.charge_from_grid
+            and self._battery.current_charge is not None
             and len(self._prices_ordered_values) >= 2
         ):
             battery_commands = self._plan_grid_charge(battery_commands)
