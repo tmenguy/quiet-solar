@@ -197,7 +197,8 @@ move between four modes; DIAGNOSE is the durable default.
   own marker — never by title, which a re-run may word differently
   (`gh issue list --state open --search "\"Supersedes #<N>\" in:body" --json number,title,body`,
   keeping only a body where the number is exactly `<N>`), and adopt it
-  instead of filing a second one; then a **per-case human decision**:
+  instead of filing a second one — with several matches, adopt the
+  oldest (lowest number); then a **per-case human decision**:
   (a)
   close this bug as superseded, or (b) ship a minimal containment fix
   here and link.

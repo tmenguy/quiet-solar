@@ -89,7 +89,8 @@ evidence before hypotheses, hypotheses before cause, cause before plan.
   `target:product,scale:epic` and **no kind**) with
   `python scripts/qs/create_issue.py` (after a crash, a re-run adopts
   an open issue whose body already says "Supersedes #<N>" — found by
-  that marker, not by title — instead of filing a second one), carrying
+  that marker, not by title; the oldest when several match — instead of
+  filing a second one), carrying
   the full diagnosis
   and a back-link; then a **per-case human decision**: (a) close this
   bug as superseded, or (b) ship a minimal containment fix here and

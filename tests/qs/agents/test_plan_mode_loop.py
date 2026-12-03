@@ -670,6 +670,8 @@ def test_iceberg_check_files_through_create_issue(harness_dir: Path) -> None:
     # Review round 4 F-037: keyed on the body marker, not on a title a re-run may reword.
     assert '"\\"Supersedes #<N>\\" in:body"' in iceberg
     assert "in:title" not in iceberg
+    # Review round 5 F-039: several matches → the oldest is adopted.
+    assert "adopt the oldest" in iceberg
 
 
 @pytest.mark.parametrize("name", STORY_PLANNERS)
