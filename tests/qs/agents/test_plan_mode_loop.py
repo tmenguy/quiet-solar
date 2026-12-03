@@ -667,6 +667,9 @@ def test_iceberg_check_files_through_create_issue(harness_dir: Path) -> None:
     # Review round 3 F-030: a re-run adopts the superseding issue it already filed.
     assert "gh issue list --state open" in iceberg
     assert "adopt" in iceberg
+    # Review round 4 F-037: keyed on the body marker, not on a title a re-run may reword.
+    assert '"\\"Supersedes #<N>\\" in:body"' in iceberg
+    assert "in:title" not in iceberg
 
 
 @pytest.mark.parametrize("name", STORY_PLANNERS)
