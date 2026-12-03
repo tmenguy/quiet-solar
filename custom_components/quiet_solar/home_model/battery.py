@@ -83,12 +83,22 @@ class Battery(AbstractDevice):
         # step had phase selectors — follow the home's CONFIGURED 3-phase flag and,
         # for a single-phase battery on a single-phase home, the home's phase (same
         # process, so it matches the home's budget). A configured value always wins.
+        # A single-phase battery without a phase on a 3-phase home (home reconfigured
+        # after the battery was saved) gets a deterministic phase 1, never a random one.
         home = kwargs.get("home")
         if home is not None:
-            if CONF_IS_3P not in kwargs:
+            if kwargs.get(CONF_IS_3P) is None:
                 kwargs[CONF_IS_3P] = bool(home.configured_3p)
-            if CONF_MONO_PHASE not in kwargs and not kwargs[CONF_IS_3P] and not home.configured_3p:
-                kwargs[CONF_MONO_PHASE] = int(home.mono_phase_index) + 1
+            if kwargs.get(CONF_MONO_PHASE) is None and not kwargs[CONF_IS_3P]:
+                if home.configured_3p:
+                    _LOGGER.warning(
+                        "Battery %s: single-phase on a 3-phase home without a phase, assuming phase 1;"
+                        " set its phase in the battery settings",
+                        kwargs.get("name"),
+                    )
+                    kwargs[CONF_MONO_PHASE] = 1
+                else:
+                    kwargs[CONF_MONO_PHASE] = int(home.mono_phase_index) + 1
 
         super().__init__(**kwargs)
 

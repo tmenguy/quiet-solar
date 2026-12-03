@@ -1125,9 +1125,19 @@ class QSFlowHandlerMixin(config_entries.ConfigEntryBaseFlow if TYPE_CHECKING els
             max_discharge = user_input.get(CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE)
             if floor is not None and max_discharge is not None and float(floor) > float(max_discharge):
                 errors[CONF_BATTERY_MIN_DISCHARGE_POWER_VALUE] = "min_discharge_above_max"
-            # a single-phase battery on a 3-phase home must say which phase it is on
-            if home_3p and not user_input.get(CONF_IS_3P, False) and user_input.get(CONF_MONO_PHASE) is None:
-                errors[CONF_MONO_PHASE] = "battery_phase_required"
+            battery_3p = bool(user_input.get(CONF_IS_3P, False))
+            battery_phase = user_input.get(CONF_MONO_PHASE)
+            if home_3p:
+                # a single-phase battery on a 3-phase home must say which phase it is on
+                if not battery_3p and battery_phase is None:
+                    errors[CONF_MONO_PHASE] = "battery_phase_required"
+            elif home is not None:
+                # a single-phase home only budgets its own phase (not configurable, follows the
+                # home at runtime): a 3-phase battery or an explicit phase would never fit (F-013)
+                if battery_3p:
+                    errors[CONF_IS_3P] = "battery_phase_mismatch"
+                elif battery_phase is not None:
+                    errors[CONF_MONO_PHASE] = "battery_phase_mismatch"
             if not errors:
                 r = await self.async_entry_next(user_input, TYPE)
                 return r

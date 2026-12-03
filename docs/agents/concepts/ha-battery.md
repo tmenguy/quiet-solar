@@ -167,7 +167,10 @@ they match vacuously (a fully-unconfigured battery probes `True`, not
   `qs_battery_grid_charge_off_peak` ON (created only with a number, ON by
   default, restored). Switch OFF → `grid_charge_power` is `None` for every
   command (no write, the probe ignores the number); turning it OFF by hand
-  writes 0 once, never on restore; any toggle forces the next solve.
+  stops the charge through `request_grid_charge_stop` — 0 written at once,
+  then retried by the home (`ensure_grid_charge_stopped`, ≤ 1 per 60 s)
+  until the number reads 0 or the switch is ON again — never on restore;
+  any toggle forces the next solve.
 - **Mapping** (D7): `CMD_FORCE_CHARGE(P)` → discharge floor, max-charge =
   `max_charging_power` (wide open), then `P` to the grid number (snap down,
   write time stamped). Any other command writes 0 **first**. The probe

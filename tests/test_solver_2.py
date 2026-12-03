@@ -1501,7 +1501,7 @@ def test_merge_commands_slots_none_new_commands():
 
 
 def test_battery_force_charge_positive_charging():
-    """_battery_get_charging_power with CMD_FORCE_CHARGE and room to charge (lines 367-376, 429)."""
+    """CMD_FORCE_CHARGE with room to charge: forced slots charge and keep their consign (QS-457 D7)."""
     dt = datetime(2024, 6, 1, 8, 0, 0, tzinfo=pytz.UTC)
     battery = Battery(name="bat")
     battery.capacity = 10000
@@ -1530,12 +1530,12 @@ def test_battery_force_charge_positive_charging():
     assert len(battery_commands) == num_slots
     has_force = any(cmd.is_like(CMD_FORCE_CHARGE) for cmd in battery_commands)
     assert has_force
-    has_positive_consign = any(cmd.power_consign > 0 for cmd in battery_commands)
-    assert has_positive_consign
+    assert all(cmd.power_consign == 2000.0 for cmd in battery_commands)
+    assert battery_charge[0] > battery._current_charge_value
 
 
 def test_battery_force_charge_zero_when_full():
-    """_battery_get_charging_power with CMD_FORCE_CHARGE and battery full (lines 372-374)."""
+    """CMD_FORCE_CHARGE on a full battery: nothing stored, consign kept (QS-457 D7)."""
     dt = datetime(2024, 6, 1, 8, 0, 0, tzinfo=pytz.UTC)
     battery = Battery(name="bat")
     battery.capacity = 5000
@@ -1561,11 +1561,12 @@ def test_battery_force_charge_zero_when_full():
 
     result = solver._battery_get_charging_power(existing_battery_commands=force_cmds)
     _, battery_charge, battery_commands, *_ = result
-    assert all(cmd.is_like(CMD_FORCE_CHARGE) for cmd in battery_commands)
+    assert all(cmd.is_like(CMD_FORCE_CHARGE) and cmd.power_consign == 500.0 for cmd in battery_commands)
+    assert all(c <= battery.get_value_full() + 1e-6 for c in battery_charge)
 
 
 def test_battery_force_charge_limited_discharge_update():
-    """_battery_get_charging_power CMD_FORCE_CHARGE updates power_consign to max (line 429)."""
+    """CMD_FORCE_CHARGE keeps its consign even when PV could charge more (QS-457 D7: no rewrite)."""
     dt = datetime(2024, 6, 1, 8, 0, 0, tzinfo=pytz.UTC)
     battery = Battery(name="bat")
     battery.capacity = 10000
@@ -1593,7 +1594,7 @@ def test_battery_force_charge_limited_discharge_update():
     _, _, battery_commands, *_ = result
     for cmd in battery_commands:
         assert cmd.is_like(CMD_FORCE_CHARGE)
-        assert cmd.power_consign >= 1000.0
+        assert cmd.power_consign == 1000.0
 
 
 def test_prepare_battery_segmentation_first_segment_empty():

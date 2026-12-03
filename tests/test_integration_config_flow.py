@@ -3866,3 +3866,34 @@ async def test_battery_step_phase_selectors(hass: HomeAssistant, home_3p: bool):
             result = await flow.async_step_battery(user_input={**user_input, CONF_MONO_PHASE: 2})
         assert result == {"type": "done"}
         entry_next.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("extra", "expected_error"),
+    [
+        ({CONF_IS_3P: True}, {CONF_IS_3P: "battery_phase_mismatch"}),
+        ({CONF_IS_3P: False, CONF_MONO_PHASE: 2}, {CONF_MONO_PHASE: "battery_phase_mismatch"}),
+        ({CONF_IS_3P: False}, None),
+    ],
+)
+@pytest.mark.asyncio
+async def test_battery_step_rejects_phase_mismatch_on_single_phase_home(
+    hass: HomeAssistant, extra: dict, expected_error: dict | None
+):
+    """F-013: on a single-phase home the battery must be single-phase and follow the home's phase."""
+    flow = _battery_options_flow(hass, {}, home_3p=False)
+    user_input = {CONF_NAME: "Test Battery", CONF_BATTERY_CAPACITY: 10000, **extra}
+    with (
+        patch(
+            "custom_components.quiet_solar.config_flow._filter_quiet_solar_entities",
+            side_effect=lambda _h, entities: entities,
+        ),
+        patch.object(flow, "async_entry_next", new=AsyncMock(return_value={"type": "done"})) as entry_next,
+    ):
+        result = await flow.async_step_battery(user_input=user_input)
+    if expected_error is None:
+        assert result == {"type": "done"}
+        entry_next.assert_awaited_once()
+    else:
+        assert result["errors"] == expected_error
+        entry_next.assert_not_awaited()

@@ -1080,6 +1080,7 @@ async def test_home_update_loads_solver_path(
     # QS-457: the battery launch is amps-gated — real commands and a tuple-returning father
     battery.current_command = None
     battery.running_command = None
+    battery.ensure_grid_charge_stopped = AsyncMock()
     battery.get_phase_amps_from_power_for_budgeting = lambda p: [p / 230.0, 0.0, 0.0]
     battery.father_device = MagicMock()
     battery.father_device.is_delta_current_acceptable = MagicMock(return_value=(True, [0.0, 0.0, 0.0]))
@@ -3474,3 +3475,57 @@ async def test_load_reduction_launches_when_over_limit(
 
     home.is_delta_current_acceptable.assert_not_called()
     assert any(c.args[1] == command for c in load.launch_command.call_args_list)
+
+
+@pytest.mark.parametrize("solve_raises", [False, True])
+async def test_battery_plan_slot0_captured_from_solve(
+    hass: HomeAssistant, home_config_entry: ConfigEntry, solve_raises: bool
+) -> None:
+    """AC-16 / D14: update_loads keeps the plan's slot 0 before the pop; a failed solve leaves it None."""
+    home, battery = await _qs457_home_with_battery(hass, home_config_entry)
+    home.finish_setup = AsyncMock(return_value=True)
+    home.update_loads_constraints = AsyncMock()
+    home.compute_non_controlled_forecast = AsyncMock(return_value=[])
+    home.get_solar_from_current_forecast = MagicMock(return_value=[])
+    home.is_delta_current_acceptable = MagicMock(return_value=(True, [0.0, 0.0, 0.0]))
+    home._chargers = []
+    home._last_solve_done = None
+    plan = [(_QS457_T0, _force(3000.0)), (_QS457_T0 + timedelta(minutes=15), copy_command(CMD_IDLE))]
+
+    class DummySolver:
+        def __init__(self, **kwargs):
+            pass
+
+        def solve(self, is_off_grid: bool):
+            if solve_raises:
+                raise RuntimeError("solver failure")
+            return [], [(t, copy_command(c)) for t, c in plan]
+
+    with patch("custom_components.quiet_solar.ha_model.home.PeriodSolver", DummySolver):
+        if solve_raises:
+            with pytest.raises(RuntimeError):
+                await home.update_loads(_QS457_T0)
+        else:
+            await home.update_loads(_QS457_T0)
+
+    if solve_raises:
+        assert home._battery_plan_slot0 is None
+        battery.launch_command.assert_not_awaited()
+    else:
+        assert home._battery_plan_slot0 == _force(3000.0)
+        # slot 0 was popped and launched after being captured
+        assert [c for _t, c in home._battery_commands] == [copy_command(CMD_IDLE)]
+        assert battery.launch_command.await_args.args[1] == _force(3000.0)
+
+
+async def test_pending_grid_charge_stop_retried_each_cycle(hass: HomeAssistant, home_config_entry: ConfigEntry) -> None:
+    """D11 (F-011): the battery block retries a switch-OFF stop that could not land."""
+    home, battery = await _qs457_home_with_battery(hass, home_config_entry, grid_reading="3000")
+    battery.qs_battery_grid_charge_off_peak = False
+    battery._grid_charge_stop_pending = True
+    battery.set_grid_charge_power = AsyncMock()
+    home._battery_commands = []
+
+    await home._launch_battery_command(_QS457_T0)
+
+    battery.set_grid_charge_power.assert_awaited_once_with(0, _QS457_T0)

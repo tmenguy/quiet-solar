@@ -89,8 +89,9 @@ to model the floor's discharge during `CMD_GREEN_CHARGE_ONLY` slots (see
 - `grid_charge_quantum_w` — planned grid-charge granularity (50 W here).
 - **Phase fallback** (D10): before `super().__init__`, a missing `CONF_IS_3P`
   follows `home.configured_3p`, and a missing `CONF_MONO_PHASE` on a
-  single-phase battery of a single-phase home follows the home's phase; a
-  configured value always wins.
+  single-phase battery of a single-phase home follows the home's phase (on a
+  3-phase home it takes phase 1 with a warning — never a random phase); a
+  `None` value counts as absent; a configured value always wins.
 
 ## Key types / structures
 

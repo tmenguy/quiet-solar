@@ -12,6 +12,7 @@ from homeassistant.const import (
 )
 
 from ..const import (
+    BATTERY_FORCE_CHARGE_REPROBE_GRACE_S,
     BATTERY_GRID_CHARGE_POWER_QUANTUM_W,
     CONF_BATTERY_CHARGE_DISCHARGE_SENSOR,
     CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER,
@@ -74,6 +75,8 @@ class QSBattery(HADeviceMixin, Battery):
         self._grid_charge_last_write_time: datetime | None = None
         self._grid_charge_last_attempt_time: datetime | None = None
         self._grid_charge_number_logged_status: str | None = None
+        # D11: a switch-OFF stop is retried until the number reads 0
+        self._grid_charge_stop_pending = False
 
         self.attach_power_to_probe(self.charge_discharge_sensor)
 
@@ -373,6 +376,30 @@ class QSBattery(HADeviceMixin, Battery):
             _LOGGER.error(
                 "set_grid_charge_power: battery error setting grid charge power %s", e, exc_info=True, stack_info=True
             )
+
+    async def request_grid_charge_stop(self, time: datetime | None = None) -> None:
+        """Switch OFF (D11): stop a running forced charge now, and keep retrying until the number reads 0."""
+        self._grid_charge_stop_pending = True
+        await self.set_grid_charge_power(0, time)
+
+    async def ensure_grid_charge_stopped(self, time: datetime | None = None) -> None:
+        """Retry a pending switch-OFF stop (called every home cycle); clears once the number reads 0.
+
+        Switching back ON drops the pending stop (the plan owns the number again).
+        Retries are spaced by the re-probe grace so an echo-less device is not
+        re-written every cycle.
+        """
+        if not self._grid_charge_stop_pending:
+            return
+        if self.qs_battery_grid_charge_off_peak or self.get_grid_charge_power() == 0:
+            self._grid_charge_stop_pending = False
+            return
+        if time is None:
+            time = datetime.now(pytz.UTC)
+        age = self.grid_charge_write_age_s(time)
+        if age is not None and age < BATTERY_FORCE_CHARGE_REPROBE_GRACE_S:
+            return
+        await self.set_grid_charge_power(0, time)
 
     def grid_charge_write_age_s(self, time: datetime) -> float | None:
         """Seconds since the last grid-charge write (None = never) — D14 grace."""

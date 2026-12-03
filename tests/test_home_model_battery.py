@@ -590,7 +590,10 @@ def test_grid_charge_quantum_default():
         (False, 2, {}, False, 2),
         (True, 0, {CONF_IS_3P: False, CONF_MONO_PHASE: 2}, False, 1),
         (False, 1, {CONF_IS_3P: True}, True, None),
-        (True, 0, {CONF_IS_3P: False}, False, None),
+        # F-014: single-phase battery, no phase, home now 3-phase → deterministic phase 1
+        (True, 2, {CONF_IS_3P: False}, False, 0),
+        # an explicit None phase is treated as absent
+        (False, 2, {CONF_IS_3P: None, CONF_MONO_PHASE: None}, False, 2),
     ],
 )
 def test_battery_phase_runtime_fallback(home_3p, home_phase, conf, expected_3p, expected_phase_idx):
@@ -601,6 +604,15 @@ def test_battery_phase_runtime_fallback(home_3p, home_phase, conf, expected_3p, 
     assert battery.configured_3p is expected_3p
     if expected_phase_idx is not None:
         assert battery.mono_phase_index == expected_phase_idx
+
+
+def test_battery_phase_fallback_warns_on_unset_phase_of_3p_home(caplog):
+    """F-014: a single-phase battery without a phase on a 3-phase home warns and uses phase 1."""
+    home = _PhaseHome(configured_3p=True, mono_phase_index=2)
+    with caplog.at_level("WARNING"):
+        battery = _make_battery(home=home, **{CONF_IS_3P: False})
+    assert battery.mono_phase_index == 0
+    assert "phase" in caplog.text
 
 
 def test_battery_phase_fallback_without_home():

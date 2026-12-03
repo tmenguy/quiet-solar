@@ -250,8 +250,8 @@ def test_cloudy_day_charges_offpeak_constant_power(floor):
     # need: 16 h x 500 W delivered at peak, minus what the initial charge delivers
     need_stored = (16 * 500.0) / E - 6000.0
     assert _planned_grid_wh(solver) <= need_stored / E + tol
-    # the held floor F is credited (stopping the window discharge is free): the
-    # F variant buys the same grid energy, not sum(F x dur) more
+    # AC-2: the held floor F is credited (stopping the window discharge is
+    # free), so the F variant buys the same grid energy as F = 0
     assert _planned_grid_wh(solver) == pytest.approx(need_stored / E, abs=tol)
 
 
@@ -355,6 +355,9 @@ def test_force_charge_capped_by_amps_budget(variant):
     """AC-5: total consign <= max charge power and <= the amps cap left after the loads."""
     battery = _battery(capacity=60000.0, charge=0.0, max_charge=5000.0)
     home = _BudgetHome(max_amps=32.0)
+    if variant == "car_with_pv":
+        battery = _battery(capacity=60000.0, charge=0.0, max_charge=8000.0)
+        home = _BudgetHome(max_amps=40.0)
     loads = []
     if variant != "no_budget":
         car = _car(START, 4, 4600.0)
@@ -362,8 +365,9 @@ def test_force_charge_capped_by_amps_budget(variant):
         loads.append(car)
         battery.home = battery.father_device = home
 
-    pv: float = 1000.0 if variant == "car_with_pv" else 0.0
-    solver = _solver(battery, house=2000.0, pv=lambda t: pv if t < START + timedelta(hours=8) else 0.0, loads=loads)
+    # with PV: a 1000 W surplus over house + car in the capped slots, so the AC base is non-zero there
+    pv: float = 7600.0 if variant == "car_with_pv" else 0.0
+    solver = _solver(battery, house=2000.0, pv=lambda t: pv if t < START + timedelta(hours=4) else 0.0, loads=loads)
     solver.solve()
 
     forced = _forced(solver)
@@ -374,7 +378,7 @@ def test_force_charge_capped_by_amps_budget(variant):
             # the budget left after house + car (single-phase, 230 V)
             car_w = 4600.0 if i < 16 else 0.0
             house_w = float(solver._ua_consumption[i])
-            amps_cap_w = 32.0 * 230.0 - house_w - car_w
+            amps_cap_w = home.max_amps[0] * 230.0 - house_w - car_w
             assert p <= amps_cap_w + 1e-6
     if variant == "no_budget":
         # nothing capped: one level over the whole window
@@ -383,7 +387,10 @@ def test_force_charge_capped_by_amps_budget(variant):
         # the capped slots carry a quantised value below the non-multiple-of-q cap
         capped = [p for i, p in forced.items() if i < 16]
         assert capped and all(p % Q == 0 for p in capped)
-        assert max(capped) < 32.0 * 230.0 - 2000.0 - 4600.0 + 1e-6
+        assert max(capped) < home.max_amps[0] * 230.0 - 2000.0 - 4600.0 + 1e-6
+        if variant == "car_with_pv":
+            # the 1000 W solar surplus is the base, the grid part rides on top, under the cap
+            assert all(p > 1000.0 for p in capped)
 
 
 def test_battery_only_solve_prepares_budget():

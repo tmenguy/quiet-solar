@@ -48,7 +48,8 @@ the total consign of a `CMD_FORCE_CHARGE` (else 0) and the reference the
 **measured** grid-charge reading while the current command is a force charge.
 A delta ≤ 0 on every phase skips the gate; a refused command is dropped with
 a `FORBID` warning (the next solve re-emits slot 0). An accepted positive
-delta starts the load loop's `delta_amps`. With no due battery command,
+delta starts the load loop's `delta_amps`. Each cycle first retries a pending
+switch-OFF stop (`battery.ensure_grid_charge_stopped`). With no due battery command,
 `_reprobe_battery_force_charge` (D14) re-writes a running force charge whose
 device charge ended — only when it equals `_battery_plan_slot0`, no command
 is running, the battery is not full, and the last attempt and last write are

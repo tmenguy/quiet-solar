@@ -3164,6 +3164,8 @@ class QSHome(QSDynamicGroup):
     async def _launch_battery_command(self, time: datetime) -> list[float | int]:
         """Launch the oldest due battery command through the amps gate, or re-probe a force charge."""
         battery = self.battery
+        # D11: a switch-OFF stop that could not land yet is retried every cycle
+        await battery.ensure_grid_charge_stopped(time)
         if len(self._battery_commands) > 0 and self._battery_commands[0][0] < time + self._update_step_s:
             # only launch one at a time; a refused command is dropped, the next solve re-emits slot 0
             cmd_time, command = self._battery_commands.pop(0)

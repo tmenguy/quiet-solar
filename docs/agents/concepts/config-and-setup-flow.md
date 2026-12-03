@@ -209,7 +209,9 @@ add_phase_number=True` — `get_common_schema` gained the two keyword
 parameters `efficiency_default` (100) and `is_3p_default` (False), only the
 battery step passes them. No phase is pre-filled. A single-phase battery on a
 3-phase home without a phase fails with the `battery_phase_required` form
-error. Entries saved before keep working through the domain runtime fallback
+error; on a single-phase home a 3-phase battery or an explicit phase fails
+with `battery_phase_mismatch` (the home's own phase is not configurable, the
+battery follows it at runtime). Entries saved before keep working through the domain runtime fallback
 (see [home-model-battery.md](home-model-battery.md)).
 
 **Data handler lifecycle** (`data_handler.py`):

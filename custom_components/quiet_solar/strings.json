@@ -16,7 +16,8 @@
       "hvac_modes_must_differ": "HVAC mode ON and OFF must be different",
       "piloted_heat_pump_unknown": "The previously selected heat pump is no longer available; pick a different one",
       "min_discharge_above_max": "The outage safety floor cannot be higher than the maximum discharge power",
-      "battery_phase_required": "A single-phase battery on a 3-phase home needs its phase (1, 2 or 3)"
+      "battery_phase_required": "A single-phase battery on a 3-phase home needs its phase (1, 2 or 3)",
+      "battery_phase_mismatch": "On a single-phase home the battery must be single-phase, with its phase left empty (it follows the home)"
     },
     "step": {
       "user": {
@@ -452,7 +453,8 @@
       "hvac_modes_must_differ": "[%key:component::quiet_solar::config::error::hvac_modes_must_differ%]",
       "piloted_heat_pump_unknown": "[%key:component::quiet_solar::config::error::piloted_heat_pump_unknown%]",
       "min_discharge_above_max": "[%key:component::quiet_solar::config::error::min_discharge_above_max%]",
-      "battery_phase_required": "[%key:component::quiet_solar::config::error::battery_phase_required%]"
+      "battery_phase_required": "[%key:component::quiet_solar::config::error::battery_phase_required%]",
+      "battery_phase_mismatch": "[%key:component::quiet_solar::config::error::battery_phase_mismatch%]"
     },
     "step": {
       "home": {

@@ -40,8 +40,9 @@ async def _async_set_bump_solar_priority(device: AbstractDevice, value: bool, fo
 async def _async_set_battery_grid_charge_off_peak(device: AbstractDevice, value: bool, for_init: bool) -> None:
     """Off-peak grid-charge switch setter (QS-457 D6 / D11).
 
-    OFF (user action, not a restore) stops a running forced charge once by
-    writing 0; QS then leaves the number alone. Any toggle forces a re-solve.
+    OFF (user action, not a restore) stops a running forced charge by writing
+    0, retried until the number reads 0; QS then leaves the number alone. Any
+    toggle forces a re-solve.
     """
     # explicit check, not an `assert` (stripped under `python -O`)
     if not isinstance(device, QSBattery):
@@ -50,7 +51,7 @@ async def _async_set_battery_grid_charge_off_peak(device: AbstractDevice, value:
     if for_init:
         return
     if not value:
-        await device.set_grid_charge_power(0)
+        await device.request_grid_charge_stop()
     if device.home is not None:
         device.home.force_next_solve()
 

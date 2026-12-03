@@ -8,6 +8,7 @@
         },
         "error": {
             "already_configured_device": "Device is already configured",
+            "battery_phase_mismatch": "On a single-phase home the battery must be single-phase, with its phase left empty (it follows the home)",
             "battery_phase_required": "A single-phase battery on a 3-phase home needs its phase (1, 2 or 3)",
             "cannot_connect": "Unable to connect",
             "climate_capabilities_unavailable": "Climate entity advertises no HVAC modes; pick a different climate entity or check the device",
@@ -784,6 +785,7 @@
         },
         "error": {
             "already_configured_device": "Device is already configured",
+            "battery_phase_mismatch": "On a single-phase home the battery must be single-phase, with its phase left empty (it follows the home)",
             "battery_phase_required": "A single-phase battery on a 3-phase home needs its phase (1, 2 or 3)",
             "cannot_connect": "Unable to connect",
             "climate_capabilities_unavailable": "Climate entity advertises no HVAC modes; pick a different climate entity or check the device",
