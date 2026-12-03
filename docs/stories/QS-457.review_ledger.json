@@ -94,6 +94,22 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 4,
+      "head": "2532c484a0c611d9c0faf6952707b7b712660349",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-036": "new",
+        "F-037": "new",
+        "F-031": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -1234,7 +1250,7 @@
       "reproduces_when": "a long-lived forced charge is running and the integration lowers the number's max below 50 W at runtime. Status turns INVALID, the next non-forced command arms the F-017 latch (battery.py:165), every retry returns at the status check (battery.py:381), and the device keeps its setpoint until max recovers",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -1249,6 +1265,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (b) allow 0 (stop) writes when the number is invalid only because max is below the quantum; reword D16/AC-11"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: custom_components/quiet_solar/ha_model/battery.py:390"
         }
       ]
     },
@@ -1381,6 +1403,72 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-036",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/battery.py:314",
+      "title": "A number whose range excludes 0 via max < 0 (or inconsistent bounds) is classed STOP_ONLY, not INVALID",
+      "note": "Raised from nice-to-have: traced and concrete, but it needs a misconfigured number whose range excludes 0, which the story does not claim to handle. Before this delta the same config was INVALID and never written. Fix: INVALID when max_w < 0.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/battery.py:311-316, custom_components/quiet_solar/ha_model/ha_utils.py:160-166,188-189",
+      "reproduces_when": "the grid-charge number advertises {min: -100, max: -10} or {min: 0, max: -5}, the switch is ON and a non-forced command is executed: status is STOP_ONLY (min is not > 0, max_w < 50), so the stop goes through. In the first case the targeter clamps 0 to the entity max and writes -10; in the second U6 drops the bounds, 0 is written, HA rejects it, and the owed stop is retried every 60 s with an error log",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-037",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/battery.py:390",
+      "title": "[discuss] A number dropping to STOP_ONLY while a forced plan is live delays the stop up to ~5 min + grace",
+      "note": "Raised from nice-to-have: real, but it needs a max changed at runtime, and the effect ends by itself at the next solve with no data loss. Decision: (a) arm the owed stop for forced commands too when STOP_ONLY, (b) force a re-solve when the number status changes, or (c) accept the latency, which already existed for UNUSABLE/INVALID.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "custom_components/quiet_solar/ha_model/battery.py:155-173, custom_components/quiet_solar/ha_model/battery.py:442-443",
+      "reproduces_when": "switch ON, current command CMD_FORCE_CHARGE(3000) running, the integration lowers the number's max to 20 W: forced commands only attempt a positive write, which is skipped, and they never arm the owed stop; ensure_grid_charge_stopped counts a current FORCE as stop done; the device keeps charging until the next solve yields a non-forced slot 0",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) arm the owed stop for forced commands too when the number is STOP_ONLY"
         }
       ]
     }
