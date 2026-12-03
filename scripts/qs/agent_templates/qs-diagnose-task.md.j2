@@ -48,6 +48,7 @@ permission:
     "git commit *": allow
     "git push *": allow
     "gh issue view *": allow
+    "gh issue list *": allow
     "gh issue create *": allow
     "gh issue close *": allow
     "gh issue comment *": allow
@@ -189,7 +190,9 @@ move between four modes; DIAGNOSE is the durable default.
   quoted as in the issue offer of the alignment check (FINALIZE, below):
   the title in single quotes, the body in a multi-line single-quoted
   heredoc — carrying the full
-  diagnosis and a back-link; then a **per-case human decision**: (a)
+  diagnosis and a back-link ("Supersedes #<N>" — never `Refs #<N>`, in
+  any letter case: `targets.parse_parent_epic` would read the bug as the
+  new issue's parent epic); then a **per-case human decision**: (a)
   close this bug as superseded, or (b) ship a minimal containment fix
   here and link.
 - **Doc-maintenance sub-step.** Run

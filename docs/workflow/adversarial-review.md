@@ -190,7 +190,9 @@ options (numbered text only in a session that has neither):
     epic the user says whether the work is inside it — a `not filed` row
     in a later wave, marked `(held back)` so that neither this FINALIZE
     nor a re-run files it — or outside it — a note in `Decisions` and the
-    same issue offer.
+    same issue offer. A legacy epic document gains a `wave` column only
+    after the user confirms the waves of the existing rows. Before
+    filing, an issue with the same title is looked for and adopted.
   - **[Durable decision]** — a decision that adds, changes or departs
     from a rule, a convention or an architectural decision a repo doc
     states or should state, when no doc update already planned records
@@ -201,7 +203,11 @@ options (numbered text only in a session that has neither):
     `docs/agents/principles/` (domain). Routing: on a `target:factory`
     plan, a task and an acceptance criterion; otherwise a follow-up
     labelled `kind:feature,target:factory,scale:task` (only the factory
-    implement agent may edit `docs/**`); in an epic, a child row.
+    implement agent may edit `docs/**`); when the target is
+    empty or ambiguous, the planner asks the variant first and uses the
+    answer at NEXT_PHASE too; in an epic, a child row — after a "skip alignment",
+    in the wave after the last planned one (appended without a wave in a
+    document with no `wave` column).
 
 ## Code reviewers (spawned by the implement agents' review loop)
 

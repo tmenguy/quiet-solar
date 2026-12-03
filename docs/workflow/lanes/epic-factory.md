@@ -109,9 +109,13 @@ Show the decomposition table (filed vs. `not filed`, and the
 `(held back)` rows) and ask what to do:
 file the next child(ren), amend the document (a new decision, a
 re-plan), or both — then FINALIZE. Also list the open issues that
-declare this epic (`### Parent epic` `#<N>`) but are missing from the
-table — a child task's planner may have filed an attached follow-up —
-and offer to add each as a row (QS-458). Review in RESUME runs **only on the
+declare this epic but are missing from the table — a child task's
+planner may have filed an attached follow-up — and offer to add each as
+a row (QS-458). "Declare" is what `targets.parse_parent_epic` reads: a
+`### Parent epic` heading whose first non-empty line is `#<N>`, `<N>`,
+`QS-<N>` or `QS-#<N>` (the issue forms write the bare number after a
+blank line), or, with no such section, a `Refs #<N>` in any letter
+case. Review in RESUME runs **only on the
 explicit REVIEW intent**; it is never automatic.
 
 ### FINALIZE procedure
@@ -122,13 +126,17 @@ explicit REVIEW intent**; it is never automatic.
    **File children just in time**: children are not exempt from the
    stale bot, so a child is filed when its turn comes and the rest stay
    `not filed` rows. Default:
-   every `not filed` row of the lowest `wave` that still has one; with
-   no `wave` column (legacy documents) the maintainer names the rows.
+   every `not filed` row of the lowest `wave` that still has a
+   `not filed` row that is not `(held back)`; with no `wave` column
+   (legacy documents) the maintainer names the rows.
    A row whose child cell starts with `(held back)` is never filed: the
    alignment check marks every row it adds that way, so neither this
    FINALIZE nor a re-run of it after a refusal files it, even when its
    wave is the lowest one left. The mark comes off at a later RESUME, on
-   the user's yes (QS-458).
+   the user's yes. The check adds a `wave` column to a legacy document
+   only after the user confirms the waves of the existing rows; after a
+   "skip alignment", its rows go to the wave after the last planned one
+   — or, with no `wave` column, are appended without a wave (QS-458).
    **Only rows marked `not filed` are filed**, and the document is
    rewritten with the new number **after each issue is created**. Before
    creating one, search for an existing issue with that exact title

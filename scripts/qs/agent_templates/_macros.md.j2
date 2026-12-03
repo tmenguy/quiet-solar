@@ -250,7 +250,9 @@ the questions, or ends them at any point; the durable decisions are still
 marked and routed (below), and no follow-up issue is filed.
 [% if subject == "decomposition" %]
 After a skip, a durable decision's doc-update row goes, without asking,
-to the wave after the last planned one.
+to the wave after the last planned one — in a document with no `wave`
+column, it is appended without a wave, and the maintainer names the rows
+to file, as for any such document.
 [% endif %]
 
 **What to ask.** Ask at least one question — there is no fixed number.
@@ -297,7 +299,9 @@ go wrong and for whom. Describe every option with the same care and the
 same level of detail, the [[ doc ]]'s own choice included. Order the
 options by a rule that does not depend on which one the [[ doc ]] chose,
 such as increasing scope or reversibility, and vary where the
-[[ doc ]]'s option lands from one question to the next. On a complex
+[[ doc ]]'s option lands from one question to the next: pick the rule
+per question so that it moves. When the two pull apart, the moving
+position wins. On a complex
 question (a flow, an effect across modules, a rule change), give 2–3
 options plus **Explain first** last — "Show me what this decision is
 about before I choose". A durable decision starts with
@@ -381,7 +385,11 @@ line is `#<E>`, and tell the user that the epic's next RESUME offers to
 add it to its `Decomposition` table — you never edit the epic document
 from a child; not attached → no such section.
 [% endif %]
-Only on the user's yes, file it — the title in single quotes (a `'`
+Only on the user's yes, file it. First — and again on any re-run — look
+for an issue with that exact title
+(`gh issue list --state all --search "\"<title>\" in:title"`): when one
+exists, adopt its number instead of filing a second one. File it with
+the title in single quotes (a `'`
 inside it is written `'\''`) and the body in a single-quoted heredoc, so
 that backticks, `$` and quotes are expanded in neither:
 
@@ -420,7 +428,7 @@ Architectural Decisions"); a domain principle →
 [% else %]
 - a child row that delivers the doc update, marked `(held back)` like a
   growth row (above), in the wave the user names — after a skip, the
-  wave after the last planned one.
+  wave after the last planned one (or appended without a wave, above).
 [% endif %]
 [%- endmacro -%]
 {#- QS-455 C-13: the output rules shared by every plan and diagnosis

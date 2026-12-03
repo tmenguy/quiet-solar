@@ -116,6 +116,10 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
         # QS-458: the enriched alignment check.
         "Explain first",
         "[Durable decision]",
+        # Review round 2 F-025: DEC-28, DEC-29, DEC-30 have a written home.
+        "the waves of the existing rows",
+        "the wave after the last planned one",
+        "empty or ambiguous",
     ),
     "docs/workflow/phase-protocols.md": (
         "qs-plan-delta-auditor",
@@ -133,7 +137,18 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
     # QS-458: the two diverged lane files say what a planner may now write.
     # Review round 1 (F-004, F-005, F-013): `Open questions` in both templates,
     # RESUME offers the issues that declare the epic, the held-back mark.
-    "docs/workflow/lanes/epic-factory.md": (".qs/explain/", "## Open questions", "(held back)", "declare this epic"),
+    "docs/workflow/lanes/epic-factory.md": (
+        ".qs/explain/",
+        "## Open questions",
+        "(held back)",
+        "declare this epic",
+        # Review round 2: F-017 (the parse_parent_epic forms), F-019 (a held-back-only
+        # wave does not stall), F-025 (DEC-28 / DEC-29).
+        "first non-empty line",
+        "that is not `(held back)`",
+        "the waves of the existing rows",
+        "the wave after the last planned one",
+    ),
     "docs/workflow/lanes/bug-product.md": (".qs/explain/", "create_issue.py", "**Open questions**"),
 }
 
@@ -520,6 +535,9 @@ ALIGNMENT_TOKENS: tuple[str, ...] = (
     "in any letter case",
     "no `kind:*`",
     "--title '<title>'",
+    # Review round 2: F-020 (no duplicate issue), F-023 (the moving position wins).
+    "gh issue list --state all",
+    "the moving position wins",
 )
 
 
@@ -552,6 +570,8 @@ def test_alignment_follow_up_destination(harness_dir: Path, name: str) -> None:
         assert "(held back)" in block, name
         assert "the waves of the existing rows" in block, name
         assert "the wave after the last planned one" in block, name
+        # Review round 2 F-018: a skip on a document with no `wave` column.
+        assert "appended without a wave" in block, name
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
@@ -569,6 +589,9 @@ def test_epic_resume_offers_issues_that_declare_the_epic(harness_dir: Path) -> N
     assert "gh issue list" in resume
     assert "### Parent epic" in resume
     assert "(held back)" in resume
+    # Review round 2 F-017: the forms `targets.parse_parent_epic` reads.
+    assert "first non-empty line" in resume
+    assert "QS-#<N>" in resume
 
 
 @pytest.mark.parametrize("name", sorted(PLANNERS))
@@ -631,6 +654,15 @@ def test_iceberg_check_files_through_create_issue(harness_dir: Path) -> None:
     iceberg = flat[flat.index("**Iceberg check.**") : flat.index("**Doc-maintenance sub-step.**")]
     assert "python scripts/qs/create_issue.py" in iceberg
     assert "gh issue create" not in iceberg
+    # Review round 2 F-022: the back-link is never read as a parent epic.
+    assert "never `Refs #<N>`" in iceberg
+
+
+@pytest.mark.parametrize("name", STORY_PLANNERS)
+def test_story_planners_may_list_issues_on_opencode(name: str) -> None:
+    """Review round 2 F-020: the duplicate search before filing a follow-up needs no prompt."""
+    bash = _frontmatter(agents_dir("opencode") / f"{name}.md")["permission"]["bash"]
+    assert bash.get("gh issue list *") == "allow", name
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)

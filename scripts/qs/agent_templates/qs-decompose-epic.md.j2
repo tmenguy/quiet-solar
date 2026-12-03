@@ -204,8 +204,12 @@ Also list the open issues that declare this epic but are missing from
 the table — a child task's planner may have filed a follow-up attached
 to it:
 `gh issue list --state open --search "{{issue}} in:body" --limit 200 --json number,title,body`
-(the search only narrows), keeping those whose body has a `### Parent epic` section whose next line
-is `#{{issue}}`. Offer to add each as a row (its number in the `issue`
+(the search only narrows), keeping those that declare this epic the way
+`targets.parse_parent_epic` reads it: a `### Parent epic` heading whose
+first non-empty line is `#<N>`, `<N>`, `QS-<N>` or `QS-#<N>` with
+`<N>` = {{issue}} (the GitHub issue forms write the bare number after a
+blank line), or, with no such section, a `Refs #{{issue}}` in any letter
+case. Offer to add each as a row (its number in the `issue`
 cell); add only those the user accepts. Review in RESUME runs **only on the
 explicit REVIEW intent**; it is never automatic.
 
