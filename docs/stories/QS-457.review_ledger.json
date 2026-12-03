@@ -1,0 +1,530 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "6597b7cf596bc6727e416a695d26c6b5399e26bc",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "poll",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/home_model/solver.py:832",
+      "title": "`_plan_grid_charge_window` calls `planned[i].is_like` without a None guard",
+      "note": "The list passed to _plan_grid_charge (solver.py:1989) always comes from _bcp.battery_commands (1643/1726/1545), and the simulator replaces every None with CMD_GREEN_CHARGE_AND_DISCHARGE (470-471); nothing writes None back, so a window slot is never None.",
+      "verdict": "REFUTED",
+      "evidence": "custom_components/quiet_solar/home_model/solver.py:470",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/ha_model/home.py:3187",
+      "title": "`_reprobe_battery_force_charge` passes `battery.current_charge` (`float | None`) to `is_value_full`",
+      "note": "is_value_full returns False for None (battery.py:236-237), so no TypeError; an unknown SOC counts as not full, as D14 says.",
+      "verdict": "REFUTED",
+      "evidence": "custom_components/quiet_solar/home_model/battery.py:236",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_solver_grid_charge.py:353",
+      "title": "AC-5 \"with PV in the window\" variant never gives a non-zero base under the amps cap",
+      "note": "The code is correct (cap = tot_cap - ceil_q(base), delta <= floor_q(cap) at solver.py:764-765/823). The test gap is that base > 0 is never exercised under the amps cap.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_solver_grid_charge.py:365",
+      "reproduces_when": "car_with_pv variant: PV 1000 W against a 2000 W house leaves no surplus, so every window slot has s_i = 0 and base 0, the same as the car variant.",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/home.py:3068",
+      "title": "`_battery_plan_slot0` capture has no behavioural assertion",
+      "note": "The only test references set _battery_plan_slot0 by hand (test_home.py:3375/3388/3390). No update_loads-driven test checks it is set after the solve and before the pop, or left unchanged when solve raises.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/ha_tests/test_home.py:3375",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_solver_2.py:1567",
+      "title": "Pre-existing force-charge simulator tests not adapted",
+      "note": "The docstring at :1568 still says the consign is updated to max, and the `>= 1000.0` assertion at :1596 passes under both the old and the new behaviour. Task 2 / AC-1 ask for these tests to be adapted.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_solver_2.py:1596",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_solver_grid_charge.py:253",
+      "title": "[discuss] AC-2 \"the F variant buys Σ F·dur less\" is ambiguous and the test asserts something else",
+      "note": "Decision: the test asserts both F variants buy the same grid energy (the held floor is credited via free_cap), while AC-2 says 'Σ F·dur less'. Options: (a) reword AC-2 to 'the F variant buys the same grid energy (held floor credited)' and keep the test; (b) define the reference that 'Σ F·dur less' is measured against and assert it explicitly.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_solver_grid_charge.py:255",
+      "reproduces_when": null,
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) reword AC-2: the F variant buys the same grid energy (held floor credited); keep the test"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-457.story.md:323",
+      "title": "AC-21 \"Verified by\" names a test path that does not exist",
+      "note": "The test is in tests/test_dashboard_rendering.py:9038, as the Implementation notes at story:557 say; the AC line still names tests/test_ui_dashboard.py.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/QS-457.story.md:323",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-457.story.md:339",
+      "title": "Task 10 follow-up issue (battery efficiency in the whole simulation) not filed",
+      "note": "Neither the story nor solver.md:123 references an issue number; GitHub issues could not be checked from here.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "docs/stories/QS-457.story.md:339",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/test_solver_grid_charge.py:480",
+      "title": "AC-7 test does not assert the pre-discharge precondition",
+      "note": "The only assertion is `_forced(solver) == {}`; nothing checks that the surplus pre-discharge is active.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_solver_grid_charge.py:502",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/home_model/solver.py:781",
+      "title": "Non-served demand slots between the window and the served peak can consume the grid-bought energy",
+      "note": "Impossible with two prices: every peak slot passes the price test (otherwise the early exit at solver.py:653 fires), and the price shift only flips sub-max prices (1673-1704). The repro needs a third price, but get_tariffs (home.py:1523-1563) emits only price_peak and price_off_peak, and multi-level tariffs are out of scope (story:356). Latent only for >2-price input.",
+      "verdict": "REFUTED",
+      "evidence": "custom_components/quiet_solar/ha_model/home.py:1548",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/switch.py:53",
+      "title": "Switch OFF stop-write is one-shot and silently skipped when the number is not OK",
+      "note": "set_grid_charge_power returns early with only a debug log when the status is not OK (battery.py:354-359). charge_from_grid is then False, so _command_to_values gives grid_charge_power None (battery.py:130-131) and 0 is never written again. Decision, because a fix changes AC-14/D11 'writes 0 once': (a) keep the one-shot write and document the gap; (b) add a pending-stop latch that retries 0 until the reading confirms it.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/battery.py:354",
+      "reproduces_when": "the grid-charge number is unknown or unavailable when the user turns the off-peak switch OFF while a long-lived device force charge is running",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (b) pending-stop latch retrying 0 until the reading confirms it"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/home_model/solver.py:823",
+      "title": "Per-slot rounding drops a small grid need over a long window",
+      "note": "Specified behaviour (D2, AC-4 'nothing forced after rounding'), and the error stays within TOL_WH = q/2 × window hours. It self-corrects: mid-window re-solves spread the same need over fewer slots, so the level crosses q/2 later.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/home_model/solver.py:823",
+      "reproduces_when": "AC battery, 8 h off-peak window, about 180 Wh of stored need: every slot's level is below q/2, so no slot is forced",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/home_model/solver.py:622",
+      "title": "[discuss] Battery phase config contradicting the home's yields 0 W caps and a silently-never grid charge",
+      "note": "Raised to should-fix: the scenario is concrete but needs a contradictory config. A single-phase home budgets only its mono phase (dynamic_group.py:44-45), so the min over the battery's phases is 0 (solver.py:622) and no grid charge is ever planned. The config flow validates only the single-phase-on-3-phase case (config_flow.py:1129). Decision: (a) reject in the battery step; (b) warn at runtime; (c) leave as is.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/dynamic_group.py:44",
+      "reproduces_when": "3-phase battery configured on a single-phase home, or a single-phase battery on another phase than the home's",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) reject the contradictory phase combination in the battery step"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/home_model/battery.py:91",
+      "title": "D10 fallback misses CONF_IS_3P=False stored without CONF_MONO_PHASE on a home later made 3-phase",
+      "note": "Raised to should-fix: a concrete home-reconfiguration scenario the story does not handle. battery.py:90 only falls back on a single-phase home, so AbstractDevice picks a random phase each restart (load.py:172-174), which contradicts D10's 'never a random phase on a 3-phase home'.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/home_model/battery.py:90",
+      "reproduces_when": "a battery saved on a single-phase home (is_3p False, phase left empty), with the home later reconfigured as 3-phase",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/home_model/solver.py:658",
+      "title": "[discuss] Windows are only slots equal to the global minimum price",
+      "note": "get_tariffs emits only price_peak and price_off_peak (home.py:1523-1563), so every off-peak slot equals the global minimum and windows are the full off-peak runs. Dynamic many-price tariffs are out of scope (story:356); nothing to decide.",
+      "verdict": "REFUTED",
+      "evidence": "custom_components/quiet_solar/ha_model/home.py:1556",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    }
+  ]
+}
