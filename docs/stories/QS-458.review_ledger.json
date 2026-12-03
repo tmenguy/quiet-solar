@@ -127,6 +127,22 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 6,
+      "head": "a4e80e9fa4430a39212c5ef16b6f190bf65208c2",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-040": "new",
+        "F-041": "new",
+        "F-039": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -1537,7 +1553,7 @@
       "reproduces_when": "two open issues have a body containing \"Supersedes #<N>\" with the number exactly <N>: a double filing from before the guard existed, or a later issue that quotes the marker (e.g. \"#470 Supersedes #458, now replaced by ...\")",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 5,
       "history": [
@@ -1552,6 +1568,78 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (a) with several matches, adopt the oldest (lowest number)"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-diagnose-task.md.j2:200"
+        }
+      ]
+    },
+    {
+      "id": "F-040",
+      "round": 6,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/agents/test_plan_mode_loop.py:674",
+      "title": "`assert \"adopt the oldest\" in iceberg` matches a phrase the template splits across a line break; fails unless the text is whitespace-normalized",
+      "note": "Refuted, the same way as F-028. `iceberg` is cut from `_flat(...)` (:661), and `_flat` (:288) joins the text on whitespace, so \"adopt the\\n  oldest\" becomes \"adopt the oldest\" and the assertion matches. The edge-case hunter says the test passes. It is NEW because it cites a new assertion, not F-028's ALIGNMENT_TOKENS line.",
+      "verdict": "REFUTED",
+      "evidence": "tests/qs/agents/test_plan_mode_loop.py:661",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-041",
+      "round": 6,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/qs-diagnose-task.md.j2:198",
+      "title": "The Iceberg search has no `--limit` (gh default 30, newest first): with more than 30 matches, \"lowest number\" is not the true oldest",
+      "note": "The command at :198 has no `--limit`, so gh returns at most 30 results. With more matches, DEC-39's rule (adopt the lowest number) can pick the wrong issue, or miss the match and file a duplicate. This needs a situation the story does not handle (more than 30 matching open issues), so it is graded should-fix, although it is very unlikely. The fix is one flag, e.g. `--limit 1000`. It looks like F-029 (the same missing limit, default-skipped in round 3), but F-029 is about the follow-up title search in _macros.md.j2, not this Iceberg marker search, so it is NEW.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/qs-diagnose-task.md.j2:198",
+      "reproduces_when": "more than 30 open issues match the `\"Supersedes #<N>\" in:body` search, so gh's default 30-result cap leaves out the oldest exact match (or every exact match)",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
