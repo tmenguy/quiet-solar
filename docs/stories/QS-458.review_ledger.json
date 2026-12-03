@@ -111,6 +111,22 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 5,
+      "head": "d72aa3028f400d18d800e2d4d37117a21a57975a",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-039": "new",
+        "F-037": "resolved",
+        "F-034": "duplicate"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -1359,6 +1375,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 5,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-2)"
         }
       ]
     },
@@ -1443,7 +1465,7 @@
       "reproduces_when": "a diagnose session dies after create_issue.py filed the superseding issue and before the story file records its title; on the re-run the agent words the title differently (\"Generalise X handling\" vs \"Generalize X handling\"), the exact-title search misses, and a second superseding issue is filed",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 4,
       "history": [
@@ -1458,6 +1480,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (a) the Iceberg duplicate search keys on the body marker 'Supersedes #<N>' alone, not the title"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-diagnose-task.md.j2:196"
         }
       ]
     },
@@ -1491,6 +1519,39 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-039",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/qs-diagnose-task.md.j2:196",
+      "title": "[discuss] The Iceberg duplicate search says \"adopt it\" but not which one when several open issues carry the marker \"Supersedes #<N>\"",
+      "note": "This round removed the exact-title condition, so the marker is now the only key. Lines 196-200 say \"adopt it\" in the singular and give no rule for several matches, which the story does not claim to handle. Decision: (a) adopt the oldest match (lowest number), or (b) show every match and ask the user which one to adopt.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/qs-diagnose-task.md.j2:199",
+      "reproduces_when": "two open issues have a body containing \"Supersedes #<N>\" with the number exactly <N>: a double filing from before the guard existed, or a later issue that quotes the marker (e.g. \"#470 Supersedes #458, now replaced by ...\")",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) with several matches, adopt the oldest (lowest number)"
         }
       ]
     }
