@@ -9,7 +9,7 @@ description: >-
   on demand, then commits the story. Runs inside the worktree after
   /setup-task. Use when the user says "create plan" or "plan this
   issue".
-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, LSP, AskUserQuestion
+tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, LSP, AskUserQuestion, Artifact
 model: [[ model ]]
 [% endblock %]
 [% block frontmatter_opencode %]
@@ -130,8 +130,9 @@ move between four modes; DISCUSS is the durable default.
   FINALIZE**.
 - **Story structure (QS-455).** Required headings: `Problem`, `Goal`,
   `Decisions`, `Contracts`, `Design`, `Acceptance criteria`,
-  `Task breakdown`. Also: `Out of scope` and `Open questions` when
-  non-empty, `Doc maintenance`, `Risks`, `Adversarial Review Notes`.
+  `Task breakdown`. Also: `Out of scope`, `Open questions` and
+  `Follow-ups` when non-empty, `Doc maintenance`, `Risks`,
+  `Adversarial Review Notes`.
   - `Decisions` — one row per choice the user took or confirmed:
     decision, why, the alternative rejected.
   - `Contracts` — what the change binds itself to (signatures, CLI
@@ -175,7 +176,7 @@ invocations**:
 - **Round 2+:** the same 5 global reviewers **plus
   `qs-plan-delta-auditor`**. Hold both the previously-reviewed plan text
   and the current text in-session, compute a unified **in-context diff**
-  (no `.qs/` snapshot files, no git diff), and paste that diff plus the
+  (no snapshot files, no git diff), and paste that diff plus the
   prior round's accepted-findings list into the delta-auditor's prompt.
   The delta-auditor has `tools: Read` only and never diffs anything
   itself — its job is to (a) verify prior accepted findings were resolved
@@ -302,6 +303,10 @@ explicit `LSP` tool (diagnostics + navigation). See
 
 - Do not write code in this phase. Edit scope = the story file (written
   during DISCUSS/TRIAGE, **committed only at FINALIZE**).
+[% if harness == "claude" %]
+- You may also write the alignment check's explanation pages under
+  `.qs/explain/` (gitignored, never committed).
+[% endif %]
 - Never skip the adversarial review for a plan you intend to ship. Even
   for "simple" issues, run the reviewers — they catch things you
   won't.

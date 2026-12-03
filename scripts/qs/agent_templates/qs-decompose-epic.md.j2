@@ -10,7 +10,7 @@ description: >-
   epic issue, then hands off to finish-task. Runs inside the epic's
   short-lived worktree after /setup-task. Use when the user says
   "decompose epic" or "plan this epic".
-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, LSP, AskUserQuestion
+tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, LSP, AskUserQuestion, Artifact
 model: [[ model ]]
 [% endblock %]
 [% block frontmatter_opencode %]
@@ -372,7 +372,9 @@ tool.
   its `@out` hints declare (`docs/epics/img/QS-{{issue}}-*.svg`). Write
   the SVGs only through
   `python scripts/qs/mermaid_svg.py render docs/epics/QS-{{issue}}.md`.
-  No other file, and never a commit or push of your own: the document
+  No other file[% if harness == "claude" %] except the alignment check's
+  explanation pages under `.qs/explain/` (gitignored, never committed)[% endif %],
+  and never a commit or push of your own: the document
   reaches `main` through `epic_doc.py land` only, never through
   `create_pr.py` (its `Fixes #<N>` would close the epic).
 - The epic issue body is written through `epic_doc.py sync-issue` only —

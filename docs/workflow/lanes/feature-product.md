@@ -53,7 +53,10 @@ the user runs to open a new session on the worktree.
 **Inputs**: branch `QS_<N>` (issue resolves from there).
 **Side effects**: writes story file to
 `docs/stories/QS-<N>.story.md` (written as soon as the first discussion
-round converges, **committed only at FINALIZE**).
+round converges, **committed only at FINALIZE**). On Claude, may write
+alignment-check explanation pages under `.qs/explain/` (gitignored). May
+file a follow-up issue through `create_issue.py`, only on the user's
+yes.
 **Output**: story file with decisions, binding contracts, acceptance
 criteria (`AC-<n>`, each with a `Verified by:`), task breakdown, and
 adversarial review notes appended.
@@ -97,9 +100,12 @@ question moments"):
   one batch. The rejected list is shown and reopenable. Fold accepted
   findings into the story, then return to DISCUSS.
 - **FINALIZE (on confirmed intent)**: first the **alignment check** —
-  3–6 questions about what the plan does in concrete situations; a
-  mismatch is integrated or challenged until agreed (skipped only on
-  "skip alignment"). Then an **advisory** gate (never hard-blocks) — if
+  at least one question, the general principle first, then the durable
+  decisions and what the plan does in concrete situations; a diverging
+  answer is understood before it is integrated or challenged; growth
+  kept out becomes a follow-up, and a decision that changes a rule is
+  marked durable (skipped only on "skip alignment", which still marks
+  the durable decisions). Then an **advisory** gate (never hard-blocks) — if
   the plan changed since the last review, or open criticals remain, the
   agent asks but the user decides. Determine `NEXT_PHASE`, chosen by the
   task's declared target (`target:factory` → `implement-setup-task`,
@@ -112,7 +118,8 @@ question moments"):
 **Hard rules**:
 - Do not write code in this phase.
 - Edit scope is the story file — written during DISCUSS/TRIAGE,
-  committed only at FINALIZE.
+  committed only at FINALIZE — plus, on Claude, explanation pages under
+  `.qs/explain/` (gitignored).
 - Never skip the adversarial review for a plan you intend to ship.
 
 ---

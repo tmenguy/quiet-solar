@@ -154,7 +154,8 @@ Parse the stdout of that command as JSON. The success contract is
 **Asking the user (QS-455).** Ask through the harness's question tool —
 [[ "`AskUserQuestion`" if harness == "claude" else "the built-in `question` tool" ]] — which shows selectable options
 and always offers a free answer. One call holds at most 4 questions with
-2–4 options each; more questions → consecutive calls. In a session that
+2–4 options each — a limit of the tool, not a target; more questions →
+consecutive calls. In a session that
 has no question tool, fall back to text: numbered questions with
 lettered options, answered `1A 2B …`. Sub-agents never ask the user —
 they return `discuss` findings.
@@ -164,15 +165,18 @@ they return `discuss` findings.
   consequence. A batch of 3 or more decisions starts with a
   one-line-per-decision summary and a single question: "apply every
   recommended option" (the "trust you" shortcut) / "decide one by one".
-- **Alignment format** — options in shuffled order, no recommended
-  label, no shortcut.
+- **Alignment format** — options in an order that does not depend on
+  which one the document chose, no recommended label, no shortcut.
 
 Never ask what the issue, the repo or a command answers.
 [%- endmacro -%]
 {#- QS-455 D6: the planners' three question moments, shared by
     qs-create-plan, qs-diagnose-task and qs-decompose-epic (DEC-17).
     `intake_gate` — before drafting; `plan_auto_triage` — after a review;
-    `alignment_check` — the first step of FINALIZE. -#}
+    `alignment_check` — the first step of FINALIZE (QS-458: three goals,
+    what to ask, two-level questions, divergence, follow-ups, durable
+    decisions). Never write the advisory gate's name in bold inside
+    `alignment_check`: the tests end its block at that bold marker. -#}
 [%- macro intake_gate(flavour) -%]
 **Intake questions (QS-455).** Before you draft anything — after reading
 the issue and a quick look at the code — check three things, and ask
@@ -228,12 +232,29 @@ findings in — without asking, and only once. Every later round is on the
 user's request.
 [%- endmacro -%]
 [%- macro alignment_check(subject) -%]
+[% set doc = "epic document" if subject == "decomposition" else "story" %]
 **Alignment check (QS-455)** — the last exchange before you ship, and
 the first step of FINALIZE: before the advisory gate, before anything is
-committed. Ask 3–6 questions (alignment format — shuffled options, no
-recommended label, no shortcut) about what the [[ subject ]] **does** in
-concrete situations. Each question has an answer the document already
-gives: you are checking that the user reads it the way it is written.
+committed. The [[ doc ]] is what the user commits to; the issue was only a
+starting point. The check has three goals (QS-458):
+
+- **Shared understanding** — the user reads the [[ doc ]] the way it is
+  written;
+- **Course correction** — an answer may legitimately reopen a decision;
+- **Knowledge capture** — an answer may bring context that is written
+  nowhere yet.
+
+It always runs: a clear issue, a discussion that settled everything or a
+"looks good" does not skip it. The user's explicit "skip alignment" skips
+the questions, or ends them at any point; the durable decisions are still
+marked and routed (below), and nothing is filed.
+
+**What to ask.** Ask at least one question — there is no fixed number.
+First the general principle: the approach the [[ doc ]] takes, and why it
+beats the alternatives a reasonable person could expect. Then every
+durable decision (below), each with its own question. Then questions
+about what the [[ subject ]] **does** in concrete situations, for the
+decisions that matter only.
 [% if subject == "diagnosis" %]
 Cover the root cause, the fix plan and the red test.
 [% elif subject == "decomposition" %]
@@ -241,15 +262,153 @@ Cover what each child delivers, what is left out, and the order.
 [% else %]
 Pick the situations where a different reading would change the code.
 [% endif %]
+A decision matters when it brings:
 
-Compare each answer with the document:
+- a new dependency between modules or layers, including one that writes
+  into another's data or files;
+- a change in how the product or the pipeline runs: a flow, a sequence,
+  a loop rule;
+- a departure from a written rule or convention;
+- keeping a known limitation rather than reworking it;
+- a scope or rollout choice: lanes, harnesses, in-flight worktrees,
+  existing installations;
+- a policy that changes behaviour for the Home Assistant user or for the
+  developer, whatever its size: a cap, a retry count, a timeout, a
+  default, a notification.
 
-- it matches → nothing to do;
-- it does not → either **integrate** it (update the document, and
-  record it in `Decisions`) or **challenge** it (say why the document
-  does otherwise, and let the user choose). Loop until you agree.
+Group related points into one question. A question and its options never
+turn on code details: file names, paths, symbols or wording.
+[% if subject != "decomposition" %]
+Nor do they turn on the order of the [[ doc ]]'s own tasks.
+[% endif %]
+Drop a question whose wrong answer would not reveal a real
+misunderstanding. The check is over when every question is answered,
+moved to `Open questions`, or settled after a divergence.
 
-Skipped only on the user's explicit "skip alignment".
+**Level 1 — the question** (alignment format). State the decision and,
+in one sentence, why it matters. 2–4 options: one matching the
+[[ doc ]], the others what a reasonable person could expect; each
+description is the concrete consequence in one line, including what can
+go wrong and for whom. Describe every option with the same care and the
+same level of detail, the [[ doc ]]'s own choice included. Order the
+options by a rule that does not depend on which one the [[ doc ]] chose,
+such as increasing scope or reversibility, and vary where the
+[[ doc ]]'s option lands from one question to the next. On a complex
+question (a flow, an effect across modules, a rule change), give 2–3
+options plus **Explain first** last — "Show me what this decision is
+about before I choose". A durable decision starts with
+**[Durable decision]**.
+
+**Level 2 — the explanation.** When the user picks "Explain first", or
+writes a doubt or a question as a free answer, explain before anything
+else — never send the same options again. Cover where the decision sits
+in the [[ doc ]], one concrete case walked step by step (input → what
+happens → result), and what each option changes in that case. The
+explanation uses the real names from the code: the ban on code details
+applies to the questions only. Add a small text diagram. Then ask that
+single question again, without "Explain first". In a batch, settle the
+clear answers first, then explain the deferred questions one at a time.
+[% if harness == "claude" %]
+
+For several moving parts — a flow across modules or phases, timing,
+options with diverging consequences — and whenever the user asks for it,
+at any point of the session, build a small self-contained interactive
+HTML page: a diagram of the parts, a step-through of the case, a toggle
+comparing the options; inline CSS and JS, no network. Always write it to
+`.qs/explain/QS-{{issue}}-<slug>.html` (gitignored) and give its path;
+when the session has an artifact tool, also publish it there.
+[% endif %]
+
+**When an answer differs from the [[ doc ]].** Ask before amending
+anything — a diverging answer is a signal to understand, not yet a
+decision:
+
+- an inattention error → restate the concrete case and ask whether that
+  is what they meant;
+- a comprehension gap → explain another way (level 2) and ask again;
+- a real disagreement → ask exactly what, and why: the reason may be
+  knowledge the [[ doc ]] lacked.
+
+Once the user confirms their answer, either **integrate** it (update the
+[[ doc ]], record it in `Decisions` — the reason, unwritten context
+included, goes in its "why" — and say what it adds to the scope) or
+**challenge** it (a concrete case showing the problem it opens; the user
+chooses). A point once settled is never asked again. "Not sure yet" →
+`Open questions`, with the provisional answer. The advisory gate that
+follows offers a review when the [[ doc ]] changed.
+
+[% if subject == "decomposition" %]
+**Growth kept out** of the work planned now is a follow-up. First ask
+one question (decision format): is this work part of the epic?
+
+- *inside the epic* → a `not filed` row of `Decomposition`, in a wave
+  after the last planned one (a document with no `wave` column gains
+  one). The FINALIZE that adds it never files it, even when its wave is
+  the lowest one left: say so to the user and leave it out of the rows
+  this FINALIZE files. A later FINALIZE files it.
+- *outside the epic* → a dated entry in the epic's `Decisions`, then the
+  issue offer below. The `Decomposition` table does not change.
+[% else %]
+**Growth kept out** of this task is a follow-up: an entry under
+`Follow-ups` in the story, then the issue offer below.
+[% if subject == "diagnosis" %]
+A cause bigger than this bug stays the Iceberg check's business.
+[% endif %]
+[% endif %]
+
+**The issue offer.** One question (decision format) showing the exact
+title, the body and the lane labels (`kind:*`, `target:*`, and
+`scale:task` unless the user says otherwise), with "not yet" as an
+option. The body opens with "Follow-up of QS-<N>" and never carries
+`Refs #<N>`: `targets.parse_parent_epic` reads it as a parent-epic
+declaration.
+[% if subject == "decomposition" %]
+An issue offered as outside the epic never carries a `### Parent epic`
+section.
+[% else %]
+When the task has a parent epic (`parent_epic` from `context.py`), the
+question also asks whether to attach the issue to it: attached → the
+body ends with a `### Parent epic` section whose next line is `#<E>`, and
+tell the user that the epic's `Decomposition` table lists it only at the
+epic's next resume — you never edit the epic document from a child; not
+attached → no such section.
+[% endif %]
+Only on the user's yes, file it — the body in a single-quoted heredoc,
+so that backticks, `$` and quotes are not expanded:
+
+```bash
+python scripts/qs/create_issue.py --title "<title>" --labels "<labels>" --body "$(cat <<'QS_BODY'
+<body>
+QS_BODY
+)"
+```
+
+Then write the issue number next to the entry.
+
+**Durable decisions.** A decision is durable when it adds, changes or
+departs from a rule, a convention or an architectural decision that a
+repo doc states or should state, and none of the doc updates already
+planned in the [[ doc ]] records it — judged against the [[ doc ]] as it
+stood when the check began. Every durable decision gets a question; one
+that only appears during the check, from an integrated answer, is marked
+and routed without being asked again. Mark its entry in `Decisions`
+`(durable → <doc path>)`. The doc is the one that already states the
+rule; when none does: a pipeline rule → `docs/workflow/project-rules.md`;
+an architectural direction → `docs/product/architecture.md` ("Core
+Architectural Decisions"); a domain principle →
+`docs/agents/principles/`. Then:
+
+[% if subject == "plan" %]
+- when `target` (from `context.py`) is `factory`: a task that updates
+  that doc, and an acceptance criterion that the doc states the
+  decision;
+- otherwise: a follow-up (above), labelled
+  `kind:feature,target:factory,scale:task`.
+[% elif subject == "diagnosis" %]
+- a follow-up (above), labelled `kind:feature,target:factory,scale:task`.
+[% else %]
+- a child row that delivers the doc update, in the wave the user names.
+[% endif %]
 [%- endmacro -%]
 {#- QS-455 C-13: the output rules shared by every plan and diagnosis
     reviewer — ranked findings, no quota in either direction (DEC-8), and

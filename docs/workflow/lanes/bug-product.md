@@ -42,8 +42,11 @@ through to the issue verbatim; diagnosis is `diagnose-task`'s job.
 **Side effects**: writes the diagnosis story to
 `docs/stories/QS-<N>.story.md` (written as soon as the first diagnosis
 round converges, **committed only at FINALIZE**). May create a
-superseding issue via `gh issue create` (iceberg), and at FINALIZE may
-close this issue via `gh issue close --comment`.
+superseding issue with `python scripts/qs/create_issue.py` (iceberg), or
+a follow-up issue with the same command only on the user's yes; on
+Claude, may write alignment-check explanation pages under `.qs/explain/`
+(gitignored); and at FINALIZE may close this issue via
+`gh issue close --comment`.
 **Output**: a diagnosis story — root cause + fix plan + red-test spec.
 **Next phase**: `implement-task` (normal fix) or `finish-task` (iceberg
 close-as-superseded / no-defect) — resolved at FINALIZE.
@@ -83,8 +86,8 @@ evidence before hypotheses, hypotheses before cause, cause before plan.
 - **Iceberg check** — is the root cause local, or the tip of something
   generic? If iceberg → create a new issue labelled
   `kind:feature,target:product,scale:task` (or, for an epic,
-  `target:product,scale:epic` and **no kind**) via `gh issue create`,
-  carrying the full diagnosis
+  `target:product,scale:epic` and **no kind**) with
+  `python scripts/qs/create_issue.py`, carrying the full diagnosis
   and a back-link; then a **per-case human decision**: (a) close this
   bug as superseded, or (b) ship a minimal containment fix here and
   link.
@@ -110,7 +113,8 @@ The diagnosis story carries these sections:
 **Fix plan** · **Iceberg check** · **Acceptance** (the red test(s), or
 the fallback proof + the `Fallback accepted:` acceptance line) ·
 **Decisions** (one row per choice the user took or confirmed: decision,
-why, the alternative rejected).
+why, the alternative rejected) · **Follow-ups** when non-empty (growth
+kept out of the fix, each with the issue offered for it).
 
 ### REVIEW / TRIAGE (invoked, on demand)
 

@@ -113,6 +113,9 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
         "`Late should-fix`",
         "### CodeRabbit reviews once per PR",
         "review_ledger.py next-round",
+        # QS-458: the enriched alignment check.
+        "Explain first",
+        "[Durable decision]",
     ),
     "docs/workflow/phase-protocols.md": (
         "qs-plan-delta-auditor",
@@ -123,7 +126,22 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
         "**Review loop** (QS-455",
         "review_ledger.py next-round",
         "alignment check",
+        # QS-458: at least one question, and where the explanation pages go.
+        "at least one question",
+        ".qs/explain/",
     ),
+    # QS-458: the two diverged lane files say what a planner may now write.
+    "docs/workflow/lanes/epic-factory.md": (".qs/explain/",),
+    "docs/workflow/lanes/bug-product.md": (".qs/explain/", "create_issue.py"),
+}
+
+# QS-458 C-11 / C-12 / C-14: strings the workflow docs must no longer hold.
+DOC_FORBIDDEN_MARKERS: dict[str, tuple[str, ...]] = {
+    "docs/workflow/overview.md": (),
+    "docs/workflow/adversarial-review.md": ("3–6 questions", "3-6 questions", "shuffled"),
+    "docs/workflow/phase-protocols.md": ("3–6 questions", "3-6 questions"),
+    "docs/workflow/lanes/epic-factory.md": (),
+    "docs/workflow/lanes/bug-product.md": ("gh issue create",),
 }
 
 
@@ -197,6 +215,8 @@ def test_workflow_docs_describe_reviewers(
             f"describing the plan reviewers (five global lenses + "
             f"qs-plan-delta-auditor in round 2+) and the one code-review loop."
         )
+    for stale in DOC_FORBIDDEN_MARKERS[doc_rel]:
+        assert stale not in body, f"{doc_rel}: stale {stale!r} (QS-458)"
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
@@ -243,6 +263,15 @@ def _frontmatter(path: Path) -> dict:
 
 def _flat(path: Path) -> str:
     return " ".join(path.read_text(encoding="utf-8").split())
+
+
+def _alignment_block(flat: str) -> str:
+    """QS-458: the text from the alignment-check heading to the advisory gate."""
+    start = flat.index("**Alignment check (QS-455)**")
+    end = flat.index("**Advisory gate", start)
+    block = flat[start:end]
+    assert '"skip alignment"' in block, "the alignment block is empty or truncated"
+    return block
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
@@ -357,6 +386,7 @@ STORY_HEADINGS: tuple[str, ...] = (
     "Task breakdown",
     "Out of scope",
     "Open questions",
+    "Follow-ups",
     "Doc maintenance",
     "Risks",
     "Adversarial Review Notes",
@@ -393,8 +423,8 @@ def test_planners_render_question_moments(harness_dir: Path, name: str) -> None:
 
     # The alignment check is the first step of FINALIZE, before the commit / the landing.
     check = flat.index("**Alignment check (QS-455)**")
-    assert f"about what the {subject} **does**" in flat[check:][:900]
-    assert '"skip alignment"' in flat[check:][:1500]
+    block = _alignment_block(flat)
+    assert f"about what the {subject} **does**" in block
     finalize = flat.index("### FINALIZE (on confirmed intent)")
     assert finalize < check < flat.index("**Advisory gate")
     assert check < flat.index(commit_marker), commit_marker
@@ -413,7 +443,12 @@ def test_create_plan_names_the_story_structure(harness_dir: Path) -> None:
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
 def test_diagnose_story_adds_decisions(harness_dir: Path) -> None:
-    assert "`Decisions`" in _flat(harness_dir / "qs-diagnose-task.md")
+    flat = _flat(harness_dir / "qs-diagnose-task.md")
+    assert "`Decisions`" in flat
+    # QS-458 C-10: the story lists `Follow-ups` when non-empty — pinned on the
+    # convergence bullet, not the whole file (the alignment block names it too).
+    convergence = flat[flat.index("**Convergence → write the story file.**") : flat.index("**Fix plan.**")]
+    assert "`Follow-ups`" in convergence
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
@@ -453,3 +488,101 @@ def test_question_tool_on_interactive_agents() -> None:
         for harness in ("claude", "opencode"):
             body = (agents_dir(harness) / f"{stem}.md").read_text(encoding="utf-8")
             assert "AskUserQuestion" not in body, f"{stem} ({harness})"
+
+
+# ---------------------------------------------------------------------------
+# QS-458 — the enriched alignment check (C-1 … C-15; AC-1 … AC-9)
+# ---------------------------------------------------------------------------
+
+STORY_PLANNERS: tuple[str, ...] = ("qs-create-plan", "qs-diagnose-task")
+ALIGNMENT_TOKENS: tuple[str, ...] = (
+    # C-1 — the three goals.
+    "**Shared understanding**",
+    "**Course correction**",
+    "**Knowledge capture**",
+    # C-2 — what to ask.
+    "Ask at least one question",
+    "general principle",
+    # C-3 — level 1.
+    "**Explain first**",
+    # C-5 — a diverging answer.
+    "before amending anything",
+    # C-6 — the durable decision.
+    "**[Durable decision]**",
+    "(durable →",
+)
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+@pytest.mark.parametrize("name", sorted(PLANNERS))
+def test_alignment_block_tokens(harness_dir: Path, name: str) -> None:
+    """AC-1 / AC-2: goals, what to ask, Explain first, divergence, durable flag."""
+    block = _alignment_block(_flat(harness_dir / f"{name}.md"))
+    for token in ALIGNMENT_TOKENS:
+        assert token in block, f"{name}: {token!r}"
+    for stale in ("3–6", "3-6"):
+        assert stale not in block, f"{name}: {stale!r}"
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+@pytest.mark.parametrize("name", sorted(PLANNERS))
+def test_alignment_follow_up_destination(harness_dir: Path, name: str) -> None:
+    """AC-3 (C-7, C-15): a follow-up is offered as an issue; where it is recorded."""
+    block = _alignment_block(_flat(harness_dir / f"{name}.md"))
+    for token in ("python scripts/qs/create_issue.py", '"not yet"', "`Refs #<N>`", "### Parent epic"):
+        assert token in block, f"{name}: {token!r}"
+    if name in STORY_PLANNERS:
+        assert "`Follow-ups`" in block, name
+    else:
+        assert "not filed" in block, name
+
+
+@pytest.mark.parametrize("name", sorted(PLANNERS))
+def test_level_two_explanation_per_harness(name: str) -> None:
+    """AC-4 (C-4, C-13): the HTML page on Claude only, and Claude's hard rules name its directory."""
+    claude = _flat(agents_dir("claude") / f"{name}.md")
+    block = _alignment_block(claude)
+    assert "interactive HTML page" in block
+    assert ".qs/explain/QS-{{issue}}-<slug>.html" in block
+    assert ".qs/explain/" in claude[claude.index("## Hard rules") :]
+    opencode = _alignment_block(_flat(agents_dir("opencode") / f"{name}.md"))
+    assert "HTML" not in opencode
+    assert ".qs/explain/" not in opencode
+
+
+def test_artifact_tool_on_claude_planners_only() -> None:
+    """AC-5 (C-8): the three planners hold `Artifact` on Claude; no other agent does,
+    and no OpenCode permission names it."""
+    import render_agents  # type: ignore[import-not-found]
+
+    for stem in sorted(render_agents.ORCHESTRATORS | render_agents.SUBAGENTS):
+        claude = _frontmatter(agents_dir("claude") / f"{stem}.md")
+        tools = {t.strip() for t in str(claude.get("tools", "")).split(",")}
+        assert ("Artifact" in tools) is (stem in PLANNERS), stem
+        permission = _frontmatter(agents_dir("opencode") / f"{stem}.md")["permission"]
+        keys = list(permission) + list(permission.get("bash") or {})
+        assert not [k for k in keys if "artifact" in k.lower()], stem
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+@pytest.mark.parametrize("name", sorted(PLANNERS))
+def test_alignment_format_names_a_neutral_order(harness_dir: Path, name: str) -> None:
+    """AC-7 (C-12): a neutral ordering rule, no "shuffled", the 4-per-call cap is a tool limit."""
+    flat = _flat(harness_dir / f"{name}.md")
+    for token in (
+        "does not depend on which one",
+        "a limit of the tool, not a target",
+        "**Decision format**",
+        "**Alignment format**",
+    ):
+        assert token in flat, f"{name}: {token!r}"
+    assert "shuffled" not in flat, name
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+def test_iceberg_check_files_through_create_issue(harness_dir: Path) -> None:
+    """AC-9 (C-14): the Iceberg check files its issue with create_issue.py."""
+    flat = _flat(harness_dir / "qs-diagnose-task.md")
+    iceberg = flat[flat.index("**Iceberg check.**") : flat.index("**Doc-maintenance sub-step.**")]
+    assert "python scripts/qs/create_issue.py" in iceberg
+    assert "gh issue create" not in iceberg

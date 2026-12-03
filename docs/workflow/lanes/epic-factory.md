@@ -49,9 +49,13 @@ through to the issue verbatim; decomposition is `decompose-epic`'s job.
 
 **Runs on**: the epic's worktree.
 **Inputs**: branch `QS_<N>` (the epic issue resolves from there).
-**Side effects**: writes `docs/epics/QS-<N>.md` (the **only** file it
-writes — no story file); at FINALIZE, files child issues, lands the
-document on `main` by one direct commit, and edits the epic issue body.
+**Side effects**: writes `docs/epics/QS-<N>.md` (the **only** tracked
+file it writes — no story file; on Claude it may also write
+alignment-check explanation pages under `.qs/explain/`, gitignored); at
+FINALIZE, files child issues, lands the document on `main` by one direct
+commit, and edits the epic issue body. May file a standalone follow-up
+issue, outside the epic, through `create_issue.py`, only on the user's
+yes.
 **Next phase**: `claude --agent qs-finish-task` (preferred), or
 `/finish-task` as fallback — only after `epic_doc.py land` succeeded.
 
@@ -93,7 +97,9 @@ the same banner and the same three intents), on the epic document:
   decompose agent triages the findings itself; only `discuss` findings
   go to the user, in one batch.
 - **FINALIZE** — first the alignment check (what each child delivers,
-  what is left out, the order), then the create-plan advisory gate (the document changed
+  what is left out, the order; new work kept for later is put to the
+  user: inside the epic, a held-back `not filed` row; outside it, a note
+  in `Decisions` and a standalone issue offered — QS-458), then the create-plan advisory gate (the document changed
   since the last review, or `critical` findings are still `open` → ask
   "ship anyway?"; never hard-block), then the procedure below.
 
@@ -114,6 +120,8 @@ explicit REVIEW intent**; it is never automatic.
    `not filed` rows. Default:
    every `not filed` row of the lowest `wave` that still has one; with
    no `wave` column (legacy documents) the maintainer names the rows.
+   A row the alignment check of this FINALIZE added is never filed by
+   it, even when its wave is the lowest one left (QS-458).
    **Only rows marked `not filed` are filed**, and the document is
    rewritten with the new number **after each issue is created**. Before
    creating one, search for an existing issue with that exact title
@@ -248,7 +256,9 @@ To file the next wave, or to amend the document: `setup-task --issue
 - Refuse unless the task is `scale:epic` × `target:factory`.
 - The only files written are `docs/epics/QS-<N>.md` and the SVGs its
   `@out` hints declare (`docs/epics/img/QS-<N>-*.svg`), written only
-  through `python scripts/qs/mermaid_svg.py render`.
+  through `python scripts/qs/mermaid_svg.py render` — plus, on Claude,
+  the alignment check's explanation pages under `.qs/explain/`
+  (gitignored, never committed).
 - Always offer, and recommend, at least one REVIEW round before the first
   land; the FINALIZE gate is advisory (never a hard block).
 - Sub-agents are spawned in parallel (one message).

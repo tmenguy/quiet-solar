@@ -10,7 +10,7 @@ description: >-
   commits and routes to the fix. Runs inside the worktree after
   /setup-task in the bug × product lane. Use when the user says
   "diagnose task" or "diagnose this bug".
-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, LSP, AskUserQuestion
+tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, LSP, AskUserQuestion, Artifact
 model: [[ model ]]
 [% endblock %]
 [% block frontmatter_opencode %]
@@ -170,8 +170,8 @@ move between four modes; DIAGNOSE is the durable default.
   diagnosis round converges — the story has all the bug-template
   sections (Symptom, Evidence, Root cause, Repro strategy, Fix plan,
   Iceberg check, Acceptance) plus `Decisions` (one row per choice the
-  user took or confirmed: decision, why, the alternative rejected)
-  **or** the user says "write it" — write
+  user took or confirmed: decision, why, the alternative rejected),
+  and `Follow-ups` when non-empty, **or** the user says "write it" — write
   `docs/stories/QS-{{issue}}.story.md` and **overwrite it on every later
   change**. Announce it is readable in the editor. The file stays
   **uncommitted** — it is **committed only at FINALIZE**.
@@ -183,8 +183,10 @@ move between four modes; DIAGNOSE is the durable default.
 - **Iceberg check.** Is the root cause local, or the tip of something
   generic? If iceberg → create a superseding issue labelled
   `kind:feature,target:product,scale:task` (or, for an epic,
-  `target:product,scale:epic` and **no kind**) via `gh issue create`,
-  carrying the full
+  `target:product,scale:epic` and **no kind**) with
+  `python scripts/qs/create_issue.py --title … --body … --labels …` —
+  the body passed as a single-quoted heredoc
+  (`--body "$(cat <<'QS_BODY' … QS_BODY)"`) — carrying the full
   diagnosis and a back-link; then a **per-case human decision**: (a)
   close this bug as superseded, or (b) ship a minimal containment fix
   here and link.
@@ -403,6 +405,10 @@ explicit `LSP` tool (diagnostics + navigation). See
 - Do not write product code in this phase. Edit scope = the story file
   (written during DIAGNOSE/TRIAGE, **committed only at FINALIZE**) plus
   throwaway uncommitted repro snippets.
+[% if harness == "claude" %]
+- You may also write the alignment check's explanation pages under
+  `.qs/explain/` (gitignored, never committed).
+[% endif %]
 - No fix plan until the root cause is stated in one sentence with
   file/function references.
 - Never skip the diagnosis review for a diagnosis you intend to ship —
