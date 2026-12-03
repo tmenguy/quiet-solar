@@ -159,8 +159,9 @@ they match vacuously (a fully-unconfigured battery probes `True`, not
   it; its state must drop to 0 when the device charge ends and its `min`
   must be 0. The legacy `battery_charge_from_grid_switch` key is popped and
   ignored (debug log) — QS never drives a switch.
-- **Validity** (D16, evaluated lazily): `min > 0`, or a `max` below one
-  quantum, → invalid (error logged once), unknown/unavailable → unusable (info logged once); the log latch
+- **Validity** (D16, evaluated lazily): `min > 0` → invalid, never written
+  (it cannot stop a charge); a `max` below one quantum → not plannable but a
+  stop (0) is still written (error logged once for either), unknown/unavailable → unusable (info logged once); the log latch
   re-arms when the status changes. Invalid/unusable → `charge_from_grid` is
   False and nothing is written.
 - **`charge_from_grid`** (D9) = number usable **and** the QS switch

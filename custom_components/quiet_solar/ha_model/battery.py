@@ -39,7 +39,8 @@ _LOGGER = logging.getLogger(__name__)
 
 # QS-457 D16: grid-charge number status (evaluated lazily, logs latched per status)
 GRID_CHARGE_NUMBER_MISSING = "missing"
-GRID_CHARGE_NUMBER_INVALID = "invalid"
+GRID_CHARGE_NUMBER_INVALID = "invalid"  # min > 0: cannot even stop a charge, never written
+GRID_CHARGE_NUMBER_STOP_ONLY = "stop_only"  # max below one quantum: cannot run a charge, may still stop one
 GRID_CHARGE_NUMBER_UNUSABLE = "unusable"
 GRID_CHARGE_NUMBER_OK = "ok"
 
@@ -307,19 +308,27 @@ class QSBattery(HADeviceMixin, Battery):
             entity_max_w = None
             if entity_max is not None:
                 entity_max_w, _ = convert_power_to_w(value=entity_max, attributes=attributes)
-            if (entity_min is not None and entity_min > 0) or (
-                entity_max_w is not None and entity_max_w < BATTERY_GRID_CHARGE_POWER_QUANTUM_W
-            ):
-                # min > 0 cannot stop a charge; max below one quantum cannot run one (F-021)
+            if entity_min is not None and entity_min > 0:
+                # min > 0 cannot stop a charge
                 status = GRID_CHARGE_NUMBER_INVALID
+            elif entity_max_w is not None and entity_max_w < BATTERY_GRID_CHARGE_POWER_QUANTUM_W:
+                # max below one quantum cannot run a charge (F-021) but may still stop one (F-031)
+                status = GRID_CHARGE_NUMBER_STOP_ONLY
             else:
                 status = GRID_CHARGE_NUMBER_OK
 
         if status != self._grid_charge_number_logged_status:
             if status == GRID_CHARGE_NUMBER_INVALID:
                 _LOGGER.error(
-                    "QSBattery %s: grid-charge number %s has a min above 0 (cannot stop a forced charge) or a"
-                    " max below %s W (cannot run one): grid charge disabled",
+                    "QSBattery %s: grid-charge number %s has a min above 0, it cannot stop a forced charge:"
+                    " grid charge disabled",
+                    self.name,
+                    self.grid_charge_power_number,
+                )
+            elif status == GRID_CHARGE_NUMBER_STOP_ONLY:
+                _LOGGER.error(
+                    "QSBattery %s: grid-charge number %s has a max below %s W, it cannot run a forced charge:"
+                    " grid charge disabled",
                     self.name,
                     self.grid_charge_power_number,
                     BATTERY_GRID_CHARGE_POWER_QUANTUM_W,
@@ -378,8 +387,8 @@ class QSBattery(HADeviceMixin, Battery):
         if power is None:
             return
         status = self._grid_charge_number_status()
-        if status != GRID_CHARGE_NUMBER_OK:
-            # D16: a missing / invalid / unavailable number is never written
+        if status != GRID_CHARGE_NUMBER_OK and not (status == GRID_CHARGE_NUMBER_STOP_ONLY and power == 0):
+            # D16: a missing / invalid / unavailable number is never written; a low-max one only takes a stop
             _LOGGER.debug(
                 "set_grid_charge_power: %s is %s, write of %s W skipped", self.grid_charge_power_number, status, power
             )

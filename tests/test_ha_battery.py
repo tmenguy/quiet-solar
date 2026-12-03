@@ -2610,3 +2610,35 @@ async def test_number_with_max_below_quantum_is_invalid(
     with caplog.at_level(logging.ERROR):
         assert battery.charge_from_grid is False
     assert "grid charge disabled" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_low_max_number_still_accepts_the_stop(
+    hass, battery_config_entry, battery_home, battery_hass_data, recorded_service_calls
+):
+    """F-031: a number invalid only because its max dropped below one quantum still takes the stop (0)."""
+    battery = _grid_battery(hass, battery_config_entry, battery_home)
+    attrs = {"unit_of_measurement": "W", "min": 0, "max": 20}
+    # the integration lowered max while a forced charge was still running
+    await _async_set_state(hass, "number.grid_charge", "3000", attrs)
+    assert battery.charge_from_grid is False
+
+    # never a charge ...
+    await battery.set_grid_charge_power(1000.0)
+    assert _grid_writes(recorded_service_calls) == []
+
+    # ... but the owed stop of the next non-forced command lands
+    await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_AND_DISCHARGE)
+    await battery.ensure_grid_charge_stopped()
+    assert _grid_writes(recorded_service_calls) == [0]
+
+
+@pytest.mark.asyncio
+async def test_min_above_zero_number_never_written(
+    hass, battery_config_entry, battery_home, battery_hass_data, recorded_service_calls
+):
+    """D16: a number with min > 0 cannot stop a charge — not even 0 is written."""
+    battery = _grid_battery(hass, battery_config_entry, battery_home)
+    await _async_set_state(hass, "number.grid_charge", "3000", {"unit_of_measurement": "W", "min": 100})
+    await battery.set_grid_charge_power(0)
+    assert _grid_writes(recorded_service_calls) == []
