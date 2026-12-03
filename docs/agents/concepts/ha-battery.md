@@ -173,8 +173,10 @@ they match vacuously (a fully-unconfigured battery probes `True`, not
   until the number reads 0, the plan force-charges again (switch ON), or a
   value set by hand shows up (manual takeover) — never on restore; any
   toggle forces the next solve. A non-forced command that finds the number
-  unusable owes the same stop (latched, retried), as does a forced command
-  once the number's `max` is below one quantum; removing / unloading the
+  unusable owes the same stop (latched, retried), and the per-cycle check
+  owes it on its own while the number's `max` is below one quantum yet it
+  still reads a charge (a stale force charge is confirmed by the probe and
+  never re-executed); removing / unloading the
   battery (`schedule_grid_charge_release`, from `QSHome.remove_device`)
   writes 0 while QS owns the number.
 - **Mapping** (D7): `CMD_FORCE_CHARGE(P)` → discharge floor, max-charge =

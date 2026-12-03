@@ -2655,9 +2655,10 @@ async def test_stop_only_number_during_forced_plan_owes_the_stop(
     # the integration lowered max while the device still charges at 3000 W
     await _async_set_state(hass, "number.grid_charge", "3000", {"unit_of_measurement": "W", "min": 0, "max": 20})
 
-    # the stale plan re-issues the force charge: no positive write, but the stop is owed ...
-    await battery.execute_command(datetime.now(pytz.UTC), forced)
+    # the stale plan re-issues the same force charge: launch_command short-circuits (no execute) ...
+    await battery.launch_command(datetime.now(pytz.UTC), copy_command(forced), ctxt="stale plan")
     assert _grid_writes(recorded_service_calls) == []
-    # ... and a current force charge does not count as "the plan owns the number" any more
+    # ... but the per-cycle check owes the stop on its own: a current force charge does not count
+    # as "the plan owns the number" any more
     await battery.ensure_grid_charge_stopped()
     assert _grid_writes(recorded_service_calls) == [0]

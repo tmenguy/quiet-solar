@@ -3540,3 +3540,18 @@ async def test_remove_battery_releases_grid_charge(hass: HomeAssistant, home_con
 
     battery.schedule_grid_charge_release.assert_called_once_with()
     assert home.physical_battery is None
+
+
+async def test_stop_only_number_stopped_by_battery_block(hass: HomeAssistant, home_config_entry: ConfigEntry) -> None:
+    """F-037: the home battery block stops a running force charge once the number cannot run one any more."""
+    home, battery = await _qs457_home_with_battery(hass, home_config_entry, grid_reading="3000")
+    hass.states.async_set(_GRID_NUMBER, "3000", {"unit_of_measurement": "W", "min": 0, "max": 20})
+    battery.current_command = _force(3000.0)
+    battery.set_grid_charge_power = AsyncMock()
+    home._battery_plan_slot0 = _force(3000.0)
+    home._battery_commands = [(_QS457_T0, _force(3000.0))]
+    home.is_delta_current_acceptable = MagicMock(return_value=(True, [0.0, 0.0, 0.0]))
+
+    await home._launch_battery_command(_QS457_T0)
+
+    battery.set_grid_charge_power.assert_any_await(0, _QS457_T0)
