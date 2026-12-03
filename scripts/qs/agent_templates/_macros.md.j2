@@ -247,7 +247,11 @@ starting point. The check has three goals (QS-458):
 It always runs: a clear issue, a discussion that settled everything or a
 "looks good" does not skip it. The user's explicit "skip alignment" skips
 the questions, or ends them at any point; the durable decisions are still
-marked and routed (below), and nothing is filed.
+marked and routed (below), and no follow-up issue is filed.
+[% if subject == "decomposition" %]
+After a skip, a durable decision's doc-update row goes, without asking,
+to the wave after the last planned one.
+[% endif %]
 
 **What to ask.** Ask at least one question — there is no fixed number.
 First the general principle: the approach the [[ doc ]] takes, and why it
@@ -342,10 +346,13 @@ follows offers a review when the [[ doc ]] changed.
 one question (decision format): is this work part of the epic?
 
 - *inside the epic* → a `not filed` row of `Decomposition`, in a wave
-  after the last planned one (a document with no `wave` column gains
-  one). The FINALIZE that adds it never files it, even when its wave is
-  the lowest one left: say so to the user and leave it out of the rows
-  this FINALIZE files. A later FINALIZE files it.
+  after the last planned one, its child cell starting with
+  `(held back)`. A document with no `wave` column gains one: before
+  writing, propose a wave for every row and have the user confirm the
+  waves of the existing rows. A `(held back)` row is never filed by this
+  FINALIZE, nor by a re-run of it after a refusal, even when its wave is
+  the lowest one left: say so to the user. The mark comes off at a later
+  RESUME, on the user's yes; that FINALIZE files the row.
 - *outside the epic* → a dated entry in the epic's `Decisions`, then the
   issue offer below. The `Decomposition` table does not change.
 [% else %]
@@ -358,26 +365,28 @@ A cause bigger than this bug stays the Iceberg check's business.
 
 **The issue offer.** One question (decision format) showing the exact
 title, the body and the lane labels (`kind:*`, `target:*`, and
-`scale:task` unless the user says otherwise), with "not yet" as an
-option. The body opens with "Follow-up of QS-<N>" and never carries
-`Refs #<N>`: `targets.parse_parent_epic` reads it as a parent-epic
-declaration.
+`scale:task` unless the user says otherwise; a `scale:epic` issue
+carries no `kind:*`), with "not yet" as an option. The body opens with
+"Follow-up of QS-<N>" and never carries `Refs #<N>`, in any letter case:
+`targets.parse_parent_epic` reads it as a parent-epic declaration.
 [% if subject == "decomposition" %]
 An issue offered as outside the epic never carries a `### Parent epic`
 section.
 [% else %]
-When the task has a parent epic (`parent_epic` from `context.py`), the
-question also asks whether to attach the issue to it: attached → the
-body ends with a `### Parent epic` section whose next line is `#<E>`, and
-tell the user that the epic's `Decomposition` table lists it only at the
-epic's next resume — you never edit the epic document from a child; not
-attached → no such section.
+When the task has a parent epic whose document exists (`parent_epic_doc`
+from `context.py` is non-empty — `parent_epic` alone may come from a
+loose `Refs #N`), the question also asks whether to attach the issue to
+it: attached → the body ends with a `### Parent epic` section whose next
+line is `#<E>`, and tell the user that the epic's next RESUME offers to
+add it to its `Decomposition` table — you never edit the epic document
+from a child; not attached → no such section.
 [% endif %]
-Only on the user's yes, file it — the body in a single-quoted heredoc,
-so that backticks, `$` and quotes are not expanded:
+Only on the user's yes, file it — the title in single quotes (a `'`
+inside it is written `'\''`) and the body in a single-quoted heredoc, so
+that backticks, `$` and quotes are expanded in neither:
 
 ```bash
-python scripts/qs/create_issue.py --title "<title>" --labels "<labels>" --body "$(cat <<'QS_BODY'
+python scripts/qs/create_issue.py --title '<title>' --labels "<labels>" --body "$(cat <<'QS_BODY'
 <body>
 QS_BODY
 )"
@@ -399,15 +408,19 @@ Architectural Decisions"); a domain principle →
 `docs/agents/principles/`. Then:
 
 [% if subject == "plan" %]
-- when `target` (from `context.py`) is `factory`: a task that updates
-  that doc, and an acceptance criterion that the doc states the
-  decision;
+- when `target` (from `context.py`) is empty or ambiguous: first ask the
+  user for the variant (decision format: factory / product), and use
+  the answer here and at NEXT_PHASE;
+- when it is `factory`: a task that updates that doc, and an acceptance
+  criterion that the doc states the decision;
 - otherwise: a follow-up (above), labelled
   `kind:feature,target:factory,scale:task`.
 [% elif subject == "diagnosis" %]
 - a follow-up (above), labelled `kind:feature,target:factory,scale:task`.
 [% else %]
-- a child row that delivers the doc update, in the wave the user names.
+- a child row that delivers the doc update, marked `(held back)` like a
+  growth row (above), in the wave the user names — after a skip, the
+  wave after the last planned one.
 [% endif %]
 [%- endmacro -%]
 {#- QS-455 C-13: the output rules shared by every plan and diagnosis

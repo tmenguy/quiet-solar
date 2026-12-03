@@ -185,9 +185,11 @@ options (numbered text only in a session that has neither):
     user's yes ("not yet" is an option). Its body never carries
     `Refs #<N>` (read as a parent-epic declaration); when the task has a
     parent epic the user chooses whether to attach it through a
-    `### Parent epic` section. In an epic the user says whether the work
-    is inside it — a `not filed` row in a later wave, never filed by the
-    FINALIZE that adds it — or outside it — a note in `Decisions` and the
+    `### Parent epic` section (only when the parent epic's document
+    exists); the epic's next RESUME offers to add it to its table. In an
+    epic the user says whether the work is inside it — a `not filed` row
+    in a later wave, marked `(held back)` so that neither this FINALIZE
+    nor a re-run files it — or outside it — a note in `Decisions` and the
     same issue offer.
   - **[Durable decision]** — a decision that adds, changes or departs
     from a rule, a convention or an architectural decision a repo doc

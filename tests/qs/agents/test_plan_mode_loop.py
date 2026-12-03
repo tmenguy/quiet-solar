@@ -131,8 +131,10 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
         ".qs/explain/",
     ),
     # QS-458: the two diverged lane files say what a planner may now write.
-    "docs/workflow/lanes/epic-factory.md": (".qs/explain/",),
-    "docs/workflow/lanes/bug-product.md": (".qs/explain/", "create_issue.py"),
+    # Review round 1 (F-004, F-005, F-013): `Open questions` in both templates,
+    # RESUME offers the issues that declare the epic, the held-back mark.
+    "docs/workflow/lanes/epic-factory.md": (".qs/explain/", "## Open questions", "(held back)", "declare this epic"),
+    "docs/workflow/lanes/bug-product.md": (".qs/explain/", "create_issue.py", "**Open questions**"),
 }
 
 # QS-458 C-11 / C-12 / C-14: strings the workflow docs must no longer hold.
@@ -215,7 +217,7 @@ def test_workflow_docs_describe_reviewers(
             f"describing the plan reviewers (five global lenses + "
             f"qs-plan-delta-auditor in round 2+) and the one code-review loop."
         )
-    for stale in DOC_FORBIDDEN_MARKERS[doc_rel]:
+    for stale in DOC_FORBIDDEN_MARKERS.get(doc_rel, ()):
         assert stale not in body, f"{doc_rel}: stale {stale!r} (QS-458)"
 
 
@@ -449,6 +451,8 @@ def test_diagnose_story_adds_decisions(harness_dir: Path) -> None:
     # convergence bullet, not the whole file (the alignment block names it too).
     convergence = flat[flat.index("**Convergence → write the story file.**") : flat.index("**Fix plan.**")]
     assert "`Follow-ups`" in convergence
+    # Review round 1 F-004: "not sure yet" lands in `Open questions`.
+    assert "`Open questions`" in convergence
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
@@ -510,6 +514,12 @@ ALIGNMENT_TOKENS: tuple[str, ...] = (
     # C-6 — the durable decision.
     "**[Durable decision]**",
     "(durable →",
+    # Review round 1: F-008 (what a skip still does), F-012 (any letter case),
+    # F-011 (an epic carries no kind), F-003 (the title is single-quoted).
+    "no follow-up issue is filed",
+    "in any letter case",
+    "no `kind:*`",
+    "--title '<title>'",
 )
 
 
@@ -520,7 +530,7 @@ def test_alignment_block_tokens(harness_dir: Path, name: str) -> None:
     block = _alignment_block(_flat(harness_dir / f"{name}.md"))
     for token in ALIGNMENT_TOKENS:
         assert token in block, f"{name}: {token!r}"
-    for stale in ("3–6", "3-6"):
+    for stale in ("3–6", "3-6", "nothing is filed", '--title "<title>"'):
         assert stale not in block, f"{name}: {stale!r}"
 
 
@@ -533,8 +543,32 @@ def test_alignment_follow_up_destination(harness_dir: Path, name: str) -> None:
         assert token in block, f"{name}: {token!r}"
     if name in STORY_PLANNERS:
         assert "`Follow-ups`" in block, name
+        # Review round 1 F-006 / F-005: attach only to a real epic; RESUME offers it.
+        assert "`parent_epic_doc`" in block, name
+        assert "offers to add it" in block, name
     else:
         assert "not filed" in block, name
+        # Review round 1 F-013 / F-007 / F-008.
+        assert "(held back)" in block, name
+        assert "the waves of the existing rows" in block, name
+        assert "the wave after the last planned one" in block, name
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+def test_plan_durable_routing_asks_an_unclear_target(harness_dir: Path) -> None:
+    """Review round 1 F-009: an empty or ambiguous target is asked before routing."""
+    block = _alignment_block(_flat(harness_dir / "qs-create-plan.md"))
+    assert "empty or ambiguous" in block
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+def test_epic_resume_offers_issues_that_declare_the_epic(harness_dir: Path) -> None:
+    """Review round 1 F-005: RESUME lists open issues declaring the epic, missing from the table."""
+    flat = _flat(harness_dir / "qs-decompose-epic.md")
+    resume = flat[flat.index("### RESUME (re-entry") : flat.index("### FINALIZE (on confirmed intent)")]
+    assert "gh issue list" in resume
+    assert "### Parent epic" in resume
+    assert "(held back)" in resume
 
 
 @pytest.mark.parametrize("name", sorted(PLANNERS))
@@ -580,9 +614,27 @@ def test_alignment_format_names_a_neutral_order(harness_dir: Path, name: str) ->
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+@pytest.mark.parametrize("name", INTERACTIVE_AGENTS)
+def test_ask_format_bullet_holds_the_neutral_order(harness_dir: Path, name: str) -> None:
+    """Review round 1 F-015 (C-12): pinned on the "Alignment format" bullet itself."""
+    flat = _flat(harness_dir / f"{name}.md")
+    start = flat.index("**Alignment format**")
+    bullet = flat[start : flat.index("Never ask what", start)]
+    assert "does not depend on which one" in bullet
+    assert "Explain first" not in bullet
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
 def test_iceberg_check_files_through_create_issue(harness_dir: Path) -> None:
     """AC-9 (C-14): the Iceberg check files its issue with create_issue.py."""
     flat = _flat(harness_dir / "qs-diagnose-task.md")
     iceberg = flat[flat.index("**Iceberg check.**") : flat.index("**Doc-maintenance sub-step.**")]
     assert "python scripts/qs/create_issue.py" in iceberg
     assert "gh issue create" not in iceberg
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+@pytest.mark.parametrize("name", sorted(PLANNERS))
+def test_no_one_line_heredoc(harness_dir: Path, name: str) -> None:
+    """Review round 1 F-002: a heredoc delimiter is never shown inline (it never terminates)."""
+    assert "QS_BODY)" not in _flat(harness_dir / f"{name}.md"), name

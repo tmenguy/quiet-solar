@@ -98,16 +98,20 @@ the same banner and the same three intents), on the epic document:
   go to the user, in one batch.
 - **FINALIZE** — first the alignment check (what each child delivers,
   what is left out, the order; new work kept for later is put to the
-  user: inside the epic, a held-back `not filed` row; outside it, a note
+  user: inside the epic, a `not filed` row marked `(held back)`; outside it, a note
   in `Decisions` and a standalone issue offered — QS-458), then the create-plan advisory gate (the document changed
   since the last review, or `critical` findings are still `open` → ask
   "ship anyway?"; never hard-block), then the procedure below.
 
 ### RESUME
 
-Show the decomposition table (filed vs. `not filed`) and ask what to do:
+Show the decomposition table (filed vs. `not filed`, and the
+`(held back)` rows) and ask what to do:
 file the next child(ren), amend the document (a new decision, a
-re-plan), or both — then FINALIZE. Review in RESUME runs **only on the
+re-plan), or both — then FINALIZE. Also list the open issues that
+declare this epic (`### Parent epic` `#<N>`) but are missing from the
+table — a child task's planner may have filed an attached follow-up —
+and offer to add each as a row (QS-458). Review in RESUME runs **only on the
 explicit REVIEW intent**; it is never automatic.
 
 ### FINALIZE procedure
@@ -120,8 +124,11 @@ explicit REVIEW intent**; it is never automatic.
    `not filed` rows. Default:
    every `not filed` row of the lowest `wave` that still has one; with
    no `wave` column (legacy documents) the maintainer names the rows.
-   A row the alignment check of this FINALIZE added is never filed by
-   it, even when its wave is the lowest one left (QS-458).
+   A row whose child cell starts with `(held back)` is never filed: the
+   alignment check marks every row it adds that way, so neither this
+   FINALIZE nor a re-run of it after a refusal files it, even when its
+   wave is the lowest one left. The mark comes off at a later RESUME, on
+   the user's yes (QS-458).
    **Only rows marked `not filed` are filed**, and the document is
    rewritten with the new number **after each issue is created**. Before
    creating one, search for an existing issue with that exact title
@@ -208,6 +215,10 @@ documents".
 ## Decisions
 
 <!-- maintainer decisions taken during decomposition, dated -->
+
+## Open questions
+
+<!-- when non-empty: questions left open, each with the provisional answer used -->
 
 ## Decomposition
 

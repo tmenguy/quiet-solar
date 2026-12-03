@@ -113,8 +113,9 @@ The diagnosis story carries these sections:
 **Fix plan** · **Iceberg check** · **Acceptance** (the red test(s), or
 the fallback proof + the `Fallback accepted:` acceptance line) ·
 **Decisions** (one row per choice the user took or confirmed: decision,
-why, the alternative rejected) · **Follow-ups** when non-empty (growth
-kept out of the fix, each with the issue offered for it).
+why, the alternative rejected) · **Open questions** when non-empty
+(each with the provisional answer used) · **Follow-ups** when non-empty
+(growth kept out of the fix, each with the issue offered for it).
 
 ### REVIEW / TRIAGE (invoked, on demand)
 

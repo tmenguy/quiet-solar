@@ -171,7 +171,8 @@ move between four modes; DIAGNOSE is the durable default.
   sections (Symptom, Evidence, Root cause, Repro strategy, Fix plan,
   Iceberg check, Acceptance) plus `Decisions` (one row per choice the
   user took or confirmed: decision, why, the alternative rejected),
-  and `Follow-ups` when non-empty, **or** the user says "write it" — write
+  and `Open questions` and `Follow-ups` when non-empty, **or** the user
+  says "write it" — write
   `docs/stories/QS-{{issue}}.story.md` and **overwrite it on every later
   change**. Announce it is readable in the editor. The file stays
   **uncommitted** — it is **committed only at FINALIZE**.
@@ -185,8 +186,9 @@ move between four modes; DIAGNOSE is the durable default.
   `kind:feature,target:product,scale:task` (or, for an epic,
   `target:product,scale:epic` and **no kind**) with
   `python scripts/qs/create_issue.py --title … --body … --labels …` —
-  the body passed as a single-quoted heredoc
-  (`--body "$(cat <<'QS_BODY' … QS_BODY)"`) — carrying the full
+  quoted as in the issue offer of the alignment check (FINALIZE, below):
+  the title in single quotes, the body in a multi-line single-quoted
+  heredoc — carrying the full
   diagnosis and a back-link; then a **per-case human decision**: (a)
   close this bug as superseded, or (b) ship a minimal containment fix
   here and link.

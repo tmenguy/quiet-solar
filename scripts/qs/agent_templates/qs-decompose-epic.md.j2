@@ -194,9 +194,19 @@ valid answer. See
 
 ### RESUME (re-entry — e.g. to file the next wave)
 
-Show the decomposition table (filed vs. `not filed`) and ask what to do:
+Show the decomposition table (filed vs. `not filed`, and the
+`(held back)` rows) and ask what to do:
 file the next child(ren), amend the document (a new decision, a
-re-plan), or both — then FINALIZE. Review in RESUME runs **only on the
+re-plan), or both — then FINALIZE. A `(held back)` mark comes off only
+on the user's yes.
+
+Also list the open issues that declare this epic but are missing from
+the table — a child task's planner may have filed a follow-up attached
+to it:
+`gh issue list --state open --search "{{issue}} in:body" --limit 200 --json number,title,body`
+(the search only narrows), keeping those whose body has a `### Parent epic` section whose next line
+is `#{{issue}}`. Offer to add each as a row (its number in the `issue`
+cell); add only those the user accepts. Review in RESUME runs **only on the
 explicit REVIEW intent**; it is never automatic.
 
 ### FINALIZE (on confirmed intent)
