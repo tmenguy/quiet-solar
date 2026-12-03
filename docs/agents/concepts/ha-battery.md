@@ -5,7 +5,7 @@ kind: concept
 covers:
   - custom_components/quiet_solar/ha_model/battery.py
   - custom_components/quiet_solar/ha_model/ha_utils.py
-last_verified: 2026-08-22
+last_verified: 2026-12-03
 ---
 
 # QSBattery (ha_model) — HA-facing battery integration
@@ -16,8 +16,9 @@ last_verified: 2026-08-22
 `HADeviceMixin` plus the pure-domain `home_model/battery.py` model
 ([home-model-battery.md](home-model-battery.md)) and translates the
 solver's `LoadCommand`s into HA service calls: set max-charge /
-max-discharge **power** via HA number entities and toggle the single
-charge-from-grid switch. For discharge-limiting commands,
+max-discharge **power** via HA number entities and, for an off-peak grid
+charge (QS-457), write the **grid-charge power number** (see "Grid charge"
+below). For discharge-limiting commands,
 `_command_to_values` emits the **outage safety floor**
 (`min_discharging_power`, default `0`; QS-349) as the HA
 `max_discharging_power` value written to the `max_discharge_number`
@@ -56,8 +57,9 @@ logged once per distinct `(entity, landed, direction, request)` in a
 solver consigns against a pinned entity cannot grow it forever
 (review-fix #03 T8 / #04 U3/U5 / #06 W3 / #07 X4). While the number
 entity is `unknown`/`unavailable` the write
-is skipped (logged at info — the grid switch has already flipped, so the
-half-applied command stays visible on default installs, #07 X8 / #08 Y5)
+is skipped (logged at info — the grid-charge number may already be
+written, so the half-applied command stays visible on default installs,
+#07 X8 / #08 Y5)
 and retried next cycle,
 so a momentarily-unavailable kW entity
 never gets a raw-W write (U4). The max-power getters return `None` on
@@ -115,7 +117,7 @@ sensor so the solver always sees fresh state.
 
 - Integrating a new battery vendor (e.g., a new inverter brand).
 - Changing how SOC / power are read from HA entities.
-- Modifying the max-power number / charge-from-grid switch wiring.
+- Modifying the max-power numbers / grid-charge power number wiring.
 - Debugging "the battery isn't following the plan" issues.
 
 ## Core idea
@@ -147,9 +149,49 @@ they match vacuously (a fully-unconfigured battery probes `True`, not
 - HA entities wired: **probed** — `charge_percent_sensor` (SOC) and
   `charge_discharge_sensor` (combined power); **read on demand** —
   `max_charge_number` + `max_discharge_number` (max-power numbers) and
-  `charge_from_grid_switch` (the only switch), bare entity IDs read
-  via `hass.states.get` and never entering the probe/history
-  machinery.
+  `grid_charge_power_number`, bare entity IDs read via `hass.states.get`
+  and never entering the probe/history machinery.
+
+## Grid charge (QS-457)
+
+- **Number, not switch** (D3): `CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER`
+  → `grid_charge_power_number`. A value in W starts a forced charge, 0 stops
+  it; its state must drop to 0 when the device charge ends and its `min`
+  must be 0. The legacy `battery_charge_from_grid_switch` key is popped and
+  ignored (debug log) — QS never drives a switch.
+- **Validity** (D16, evaluated lazily): `min > 0` → invalid, never written
+  (it cannot stop a charge); a `max` below one quantum → not plannable but a
+  stop (0) is still written (error logged once for either), unknown/unavailable → unusable (info logged once); the log latch
+  re-arms when the status changes. Invalid/unusable → `charge_from_grid` is
+  False and nothing is written.
+- **`charge_from_grid`** (D9) = number usable **and** the QS switch
+  `qs_battery_grid_charge_off_peak` ON (created only with a number, ON by
+  default, restored). Switch OFF → `grid_charge_power` is `None` for every
+  command (no write, the probe ignores the number); turning it OFF by hand
+  stops the charge through `request_grid_charge_stop` — 0 written at once,
+  then retried by the home (`ensure_grid_charge_stopped`, ≤ 1 per 60 s)
+  until the number reads 0, the plan force-charges again (switch ON), or a
+  value set by hand shows up (manual takeover) — never on restore; any
+  toggle forces the next solve. A non-forced command that finds the number
+  unusable owes the same stop (latched, retried), and the per-cycle check
+  owes it on its own while the number's `max` is below one quantum yet it
+  still reads a charge (a stale force charge is confirmed by the probe and
+  never re-executed); removing / unloading the
+  battery (`schedule_grid_charge_release`, from `QSHome.remove_device`)
+  writes 0 while QS owns the number.
+- **Mapping** (D7): `CMD_FORCE_CHARGE(P)` → discharge floor, max-charge =
+  `max_charging_power` (wide open), then `P` to the grid number (snap down,
+  write time stamped). Any other command writes 0 **first**. The probe
+  compares the landed value; a 0 reading never confirms a charge.
+- **Quantum** (D15): `grid_charge_quantum_w = max(50 W, number step)`.
+- **Chargers** (D8): during a force charge,
+  `get_current_battery_asked_change_for_outside_production_system()`
+  returns 0 — a forced charge is not a solar budget.
+- **Re-probe** (D14): the home re-writes a running force charge when the
+  device charge ended (number reads 0), bounded by the
+  `grid_charge_attempt_age_s` / `grid_charge_write_age_s` grace (60 s) —
+  see [qs-home-orchestrator.md](qs-home-orchestrator.md). A short-lived
+  device-side charge is recommended (safe if QS stops).
 
 ## Lifecycle
 

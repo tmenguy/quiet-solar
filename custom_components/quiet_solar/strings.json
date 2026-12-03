@@ -15,7 +15,9 @@
       "climate_modes_insufficient": "Climate entity exposes fewer than two HVAC modes; pick a different climate entity or configure the device to expose at least two modes",
       "hvac_modes_must_differ": "HVAC mode ON and OFF must be different",
       "piloted_heat_pump_unknown": "The previously selected heat pump is no longer available; pick a different one",
-      "min_discharge_above_max": "The outage safety floor cannot be higher than the maximum discharge power"
+      "min_discharge_above_max": "The outage safety floor cannot be higher than the maximum discharge power",
+      "battery_phase_required": "A single-phase battery on a 3-phase home needs its phase (1, 2 or 3)",
+      "battery_phase_mismatch": "On a single-phase home the battery must be single-phase, with its phase left empty (it follows the home)"
     },
     "step": {
       "user": {
@@ -94,7 +96,10 @@
           "battery_max_charge_power_number": "Maximum charge power (W, kW) Number entity",
           "battery_min_charge_percent_value": "Minimum charge percentage (%)",
           "battery_max_charge_percent_value": "Maximum charge percentage (%)",
-          "battery_charge_from_grid_switch": "Switch to allow the battery to charge from the grid"
+          "battery_charge_from_grid_power_number": "Grid charge power (W, kW) Number entity — value starts a forced charge, 0 stops it",
+          "device_efficiency": "One-way charge/discharge efficiency (%)",
+          "device_is_3p": "Is the battery 3 phases?",
+          "device_mono_phase": "If single phase, which phase is the battery on? (1, 2 or 3)"
         },
         "data_description": {
           "battery_min_discharge_power_value": "Minimum discharge power the battery always keeps available so a grid outage during a grid-charge phase cannot lock the battery at zero discharge; if the outage-time house demand exceeds this floor, the inverter's own overload protection decides the outcome. Leave at 0 to keep the default behaviour."
@@ -447,7 +452,9 @@
       "climate_modes_insufficient": "[%key:component::quiet_solar::config::error::climate_modes_insufficient%]",
       "hvac_modes_must_differ": "[%key:component::quiet_solar::config::error::hvac_modes_must_differ%]",
       "piloted_heat_pump_unknown": "[%key:component::quiet_solar::config::error::piloted_heat_pump_unknown%]",
-      "min_discharge_above_max": "[%key:component::quiet_solar::config::error::min_discharge_above_max%]"
+      "min_discharge_above_max": "[%key:component::quiet_solar::config::error::min_discharge_above_max%]",
+      "battery_phase_required": "[%key:component::quiet_solar::config::error::battery_phase_required%]",
+      "battery_phase_mismatch": "[%key:component::quiet_solar::config::error::battery_phase_mismatch%]"
     },
     "step": {
       "home": {
@@ -508,7 +515,10 @@
           "battery_max_charge_power_number": "[%key:component::quiet_solar::config::step::battery::data::battery_max_charge_power_number%]",
           "battery_min_charge_percent_value": "[%key:component::quiet_solar::config::step::battery::data::battery_min_charge_percent_value%]",
           "battery_max_charge_percent_value": "[%key:component::quiet_solar::config::step::battery::data::battery_max_charge_percent_value%]",
-          "battery_charge_from_grid_switch": "[%key:component::quiet_solar::config::step::battery::data::battery_charge_from_grid_switch%]"
+          "battery_charge_from_grid_power_number": "[%key:component::quiet_solar::config::step::battery::data::battery_charge_from_grid_power_number%]",
+          "device_efficiency": "[%key:component::quiet_solar::config::step::battery::data::device_efficiency%]",
+          "device_is_3p": "[%key:component::quiet_solar::config::step::battery::data::device_is_3p%]",
+          "device_mono_phase": "[%key:component::quiet_solar::config::step::battery::data::device_mono_phase%]"
         },
         "data_description": {
           "battery_min_discharge_power_value": "[%key:component::quiet_solar::config::step::battery::data_description::battery_min_discharge_power_value%]"
@@ -1027,6 +1037,9 @@
       },
       "qs_enable_device": {
         "name": "Enabled for quiet solar"
+      },
+      "qs_battery_grid_charge_off_peak": {
+        "name": "Grid charge in off-peak hours"
       }
     },
     "select": {

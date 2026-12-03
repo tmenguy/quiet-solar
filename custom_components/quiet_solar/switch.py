@@ -12,11 +12,13 @@ from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
 
 from . import DOMAIN
 from .const import (
+    SWITCH_BATTERY_GRID_CHARGE_OFF_PEAK,
     SWITCH_BEST_EFFORT_GREEN_ONLY,
     SWITCH_CAR_BUMP_SOLAR_CHARGE_PRIORITY,
     SWITCH_ENABLE_DEVICE,
 )
 from .entity import QSDeviceEntity
+from .ha_model.battery import QSBattery
 from .ha_model.car import QSCar, user_replay_context
 from .ha_model.charger import QSChargerGeneric
 from .ha_model.device import HADeviceMixin
@@ -33,6 +35,41 @@ async def _async_set_bump_solar_priority(device: AbstractDevice, value: bool, fo
     if not isinstance(device, QSChargerGeneric | QSCar):
         raise TypeError(f"solar bump switch on a {type(device).__name__}, expected a charger or a car")
     device.set_qs_bump_solar_charge_priority(value, for_init=for_init)
+
+
+async def _async_set_battery_grid_charge_off_peak(device: AbstractDevice, value: bool, for_init: bool) -> None:
+    """Off-peak grid-charge switch setter (QS-457 D6 / D11).
+
+    OFF (user action, not a restore) stops a running forced charge by writing
+    0, retried until the number reads 0; QS then leaves the number alone. Any
+    toggle forces a re-solve.
+    """
+    # explicit check, not an `assert` (stripped under `python -O`)
+    if not isinstance(device, QSBattery):
+        raise TypeError(f"grid charge switch on a {type(device).__name__}, expected a battery")
+    device.qs_battery_grid_charge_off_peak = value
+    if for_init:
+        return
+    if not value:
+        await device.request_grid_charge_stop()
+    if device.home is not None:
+        device.home.force_next_solve()
+
+
+def create_ha_switch_for_QSBattery(device: QSBattery):
+    entities = []
+    if device.grid_charge_power_number is None:
+        return entities
+
+    grid_charge_off_peak = QSSwitchEntityDescription(
+        key=SWITCH_BATTERY_GRID_CHARGE_OFF_PEAK,
+        translation_key=SWITCH_BATTERY_GRID_CHARGE_OFF_PEAK,
+        async_switch=_async_set_battery_grid_charge_off_peak,
+    )
+    entities.append(
+        QSSwitchEntityWithRestore(data_handler=device.data_handler, device=device, description=grid_charge_off_peak)
+    )
+    return entities
 
 
 def create_ha_switch_for_QSCharger(device: QSChargerGeneric):
@@ -111,6 +148,9 @@ def create_ha_switch(device: AbstractDevice):
 
     if isinstance(device, QSPool):
         ret.extend(create_ha_switch_for_QSPool(device))
+
+    if isinstance(device, QSBattery):
+        ret.extend(create_ha_switch_for_QSBattery(device))
 
     if isinstance(device, AbstractLoad):
         ret.extend(create_ha_switch_for_AbstractLoad(device))

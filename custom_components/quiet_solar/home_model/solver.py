@@ -1,4 +1,5 @@
 import logging
+import math
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
@@ -7,6 +8,7 @@ import numpy.typing as npt
 import pytz
 
 from ..const import (
+    BATTERY_HYBRID_PV_MARGIN,
     MAX_POWER_INFINITE,
     SOLAR_DUSK_EARLIEST_LOCAL_HOUR,
     SOLAR_DUSK_SUSTAIN_S,
@@ -425,7 +427,18 @@ class PeriodSolver:
             )
         return prices_discharged_energy_buckets
 
-    def _battery_get_charging_power(self, limited_discharge_per_price=None, existing_battery_commands=None):
+    def _battery_get_charging_power(
+        self,
+        limited_discharge_per_price=None,
+        existing_battery_commands=None,
+        discharge_efficiency: float = 1.0,
+    ):
+        """Simulate the battery over the horizon under the given commands.
+
+        ``discharge_efficiency`` (QS-457 D7c, default lossless): on a
+        discharging slot the battery loses ``delivered / discharge_efficiency``.
+        Only ``_plan_grid_charge`` passes the battery's one-way efficiency.
+        """
         available_power_list = self._available_power_no_battery
         max_inverter_dc_to_ac_power = self._max_inverter_dc_to_ac_power
         num = len(available_power_list)
@@ -462,23 +475,44 @@ class PeriodSolver:
                 if self._battery_charge_power_by_inverter_AC_clamping is not None:
                     clamped_charge_power = float(self._battery_charge_power_by_inverter_AC_clamping[i])
 
-                if battery_commands[i].is_like(CMD_FORCE_CHARGE):
-                    available_power = 0.0 - battery_commands[i].power_consign
-                elif battery_commands[i].is_like(CMD_GREEN_CHARGE_ONLY):
-                    # discharge capped at the outage safety floor F (0 by default):
-                    # surplus slots keep the negative surplus, demand slots cap at F
-                    available_power = min(float(available_power_list[i]), floor_discharge_power)
-                else:
+                is_forced = battery_commands[i].is_like(CMD_FORCE_CHARGE)
+                if is_forced:
+                    # QS-457 D7: the forced consign is the TOTAL charge power,
+                    # simulated with the real available power (coupling physics)
                     available_power = float(available_power_list[i])
+                    charging_power, consumption_power, max_possible_discharge = self._battery.get_forced_charger_power(
+                        battery_commands[i].power_consign,
+                        available_power,
+                        float(self._solar_production[i]),
+                        clamped_charge_power,
+                        max_inverter_dc_to_ac_power,
+                        float(self._durations_s[i]),
+                        prev_battery_charge,
+                    )
+                else:
+                    if battery_commands[i].is_like(CMD_GREEN_CHARGE_ONLY):
+                        # discharge capped at the outage safety floor F (0 by default):
+                        # surplus slots keep the negative surplus, demand slots cap at F
+                        available_power = min(float(available_power_list[i]), floor_discharge_power)
+                    else:
+                        available_power = float(available_power_list[i])
 
-                charging_power, consumption_power, max_possible_discharge = self._battery.get_charger_power(
-                    available_power,
-                    clamped_charge_power,
-                    max_inverter_dc_to_ac_power,
-                    float(self._durations_s[i]),
-                    prev_battery_charge,
-                    solar_production=float(self._solar_production[i]),
-                )
+                    charging_power, consumption_power, max_possible_discharge = self._battery.get_charger_power(
+                        available_power,
+                        clamped_charge_power,
+                        max_inverter_dc_to_ac_power,
+                        float(self._durations_s[i]),
+                        prev_battery_charge,
+                        solar_production=float(self._solar_production[i]),
+                    )
+
+                    if charging_power < 0.0 and discharge_efficiency < 1.0:
+                        # lossy discharge (D7c): delivering x costs x / e of stored
+                        # energy, bounded by what is left above empty
+                        stored_loss = min(-charging_power / discharge_efficiency, max_possible_discharge)
+                        delivered = stored_loss * discharge_efficiency
+                        consumption_power += -charging_power - delivered
+                        charging_power = -stored_loss
 
                 battery_ext_consumption_power[i] = consumption_power
                 battery_possible_discharge[i] = max_possible_discharge
@@ -516,9 +550,8 @@ class PeriodSolver:
                             0.0, limit_discharge + min(0.0, charged_energy + leak_energy)
                         )
 
-                if battery_commands[i].is_like(CMD_FORCE_CHARGE):
-                    battery_commands[i].power_consign = max(charging_power, battery_commands[i].power_consign)
-                else:
+                if not is_forced:
+                    # a forced slot keeps its consign (QS-457 D7)
                     battery_commands[i].power_consign = charging_power
 
                 if charged_energy < 0.0:
@@ -566,6 +599,255 @@ class PeriodSolver:
             battery_possible_discharge=battery_possible_discharge,
             prices_leak_energy_buckets=prices_leak_energy_buckets,
         )
+
+    # ------------------------------------------------------------------
+    # QS-457: off-peak grid charge of the battery (CMD_FORCE_CHARGE)
+    # ------------------------------------------------------------------
+
+    def _grid_charge_amps_caps(self) -> list[float]:
+        """Per-slot max battery power (W) left by the amps budget (D2b); inf when unbudgeted."""
+        battery = self._battery
+        num_slots = len(self._durations_s)
+        group = battery.father_device or battery.home
+        budget = getattr(group, "available_amps_for_group", None) if group is not None else None
+        if budget is None:
+            return [math.inf] * num_slots
+        unit = battery.get_phase_amps_from_power_for_budgeting(1.0)
+        caps: list[float] = []
+        for i in range(num_slots):
+            slot_budget = budget[i] if i < len(budget) else None
+            if slot_budget is None:
+                caps.append(math.inf)
+                continue
+            caps.append(min(float(slot_budget[ph]) / float(unit[ph]) for ph in range(3) if unit[ph] > 0))
+        return caps
+
+    @staticmethod
+    def _water_fill_level(caps: list[float], durations_s: list[float], energy_wh: float) -> float:
+        """Level L with sum(min(L, cap_i) * dur_i / 3600) == energy_wh (D12); max cap if unreachable."""
+        order = sorted(range(len(caps)), key=lambda j: caps[j])
+        remaining = energy_wh
+        remaining_dur_h = sum(durations_s) / 3600.0
+        level = 0.0
+        for j in order:
+            step_energy = (caps[j] - level) * remaining_dur_h
+            if step_energy >= remaining:
+                return level + remaining / remaining_dur_h
+            remaining -= step_energy
+            level = caps[j]
+            remaining_dur_h -= durations_s[j] / 3600.0
+        return level
+
+    def _plan_grid_charge(self, battery_commands: list[LoadCommand | None]) -> list[LoadCommand | None]:
+        """Plan CMD_FORCE_CHARGE slots in the off-peak windows preceding a peak (QS-457 D1).
+
+        Analytical pass: hold baseline (D1c) -> peak deficits -> nearest preceding
+        off-peak window (D1d) -> transfer capped by the forward battery headroom ->
+        chronological allocation, displacement of hybrid PV first then grid (D7b),
+        grid part water-filled at a constant quantised level (D2, D12). Returns a
+        new command list; a window with nothing forced keeps its commands.
+        """
+        battery = self._battery
+        e = battery.efficiency / 100.0
+        p_low = self._prices_ordered_values[0]
+        if p_low >= e * self._prices_ordered_values[-1]:
+            # not even displaced PV is profitable after the efficiency loss (D5)
+            return battery_commands
+
+        num_slots = len(self._durations_s)
+        is_low = [abs(float(self._prices[i]) - p_low) < 1e-9 for i in range(num_slots)]
+        windows: list[tuple[int, int]] = []
+        for i in range(num_slots):
+            if is_low[i]:
+                if windows and windows[-1][1] == i - 1:
+                    windows[-1] = (windows[-1][0], i)
+                else:
+                    windows.append((i, i))
+
+        amps_caps = self._grid_charge_amps_caps()
+        result = [copy_command(c) for c in battery_commands]
+        for w_idx, (w_start, w_end) in enumerate(windows):
+            targets_end = windows[w_idx + 1][0] if w_idx + 1 < len(windows) else num_slots
+            if w_end + 1 >= targets_end:
+                continue
+            planned = self._plan_grid_charge_window(result, w_start, w_end, targets_end, e, p_low, amps_caps)
+            if planned is not None:
+                result = planned
+        return result
+
+    def _plan_grid_charge_window(
+        self,
+        result: list[LoadCommand | None],
+        w_start: int,
+        w_end: int,
+        targets_end: int,
+        e: float,
+        p_low: float,
+        amps_caps: list[float],
+    ) -> list[LoadCommand | None] | None:
+        """Plan one off-peak window [w_start, w_end] for the peak slots up to targets_end (exclusive)."""
+        battery = self._battery
+        q = float(battery.grid_charge_quantum_w)
+        full = battery.get_value_full()
+        empty = battery.get_value_empty()
+        inv_limit = self._max_inverter_dc_to_ac_power
+        has_inv_limit = inv_limit is not None and inv_limit != MAX_POWER_INFINITE
+        inv = float(inv_limit) if has_inv_limit else math.inf
+        dur = [float(d) for d in self._durations_s]
+
+        def ceil_q(x: float) -> float:
+            return math.ceil(x / q - 1e-9) * q
+
+        def floor_q(x: float) -> float:
+            return math.floor(x / q + 1e-9) * q
+
+        def round_q(x: float) -> float:
+            return math.floor(x / q + 0.5) * q
+
+        # 1. hold baseline (D1c), lossy discharge (D7c)
+        hold = [copy_command(c) for c in result]
+        for i in range(w_start, w_end + 1):
+            hold[i] = copy_command(CMD_GREEN_CHARGE_ONLY)
+        bcp = self._battery_get_charging_power(existing_battery_commands=hold, discharge_efficiency=e)
+        charge = [float(c) for c in bcp.battery_charge]
+        init_charge = battery.current_charge
+        if init_charge is None:
+            init_charge = empty
+
+        def prev_charge(i: int) -> float:
+            return charge0[i - 1] if i > 0 else init_charge
+
+        charge0 = list(charge)
+        signed = [(charge0[i] - prev_charge(i)) * 3600.0 / dur[i] for i in range(len(dur))]
+
+        # 2. deficits
+        deficits: list[tuple[int, float, bool]] = []
+        for k in range(w_end + 1, targets_end):
+            price_k = float(self._prices[k])
+            grid_k = (float(self._available_power_no_battery[k]) + float(bcp.battery_ext_consumption_power[k])) * (
+                dur[k] / 3600.0
+            )
+            if grid_k <= 0.0 or p_low >= e * price_k or charge0[k] > empty + 1.0:
+                continue
+            if result[k] is None or not result[k].is_like(CMD_GREEN_CHARGE_AND_DISCHARGE):
+                continue
+            dc_limit = math.inf
+            if battery.is_dc_coupled and has_inv_limit:
+                dc_limit = max(0.0, inv - float(self._solar_production[k]))
+            headroom = min(battery.max_discharging_power, dc_limit)
+            already = e * max(0.0, prev_charge(k) - charge0[k])
+            coverable = max(0.0, min(grid_k, headroom * dur[k] / 3600.0 - already))
+            if coverable <= 0.0:
+                continue
+            deficits.append((k, coverable / e, p_low < e * e * price_k))
+
+        if not deficits:
+            return None
+
+        # 3. slot caps
+        window = list(range(w_start, w_end + 1))
+        base: dict[int, float] = {}
+        cap: dict[int, float] = {}
+        sunny: dict[int, bool] = {}
+        forceable: dict[int, bool] = {}
+        for i in window:
+            pv_i = float(self._solar_production[i])
+            tot_cap = min(battery.max_charging_power, amps_caps[i])
+            sunny[i] = battery.is_dc_coupled and pv_i >= q
+            if sunny[i]:
+                base[i] = ceil_q(pv_i * (1.0 + BATTERY_HYBRID_PV_MARGIN))
+                cap[i] = min(tot_cap - base[i], pv_i + inv - base[i])
+                no_load = float(self._total_consumed_power[i]) - float(self._ua_consumption[i]) <= 1e-6
+                forceable[i] = cap[i] >= 0.0 and no_load
+            else:
+                # an AC base is rounded up so a forced slot never stores less than its hold
+                base[i] = ceil_q(max(0.0, signed[i])) if not battery.is_dc_coupled else 0.0
+                cap[i] = tot_cap - base[i]
+                if battery.is_dc_coupled:
+                    cap[i] = min(cap[i], inv)
+                forceable[i] = cap[i] >= 0.0
+
+        disp_gain = {
+            i: max(0.0, float(self._solar_production[i]) + e * (base[i] - float(self._solar_production[i])) - signed[i])
+            * dur[i]
+            / 3600.0
+            for i in window
+            if sunny[i] and forceable[i]
+        }
+        disp_cap = sum(disp_gain.values())
+        free_cap = sum(max(0.0, -signed[i]) * dur[i] / 3600.0 for i in window if forceable[i] and not sunny[i])
+        grid_cap = e * sum(max(0.0, cap[i]) * dur[i] / 3600.0 for i in window if forceable[i])
+
+        # 4. transfer, chronological over the deficits
+        used_disp = 0.0
+        used_grid = 0.0
+        last_served = None
+        for k, need, grid_eligible in deficits:
+            avail = disp_cap - used_disp
+            if grid_eligible:
+                avail += free_cap + grid_cap - used_grid
+            room = min(full - charge[i] for i in range(w_start, k))
+            transfer = min(need, avail, room)
+            if transfer <= 1e-9:
+                continue
+            from_disp = min(transfer, disp_cap - used_disp)
+            used_disp += from_disp
+            used_grid += transfer - from_disp
+            for i in range(w_start, k):
+                charge[i] += transfer
+            last_served = k
+
+        if last_served is None:
+            return None
+
+        # 5. commands
+        planned = [copy_command(c) for c in result]
+        forced_any = False
+        if used_grid <= 1e-9:
+            # displacement only: latest-first, skipping a slot beyond the remaining headroom
+            selected_gain = 0.0
+            for j in sorted((i for i in window if i in disp_gain), reverse=True):
+                if selected_gain >= used_disp - 1e-9:
+                    break
+                headroom_j = min(full - charge0[i] for i in range(j, last_served)) - selected_gain
+                if disp_gain[j] > headroom_j + 1e-9 or disp_gain[j] <= 0.0:
+                    continue
+                selected_gain += disp_gain[j]
+                planned[j] = LoadCommand(command=CMD_FORCE_CHARGE.command, power_consign=base[j])
+                forced_any = True
+        else:
+            # F-016: a slot's free credit (its held floor) is only realised when that slot
+            # is forced (grid part >= q). While a non-forced slot still counts credit, drop
+            # it (earliest first): its credit becomes grid energy, concentrated on fewer slots.
+            fill = [i for i in window if forceable[i]]
+            while True:
+                credit = sum(max(0.0, -signed[i]) * dur[i] / 3600.0 for i in fill if not sunny[i])
+                grid_energy = max(0.0, (used_grid - credit) / e)
+                level = self._water_fill_level([max(0.0, cap[i]) for i in fill], [dur[i] for i in fill], grid_energy)
+                deltas = {i: min(round_q(min(level, cap[i])), floor_q(cap[i])) for i in fill}
+                weak_with_credit = [i for i in fill if not sunny[i] and deltas[i] < q and signed[i] < 0.0]
+                if not weak_with_credit:
+                    break
+                fill.remove(weak_with_credit[0])
+            for i in fill:
+                if sunny[i] or deltas[i] >= q:
+                    planned[i] = LoadCommand(command=CMD_FORCE_CHARGE.command, power_consign=base[i] + deltas[i])
+                    forced_any = True
+
+        if not forced_any:
+            return None
+
+        for i in window:
+            if not planned[i].is_like(CMD_FORCE_CHARGE):
+                planned[i] = copy_command(CMD_GREEN_CHARGE_ONLY)
+        _LOGGER.info(
+            "_plan_grid_charge: window %s -> %s, displaced %.0f Wh, grid %.0f Wh (stored)",
+            self._time_slots[w_start],
+            self._time_slots[w_end],
+            used_disp,
+            used_grid,
+        )
+        return planned
 
     def _find_next_dusk_idx(self) -> int | None:
         """Return the index of the first slot in the sustained low-pv tail.
@@ -1215,8 +1497,14 @@ class PeriodSolver:
         if with_self_test:
             available_power_init = self._available_power.copy()
 
-        if self._loads and len(self._loads) > 0:
-            home = self._loads[0].home
+        has_loads = bool(self._loads)
+        home = self._loads[0].home if has_loads else None
+        if not has_loads and self._battery is not None:
+            # QS-457 D2b: a battery-only solve still needs a fresh amps budget,
+            # the grid-charge pass caps its force charge with it
+            home = self._battery.home
+
+        if has_loads or home is not None:
             # prepare available amps in teh group graph
             if home:
                 home.prepare_slots_for_amps_budget(self._start_time, num_slots=len(self._available_power))
@@ -1236,7 +1524,7 @@ class PeriodSolver:
                 for pd in piloted_device_set:
                     pd.prepare_slots_for_piloted_device_budget(len(self._available_power))
 
-        else:
+        if not has_loads:
             _LOGGER.info("solve: NO LOADS!")
 
         # ordering constraints: what are the mandatory constraints that can be filled "quickly" and easily compared to now and their expiration date
@@ -1698,6 +1986,17 @@ class PeriodSolver:
                                     has_changed,
                                 )
                                 break
+
+        # QS-457 D1b: off-peak grid charge, planned last (loads keep priority on
+        # the amps budget) and before the final battery recompute
+        if (
+            battery_commands is not None
+            and not is_off_grid
+            and self._battery.charge_from_grid
+            and self._battery.current_charge is not None
+            and len(self._prices_ordered_values) >= 2
+        ):
+            battery_commands = self._plan_grid_charge(battery_commands)
 
         # final battery
         if battery_commands is not None:

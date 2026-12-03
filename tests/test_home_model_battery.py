@@ -5,6 +5,8 @@ from __future__ import annotations
 import pytest
 
 from custom_components.quiet_solar.const import (
+    BATTERY_DEFAULT_EFFICIENCY_PERCENT,
+    BATTERY_GRID_CHARGE_POWER_QUANTUM_W,
     CONF_BATTERY_CAPACITY,
     CONF_BATTERY_IS_DC_COUPLED,
     CONF_BATTERY_MAX_CHARGE_PERCENT,
@@ -12,6 +14,9 @@ from custom_components.quiet_solar.const import (
     CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE,
     CONF_BATTERY_MIN_CHARGE_PERCENT,
     CONF_BATTERY_MIN_DISCHARGE_POWER_VALUE,
+    CONF_DEVICE_EFFICIENCY,
+    CONF_IS_3P,
+    CONF_MONO_PHASE,
     MAX_POWER_INFINITE,
 )
 from custom_components.quiet_solar.home_model.battery import Battery, coerce_finite_float
@@ -133,9 +138,7 @@ def test_corrupt_capacity_coerced():
 
 def test_corrupt_soc_percents_coerced():
     """U8: null / non-numeric SOC percents fall back to their defaults."""
-    battery = _make_battery(
-        **{CONF_BATTERY_MIN_CHARGE_PERCENT: None, CONF_BATTERY_MAX_CHARGE_PERCENT: "bad"}
-    )
+    battery = _make_battery(**{CONF_BATTERY_MIN_CHARGE_PERCENT: None, CONF_BATTERY_MAX_CHARGE_PERCENT: "bad"})
     assert battery.min_charge_SOC_percent == 0.0
     assert battery.max_charge_SOC_percent == 100.0
     assert battery.min_soc == 0.0
@@ -154,9 +157,7 @@ def test_out_of_range_soc_percents_clamped():
     """V3: SOC percents are clamped to [0, 100] and min <= max is enforced."""
     over = _make_battery(**{CONF_BATTERY_MAX_CHARGE_PERCENT: 150})
     assert over.max_charge_SOC_percent == 100.0
-    inverted = _make_battery(
-        **{CONF_BATTERY_MIN_CHARGE_PERCENT: 80, CONF_BATTERY_MAX_CHARGE_PERCENT: 40}
-    )
+    inverted = _make_battery(**{CONF_BATTERY_MIN_CHARGE_PERCENT: 80, CONF_BATTERY_MAX_CHARGE_PERCENT: 40})
     assert inverted.min_charge_SOC_percent <= inverted.max_charge_SOC_percent
     assert inverted.min_soc <= inverted.max_soc
 
@@ -173,11 +174,14 @@ def test_floor_reclamped_after_round_with_fractional_max():
 
 def test_charge_from_grid_base_property():
     """Base Battery.charge_from_grid always returns False."""
-    battery = Battery(name="bat", **{
-        CONF_BATTERY_CAPACITY: 10000,
-        CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 5000,
-        CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 5000,
-    })
+    battery = Battery(
+        name="bat",
+        **{
+            CONF_BATTERY_CAPACITY: 10000,
+            CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 5000,
+            CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 5000,
+        },
+    )
     assert battery.charge_from_grid is False
 
 
@@ -468,3 +472,159 @@ def test_get_charger_power_dc_coupled_pv_saturates_inverter():
     # discharge_inverter_limit = max(0, 12000 - 15000) = 0
     # battery_ac_out = min(5000, min(500, 0)) = 0
     assert ac_flow >= 0.0  # no discharge, only charging from clamped DC
+
+
+# ---------------------------------------------------------------------------
+# QS-457 — forced charge physics, efficiency default, phase fallback
+# ---------------------------------------------------------------------------
+
+
+class _PhaseHome:
+    """Minimal home double for the D10 phase fallback (configured flag + phase)."""
+
+    def __init__(self, configured_3p: bool, mono_phase_index: int = 0, voltage: float = 230.0):
+        self.configured_3p = configured_3p
+        self.mono_phase_index = mono_phase_index
+        self.voltage = voltage
+
+
+_HOUSE_W = 500.0
+
+
+@pytest.mark.parametrize(
+    ("dc", "power", "pv", "clamp", "inv", "room_w", "expected_stored", "expected_ext", "expected_import"),
+    [
+        (False, 2000, 3500, 0, None, None, 2000.0, 2000.0, None),
+        (False, 2000, 0, 0, None, None, 1900.0, 2000.0, None),
+        (False, 6000, 8000, 0, 5000, None, 5950.0, 6000.0, None),
+        (True, 2000, 3000, 0, 5000, None, 2000.0, 3000.0, _HOUSE_W),
+        (True, 5000, 3000, 0, 5000, None, 4900.0, 5000.0, None),
+        (True, 5000, 3000, 0, 1500, None, 4425.0, 4500.0, None),
+        (True, 6000, 6000, 1000, 5000, None, 6000.0, 5000.0, _HOUSE_W),
+        (False, 2000, 0, 0, None, 1000.0, 1000.0, 1000.0 / 0.95, None),
+        (True, 2000, 3000, 0, 5000, 1000.0, 1000.0, 3000.0, _HOUSE_W),
+    ],
+)
+def test_forced_charger_power(dc, power, pv, clamp, inv, room_w, expected_stored, expected_ext, expected_import):
+    """AC-1: CMD_FORCE_CHARGE physics for AC-coupled and DC-coupled hybrid batteries."""
+    battery = _make_battery(
+        **{
+            CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 6000,
+            CONF_BATTERY_IS_DC_COUPLED: dc,
+            CONF_DEVICE_EFFICIENCY: 95,
+        }
+    )
+    available = _HOUSE_W - pv + clamp
+    if inv is not None:
+        available = max(available, -float(inv))
+    duration_s = 3600.0
+    if room_w is None:
+        current_charge = 0.0
+    else:
+        current_charge = battery.get_value_full() - room_w * duration_s / 3600.0
+
+    stored, ext, possible_discharge = battery.get_forced_charger_power(
+        power_consign=power,
+        available_power=available,
+        solar_production=pv,
+        clamped_over_dc_power=clamp,
+        max_inverter_dc_to_ac_power=inv,
+        duration_s=duration_s,
+        current_charge=current_charge,
+    )
+
+    assert stored == pytest.approx(expected_stored)
+    assert ext == pytest.approx(expected_ext, abs=0.1)
+    assert possible_discharge == 0.0
+    if expected_import is not None:
+        assert available + ext == pytest.approx(expected_import)
+
+
+def test_forced_charger_power_unknown_charge_uses_current_charge():
+    """current_charge=None falls back to the battery's own charge (0 when unknown)."""
+    battery = _make_battery(**{CONF_DEVICE_EFFICIENCY: 100})
+    stored, ext, _ = battery.get_forced_charger_power(
+        power_consign=1000,
+        available_power=500.0,
+        solar_production=0.0,
+        clamped_over_dc_power=0.0,
+        max_inverter_dc_to_ac_power=None,
+        duration_s=3600.0,
+        current_charge=None,
+    )
+    assert stored == pytest.approx(1000.0)
+    assert ext == pytest.approx(1000.0)
+
+
+def test_forced_charger_power_full_battery_stores_nothing():
+    """A full battery stores nothing and draws nothing on a forced slot."""
+    battery = _make_battery()
+    stored, ext, _ = battery.get_forced_charger_power(
+        power_consign=2000,
+        available_power=500.0,
+        solar_production=0.0,
+        clamped_over_dc_power=0.0,
+        max_inverter_dc_to_ac_power=None,
+        duration_s=900.0,
+        current_charge=battery.get_value_full(),
+    )
+    assert stored == 0.0
+    assert ext == 0.0
+
+
+def test_default_efficiency_95():
+    """AC-13: a battery configured without efficiency gets the one-way 95 % default."""
+    assert _make_battery().efficiency == BATTERY_DEFAULT_EFFICIENCY_PERCENT
+    assert _make_battery(**{CONF_DEVICE_EFFICIENCY: 90}).efficiency == 90.0
+
+
+def test_grid_charge_quantum_default():
+    """D15: the domain quantum is the grid-charge power quantum constant."""
+    assert _make_battery().grid_charge_quantum_w == BATTERY_GRID_CHARGE_POWER_QUANTUM_W
+
+
+@pytest.mark.parametrize(
+    ("home_3p", "home_phase", "conf", "expected_3p", "expected_phase_idx"),
+    [
+        (True, 1, {}, True, None),
+        (False, 2, {}, False, 2),
+        (True, 0, {CONF_IS_3P: False, CONF_MONO_PHASE: 2}, False, 1),
+        (False, 1, {CONF_IS_3P: True}, True, None),
+        # F-014: single-phase battery, no phase, home now 3-phase → deterministic phase 1
+        (True, 2, {CONF_IS_3P: False}, False, 0),
+        # an explicit None phase is treated as absent
+        (False, 2, {CONF_IS_3P: None, CONF_MONO_PHASE: None}, False, 2),
+    ],
+)
+def test_battery_phase_runtime_fallback(home_3p, home_phase, conf, expected_3p, expected_phase_idx):
+    """AC-18 / D10: missing phase keys fall back to the home; configured values win."""
+    home = _PhaseHome(configured_3p=home_3p, mono_phase_index=home_phase)
+    battery = _make_battery(home=home, **conf)
+    assert battery.physical_3p is expected_3p
+    assert battery.configured_3p is expected_3p
+    if expected_phase_idx is not None:
+        assert battery.mono_phase_index == expected_phase_idx
+
+
+def test_battery_phase_fallback_warns_on_unset_phase_of_3p_home(caplog):
+    """F-014: a single-phase battery without a phase on a 3-phase home warns and uses phase 1."""
+    home = _PhaseHome(configured_3p=True, mono_phase_index=2)
+    with caplog.at_level("WARNING"):
+        battery = _make_battery(home=home, **{CONF_IS_3P: False})
+    assert battery.mono_phase_index == 0
+    assert "phase" in caplog.text
+
+
+def test_battery_phase_fallback_without_home():
+    """No home → the AbstractDevice defaults (single-phase) apply."""
+    assert _make_battery().physical_3p is False
+
+
+def test_single_phase_battery_budget():
+    """AC-18: single-phase battery on phase 2 (1-based) of a 3-phase home budgets on that phase only."""
+    home = _PhaseHome(configured_3p=True, mono_phase_index=0, voltage=230.0)
+    battery = _make_battery(home=home, **{CONF_IS_3P: False, CONF_MONO_PHASE: 2})
+    amps = battery.get_phase_amps_from_power_for_budgeting(9000.0)
+    assert amps[1] == pytest.approx(39.13, abs=0.01)
+    assert amps[0] == 0.0
+    assert amps[2] == 0.0

@@ -2,6 +2,8 @@ import logging
 import math
 
 from ..const import (
+    BATTERY_DEFAULT_EFFICIENCY_PERCENT,
+    BATTERY_GRID_CHARGE_POWER_QUANTUM_W,
     CONF_BATTERY_CAPACITY,
     CONF_BATTERY_IS_DC_COUPLED,
     CONF_BATTERY_MAX_CHARGE_PERCENT,
@@ -9,6 +11,9 @@ from ..const import (
     CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE,
     CONF_BATTERY_MIN_CHARGE_PERCENT,
     CONF_BATTERY_MIN_DISCHARGE_POWER_VALUE,
+    CONF_DEVICE_EFFICIENCY,
+    CONF_IS_3P,
+    CONF_MONO_PHASE,
     MAX_POWER_INFINITE,
 )
 from ..home_model.load import AbstractDevice
@@ -71,6 +76,30 @@ class Battery(AbstractDevice):
         # null / non-numeric value from a hand-edited / corrupt config entry.
         configured_min_discharging_power = _coerce_float(kwargs.pop(CONF_BATTERY_MIN_DISCHARGE_POWER_VALUE, 0.0), 0.0)
 
+        # QS-457 D5b: one-way charge / discharge efficiency, 95 % when not configured
+        kwargs.setdefault(CONF_DEVICE_EFFICIENCY, BATTERY_DEFAULT_EFFICIENCY_PERCENT)
+
+        # QS-457 D10: runtime phase fallback for entries saved before the battery
+        # step had phase selectors — follow the home's CONFIGURED 3-phase flag and,
+        # for a single-phase battery on a single-phase home, the home's phase (same
+        # process, so it matches the home's budget). A configured value always wins.
+        # A single-phase battery without a phase on a 3-phase home (home reconfigured
+        # after the battery was saved) gets a deterministic phase 1, never a random one.
+        home = kwargs.get("home")
+        if home is not None:
+            if kwargs.get(CONF_IS_3P) is None:
+                kwargs[CONF_IS_3P] = bool(home.configured_3p)
+            if kwargs.get(CONF_MONO_PHASE) is None and not kwargs[CONF_IS_3P]:
+                if home.configured_3p:
+                    _LOGGER.warning(
+                        "Battery %s: single-phase on a 3-phase home without a phase, assuming phase 1;"
+                        " set its phase in the battery settings",
+                        kwargs.get("name"),
+                    )
+                    kwargs[CONF_MONO_PHASE] = 1
+                else:
+                    kwargs[CONF_MONO_PHASE] = int(home.mono_phase_index) + 1
+
         super().__init__(**kwargs)
 
         self._current_charge_value = None
@@ -95,6 +124,66 @@ class Battery(AbstractDevice):
     @property
     def charge_from_grid(self) -> bool:
         return False
+
+    @property
+    def grid_charge_quantum_w(self) -> float:
+        """Granularity of a planned grid-charge power (QS-457 D15)."""
+        return BATTERY_GRID_CHARGE_POWER_QUANTUM_W
+
+    def get_forced_charger_power(
+        self,
+        power_consign: float,
+        available_power: float,
+        solar_production: float,
+        clamped_over_dc_power: float,
+        max_inverter_dc_to_ac_power: float | None,
+        duration_s: float,
+        current_charge: float | None,
+    ) -> tuple[float, float, float]:
+        """Physics of a CMD_FORCE_CHARGE(P) slot (QS-457 D7 / D7c).
+
+        ``power_consign`` is the TOTAL battery charge power, no discharge.
+
+        - AC-coupled: the battery takes P, PV surplus first, then the grid; PV
+          beyond P still serves the house / export.
+        - DC-coupled hybrid: the inverter serves only the battery — the house is
+          100 % grid; P < PV curtails PV, P >= PV stores all PV and P - PV comes
+          from the grid, bounded by the inverter.
+
+        The grid leg is stored with the one-way efficiency ``e`` (charge loss
+        only); the PV leg is stored as is. Returns (stored charging power,
+        external consumption power, possible discharge = 0).
+        """
+        if current_charge is None:
+            current_charge = self.current_charge if self.current_charge is not None else 0.0
+
+        e = self.efficiency / 100.0
+        inv = float(max_inverter_dc_to_ac_power) if max_inverter_dc_to_ac_power is not None else float("inf")
+        room = max(0.0, (self.get_value_full() - current_charge) * 3600.0 / duration_s)
+
+        if self.is_dc_coupled:
+            p_eff = max(0.0, min(float(power_consign), self.max_charging_power, solar_production + inv))
+            pv_part = min(p_eff, solar_production)
+        else:
+            p_eff = max(0.0, min(float(power_consign), self.max_charging_power))
+            pv_part = min(p_eff, max(0.0, -available_power))
+        grid = p_eff - pv_part
+
+        if pv_part + e * grid > room:
+            if room <= pv_part:
+                pv_part = room
+                grid = 0.0
+            else:
+                grid = (room - pv_part) / e
+
+        stored = pv_part + e * grid
+        if self.is_dc_coupled:
+            # the house sees no PV (pv - pv_part is curtailed), grid import = house + grid
+            ext = grid + solar_production - clamped_over_dc_power
+        else:
+            ext = pv_part + grid
+
+        return stored, ext, 0.0
 
     def get_charger_power(
         self,

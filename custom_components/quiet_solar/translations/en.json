@@ -8,6 +8,8 @@
         },
         "error": {
             "already_configured_device": "Device is already configured",
+            "battery_phase_mismatch": "On a single-phase home the battery must be single-phase, with its phase left empty (it follows the home)",
+            "battery_phase_required": "A single-phase battery on a 3-phase home needs its phase (1, 2 or 3)",
             "cannot_connect": "Unable to connect",
             "climate_capabilities_unavailable": "Climate entity advertises no HVAC modes; pick a different climate entity or check the device",
             "climate_modes_insufficient": "Climate entity exposes fewer than two HVAC modes; pick a different climate entity or configure the device to expose at least two modes",
@@ -22,7 +24,7 @@
                 "data": {
                     "battery_capacity": "Capacity (Wh)",
                     "battery_charge_discharge_sensor": "Charge/discharge (W, kW)",
-                    "battery_charge_from_grid_switch": "Switch to allow the battery to charge from the grid",
+                    "battery_charge_from_grid_power_number": "Grid charge power (W, kW) Number entity — value starts a forced charge, 0 stops it",
                     "battery_charge_percent_sensor": "Charge percentage (%)",
                     "battery_is_dc_coupled": "Is the battery DC coupled with an hybrid solar inverter?",
                     "battery_max_charge_percent_value": "Maximum charge percentage (%)",
@@ -33,6 +35,9 @@
                     "battery_min_charge_percent_value": "Minimum charge percentage (%)",
                     "battery_min_discharge_power_value": "Outage safety floor — minimum discharge power (W)",
                     "device_dashboard_section": "Dashboard section",
+                    "device_efficiency": "One-way charge/discharge efficiency (%)",
+                    "device_is_3p": "Is the battery 3 phases?",
+                    "device_mono_phase": "If single phase, which phase is the battery on? (1, 2 or 3)",
                     "name": "Name"
                 },
                 "data_description": {
@@ -747,6 +752,9 @@
             }
         },
         "switch": {
+            "qs_battery_grid_charge_off_peak": {
+                "name": "Grid charge in off-peak hours"
+            },
             "qs_best_effort_green_only": {
                 "name": "Best Effort Green Only"
             },
@@ -777,6 +785,8 @@
         },
         "error": {
             "already_configured_device": "Device is already configured",
+            "battery_phase_mismatch": "On a single-phase home the battery must be single-phase, with its phase left empty (it follows the home)",
+            "battery_phase_required": "A single-phase battery on a 3-phase home needs its phase (1, 2 or 3)",
             "cannot_connect": "Unable to connect",
             "climate_capabilities_unavailable": "Climate entity advertises no HVAC modes; pick a different climate entity or check the device",
             "climate_modes_insufficient": "Climate entity exposes fewer than two HVAC modes; pick a different climate entity or configure the device to expose at least two modes",
@@ -791,7 +801,7 @@
                 "data": {
                     "battery_capacity": "Capacity (Wh)",
                     "battery_charge_discharge_sensor": "Charge/discharge (W, kW)",
-                    "battery_charge_from_grid_switch": "Switch to allow the battery to charge from the grid",
+                    "battery_charge_from_grid_power_number": "Grid charge power (W, kW) Number entity — value starts a forced charge, 0 stops it",
                     "battery_charge_percent_sensor": "Charge percentage (%)",
                     "battery_is_dc_coupled": "Is the battery DC coupled with an hybrid solar inverter?",
                     "battery_max_charge_percent_value": "Maximum charge percentage (%)",
@@ -802,6 +812,9 @@
                     "battery_min_charge_percent_value": "Minimum charge percentage (%)",
                     "battery_min_discharge_power_value": "Outage safety floor — minimum discharge power (W)",
                     "device_dashboard_section": "Dashboard section",
+                    "device_efficiency": "One-way charge/discharge efficiency (%)",
+                    "device_is_3p": "Is the battery 3 phases?",
+                    "device_mono_phase": "If single phase, which phase is the battery on? (1, 2 or 3)",
                     "name": "Name"
                 },
                 "data_description": {

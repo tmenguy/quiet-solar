@@ -2,7 +2,7 @@
 title: Cheap-grid charging
 slug: cheap-grid-charging
 kind: use-case
-last_verified: 2026-05-19
+last_verified: 2026-12-03
 ---
 
 # Cheap-grid charging
@@ -44,8 +44,11 @@ those windows. This is the "no surplus available" complement to
 4. Battery contribution:
    peak window (18:00–22:00): discharge to cover the home's load,
      avoiding grid import at unfavourable rate
-   off-peak window (22:00–06:00): charge battery if SOC < target
-     AND the math says next-day-PV won't suffice
+   off-peak window (22:00–06:00): with a grid-charge power number and
+     the "grid charge in off-peak hours" switch ON, `_plan_grid_charge`
+     plans CMD_FORCE_CHARGE at one constant level, sized to the part of
+     the next peak deficit solar will not refill, only when profitable
+     after the battery's one-way efficiency (QS-457)
    ↓
 5. Result: car charged from cheap off-peak grid; battery played
    the arbitrage game; peak-window grid imports minimised

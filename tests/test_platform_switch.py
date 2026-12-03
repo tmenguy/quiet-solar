@@ -569,3 +569,99 @@ async def test_qs_switch_entity_turn_off_force_update_all_exception():
     mock_home.force_update_all.assert_awaited_once()
     mock_logger.error.assert_called_once()
     assert "force_update_all failed" in mock_logger.error.call_args[0][0]
+
+
+# ---------------------------------------------------------------------------
+# QS-457 — battery "grid charge in off-peak hours" switch (D6, D11)
+# ---------------------------------------------------------------------------
+
+
+def _qs_battery(hass: HomeAssistant, with_number: bool):
+    from homeassistant.const import CONF_NAME
+
+    from custom_components.quiet_solar.const import (
+        CONF_BATTERY_CAPACITY,
+        CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER,
+        CONF_BATTERY_MAX_CHARGE_POWER_VALUE,
+    )
+    from custom_components.quiet_solar.ha_model.battery import QSBattery
+
+    hass.data.setdefault(DOMAIN, {})[DATA_HANDLER] = MagicMock(hass=hass)
+    entry = MockConfigEntry(domain=DOMAIN, data={}, entry_id="battery_entry", title="battery")
+    home = create_minimal_home_model()
+    home.force_next_solve = MagicMock()
+    home.force_update_all = AsyncMock()
+    conf = {CONF_NAME: "Battery", CONF_BATTERY_CAPACITY: 10000, CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 5000}
+    if with_number:
+        conf[CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER] = "number.grid_charge"
+    return QSBattery(hass=hass, config_entry=entry, home=home, **conf)
+
+
+@pytest.mark.asyncio
+async def test_battery_grid_charge_switch(hass: HomeAssistant):
+    """AC-14: exists only with a number, ON by default, restore never writes, OFF writes 0 once."""
+    from custom_components.quiet_solar.const import SWITCH_BATTERY_GRID_CHARGE_OFF_PEAK
+
+    assert create_ha_switch(_qs_battery(hass, with_number=False)) == []
+
+    battery = _qs_battery(hass, with_number=True)
+    hass.states.async_set("number.grid_charge", "1500", {"unit_of_measurement": "W", "min": 0, "step": 1})
+    entities = create_ha_switch(battery)
+    assert len(entities) == 1
+    switch = entities[0]
+    assert isinstance(switch, QSSwitchEntityWithRestore)
+    assert switch.entity_description.key == SWITCH_BATTERY_GRID_CHARGE_OFF_PEAK
+    assert battery.qs_battery_grid_charge_off_peak is True
+    switch.async_write_ha_state = MagicMock()
+    battery.request_grid_charge_stop = AsyncMock()
+
+    # restore without stored data: default ON, nothing written, no forced solve
+    switch.async_get_last_extra_data = AsyncMock(return_value=None)
+    await switch.async_added_to_hass()
+    assert switch._attr_is_on is True
+    assert battery.charge_from_grid is True
+
+    # restore OFF: attribute follows, still no write
+    switch.async_get_last_extra_data = AsyncMock(return_value=QSExtraStoredData(False))
+    await switch.async_added_to_hass()
+    assert battery.qs_battery_grid_charge_off_peak is False
+    battery.request_grid_charge_stop.assert_not_awaited()
+    battery.home.force_next_solve.assert_not_called()
+
+    # user turns it ON then OFF: forced solve each time, a single write of 0 on OFF
+    await switch.async_turn_on()
+    assert battery.charge_from_grid is True
+    battery.request_grid_charge_stop.assert_not_awaited()
+    await switch.async_turn_off()
+    battery.request_grid_charge_stop.assert_awaited_once_with()
+    assert battery.home.force_next_solve.call_count == 2
+    assert battery.charge_from_grid is False
+    assert battery._command_to_values(battery_command_on())["grid_charge_power"] is None
+
+
+def battery_command_on():
+    from custom_components.quiet_solar.home_model.commands import CMD_ON
+
+    return CMD_ON
+
+
+@pytest.mark.asyncio
+async def test_battery_grid_charge_switch_rejects_other_devices():
+    """The setter refuses a non-battery device."""
+    from custom_components.quiet_solar.switch import _async_set_battery_grid_charge_off_peak
+
+    with pytest.raises(TypeError):
+        await _async_set_battery_grid_charge_off_peak(create_mock_device("x"), True, False)
+
+
+@pytest.mark.asyncio
+async def test_battery_grid_charge_switch_without_home(hass: HomeAssistant):
+    """A battery without a home still toggles (no solve to force)."""
+    from custom_components.quiet_solar.switch import _async_set_battery_grid_charge_off_peak
+
+    battery = _qs_battery(hass, with_number=True)
+    battery.home = None
+    battery.request_grid_charge_stop = AsyncMock()
+    await _async_set_battery_grid_charge_off_peak(battery, True, False)
+    assert battery.qs_battery_grid_charge_off_peak is True
+    battery.request_grid_charge_stop.assert_not_awaited()

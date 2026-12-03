@@ -8996,3 +8996,60 @@ def test_press_guard_schedules_catch_up_flush_render():
     assert "_pressGuardFlushTimer" in disc_body and "clearTimeout(" in disc_body, (
         "disconnectedCallback must clear the `_pressGuardFlushTimer`."
     )
+
+
+# ============================================================================
+# QS-457 D17 — the off-peak grid-charge switch on both generated dashboards
+# ============================================================================
+
+
+async def _setup_home_and_battery(hass, battery_config: dict):
+    from tests.ha_tests.const import MOCK_HOME_CONFIG as _HOME
+
+    _apply_all_mock_states(hass)
+    home_entry = None
+    with patch(
+        "custom_components.quiet_solar.ha_model.home.QSHome.update_forecast_probers",
+        new_callable=AsyncMock,
+    ):
+        for label, config in (("home", _HOME), ("battery", battery_config)):
+            uid = uuid.uuid4().hex[:8]
+            entry = MockConfigEntry(
+                domain=DOMAIN,
+                data={**config},
+                entry_id=f"qs457_{label}_{uid}",
+                title=f"{label}: QS457 {label}",
+                unique_id=f"qs457_{label}_{uid}",
+            )
+            entry.add_to_hass(hass)
+            assert await hass.config_entries.async_setup(entry.entry_id) is True
+            await hass.async_block_till_done()
+            if label == "home":
+                home_entry = entry
+    return hass.data[DOMAIN].get(home_entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    "template_name",
+    ["quiet_solar_dashboard_template.yaml.j2", "quiet_solar_dashboard_template_standard_ha.yaml.j2"],
+)
+@pytest.mark.parametrize("with_number", [True, False])
+@pytest.mark.asyncio
+async def test_battery_grid_charge_switch_on_dashboards(hass, template_name, with_number):
+    """AC-21: the battery block shows the grid-charge switch only when the entity exists."""
+    from tests.ha_tests.const import MOCK_BATTERY_WITH_NUMBERS_CONFIG
+
+    home = await _setup_home_and_battery(
+        hass, MOCK_BATTERY_WITH_NUMBERS_CONFIG if with_number else MOCK_BATTERY_CONFIG
+    )
+    battery = home.battery
+    entity = battery.ha_entities.get("qs_battery_grid_charge_off_peak")
+    assert (entity is not None) is with_number
+
+    template_content = await hass.async_add_executor_job((COMPONENT_ROOT / "ui" / template_name).read_text)
+    rendered = Template(template_content, hass).async_render(variables={"home": home})
+    assert yaml.safe_load(rendered) is not None
+    if with_number:
+        assert f"- entity: {entity.entity_id}" in rendered
+    else:
+        assert "grid_charge_off_peak" not in rendered

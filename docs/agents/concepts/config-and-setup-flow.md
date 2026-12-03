@@ -7,7 +7,7 @@ covers:
   - custom_components/quiet_solar/__init__.py
   - custom_components/quiet_solar/data_handler.py
   - custom_components/quiet_solar/const.py
-last_verified: 2026-08-22
+last_verified: 2026-12-03
 ---
 
 # Config flow and setup
@@ -197,6 +197,22 @@ floor strictly **above** the maximum discharge power with a
 the error makes the mismatch visible); floor **==** max is deliberately
 allowed (a legitimate "never limit discharge" choice — review-fix #02
 R9).
+
+**Battery grid charge, efficiency and phases (QS-457)**: the battery step
+adds the grid-charge power number selector
+(`CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER`, a `number` entity like the two
+max-power numbers) and drops the legacy charge-from-grid switch selector (the
+key itself is still popped and ignored by `QSBattery`). It also passes
+`add_efficiency_selector=True, efficiency_default=BATTERY_DEFAULT_EFFICIENCY_PERCENT`
+(95, labelled one-way) and `add_is_3p=True, is_3p_default=home.configured_3p,
+add_phase_number=True` — `get_common_schema` gained the two keyword
+parameters `efficiency_default` (100) and `is_3p_default` (False), only the
+battery step passes them. No phase is pre-filled. A single-phase battery on a
+3-phase home without a phase fails with the `battery_phase_required` form
+error; on a single-phase home a 3-phase battery or an explicit phase fails
+with `battery_phase_mismatch` (the home's own phase is not configurable, the
+battery follows it at runtime). Entries saved before keep working through the domain runtime fallback
+(see [home-model-battery.md](home-model-battery.md)).
 
 **Data handler lifecycle** (`data_handler.py`):
 

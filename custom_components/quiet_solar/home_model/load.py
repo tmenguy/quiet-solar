@@ -531,6 +531,11 @@ class AbstractDevice:
         return self.physical_num_phases == 3
 
     @property
+    def configured_3p(self) -> bool:
+        """The device's own configured 3-phase flag (not derived from children)."""
+        return bool(self._device_is_3p_conf)
+
+    @property
     def current_num_phases(self) -> int:
         return self.physical_num_phases
 
