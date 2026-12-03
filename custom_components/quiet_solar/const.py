@@ -153,7 +153,8 @@ CONF_SOLAR_MAX_PHASE_AMPS = "solar_max_phase_amps"
 
 CONF_BATTERY_CHARGE_DISCHARGE_SENSOR = "battery_charge_discharge_sensor"
 CONF_BATTERY_CHARGE_PERCENT_SENSOR = "battery_charge_percent_sensor"
-CONF_BATTERY_CHARGE_FROM_GRID_SWITCH = "battery_charge_from_grid_switch"
+CONF_BATTERY_CHARGE_FROM_GRID_SWITCH = "battery_charge_from_grid_switch"  # legacy key, popped and ignored (QS-457)
+CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER = "battery_charge_from_grid_power_number"
 CONF_BATTERY_CAPACITY = "battery_capacity"
 CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE = "battery_max_discharge_power_value"
 CONF_BATTERY_MIN_DISCHARGE_POWER_VALUE = "battery_min_discharge_power_value"
@@ -382,6 +383,7 @@ BUTTON_DEVICE_CLEAN_COMMAND_AND_CONSTRAINTS = "qs_device_clean_command_and_const
 
 SWITCH_BEST_EFFORT_GREEN_ONLY = "qs_best_effort_green_only"
 SWITCH_ENABLE_DEVICE = "qs_enable_device"
+SWITCH_BATTERY_GRID_CHARGE_OFF_PEAK = "qs_battery_grid_charge_off_peak"
 
 SELECT_OFF_GRID_MODE = "off_grid_mode"
 OFF_GRID_MODE_AUTO = "off_grid_mode_auto"
@@ -559,3 +561,10 @@ FAR_FUTURE_FORECAST_THRESHOLD_S = 24 * 3600
 
 CHANGE_ON_OFF_STATE_HYSTERESIS_S = max(10 * 60, SOLVER_STEP_S // 2)
 LONG_ON_OFF_SWITCH_S = max(6 * CHANGE_ON_OFF_STATE_HYSTERESIS_S, max(4 * SOLVER_STEP_S, 3600))
+
+
+# QS-457: off-peak grid charge of the battery through CMD_FORCE_CHARGE
+BATTERY_DEFAULT_EFFICIENCY_PERCENT = 95.0  # one-way charge / discharge efficiency
+BATTERY_GRID_CHARGE_POWER_QUANTUM_W = 50.0  # grid-charge power granularity
+BATTERY_HYBRID_PV_MARGIN = 0.1  # DC hybrid: forced power >= PV x (1 + margin), never curtail
+BATTERY_FORCE_CHARGE_REPROBE_GRACE_S = 60  # min delay between two re-writes of a running force charge

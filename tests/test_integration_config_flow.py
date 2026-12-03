@@ -3782,3 +3782,87 @@ async def test_options_flow_water_boiler_temperature_sensor_clear_round_trips_to
 
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert CONF_WATER_BOILER_TEMPERATURE_SENSOR not in config_entry.data
+
+
+# ---------------------------------------------------------------------------
+# QS-457 — battery step: grid-charge number, efficiency, phases
+# ---------------------------------------------------------------------------
+
+
+def _battery_options_flow(hass: HomeAssistant, data: dict, home_3p: bool | None) -> QSOptionsFlowHandler:
+    entry_data = {CONF_NAME: "Test Battery", DEVICE_TYPE: QSBattery.conf_type_name, CONF_BATTERY_CAPACITY: 10000}
+    entry_data.update(data)
+    config_entry = MockConfigEntry(domain=DOMAIN, entry_id="qs457_battery", data=entry_data, title="battery")
+    config_entry.add_to_hass(hass)
+    for entity in ("number.bat_grid", "number.bat_max_ch"):
+        hass.states.async_set(entity, "0", {ATTR_UNIT_OF_MEASUREMENT: UnitOfPower.WATT})
+    if home_3p is not None:
+        home = MagicMock()
+        home.configured_3p = home_3p
+        home.dashboard_sections = None
+        hass.data.setdefault(DOMAIN, {})[DATA_HANDLER] = MagicMock(home=home)
+    return _init_options_flow(hass, config_entry)
+
+
+def _schema_key(schema, key: str):
+    return next(item for item in schema.schema if getattr(item, "schema", None) == key)
+
+
+@pytest.mark.asyncio
+async def test_battery_step_grid_charge_number_and_efficiency(hass: HomeAssistant):
+    """AC-13: number + efficiency (default 95) selectors, no switch selector, labels present."""
+    import json
+    from pathlib import Path
+
+    from custom_components.quiet_solar.const import (
+        CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER,
+        CONF_BATTERY_CHARGE_FROM_GRID_SWITCH,
+        CONF_DEVICE_EFFICIENCY,
+    )
+
+    flow = _battery_options_flow(hass, {}, home_3p=None)
+    with patch(
+        "custom_components.quiet_solar.config_flow._filter_quiet_solar_entities",
+        side_effect=lambda _h, entities: entities,
+    ):
+        result = await flow.async_step_battery()
+
+    schema = result["data_schema"]
+    assert _schema_has_key(schema, CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER)
+    assert not _schema_has_key(schema, CONF_BATTERY_CHARGE_FROM_GRID_SWITCH)
+    assert _schema_key(schema, CONF_DEVICE_EFFICIENCY).description == {"suggested_value": 95.0}
+
+    strings = json.loads(
+        (Path(__file__).parent.parent / "custom_components/quiet_solar/strings.json").read_text(encoding="utf-8")
+    )
+    for section in ("config", "options"):
+        data = strings[section]["step"]["battery"]["data"]
+        for key in (CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER, CONF_DEVICE_EFFICIENCY, CONF_IS_3P, CONF_MONO_PHASE):
+            assert key in data
+        assert CONF_BATTERY_CHARGE_FROM_GRID_SWITCH not in data
+    assert "one-way" in strings["config"]["step"]["battery"]["data"][CONF_DEVICE_EFFICIENCY].lower()
+
+
+@pytest.mark.parametrize("home_3p", [True, False])
+@pytest.mark.asyncio
+async def test_battery_step_phase_selectors(hass: HomeAssistant, home_3p: bool):
+    """AC-18: phase selectors, 3-phase default from the home, no phase pre-filled, validation."""
+    flow = _battery_options_flow(hass, {}, home_3p=home_3p)
+    with patch(
+        "custom_components.quiet_solar.config_flow._filter_quiet_solar_entities",
+        side_effect=lambda _h, entities: entities,
+    ):
+        result = await flow.async_step_battery()
+    schema = result["data_schema"]
+    assert _schema_key(schema, CONF_IS_3P).default() is home_3p
+    assert _schema_key(schema, CONF_MONO_PHASE).description == {"suggested_value": None}
+
+    user_input = {CONF_NAME: "Test Battery", CONF_BATTERY_CAPACITY: 10000, CONF_IS_3P: False}
+    with patch.object(flow, "async_entry_next", new=AsyncMock(return_value={"type": "done"})) as entry_next:
+        result = await flow.async_step_battery(user_input=dict(user_input))
+        if home_3p:
+            assert result["errors"] == {CONF_MONO_PHASE: "battery_phase_required"}
+            entry_next.assert_not_awaited()
+            result = await flow.async_step_battery(user_input={**user_input, CONF_MONO_PHASE: 2})
+        assert result == {"type": "done"}
+        entry_next.assert_awaited_once()

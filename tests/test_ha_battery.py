@@ -11,8 +11,6 @@ import pytz
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     CONF_NAME,
-    SERVICE_TURN_OFF,
-    SERVICE_TURN_ON,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
     Platform,
@@ -23,6 +21,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.quiet_solar.const import (
     CONF_BATTERY_CAPACITY,
     CONF_BATTERY_CHARGE_DISCHARGE_SENSOR,
+    CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER,
     CONF_BATTERY_CHARGE_FROM_GRID_SWITCH,
     CONF_BATTERY_CHARGE_PERCENT_SENSOR,
     CONF_BATTERY_IS_DC_COUPLED,
@@ -46,6 +45,9 @@ from custom_components.quiet_solar.home_model.commands import (
     copy_command,
 )
 from tests.factories import create_minimal_home_model
+
+# QS-457: a valid grid-charge power number (min 0, W)
+GRID_ATTRS = {"unit_of_measurement": "W", "min": 0, "max": 10000, "step": 1}
 
 
 async def _async_set_state(hass, entity_id: str, state: str, attributes: dict | None = None):
@@ -124,7 +126,7 @@ class TestQSBatteryInit:
                 CONF_BATTERY_MAX_DISCHARGE_POWER_NUMBER: "number.max_discharge",
                 CONF_BATTERY_MAX_CHARGE_POWER_NUMBER: "number.max_charge",
                 CONF_BATTERY_CHARGE_PERCENT_SENSOR: "sensor.battery_soc",
-                CONF_BATTERY_CHARGE_FROM_GRID_SWITCH: "switch.charge_from_grid",
+                CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER: "number.grid_charge",
                 CONF_BATTERY_IS_DC_COUPLED: True,
                 CONF_BATTERY_CAPACITY: 10000,
                 CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 5000,
@@ -136,7 +138,7 @@ class TestQSBatteryInit:
         assert battery.max_discharge_number == "number.max_discharge"
         assert battery.max_charge_number == "number.max_charge"
         assert battery.charge_percent_sensor == "sensor.battery_soc"
-        assert battery.charge_from_grid_switch == "switch.charge_from_grid"
+        assert battery.grid_charge_power_number == "number.grid_charge"
         assert battery.is_dc_coupled is True
         assert battery.capacity == 10000
 
@@ -163,7 +165,8 @@ class TestQSBatteryInit:
         assert battery.max_discharge_number is None
         assert battery.max_charge_number is None
         assert battery.charge_percent_sensor is None
-        assert battery.charge_from_grid_switch is None
+        assert battery.grid_charge_power_number is None
+        assert battery.qs_battery_grid_charge_off_peak is True
         assert battery.is_dc_coupled is False
 
     def test_init_without_optional_sensors(
@@ -255,7 +258,8 @@ class TestQSBatteryCommandToValues:
         battery_home,
         battery_hass_data,
     ):
-        """Battery instance with number/switch entities."""
+        """Battery instance with number entities (valid grid-charge number)."""
+        hass.states.async_set("number.grid_charge", "0", GRID_ATTRS)
         return QSBattery(
             hass=hass,
             config_entry=battery_config_entry,
@@ -265,7 +269,7 @@ class TestQSBatteryCommandToValues:
                 CONF_BATTERY_CHARGE_DISCHARGE_SENSOR: "sensor.battery_power",
                 CONF_BATTERY_MAX_DISCHARGE_POWER_NUMBER: "number.max_discharge",
                 CONF_BATTERY_MAX_CHARGE_POWER_NUMBER: "number.max_charge",
-                CONF_BATTERY_CHARGE_FROM_GRID_SWITCH: "switch.charge_from_grid",
+                CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER: "number.grid_charge",
                 CONF_BATTERY_CAPACITY: 10000,
                 CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 5000,
                 CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 5000,
@@ -276,7 +280,7 @@ class TestQSBatteryCommandToValues:
         """Test _command_to_values with CMD_ON."""
         result = battery._command_to_values(CMD_ON)
 
-        assert result["charge_from_grid"] is False
+        assert result["grid_charge_power"] == 0.0
         assert result["max_discharging_power"] == 5000
         assert result["max_charging_power"] == 5000
 
@@ -284,7 +288,7 @@ class TestQSBatteryCommandToValues:
         """Test _command_to_values with CMD_IDLE."""
         result = battery._command_to_values(CMD_IDLE)
 
-        assert result["charge_from_grid"] is False
+        assert result["grid_charge_power"] == 0.0
         assert result["max_discharging_power"] == 5000
         assert result["max_charging_power"] == 5000
 
@@ -292,7 +296,7 @@ class TestQSBatteryCommandToValues:
         """Test _command_to_values with CMD_AUTO_GREEN_ONLY."""
         result = battery._command_to_values(CMD_AUTO_GREEN_ONLY)
 
-        assert result["charge_from_grid"] is False
+        assert result["grid_charge_power"] == 0.0
         assert result["max_discharging_power"] == 5000
         assert result["max_charging_power"] == 5000
 
@@ -300,7 +304,7 @@ class TestQSBatteryCommandToValues:
         """Test _command_to_values with CMD_GREEN_CHARGE_AND_DISCHARGE."""
         result = battery._command_to_values(CMD_GREEN_CHARGE_AND_DISCHARGE)
 
-        assert result["charge_from_grid"] is False
+        assert result["grid_charge_power"] == 0.0
         assert result["max_discharging_power"] == 5000
         assert result["max_charging_power"] == 5000
 
@@ -308,7 +312,7 @@ class TestQSBatteryCommandToValues:
         """Test _command_to_values with CMD_GREEN_CHARGE_ONLY."""
         result = battery._command_to_values(CMD_GREEN_CHARGE_ONLY)
 
-        assert result["charge_from_grid"] is False
+        assert result["grid_charge_power"] == 0.0
         assert result["max_discharging_power"] == 0
         assert result["max_charging_power"] == 5000
 
@@ -317,9 +321,10 @@ class TestQSBatteryCommandToValues:
         command = copy_command(CMD_FORCE_CHARGE, power_consign=3000)
         result = battery._command_to_values(command)
 
-        assert result["charge_from_grid"] is True
+        assert result["grid_charge_power"] == 3000.0
         assert result["max_discharging_power"] == 0
-        assert result["max_charging_power"] == 3000
+        # QS-457 D7: the max-charge limit stays wide open during a forced charge
+        assert result["max_charging_power"] == 5000
 
     def test_command_to_values_invalid_command(self, battery):
         """Test _command_to_values with invalid command."""
@@ -363,7 +368,7 @@ class TestQSBatteryCommandToValues:
 
         result = battery._command_to_values(CMD_ON)
 
-        assert result["charge_from_grid"] is None
+        assert result["grid_charge_power"] is None
         assert result["max_discharging_power"] is None
         assert result["max_charging_power"] is None
 
@@ -381,7 +386,7 @@ class TestQSBatteryDischargeFloor:
                 CONF_BATTERY_CHARGE_DISCHARGE_SENSOR: "sensor.battery_power",
                 CONF_BATTERY_MAX_DISCHARGE_POWER_NUMBER: "number.max_discharge",
                 CONF_BATTERY_MAX_CHARGE_POWER_NUMBER: "number.max_charge",
-                CONF_BATTERY_CHARGE_FROM_GRID_SWITCH: "switch.charge_from_grid",
+                CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER: "number.grid_charge",
                 CONF_BATTERY_CAPACITY: 10000,
                 CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: max_dis,
                 CONF_BATTERY_MAX_CHARGE_POWER_VALUE: max_cha,
@@ -410,7 +415,7 @@ class TestQSBatteryDischargeFloor:
         battery = self._floored_battery(hass, battery_config_entry, battery_home, 300)
         await _async_set_state(hass, "number.max_discharge", "5000")
         await _async_set_state(hass, "number.max_charge", "5000")
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
 
@@ -418,14 +423,12 @@ class TestQSBatteryDischargeFloor:
         assert any(c[2].get("value") == 300 for c in calls if c[2].get(ATTR_ENTITY_ID) == "number.max_discharge")
 
     @pytest.mark.asyncio
-    async def test_probe_confirms_non_integer_floor(
-        self, hass, battery_config_entry, battery_home, battery_hass_data
-    ):
+    async def test_probe_confirms_non_integer_floor(self, hass, battery_config_entry, battery_home, battery_hass_data):
         """AC 4: a non-integer floor (300.7 -> 301) confirms; no eternal-retry."""
         battery = self._floored_battery(hass, battery_config_entry, battery_home, 300.7)
         # init rounds 300.7 -> 301.0
         assert battery.min_discharging_power == 301.0
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
         await _async_set_state(hass, "number.max_discharge", "301")
         await _async_set_state(hass, "number.max_charge", "5000")
 
@@ -441,16 +444,14 @@ class TestQSBatteryDischargeFloor:
         battery = self._floored_battery(hass, battery_config_entry, battery_home, 300)
         await _async_set_state(hass, "number.max_discharge", "5", {"unit_of_measurement": "kW"})
         await _async_set_state(hass, "number.max_charge", "5000")
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
 
         calls = [c for c in recorded_service_calls if c[1] == "set_value"]
         # 300 W written as 0.3 kW (not a raw 300 that would land as 300 kW)
         assert any(
-            c[2].get("value") == pytest.approx(0.3)
-            for c in calls
-            if c[2].get(ATTR_ENTITY_ID) == "number.max_discharge"
+            c[2].get("value") == pytest.approx(0.3) for c in calls if c[2].get(ATTR_ENTITY_ID) == "number.max_discharge"
         )
 
         # entity now reads the converted value; probe reads it back as 300 W and confirms
@@ -467,7 +468,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "min": 0, "max": 10000, "step": 40}
         await _async_set_state(hass, "number.max_discharge", "5000", attrs)
         await _async_set_state(hass, "number.max_charge", "5000")
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
 
@@ -493,7 +494,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "kW", "step": 1}
         await _async_set_state(hass, "number.max_discharge", "5", attrs)
         await _async_set_state(hass, "number.max_charge", "5000")
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
 
@@ -516,7 +517,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "min": 100, "max": 5000, "step": 250}
         await _async_set_state(hass, "number.max_discharge", "5000", attrs)
         await _async_set_state(hass, "number.max_charge", "5000")
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
 
@@ -532,42 +533,45 @@ class TestQSBatteryDischargeFloor:
     async def test_kw_charge_entity_write_converts_and_probe_confirms(
         self, hass, battery_config_entry, battery_home, battery_hass_data, recorded_service_calls
     ):
-        """R5: a kW-denominated max_charge_number gets the converted value and confirms."""
+        """R5: kW-denominated charge numbers get converted values and the probe confirms."""
         battery = self._floored_battery(hass, battery_config_entry, battery_home, 0)
         await _async_set_state(hass, "number.max_discharge", "0", {"unit_of_measurement": "W"})
         await _async_set_state(hass, "number.max_charge", "1", {"unit_of_measurement": "kW"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", {"unit_of_measurement": "kW", "min": 0})
         command = copy_command(CMD_FORCE_CHARGE, power_consign=2300)
 
         await battery.execute_command(datetime.now(pytz.UTC), command)
 
         calls = [c for c in recorded_service_calls if c[1] == "set_value"]
-        # 2300 W charge -> 2.3 kW written (not a raw 2300 landing as 2300 kW)
+        # 2300 W grid charge -> 2.3 kW written (not a raw 2300 landing as 2300 kW)
+        grid_writes = [c[2].get("value") for c in calls if c[2].get(ATTR_ENTITY_ID) == "number.grid_charge"]
+        assert grid_writes and all(v == pytest.approx(2.3) for v in grid_writes)
+        # the max-charge limit is opened to the configured max (5 kW)
         charge_writes = [c[2].get("value") for c in calls if c[2].get(ATTR_ENTITY_ID) == "number.max_charge"]
-        assert charge_writes and all(v == pytest.approx(2.3) for v in charge_writes)
+        assert charge_writes and all(v == pytest.approx(5.0) for v in charge_writes)
 
-        # simulate the landed states (force-charge turns the grid switch on)
-        await _async_set_state(hass, "number.max_charge", "2.3", {"unit_of_measurement": "kW"})
-        await _async_set_state(hass, "switch.charge_from_grid", "on")
+        # simulate the landed states
+        await _async_set_state(hass, "number.max_charge", "5", {"unit_of_measurement": "kW"})
+        await _async_set_state(hass, "number.grid_charge", "2.3", {"unit_of_measurement": "kW", "min": 0})
         assert await battery.probe_if_command_set(datetime.now(pytz.UTC), command) is True
 
     @pytest.mark.asyncio
     async def test_stepped_charge_entity_snaps_down(
         self, hass, battery_config_entry, battery_home, battery_hass_data, recorded_service_calls
     ):
-        """R5/T3: a charge limit is a maximum — it snaps DOWN (never raised past its cap)."""
+        """R5/T3: the grid-charge power snaps DOWN (never raised past the amps-capped plan)."""
         battery = self._floored_battery(hass, battery_config_entry, battery_home, 0)
         await _async_set_state(hass, "number.max_discharge", "0", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "number.max_charge", "0", {"unit_of_measurement": "W", "step": 100})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
+        await _async_set_state(hass, "number.grid_charge", "0", {"unit_of_measurement": "W", "min": 0, "step": 100})
         command = copy_command(CMD_FORCE_CHARGE, power_consign=2340)
 
         await battery.execute_command(datetime.now(pytz.UTC), command)
 
         calls = [c for c in recorded_service_calls if c[1] == "set_value"]
-        charge_writes = [c[2].get("value") for c in calls if c[2].get(ATTR_ENTITY_ID) == "number.max_charge"]
-        # 2340 -> floor to the 100 W step -> 2300 (a limit is never raised)
-        assert charge_writes and all(v == pytest.approx(2300.0) for v in charge_writes)
+        grid_writes = [c[2].get("value") for c in calls if c[2].get(ATTR_ENTITY_ID) == "number.grid_charge"]
+        # 2340 -> floor to the 100 W step -> 2300
+        assert grid_writes and all(v == pytest.approx(2300.0) for v in grid_writes)
 
     @pytest.mark.asyncio
     async def test_charge_consign_above_max_probe_confirms_clamped(
@@ -577,17 +581,17 @@ class TestQSBatteryDischargeFloor:
         battery = self._floored_battery(hass, battery_config_entry, battery_home, 0)
         await _async_set_state(hass, "number.max_discharge", "0", {"unit_of_measurement": "W"})
         await _async_set_state(hass, "number.max_charge", "0", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
         command = copy_command(CMD_FORCE_CHARGE, power_consign=6000)
 
         await battery.execute_command(datetime.now(pytz.UTC), command)
 
         calls = [c for c in recorded_service_calls if c[1] == "set_value"]
-        charge_writes = [c[2].get("value") for c in calls if c[2].get(ATTR_ENTITY_ID) == "number.max_charge"]
-        assert charge_writes and all(v == pytest.approx(5000.0) for v in charge_writes)
+        grid_writes = [c[2].get("value") for c in calls if c[2].get(ATTR_ENTITY_ID) == "number.grid_charge"]
+        assert grid_writes and all(v == pytest.approx(5000.0) for v in grid_writes)
 
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "on")
+        await _async_set_state(hass, "number.grid_charge", "5000", GRID_ATTRS)
         assert await battery.probe_if_command_set(datetime.now(pytz.UTC), command) is True
 
     @pytest.mark.asyncio
@@ -599,8 +603,8 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "max": 5000, "step": 300}
         await _async_set_state(hass, "number.max_discharge", "0", {"unit_of_measurement": "W"})
         await _async_set_state(hass, "number.max_charge", "0", attrs)
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
-        command = copy_command(CMD_FORCE_CHARGE, power_consign=5000)
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
+        command = copy_command(CMD_FORCE_CHARGE, power_consign=3000)
 
         await battery.execute_command(datetime.now(pytz.UTC), command)
 
@@ -610,27 +614,26 @@ class TestQSBatteryDischargeFloor:
         assert charge_writes and all(v == pytest.approx(4800.0) for v in charge_writes)
 
         await _async_set_state(hass, "number.max_charge", "4800", attrs)
-        await _async_set_state(hass, "switch.charge_from_grid", "on")
+        await _async_set_state(hass, "number.grid_charge", "3000", GRID_ATTRS)
         assert await battery.probe_if_command_set(datetime.now(pytz.UTC), command) is True
 
     @pytest.mark.asyncio
     async def test_charge_min_step_force_charge_stays_in_range(
         self, hass, battery_config_entry, battery_home, battery_hass_data, recorded_service_calls
     ):
-        """T1(b): min/step charge entity — a tiny consign stays at the entity min, in range."""
+        """QS-457 D16: a grid-charge number with min > 0 cannot stop a charge — never written."""
         battery = self._floored_battery(hass, battery_config_entry, battery_home, 0)
         attrs = {"unit_of_measurement": "W", "min": 100, "step": 250}
         await _async_set_state(hass, "number.max_discharge", "0", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "number.max_charge", "5000", attrs)
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
+        await _async_set_state(hass, "number.grid_charge", "100", attrs)
         command = copy_command(CMD_FORCE_CHARGE, power_consign=100)
 
         await battery.execute_command(datetime.now(pytz.UTC), command)
 
         calls = [c for c in recorded_service_calls if c[1] == "set_value"]
-        charge_writes = [c[2].get("value") for c in calls if c[2].get(ATTR_ENTITY_ID) == "number.max_charge"]
-        # never a below-min 0 write (the old regression); clamps up to the entity min
-        assert charge_writes and all(v == pytest.approx(100.0) for v in charge_writes)
+        assert not [c for c in calls if c[2].get(ATTR_ENTITY_ID) == "number.grid_charge"]
+        assert battery.charge_from_grid is False
 
     @pytest.mark.asyncio
     async def test_discharge_restore_stepped_never_exceeds_configured_max(
@@ -642,7 +645,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "max": 6000, "step": 300}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_AND_DISCHARGE)
 
@@ -660,7 +663,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "step": 100}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
 
@@ -678,7 +681,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "step": "unknown"}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
 
@@ -698,7 +701,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "min": 1000}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         with caplog.at_level(logging.WARNING):
             # two writes with the same divergence must warn only once (U5 dedupe)
@@ -719,7 +722,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "min": 1000}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         with caplog.at_level(logging.WARNING):
             await battery.probe_if_command_set(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
@@ -737,7 +740,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "max": 6000, "step": 500}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         # device echoed the step-aligned neighbour of the 1200 W write
         await _async_set_state(hass, "number.max_discharge", "1000", attrs)
@@ -755,7 +758,7 @@ class TestQSBatteryDischargeFloor:
         battery = self._floored_battery(hass, battery_config_entry, battery_home, 300)
         await _async_set_state(hass, "number.max_discharge", "301", {"unit_of_measurement": "W"})
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
         # 301 != expected 300 and no step tolerance -> not confirmed
         assert await battery.probe_if_command_set(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY) is False
 
@@ -770,7 +773,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "kW", "max": 0.8, "step": 0.5}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         with caplog.at_level(logging.WARNING):
             await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
@@ -787,7 +790,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "max": 6000, "step": 500}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_AND_DISCHARGE)
 
@@ -805,7 +808,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "max": 6000, "step": 300}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_AND_DISCHARGE)
         restore = [
@@ -836,7 +839,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "max": 6000, "step": 300}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
 
@@ -853,7 +856,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "max": 100}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         with caplog.at_level(logging.WARNING):
             await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
@@ -873,7 +876,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "kW", "max": 0.05, "step": 0.1}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
 
@@ -890,7 +893,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "min": 500, "max": 100}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
 
@@ -912,7 +915,7 @@ class TestQSBatteryDischargeFloor:
         battery = self._floored_battery(hass, battery_config_entry, battery_home, 300)
         await _async_set_state(hass, "number.max_discharge", STATE_UNAVAILABLE)
         await _async_set_state(hass, "number.max_charge", STATE_UNAVAILABLE)
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         with caplog.at_level(logging.INFO):
             await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
@@ -938,7 +941,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "max": 6000, "step": 500}
         await _async_set_state(hass, "number.max_discharge", "1000", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         # expected landed value for the restore is the aligned 1500 — a reading
         # of 1000 is provably stale, never a quantization echo
@@ -966,7 +969,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "max": 6000, "step": 500}
         await _async_set_state(hass, "number.max_discharge", "700", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         assert await battery.probe_if_command_set(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY) is False
 
@@ -982,7 +985,7 @@ class TestQSBatteryDischargeFloor:
         # the device quantized the earlier non-aligned 1200 write to 1000 (echo)
         await _async_set_state(hass, "number.max_discharge", "1000", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
         writes = [
@@ -1016,7 +1019,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "min": 1000, "max": 6000, "step": 500}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         with caplog.at_level(logging.WARNING):
             await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
@@ -1035,7 +1038,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "min": 1000, "max": 1000}
         await _async_set_state(hass, "number.max_discharge", "1000", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         with caplog.at_level(logging.WARNING):
             await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
@@ -1056,16 +1059,14 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "min": 1000, "max": 6000}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         with caplog.at_level(logging.WARNING):
             # green-only floor 0 lands at the entity min 1000 -> warn
             await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
             # the restore lands cleanly at 5000 and confirms -> divergence resolved
             await _async_set_state(hass, "number.max_discharge", "5000", attrs)
-            assert (
-                await battery.probe_if_command_set(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_AND_DISCHARGE) is True
-            )
+            assert await battery.probe_if_command_set(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_AND_DISCHARGE) is True
             # the same divergence recurring later must warn again
             await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
 
@@ -1081,7 +1082,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "min": 1000, "max": 6000}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         with caplog.at_level(logging.WARNING):
             await battery.set_max_discharging_power(0, snap_up=True)
@@ -1124,7 +1125,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "kW", "max": 0.05, "step": 0.1}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         assert await battery.probe_if_command_set(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY) is False
 
@@ -1155,7 +1156,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "min": 1150, "max": 6000, "step": 500}
         await _async_set_state(hass, "number.max_discharge", "1000", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         with caplog.at_level(logging.WARNING):
             await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
@@ -1199,7 +1200,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "max": 6000, "step": 100000}
         await _async_set_state(hass, "number.max_discharge", "1000", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         # |1000 - 1200| is far inside the corrupt 100 kW step window: reject
         assert await battery.probe_if_command_set(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY) is False
@@ -1245,7 +1246,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "min": 1000, "step": 100000}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         with caplog.at_level(logging.WARNING):
             await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
@@ -1274,7 +1275,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "step": 1e-320}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
 
@@ -1302,7 +1303,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "W", "min": 1e308, "step": 1e-6}
         await _async_set_state(hass, "number.max_discharge", "250", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         with caplog.at_level(logging.WARNING):
             await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
@@ -1325,7 +1326,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": "kW", "min": 1e306}
         await _async_set_state(hass, "number.max_discharge", "0.3", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         # neither the write nor the probe may raise
         await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY)
@@ -1372,7 +1373,7 @@ class TestQSBatteryDischargeFloor:
                 CONF_BATTERY_CHARGE_DISCHARGE_SENSOR: "sensor.battery_power",
                 CONF_BATTERY_MAX_DISCHARGE_POWER_NUMBER: "number.max_power",
                 CONF_BATTERY_MAX_CHARGE_POWER_NUMBER: "number.max_power",
-                CONF_BATTERY_CHARGE_FROM_GRID_SWITCH: "switch.charge_from_grid",
+                CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER: "number.grid_charge",
                 CONF_BATTERY_CAPACITY: 10000,
                 CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 100,
                 CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 5000,
@@ -1415,7 +1416,7 @@ class TestQSBatteryDischargeFloor:
         # the device quantized the 50 W write up to its 100 W step
         await _async_set_state(hass, "number.max_discharge", "100", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         assert await battery.probe_if_command_set(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_ONLY) is False
 
@@ -1429,7 +1430,7 @@ class TestQSBatteryDischargeFloor:
         attrs = {"unit_of_measurement": None, "step": 100}
         await _async_set_state(hass, "number.max_discharge", "0", attrs)
         await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
 
         assert battery._entity_step("number.max_discharge", battery.max_discharging_power) == (100.0, 100.0)
 
@@ -1465,7 +1466,7 @@ class TestQSBatteryExecuteCommand:
                 CONF_BATTERY_CHARGE_DISCHARGE_SENSOR: "sensor.battery_power",
                 CONF_BATTERY_MAX_DISCHARGE_POWER_NUMBER: "number.max_discharge",
                 CONF_BATTERY_MAX_CHARGE_POWER_NUMBER: "number.max_charge",
-                CONF_BATTERY_CHARGE_FROM_GRID_SWITCH: "switch.charge_from_grid",
+                CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER: "number.grid_charge",
                 CONF_BATTERY_CAPACITY: 10000,
                 CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 5000,
                 CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 5000,
@@ -1477,7 +1478,7 @@ class TestQSBatteryExecuteCommand:
         """Test successful command execution."""
         await _async_set_state(hass, "number.max_discharge", "5000")
         await _async_set_state(hass, "number.max_charge", "5000")
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
         time = datetime.now(pytz.UTC)
 
         result = await battery.execute_command(time, CMD_ON)
@@ -1489,7 +1490,7 @@ class TestQSBatteryExecuteCommand:
         """Test execute_command with green charge only."""
         await _async_set_state(hass, "number.max_discharge", "5000")
         await _async_set_state(hass, "number.max_charge", "5000")
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
         time = datetime.now(pytz.UTC)
 
         result = await battery.execute_command(time, CMD_GREEN_CHARGE_ONLY)
@@ -1503,15 +1504,18 @@ class TestQSBatteryExecuteCommand:
         """Test execute_command with force charge."""
         await _async_set_state(hass, "number.max_discharge", "5000")
         await _async_set_state(hass, "number.max_charge", "5000")
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
         time = datetime.now(pytz.UTC)
         command = copy_command(CMD_FORCE_CHARGE, power_consign=3000)
 
         result = await battery.execute_command(time, command)
 
         assert result is False
-        calls = [c for c in recorded_service_calls if c[1] == SERVICE_TURN_ON]
-        assert len(calls) >= 1
+        writes = [c[2] for c in recorded_service_calls if c[1] == "set_value"]
+        grid_writes = [w["value"] for w in writes if w.get(ATTR_ENTITY_ID) == "number.grid_charge"]
+        assert grid_writes == [3000]
+        # the grid-charge power is written last (floor and max charge first)
+        assert writes[-1][ATTR_ENTITY_ID] == "number.grid_charge"
 
 
 class TestQSBatteryProbeIfCommandSet:
@@ -1535,7 +1539,7 @@ class TestQSBatteryProbeIfCommandSet:
                 CONF_BATTERY_CHARGE_DISCHARGE_SENSOR: "sensor.battery_power",
                 CONF_BATTERY_MAX_DISCHARGE_POWER_NUMBER: "number.max_discharge",
                 CONF_BATTERY_MAX_CHARGE_POWER_NUMBER: "number.max_charge",
-                CONF_BATTERY_CHARGE_FROM_GRID_SWITCH: "switch.charge_from_grid",
+                CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER: "number.grid_charge",
                 CONF_BATTERY_CAPACITY: 10000,
                 CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 5000,
                 CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 5000,
@@ -1545,7 +1549,7 @@ class TestQSBatteryProbeIfCommandSet:
     @pytest.mark.asyncio
     async def test_probe_command_matches(self, hass, battery):
         """Test probe_if_command_set when command matches current state."""
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
         await _async_set_state(hass, "number.max_discharge", "5000")
         await _async_set_state(hass, "number.max_charge", "5000")
         time = datetime.now(pytz.UTC)
@@ -1557,7 +1561,7 @@ class TestQSBatteryProbeIfCommandSet:
     @pytest.mark.asyncio
     async def test_probe_command_does_not_match(self, hass, battery):
         """Test probe_if_command_set when command doesn't match."""
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
         await _async_set_state(hass, "number.max_discharge", "5000")
         await _async_set_state(hass, "number.max_charge", "5000")
         time = datetime.now(pytz.UTC)
@@ -1567,21 +1571,30 @@ class TestQSBatteryProbeIfCommandSet:
         assert result is False
 
     @pytest.mark.asyncio
-    async def test_probe_switch_unavailable(self, hass, battery):
-        """Test probe_if_command_set when switch is unavailable."""
-        await _async_set_state(hass, "switch.charge_from_grid", STATE_UNAVAILABLE)
+    async def test_probe_grid_number_unavailable_is_ignored(self, hass, battery):
+        """An unavailable grid-charge number is not owned by QS: the probe ignores it."""
+        await _async_set_state(hass, "number.grid_charge", STATE_UNAVAILABLE)
         await _async_set_state(hass, "number.max_discharge", "5000")
         await _async_set_state(hass, "number.max_charge", "5000")
         time = datetime.now(pytz.UTC)
 
         result = await battery.probe_if_command_set(time, CMD_ON)
 
-        assert result is None
+        assert result is True
+
+    @pytest.mark.asyncio
+    async def test_probe_grid_number_unparsable_returns_none(self, hass, battery):
+        """A usable grid-charge number whose state is not a number makes the probe inconclusive."""
+        await _async_set_state(hass, "number.grid_charge", "not-a-number", GRID_ATTRS)
+        await _async_set_state(hass, "number.max_discharge", "5000")
+        await _async_set_state(hass, "number.max_charge", "5000")
+
+        assert await battery.probe_if_command_set(datetime.now(pytz.UTC), CMD_ON) is None
 
     @pytest.mark.asyncio
     async def test_probe_discharge_number_unavailable(self, hass, battery):
         """Test probe_if_command_set when discharge number is unavailable."""
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
         await _async_set_state(hass, "number.max_discharge", STATE_UNKNOWN)
         await _async_set_state(hass, "number.max_charge", "5000")
         time = datetime.now(pytz.UTC)
@@ -1591,105 +1604,269 @@ class TestQSBatteryProbeIfCommandSet:
         assert result is None
 
 
-class TestQSBatteryGridCharging:
-    """Test QSBattery grid charging methods."""
+class TestGridChargeNumber:
+    """QS-457 AC-11: the grid-charge power number (D3, D15, D16)."""
 
     @pytest.fixture
-    def battery(
-        self,
-        hass,
-        battery_config_entry,
-        battery_home,
-        battery_hass_data,
-    ):
-        """Battery instance with charge_from_grid switch."""
+    def battery(self, hass, battery_config_entry, battery_home, battery_hass_data):
         return QSBattery(
             hass=hass,
             config_entry=battery_config_entry,
             home=battery_home,
             **{
                 CONF_NAME: "Test Battery",
-                CONF_BATTERY_CHARGE_FROM_GRID_SWITCH: "switch.charge_from_grid",
+                CONF_BATTERY_MAX_DISCHARGE_POWER_NUMBER: "number.max_discharge",
+                CONF_BATTERY_MAX_CHARGE_POWER_NUMBER: "number.max_charge",
+                CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER: "number.grid_charge",
                 CONF_BATTERY_CAPACITY: 10000,
+                CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 5000,
+                CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 5000,
             },
         )
 
-    @pytest.mark.asyncio
-    async def test_set_charge_from_grid_enable(self, hass, battery, recorded_service_calls):
-        """Test enabling grid charging."""
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
-        battery.is_charge_from_grid_current = False
-
-        await battery.set_charge_from_grid(True)
-
-        calls = [c for c in recorded_service_calls if c[1] == SERVICE_TURN_ON]
-        assert len(calls) == 1
-        assert calls[0][0] == Platform.SWITCH
+    async def _set_numbers(self, hass, grid="0", grid_attrs=None, discharge="5000"):
+        await _async_set_state(hass, "number.max_discharge", discharge, {"unit_of_measurement": "W"})
+        await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
+        await _async_set_state(hass, "number.grid_charge", grid, grid_attrs or GRID_ATTRS)
 
     @pytest.mark.asyncio
-    async def test_set_charge_from_grid_disable(self, hass, battery, recorded_service_calls):
-        """Test disabling grid charging."""
-        await _async_set_state(hass, "switch.charge_from_grid", "on")
-        battery.is_charge_from_grid_current = True
+    async def test_force_charge_writes_number_and_opens_max_charge(self, hass, battery, recorded_service_calls):
+        """CMD_FORCE_CHARGE(3000) writes 3000 W to the number and max_charging_power to max-charge."""
+        await _async_set_state(hass, "number.max_discharge", "5000", {"unit_of_measurement": "W"})
+        await _async_set_state(hass, "number.max_charge", "1000", {"unit_of_measurement": "W"})
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
+        time = datetime(2024, 1, 1, 22, 0, tzinfo=pytz.UTC)
 
-        await battery.set_charge_from_grid(False)
+        await battery.execute_command(time, copy_command(CMD_FORCE_CHARGE, power_consign=3000))
 
-        calls = [c for c in recorded_service_calls if c[1] == SERVICE_TURN_OFF]
-        assert len(calls) == 1
-
-    @pytest.mark.asyncio
-    async def test_set_charge_from_grid_no_change(self, battery, recorded_service_calls):
-        """Test set_charge_from_grid when value already set."""
-        battery.is_charge_from_grid_current = True
-
-        await battery.set_charge_from_grid(True)
-
-        assert len(recorded_service_calls) == 0
+        writes = [(c[2][ATTR_ENTITY_ID], c[2]["value"]) for c in recorded_service_calls if c[1] == "set_value"]
+        assert ("number.max_charge", 5000) in writes
+        assert writes[-1] == ("number.grid_charge", 3000)
+        assert battery.grid_charge_write_age_s(time) == 0.0
 
     @pytest.mark.asyncio
-    async def test_set_charge_from_grid_none_switch(self, battery, recorded_service_calls):
-        """Test set_charge_from_grid when switch is None."""
-        battery.charge_from_grid_switch = None
+    async def test_other_commands_write_zero_first(self, hass, battery, recorded_service_calls):
+        """Any other command stops a forced charge first (writes 0 before the other numbers)."""
+        await _async_set_state(hass, "number.max_discharge", "0", {"unit_of_measurement": "W"})
+        await _async_set_state(hass, "number.max_charge", "1000", {"unit_of_measurement": "W"})
+        await _async_set_state(hass, "number.grid_charge", "3000", GRID_ATTRS)
 
-        await battery.set_charge_from_grid(True)
+        await battery.execute_command(datetime.now(pytz.UTC), CMD_GREEN_CHARGE_AND_DISCHARGE)
 
-        assert len(recorded_service_calls) == 0
-
-    @pytest.mark.asyncio
-    async def test_is_charge_from_grid_enabled(self, hass, battery):
-        """Test is_charge_from_grid returns True when switch is on."""
-        await _async_set_state(hass, "switch.charge_from_grid", "on")
-
-        result = await battery.is_charge_from_grid()
-
-        assert result is True
+        writes = [(c[2][ATTR_ENTITY_ID], c[2]["value"]) for c in recorded_service_calls if c[1] == "set_value"]
+        assert writes[0] == ("number.grid_charge", 0)
 
     @pytest.mark.asyncio
-    async def test_is_charge_from_grid_disabled(self, hass, battery):
-        """Test is_charge_from_grid returns False when switch is off."""
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
-
-        result = await battery.is_charge_from_grid()
-
-        assert result is False
-
-    @pytest.mark.asyncio
-    async def test_is_charge_from_grid_unavailable(self, hass, battery):
-        """Test is_charge_from_grid returns None when switch is unavailable."""
-        await _async_set_state(hass, "switch.charge_from_grid", STATE_UNAVAILABLE)
-
-        result = await battery.is_charge_from_grid()
-
-        assert result is None
+    async def test_probe_compares_landed_value(self, hass, battery):
+        """The probe compares the snapped (landed) grid-charge value; 0 never confirms a charge."""
+        attrs = {"unit_of_measurement": "W", "min": 0, "max": 10000, "step": 100}
+        command = copy_command(CMD_FORCE_CHARGE, power_consign=3040)
+        await self._set_numbers(hass, grid="3000", grid_attrs=attrs, discharge="0")
+        assert await battery.probe_if_command_set(datetime.now(pytz.UTC), command) is True
+        await self._set_numbers(hass, grid="0", grid_attrs=attrs, discharge="0")
+        assert await battery.probe_if_command_set(datetime.now(pytz.UTC), command) is False
 
     @pytest.mark.asyncio
-    async def test_is_charge_from_grid_no_switch(self, battery):
-        """Test is_charge_from_grid returns None when no switch configured."""
-        battery.charge_from_grid_switch = None
+    async def test_write_skipped_when_already_landed(self, hass, battery, recorded_service_calls):
+        """No write when the number already reads the landed value (no write stamp either)."""
+        await self._set_numbers(hass, grid="3000")
+        await battery.set_grid_charge_power(3000.0)
+        assert not [c for c in recorded_service_calls if c[1] == "set_value"]
+        assert battery.grid_charge_write_age_s(datetime.now(pytz.UTC)) is None
 
-        result = await battery.is_charge_from_grid()
+    @pytest.mark.asyncio
+    async def test_write_without_time_uses_now(self, hass, battery, recorded_service_calls):
+        """The switch callback passes no time: the write is stamped with now."""
+        await self._set_numbers(hass, grid="3000")
+        await battery.set_grid_charge_power(0)
+        assert battery.grid_charge_write_age_s(datetime.now(pytz.UTC)) < 5.0
 
-        assert result is None
+    @pytest.mark.asyncio
+    async def test_write_none_or_unavailable_is_skipped(self, hass, battery, recorded_service_calls):
+        """None power, or an unavailable number, writes nothing."""
+        await battery.set_grid_charge_power(None)
+        await _async_set_state(hass, "number.grid_charge", STATE_UNAVAILABLE)
+        await battery.set_grid_charge_power(1000.0)
+        assert not [c for c in recorded_service_calls if c[1] == "set_value"]
+
+    @pytest.mark.asyncio
+    async def test_write_exception_is_logged(self, hass, battery, caplog):
+        """A failing service call is logged, never raised."""
+        from homeassistant.core import ServiceRegistry
+
+        async def raise_error(self, *args, **kwargs):
+            raise RuntimeError("boom")
+
+        await self._set_numbers(hass, grid="0")
+        with patch.object(ServiceRegistry, "async_call", raise_error):
+            await battery.set_grid_charge_power(1000.0)
+        assert "error setting grid charge power" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_quantum_from_number_step(self, hass, battery):
+        """D15: a 100 W-step number gives a 100 W quantum; a fine step keeps the 50 W constant."""
+        await self._set_numbers(hass, grid_attrs={"unit_of_measurement": "W", "min": 0, "step": 100})
+        assert battery.grid_charge_quantum_w == 100.0
+        await self._set_numbers(hass, grid_attrs={"unit_of_measurement": "W", "min": 0, "step": 1})
+        assert battery.grid_charge_quantum_w == 50.0
+
+    @pytest.mark.parametrize("case", ["missing", "invalid", "unavailable"])
+    @pytest.mark.asyncio
+    async def test_unusable_number_never_written(
+        self, hass, battery_config_entry, battery_home, battery_hass_data, recorded_service_calls, caplog, case
+    ):
+        """No / invalid (min > 0) / unavailable number: no write, probe ignores it, charge_from_grid False."""
+        conf = {
+            CONF_NAME: "Test Battery",
+            CONF_BATTERY_MAX_DISCHARGE_POWER_NUMBER: "number.max_discharge",
+            CONF_BATTERY_MAX_CHARGE_POWER_NUMBER: "number.max_charge",
+            CONF_BATTERY_CAPACITY: 10000,
+            CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 5000,
+            CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 5000,
+        }
+        if case != "missing":
+            conf[CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER] = "number.grid_charge"
+        battery = QSBattery(hass=hass, config_entry=battery_config_entry, home=battery_home, **conf)
+        await _async_set_state(hass, "number.max_discharge", "5000", {"unit_of_measurement": "W"})
+        await _async_set_state(hass, "number.max_charge", "5000", {"unit_of_measurement": "W"})
+        if case == "invalid":
+            await _async_set_state(hass, "number.grid_charge", "500", {"unit_of_measurement": "W", "min": 500})
+        elif case == "unavailable":
+            await _async_set_state(hass, "number.grid_charge", STATE_UNAVAILABLE)
+
+        command = copy_command(CMD_FORCE_CHARGE, power_consign=3000)
+        with caplog.at_level(logging.INFO):
+            assert battery.charge_from_grid is False
+            assert battery.charge_from_grid is False
+            await battery.execute_command(datetime.now(pytz.UTC), command)
+            assert await battery.probe_if_command_set(datetime.now(pytz.UTC), CMD_ON) is True
+
+        assert not [c for c in recorded_service_calls if c[2].get(ATTR_ENTITY_ID) == "number.grid_charge"]
+        if case == "invalid":
+            assert caplog.text.count("has a min above 0") == 1
+        elif case == "unavailable":
+            assert caplog.text.count("grid charge suspended") == 1
+            # the latch re-arms when the number recovers
+            await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
+            assert battery.charge_from_grid is True
+
+    def test_get_grid_charge_power_without_number(self, battery):
+        battery.grid_charge_power_number = None
+        assert battery.get_grid_charge_power() is None
+
+    @pytest.mark.asyncio
+    async def test_get_grid_charge_power_unavailable(self, hass, battery):
+        await _async_set_state(hass, "number.grid_charge", STATE_UNAVAILABLE)
+        assert battery.get_grid_charge_power() is None
+
+    @pytest.mark.asyncio
+    async def test_get_grid_charge_power_non_finite(self, hass, battery):
+        await _async_set_state(hass, "number.grid_charge", "inf", GRID_ATTRS)
+        assert battery.get_grid_charge_power() is None
+        await _async_set_state(hass, "number.grid_charge", "1.5", {"unit_of_measurement": "kW", "min": 0})
+        assert battery.get_grid_charge_power() == 1500
+
+    def test_grace_accessors(self, battery):
+        """D14 grace accessors: None until stamped."""
+        t0 = datetime(2024, 1, 1, 22, 0, tzinfo=pytz.UTC)
+        assert battery.grid_charge_attempt_age_s(t0) is None
+        battery.mark_grid_charge_attempt(t0)
+        assert battery.grid_charge_attempt_age_s(t0.replace(minute=1)) == 60.0
+
+
+def test_legacy_charge_from_grid_switch_ignored(
+    hass, battery_config_entry, battery_home, battery_hass_data, recorded_service_calls
+):
+    """AC-12: a legacy entry with the switch key loads and never calls switch.turn_on/turn_off."""
+    battery = QSBattery(
+        hass=hass,
+        config_entry=battery_config_entry,
+        home=battery_home,
+        **{
+            CONF_NAME: "Legacy Battery",
+            CONF_BATTERY_CHARGE_FROM_GRID_SWITCH: "switch.charge_from_grid",
+            CONF_BATTERY_CAPACITY: 10000,
+        },
+    )
+    assert battery.grid_charge_power_number is None
+    assert not hasattr(battery, "charge_from_grid_switch")
+    assert battery.charge_from_grid is False
+    assert battery._command_to_values(copy_command(CMD_FORCE_CHARGE, power_consign=1000))["grid_charge_power"] is None
+
+
+@pytest.mark.asyncio
+async def test_legacy_switch_never_driven(
+    hass, battery_config_entry, battery_home, battery_hass_data, recorded_service_calls
+):
+    """AC-12: executing commands on a legacy entry never touches the switch domain."""
+    battery = QSBattery(
+        hass=hass,
+        config_entry=battery_config_entry,
+        home=battery_home,
+        **{
+            CONF_NAME: "Legacy Battery",
+            CONF_BATTERY_CHARGE_FROM_GRID_SWITCH: "switch.charge_from_grid",
+            CONF_BATTERY_CAPACITY: 10000,
+        },
+    )
+    await battery.execute_command(datetime.now(pytz.UTC), copy_command(CMD_FORCE_CHARGE, power_consign=1000))
+    await battery.execute_command(datetime.now(pytz.UTC), CMD_ON)
+    assert not [c for c in recorded_service_calls if c[0] == Platform.SWITCH or c[0] == "switch"]
+
+
+@pytest.mark.asyncio
+async def test_switch_off_releases_number(
+    hass, battery_config_entry, battery_home, battery_hass_data, recorded_service_calls
+):
+    """AC-14: switch OFF → grid_charge_power None: no write, probe ignores, a manual value is left."""
+    battery = QSBattery(
+        hass=hass,
+        config_entry=battery_config_entry,
+        home=battery_home,
+        **{
+            CONF_NAME: "Test Battery",
+            CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER: "number.grid_charge",
+            CONF_BATTERY_CAPACITY: 10000,
+            CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 5000,
+        },
+    )
+    await _async_set_state(hass, "number.grid_charge", "2000", GRID_ATTRS)  # a manual forced charge
+    battery.qs_battery_grid_charge_off_peak = False
+
+    assert battery._command_to_values(CMD_ON)["grid_charge_power"] is None
+    await battery.execute_command(datetime.now(pytz.UTC), CMD_ON)
+    assert await battery.probe_if_command_set(datetime.now(pytz.UTC), CMD_ON) is True
+    assert not [c for c in recorded_service_calls if c[2].get(ATTR_ENTITY_ID) == "number.grid_charge"]
+
+
+@pytest.mark.parametrize(
+    ("number", "switch_on", "expected"),
+    [(True, True, True), (True, False, False), (False, True, False)],
+)
+@pytest.mark.asyncio
+async def test_charge_from_grid_requires_number_and_switch(
+    hass, battery_config_entry, battery_home, battery_hass_data, number, switch_on, expected
+):
+    """AC-14 / D9: charge_from_grid = usable number AND switch ON."""
+    conf = {CONF_NAME: "Test Battery", CONF_BATTERY_CAPACITY: 10000}
+    if number:
+        conf[CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER] = "number.grid_charge"
+    battery = QSBattery(hass=hass, config_entry=battery_config_entry, home=battery_home, **conf)
+    await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
+    battery.qs_battery_grid_charge_off_peak = switch_on
+    assert battery.charge_from_grid is expected
+
+
+def test_asked_change_zero_during_force_charge(hass, battery_config_entry, battery_home, battery_hass_data):
+    """AC-17: under CMD_FORCE_CHARGE the chargers never see the forced power as a solar budget."""
+    battery = QSBattery(
+        hass=hass,
+        config_entry=battery_config_entry,
+        home=battery_home,
+        **{CONF_NAME: "Test Battery", CONF_BATTERY_CAPACITY: 10000},
+    )
+    battery.current_command = copy_command(CMD_FORCE_CHARGE, power_consign=3000)
+    assert battery.get_current_battery_asked_change_for_outside_production_system() == 0.0
 
 
 class TestQSBatteryPowerManagement:
@@ -2068,7 +2245,7 @@ class TestQSBatteryProbeChargeNumberNone:
                 CONF_BATTERY_CHARGE_DISCHARGE_SENSOR: "sensor.battery_power",
                 CONF_BATTERY_MAX_DISCHARGE_POWER_NUMBER: "number.max_discharge",
                 CONF_BATTERY_MAX_CHARGE_POWER_NUMBER: "number.max_charge",
-                CONF_BATTERY_CHARGE_FROM_GRID_SWITCH: "switch.charge_from_grid",
+                CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER: "number.grid_charge",
                 CONF_BATTERY_CAPACITY: 10000,
                 CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 5000,
                 CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 5000,
@@ -2078,7 +2255,7 @@ class TestQSBatteryProbeChargeNumberNone:
     @pytest.mark.asyncio
     async def test_probe_returns_none_when_charge_number_unavailable(self, hass, battery):
         """Lines 101-103: probe returns None when max_charging_power state is unavailable."""
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
         await _async_set_state(hass, "number.max_discharge", "5000")
         await _async_set_state(hass, "number.max_charge", STATE_UNAVAILABLE)
         time = datetime.now(pytz.UTC)
@@ -2090,7 +2267,7 @@ class TestQSBatteryProbeChargeNumberNone:
     @pytest.mark.asyncio
     async def test_probe_returns_none_when_charge_number_unknown(self, hass, battery):
         """Lines 101-103: probe returns None when max_charging_power state is unknown."""
-        await _async_set_state(hass, "switch.charge_from_grid", "off")
+        await _async_set_state(hass, "number.grid_charge", "0", GRID_ATTRS)
         await _async_set_state(hass, "number.max_discharge", "5000")
         await _async_set_state(hass, "number.max_charge", STATE_UNKNOWN)
         time = datetime.now(pytz.UTC)
@@ -2217,3 +2394,4 @@ class TestQSBatteryPlatforms:
         platforms = battery.get_platforms()
 
         assert Platform.SENSOR in platforms
+        assert Platform.SWITCH in platforms

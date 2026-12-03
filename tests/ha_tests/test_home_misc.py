@@ -203,7 +203,7 @@ async def test_home_update_loads_forbid_command(
     load.update_live_constraints = AsyncMock(return_value=False)
     load.launch_command = AsyncMock(wraps=load.launch_command)
     # The load's real `father_device` is the home; refuse the amps delta there.
-    home.is_delta_current_acceptable = MagicMock(return_value=False)
+    home.is_delta_current_acceptable = MagicMock(return_value=(False, [1.0, 0.0, 0.0]))
 
     home._chargers = []
     home.physical_battery = None

@@ -4,7 +4,7 @@ slug: solver
 kind: concept
 covers:
   - custom_components/quiet_solar/home_model/solver.py
-last_verified: 2026-09-30
+last_verified: 2026-12-03
 ---
 
 # PeriodSolver
@@ -92,6 +92,35 @@ import by `net_load − F`). Harmless today (pass-1 decision inputs are
 flip-free; the allocation loop re-adds removed energy explicitly), but a
 future reader of the final rebinds must re-derive the physical residual
 before consuming those buckets from a flipped-command call.
+
+### Off-peak grid charge (QS-457)
+
+`solve()` emits `CMD_FORCE_CHARGE` only through `_plan_grid_charge`, run
+**last** — after the surplus pre-discharge, right before the final battery
+recompute — and only when `battery.charge_from_grid` (number usable and the
+QS switch ON), not off-grid, and at least two prices. It is an analytical
+pass, not a constraint: for each off-peak window (a maximal run of
+lowest-price slots, processed chronologically on a running result list) it
+simulates a **hold baseline** (the window as `CMD_GREEN_CHARGE_ONLY`) with a
+**lossy discharge** (`_battery_get_charging_power(..., discharge_efficiency=e)`,
+`e` = one-way efficiency), finds the **deficits** of the peak slots up to the
+next window (grid import, profitable `p_low < e·p`, battery empty, default
+command), caps each by the discharge headroom (`max_discharging_power`, and
+`inv − pv` for a DC battery with an inverter limit) minus what the emptying
+slot already delivered, and transfers stored energy `n_k = c_k / e` capped by
+the forward battery room `min(full − charge)` — so a battery solar will fill
+before the peak is not grid-charged. Hybrid (DC) PV displacement comes first
+(sunny slots forced at `ceil_q(pv × 1.1)`, latest-first), then grid
+(profitable only when `p_low < e²·p`), water-filled at one constant level
+over the window and quantised to `battery.grid_charge_quantum_w`; per-slot
+totals are capped by `max_charging_power` and the amps budget left by the
+loads (`_grid_charge_amps_caps`, from the battery's father or home). A window
+with nothing forced keeps its original commands. The forced consign is the
+**total** charge power: the simulator now keeps it (no rewrite) and models
+it with `Battery.get_forced_charger_power` (AC: PV surplus first then grid;
+DC hybrid: the house is 100 % grid). A battery-only solve still prepares the
+amps budget from `battery.home`. The published trajectory stays lossless at
+discharge (follow-up), so it shows leftover charge after the peak.
 
 On forecast-proven big-sun days the solver runs an aggressive surplus
 pre-discharge that deliberately over-consumes to free battery headroom

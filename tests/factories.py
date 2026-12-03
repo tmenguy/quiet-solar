@@ -549,6 +549,10 @@ def create_minimal_home_model(
     home.name = name
     home.voltage = voltage
     home.is_3p = is_3p
+    # QS-457 D10: Battery.__init__ falls back to the home's configured phases;
+    # pin them so a MagicMock attribute never reads as a truthy 3-phase flag
+    home.configured_3p = is_3p
+    home.mono_phase_index = 0
     home._cars = []
     home._chargers = []
     home._loads = []

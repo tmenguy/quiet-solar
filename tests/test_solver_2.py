@@ -1627,7 +1627,9 @@ def test_prepare_battery_segmentation_first_segment_empty():
     battery_ext = np.zeros(num_slots, dtype=np.float64)
     battery_cmds = [copy_command(CMD_GREEN_CHARGE_AND_DISCHARGE) for _ in range(num_slots)]
     battery_possible_discharge = np.zeros(num_slots, dtype=np.float64)
-    ret = BatteryChargingPower(battery_ext, battery_charge, battery_cmds, {}, {}, 0.0, 0.0, battery_possible_discharge, {})
+    ret = BatteryChargingPower(
+        battery_ext, battery_charge, battery_cmds, {}, {}, 0.0, 0.0, battery_possible_discharge, {}
+    )
 
     with patch.object(solver, "_battery_get_charging_power", return_value=ret):
         to_shave, energy_delta = solver._prepare_battery_segmentation()
@@ -1664,7 +1666,9 @@ def test_prepare_battery_segmentation_null_current_charge():
     battery_ext = np.zeros(num_slots, dtype=np.float64)
     battery_cmds = [copy_command(CMD_GREEN_CHARGE_AND_DISCHARGE) for _ in range(num_slots)]
     battery_possible_discharge = np.zeros(num_slots, dtype=np.float64)
-    ret = BatteryChargingPower(battery_ext, battery_charge, battery_cmds, {}, {}, 0.0, 0.0, battery_possible_discharge, {})
+    ret = BatteryChargingPower(
+        battery_ext, battery_charge, battery_cmds, {}, {}, 0.0, 0.0, battery_possible_discharge, {}
+    )
 
     with patch.object(solver, "_battery_get_charging_power", return_value=ret):
         to_shave, energy_delta = solver._prepare_battery_segmentation()
@@ -2333,3 +2337,66 @@ def test_surplus_off_grid_best_effort_skip():
     load_commands, battery_commands = solver.solve(is_off_grid=True, with_self_test=True)
     assert load_commands is not None
     assert battery_commands is not None
+
+
+def _flat_solver(battery: Battery, house_w: float, pv_w: float, hours: int = 2) -> PeriodSolver:
+    dt = datetime(2024, 6, 1, 0, 0, 0, tzinfo=pytz.UTC)
+    pv = [(dt + timedelta(hours=h), pv_w) for h in range(hours + 1)]
+    ua = [(dt + timedelta(hours=h), house_w) for h in range(hours + 1)]
+    return PeriodSolver(
+        start_time=dt,
+        end_time=dt + timedelta(hours=hours),
+        tariffs=0.2 / 1000.0,
+        actionable_loads=[],
+        battery=battery,
+        pv_forecast=pv,
+        unavoidable_consumption_forecast=ua,
+        step_s=timedelta(hours=1),
+    )
+
+
+def test_force_charge_keeps_consign():
+    """QS-457 D7: the simulator keeps the forced consign and books the grid leg with efficiency."""
+    battery = Battery(name="bat", battery_capacity=20000, device_efficiency=95)
+    battery.max_charging_power = 6000
+    battery._current_charge_value = 0.0
+    solver = _flat_solver(battery, house_w=500.0, pv_w=0.0)
+    num_slots = len(solver._available_power)
+    cmds = [copy_command(CMD_FORCE_CHARGE, power_consign=2000.0) for _ in range(num_slots)]
+
+    res = solver._battery_get_charging_power(existing_battery_commands=cmds)
+
+    assert all(c.is_like(CMD_FORCE_CHARGE) and c.power_consign == 2000.0 for c in res.battery_commands)
+    assert res.battery_charge[0] == pytest.approx(1900.0)
+    assert res.battery_ext_consumption_power[0] == pytest.approx(2000.0)
+    assert res.battery_possible_discharge[0] == 0.0
+    # grid energy = house + grid charge
+    assert res.remaining_grid_energy == pytest.approx(num_slots * 2500.0)
+
+
+def test_lossy_discharge_baseline():
+    """QS-457 D7c: discharge_efficiency=e makes delivering 950 W cost 1000 W of stored power."""
+    battery = Battery(name="bat", battery_capacity=20000, device_efficiency=95)
+    battery.max_discharging_power = 6000
+    battery._current_charge_value = 10000.0
+    solver = _flat_solver(battery, house_w=950.0, pv_w=0.0)
+
+    lossless = solver._battery_get_charging_power()
+    lossy = solver._battery_get_charging_power(discharge_efficiency=0.95)
+
+    assert lossless.battery_charge[0] == pytest.approx(10000.0 - 950.0)
+    assert lossy.battery_charge[0] == pytest.approx(10000.0 - 1000.0)
+    assert lossy.battery_ext_consumption_power[0] == pytest.approx(-950.0)
+
+
+def test_lossy_discharge_limited_by_remaining_charge():
+    """QS-457 D7c: near empty, the lossy discharge delivers only e x what is left."""
+    battery = Battery(name="bat", battery_capacity=20000, device_efficiency=95)
+    battery.max_discharging_power = 6000
+    battery._current_charge_value = 500.0
+    solver = _flat_solver(battery, house_w=950.0, pv_w=0.0)
+
+    lossy = solver._battery_get_charging_power(discharge_efficiency=0.95)
+
+    assert lossy.battery_charge[0] == pytest.approx(0.0)
+    assert lossy.battery_ext_consumption_power[0] == pytest.approx(-475.0)

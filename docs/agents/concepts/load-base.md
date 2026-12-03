@@ -4,7 +4,7 @@ slug: load-base
 kind: concept
 covers:
   - custom_components/quiet_solar/home_model/load.py
-last_verified: 2026-08-07
+last_verified: 2026-12-03
 ---
 
 # AbstractDevice & AbstractLoad
@@ -390,6 +390,10 @@ Switching-cost protection (`AbstractDevice`):
 
 - Phase configuration tracked per device.
 - Power → per-phase amperage conversion for budgeting checks.
+- `configured_3p` — the device's own configured 3-phase flag
+  (`bool(_device_is_3p_conf)`), unlike `physical_3p` which a group derives
+  from its children; the battery phase fallback reads it on the home
+  (QS-457).
 
 ## Key types / structures
 

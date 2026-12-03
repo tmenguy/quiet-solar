@@ -4,7 +4,7 @@ slug: off-grid-mode
 kind: concept
 covers:
   - custom_components/quiet_solar/ha_model/home.py
-last_verified: 2026-08-20
+last_verified: 2026-12-03
 ---
 
 # Off-grid mode
@@ -41,6 +41,11 @@ to avoid false positives from sensor noise). Once tripped:
    arbitrage" goal is overridden by "keep the house running".
 3. **Broadcast**: every household member's `mobile_app` notification
    service receives a high-priority alarm-channel message.
+
+Since QS-457 the load launch gate is live: off-grid, a load command whose
+delta exceeds the shrunk `dyn_group_max_phase_current` can be refused at
+launch (dropped, `FORBID` warning; the next solve re-plans). The solver never
+plans an off-peak grid charge off-grid.
 
 Recovery: when the grid sensor returns to a non-zero stable reading,
 mode reverts to `NORMAL`, suspended `FILLER` constraints resume, and

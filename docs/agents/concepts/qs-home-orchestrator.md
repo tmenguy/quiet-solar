@@ -4,7 +4,7 @@ slug: qs-home-orchestrator
 kind: concept
 covers:
   - custom_components/quiet_solar/ha_model/home.py
-last_verified: 2026-08-20
+last_verified: 2026-12-03
 ---
 
 # QSHome — the orchestrator
@@ -39,6 +39,24 @@ Three cycles, three responsibilities:
   (max 1 per load per cycle, amp budget checked).
 - **Forecast refresh (~30s)** — solar forecast provider polling
   (Solcast / OpenMeteo).
+
+**Launch gates (QS-457)**: after a successful solve the home keeps
+`_battery_plan_slot0` (the plan's first battery command). The battery
+command is popped (oldest due, one per cycle) and **amps-gated like a load**
+(`_battery_gate`): delta = amps(new power) − amps(reference), the power being
+the total consign of a `CMD_FORCE_CHARGE` (else 0) and the reference the
+**measured** grid-charge reading while the current command is a force charge.
+A delta ≤ 0 on every phase skips the gate; a refused command is dropped with
+a `FORBID` warning (the next solve re-emits slot 0). An accepted positive
+delta starts the load loop's `delta_amps`. With no due battery command,
+`_reprobe_battery_force_charge` (D14) re-writes a running force charge whose
+device charge ended — only when it equals `_battery_plan_slot0`, no command
+is running, the battery is not full, and the last attempt and last write are
+both older than `BATTERY_FORCE_CHARGE_REPROBE_GRACE_S` (60 s); every attempt
+is stamped. The load loop's gate is now live (D13): the
+`is_delta_current_acceptable` tuple is unpacked, a delta ≤ 0 (or a 0 W
+command) skips it, and a refused command is dropped without becoming the
+reference for the next due one.
 
 Each cycle is guarded by an `asyncio.Lock` to prevent re-entrance.
 The locks are independent (state polling and load management can

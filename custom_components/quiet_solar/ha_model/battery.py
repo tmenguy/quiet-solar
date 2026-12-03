@@ -2,18 +2,19 @@ import logging
 from datetime import datetime
 from typing import Any
 
+import pytz
 from homeassistant.components import number
 from homeassistant.const import (
     ATTR_ENTITY_ID,
-    SERVICE_TURN_OFF,
-    SERVICE_TURN_ON,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
     Platform,
 )
 
 from ..const import (
+    BATTERY_GRID_CHARGE_POWER_QUANTUM_W,
     CONF_BATTERY_CHARGE_DISCHARGE_SENSOR,
+    CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER,
     CONF_BATTERY_CHARGE_FROM_GRID_SWITCH,
     CONF_BATTERY_CHARGE_PERCENT_SENSOR,
     CONF_BATTERY_MAX_CHARGE_POWER_NUMBER,
@@ -35,6 +36,12 @@ from ..home_model.commands import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# QS-457 D16: grid-charge number status (evaluated lazily, logs latched per status)
+GRID_CHARGE_NUMBER_MISSING = "missing"
+GRID_CHARGE_NUMBER_INVALID = "invalid"
+GRID_CHARGE_NUMBER_UNUSABLE = "unusable"
+GRID_CHARGE_NUMBER_OK = "ok"
+
 
 class QSBattery(HADeviceMixin, Battery):
     conf_type_name = CONF_TYPE_NAME_QSBattery
@@ -48,15 +55,29 @@ class QSBattery(HADeviceMixin, Battery):
         self.max_discharge_number = kwargs.pop(CONF_BATTERY_MAX_DISCHARGE_POWER_NUMBER, None)
         self.max_charge_number = kwargs.pop(CONF_BATTERY_MAX_CHARGE_POWER_NUMBER, None)
         self.charge_percent_sensor = kwargs.pop(CONF_BATTERY_CHARGE_PERCENT_SENSOR, None)
-        self.charge_from_grid_switch = kwargs.pop(CONF_BATTERY_CHARGE_FROM_GRID_SWITCH, None)
+        # QS-457 D3: grid charge is driven by a power number (W starts the
+        # forced charge, 0 stops it); the legacy on/off switch is ignored
+        self.grid_charge_power_number = kwargs.pop(CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER, None)
+        legacy_grid_switch = kwargs.pop(CONF_BATTERY_CHARGE_FROM_GRID_SWITCH, None)
 
         super().__init__(**kwargs)
+
+        if legacy_grid_switch is not None:
+            _LOGGER.debug(
+                "QSBattery %s: legacy charge-from-grid switch %s ignored, configure a grid-charge power number",
+                self.name,
+                legacy_grid_switch,
+            )
+
+        # QS switch "grid charge in off-peak hours" (D6), ON by default
+        self.qs_battery_grid_charge_off_peak = True
+        self._grid_charge_last_write_time: datetime | None = None
+        self._grid_charge_last_attempt_time: datetime | None = None
+        self._grid_charge_number_logged_status: str | None = None
 
         self.attach_power_to_probe(self.charge_discharge_sensor)
 
         self.attach_ha_state_to_probe(self.charge_percent_sensor, is_numerical=True)
-
-        self.is_charge_from_grid_current = None
         # The number-entity write/read/snap/divergence machinery lives in the
         # shared NumberEntityTargeter (review-fix #10 AA2); this battery owns one
         # instance (it holds the per-device divergence latch). The battery keeps
@@ -77,9 +98,10 @@ class QSBattery(HADeviceMixin, Battery):
         # or a restore/max (snap DOWN, never raise past the configured limit).
         # Both the write and the probe read this flag, so they can never derive
         # opposite snap directions.
+        ret: dict[str, Any]
         if command.is_like_one_of_cmds([CMD_ON, CMD_IDLE, CMD_AUTO_GREEN_ONLY, CMD_GREEN_CHARGE_AND_DISCHARGE]):
             ret = {
-                "charge_from_grid": False,
+                "grid_charge_power": 0.0,
                 "max_discharging_power": self.max_discharging_power,
                 "max_discharging_power_snap_up": False,
                 "max_charging_power": self.max_charging_power,
@@ -87,23 +109,26 @@ class QSBattery(HADeviceMixin, Battery):
         elif command.is_like(CMD_GREEN_CHARGE_ONLY):
             # emit the outage safety floor (default 0) instead of a hard 0
             ret = {
-                "charge_from_grid": False,
+                "grid_charge_power": 0.0,
                 "max_discharging_power": self.min_discharging_power,
                 "max_discharging_power_snap_up": True,
                 "max_charging_power": self.max_charging_power,
             }
         elif command.is_like(CMD_FORCE_CHARGE):
+            # QS-457 D7: the consign is the TOTAL charge power, written to the
+            # grid-charge number; the max-charge limit stays wide open
             ret = {
-                "charge_from_grid": True,
+                "grid_charge_power": float(command.power_consign),
                 "max_discharging_power": self.min_discharging_power,
                 "max_discharging_power_snap_up": True,
-                "max_charging_power": command.power_consign,
+                "max_charging_power": self.max_charging_power,
             }
         else:
             raise ValueError("Invalid command")
 
-        if self.charge_from_grid_switch is None:
-            ret["charge_from_grid"] = None
+        # D11 / D16: switch OFF or number missing / invalid / unusable -> QS does not own the number
+        if not self.charge_from_grid:
+            ret["grid_charge_power"] = None
 
         if self.max_discharge_number is None:
             ret["max_discharging_power"] = None
@@ -119,22 +144,36 @@ class QSBattery(HADeviceMixin, Battery):
             _LOGGER.info("=====> Executing green charge only command on the battery!!!!!!!!!!!!!!!!!!!!!!!!!")
 
         cmd_to_vals = self._command_to_values(command)
-        await self.set_charge_from_grid(cmd_to_vals["charge_from_grid"])
+        grid_charge_power = cmd_to_vals["grid_charge_power"]
+        is_forced = command.is_like(CMD_FORCE_CHARGE)
+        if grid_charge_power is not None and not is_forced:
+            # stop a forced charge before anything else
+            await self.set_grid_charge_power(grid_charge_power, time)
         await self.set_max_discharging_power(
             cmd_to_vals["max_discharging_power"], snap_up=cmd_to_vals["max_discharging_power_snap_up"]
         )
         await self.set_max_charging_power(cmd_to_vals["max_charging_power"])
+        if grid_charge_power is not None and is_forced:
+            await self.set_grid_charge_power(grid_charge_power, time)
 
         return False
 
     async def probe_if_command_set(self, time: datetime, command: LoadCommand) -> bool | None:
         cmd_to_vals = self._command_to_values(command)
 
-        is_charge_from_grid = await self.is_charge_from_grid()
-
-        if cmd_to_vals["charge_from_grid"] is not None and is_charge_from_grid is None:
-            _LOGGER.debug("probe_if_command_set: battery probe_if_command_set ret None, is_charge_from_grid None")
-            return None
+        grid_matches = True
+        expected_grid_charge = cmd_to_vals["grid_charge_power"]
+        if expected_grid_charge is not None:
+            grid_charge_power = self.get_grid_charge_power()
+            if grid_charge_power is None:
+                _LOGGER.debug("probe_if_command_set: battery probe_if_command_set ret None, grid charge power None")
+                return None
+            grid_write, grid_landed = self._grid_charge_number_target(expected_grid_charge, warn=False)
+            grid_matches = self._number_reading_matches(
+                self.grid_charge_power_number, grid_charge_power, grid_landed, grid_write, self.max_charging_power
+            )
+            if grid_matches:
+                self._clear_number_divergence_latch(self.grid_charge_power_number, grid_landed)
 
         max_discharge_power = self.get_max_discharging_power()
 
@@ -193,7 +232,7 @@ class QSBattery(HADeviceMixin, Battery):
         if charge_matches:
             self._clear_number_divergence_latch(self.max_charge_number, expected_max_charge)
 
-        return is_charge_from_grid == cmd_to_vals["charge_from_grid"] and discharge_matches and charge_matches
+        return grid_matches and discharge_matches and charge_matches
 
     # ---- thin delegators to the shared NumberEntityTargeter (review-fix #10 AA2) ----
     # The battery keeps these wrappers (and its command semantics above) as its
@@ -237,43 +276,118 @@ class QSBattery(HADeviceMixin, Battery):
             warn=warn,
         )
 
-    async def set_charge_from_grid(self, charge_from_grid: bool | None, blocking: bool = False):
-        if self.charge_from_grid_switch is None or charge_from_grid is None:
-            return
+    # ---- QS-457: grid-charge power number (D3, D11, D14, D15, D16) ----
 
-        if self.is_charge_from_grid_current == charge_from_grid:
-            return
-
-        if charge_from_grid:
-            action = SERVICE_TURN_ON
+    def _grid_charge_number_status(self) -> str:
+        """Lazily evaluated status of the grid-charge number; logs latched per status (D16)."""
+        if self.grid_charge_power_number is None:
+            return GRID_CHARGE_NUMBER_MISSING
+        state = self.hass.states.get(self.grid_charge_power_number)
+        if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+            status = GRID_CHARGE_NUMBER_UNUSABLE
         else:
-            action = SERVICE_TURN_OFF
+            entity_min = coerce_finite_float((state.attributes or {}).get("min"), None)
+            status = GRID_CHARGE_NUMBER_INVALID if entity_min is not None and entity_min > 0 else GRID_CHARGE_NUMBER_OK
 
-        _LOGGER.info("set_charge_from_grid: battery %s %s %s", charge_from_grid, self.charge_from_grid_switch, action)
+        if status != self._grid_charge_number_logged_status:
+            if status == GRID_CHARGE_NUMBER_INVALID:
+                _LOGGER.error(
+                    "QSBattery %s: grid-charge number %s has a min above 0, it cannot stop a forced charge:"
+                    " grid charge disabled",
+                    self.name,
+                    self.grid_charge_power_number,
+                )
+            elif status == GRID_CHARGE_NUMBER_UNUSABLE:
+                _LOGGER.info(
+                    "QSBattery %s: grid-charge number %s unavailable, grid charge suspended",
+                    self.name,
+                    self.grid_charge_power_number,
+                )
+            self._grid_charge_number_logged_status = status
+        return status
 
+    @property
+    def charge_from_grid(self) -> bool:
+        """Grid charge is plannable: usable number AND the off-peak switch ON (D9, D16)."""
+        if not self.qs_battery_grid_charge_off_peak:
+            return False
+        return self._grid_charge_number_status() == GRID_CHARGE_NUMBER_OK
+
+    @property
+    def grid_charge_quantum_w(self) -> float:
+        """Planned grid-charge granularity: the constant or the number's own step, whichever is coarser (D15)."""
+        _step, step_w = self._entity_step(self.grid_charge_power_number, self.max_charging_power)
+        return max(BATTERY_GRID_CHARGE_POWER_QUANTUM_W, step_w)
+
+    def _grid_charge_number_target(self, power_w: float, warn: bool = True) -> tuple[float, int]:
+        """Grid-charge power target — snaps DOWN (never above the amps-capped plan)."""
+        return self._number_helper.target(
+            self.grid_charge_power_number,
+            power_w,
+            snap_up=False,
+            domain_min=0.0,
+            domain_max=self.max_charging_power,
+            warn=warn,
+        )
+
+    def get_grid_charge_power(self) -> int | None:
+        """Current reading of the grid-charge number in W (None when unreadable)."""
+        if self.grid_charge_power_number is None:
+            return None
+        state = self.hass.states.get(self.grid_charge_power_number)
+        if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+            return None
         try:
-            await self.hass.services.async_call(
-                domain=Platform.SWITCH, service=action, target={"entity_id": self.charge_from_grid_switch}
+            res, _ = convert_power_to_w(value=float(state.state), attributes=state.attributes)
+        except TypeError, ValueError:
+            return None
+        value = coerce_finite_float(res, None)
+        if value is None:
+            return None
+        return int(round(value))
+
+    async def set_grid_charge_power(self, power: float | None, time: datetime | None = None, blocking: bool = False):
+        """Write the grid-charge power (W): > 0 starts a forced charge, 0 stops it."""
+        if power is None:
+            return
+        status = self._grid_charge_number_status()
+        if status != GRID_CHARGE_NUMBER_OK:
+            # D16: a missing / invalid / unavailable number is never written
+            _LOGGER.debug(
+                "set_grid_charge_power: %s is %s, write of %s W skipped", self.grid_charge_power_number, status, power
             )
+            return
+
+        val, expected_w = self._grid_charge_number_target(float(power))
+        if self._number_reading_matches(
+            self.grid_charge_power_number, self.get_grid_charge_power(), expected_w, val, self.max_charging_power
+        ):
+            return
+
+        data: dict[str, Any] = {ATTR_ENTITY_ID: self.grid_charge_power_number, number.ATTR_VALUE: val}
+        _LOGGER.info("set_grid_charge_power: battery %s %s", val, self.grid_charge_power_number)
+        self._grid_charge_last_write_time = time if time is not None else datetime.now(pytz.UTC)
+        try:
+            await self.hass.services.async_call(number.DOMAIN, number.SERVICE_SET_VALUE, data, blocking=blocking)
         except Exception as e:
             _LOGGER.error(
-                f"set_charge_from_grid: battery error setting charge from grid {e}", exc_info=True, stack_info=True
+                "set_grid_charge_power: battery error setting grid charge power %s", e, exc_info=True, stack_info=True
             )
 
-    async def is_charge_from_grid(self) -> bool | None:
-        if self.charge_from_grid_switch is None:
+    def grid_charge_write_age_s(self, time: datetime) -> float | None:
+        """Seconds since the last grid-charge write (None = never) — D14 grace."""
+        if self._grid_charge_last_write_time is None:
             return None
+        return (time - self._grid_charge_last_write_time).total_seconds()
 
-        state = self.hass.states.get(self.charge_from_grid_switch)
-        if state is None or state.state in [STATE_UNKNOWN, STATE_UNAVAILABLE]:
-            res = None
-        else:
-            res = state.state == "on"
+    def grid_charge_attempt_age_s(self, time: datetime) -> float | None:
+        """Seconds since the last D14 re-probe attempt (None = never)."""
+        if self._grid_charge_last_attempt_time is None:
+            return None
+        return (time - self._grid_charge_last_attempt_time).total_seconds()
 
-        _LOGGER.info("is_charge_from_grid: battery %s", res)
-
-        self.is_charge_from_grid_current = res
-        return res
+    def mark_grid_charge_attempt(self, time: datetime) -> None:
+        self._grid_charge_last_attempt_time = time
 
     def _number_entity_writable(self, entity_id: str) -> bool:
         """False while the number entity is unknown/unavailable (U4).
@@ -292,7 +406,7 @@ class QSBattery(HADeviceMixin, Battery):
         if self.max_discharge_number is None or power is None:
             return
         if not self._number_entity_writable(self.max_discharge_number):
-            # X8/Y5: the grid switch has already flipped by now — surface the
+            # X8/Y5: the grid-charge number may already be written — surface the
             # half-applied command at info so default installs record it
             _LOGGER.info(
                 "set_max_discharging_power: %s unavailable, deferring write of %s W",
@@ -440,6 +554,10 @@ class QSBattery(HADeviceMixin, Battery):
         if self.current_command.power_consign == 0.0:
             return 0.0
 
+        if self.current_command.is_like(CMD_FORCE_CHARGE):
+            # QS-457 D8: a forced charge is not a solar budget for the chargers
+            return 0.0
+
         if self.is_dc_coupled is False:
             return self.current_command.power_consign
 
@@ -459,5 +577,5 @@ class QSBattery(HADeviceMixin, Battery):
     def get_platforms(self):
         parent = super().get_platforms()
         parent = set(parent)
-        parent.update([Platform.SENSOR])
+        parent.update([Platform.SENSOR, Platform.SWITCH])
         return list(parent)

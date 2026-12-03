@@ -168,8 +168,8 @@ class _ProbeRacingPump(_RacingPump):
     QS-320 needs this for `check_commands`, whose only await is
     `probe_if_command_set`. Real subclasses do await I/O there:
     `QSChargerGeneric.probe_if_command_set` awaits `_do_update_charger_state`, a
-    genuine `hass.services.async_call`, and `QSBattery`'s awaits
-    `is_charge_from_grid()`. Only the bistate probe this test file uses is
+    genuine `hass.services.async_call` (`QSBattery`'s is a pure state read of its
+    numbers since QS-457). Only the bistate probe this test file uses is
     synchronous, hence the injection.
 
     One-shot, like `race_at`: the injected press re-enters

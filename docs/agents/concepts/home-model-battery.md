@@ -4,7 +4,7 @@ slug: home-model-battery
 kind: concept
 covers:
   - custom_components/quiet_solar/home_model/battery.py
-last_verified: 2026-08-20
+last_verified: 2026-12-03
 ---
 
 # Battery (home_model) — pure-domain charge/discharge model
@@ -73,6 +73,24 @@ HA bridge, not by integrality here (review-fix #08 Y8). The solver reads
 this attribute
 to model the floor's discharge during `CMD_GREEN_CHARGE_ONLY` slots (see
 [solver.md](solver.md)).
+
+### Grid charge physics and defaults (QS-457)
+
+- `efficiency` defaults to `BATTERY_DEFAULT_EFFICIENCY_PERCENT` (95) — the
+  **one-way** charge/discharge efficiency `e` (round trip `e²`).
+- `charge_from_grid` is `False` in the domain model; `QSBattery` overrides
+  it (usable number + switch ON).
+- `get_forced_charger_power(...)` is the pure physics of
+  `CMD_FORCE_CHARGE(P)` (P = **total** charge power, no discharge):
+  AC-coupled stores PV surplus first then grid (PV beyond P still serves
+  the house); DC hybrid feeds only the battery (the house is 100 % grid,
+  `P < PV` curtails, `P ≥ PV` adds grid up to the inverter). The grid leg is
+  stored with `e`; a near-full battery back-solves the grid leg.
+- `grid_charge_quantum_w` — planned grid-charge granularity (50 W here).
+- **Phase fallback** (D10): before `super().__init__`, a missing `CONF_IS_3P`
+  follows `home.configured_3p`, and a missing `CONF_MONO_PHASE` on a
+  single-phase battery of a single-phase home follows the home's phase; a
+  configured value always wins.
 
 ## Key types / structures
 

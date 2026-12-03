@@ -42,10 +42,11 @@ from homeassistant.helpers.selector import SelectOptionDict, SelectSelector, Sel
 
 from . import async_reload_quiet_solar
 from .const import (
+    BATTERY_DEFAULT_EFFICIENCY_PERCENT,
     CONF_ACCURATE_POWER_SENSOR,
     CONF_BATTERY_CAPACITY,
     CONF_BATTERY_CHARGE_DISCHARGE_SENSOR,
-    CONF_BATTERY_CHARGE_FROM_GRID_SWITCH,
+    CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER,
     CONF_BATTERY_CHARGE_PERCENT_SENSOR,
     CONF_BATTERY_IS_DC_COUPLED,
     CONF_BATTERY_MAX_CHARGE_PERCENT,
@@ -422,6 +423,8 @@ class QSFlowHandlerMixin(config_entries.ConfigEntryBaseFlow if TYPE_CHECKING els
         add_max_on_off=False,
         add_amps_sensors=False,
         add_phase_number=False,
+        efficiency_default: float = 100,
+        is_3p_default: bool = False,
     ) -> tuple[dict, dict]:
 
         default_name = self.config_entry.data.get(CONF_NAME)
@@ -518,7 +521,7 @@ class QSFlowHandlerMixin(config_entries.ConfigEntryBaseFlow if TYPE_CHECKING els
         if add_is_3p:
             sc.update(
                 {
-                    vol.Optional(CONF_IS_3P, default=self.config_entry.data.get(CONF_IS_3P, False)): cv.boolean,
+                    vol.Optional(CONF_IS_3P, default=self.config_entry.data.get(CONF_IS_3P, is_3p_default)): cv.boolean,
                 }
             )
 
@@ -624,7 +627,9 @@ class QSFlowHandlerMixin(config_entries.ConfigEntryBaseFlow if TYPE_CHECKING els
                 {
                     vol.Optional(
                         CONF_DEVICE_EFFICIENCY,
-                        description={"suggested_value": self.config_entry.data.get(CONF_DEVICE_EFFICIENCY, 100)},
+                        description={
+                            "suggested_value": self.config_entry.data.get(CONF_DEVICE_EFFICIENCY, efficiency_default)
+                        },
                     ): selector.NumberSelector(
                         selector.NumberSelectorConfig(
                             min=1,
@@ -1105,6 +1110,11 @@ class QSFlowHandlerMixin(config_entries.ConfigEntryBaseFlow if TYPE_CHECKING els
         TYPE = QSBattery.conf_type_name
         errors: dict[str, str] = {}
 
+        # QS-457 D10: the 3-phase default follows the home's CONFIGURED flag
+        data_handler = self.hass.data.get(DOMAIN, {}).get(DATA_HANDLER)
+        home = data_handler.home if data_handler is not None else None
+        home_3p = bool(home.configured_3p) if home is not None else False
+
         if user_input is not None:
             # the domain model clamps the floor anyway, but surface a clear error
             # when the user asks for a floor ABOVE the maximum discharge power.
@@ -1115,11 +1125,21 @@ class QSFlowHandlerMixin(config_entries.ConfigEntryBaseFlow if TYPE_CHECKING els
             max_discharge = user_input.get(CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE)
             if floor is not None and max_discharge is not None and float(floor) > float(max_discharge):
                 errors[CONF_BATTERY_MIN_DISCHARGE_POWER_VALUE] = "min_discharge_above_max"
-            else:
+            # a single-phase battery on a 3-phase home must say which phase it is on
+            if home_3p and not user_input.get(CONF_IS_3P, False) and user_input.get(CONF_MONO_PHASE) is None:
+                errors[CONF_MONO_PHASE] = "battery_phase_required"
+            if not errors:
                 r = await self.async_entry_next(user_input, TYPE)
                 return r
 
-        sc_dict, placeholders = self.get_common_schema(type=TYPE)
+        sc_dict, placeholders = self.get_common_schema(
+            type=TYPE,
+            add_efficiency_selector=True,
+            efficiency_default=BATTERY_DEFAULT_EFFICIENCY_PERCENT,
+            add_is_3p=True,
+            is_3p_default=home_3p,
+            add_phase_number=True,
+        )
 
         sc_dict.update(
             {
@@ -1139,12 +1159,13 @@ class QSFlowHandlerMixin(config_entries.ConfigEntryBaseFlow if TYPE_CHECKING els
                 sc_dict, CONF_BATTERY_MAX_DISCHARGE_POWER_NUMBER, False, entity_list=number_entites
             )
             self.add_entity_selector(sc_dict, CONF_BATTERY_MAX_CHARGE_POWER_NUMBER, False, entity_list=number_entites)
+            self.add_entity_selector(
+                sc_dict, CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER, False, entity_list=number_entites
+            )
 
         percent_entities = selectable_percent_sensor_entities(self.hass)
         if len(percent_entities) > 0:
             self.add_entity_selector(sc_dict, CONF_BATTERY_CHARGE_PERCENT_SENSOR, False, entity_list=percent_entities)
-
-        self.add_entity_selector(sc_dict, CONF_BATTERY_CHARGE_FROM_GRID_SWITCH, False, domain=[SWITCH_DOMAIN])
 
         sc_dict.update(
             {

@@ -4,7 +4,7 @@ slug: dynamic-group-tree
 kind: concept
 covers:
   - custom_components/quiet_solar/ha_model/dynamic_group.py
-last_verified: 2026-05-19
+last_verified: 2026-12-03
 ---
 
 # QSDynamicGroup — hierarchical amp budgeting
@@ -32,8 +32,10 @@ from leaf to root.
 
 Two validation methods:
 
-- `is_delta_current_acceptable()` — planning-phase check: "will this
-  change fit in my budget?". Used before scheduling.
+- `is_delta_current_acceptable()` — "will this change fit in my budget?"
+  — returns `(bool, amps)`. Since QS-457 it is a **live launch-time gate**:
+  `QSHome.update_loads` calls it (tuple unpacked) before launching a load
+  or battery command whose delta is positive on some phase.
 - `is_current_acceptable_and_diff()` — execution-phase check: takes
   the worst-case max of (actual measured current + estimated
   consumption). Used right before a command is launched.
@@ -58,7 +60,7 @@ Every command launch validates from leaf to root.
 ## Key types / structures
 
 - `QSDynamicGroup(HADeviceMixin, AbstractDevice)` — tree node.
-- `is_delta_current_acceptable(delta_amps)` — planning check.
+- `is_delta_current_acceptable(delta_amps)` — launch-time gate (QS-457).
 - `is_current_acceptable_and_diff(target_amps)` — execution check
   with measured worst case.
 - Phase-arithmetic helpers — all operate on length-3 arrays.

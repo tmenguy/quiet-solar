@@ -17,7 +17,7 @@ covers:
   - custom_components/quiet_solar/ui/resources/shared/qs-ring-duration-base.js
   - custom_components/quiet_solar/ui/resources/shared/qs-anim-flame.js
   - custom_components/quiet_solar/ui/resources/shared/qs-anim-wave.js
-last_verified: 2026-06-30
+last_verified: 2026-12-03
 ---
 
 # Dashboard generation and JS Lovelace cards
@@ -115,6 +115,11 @@ switch:
 - type: entities
 {%- endif %}
 ```
+
+Inside the `entities` fallback, the battery block lists
+`load_current_command` and — only when the entity exists (a grid-charge
+number is configured) — the `qs_battery_grid_charge_off_peak` switch, in
+both templates (QS-457 D17).
 
 The five JS cards have card-specific YAML input shapes (e.g.,
 `qs-car-card` expects `soc:`, `range_now:`, `charge_type:`, etc.).
