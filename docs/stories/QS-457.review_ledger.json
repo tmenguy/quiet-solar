@@ -110,6 +110,21 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 5,
+      "head": "36dd9277340155df29c97f30ed69c75984a7961b",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-037": "reopened",
+        "F-038": "new"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -1443,20 +1458,20 @@
       "id": "F-037",
       "round": 4,
       "source": "qs-review-edge-case-hunter",
-      "reported_severity": "nice-to-have",
-      "severity_action": "promote",
-      "severity": "should-fix",
-      "where": "custom_components/quiet_solar/ha_model/battery.py:390",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "custom_components/quiet_solar/ha_model/battery.py:159",
       "title": "[discuss] A number dropping to STOP_ONLY while a forced plan is live delays the stop up to ~5 min + grace",
-      "note": "Raised from nice-to-have: real, but it needs a max changed at runtime, and the effect ends by itself at the next solve with no data loss. Decision: (a) arm the owed stop for forced commands too when STOP_ONLY, (b) force a re-solve when the number status changes, or (c) accept the latency, which already existed for UNUSABLE/INVALID.",
-      "verdict": "PLAUSIBLE",
-      "evidence": "custom_components/quiet_solar/ha_model/battery.py:155-173, custom_components/quiet_solar/ha_model/battery.py:442-443",
-      "reproduces_when": "switch ON, current command CMD_FORCE_CHARGE(3000) running, the integration lowers the number's max to 20 W: forced commands only attempt a positive write, which is skipped, and they never arm the owed stop; ensure_grid_charge_stopped counts a current FORCE as stop done; the device keeps charging until the next solve yields a non-forced slot 0",
-      "needs_user": true,
+      "note": "The accepted F-037 fix (user option a) never runs in the real launch / re-probe paths: the base launch_command executes only when the probe does not confirm, and the new test calls execute_command directly. Must-fix because D11 now explicitly claims this situation. Arm the stop independently of the probe, e.g. in ensure_grid_charge_stopped or _launch_battery_command when the switch is ON, the status is STOP_ONLY and the reading is above 0.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/battery.py:137-138,181-183,252; custom_components/quiet_solar/home_model/load.py:1195,1215,1231-1235; custom_components/quiet_solar/ha_model/home.py:3195",
+      "reproduces_when": "Switch ON, current command CMD_FORCE_CHARGE(3000) confirmed, then the integration lowers the grid-charge number's max to 20 W (STOP_ONLY). The queued stale FORCE slot is launched: if it equals current_command, launch_command returns at load.py:1195; otherwise charge_from_grid is False, so the grid leg becomes None and grid_matches stays True (battery.py:137,181-183), while the discharge-floor and max-charge legs already hold the force values, so the probe returns True and launch_command logs 'already set' at load.py:1231. execute_command never runs and the F-037 arm at battery.py:163 is never reached. D14 is cut off the same way (home.py:3195). A following CMD_GREEN_CHARGE_ONLY slot maps to the same discharge and charge values (battery.py:116-123), so it also probes True and skips the F-017 arm. The device keeps force-charging from the grid",
+      "needs_user": false,
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
-      "decided_round": 4,
+      "decided_round": 5,
       "history": [
         {
           "round": 4,
@@ -1469,6 +1484,57 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (a) arm the owed stop for forced commands too when the number is STOP_ONLY"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-1); previous: {\"reported_severity\": \"nice-to-have\", \"severity_action\": \"promote\", \"severity\": \"should-fix\", \"where\": \"custom_components/quiet_solar/ha_model/battery.py:390\", \"verdict\": \"PLAUSIBLE\", \"evidence\": \"custom_components/quiet_solar/ha_model/battery.py:155-173, custom_components/quiet_solar/ha_model/battery.py:442-443\", \"reproduces_when\": \"switch ON, current command CMD_FORCE_CHARGE(3000) running, the integration lowers the number's max to 20 W: forced commands only attempt a positive write, which is skipped, and they never arm the owed stop; ensure_grid_charge_stopped counts a current FORCE as stop done; the device keeps charging until the next solve yields a non-forced slot 0\", \"note\": \"Raised from nice-to-have: real, but it needs a max changed at runtime, and the effect ends by itself at the next solve with no data loss. Decision: (a) arm the owed stop for forced commands too when STOP_ONLY, (b) force a re-solve when the number status changes, or (c) accept the latency, which already existed for UNUSABLE/INVALID.\", \"needs_user\": true}"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "open",
+          "note": "merged: STILL-PRESENT from check, REOPENS applied"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-038",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/ha_model/battery.py:443",
+      "title": "A pending stop with the number INVALID (min > 0) and a current force charge can never clear",
+      "note": "The only effect is a no-op call and a debug log each cycle; nothing is written. Same latch effect as the rejected F-034, but it comes through the clear condition this delta changed (battery.py:445-447), so it is related as NEW.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
