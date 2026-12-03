@@ -140,6 +140,21 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 7,
+      "head": "a22af27f86fa4f8e5a15ad63686be10036756e74",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-040": "new",
+        "F-039": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -1574,7 +1589,7 @@
       "reproduces_when": "grid-charge number with min -500 / max 20 (STOP_ONLY, battery.py:311-316), switch ON, reading -300: the stop arms and 0 is written every 60 s until it reads 0",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 6,
       "history": [
@@ -1589,6 +1604,45 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (a) guard the auto-arm with (reading or 0) > 0"
+        },
+        {
+          "round": 7,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: custom_components/quiet_solar/ha_model/battery.py:441"
+        }
+      ]
+    },
+    {
+      "id": "F-040",
+      "round": 7,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/test_ha_battery.py:2667",
+      "title": "`test_stop_only_number_negative_reading_not_stopped` may pass vacuously: nothing asserts the number is actually STOP_ONLY",
+      "note": "Refuted. With min -500 the min>0 check (battery.py:311) does not fire; max 20 W is below the 50 W quantum (const.py:568), so the status is STOP_ONLY (battery.py:314-316). The switch defaults ON (battery.py:75) and pending starts False, so the guard reaches the changed clause at :441. Under the old truthiness check, -300 would arm and, with no previous write, write 0 (battery.py:467-472), so the test's [] and pending-False assertions would fail: not vacuous. An explicit STOP_ONLY assert would be optional hardening only.",
+      "verdict": "REFUTED",
+      "evidence": "custom_components/quiet_solar/ha_model/battery.py:311-316",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
         }
       ]
     }
