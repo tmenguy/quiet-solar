@@ -125,6 +125,21 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 6,
+      "head": "20c91160242866e94858b586a91521809bddc157",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-039": "new",
+        "F-037": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -1469,7 +1484,7 @@
       "reproduces_when": "Switch ON, current command CMD_FORCE_CHARGE(3000) confirmed, then the integration lowers the grid-charge number's max to 20 W (STOP_ONLY). The queued stale FORCE slot is launched: if it equals current_command, launch_command returns at load.py:1195; otherwise charge_from_grid is False, so the grid leg becomes None and grid_matches stays True (battery.py:137,181-183), while the discharge-floor and max-charge legs already hold the force values, so the probe returns True and launch_command logs 'already set' at load.py:1231. execute_command never runs and the F-037 arm at battery.py:163 is never reached. D14 is cut off the same way (home.py:3195). A following CMD_GREEN_CHARGE_ONLY slot maps to the same discharge and charge values (battery.py:116-123), so it also probes True and skips the F-017 arm. The device keeps force-charging from the grid",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 5,
       "history": [
@@ -1502,6 +1517,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: custom_components/quiet_solar/ha_model/battery.py:437-446"
         }
       ]
     },
@@ -1535,6 +1556,39 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-039",
+      "round": 6,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/ha_model/battery.py:441",
+      "title": "[discuss] The F-037 auto-arm guard is the truthiness of the reading, not `> 0`",
+      "note": "Confirmed: a negative reading arms the stop. But with the switch ON, QS owns the number, and on a STOP_ONLY number the F-017 path (battery.py:159-167) already writes 0 for any reading, so no result is wrong. Only the comment is inaccurate. Decision: (a) guard with `(reading or 0) > 0`; (b) keep the truthiness check and reword the comment.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/battery.py:441",
+      "reproduces_when": "grid-charge number with min -500 / max 20 (STOP_ONLY, battery.py:311-316), switch ON, reading -300: the stop arms and 0 is written every 60 s until it reads 0",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) guard the auto-arm with (reading or 0) > 0"
         }
       ]
     }
