@@ -2642,3 +2642,22 @@ async def test_min_above_zero_number_never_written(
     await _async_set_state(hass, "number.grid_charge", "3000", {"unit_of_measurement": "W", "min": 100})
     await battery.set_grid_charge_power(0)
     assert _grid_writes(recorded_service_calls) == []
+
+
+@pytest.mark.asyncio
+async def test_stop_only_number_during_forced_plan_owes_the_stop(
+    hass, battery_config_entry, battery_home, battery_hass_data, recorded_service_calls
+):
+    """F-037: the number drops to stop-only while the plan still force-charges: the stop is owed at once."""
+    battery = _grid_battery(hass, battery_config_entry, battery_home)
+    forced = copy_command(CMD_FORCE_CHARGE, power_consign=3000)
+    battery.current_command = copy_command(forced)
+    # the integration lowered max while the device still charges at 3000 W
+    await _async_set_state(hass, "number.grid_charge", "3000", {"unit_of_measurement": "W", "min": 0, "max": 20})
+
+    # the stale plan re-issues the force charge: no positive write, but the stop is owed ...
+    await battery.execute_command(datetime.now(pytz.UTC), forced)
+    assert _grid_writes(recorded_service_calls) == []
+    # ... and a current force charge does not count as "the plan owns the number" any more
+    await battery.ensure_grid_charge_stopped()
+    assert _grid_writes(recorded_service_calls) == [0]

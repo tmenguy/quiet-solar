@@ -158,11 +158,12 @@ class QSBattery(HADeviceMixin, Battery):
             await self.set_grid_charge_power(grid_charge_power, time)
         elif (
             grid_charge_power is None
-            and not is_forced
             and self.grid_charge_power_number is not None
             and self.qs_battery_grid_charge_off_peak
+            and (not is_forced or self._grid_charge_number_status() == GRID_CHARGE_NUMBER_STOP_ONLY)
         ):
-            # F-017: the number is unusable now — the stop is owed, retried until it reads 0
+            # F-017: the number is unusable now — the stop is owed, retried until it reads 0.
+            # F-037: a stale forced plan on a number that can no longer run a charge owes it too.
             self._grid_charge_stop_pending = True
             self._grid_charge_stop_from = None
         await self.set_max_discharging_power(
@@ -440,7 +441,10 @@ class QSBattery(HADeviceMixin, Battery):
         current = self.current_command
         stop_done = reading == 0
         if self.qs_battery_grid_charge_off_peak:
-            stop_done = stop_done or (current is not None and current.is_like(CMD_FORCE_CHARGE))
+            # the plan owns the number again only while it can actually run a force charge (F-037)
+            stop_done = stop_done or (
+                current is not None and current.is_like(CMD_FORCE_CHARGE) and self.charge_from_grid
+            )
         elif reading is not None and self._grid_charge_stop_from is not None and reading != self._grid_charge_stop_from:
             _LOGGER.info(
                 "QSBattery %s: grid-charge number set to %s W by hand after the switch OFF, left untouched",
