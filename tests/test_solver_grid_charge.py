@@ -666,6 +666,19 @@ def test_hold_baseline_sizes_the_window():
     assert planned == pytest.approx(1000.0 / E, abs=_tol_wh(solver))
 
 
+def test_plan_grid_charge_unknown_charge_starts_from_empty():
+    """Called directly (solve() skips it, F-018), the pass sizes an unknown charge from empty."""
+    battery = _battery(charge=None)
+    solver = _solver(battery, house=500.0)
+    cmds = [copy_command(CMD_GREEN_CHARGE_AND_DISCHARGE) for _ in solver._prices]
+    out = solver._plan_grid_charge(cmds)
+    forced = {i: c.power_consign for i, c in enumerate(out) if c.is_like(CMD_FORCE_CHARGE)}
+    assert forced
+    planned = sum(p * float(solver._durations_s[i]) / 3600.0 for i, p in forced.items())
+    # from empty: the whole 16 h x 500 W peak is bought off-peak
+    assert planned == pytest.approx(16 * 500.0 / E / E, abs=_tol_wh(solver))
+
+
 def test_floor_credit_only_counted_for_forced_slots():
     """F-016: when the held floor alone covers the need, enough slots are still forced to realise it."""
     # F 500 W against a 500 W night load: the hold baseline discharges 4.2 kWh in the window,
