@@ -28,6 +28,41 @@
       },
       "coderabbit": "unavailable",
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 2,
+      "head": "8bdc7cfb7fde7514affbfd0fd932c08159b64b8c",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "trigger",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-024": "new",
+        "F-025": "new",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-015": "resolved"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -79,7 +114,7 @@
       "reproduces_when": "diagnose Iceberg path: the agent writes the inline `--body \"$(cat <<'QS_BODY' … QS_BODY)\"` form literally, with the delimiter not on its own line",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -94,6 +129,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-diagnose-task.md.j2:189"
         }
       ]
     },
@@ -112,7 +153,7 @@
       "reproduces_when": "the approved follow-up title contains a backtick span, a `$VAR` or a double quote, e.g. Make `max_retries` configurable",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -127,6 +168,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:389"
         }
       ]
     },
@@ -145,7 +192,7 @@
       "reproduces_when": "the user answers \"not sure yet\" during the alignment check of qs-diagnose-task or qs-decompose-epic",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -160,6 +207,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: add an `Open questions` section (when non-empty) to the bug-story and epic-document templates"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/lanes/epic-factory.md:219"
         }
       ]
     },
@@ -178,7 +231,7 @@
       "reproduces_when": "a child task's planner files a follow-up attached to the parent epic (DEC-25), then the epic is resumed",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -193,6 +246,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (a) RESUME lists open issues that declare the epic but are missing from `Decomposition`, and offers to add them"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-decompose-epic.md.j2:203"
         }
       ]
     },
@@ -211,7 +270,7 @@
       "reproduces_when": "the current task's body has no `### Parent epic` section but says \"Refs #300\" about a related non-epic issue",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -226,6 +285,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:376"
         }
       ]
     },
@@ -244,7 +309,7 @@
       "reproduces_when": "RESUME of a legacy epic document with no `wave` column, the user puts new work inside the epic",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -259,6 +324,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: add the `wave` column; the user confirms the waves of the existing rows before the write"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:350"
         }
       ]
     },
@@ -277,7 +348,7 @@
       "reproduces_when": "the user says \"skip alignment\" in qs-decompose-epic FINALIZE when there is a durable decision",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -292,6 +363,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (a) under skip, an epic durable row goes to the wave after the last planned one; reword 'nothing is filed' to 'no follow-up issue is filed'"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:250"
         }
       ]
     },
@@ -310,7 +387,7 @@
       "reproduces_when": "the issue has no single `target:*` label, a durable decision exists in the plan, and the user later names `factory` at Determine NEXT_PHASE",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -325,6 +402,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (b) when target is empty or ambiguous, ask the user for the variant before routing the durable decision"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:411"
         }
       ]
     },
@@ -376,7 +459,7 @@
       "reproduces_when": "the user asks for the follow-up to be filed as `scale:epic`",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -391,6 +474,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:368"
         }
       ]
     },
@@ -409,7 +498,7 @@
       "reproduces_when": "a follow-up body contains a lowercase \"refs #461\"",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -424,6 +513,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:370"
         }
       ]
     },
@@ -442,7 +537,7 @@
       "reproduces_when": "the alignment check adds an inside-the-epic row whose wave is the lowest one left, `land` refuses (e.g. a conflict), and FINALIZE is re-run",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -457,6 +552,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (a) record the hold-back in the document (a note on the row), so it survives a re-run"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/lanes/epic-factory.md:127"
         }
       ]
     },
@@ -508,7 +609,7 @@
       "reproduces_when": null,
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -523,6 +624,342 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/agents/test_plan_mode_loop.py:618"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-decompose-epic.md.j2:224",
+      "title": "The FINALIZE row-selection step (\"every `not filed` row of the lowest wave\") is not told about `(held back)` rows — a held-back row in wave N+1 is the lowest left and gets filed",
+      "note": "Refuted. The agent runs the lane file's FINALIZE procedure step by step (qs-decompose-epic.md.j2:220), and the lane file is inlined. Step 2 of that procedure (epic-factory.md:127-131) says a `(held back)` row is never filed, \"even when its wave is the lowest one left\". epic_doc.py has no row-selection code. This re-raises F-001, a verifier rejection whose region has changed since, so it is NEW.",
+      "verdict": "REFUTED",
+      "evidence": "docs/workflow/lanes/epic-factory.md:127",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/qs-decompose-epic.md.j2:207",
+      "title": "RESUME \"declares this epic\" filter is a literal next-line `#<E>` rule; parse_parent_epic skips blank lines and accepts `340` / `QS-340` (the GitHub issue form renders `### Parent epic\\n\\n340`)",
+      "note": "The filter at qs-decompose-epic.md.j2:207-208 asks for `#{{issue}}` on the very next line. parse_parent_epic (targets.py:257-263) skips blank lines and accepts `340` / `QS-340`, and every issue form has a `parent_epic` input. F-005's own case (a follow-up filed by a planner, with `#<E>` on the next line) still works, so this is a new input, not a reopen. Graded should-fix: the issue is only left out of the offer, nothing is lost, and the maintainer can add the row by hand.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/targets.py:257",
+      "reproduces_when": "an open issue filed through a .github/ISSUE_TEMPLATE form with the `Parent epic` field set to the epic number (body `### Parent epic\\n\\n340`, a blank line and no `#`), then the epic is resumed",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:252",
+      "title": "[discuss] \"skip alignment\" on a legacy epic document with no `wave` column: \"the wave after the last planned one\" is undefined and adding the column needs a question the skip forbids",
+      "note": "DEC-28 (the user confirms the waves of the existing rows, :350-352) and DEC-29 (after a skip, the wave after the last planned one, without asking, :252-253 and :421-423) conflict when the document has no wave column. F-007 and F-008 are each fixed for their own scenario. Decision: (a) the skip still asks that one wave question, which narrows DEC-29; or (b) append the row with no wave, and the maintainer names it at the next FINALIZE (the legacy default of epic-factory.md:126).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:350",
+      "reproduces_when": "qs-decompose-epic FINALIZE on a legacy epic document with no `wave` column, the user says \"skip alignment\", and the check has at least one durable decision to route",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (b) with no wave column, append the row (held back) with no wave; the maintainer names the rows at the next FINALIZE (the skip stays a skip)"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/workflow/lanes/epic-factory.md:125",
+      "title": "A wave whose only `not filed` rows are `(held back)` is still \"the lowest wave that still has a `not filed` row\" → the default files nothing and later waves stall",
+      "note": "A held-back row keeps `not filed` in its issue cell (_macros.md.j2:348-350), so wave 2 is still \"the lowest wave that still has one\". Step 2 then excludes all of its rows, so the default files nothing. This is a new interaction with the F-013 fix, not a regression of it. Graded should-fix: it only affects the default, since RESUME asks which children to file. Fix: \"the lowest wave that still has a `not filed` row that is not held back\".",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/lanes/epic-factory.md:125",
+      "reproduces_when": "wave 1 filed; the user names wave 2 for a durable doc-update row (marked `(held back)`); wave 3 holds planned rows; the next FINALIZE uses the default selection",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:384",
+      "title": "The issue offer has no duplicate check: a re-run after an interruption (or a create_issue.py error after gh created the issue) files a second identical issue",
+      "note": "The number is written only after filing (:395), and nothing searches for an existing issue first, unlike the exact-title search of epic-factory.md:133-136. The crash window is narrow, and the user sees the title again before saying yes. The reviewer's create_issue.py sub-claim is inaccurate: when gh fails, no issue exists, and an unparsable URL raises a traceback, not the `error` JSON (create_issue.py:31-38).",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:395",
+      "reproduces_when": "the session dies after create_issue.py created the follow-up but before its number is written next to the entry; FINALIZE is run again and the user accepts the same offer",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-decompose-epic.md.j2:206",
+      "title": "RESUME search `\"<N> in:body\" --limit 200` matches any body holding the number; past 200 results the declarer may be dropped silently",
+      "note": null,
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/qs-diagnose-task.md.j2:192",
+      "title": "The Iceberg issue's back-link is not covered by the `Refs #<N>` ban: `Refs #<bug>` makes the bug the new issue's parent_epic",
+      "note": "The defect is real but predates this PR, which changed only the Iceberg command. The story lists the back-link as out of scope (\"its labels, its back-link and its decision stay\"), and Follow-ups already files exactly this defect in #460. Decision: (a) add the one-clause `Refs #<N>` ban to the Iceberg bullet now, which widens this story's scope; or (b) leave it to #460, as the story decided.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/targets.py:265",
+      "reproduces_when": "the diagnose agent's Iceberg path writes the superseding issue's back-link as `Refs #<bug>`; the new issue has no `### Parent epic` section, so parse_parent_epic returns the bug number",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) the Iceberg back-link never uses Refs #<N> in any letter case"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:299",
+      "title": "[discuss] Level 1: \"order by a rule independent of the document's choice\" conflicts with \"vary where the document's option lands\" — say which wins",
+      "note": "This is a wording decision with no runtime failure. DEC-23's reason already implies that the varying position wins over a fixed rule. Decide: (a) state that in the prompt, e.g. pick the ordering rule per question so the document's option moves; or (b) keep the current wording.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) the varying position wins: pick the ordering rule per question so the document's option moves"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:321",
+      "title": "`.qs/explain/QS-{{issue}}-<slug>.html` has no rule for an existing slug: a second page silently overwrites the first",
+      "note": null,
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/workflow/adversarial-review.md:155",
+      "title": "[discuss] DEC-28, DEC-29 and DEC-30 (review round 1) live only in the agent prompt; the story's closing line says D5 writes every decision into the workflow docs",
+      "note": "The alignment bullet (adversarial-review.md:155-204) states neither the wave confirmation for a document with no wave column, nor the default wave after a skip, nor the question asked when the target is empty or ambiguous. epic-factory.md:125-126 still gives only the legacy rule. AC-10 is met as written. Decision: (a) add one clause per decision to adversarial-review.md / epic-factory.md; or (b) treat them as prompt-level detail and soften the closing line of the story's Decisions.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/adversarial-review.md:194",
+      "reproduces_when": null,
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) one clause per rule (DEC-28, DEC-29, DEC-30 and F-018) in adversarial-review.md and epic-factory.md"
         }
       ]
     }
