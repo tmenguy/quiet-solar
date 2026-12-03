@@ -192,7 +192,12 @@ move between four modes; DIAGNOSE is the durable default.
   heredoc — carrying the full
   diagnosis and a back-link ("Supersedes #<N>" — never `Refs #<N>`, in
   any letter case: `targets.parse_parent_epic` would read the bug as the
-  new issue's parent epic); then a **per-case human decision**: (a)
+  new issue's parent epic). Before filing — and again on any re-run —
+  look for an open issue with that exact title whose body already says
+  "Supersedes #<N>"
+  (`gh issue list --state open --search "\"<title>\" in:title" --json number,title,body`)
+  and adopt it instead of filing a second one; then a **per-case human
+  decision**: (a)
   close this bug as superseded, or (b) ship a minimal containment fix
   here and link.
 - **Doc-maintenance sub-step.** Run

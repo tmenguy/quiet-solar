@@ -149,7 +149,13 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
         "the waves of the existing rows",
         "the wave after the last planned one",
     ),
-    "docs/workflow/lanes/bug-product.md": (".qs/explain/", "create_issue.py", "**Open questions**"),
+    "docs/workflow/lanes/bug-product.md": (
+        ".qs/explain/",
+        "create_issue.py",
+        "**Open questions**",
+        # Review round 3 F-030.
+        "already says \"Supersedes #<N>\"",
+    ),
 }
 
 # QS-458 C-11 / C-12 / C-14: strings the workflow docs must no longer hold.
@@ -536,8 +542,10 @@ ALIGNMENT_TOKENS: tuple[str, ...] = (
     "no `kind:*`",
     "--title '<title>'",
     # Review round 2: F-020 (no duplicate issue), F-023 (the moving position wins).
-    "gh issue list --state all",
+    "gh issue list --state open",
     "the moving position wins",
+    # Review round 3 F-027: only this task's own open follow-up is adopted.
+    'whose body opens with "Follow-up of QS-<N>"',
 )
 
 
@@ -656,6 +664,9 @@ def test_iceberg_check_files_through_create_issue(harness_dir: Path) -> None:
     assert "gh issue create" not in iceberg
     # Review round 2 F-022: the back-link is never read as a parent epic.
     assert "never `Refs #<N>`" in iceberg
+    # Review round 3 F-030: a re-run adopts the superseding issue it already filed.
+    assert "gh issue list --state open" in iceberg
+    assert "adopt" in iceberg
 
 
 @pytest.mark.parametrize("name", STORY_PLANNERS)

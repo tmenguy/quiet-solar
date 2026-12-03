@@ -192,7 +192,9 @@ options (numbered text only in a session that has neither):
     nor a re-run files it — or outside it — a note in `Decisions` and the
     same issue offer. A legacy epic document gains a `wave` column only
     after the user confirms the waves of the existing rows. Before
-    filing, an issue with the same title is looked for and adopted.
+    filing, an open issue with the same title that this task already
+    filed (its body opens with "Follow-up of QS-<N>") is looked for and
+    adopted; any other match is ignored.
   - **[Durable decision]** — a decision that adds, changes or departs
     from a rule, a convention or an architectural decision a repo doc
     states or should state, when no doc update already planned records

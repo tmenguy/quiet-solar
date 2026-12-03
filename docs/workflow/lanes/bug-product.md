@@ -87,7 +87,9 @@ evidence before hypotheses, hypotheses before cause, cause before plan.
   generic? If iceberg → create a new issue labelled
   `kind:feature,target:product,scale:task` (or, for an epic,
   `target:product,scale:epic` and **no kind**) with
-  `python scripts/qs/create_issue.py`, carrying the full diagnosis
+  `python scripts/qs/create_issue.py` (after a crash, a re-run adopts
+  an open issue with the same title that already says "Supersedes #<N>"
+  instead of filing a second one), carrying the full diagnosis
   and a back-link; then a **per-case human decision**: (a) close this
   bug as superseded, or (b) ship a minimal containment fix here and
   link.
