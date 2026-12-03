@@ -438,7 +438,7 @@ class QSBattery(HADeviceMixin, Battery):
             not self._grid_charge_stop_pending
             and self.qs_battery_grid_charge_off_peak
             and self._grid_charge_number_status() == GRID_CHARGE_NUMBER_STOP_ONLY
-            and self.get_grid_charge_power()
+            and (self.get_grid_charge_power() or 0) > 0
         ):
             # F-037: the number can no longer run a charge but still reads one — whatever the
             # plan (a stale force charge is confirmed by the probe and never executed), stop it

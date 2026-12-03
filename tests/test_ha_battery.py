@@ -2662,3 +2662,15 @@ async def test_stop_only_number_during_forced_plan_owes_the_stop(
     # as "the plan owns the number" any more
     await battery.ensure_grid_charge_stopped()
     assert _grid_writes(recorded_service_calls) == [0]
+
+
+@pytest.mark.asyncio
+async def test_stop_only_number_negative_reading_not_stopped(
+    hass, battery_config_entry, battery_home, battery_hass_data, recorded_service_calls
+):
+    """F-039: only a positive reading (a real charge) arms the per-cycle stop."""
+    battery = _grid_battery(hass, battery_config_entry, battery_home)
+    await _async_set_state(hass, "number.grid_charge", "-300", {"unit_of_measurement": "W", "min": -500, "max": 20})
+    await battery.ensure_grid_charge_stopped()
+    assert _grid_writes(recorded_service_calls) == []
+    assert battery._grid_charge_stop_pending is False
