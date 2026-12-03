@@ -9,6 +9,10 @@ with different mechanics:
 | OpenCode        | `.opencode/agents/`| UI agent picker    | HTTP API: POST /session + POST /session/<id>/prompt_async (no reload) | `permission:` block   |
 | Codex (future)  | `.codex/agents/`   | TBD                | TBD                           | TBD                   |
 
+On Claude the three planners (`qs-create-plan`, `qs-diagnose-task`,
+`qs-decompose-epic`) also hold the `Artifact` tool, to publish the
+alignment check's explanation page (QS-458).
+
 **Why no Cursor row?** Cursor was dropped in QS-357. It natively reads
 `.claude/agents/` — a project `.cursor/agents/` copy only takes
 precedence on a name clash — so the mirrored third copy bought nothing
@@ -21,8 +25,10 @@ rules) MUST stay aligned across harnesses. The **frontmatter** and the
 [project-rules.md](project-rules.md) § "Harness sync": handoff /
 session-spawn blocks (Claude prints launchers for the user; OpenCode
 runs `spawn_session.py` in-band), the per-harness "Code intelligence
-(LSP)" sections, slash-form vs bare phase references, and tool-guard
-prose matching each harness's permission model. The mechanical handoff
+(LSP)" sections, slash-form vs bare phase references, tool-guard
+prose matching each harness's permission model, and the level-2
+explanation of the planners' alignment check (an interactive HTML page
+under `.qs/explain/` on Claude, text on OpenCode — QS-458). The mechanical handoff
 logic itself is isolated in Python (`scripts/qs/launchers/`).
 
 ## Code intelligence (LSP)

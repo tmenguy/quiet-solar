@@ -10,7 +10,7 @@ description: >-
   epic issue, then hands off to finish-task. Runs inside the epic's
   short-lived worktree after /setup-task. Use when the user says
   "decompose epic" or "plan this epic".
-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, LSP, AskUserQuestion
+tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, LSP, AskUserQuestion, Artifact
 model: [[ model ]]
 [% endblock %]
 [% block frontmatter_opencode %]
@@ -194,9 +194,23 @@ valid answer. See
 
 ### RESUME (re-entry — e.g. to file the next wave)
 
-Show the decomposition table (filed vs. `not filed`) and ask what to do:
+Show the decomposition table (filed vs. `not filed`, and the
+`(held back)` rows) and ask what to do:
 file the next child(ren), amend the document (a new decision, a
-re-plan), or both — then FINALIZE. Review in RESUME runs **only on the
+re-plan), or both — then FINALIZE. A `(held back)` mark comes off only
+on the user's yes.
+
+Also list the open issues that declare this epic but are missing from
+the table — a child task's planner may have filed a follow-up attached
+to it:
+`gh issue list --state open --search "{{issue}} in:body" --limit 200 --json number,title,body`
+(the search only narrows), keeping those that declare this epic the way
+`targets.parse_parent_epic` reads it: a `### Parent epic` heading whose
+first non-empty line is `#<N>`, `<N>`, `QS-<N>` or `QS-#<N>` with
+`<N>` = {{issue}} (the GitHub issue forms write the bare number after a
+blank line), or, with no such section, a `Refs #{{issue}}` in any letter
+case. Offer to add each as a row (its number in the `issue`
+cell); add only those the user accepts. Review in RESUME runs **only on the
 explicit REVIEW intent**; it is never automatic.
 
 ### FINALIZE (on confirmed intent)
@@ -372,7 +386,9 @@ tool.
   its `@out` hints declare (`docs/epics/img/QS-{{issue}}-*.svg`). Write
   the SVGs only through
   `python scripts/qs/mermaid_svg.py render docs/epics/QS-{{issue}}.md`.
-  No other file, and never a commit or push of your own: the document
+  No other file[% if harness == "claude" %] except the alignment check's
+  explanation pages under `.qs/explain/` (gitignored, never committed)[% endif %],
+  and never a commit or push of your own: the document
   reaches `main` through `epic_doc.py land` only, never through
   `create_pr.py` (its `Fixes #<N>` would close the epic).
 - The epic issue body is written through `epic_doc.py sync-issue` only —

@@ -152,10 +152,64 @@ options (numbered text only in a session that has neither):
 - **`discuss` batch**, after a review: the decisions the reviewers
   raised, with a recommended option first and a "trust you" shortcut for
   three or more.
-- **Alignment check**, the first step of FINALIZE: 3–6 questions about
-  what the plan *does* in concrete situations, options shuffled and no
-  recommendation. A mismatch is integrated into the plan (and its
-  `Decisions`) or challenged, until the user and the plan agree.
+- **Alignment check**, the first step of FINALIZE (QS-458). Three goals:
+  shared understanding, course correction (an answer may reopen a
+  decision), knowledge capture (an answer may bring context written
+  nowhere). It always runs; "skip alignment" skips the questions only.
+  - **What to ask** — at least one question, no fixed number: first the
+    general principle (the approach and why it beats the expected
+    alternatives), then every durable decision, then what the plan
+    *does* in concrete situations for the decisions that matter (a new
+    dependency, a change in how the product or pipeline runs, a departure
+    from a written rule, a kept limitation, scope or rollout, a policy
+    that changes behaviour). Never about code details.
+  - **Level 1** — 2–4 options described with equal care, in an order
+    that does not depend on the document's choice, the document's option
+    landing in a different place from one question to the next; no
+    recommendation. A complex question adds **Explain first**.
+  - **Level 2** — on "Explain first", a doubt, or (on Claude) at the
+    user's request: one concrete case walked step by step, then the same
+    question again. Text with a small diagram on both harnesses; on
+    Claude, for several moving parts, also a self-contained interactive
+    HTML page written to `.qs/explain/` (gitignored) and published as an
+    artifact when the session can.
+  - **A diverging answer** is understood before it is integrated:
+    inattention, a comprehension gap, or a real disagreement (ask what
+    and why). Once confirmed it is integrated (its reason, unwritten
+    context included, goes in the "why" of its `Decisions` entry) or
+    challenged with a concrete case. "Not sure yet" → `Open questions`,
+    with the provisional answer.
+  - **Growth kept out** is a follow-up. In a plan or a diagnosis: an
+    entry under `Follow-ups`, and an issue offered with its exact title,
+    body and lane labels, filed with `create_issue.py` only on the
+    user's yes ("not yet" is an option). Its body never carries
+    `Refs #<N>` (read as a parent-epic declaration); when the task has a
+    parent epic the user chooses whether to attach it through a
+    `### Parent epic` section (only when the parent epic's document
+    exists); the epic's next RESUME offers to add it to its table. In an
+    epic the user says whether the work is inside it — a `not filed` row
+    in a later wave, marked `(held back)` so that neither this FINALIZE
+    nor a re-run files it — or outside it — a note in `Decisions` and the
+    same issue offer. A legacy epic document gains a `wave` column only
+    after the user confirms the waves of the existing rows. Before
+    filing, an open issue with the same title that this task already
+    filed (its body opens with "Follow-up of QS-<N>") is looked for and
+    adopted; any other match is ignored.
+  - **[Durable decision]** — a decision that adds, changes or departs
+    from a rule, a convention or an architectural decision a repo doc
+    states or should state, when no doc update already planned records
+    it. It is flagged in its question and marked `(durable → <doc>)` in
+    `Decisions`. The doc is the one that already states the rule; else
+    `docs/workflow/project-rules.md` (pipeline),
+    `docs/product/architecture.md` (architecture) or
+    `docs/agents/principles/` (domain). Routing: on a `target:factory`
+    plan, a task and an acceptance criterion; otherwise a follow-up
+    labelled `kind:feature,target:factory,scale:task` (only the factory
+    implement agent may edit `docs/**`); when the target is
+    empty or ambiguous, the planner asks the variant first and uses the
+    answer at NEXT_PHASE too; in an epic, a child row — after a "skip alignment",
+    in the wave after the last planned one (appended without a wave in a
+    document with no `wave` column).
 
 ## Code reviewers (spawned by the implement agents' review loop)
 

@@ -145,3 +145,8 @@ def test_gitignore_ignores_rendered_agent_files(glob: str) -> None:
         f"{glob!r} missing from .gitignore — the rendered agent files "
         f"(QS-357) would be offered for commit. Patterns: {patterns}"
     )
+
+
+def test_gitignore_ignores_explain_pages() -> None:
+    """QS-458 AC-6: the planners' level-2 explanation pages are never committed."""
+    assert ".qs/explain/" in _patterns()
