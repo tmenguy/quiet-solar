@@ -1,0 +1,490 @@
+#!/usr/bin/env python3
+"""Read and write an issue's native GitHub links, and keep their text copy (QS-467).
+
+Two relations, both GitHub's own (story QS-467, D1):
+
+- **sub-issue** — the filiation: which task an issue was born from;
+- **blocked by** — the order: what an issue must wait for.
+
+This module is the only place that reads or writes them, for the CLI and
+for :mod:`context` alike. Every link it writes is also copied into the
+issue's body, in a block it keeps up to date (D17)::
+
+    <!-- qs-links:start -->
+    **Links** — kept by the pipeline; GitHub's own links are the truth.
+    - Born from: #467
+    - Blocked by: #470, #471
+    <!-- qs-links:end -->
+
+GitHub's links stay the truth; the copy is for a reader of the issue and
+for :mod:`context` when the links cannot be read (D18).
+
+Usage::
+
+    python scripts/qs/issue_links.py show --issue N
+    python scripts/qs/issue_links.py add --issue N [--parent P] [--blocked-by M[,M…]]
+    python scripts/qs/issue_links.py sync --issue N
+
+``show`` prints the issue's links; ``add`` posts the missing ones and
+refreshes the text copy; ``sync`` rewrites the text copy from the native
+links (a link changed by hand). Exit codes: 0 = done; 1 = a link or the
+text copy failed, or the links could not be read (an ``{"error",
+"detail"}`` object); 2 = bad arguments, nothing run.
+
+Never decide "blocked" from the issue's ``issue_dependencies_summary`` or
+from the ``is:blocked`` search: both lag after a write. An issue is
+blocked when at least one of its blockers is open.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from collections.abc import Sequence
+from typing import Any
+
+from utils import output_json, run_gh  # type: ignore[import-not-found]
+
+QUERY = (
+    "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name)"
+    "{issue(number:$number){number title body labels(first:100){nodes{name}} parent{number state} "
+    "blockedBy(first:100){nodes{number state}}}}}"
+)
+ISSUES = "repos/{owner}/{repo}/issues/"
+
+START = "<!-- qs-links:start -->"
+END = "<!-- qs-links:end -->"
+HEADER = "**Links** — kept by the pipeline; GitHub's own links are the truth."
+BORN_FROM = "Born from"
+BLOCKED_BY = "Blocked by"
+_NUMBER_RE = re.compile(r"#(\d+)")
+_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
+
+
+class LinkError(Exception):
+    """``gh`` answered, and the answer is unusable.
+
+    Raised only for a non-zero exit, unparseable JSON, a GraphQL
+    ``errors`` field, a null issue, a missing key or a value of the wrong
+    shape. An exception raised by the subprocess call itself (``OSError``
+    when ``gh`` is missing) propagates unchanged.
+    """
+
+
+# ---------------------------------------------------------------------------
+# Reading
+# ---------------------------------------------------------------------------
+
+
+def _int(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"expected an integer, got {value!r}")
+    return value
+
+
+def _str(value: Any) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise TypeError(f"expected a string, got {value!r}")
+    return value
+
+
+def _ref(node: Any) -> dict[str, Any]:
+    """An issue reference reduced to its number and lower-case state."""
+    state = node["state"]
+    if not isinstance(state, str):
+        raise TypeError(f"expected a state, got {state!r}")
+    return {"number": _int(node["number"]), "state": state.lower()}
+
+
+def _nodes(connection: Any) -> list[Any]:
+    if connection is None:
+        return []
+    nodes = connection["nodes"]
+    if nodes is None:
+        return []
+    if not isinstance(nodes, list):
+        raise TypeError(f"expected a list, got {nodes!r}")
+    return nodes
+
+
+def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
+    """Read an issue's title, labels, body and links in ONE GraphQL call.
+
+    Returns ``{"issue", "title", "labels", "parent", "blocked_by",
+    "body"}``: ``parent`` is ``{"number", "state"}`` or ``None``;
+    ``blocked_by`` lists every blocker, open or closed, ascending, each
+    ``{"number", "state"}`` with a lower-case state; ``labels`` is a list
+    of names. A null title or body becomes ``""``, a null list ``[]``.
+
+    Raises :class:`LinkError` when the answer is unusable; lets an
+    exception of the subprocess call propagate.
+    """
+    result = run_gh(
+        [
+            "api",
+            "graphql",
+            "-f",
+            f"query={QUERY}",
+            "-F",
+            "owner={owner}",
+            "-F",
+            "name={repo}",
+            "-F",
+            f"number={issue}",
+        ],
+        check=False,
+        stdin=stdin,
+    )
+    if result.returncode != 0:
+        raise LinkError(result.stderr.strip() or f"gh api graphql exited {result.returncode}")
+    try:
+        data = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise LinkError(f"unparseable answer: {exc}") from exc
+    try:
+        if data.get("errors"):
+            raise LinkError(f"GraphQL errors: {json.dumps(data['errors'])}")
+        node = data["data"]["repository"]["issue"]
+        if node is None:
+            raise LinkError(f"issue #{issue} not found")
+        parent = node["parent"]
+        blockers = sorted((_ref(n) for n in _nodes(node["blockedBy"])), key=lambda ref: ref["number"])
+        return {
+            "issue": _int(node["number"]),
+            "title": _str(node["title"]),
+            "labels": [_str(label["name"]) for label in _nodes(node["labels"])],
+            "parent": None if parent is None else _ref(parent),
+            "blocked_by": blockers,
+            "body": _str(node["body"]),
+        }
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise LinkError(f"unexpected answer shape: {exc!r}") from exc
+
+
+# ---------------------------------------------------------------------------
+# Writing the links
+# ---------------------------------------------------------------------------
+
+
+def _rest_id(number: int) -> tuple[int | None, str]:
+    """The REST ``id`` of an issue (not its number), or ``(None, gh's error line)``."""
+    result = run_gh(["api", f"{ISSUES}{number}", "--jq", ".id"], check=False)
+    if result.returncode != 0:
+        return None, result.stderr.strip()
+    try:
+        return int(result.stdout.strip()), ""
+    except ValueError:
+        return None, f"unexpected id answer: {result.stdout.strip()!r}"
+
+
+def _link(kind: str, target: int, status: str, detail: str = "") -> dict[str, Any]:
+    return {"type": kind, "target": target, "status": status, "detail": detail}
+
+
+def _has_link(links: dict[str, Any], kind: str, target: int) -> bool:
+    if kind == "parent":
+        return links["parent"] is not None and links["parent"]["number"] == target
+    return any(ref["number"] == target for ref in links["blocked_by"])
+
+
+def _post(issue: int, kind: str, target: int) -> dict[str, Any]:
+    """Post one missing link; on a refusal, read once more to classify it."""
+    rest_id, error = _rest_id(issue if kind == "parent" else target)
+    if rest_id is None:
+        return _link(kind, target, "failed", error)
+    if kind == "parent":
+        cmd = ["api", "-X", "POST", f"{ISSUES}{target}/sub_issues", "-F", f"sub_issue_id={rest_id}"]
+    else:
+        cmd = ["api", "-X", "POST", f"{ISSUES}{issue}/dependencies/blocked_by", "-F", f"issue_id={rest_id}"]
+    result = run_gh(cmd, check=False)
+    if result.returncode == 0:
+        return _link(kind, target, "added")
+    error = result.stderr.strip()
+    # A 422 does not say whether the link exists (a duplicate, or a stale
+    # first read) or was refused: the links themselves say.
+    try:
+        if _has_link(read_links(issue), kind, target):
+            return _link(kind, target, "already")
+    except LinkError:
+        pass
+    return _link(kind, target, "failed", error)
+
+
+def add_links(issue: int, parent: int | None = None, blocked_by: Sequence[int] = ()) -> list[dict[str, Any]]:
+    """Add the missing links of ``issue``; return one status per requested link.
+
+    Each entry is ``{"type": "parent"|"blocked_by", "target", "status":
+    "added"|"already"|"failed", "detail"}``. A link that exists is
+    ``already`` and is not posted; an issue that has another parent is
+    never re-parented; a repeated blocker is linked once; one failed link
+    never stops the others. Raises :class:`LinkError` when the current
+    links cannot be read. The text copy is not refreshed here: callers
+    run :func:`sync_text` once, after.
+    """
+    current = read_links(issue)
+    links: list[dict[str, Any]] = []
+    if parent is not None:
+        existing = current["parent"]
+        if existing is not None and existing["number"] == parent:
+            links.append(_link("parent", parent, "already"))
+        elif existing is not None:
+            links.append(_link("parent", parent, "failed", f"already a sub-issue of #{existing['number']}"))
+        else:
+            links.append(_post(issue, "parent", parent))
+    for blocker in dict.fromkeys(blocked_by):
+        if _has_link(current, "blocked_by", blocker):
+            links.append(_link("blocked_by", blocker, "already"))
+        else:
+            links.append(_post(issue, "blocked_by", blocker))
+    return links
+
+
+# ---------------------------------------------------------------------------
+# The text copy
+# ---------------------------------------------------------------------------
+
+
+def _find_block(lines: list[str]) -> tuple[str, int, int]:
+    """Locate the block in ``lines`` (each with its own line ending).
+
+    Returns ``("none", -1, -1)``, ``("broken", -1, -1)`` or ``("ok",
+    start, end)`` with the indexes of the two marker lines. A marker is a
+    whole line, ignored inside a fenced code block. The block is the last
+    start marker followed by an end marker; a start with no end after it,
+    or an end with no start before it, makes the block broken.
+    """
+    fence: str | None = None
+    starts: list[int] = []
+    ends: list[int] = []
+    for index, line in enumerate(lines):
+        match = _FENCE_RE.match(line)
+        if fence is None and match:
+            fence = match.group(1)[0] * 3
+            continue
+        if fence is not None:
+            if line.strip().startswith(fence):
+                fence = None
+            continue
+        if line.strip() == START:
+            starts.append(index)
+        elif line.strip() == END:
+            ends.append(index)
+    if not starts and not ends:
+        return "none", -1, -1
+    if not starts or not ends or ends[0] < starts[0]:
+        return "broken", -1, -1
+    start = starts[-1]
+    after = [end for end in ends if end > start]
+    if not after:
+        return "broken", -1, -1
+    return "ok", start, after[0]
+
+
+def _read_block(lines: list[str], start: int, end: int) -> dict[str, Any] | None:
+    parent: int | None = None
+    blockers: set[int] = set()
+    for line in lines[start + 1 : end]:
+        numbers = [int(n) for n in _NUMBER_RE.findall(line)]
+        if BORN_FROM in line:
+            if not numbers:
+                return None
+            parent = numbers[0]
+        elif BLOCKED_BY in line:
+            if not numbers:
+                return None
+            blockers.update(numbers)
+    return {"parent": parent, "blocked_by": sorted(blockers)}
+
+
+def links_block_status(body: str) -> str:
+    """``"none"`` (no block), ``"broken"`` (not to be trusted) or ``"ok"``."""
+    lines = body.splitlines(keepends=True)
+    status, start, end = _find_block(lines)
+    if status == "ok" and _read_block(lines, start, end) is None:
+        return "broken"
+    return status
+
+
+def parse_links_block(body: str) -> dict[str, Any] | None:
+    """Read the text copy: ``{"parent": int | None, "blocked_by": [int, …]}``.
+
+    ``None`` when the body has no block **or a broken one** — a block that
+    cannot be trusted is never read as "no blocker".
+    """
+    lines = body.splitlines(keepends=True)
+    status, start, end = _find_block(lines)
+    if status != "ok":
+        return None
+    return _read_block(lines, start, end)
+
+
+def _render(parent: int | None, blockers: Sequence[int], eol: str) -> str:
+    """The block for these links, without a final line ending; ``""`` without any link."""
+    if parent is None and not blockers:
+        return ""
+    lines = [START, HEADER]
+    if parent is not None:
+        lines.append(f"- {BORN_FROM}: #{parent}")
+    if blockers:
+        lines.append(f"- {BLOCKED_BY}: " + ", ".join(f"#{n}" for n in sorted(set(blockers))))
+    lines.append(END)
+    return eol.join(lines)
+
+
+def _ending(line: str) -> str:
+    return line[len(line.rstrip("\r\n")) :]
+
+
+def _with_block(body: str, parent: int | None, blockers: Sequence[int]) -> str | None:
+    """``body`` with its block set to these links; ``None`` when the block is broken.
+
+    The block is rewritten where it stands, in the body's own line ending;
+    the text outside it is kept as read. A body without a block gets it
+    appended after one blank line; an empty body gets the block alone; a
+    block left without any link is removed.
+    """
+    eol = "\r\n" if "\r\n" in body else "\n"
+    block = _render(parent, blockers, eol)
+    lines = body.splitlines(keepends=True)
+    status, start, end = _find_block(lines)
+    if status == "broken" or (status == "ok" and _read_block(lines, start, end) is None):
+        return None
+    if status == "ok":
+        before, after = "".join(lines[:start]), "".join(lines[end + 1 :])
+        if block:
+            return before + block + _ending(lines[end]) + after
+        if after.strip():
+            return before + after
+        return before.rstrip()
+    if not block:
+        return body
+    if not body.strip():
+        return block
+    if body.endswith(eol + eol):
+        return body + block
+    if body.endswith(eol):
+        return body + eol + block
+    return body + eol + eol + block
+
+
+def _normalized(text: str) -> str:
+    return "\n".join(line.rstrip() for line in text.replace("\r\n", "\n").split("\n")).strip()
+
+
+def sync_text(issue: int, known: Sequence[dict[str, Any]] = ()) -> str:
+    """Refresh the text copy of ``issue`` from its native links.
+
+    The links of ``known`` (a list from :func:`add_links`) whose status is
+    ``added`` or ``already`` are merged in, so that a read lagging behind
+    a write cannot leave them out. Returns ``"updated"``, ``"unchanged"``
+    or ``"failed"`` (a refused write, or a broken block — the reason goes
+    to stderr). Raises :class:`LinkError` when the links cannot be read.
+    """
+    links = read_links(issue)
+    parent = links["parent"]["number"] if links["parent"] else None
+    blockers = {ref["number"] for ref in links["blocked_by"]}
+    for link in known:
+        if link["status"] not in ("added", "already"):
+            continue
+        if link["type"] == "parent" and parent is None:
+            parent = link["target"]
+        elif link["type"] == "blocked_by":
+            blockers.add(link["target"])
+    body = links["body"]
+    new_body = _with_block(body, parent, sorted(blockers))
+    if new_body is None:
+        print(f"issue #{issue}: the links block of its body is broken; fix it by hand", file=sys.stderr)
+        return "failed"
+    if _normalized(new_body) == _normalized(body):
+        return "unchanged"
+    result = run_gh(["api", "-X", "PATCH", f"{ISSUES}{issue}", "-f", f"body={new_body}"], check=False)
+    if result.returncode != 0:
+        print(f"issue #{issue}: body write refused: {result.stderr.strip()}", file=sys.stderr)
+        return "failed"
+    return "updated"
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+def positive(raw: str) -> int:
+    """argparse ``type``: a positive issue number."""
+    try:
+        value = int(raw)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not an issue number: {raw!r}") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"issue number must be positive, got {value}")
+    return value
+
+
+def positive_list(raw: str) -> list[int]:
+    """argparse ``type`` for ``--blocked-by``: comma-separated positive integers."""
+    return [positive(part.strip()) for part in raw.split(",")]
+
+
+def _error(exc: BaseException) -> int:
+    output_json({"error": "issue links could not be read", "detail": str(exc) or repr(exc)})
+    return 1
+
+
+def _cmd_show(args: argparse.Namespace) -> int:
+    try:
+        links = read_links(args.issue)
+    except (LinkError, OSError) as exc:
+        return _error(exc)
+    links.pop("body")
+    output_json(links)
+    return 0
+
+
+def _cmd_add(args: argparse.Namespace) -> int:
+    try:
+        links = add_links(args.issue, parent=args.parent, blocked_by=args.blocked_by or [])
+    except (LinkError, OSError) as exc:
+        return _error(exc)
+    try:
+        text = sync_text(args.issue, known=links)
+    except (LinkError, OSError) as exc:
+        print(f"issue #{args.issue}: the links could not be read for the text copy: {exc}", file=sys.stderr)
+        text = "failed"
+    output_json({"issue": args.issue, "links": links, "text": text})
+    return 1 if text == "failed" or any(link["status"] == "failed" for link in links) else 0
+
+
+def _cmd_sync(args: argparse.Namespace) -> int:
+    try:
+        text = sync_text(args.issue)
+    except (LinkError, OSError) as exc:
+        return _error(exc)
+    output_json({"issue": args.issue, "links": [], "text": text})
+    return 1 if text == "failed" else 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Read and write an issue's native GitHub links.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("show", "add", "sync"):
+        cmd = sub.add_parser(name)
+        cmd.add_argument("--issue", type=positive, required=True)
+        if name == "add":
+            cmd.add_argument("--parent", type=positive, default=None)
+            cmd.add_argument("--blocked-by", type=positive_list, default=None)
+    args = parser.parse_args(argv)
+    if args.command == "add":
+        if args.parent is None and not args.blocked_by:
+            parser.error("add needs --parent or --blocked-by")
+        if args.parent == args.issue or args.issue in (args.blocked_by or []):
+            parser.error(f"issue #{args.issue} cannot be its own parent or blocker")
+    handler = {"show": _cmd_show, "add": _cmd_add, "sync": _cmd_sync}[args.command]
+    return handler(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

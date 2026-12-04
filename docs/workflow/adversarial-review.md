@@ -194,7 +194,13 @@ options (numbered text only in a session that has neither):
     after the user confirms the waves of the existing rows. Before
     filing, an open issue with the same title that this task already
     filed (its body opens with "Follow-up of QS-<N>") is looked for and
-    adopted; any other match is ignored.
+    adopted; any other match is ignored. QS-467: in a plan or a
+    diagnosis the follow-up is filed as a sub-issue of the task
+    (`create_issue.py --parent`), blocked (`--blocked-by`) only when it
+    cannot start before another issue is closed, and an issue found by
+    the search is linked with `issue_links.py add`. Its body opens with
+    "Follow-up of QS-<N>", then `## Why this exists`, `## Scope` and
+    `## Done when`.
   - **[Durable decision]** — a decision that adds, changes or departs
     from a rule, a convention or an architectural decision a repo doc
     states or should state, when no doc update already planned records

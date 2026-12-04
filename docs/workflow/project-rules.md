@@ -348,7 +348,8 @@ applied explicitly as a label. The lane protocol files live in
 `docs/workflow/lanes/<lane>.md`; `python scripts/qs/context.py` exposes
 `labels`, `kind`, `target`, `scale`, `lane`, `parent_epic`,
 `parent_epic_doc` (the parent's `docs/epics/QS-<N>.md` when it exists
-in the worktree — QS-340). The domain
+in the worktree — QS-340), and the native issue links (QS-467, below):
+`parent`, `parent_story`, `open_blockers`, `links_state`. The domain
 module is `scripts/qs/targets.py` (path classification, declaration
 truth table, parent-epic parsing) — one machine-readable definition,
 consumed by `fetch_issue.py`, `setup_task.py`, and the quality gate.
@@ -362,6 +363,52 @@ prints the split recommendation; splitting is at human discretion.
 `create_pr.py` auto-appends `Refs #<epic>` toward a declared parent
 epic, machine-injects a `## Lane note` when the diff crosses the
 declared target, and refuses a `scale:epic` issue outright (QS-340).
+
+### Issue links (QS-467)
+
+The relations between issues live in GitHub's own links, never in a
+convention of the issue's text:
+
+- **sub-issue** = filiation: which task an issue was born from. Every
+  issue the pipeline files from a task — a follow-up, a discovery, a bug
+  found, the Iceberg check's superseding issue — is a sub-issue of that
+  task.
+- **blocked by** = order: an issue is blocked by another only when it
+  cannot start before that one is closed. The slices of a split are the
+  one case where the block is an order chosen on purpose; a free
+  discovery stays unblocked, startable at once.
+- When a task is split, the original issue is the first slice **and**
+  the parent; the other slices are its sub-issues, chained by "blocked
+  by". The slices of a chain run one after another, never in parallel.
+- A parent closes when its own PR merges, its children still open: a
+  closed parent with open children is normal.
+- An issue is **blocked** when at least one of its blockers is open —
+  read the blockers and their states; never decide from the issue's
+  dependency summary field or from the `is:blocked` search, which lag
+  after a write.
+- `python scripts/qs/issue_links.py` is the only reader and writer of
+  these links (`show`, `add`, `sync`); `create_issue.py --parent
+  --blocked-by` calls it right after creating the issue.
+  `python scripts/qs/context.py` reports `parent`, `parent_story`,
+  `open_blockers` and `links_state`.
+- Every link the pipeline writes is also copied into the issue's body,
+  in a `qs-links` block between `<!-- qs-links:start -->` and
+  `<!-- qs-links:end -->` that the pipeline keeps up to date; nothing
+  outside the two markers is touched. A planning session brings a copy
+  out of line (a link changed by hand) back with `issue_links.py sync`.
+  When GitHub's links cannot be read, the copy is followed, an issue
+  without one being taken as having no link; a broken copy makes the
+  links unknown.
+- A planning session (`create-plan`, `diagnose-task`) stops before
+  scoping and asks when its task has an open blocker, and when its links
+  are unknown.
+- The body of a follow-up issue a story planner files opens with
+  "Follow-up of QS-<N>", then `## Why this exists`, `## Scope`,
+  `## Done when`: understood on its own, months later.
+
+When this landed: the story planners file their issues this way; the
+implement agents do not file linked issues yet — #471 does that; a split
+is still made by hand — until #472.
 
 ### Epic documents
 

@@ -1,0 +1,215 @@
+"""A stateful fake GitHub for the tests of ``issue_links`` and ``create_issue`` (QS-467).
+
+It stands in for ``utils.run`` and answers the command families
+``scripts/qs/issue_links.py`` and ``scripts/qs/create_issue.py`` run:
+
+- the GraphQL read of an issue (``gh api graphql … -F number=<N>``);
+- the REST id of an issue (``gh api repos/{owner}/{repo}/issues/<n> --jq .id``);
+- the two link POSTs (``sub_issues`` and ``dependencies/blocked_by``);
+- the body PATCH (``gh api -X PATCH repos/{owner}/{repo}/issues/<N> -f body=…``);
+- ``gh issue create`` (it creates the next issue and prints its URL).
+
+It is **stateful**: a POST adds its link to what the next read returns, a
+PATCH replaces the body, a create adds an issue. Like GitHub (verified on
+this repository, see the QS-467 story), a sub-issue POST is refused when
+the child already has a parent — the same one included — and a blocker
+POST is refused when that blocker is already there.
+
+Switches:
+
+- ``refuse`` — a set of command keys answered with a non-zero exit:
+  ``"read"``, ``"read-again"`` (every read after the first one),
+  ``"id:<n>"``, ``"post-parent"``, ``"post-blocker:<m>"``, ``"patch"``,
+  ``"create"``;
+- ``lagging`` — the first ``lagging`` reads ignore the links the POSTs
+  added (a stale read); :meth:`FakeGitHub.link_unseen` adds a link that
+  only a non-lagging read shows;
+- ``read_answer`` — a raw stdout returned by every read, for the shape
+  tests.
+
+Every command is recorded in ``calls``; :meth:`FakeGitHub.select` filters
+them by family.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from dataclasses import dataclass, field
+from typing import Any
+
+OWNER_REPO = "repos/{owner}/{repo}/issues/"
+ISSUE_URL = "https://github.com/tmenguy/quiet-solar/issues/"
+STDERR_422 = "gh: Validation Failed (HTTP 422)"
+
+
+@dataclass
+class FakeIssue:
+    """One issue of the fake repository."""
+
+    number: int
+    title: str = "An issue"
+    body: str = ""
+    labels: list[str] = field(default_factory=list)
+    state: str = "OPEN"
+    parent: int | None = None
+    blocked_by: list[int] = field(default_factory=list)
+
+    @property
+    def rest_id(self) -> int:
+        # Above 2**31 on purpose: this repository's real ids are (story R1-22).
+        return 6_700_000_000 + self.number
+
+
+@dataclass
+class FakeGitHub:
+    """A callable standing in for ``utils.run``."""
+
+    issues: dict[int, FakeIssue] = field(default_factory=dict)
+    refuse: set[str] = field(default_factory=set)
+    lagging: int = 0
+    read_answer: str | None = None
+    next_number: int = 500
+    calls: list[list[str]] = field(default_factory=list)
+    stdins: list[Any] = field(default_factory=list)
+    _posted_parent: dict[int, int] = field(default_factory=dict)
+    _posted_blockers: dict[int, list[int]] = field(default_factory=dict)
+    _reads: int = 0
+
+    # -- setup ----------------------------------------------------------------
+
+    def add(self, number: int, **kwargs: Any) -> FakeIssue:
+        issue = FakeIssue(number, **kwargs)
+        self.issues[number] = issue
+        return issue
+
+    def issue(self, number: int) -> FakeIssue:
+        if number not in self.issues:
+            self.add(number)
+        return self.issues[number]
+
+    def link_unseen(self, number: int, *, parent: int | None = None, blocker: int | None = None) -> None:
+        """A link that exists on GitHub but that a lagging read does not show yet."""
+        self.issue(number)
+        if parent is not None:
+            self.issue(parent)
+            self._posted_parent[number] = parent
+        if blocker is not None:
+            self.issue(blocker)
+            self._posted_blockers.setdefault(number, []).append(blocker)
+
+    # -- inspection -----------------------------------------------------------
+
+    def select(self, family: str) -> list[list[str]]:
+        """The recorded calls of one family: read, id, post, patch, create."""
+        return [cmd for cmd in self.calls if _family(cmd) == family]
+
+    def parent_of(self, number: int) -> int | None:
+        return self._posted_parent.get(number, self.issue(number).parent)
+
+    def blockers_of(self, number: int) -> list[int]:
+        return [*self.issue(number).blocked_by, *self._posted_blockers.get(number, [])]
+
+    # -- the fake -------------------------------------------------------------
+
+    def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        self.calls.append(list(cmd))
+        self.stdins.append(kwargs.get("stdin"))
+        family = _family(cmd)
+        handler = getattr(self, f"_on_{family}", None)
+        if handler is None:
+            raise AssertionError(f"unexpected command: {cmd}")
+        return handler(cmd)
+
+    def _on_read(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        self._reads += 1
+        if "read" in self.refuse or ("read-again" in self.refuse and self._reads > 1):
+            return _done(cmd, "", 1, "gh: Could not resolve to an Issue (HTTP 502)")
+        if self.read_answer is not None:
+            return _done(cmd, self.read_answer)
+        number = int(_value(cmd, "number="))
+        issue = self.issue(number)
+        lag = self._reads <= self.lagging
+        parent = issue.parent if lag else self.parent_of(number)
+        blockers = issue.blocked_by if lag else self.blockers_of(number)
+        node = {
+            "number": number,
+            "title": issue.title,
+            "body": issue.body,
+            "labels": {"nodes": [{"name": name} for name in issue.labels]},
+            "parent": None if parent is None else {"number": parent, "state": self.issue(parent).state},
+            "blockedBy": {"nodes": [{"number": m, "state": self.issue(m).state} for m in blockers]},
+        }
+        return _done(cmd, json.dumps({"data": {"repository": {"issue": node}}}))
+
+    def _on_id(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        number = int(cmd[2].removeprefix(OWNER_REPO))
+        if f"id:{number}" in self.refuse:
+            return _done(cmd, "", 1, "gh: Not Found (HTTP 404)")
+        return _done(cmd, f"{self.issue(number).rest_id}\n")
+
+    def _number_of_id(self, rest_id: int) -> int:
+        return next(n for n, issue in self.issues.items() if issue.rest_id == rest_id)
+
+    def _on_post(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        route = cmd[4].removeprefix(OWNER_REPO)
+        target, _, kind = route.partition("/")
+        if kind == "sub_issues":
+            child = self._number_of_id(int(_value(cmd, "sub_issue_id=")))
+            if "post-parent" in self.refuse or self.parent_of(child) is not None:
+                return _done(cmd, '{"message": "Validation Failed"}', 1, STDERR_422)
+            self._posted_parent[child] = int(target)
+            return _done(cmd, "{}")
+        assert kind == "dependencies/blocked_by", cmd
+        blocker = self._number_of_id(int(_value(cmd, "issue_id=")))
+        number = int(target)
+        if f"post-blocker:{blocker}" in self.refuse or blocker in self.blockers_of(number):
+            return _done(cmd, '{"message": "Validation Failed"}', 1, STDERR_422)
+        self._posted_blockers.setdefault(number, []).append(blocker)
+        return _done(cmd, "{}")
+
+    def _on_patch(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        if "patch" in self.refuse:
+            return _done(cmd, "", 1, "gh: Forbidden (HTTP 403)")
+        number = int(cmd[4].removeprefix(OWNER_REPO))
+        self.issue(number).body = _value(cmd, "body=")
+        return _done(cmd, "{}")
+
+    def _on_create(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        if "create" in self.refuse:
+            return _done(cmd, "", 1, "gh: could not create issue")
+        number = self.next_number
+        self.next_number += 1
+        self.add(number, title=cmd[cmd.index("--title") + 1], body=cmd[cmd.index("--body") + 1])
+        return _done(cmd, f"{ISSUE_URL}{number}\n")
+
+
+def _family(cmd: list[str]) -> str:
+    if cmd[:3] == ["gh", "api", "graphql"]:
+        return "read"
+    if cmd[:3] == ["gh", "issue", "create"]:
+        return "create"
+    if cmd[:2] == ["gh", "api"] and cmd[2:4] == ["-X", "POST"]:
+        return "post"
+    if cmd[:2] == ["gh", "api"] and cmd[2:4] == ["-X", "PATCH"]:
+        return "patch"
+    if cmd[:2] == ["gh", "api"] and cmd[3:5] == ["--jq", ".id"]:
+        return "id"
+    return "unknown"
+
+
+def _value(cmd: list[str], prefix: str) -> str:
+    """The value of the one ``-f``/``-F`` field of ``cmd`` that starts with ``prefix``."""
+    hits = [arg for arg in cmd if arg.startswith(prefix)]
+    assert len(hits) == 1, (prefix, cmd)
+    return hits[0].removeprefix(prefix)
+
+
+def flag_of(cmd: list[str], prefix: str) -> str:
+    """The flag letter (``-f`` or ``-F``) that carries the field starting with ``prefix``."""
+    index = next(i for i, arg in enumerate(cmd) if arg.startswith(prefix))
+    return cmd[index - 1]
+
+
+def _done(cmd: list[str], stdout: str, returncode: int = 0, stderr: str = "") -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess(args=cmd, returncode=returncode, stdout=stdout, stderr=stderr)

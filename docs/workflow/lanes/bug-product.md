@@ -42,7 +42,8 @@ through to the issue verbatim; diagnosis is `diagnose-task`'s job.
 **Side effects**: writes the diagnosis story to
 `docs/stories/QS-<N>.story.md` (written as soon as the first diagnosis
 round converges, **committed only at FINALIZE**). May create a
-superseding issue with `python scripts/qs/create_issue.py` (iceberg), or
+superseding issue with `python scripts/qs/create_issue.py --parent <N>`
+(iceberg — a sub-issue of the bug, QS-467), or
 a follow-up issue with the same command only on the user's yes; on
 Claude, may write alignment-check explanation pages under `.qs/explain/`
 (gitignored); and at FINALIZE may close this issue via
@@ -87,10 +88,11 @@ evidence before hypotheses, hypotheses before cause, cause before plan.
   generic? If iceberg → create a new issue labelled
   `kind:feature,target:product,scale:task` (or, for an epic,
   `target:product,scale:epic` and **no kind**) with
-  `python scripts/qs/create_issue.py` (after a crash, a re-run adopts
+  `python scripts/qs/create_issue.py --parent <N>` — a sub-issue of the
+  bug (QS-467) — (after a crash, a re-run adopts
   an open issue whose body already says "Supersedes #<N>" — found by
   that marker, not by title; the oldest when several match — instead of
-  filing a second one), carrying
+  filing a second one, and links it with `issue_links.py add`), carrying
   the full diagnosis
   and a back-link; then a **per-case human decision**: (a) close this
   bug as superseded, or (b) ship a minimal containment fix here and

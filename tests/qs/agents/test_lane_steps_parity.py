@@ -257,6 +257,43 @@ def test_child_planners_read_the_parent_epic_doc(harness_dir: Path, agent_name: 
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+@pytest.mark.parametrize("agent_name", ["qs-create-plan", "qs-diagnose-task"])
+def test_child_planners_read_the_parent_task(harness_dir: Path, agent_name: str) -> None:
+    """QS-467 AC-8 (D16): a child task's planner reads its parent's story, `main` first."""
+    flat = " ".join(_body(harness_dir, agent_name).split())
+    step = flat[flat.index("**Parent task.**") :]
+    for token in (
+        "`parent_story`",
+        "git fetch origin main",
+        "git show origin/main:docs/stories/QS-<parent>.story.md",
+        "issue body is the brief",
+    ):
+        assert token in step, f"{agent_name}: {token!r}"
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+@pytest.mark.parametrize("agent_name", ["qs-create-plan", "qs-diagnose-task"])
+def test_planners_stop_on_an_open_blocker(harness_dir: Path, agent_name: str) -> None:
+    """QS-467 AC-8 (D11, D17, D18): the links step repairs, reports, or stops before scoping."""
+    flat = " ".join(_body(harness_dir, agent_name).split())
+    step = flat[flat.index("**Links and open blockers.**") :]
+    for token in (
+        "`links_state`",
+        "`github`",
+        "`github-text-stale`",
+        "`text`",
+        "`unknown`",
+        "python scripts/qs/issue_links.py sync --issue {{issue}}",
+        "the links are unknown",
+        "`open_blockers`",
+        "stop before scoping",
+        "plan it anyway",
+        "`Decisions`",
+    ):
+        assert token in step, f"{agent_name}: {token!r}"
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
 def test_finish_task_case_a_has_the_epic_variant(harness_dir: Path) -> None:
     """QS-340: an epic never has a PR, so Case A is its path — probed by
     ``epic_doc.py status`` (the landed doc is not unpushed work), cleaned
