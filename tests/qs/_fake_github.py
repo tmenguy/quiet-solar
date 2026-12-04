@@ -7,6 +7,8 @@ It stands in for ``utils.run`` and answers the command families
 - the REST id of an issue (``gh api repos/{owner}/{repo}/issues/<n> --jq .id``);
 - the two link POSTs (``sub_issues`` and ``dependencies/blocked_by``);
 - the body PATCH (``gh api -X PATCH repos/{owner}/{repo}/issues/<N> -f body=…``);
+- the REST read of an issue made right before that PATCH
+  (``gh api repos/{owner}/{repo}/issues/<N>``);
 - ``gh issue create`` (it creates the next issue and prints its URL).
 
 It is **stateful**: a POST adds its link to what the next read returns, a
@@ -20,7 +22,13 @@ Switches:
 - ``refuse`` — a set of command keys answered with a non-zero exit:
   ``"read"``, ``"read-again"`` (every read after the first one),
   ``"id:<n>"``, ``"post-parent"``, ``"post-blocker:<m>"``, ``"patch"``,
-  ``"create"``;
+  ``"body"`` (the REST read), ``"create"``;
+- ``explode`` — the same keys, raising ``OSError`` instead (``gh``
+  vanishing in the middle of a run);
+- ``concurrent_edit`` — a body someone writes in the web UI right before
+  the REST read that precedes a PATCH;
+- ``null_blocker`` — the blocker list holds a ``null`` node (an issue the
+  token cannot see);
 - ``lagging`` — the first ``lagging`` reads ignore the links the POSTs
   added (a stale read); :meth:`FakeGitHub.link_unseen` adds a link that
   only a non-lagging read shows;
@@ -52,6 +60,7 @@ class FakeIssue:
     body: str = ""
     labels: list[str] = field(default_factory=list)
     state: str = "OPEN"
+    repo: str = "tmenguy/quiet-solar"
     parent: int | None = None
     blocked_by: list[int] = field(default_factory=list)
 
@@ -67,6 +76,9 @@ class FakeGitHub:
 
     issues: dict[int, FakeIssue] = field(default_factory=dict)
     refuse: set[str] = field(default_factory=set)
+    explode: set[str] = field(default_factory=set)
+    concurrent_edit: str | None = None
+    null_blocker: bool = False
     lagging: int = 0
     read_answer: str | None = None
     next_number: int = 500
@@ -121,8 +133,17 @@ class FakeGitHub:
             raise AssertionError(f"unexpected command: {cmd}")
         return handler(cmd)
 
+    def _check(self, cmd: list[str], key: str) -> None:
+        if key in self.explode:
+            raise OSError(f"gh vanished during {key}")
+
+    def _ref(self, number: int) -> dict[str, Any]:
+        other = self.issue(number)
+        return {"number": number, "state": other.state, "repository": {"nameWithOwner": other.repo}}
+
     def _on_read(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
         self._reads += 1
+        self._check(cmd, "read-again" if self._reads > 1 else "read")
         if "read" in self.refuse or ("read-again" in self.refuse and self._reads > 1):
             return _done(cmd, "", 1, "gh: Could not resolve to an Issue (HTTP 502)")
         if self.read_answer is not None:
@@ -132,18 +153,23 @@ class FakeGitHub:
         lag = self._reads <= self.lagging
         parent = issue.parent if lag else self.parent_of(number)
         blockers = issue.blocked_by if lag else self.blockers_of(number)
+        blocker_nodes: list[Any] = [self._ref(m) for m in blockers]
+        if self.null_blocker:
+            blocker_nodes.append(None)
         node = {
             "number": number,
             "title": issue.title,
             "body": issue.body,
+            "repository": {"nameWithOwner": issue.repo},
             "labels": {"nodes": [{"name": name} for name in issue.labels]},
-            "parent": None if parent is None else {"number": parent, "state": self.issue(parent).state},
-            "blockedBy": {"nodes": [{"number": m, "state": self.issue(m).state} for m in blockers]},
+            "parent": None if parent is None else self._ref(parent),
+            "blockedBy": {"nodes": blocker_nodes},
         }
         return _done(cmd, json.dumps({"data": {"repository": {"issue": node}}}))
 
     def _on_id(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
         number = int(cmd[2].removeprefix(OWNER_REPO))
+        self._check(cmd, f"id:{number}")
         if f"id:{number}" in self.refuse:
             return _done(cmd, "", 1, "gh: Not Found (HTTP 404)")
         return _done(cmd, f"{self.issue(number).rest_id}\n")
@@ -156,6 +182,7 @@ class FakeGitHub:
         target, _, kind = route.partition("/")
         if kind == "sub_issues":
             child = self._number_of_id(int(_value(cmd, "sub_issue_id=")))
+            self._check(cmd, "post-parent")
             if "post-parent" in self.refuse or self.parent_of(child) is not None:
                 return _done(cmd, '{"message": "Validation Failed"}', 1, STDERR_422)
             self._posted_parent[child] = int(target)
@@ -163,12 +190,23 @@ class FakeGitHub:
         assert kind == "dependencies/blocked_by", cmd
         blocker = self._number_of_id(int(_value(cmd, "issue_id=")))
         number = int(target)
+        self._check(cmd, f"post-blocker:{blocker}")
         if f"post-blocker:{blocker}" in self.refuse or blocker in self.blockers_of(number):
             return _done(cmd, '{"message": "Validation Failed"}', 1, STDERR_422)
         self._posted_blockers.setdefault(number, []).append(blocker)
         return _done(cmd, "{}")
 
+    def _on_body(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        number = int(cmd[2].removeprefix(OWNER_REPO))
+        self._check(cmd, "body")
+        if "body" in self.refuse:
+            return _done(cmd, "", 1, "gh: Bad Gateway (HTTP 502)")
+        if self.concurrent_edit is not None:
+            self.issue(number).body = self.concurrent_edit
+        return _done(cmd, json.dumps({"number": number, "body": self.issue(number).body or None}))
+
     def _on_patch(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        self._check(cmd, "patch")
         if "patch" in self.refuse:
             return _done(cmd, "", 1, "gh: Forbidden (HTTP 403)")
         number = int(cmd[4].removeprefix(OWNER_REPO))
@@ -195,6 +233,8 @@ def _family(cmd: list[str]) -> str:
         return "patch"
     if cmd[:2] == ["gh", "api"] and cmd[3:5] == ["--jq", ".id"]:
         return "id"
+    if cmd[:2] == ["gh", "api"] and len(cmd) == 3 and cmd[2].startswith(OWNER_REPO):
+        return "body"
     return "unknown"
 
 

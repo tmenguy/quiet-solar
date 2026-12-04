@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from collections.abc import Sequence
 from typing import Any
@@ -49,8 +50,9 @@ from utils import output_json, run_gh  # type: ignore[import-not-found]
 
 QUERY = (
     "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name)"
-    "{issue(number:$number){number title body labels(first:100){nodes{name}} parent{number state} "
-    "blockedBy(first:100){nodes{number state}}}}}"
+    "{issue(number:$number){number title body repository{nameWithOwner} labels(first:100){nodes{name}} "
+    "parent{number state repository{nameWithOwner}} "
+    "blockedBy(first:100){nodes{number state repository{nameWithOwner}}}}}}"
 )
 ISSUES = "repos/{owner}/{repo}/issues/"
 
@@ -59,8 +61,13 @@ END = "<!-- qs-links:end -->"
 HEADER = "**Links** — kept by the pipeline; GitHub's own links are the truth."
 BORN_FROM = "Born from"
 BLOCKED_BY = "Blocked by"
+_BORN_FROM_RE = re.compile(r"born\s+from", re.IGNORECASE)
+_BLOCKED_BY_RE = re.compile(r"blocked\s+by", re.IGNORECASE)
 _NUMBER_RE = re.compile(r"#(\d+)")
-_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
+# A CommonMark fence: up to 3 spaces, then 3+ backticks or tildes, then an
+# info string (which, for a backtick fence, holds no backtick).
+_FENCE_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})(.*)$")
+_RUN_ERRORS = (OSError, subprocess.SubprocessError)
 
 
 class LinkError(Exception):
@@ -100,6 +107,10 @@ def _ref(node: Any) -> dict[str, Any]:
     return {"number": _int(node["number"]), "state": state.lower()}
 
 
+def _repo(node: Any) -> str:
+    return _str(node["repository"]["nameWithOwner"]).lower()
+
+
 def _nodes(connection: Any) -> list[Any]:
     if connection is None:
         return []
@@ -119,6 +130,11 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
     ``blocked_by`` lists every blocker, open or closed, ascending, each
     ``{"number", "state"}`` with a lower-case state; ``labels`` is a list
     of names. A null title or body becomes ``""``, a null list ``[]``.
+
+    Only links inside the issue's own repository are this pipeline's
+    links: a parent or blocker in another repository, or a ``null`` node
+    (an issue the token cannot see), is left out — its number would
+    otherwise be read as a local issue.
 
     Raises :class:`LinkError` when the answer is unusable; lets an
     exception of the subprocess call propagate.
@@ -151,13 +167,15 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
         node = data["data"]["repository"]["issue"]
         if node is None:
             raise LinkError(f"issue #{issue} not found")
+        own = _repo(node)
         parent = node["parent"]
-        blockers = sorted((_ref(n) for n in _nodes(node["blockedBy"])), key=lambda ref: ref["number"])
+        local = [n for n in _nodes(node["blockedBy"]) if n is not None and _repo(n) == own]
+        blockers = sorted((_ref(n) for n in local), key=lambda ref: ref["number"])
         return {
             "issue": _int(node["number"]),
             "title": _str(node["title"]),
             "labels": [_str(label["name"]) for label in _nodes(node["labels"])],
-            "parent": None if parent is None else _ref(parent),
+            "parent": _ref(parent) if parent is not None and _repo(parent) == own else None,
             "blocked_by": blockers,
             "body": _str(node["body"]),
         }
@@ -209,9 +227,17 @@ def _post(issue: int, kind: str, target: int) -> dict[str, Any]:
     try:
         if _has_link(read_links(issue), kind, target):
             return _link(kind, target, "already")
-    except LinkError:
+    except (LinkError, *_RUN_ERRORS):
         pass
     return _link(kind, target, "failed", error)
+
+
+def _try_post(issue: int, kind: str, target: int) -> dict[str, Any]:
+    """:func:`_post`, with ``gh`` vanishing mid-run failing this link only."""
+    try:
+        return _post(issue, kind, target)
+    except _RUN_ERRORS as exc:
+        return _link(kind, target, "failed", str(exc) or repr(exc))
 
 
 def add_links(issue: int, parent: int | None = None, blocked_by: Sequence[int] = ()) -> list[dict[str, Any]]:
@@ -221,8 +247,9 @@ def add_links(issue: int, parent: int | None = None, blocked_by: Sequence[int] =
     "added"|"already"|"failed", "detail"}``. A link that exists is
     ``already`` and is not posted; an issue that has another parent is
     never re-parented; a repeated blocker is linked once; one failed link
-    never stops the others. Raises :class:`LinkError` when the current
-    links cannot be read. The text copy is not refreshed here: callers
+    — ``gh`` vanishing in the middle of the run included — never stops
+    the others. Raises :class:`LinkError` when the current links cannot
+    be read (and lets the subprocess error of that first read propagate). The text copy is not refreshed here: callers
     run :func:`sync_text` once, after.
     """
     current = read_links(issue)
@@ -234,12 +261,12 @@ def add_links(issue: int, parent: int | None = None, blocked_by: Sequence[int] =
         elif existing is not None:
             links.append(_link("parent", parent, "failed", f"already a sub-issue of #{existing['number']}"))
         else:
-            links.append(_post(issue, "parent", parent))
+            links.append(_try_post(issue, "parent", parent))
     for blocker in dict.fromkeys(blocked_by):
         if _has_link(current, "blocked_by", blocker):
             links.append(_link("blocked_by", blocker, "already"))
         else:
-            links.append(_post(issue, "blocked_by", blocker))
+            links.append(_try_post(issue, "blocked_by", blocker))
     return links
 
 
@@ -248,40 +275,64 @@ def add_links(issue: int, parent: int | None = None, blocked_by: Sequence[int] =
 # ---------------------------------------------------------------------------
 
 
-def _find_block(lines: list[str]) -> tuple[str, int, int]:
+def _lines(body: str) -> list[str]:
+    """Split on ``\n`` only, each line keeping its ending: ``"".join`` gives ``body`` back.
+
+    Not :meth:`str.splitlines`, which also ends a line at ``\x0c``,
+    ``\x85``, U+2028 … — characters a rewrite would then drop.
+    """
+    pieces = body.split("\n")
+    return [piece + "\n" for piece in pieces[:-1]] + ([pieces[-1]] if pieces[-1] else [])
+
+
+def _is_marker(line: str, marker: str) -> bool:
+    """A whole marker line, indented by 3 spaces at most (4 make it indented code)."""
+    text = line.rstrip("\r\n")
+    stripped = text.lstrip(" ")
+    return len(text) - len(stripped) <= 3 and stripped.rstrip() == marker
+
+
+def _scan(lines: list[str]) -> tuple[str, int, int, str]:
     """Locate the block in ``lines`` (each with its own line ending).
 
-    Returns ``("none", -1, -1)``, ``("broken", -1, -1)`` or ``("ok",
-    start, end)`` with the indexes of the two marker lines. A marker is a
-    whole line, ignored inside a fenced code block. The block is the last
-    start marker followed by an end marker; a start with no end after it,
-    or an end with no start before it, makes the block broken.
+    Returns ``(status, start, end, open_fence)``: ``status`` is
+    ``"none"``, ``"broken"`` or ``"ok"`` — with the indexes of the two
+    marker lines when ``"ok"`` — and ``open_fence`` is the fence still
+    open at the end of the body (``""`` when none). A marker is a whole
+    line, ignored inside a code block. Fences follow CommonMark: a
+    closing fence uses the opening one's character, is at least as long
+    and carries no info string; a backtick fence's info string holds no
+    backtick (```` ```x``` ```` is inline code, not a fence); a fence left
+    open runs to the end of the body. The block is the last start marker
+    followed by an end marker; a start with no end after it, or an end
+    with no start before it, makes the block broken.
     """
-    fence: str | None = None
+    fence = ""
     starts: list[int] = []
     ends: list[int] = []
     for index, line in enumerate(lines):
-        match = _FENCE_RE.match(line)
-        if fence is None and match:
-            fence = match.group(1)[0] * 3
+        match = _FENCE_RE.match(line.rstrip("\r\n"))
+        if fence:
+            run, info = (match.group(2), match.group(3)) if match else ("", "x")
+            if run[:1] == fence[0] and len(run) >= len(fence) and not info.strip():
+                fence = ""
             continue
-        if fence is not None:
-            if line.strip().startswith(fence):
-                fence = None
+        if match and not (match.group(2)[0] == "`" and "`" in match.group(3)):
+            fence = match.group(2)
             continue
-        if line.strip() == START:
+        if _is_marker(line, START):
             starts.append(index)
-        elif line.strip() == END:
+        elif _is_marker(line, END):
             ends.append(index)
     if not starts and not ends:
-        return "none", -1, -1
+        return "none", -1, -1, fence
     if not starts or not ends or ends[0] < starts[0]:
-        return "broken", -1, -1
+        return "broken", -1, -1, fence
     start = starts[-1]
     after = [end for end in ends if end > start]
     if not after:
-        return "broken", -1, -1
-    return "ok", start, after[0]
+        return "broken", -1, -1, fence
+    return "ok", start, after[0], fence
 
 
 def _read_block(lines: list[str], start: int, end: int) -> dict[str, Any] | None:
@@ -289,11 +340,11 @@ def _read_block(lines: list[str], start: int, end: int) -> dict[str, Any] | None
     blockers: set[int] = set()
     for line in lines[start + 1 : end]:
         numbers = [int(n) for n in _NUMBER_RE.findall(line)]
-        if BORN_FROM in line:
+        if _BORN_FROM_RE.search(line):
             if not numbers:
                 return None
             parent = numbers[0]
-        elif BLOCKED_BY in line:
+        elif _BLOCKED_BY_RE.search(line):
             if not numbers:
                 return None
             blockers.update(numbers)
@@ -302,8 +353,8 @@ def _read_block(lines: list[str], start: int, end: int) -> dict[str, Any] | None
 
 def links_block_status(body: str) -> str:
     """``"none"`` (no block), ``"broken"`` (not to be trusted) or ``"ok"``."""
-    lines = body.splitlines(keepends=True)
-    status, start, end = _find_block(lines)
+    lines = _lines(body)
+    status, start, end, _fence = _scan(lines)
     if status == "ok" and _read_block(lines, start, end) is None:
         return "broken"
     return status
@@ -315,8 +366,8 @@ def parse_links_block(body: str) -> dict[str, Any] | None:
     ``None`` when the body has no block **or a broken one** — a block that
     cannot be trusted is never read as "no blocker".
     """
-    lines = body.splitlines(keepends=True)
-    status, start, end = _find_block(lines)
+    lines = _lines(body)
+    status, start, end, _fence = _scan(lines)
     if status != "ok":
         return None
     return _read_block(lines, start, end)
@@ -344,13 +395,14 @@ def _with_block(body: str, parent: int | None, blockers: Sequence[int]) -> str |
 
     The block is rewritten where it stands, in the body's own line ending;
     the text outside it is kept as read. A body without a block gets it
-    appended after one blank line; an empty body gets the block alone; a
-    block left without any link is removed.
+    appended after one blank line — after closing a fence the body leaves
+    open, so that the block never lands inside a code block; an empty body
+    gets the block alone; a block left without any link is removed.
     """
     eol = "\r\n" if "\r\n" in body else "\n"
     block = _render(parent, blockers, eol)
-    lines = body.splitlines(keepends=True)
-    status, start, end = _find_block(lines)
+    lines = _lines(body)
+    status, start, end, fence = _scan(lines)
     if status == "broken" or (status == "ok" and _read_block(lines, start, end) is None):
         return None
     if status == "ok":
@@ -364,11 +416,24 @@ def _with_block(body: str, parent: int | None, blockers: Sequence[int]) -> str |
         return body
     if not body.strip():
         return block
+    if fence:
+        return body + ("" if body.endswith("\n") else eol) + fence + eol + eol + block
     if body.endswith(eol + eol):
         return body + block
     if body.endswith(eol):
         return body + eol + block
     return body + eol + eol + block
+
+
+def _rest_body(issue: int) -> str | None:
+    """The issue's body as GitHub holds it now, or ``None`` when unreadable."""
+    result = run_gh(["api", f"{ISSUES}{issue}"], check=False)
+    if result.returncode != 0:
+        return None
+    try:
+        return _str(json.loads(result.stdout).get("body"))
+    except json.JSONDecodeError, AttributeError, TypeError:
+        return None
 
 
 def _normalized(text: str) -> str:
@@ -381,8 +446,9 @@ def sync_text(issue: int, known: Sequence[dict[str, Any]] = ()) -> str:
     The links of ``known`` (a list from :func:`add_links`) whose status is
     ``added`` or ``already`` are merged in, so that a read lagging behind
     a write cannot leave them out. Returns ``"updated"``, ``"unchanged"``
-    or ``"failed"`` (a refused write, or a broken block — the reason goes
-    to stderr). Raises :class:`LinkError` when the links cannot be read.
+    or ``"failed"`` (a refused write, a broken block, or a body edited
+    since it was read — the reason goes to stderr). Raises
+    :class:`LinkError` when the links cannot be read.
     """
     links = read_links(issue)
     parent = links["parent"]["number"] if links["parent"] else None
@@ -401,6 +467,13 @@ def sync_text(issue: int, known: Sequence[dict[str, Any]] = ()) -> str:
         return "failed"
     if _normalized(new_body) == _normalized(body):
         return "unchanged"
+    # Read the body once more right before writing it whole: an edit made
+    # in the meantime (the web UI) wins over the copy.
+    current = _rest_body(issue)
+    if current is None or _normalized(current) != _normalized(body):
+        reason = "could not be read again" if current is None else "was edited meanwhile"
+        print(f"issue #{issue}: its body {reason}; the text copy is not written", file=sys.stderr)
+        return "failed"
     result = run_gh(["api", "-X", "PATCH", f"{ISSUES}{issue}", "-f", f"body={new_body}"], check=False)
     if result.returncode != 0:
         print(f"issue #{issue}: body write refused: {result.stderr.strip()}", file=sys.stderr)

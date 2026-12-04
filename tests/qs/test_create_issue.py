@@ -74,7 +74,11 @@ def _run_linked(
     argv: list[str],
     fake: FakeGitHub,
 ) -> tuple[int, dict[str, Any]]:
-    """Drive ``create_issue.main()`` on the stateful fake; return ``(exit code, JSON)``."""
+    """Drive ``create_issue.main()`` on the stateful fake; return ``(exit code, JSON)``.
+
+    Success must be an implicit return (AC-5, review round 1 F-014): a
+    ``sys.exit(0)`` fails here instead of passing as code 0.
+    """
     import create_issue
     import utils
 
@@ -84,7 +88,8 @@ def _run_linked(
         create_issue.main()
         code = 0
     except SystemExit as exc:
-        code = int(exc.code or 0)
+        assert exc.code not in (0, None), "success must return normally, not sys.exit(0)"
+        code = int(exc.code)  # type: ignore[arg-type]
     return code, json.loads(capsys.readouterr().out)
 
 
@@ -137,7 +142,9 @@ def test_blocked_by_alone_is_linked(monkeypatch: pytest.MonkeyPatch, capsys: pyt
 
     assert code == 0
     assert _statuses(out) == [("blocked_by", 471, "added")]
+    assert out["text"] == "updated"
     assert fake.parent_of(500) is None
+    assert "- Blocked by: #471" in fake.issue(500).body
     assert "Born from" not in fake.issue(500).body
 
 
@@ -233,3 +240,17 @@ def test_output_without_link_flags_is_byte_identical(
     }
     assert capsys.readouterr().out == json.dumps(expected, indent=2) + "\n"
     assert fake.calls == [["gh", "issue", "create", "--title", "t", "--body", "b"]]
+
+
+def test_a_vanishing_gh_mid_linking_keeps_the_added_link(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Review round 1 F-005: the parent link that was added is not reported as failed."""
+    fake = _fake()
+    fake.explode = {"post-blocker:471"}
+    code, out = _run_linked(monkeypatch, capsys, ["--title", "t", "--parent", "467", "--blocked-by", "471"], fake)
+
+    assert code == 3
+    assert _statuses(out) == [("parent", 467, "added"), ("blocked_by", 471, "failed")]
+    assert out["text"] == "updated"
+    assert "- Born from: #467" in fake.issue(500).body

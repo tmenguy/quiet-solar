@@ -61,6 +61,7 @@ GH_PR_BOOM = "boom: gh pr list"
 
 RaiseTarget = Literal["issue", "pr", "fallback"]
 
+REPO = "tmenguy/quiet-solar"
 START = "<!-- qs-links:start -->"
 END = "<!-- qs-links:end -->"
 HEADER = "**Links** — kept by the pipeline; GitHub's own links are the truth."
@@ -100,7 +101,7 @@ def _make_fake_run(
     labels: Sequence[str] = (),
     body: str = "",
     parent: int | None = None,
-    blockers: Sequence[tuple[int, str]] = (),
+    blockers: Sequence[tuple[int, str] | tuple[int, str, str]] = (),
     graphql_answer: str | None = None,
     blocker_states: dict[int, str | None] | None = None,
     gh_rc: dict[str, int] | None = None,
@@ -117,7 +118,8 @@ def _make_fake_run(
     (``--json title,labels,body``) and a blocker's state (``--json state``)
     — are told apart by their ``--json`` value (QS-467). The GraphQL read
     answers with ``title``, ``labels``, ``body``, ``parent`` and
-    ``blockers`` (``(number, state)`` pairs), or with ``graphql_answer``
+    ``blockers`` (``(number, state)`` pairs, or ``(number, state, repo)``
+    for a blocker in another repository), or with ``graphql_answer``
     verbatim; a state call answers from ``blocker_states`` (``None`` = a
     non-zero exit). ``gh_rc`` maps ``"issue"`` (the GraphQL read),
     ``"fallback"`` and ``"pr"`` to a return code
@@ -176,9 +178,15 @@ def _make_fake_run(
                 "number": int(next(a for a in cmd if a.startswith("number=")).removeprefix("number=")),
                 "title": title,
                 "body": body,
+                "repository": {"nameWithOwner": REPO},
                 "labels": {"nodes": [{"name": name} for name in labels]},
-                "parent": None if parent is None else {"number": parent, "state": "OPEN"},
-                "blockedBy": {"nodes": [{"number": n, "state": st} for n, st in blockers]},
+                "parent": None if parent is None else {"number": parent, "state": "OPEN", "repository": {"nameWithOwner": REPO}},
+                "blockedBy": {
+                    "nodes": [
+                        {"number": b[0], "state": b[1], "repository": {"nameWithOwner": b[2] if len(b) > 2 else REPO}}
+                        for b in blockers
+                    ]
+                },
             }
             answer = graphql_answer
             if answer is None:
@@ -1002,3 +1010,14 @@ def test_fallback_with_a_broken_block_reports_unknown(monkeypatch: pytest.Monkey
     assert [ctx[key] for key in LINK_KEYS] == [None, "", None, "unknown"]
     assert ctx["title"] == "Fake title"
     assert _select_state(recorder) == []
+
+
+def test_a_blocker_in_another_repository_does_not_block(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Review round 1 F-009: only this repository's issues are links of the pipeline."""
+    ctx, _recorder = _context(
+        monkeypatch, tmp_path, blockers=[(12345, "OPEN", "home-assistant/core"), (3, "OPEN")],
+        body=_links_block("- Blocked by: #3"),
+    )
+
+    assert ctx["open_blockers"] == [3]
+    assert ctx["links_state"] == "github"
