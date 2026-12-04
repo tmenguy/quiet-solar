@@ -1,0 +1,598 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "ac108e394fa02b69a2672c20bbb186f5ee1843d1",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "poll",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/context.py:74",
+      "title": "`_empty_issue_fields` default reports \"not blocked\" when the issue read raises",
+      "note": "The _settle default is only returned together with the exception. That exception is then re-raised (context.py:296-298 for title_exc, :289 for local_exc), so the default shape is never emitted when the read raises.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/context.py:296",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "scripts/qs/issue_links.py:251",
+      "title": "An unclosed fence hides the block; every sync appends one more block",
+      "note": "Real and it repeats itself, but it needs malformed or unusual markdown in the body. The story only claims to handle well-formed fences. Decision: (a) treat an open fence at the end as a broken block, which adds an entry to C8's broken list (sync fails, context reports unknown/stale), or (b) apply CommonMark fence rules and still append outside the fence.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/issue_links.py:265",
+      "reproduces_when": "issue with native links whose body has an unclosed ``` / ~~~ fence, a line starting with inline ```code```, or a ```lang line inside a ``` fence: _find_block returns none (:276), _with_block appends (:363-371), each planner sync appends another block",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: CommonMark fence rules: fence char+length kept, closing fence at least as long with no info string, a backtick fence's info string has no backtick (inline code is not a fence); the block is still appended outside"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-467.story.md:916",
+      "title": "AC-11 live check not run",
+      "note": "The user ran the full AC-11 sequence of story:916-926 on throwaway issue #475 after the audit, and the PR #474 body records it: create_issue --parent 467 --blocked-by 467 gave added x2 and text updated, show gave parent and blocker #467, add again gave already x2 and text unchanged, context gave parent 467, open_blockers [467], links_state github. That run went through sync_text, so the script's write path has now hit real GitHub.",
+      "verdict": "REFUTED",
+      "evidence": "docs/stories/QS-467.story.md:916",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/issue_links.py:266",
+      "title": "Fence length cut to 3, and indented-code markers are read as the block",
+      "note": "C8 ignores markers inside fences, but the code closes a 4+ backtick fence on any ``` line (:266, :269) and accepts indented markers through strip() (:272). This needs a nested or indented quote, which is uncommon.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/issue_links.py:266",
+      "reproduces_when": "body quoting the format inside a ```` fence that contains a ``` line, or inside a 4-space indented code block: the quoted markers are taken as the block, rewritten by sync, and read by the context fallback",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/issue_links.py:194",
+      "title": "A subprocess exception mid-loop in add_links reports added links as not made",
+      "note": "C2 says a re-read that fails gives `failed` for that link, but only LinkError is caught at :212. It needs an OSError in the middle of a run, and a retry with add recovers.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/issue_links.py:212",
+      "reproduces_when": "--parent P --blocked-by M: the parent POST succeeds, then the blocker's _rest_id/POST or the 422 re-read raises OSError; add_links aborts, so create_issue marks every link failed and skips sync_text, and `add` prints the error object",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/issue_links.py:251",
+      "title": "With two complete blocks, the earlier stale one stays",
+      "note": "This is the behaviour C8 specifies ('the block is the last start marker followed by an end marker'), and it needs a hand-edited body. Decision: keep C8 as written, or amend it so that several blocks count as broken (or are all rewritten).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/issue_links.py:280",
+      "reproduces_when": "a stale qs-links block hand-pasted above the pipeline's block: sync rewrites only the last one and status stays ok",
+      "needs_user": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/issue_links.py:447",
+      "title": "CLI catches only (LinkError, OSError), not subprocess.SubprocessError",
+      "note": "utils.run calls subprocess.run with no timeout and every issue_links call passes check=False, so neither TimeoutExpired nor CalledProcessError can be raised. OSError is already caught.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/utils.py:44",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/issue_links.py:287",
+      "title": "Unrecognized lines inside the block are silently skipped",
+      "note": "Needs a hand-edited block on the fallback path. Decision: read the lines case-insensitively, or extend C8's broken list (any unrecognised line, a second or multi-number Born from) so the block becomes unknown. The two fixes behave differently.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/issue_links.py:292",
+      "reproduces_when": "block hand-edited to '- blocked by: #9' (or 'Depends on: #9') while GraphQL is unreadable: the block reads ok with blocked_by [], and context reports open_blockers [] / text",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Case-insensitive reading of the Born from / Blocked by lines; other unknown lines still ignored"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/issue_links.py:50",
+      "title": "[discuss] Cross-repository links are not handled",
+      "note": "The query fetches only number/state, so a foreign issue reads as local #N. A null node makes _ref raise TypeError, which becomes LinkError and drops the read to the text fallback. The pipeline itself only links within this repository. Decision: mark or skip foreign references (render owner/repo#N, no parent_story), or state in the story that only same-repository links are supported.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/issue_links.py:53",
+      "reproduces_when": "an issue hand-linked in GitHub as blocked by, or a sub-issue of, an issue in another repository (or a node the token cannot see, which comes back null)",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Skip other repos: fetch each link's repository; links outside this repo, or null (invisible) nodes, are left out of parent, blockers and the block"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/issue_links.py:338",
+      "title": "splitlines splits on more than \\r/\\n; `_ending` keeps only \\r\\n",
+      "note": "Raised because there is a concrete scenario: line.strip() matches END but _ending drops the separator. It still needs an exotic hand-edited character.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/issue_links.py:339",
+      "reproduces_when": "the end-marker line is terminated by \\x0c, \\x85 or U+2028 followed by more text: the rewrite glues that text onto the end marker, and the block is broken from then on",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/issue_links.py:378",
+      "title": "Read-then-PATCH can lose a concurrent web edit",
+      "note": "Raised because it is a concrete race that loses user text. It needs a concurrent edit, which the story does not claim to handle.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/issue_links.py:404",
+      "reproduces_when": "the issue body is edited in the web UI between sync_text's read (:387) and its PATCH (:404)",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/create_issue.py:57",
+      "title": "Exit 1 (\"nothing was created\") can happen after the issue exists",
+      "note": "Hypothetical only: gh issue create printing something other than a URL, or a decode error outside _LINK_ERRORS. The int(url...) parse predates this PR.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_create_issue.py:134",
+      "title": "`test_blocked_by_alone_is_linked` does not assert text \"updated\" nor the `Blocked by: #471` line (AC-5 \"works the same\").",
+      "note": "The sibling test checks text at :129. A regression that skips the text copy for a blocker-only run would still pass this test.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_create_issue.py:138",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_create_issue.py:71",
+      "title": "\"Success returns normally\" not pinned on the flags path",
+      "note": "`int(exc.code or 0)` maps SystemExit(0) to 0, so AC-5's 'returns normally' is not pinned on the flags path.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_create_issue.py:86",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_lane_steps_parity.py:261",
+      "title": "The two gathering-step tests slice from the step heading to the end of the agent",
+      "note": "Both tests slice to the end of the agent (:264, :279), so a token that moves out of its step would still pass.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_lane_steps_parity.py:264",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/issue_links.py:303",
+      "title": "[discuss] Three public names not listed in contract C4",
+      "note": "links_block_status (:303), positive (:416) and positive_list (:427) are public and used across modules, but C4 (story:149) does not list them. Decision: amend C4 to list them, or make them private.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/issue_links.py:303",
+      "reproduces_when": null,
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Add links_block_status, positive, positive_list to contract C4 in the story"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "requirements.txt:1",
+      "title": "[discuss] HA 2026.12 test-stack migration outside the story",
+      "note": "The user already chose to put the migration in this PR. The only open question is recording it: add a Decisions entry and update Doc maintenance (which says Doc-OK at :1122), or accept the story as is.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/QS-467.story.md:1122",
+      "reproduces_when": null,
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Record the HA 2026.12 migration in the story: a Decisions row and a Doc maintenance note"
+        }
+      ]
+    }
+  ]
+}
