@@ -886,3 +886,73 @@ def test_a_vanishing_gh_on_an_id_lookup_fails_only_its_link(gh: FakeGitHub, caps
     assert rc == 1
     assert _statuses(out) == [("parent", 11, "added"), ("blocked_by", 12, "failed")]
     assert "gh vanished" in out["links"][1]["detail"]
+
+
+# ---------------------------------------------------------------------------
+# Review round 3 (PR #474)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("path", "blocked_by"),
+    [
+        pytest.param(["repository", "issue", "blockedBy"], None, id="the-whole-connection"),
+        pytest.param(["repository", "issue", "blockedBy", "nodes"], {"nodes": None}, id="the-node-list"),
+    ],
+)
+def test_an_error_on_the_whole_blocker_list_is_fatal(gh: FakeGitHub, path: list[str], blocked_by: Any) -> None:
+    """F-032: only an error on one node means "a blocker the token cannot
+    see"; an error on the list itself never reads as "no blockers"."""
+    import issue_links  # type: ignore[import-not-found]
+
+    gh.read_answer = json.dumps(
+        {
+            "data": {"repository": {"issue": {**_GOOD_NODE, "blockedBy": blocked_by}}},
+            "errors": [{"type": "SERVICE_UNAVAILABLE", "path": path, "message": "timeout"}],
+        }
+    )
+    with pytest.raises(issue_links.LinkError):
+        issue_links.read_links(5)
+
+
+@pytest.mark.parametrize(
+    ("body", "parent"),
+    [
+        pytest.param(_block("- Born from: #467"), {"number": 467, "state": "unknown"}, id="text-copy-has-it"),
+        pytest.param("no block", None, id="no-text-copy"),
+        pytest.param(f"{START}\n- Born from: #467\n", None, id="broken-text-copy"),
+    ],
+)
+def test_a_parent_answered_with_an_error_comes_from_the_text_copy(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], body: str, parent: dict[str, Any] | None
+) -> None:
+    """F-033: a null parent with an error on it is a transient failure or an
+    issue the token cannot see; the issue's own text copy (same answer)
+    tells — the pipeline only writes links it can see."""
+    gh.read_answer = json.dumps(
+        {
+            "data": {"repository": {"issue": {**_GOOD_NODE, "body": body, "parent": None}}},
+            "errors": [{"type": "INTERNAL", "path": ["repository", "issue", "parent"], "message": "boom"}],
+        }
+    )
+
+    rc, out = _main(capsys, ["show", "--issue", "5"])
+
+    assert rc == 0
+    assert out["parent"] == parent
+
+
+def test_a_parent_from_the_text_copy_is_not_reposted(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    """F-033: the parent kept from the text copy counts as present."""
+    gh.read_answer = json.dumps(
+        {
+            "data": {"repository": {"issue": {**_GOOD_NODE, "body": _block("- Born from: #467"), "parent": None}}},
+            "errors": [{"type": "INTERNAL", "path": ["repository", "issue", "parent"], "message": "boom"}],
+        }
+    )
+
+    rc, out = _main(capsys, ["add", "--issue", "5", "--parent", "467"])
+
+    assert _statuses(out) == [("parent", 467, "already")]
+    assert gh.select("post") == []
+    assert gh.select("patch") == []

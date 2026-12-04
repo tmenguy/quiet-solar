@@ -69,9 +69,11 @@ _NUMBER_RE = re.compile(r"#(\d+)")
 _FENCE_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})(.*)$")
 # A list item's first line: its marker, then the item's content.
 _LIST_RE = re.compile(r"^( *)([-*+]|\d{1,9}[.)])( +)(.*)$")
-# The two places of the answer where GitHub may null an issue the token
-# cannot see, with an ``errors`` entry pointing at it (review round 2 F-022).
-_LINK_PATHS = (["repository", "issue", "parent"], ["repository", "issue", "blockedBy"])
+# Where GitHub may null a linked issue, with an ``errors`` entry pointing at
+# it (review round 2 F-022): the parent, or ONE node of the blocker list —
+# an error on the list itself is fatal (review round 3 F-032).
+_PARENT_PATH = ["repository", "issue", "parent"]
+_BLOCKER_NODES_PATH = ["repository", "issue", "blockedBy", "nodes"]
 _RUN_ERRORS = (OSError, subprocess.SubprocessError)
 
 
@@ -116,10 +118,38 @@ def _repo(node: Any) -> str:
     return _str(node["repository"]["nameWithOwner"]).lower()
 
 
-def _on_a_link(error: Any) -> bool:
-    """An ``errors`` entry about a linked issue the token cannot see — its node is null."""
+def _error_path(error: Any) -> list[Any]:
     path = error.get("path") if isinstance(error, dict) else None
-    return isinstance(path, list) and path[:3] in _LINK_PATHS
+    return path if isinstance(path, list) else []
+
+
+def _on_the_parent(error: Any) -> bool:
+    return _error_path(error)[:3] == _PARENT_PATH
+
+
+def _on_a_link(error: Any) -> bool:
+    """An ``errors`` entry about one linked issue — its node is null.
+
+    The parent, or one node of the blocker list (the path goes on to its
+    index). An error on the blocker list as a whole is not one: it would
+    read as "no blockers".
+    """
+    path = _error_path(error)
+    return _on_the_parent(error) or (path[:4] == _BLOCKER_NODES_PATH and len(path) >= 5)
+
+
+def _parent_from_text(body: str) -> dict[str, Any] | None:
+    """The parent of the issue's own text copy, state ``"unknown"`` — or ``None``.
+
+    Used when GitHub answers the parent as null with an error on it
+    (review round 3 F-033): a transient failure, or an issue the token
+    cannot see. The pipeline only writes links it can see, so the copy
+    tells them apart: it names the parent in the first case only.
+    """
+    copy = parse_links_block(body)
+    if copy is None or copy["parent"] is None:
+        return None
+    return {"number": copy["parent"], "state": "unknown"}
 
 
 def _nodes(connection: Any) -> list[Any]:
@@ -146,8 +176,11 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
     links: a parent or blocker in another repository, or a ``null`` node
     (an issue the token cannot see), is left out — its number would
     otherwise be read as a local issue. The ``errors`` entries GitHub
-    sends with such a null node (their ``path`` points into ``parent`` or
-    ``blockedBy``) are not fatal; any other ``errors`` entry is.
+    sends with such a null node (their ``path`` points at the parent, or
+    at one node of the blocker list) are not fatal; any other ``errors``
+    entry is — one on the blocker list as a whole included. A parent
+    answered null with an error on it is taken from the issue's own text
+    copy, with the state ``"unknown"`` (see :func:`_parent_from_text`).
 
     Raises :class:`LinkError` when the answer is unusable; lets an
     exception of the subprocess call propagate.
@@ -183,16 +216,23 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
         if node is None:
             raise LinkError(f"issue #{issue} not found")
         own = _repo(node)
+        body = _str(node["body"])
         parent = node["parent"]
+        if parent is not None:
+            parent_ref = _ref(parent) if _repo(parent) == own else None
+        elif isinstance(errors, list) and any(_on_the_parent(e) for e in errors):
+            parent_ref = _parent_from_text(body)
+        else:
+            parent_ref = None
         local = [n for n in _nodes(node["blockedBy"]) if n is not None and _repo(n) == own]
         blockers = sorted((_ref(n) for n in local), key=lambda ref: ref["number"])
         return {
             "issue": _int(node["number"]),
             "title": _str(node["title"]),
             "labels": [_str(label["name"]) for label in _nodes(node["labels"])],
-            "parent": _ref(parent) if parent is not None and _repo(parent) == own else None,
+            "parent": parent_ref,
             "blocked_by": blockers,
-            "body": _str(node["body"]),
+            "body": body,
         }
     except (KeyError, TypeError, AttributeError) as exc:
         raise LinkError(f"unexpected answer shape: {exc!r}") from exc
