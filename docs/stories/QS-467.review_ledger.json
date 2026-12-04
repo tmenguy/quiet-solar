@@ -141,6 +141,23 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 6,
+      "head": "217ae1e8e3d410a388c536b13289d67adf73c4c8",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-046": "new",
+        "F-047": "new",
+        "F-043": "resolved",
+        "F-044": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -1740,7 +1757,7 @@
       "reproduces_when": "blockedBy.nodes = [#3 OPEN, null] with errors on [repository, issue, blockedBy, nodes, 1] (a hidden blocker linked by hand, on every read), and body block '- Blocked by: #3, #12' where #12 was unlinked on GitHub by hand: read_links adds #12 as unknown (:246-248); context gives open_blockers [3, 12] (context.py:139) and links_state 'text' (:140); add --blocked-by 12 is 'already' with no POST (issue_links.py:342); sync_text keeps #12 (:551)",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 5,
       "history": [
@@ -1755,6 +1772,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Document in C1 as a known limit (the blocker version of F-042); no code change"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-467.story.md:114"
         }
       ]
     },
@@ -1773,7 +1796,7 @@
       "reproduces_when": "blockedBy.nodes = [#3 OPEN, null] with an INTERNAL error on nodes[1] (#9 linked by hand, or with its sync failed), body block '- Blocked by: #3': nothing is recovered (issue_links.py:248, #3 already known), from_text is False (context.py:133), in_line is True (:128), so links_state is 'github' and open_blockers is [3]",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 5,
       "history": [
@@ -1788,6 +1811,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Document in C7 as a known limit (clears on the next clean read); no code change"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-467.story.md:245"
         }
       ]
     },
@@ -1818,6 +1847,72 @@
         },
         {
           "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-046",
+      "round": 6,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-467.story.md:247",
+      "title": "F-044 note: \"the state stays github (or github-text-stale)\" is only true when no other link came from the copy in the same read",
+      "note": "Traced: the wording is too absolute, but the code is fine and the limit itself (X is left out) still holds. Only the wording needs fixing, and the behaviour does not change.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/issue_links.py:246",
+      "reproduces_when": "hand-linked blocker X not in the copy is answered null with an error, and the copy also names a blocker GitHub did not return as visible: issue_links.py:248 adds that copy blocker as unknown, so context.py:133/140 reports links_state \"text\", not github/github-text-stale",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-047",
+      "round": 6,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-467.story.md:118",
+      "title": "F-043 note: \"only a hand edit of the block removes it\" overstates",
+      "note": "Traced: the stale blocker also goes away once the hidden blocker stops answering null. Only the wording needs fixing, and the behaviour does not change.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/issue_links.py:246",
+      "reproduces_when": "the hidden blocker is unlinked or becomes visible to the token: no null node remains, so the copy is not consulted (issue_links.py:246), the copy no longer matches (context.py:128) and the state turns github-text-stale (:140), and sync_text rewrites the block from the native links only (issue_links.py:551), which drops the stale blocker",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
