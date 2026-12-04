@@ -6,7 +6,7 @@ factories should be preferred over SimpleNamespace or MagicMock when testing
 actual behavior.
 
 For HA-related tests, use these factories with the real `hass` fixture from
-pytest_homeassistant_custom_component rather than FakeHass.
+pytest_homeassistant rather than FakeHass.
 """
 
 from __future__ import annotations
@@ -682,7 +682,7 @@ async def create_real_car(
     """Create a real QSCar instance for HA integration tests.
 
     This factory creates a real QSCar using the actual class, suitable for
-    tests that use the pytest_homeassistant_custom_component fixtures.
+    tests that use the pytest_homeassistant fixtures.
 
     Args:
         hass: Real HomeAssistant instance from fixture

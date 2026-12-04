@@ -61,7 +61,7 @@ For workflow routing and architecture constraints, see
 - **Python**: 3.14+
 - **Home Assistant**: 2026.2.1+
 - **Core dependencies**: haversine 2.9.0, numpy >=1.24.0, scipy >=1.11.0, pytz >=2023.3, aiofiles
-- **Test stack**: pytest >=7.0, pytest-asyncio >=0.21 (asyncio_mode=auto), pytest-cov >=4.0, freezegun >=1.4.0, syrupy >=4.6.0, pytest-homeassistant-custom-component >=0.13.0
+- **Test stack**: pytest >=7.0, pytest-asyncio >=0.21 (asyncio_mode=auto), pytest-cov >=4.0, freezegun >=1.4.0, syrupy >=4.6.0, pytest-homeassistant (same version as Home Assistant)
 - **Code quality**: Ruff (formatting + linting), MyPy (type checking)
 - **HACS**: Distributed via HACS as custom component
 

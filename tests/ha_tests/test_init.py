@@ -50,7 +50,7 @@ async def test_setup_car_entry_with_home(
     assert home_config_entry.state is ConfigEntryState.LOADED
 
     # Create a new car config entry (not from fixture to avoid auto-setup)
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from .const import MOCK_CAR_CONFIG
 
@@ -99,7 +99,7 @@ async def test_setup_charger_entry_with_home(
     assert home_config_entry.state is ConfigEntryState.LOADED
 
     # Create charger config entry
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from .const import MOCK_CHARGER_CONFIG
 
@@ -123,7 +123,7 @@ async def test_setup_person_entry_with_dependencies(
     home_config_entry: ConfigEntry,
 ) -> None:
     """Test setting up person entry with all dependencies."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from .const import MOCK_CAR_CONFIG, MOCK_PERSON_CONFIG
 
@@ -180,7 +180,7 @@ async def test_setup_solar_entry(
     home_config_entry: ConfigEntry,
 ) -> None:
     """Test setting up solar entry after home is set up."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from .const import MOCK_SOLAR_CONFIG
 
@@ -206,7 +206,7 @@ async def test_setup_battery_entry(
     home_config_entry: ConfigEntry,
 ) -> None:
     """Test setting up battery entry after home is set up."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from .const import MOCK_BATTERY_CONFIG
 
@@ -232,7 +232,7 @@ async def test_unload_car_entry(
     home_config_entry: ConfigEntry,
 ) -> None:
     """Test unloading car entry."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from .const import MOCK_CAR_CONFIG
 
@@ -263,7 +263,7 @@ async def test_unload_charger_entry(
     home_config_entry: ConfigEntry,
 ) -> None:
     """Test unloading charger entry."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from .const import MOCK_CHARGER_CONFIG
 
@@ -294,7 +294,7 @@ async def test_multiple_devices_setup(
     home_config_entry: ConfigEntry,
 ) -> None:
     """Test setting up multiple devices."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from .const import MOCK_CAR_CONFIG, MOCK_CHARGER_CONFIG, MOCK_SOLAR_CONFIG
 

@@ -69,7 +69,7 @@ async def test_state_updates_after_time_change(
     entity_registry: er.EntityRegistry,
 ) -> None:
     """Test that states can update after time changes."""
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     config_entry = real_home_config_entry
 

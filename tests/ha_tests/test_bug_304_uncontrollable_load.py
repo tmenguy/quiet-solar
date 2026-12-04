@@ -21,7 +21,7 @@ import slugify
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_NAME, Platform
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.quiet_solar.binary_sensor import create_ha_binary_sensor
 from custom_components.quiet_solar.const import (

@@ -1,8 +1,8 @@
 # Test requirements for quiet_solar
 # Pinned to exact versions so CI is reproducible against the local dev env.
-pytest==9.0.3
-pytest-asyncio==1.4.0  # matches pytest-homeassistant-custom-component's own pin
-pytest-cov==7.1.0  # matches pytest-homeassistant-custom-component's own pin
+pytest==9.2.0  # matches pytest-homeassistant's own pin
+pytest-asyncio==1.5.0  # matches pytest-homeassistant's own pin
+pytest-cov==7.1.0  # matches Home Assistant core's requirements_test.txt
 pytest-timeout==2.4.0
 pytest-xdist==3.8.0
 pytest-testmon==2.2.0  # QS-276: test-impact selection for the --impacted inner loop
@@ -12,12 +12,16 @@ pytest-split==0.11.0
 # QS-292: twin of the `pip install coverage==7.16.2` literal in
 # pr-quality.yml's aggregation job — the shards' data must be written and
 # read by the same version. Both move together in one edit.
-coverage==7.16.2  # matches pytest-homeassistant-custom-component's own pin
+coverage==7.16.2
 
 # Mock and testing utilities
-pytest-homeassistant-custom-component==0.13.375  # HA 2026.10.4
-freezegun==1.5.5
-syrupy==6.1.1  # matches pytest-homeassistant-custom-component's own pin
+# The HA test harness now ships from Home Assistant core itself:
+# pytest-homeassistant-custom-component is retired (it stopped at HA
+# 2026.10.4). Its release number IS the Home Assistant version — move both
+# together, and never install the two packages side by side.
+pytest-homeassistant==2026.12.0  # HA 2026.12.0
+freezegun==1.5.5  # matches pytest-homeassistant's own pin
+syrupy==7.0.2  # matches pytest-homeassistant's own pin
 
 scipy==1.17.1
 
