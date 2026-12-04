@@ -103,6 +103,25 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 4,
+      "head": "04d85d8c45cd7ad7c65c517f726ff58c45574d1f",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-039": "new",
+        "F-040": "new",
+        "F-041": "new",
+        "F-042": "new",
+        "F-032": "resolved",
+        "F-033": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -1309,7 +1328,7 @@
       "reproduces_when": "GraphQL answers with partial data and a field-level error on the blockers list: blockedBy null with errors path [\"repository\",\"issue\",\"blockedBy\"], or blockedBy.nodes null with path [...,\"blockedBy\",\"nodes\"]. path[:3] matches _LINK_PATHS (:122), so fatal is [] (:179). _nodes(None) returns [] (:126/:130), so blocked_by is []. context.py:133 then reports open_blockers [] with links_state github-text-stale (a blocked task looks unblocked), and sync_text (:490/:499) rewrites the copy without its Blocked by line. Before the delta this raised LinkError, and context.py:118 fell back to the text copy",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -1324,6 +1343,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/issue_links.py:138"
         }
       ]
     },
@@ -1342,7 +1367,7 @@
       "reproduces_when": "the answer has parent null plus an errors entry {type: INTERNAL / SERVICE_UNAVAILABLE, path [\"repository\",\"issue\",\"parent\"]}: it is tolerated (:122), so parent reads None (:193). context reports parent None, sync_text drops Born from, and add --parent ends failed after the re-read",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -1357,6 +1382,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fall back on the text copy: when the parent is null with an errors entry on it, the parent is read from the issue body's qs-links block (same answer); no block or no Born from -> null"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/issue_links.py:223"
         }
       ]
     },
@@ -1522,6 +1553,138 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-039",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "scripts/qs/issue_links.py:227",
+      "title": "A blocker node answered null with an error on it is dropped silently, not recovered from the text copy",
+      "note": "Traced as described, but the drop is what the user's F-022 decision specifies (C1: a null node with its errors entry is left out as a hidden issue). It takes a transient per-node GitHub error, which the story does not claim to handle for blockers. The native link stays on GitHub, so the next clean read or sync restores the copy: the reviewer overstates it as deleting the only record. Decision (changes C1/C7): (a) as for F-033, take the blockers from the text copy with state 'unknown' and have context count 'unknown' as open; (b) make a null blocker node with a non-NOT_FOUND/FORBIDDEN error fatal (LinkError, then the text fallback); (c) keep F-022 as decided and document it.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/issue_links.py:227",
+      "reproduces_when": "blockedBy.nodes = [null] with errors [{type: INTERNAL, path: [repository, issue, blockedBy, nodes, 0]}] and body block '- Blocked by: #12': _on_a_link (:138) tolerates it, :227 drops the null node, blocked_by []; context.py:133 gives open_blockers [] and :127 gives github-text-stale",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Recover from text: a blocker node answered null with an error on its index is taken from the issue's qs-links copy, state unknown; context counts unknown as open; a hidden issue is never in the copy"
+        }
+      ]
+    },
+    {
+      "id": "F-040",
+      "round": 4,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_issue_links.py:899",
+      "title": "The F-032 test may not tell old code from new",
+      "note": "The finding assumes _nodes(None) raises. It returns [] (:156-157), and {\"nodes\": None} also returns [] (:159-160). Under the old _LINK_PATHS both cases were tolerated and read as no blockers with no raise, so both parametrized cases fail on the pre-fix code. The orchestrator ran them red.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/issue_links.py:156",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-041",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/context.py:127",
+      "title": "[discuss] links_state reports \"github\" when the parent came from the text copy",
+      "note": "Real but mild: C7 defines 'github' as read from GitHub's links, and the parent here was not. The planners act the same either way (a sync would change nothing), and the next clean read clears it. Decision: accept it (the copy is the pipeline's own write; document it in C7), or report a distinct state, or 'text', when the parent's state is 'unknown' (changes C7).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/context.py:127",
+      "reproduces_when": "parent null with an errors entry on [repository, issue, parent], block '- Born from: #467', blockers in line: read_links takes the parent from the copy (issue_links.py:224), so the comparison at context.py:127 is true by construction and gives links_state 'github'",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: links_state 'text' when any link was taken from the text copy (state unknown)"
+        }
+      ]
+    },
+    {
+      "id": "F-042",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/issue_links.py:141",
+      "title": "[discuss] A stale text copy stands in for a hidden parent changed by hand",
+      "note": "Real, but it needs a hand re-parent under a hidden issue, which the story does not claim to handle. It breaks the premise of the F-033 decision: C1 now says a hidden parent 'stays null', and here it does not. It fails toward not writing. Decision: accept it as the cost of F-033's text fallback (document it in C1), or limit the fallback, for example to transient error types only, or flag the parent as 'unknown' to the planners.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/issue_links.py:223",
+      "reproduces_when": "native parent of #5 moved by hand from #467 to an issue the token cannot see (null node with an error on parent), body still '- Born from: #467': read_links gives parent {467, unknown}, context gives parent 467 (the planner reads #467's story as the parent brief), 'add --parent <other>' fails naming #467 (:317), and sync keeps the stale line",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Accept as the cost of F-033's text fallback; document the stale-parent case in C1"
         }
       ]
     }
