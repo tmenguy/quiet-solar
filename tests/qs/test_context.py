@@ -57,9 +57,10 @@ GH_PR = ["gh", "pr", "list"]
 
 GH_ISSUE_BOOM = "boom: gh api graphql"
 GH_FALLBACK_BOOM = "boom: gh issue view"
+GH_STATE_BOOM = "boom: gh issue view --json state"
 GH_PR_BOOM = "boom: gh pr list"
 
-RaiseTarget = Literal["issue", "pr", "fallback"]
+RaiseTarget = Literal["issue", "pr", "fallback", "state"]
 
 REPO = "tmenguy/quiet-solar"
 START = "<!-- qs-links:start -->"
@@ -121,7 +122,7 @@ def _make_fake_run(
     ``blockers`` (``(number, state)`` pairs, or ``(number, state, repo)``
     for a blocker in another repository), or with ``graphql_answer``
     verbatim; a state call answers from ``blocker_states`` (``None`` = a
-    non-zero exit). ``gh_rc`` maps ``"issue"`` (the GraphQL read),
+    non-zero exit, ``"NOT-JSON"`` = an unparseable answer). ``gh_rc`` maps ``"issue"`` (the GraphQL read),
     ``"fallback"`` and ``"pr"`` to a return code
     (non-zero only ever for ``gh`` — the fake ignores ``check``, so a
     non-zero ``git`` response would silently return fake stdout instead of
@@ -144,7 +145,7 @@ def _make_fake_run(
     order-independent.
     """
     assert not isinstance(raise_on, str), "raise_on takes a sequence, e.g. ('issue',)"
-    unsupported = set(raise_on) - {"issue", "pr", "fallback"}
+    unsupported = set(raise_on) - {"issue", "pr", "fallback", "state"}
     assert not unsupported, f"unsupported raise_on target(s): {sorted(unsupported)}"
     codes = gh_rc or {}
     states = blocker_states or {}
@@ -193,9 +194,13 @@ def _make_fake_run(
                 answer = json.dumps({"data": {"repository": {"issue": node}}})
             return _completed(cmd, f"{answer}\n", returncode=codes.get("issue", 0))
         if head == GH_ISSUE_FALLBACK and _json_field(cmd) == "state":
+            if "state" in raise_on:
+                raise raise_cls(GH_STATE_BOOM)
             state = states.get(int(cmd[3]))
             if state is None:
                 return _completed(cmd, "", returncode=1)
+            if state == "NOT-JSON":
+                return _completed(cmd, "not json")
             return _completed(cmd, json.dumps({"state": state}))
         if head == GH_ISSUE_FALLBACK:
             assert _json_field(cmd) == "title,labels,body", cmd
@@ -1021,3 +1026,27 @@ def test_a_blocker_in_another_repository_does_not_block(monkeypatch: pytest.Monk
 
     assert ctx["open_blockers"] == [3]
     assert ctx["links_state"] == "github"
+
+
+def test_fallback_lists_a_blocker_whose_state_answer_is_unusable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Review round 2 F-029: unusable JSON is a doubt, and a doubt keeps the blocker."""
+    ctx, _recorder = _context(
+        monkeypatch, tmp_path, gh_rc={"issue": 1}, body=_links_block("- Blocked by: #4, #6"),
+        blocker_states={4: "NOT-JSON", 6: "CLOSED"},
+    )
+
+    assert ctx["open_blockers"] == [4]
+
+
+def test_fallback_state_call_that_raises_propagates(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Review round 2 F-029: like every subprocess exception, it is not swallowed."""
+    import context  # type: ignore[import-not-found]
+    import utils  # type: ignore[import-not-found]
+
+    fake_run, _recorder = _make_fake_run(
+        branch="QS_42", repo_root=tmp_path, gh_rc={"issue": 1}, body=_links_block("- Blocked by: #4"),
+        raise_on=("state",),
+    )
+    monkeypatch.setattr(utils, "run", fake_run)
+    with pytest.raises(RuntimeError, match=GH_STATE_BOOM):
+        context.build_context()

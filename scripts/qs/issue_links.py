@@ -67,6 +67,11 @@ _NUMBER_RE = re.compile(r"#(\d+)")
 # A CommonMark fence: up to 3 spaces, then 3+ backticks or tildes, then an
 # info string (which, for a backtick fence, holds no backtick).
 _FENCE_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})(.*)$")
+# A list item's first line: its marker, then the item's content.
+_LIST_RE = re.compile(r"^( *)([-*+]|\d{1,9}[.)])( +)(.*)$")
+# The two places of the answer where GitHub may null an issue the token
+# cannot see, with an ``errors`` entry pointing at it (review round 2 F-022).
+_LINK_PATHS = (["repository", "issue", "parent"], ["repository", "issue", "blockedBy"])
 _RUN_ERRORS = (OSError, subprocess.SubprocessError)
 
 
@@ -111,6 +116,12 @@ def _repo(node: Any) -> str:
     return _str(node["repository"]["nameWithOwner"]).lower()
 
 
+def _on_a_link(error: Any) -> bool:
+    """An ``errors`` entry about a linked issue the token cannot see — its node is null."""
+    path = error.get("path") if isinstance(error, dict) else None
+    return isinstance(path, list) and path[:3] in _LINK_PATHS
+
+
 def _nodes(connection: Any) -> list[Any]:
     if connection is None:
         return []
@@ -134,7 +145,9 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
     Only links inside the issue's own repository are this pipeline's
     links: a parent or blocker in another repository, or a ``null`` node
     (an issue the token cannot see), is left out — its number would
-    otherwise be read as a local issue.
+    otherwise be read as a local issue. The ``errors`` entries GitHub
+    sends with such a null node (their ``path`` points into ``parent`` or
+    ``blockedBy``) are not fatal; any other ``errors`` entry is.
 
     Raises :class:`LinkError` when the answer is unusable; lets an
     exception of the subprocess call propagate.
@@ -162,8 +175,10 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
     except json.JSONDecodeError as exc:
         raise LinkError(f"unparseable answer: {exc}") from exc
     try:
-        if data.get("errors"):
-            raise LinkError(f"GraphQL errors: {json.dumps(data['errors'])}")
+        errors = data.get("errors") or []
+        fatal = errors if not isinstance(errors, list) else [e for e in errors if not _on_a_link(e)]
+        if fatal:
+            raise LinkError(f"GraphQL errors: {json.dumps(fatal)}")
         node = data["data"]["repository"]["issue"]
         if node is None:
             raise LinkError(f"issue #{issue} not found")
@@ -297,42 +312,62 @@ def _scan(lines: list[str]) -> tuple[str, int, int, str]:
 
     Returns ``(status, start, end, open_fence)``: ``status`` is
     ``"none"``, ``"broken"`` or ``"ok"`` — with the indexes of the two
-    marker lines when ``"ok"`` — and ``open_fence`` is the fence still
-    open at the end of the body (``""`` when none). A marker is a whole
-    line, ignored inside a code block. Fences follow CommonMark: a
+    marker lines when ``"ok"`` — and ``open_fence`` is the top-level fence
+    still open at the end of the body (``""`` when none). A marker is a
+    whole line, ignored inside a code block. Fences follow CommonMark: a
     closing fence uses the opening one's character, is at least as long
     and carries no info string; a backtick fence's info string holds no
-    backtick (```` ```x``` ```` is inline code, not a fence); a fence left
-    open runs to the end of the body. The block is the last start marker
+    backtick (```` ```x``` ```` is inline code, not a fence); a fence may
+    open on a list item's first line (``- ```` ``, ``1. ```` ``) or inside
+    the item, and then ends with the item — at the first non-blank line
+    indented less than the item's content; a top-level fence left open
+    runs to the end of the body. The block is the last start marker
     followed by an end marker; a start with no end after it, or an end
     with no start before it, makes the block broken.
     """
     fence = ""
+    fence_col = 0
+    items: list[int] = []
     starts: list[int] = []
     ends: list[int] = []
     for index, line in enumerate(lines):
-        match = _FENCE_RE.match(line.rstrip("\r\n"))
-        if fence:
+        text = line.rstrip("\r\n")
+        indent = len(text) - len(text.lstrip(" "))
+        blank = not text.strip()
+        if fence and not (fence_col and not blank and indent < fence_col):
+            match = _FENCE_RE.match(text[fence_col:])
             run, info = (match.group(2), match.group(3)) if match else ("", "x")
             if run[:1] == fence[0] and len(run) >= len(fence) and not info.strip():
                 fence = ""
             continue
+        fence = ""  # a list item's fence ends with the item
+        if not blank:
+            while items and indent < items[-1]:
+                items.pop()
+        item = _LIST_RE.match(text)
+        if item:
+            items.append(len(item.group(1)) + len(item.group(2)) + len(item.group(3)))
+            content = item.group(4)
+        else:
+            content = text[items[-1] :] if items else text
+        match = _FENCE_RE.match(content)
         if match and not (match.group(2)[0] == "`" and "`" in match.group(3)):
-            fence = match.group(2)
+            fence, fence_col = match.group(2), (items[-1] if items else 0)
             continue
         if _is_marker(line, START):
             starts.append(index)
         elif _is_marker(line, END):
             ends.append(index)
+    open_fence = fence if not fence_col else ""
     if not starts and not ends:
-        return "none", -1, -1, fence
+        return "none", -1, -1, open_fence
     if not starts or not ends or ends[0] < starts[0]:
-        return "broken", -1, -1, fence
+        return "broken", -1, -1, open_fence
     start = starts[-1]
     after = [end for end in ends if end > start]
     if not after:
-        return "broken", -1, -1, fence
-    return "ok", start, after[0], fence
+        return "broken", -1, -1, open_fence
+    return "ok", start, after[0], open_fence
 
 
 def _read_block(lines: list[str], start: int, end: int) -> dict[str, Any] | None:
@@ -548,7 +583,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         cmd.add_argument("--issue", type=positive, required=True)
         if name == "add":
             cmd.add_argument("--parent", type=positive, default=None)
-            cmd.add_argument("--blocked-by", type=positive_list, default=None)
+            # `extend`: a repeated flag adds its values (review round 2 F-023).
+            cmd.add_argument("--blocked-by", type=positive_list, action="extend", default=None)
     args = parser.parse_args(argv)
     if args.command == "add":
         if args.parent is None and not args.blocked_by:

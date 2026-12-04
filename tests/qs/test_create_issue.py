@@ -104,12 +104,12 @@ def _statuses(out: dict[str, Any]) -> list[tuple[str, int, str]]:
     return [(link["type"], link["target"], link["status"]) for link in out["links"]]
 
 
-def test_parent_and_blocked_by_are_linked(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_parent_and_blocked_by_are_linked(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     fake = _fake()
     code, out = _run_linked(
-        monkeypatch, capsys, ["--title", "t", "--body", "Follow-up of QS-467", "--parent", "467", "--blocked-by", "471"],
+        monkeypatch,
+        capsys,
+        ["--title", "t", "--body", "Follow-up of QS-467", "--parent", "467", "--blocked-by", "471"],
         fake,
     )
 
@@ -172,6 +172,7 @@ def test_linking_that_cannot_run_exits_3(
     if cause == "link-error":
         fake.refuse = {"read"}
     else:
+
         def boom(*_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
             raise OSError("gh vanished")
 
@@ -254,3 +255,15 @@ def test_a_vanishing_gh_mid_linking_keeps_the_added_link(
     assert _statuses(out) == [("parent", 467, "added"), ("blocked_by", 471, "failed")]
     assert out["text"] == "updated"
     assert "- Born from: #467" in fake.issue(500).body
+
+
+def test_repeated_blocked_by_flags_accumulate(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Review round 2 F-023: a repeated ``--blocked-by`` keeps every value."""
+    fake = _fake()
+    fake.add(472)
+    code, out = _run_linked(monkeypatch, capsys, ["--title", "t", "--blocked-by", "471", "--blocked-by", "472"], fake)
+
+    assert code == 0
+    assert _statuses(out) == [("blocked_by", 471, "added"), ("blocked_by", 472, "added")]

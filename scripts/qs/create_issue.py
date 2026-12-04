@@ -61,7 +61,11 @@ def main() -> None:
     parser.add_argument("--labels", default="", help="Comma-separated labels")
     parser.add_argument("--parent", type=issue_links.positive, default=None, help="Parent issue (sub-issue link)")
     parser.add_argument(
-        "--blocked-by", type=issue_links.positive_list, default=None, help="Comma-separated blocking issues"
+        "--blocked-by",
+        type=issue_links.positive_list,
+        action="extend",
+        default=None,
+        help="Comma-separated blocking issues; the flag may be repeated",
     )
     args = parser.parse_args()
 

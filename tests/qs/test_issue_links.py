@@ -772,3 +772,117 @@ def test_a_write_reads_the_body_once_more_before_it(gh: FakeGitHub, capsys: pyte
     order = [cmd for cmd in gh.calls if cmd[:2] == ["gh", "api"] and cmd[2] != "graphql"]
     assert len(order[-2]) == 3  # the REST read …
     assert order[-1][3] == "PATCH"  # … right before the PATCH
+
+
+# ---------------------------------------------------------------------------
+# Review round 2 (PR #474)
+# ---------------------------------------------------------------------------
+
+
+def test_a_fence_opened_on_a_list_marker_line_is_seen() -> None:
+    """F-019: ``- ```` opens a fence inside the list item; its closing fence
+    is not read as a new opening one."""
+    import issue_links  # type: ignore[import-not-found]
+
+    body = "- Example:\n- ```\n  foo\n  ```\n\nText\n\n" + _block("- Born from: #5")
+    assert issue_links.parse_links_block(body) == {"parent": 5, "blocked_by": []}
+    numbered = "1. ```\n   foo\n   ```\n\n" + _block("- Born from: #6")
+    assert issue_links.parse_links_block(numbered) == {"parent": 6, "blocked_by": []}
+
+
+def test_a_fence_left_open_in_a_list_item_ends_with_the_item(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """F-020: no stray closing fence is appended — the item, and its fence,
+    already ended (CommonMark)."""
+    import issue_links  # type: ignore[import-not-found]
+
+    gh.add(5)
+    gh.add(10, body="- step\n  ```\n  code\n\nParagraph\n")
+
+    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "5"])
+
+    assert rc == 0
+    assert gh.issue(10).body == "- step\n  ```\n  code\n\nParagraph\n\n" + _block("- Born from: #5")
+    assert issue_links.links_block_status(gh.issue(10).body) == "ok"
+
+
+def test_errors_on_links_the_token_cannot_see_are_ignored(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    """F-022: GitHub answers an invisible linked issue with a null node and
+    an ``errors`` entry pointing at it; the rest of the answer is used."""
+    node = {
+        **_GOOD_NODE,
+        "parent": None,
+        "blockedBy": {"nodes": [None, {"number": 3, "state": "OPEN", "repository": _GOOD_NODE["repository"]}]},
+    }
+    gh.read_answer = json.dumps(
+        {
+            "data": {"repository": {"issue": node}},
+            "errors": [
+                {"type": "FORBIDDEN", "path": ["repository", "issue", "blockedBy", "nodes", 0], "message": "no access"},
+                {"type": "NOT_FOUND", "path": ["repository", "issue", "parent"], "message": "no access"},
+            ],
+        }
+    )
+
+    rc, out = _main(capsys, ["show", "--issue", "5"])
+
+    assert rc == 0
+    assert out["parent"] is None
+    assert out["blocked_by"] == [{"number": 3, "state": "open"}]
+
+
+def test_an_error_elsewhere_in_the_answer_is_still_fatal(gh: FakeGitHub) -> None:
+    import issue_links  # type: ignore[import-not-found]
+
+    gh.read_answer = json.dumps(
+        {
+            "data": {"repository": {"issue": _GOOD_NODE}},
+            "errors": [{"type": "FORBIDDEN", "path": ["repository", "issue", "body"], "message": "no"}],
+        }
+    )
+    with pytest.raises(issue_links.LinkError):
+        issue_links.read_links(5)
+
+
+def test_repeated_blocked_by_flags_accumulate(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    """F-023: ``--blocked-by 3 --blocked-by 4`` links both."""
+    gh.add(9)
+    gh.add(3)
+    gh.add(4)
+
+    rc, out = _main(capsys, ["add", "--issue", "9", "--blocked-by", "3", "--blocked-by", "4,3"])
+
+    assert rc == 0
+    assert _statuses(out) == [("blocked_by", 3, "added"), ("blocked_by", 4, "added")]
+
+
+@pytest.mark.parametrize("indent", [1, 2, 3])
+def test_a_marker_indented_up_to_3_spaces_is_the_marker(indent: int) -> None:
+    """F-030: only 4 spaces make indented code."""
+    import issue_links  # type: ignore[import-not-found]
+
+    pad = " " * indent
+    body = f"{pad}{START}\n{HEADER}\n- Born from: #8\n{pad}{END}\n"
+    assert issue_links.parse_links_block(body) == {"parent": 8, "blocked_by": []}
+
+
+def test_a_tilde_fence_hides_a_quoted_block() -> None:
+    import issue_links  # type: ignore[import-not-found]
+
+    quoted = "~~~\n" + _block("- Born from: #1") + "\n```\n~~~\n\n"
+    assert issue_links.parse_links_block(quoted) is None
+    assert issue_links.parse_links_block(quoted + _block("- Born from: #2")) == {"parent": 2, "blocked_by": []}
+
+
+def test_a_vanishing_gh_on_an_id_lookup_fails_only_its_link(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    gh.add(10)
+    gh.add(11)
+    gh.add(12)
+    gh.explode = {"id:12"}
+
+    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11", "--blocked-by", "12"])
+
+    assert rc == 1
+    assert _statuses(out) == [("parent", 11, "added"), ("blocked_by", 12, "failed")]
+    assert "gh vanished" in out["links"][1]["detail"]
