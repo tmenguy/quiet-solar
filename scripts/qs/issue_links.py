@@ -127,6 +127,11 @@ def _on_the_parent(error: Any) -> bool:
     return _error_path(error)[:3] == _PARENT_PATH
 
 
+def _on_a_blocker(error: Any) -> bool:
+    path = _error_path(error)
+    return path[:4] == _BLOCKER_NODES_PATH and len(path) >= 5
+
+
 def _on_a_link(error: Any) -> bool:
     """An ``errors`` entry about one linked issue — its node is null.
 
@@ -134,8 +139,7 @@ def _on_a_link(error: Any) -> bool:
     index). An error on the blocker list as a whole is not one: it would
     read as "no blockers".
     """
-    path = _error_path(error)
-    return _on_the_parent(error) or (path[:4] == _BLOCKER_NODES_PATH and len(path) >= 5)
+    return _on_the_parent(error) or _on_a_blocker(error)
 
 
 def _parent_from_text(body: str) -> dict[str, Any] | None:
@@ -150,6 +154,17 @@ def _parent_from_text(body: str) -> dict[str, Any] | None:
     if copy is None or copy["parent"] is None:
         return None
     return {"number": copy["parent"], "state": "unknown"}
+
+
+def _blockers_from_text(body: str) -> list[dict[str, Any]]:
+    """The blockers of the issue's own text copy, state ``"unknown"`` (review round 4 F-039).
+
+    Used when GitHub answers a blocker node as null with an error on it:
+    as for the parent (:func:`_parent_from_text`), the copy names the
+    blocker after a transient failure, never a hidden issue.
+    """
+    copy = parse_links_block(body)
+    return [] if copy is None else [{"number": n, "state": "unknown"} for n in copy["blocked_by"]]
 
 
 def _nodes(connection: Any) -> list[Any]:
@@ -178,9 +193,10 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
     otherwise be read as a local issue. The ``errors`` entries GitHub
     sends with such a null node (their ``path`` points at the parent, or
     at one node of the blocker list) are not fatal; any other ``errors``
-    entry is — one on the blocker list as a whole included. A parent
-    answered null with an error on it is taken from the issue's own text
-    copy, with the state ``"unknown"`` (see :func:`_parent_from_text`).
+    entry is — one on the blocker list as a whole included. A parent, or
+    a blocker node, answered null with an error on it is taken from the
+    issue's own text copy, with the state ``"unknown"`` (see
+    :func:`_parent_from_text`, :func:`_blockers_from_text`).
 
     Raises :class:`LinkError` when the answer is unusable; lets an
     exception of the subprocess call propagate.
@@ -224,8 +240,13 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
             parent_ref = _parent_from_text(body)
         else:
             parent_ref = None
-        local = [n for n in _nodes(node["blockedBy"]) if n is not None and _repo(n) == own]
-        blockers = sorted((_ref(n) for n in local), key=lambda ref: ref["number"])
+        nodes = _nodes(node["blockedBy"])
+        local = [n for n in nodes if n is not None and _repo(n) == own]
+        blockers = [_ref(n) for n in local]
+        if None in nodes and isinstance(errors, list) and any(_on_a_blocker(e) for e in errors):
+            known = {ref["number"] for ref in blockers}
+            blockers += [ref for ref in _blockers_from_text(body) if ref["number"] not in known]
+        blockers.sort(key=lambda ref: ref["number"])
         return {
             "issue": _int(node["number"]),
             "title": _str(node["title"]),

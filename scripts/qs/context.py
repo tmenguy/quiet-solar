@@ -34,7 +34,8 @@ Source of truth:
   links, and the issue's text copy says the same), ``github-text-stale``
   (GitHub's links; the text copy is missing, different or broken: the
   story planners repair it with ``issue_links.py sync``), ``text`` (the
-  text copy, GitHub's links being unreadable; no copy = no known link),
+  text copy, GitHub's links being unreadable — wholly, or for a link
+  GitHub answered null with an error; no copy = no known link),
   ``unknown`` (nothing to trust), ``""`` (no issue). ``context.py``
   never writes.
 - ``pr_number``: from ``gh pr list --head <branch>`` (if open)
@@ -125,13 +126,18 @@ def fetch_issue_fields(issue: int) -> dict:
     else:
         copy = issue_links.parse_links_block(links["body"])
         in_line = copy == {"parent": parent, "blocked_by": native_blockers}
+    # A link GitHub answered null with an error on it was taken from the
+    # text copy, state "unknown" (review round 4 F-039 / F-041): a doubt
+    # keeps the blocker, and the links are reported as followed from text.
+    refs = [*links["blocked_by"], *([links["parent"]] if links["parent"] else [])]
+    from_text = any(ref["state"] == "unknown" for ref in refs)
     return {
         "title": links["title"],
         "labels": links["labels"],
         "body": links["body"],
         "parent": parent,
-        "open_blockers": sorted({ref["number"] for ref in links["blocked_by"] if ref["state"] == "open"}),
-        "links_state": "github" if in_line else "github-text-stale",
+        "open_blockers": sorted({ref["number"] for ref in links["blocked_by"] if ref["state"] != "closed"}),
+        "links_state": "text" if from_text else ("github" if in_line else "github-text-stale"),
     }
 
 

@@ -956,3 +956,57 @@ def test_a_parent_from_the_text_copy_is_not_reposted(gh: FakeGitHub, capsys: pyt
     assert _statuses(out) == [("parent", 467, "already")]
     assert gh.select("post") == []
     assert gh.select("patch") == []
+
+
+# ---------------------------------------------------------------------------
+# Review round 4 (PR #474)
+# ---------------------------------------------------------------------------
+
+
+def _null_blocker_answer(body: str) -> str:
+    """A blocker list holding #3 and one null node, with its errors entry."""
+    repo = _GOOD_NODE["repository"]
+    node = {
+        **_GOOD_NODE,
+        "body": body,
+        "blockedBy": {"nodes": [{"number": 3, "state": "OPEN", "repository": repo}, None]},
+    }
+    return json.dumps(
+        {
+            "data": {"repository": {"issue": node}},
+            "errors": [{"type": "INTERNAL", "path": ["repository", "issue", "blockedBy", "nodes", 1], "message": "x"}],
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "blocked_by"),
+    [
+        pytest.param(
+            _block("- Blocked by: #3, #12"),
+            [{"number": 3, "state": "open"}, {"number": 12, "state": "unknown"}],
+            id="text-copy-names-it",
+        ),
+        pytest.param("no block", [{"number": 3, "state": "open"}], id="no-text-copy"),
+    ],
+)
+def test_a_blocker_answered_with_an_error_comes_from_the_text_copy(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], body: str, blocked_by: list[dict[str, Any]]
+) -> None:
+    """F-039: like the parent (F-033) — a transient failure keeps the
+    blocker the pipeline wrote; a hidden issue, never written, stays out."""
+    gh.read_answer = _null_blocker_answer(body)
+
+    rc, out = _main(capsys, ["show", "--issue", "5"])
+
+    assert rc == 0
+    assert out["blocked_by"] == blocked_by
+
+
+def test_a_blocker_from_the_text_copy_is_not_reposted(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    gh.read_answer = _null_blocker_answer(_block("- Blocked by: #3, #12"))
+
+    rc, out = _main(capsys, ["add", "--issue", "5", "--blocked-by", "12"])
+
+    assert _statuses(out) == [("blocked_by", 12, "already")]
+    assert gh.select("post") == []

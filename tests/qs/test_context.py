@@ -1050,3 +1050,41 @@ def test_fallback_state_call_that_raises_propagates(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(utils, "run", fake_run)
     with pytest.raises(RuntimeError, match=GH_STATE_BOOM):
         context.build_context()
+
+
+def _answer_with_a_link_from_the_text_copy(body: str, *, parent_error: bool) -> str:
+    repo = {"nameWithOwner": REPO}
+    nodes = [{"number": 3, "state": "OPEN", "repository": repo}]
+    errors = []
+    if parent_error:
+        errors.append({"type": "INTERNAL", "path": ["repository", "issue", "parent"], "message": "x"})
+    else:
+        nodes.append(None)
+        errors.append({"type": "INTERNAL", "path": ["repository", "issue", "blockedBy", "nodes", 1], "message": "x"})
+    node = {
+        "number": 42, "title": "Fake title", "body": body, "repository": repo, "labels": {"nodes": []},
+        "parent": None, "blockedBy": {"nodes": nodes},
+    }
+    return json.dumps({"data": {"repository": {"issue": node}}, "errors": errors})
+
+
+@pytest.mark.parametrize(
+    ("parent_error", "body", "parent", "open_blockers"),
+    [
+        pytest.param(True, _links_block("- Born from: #467", "- Blocked by: #3"), 467, [3], id="parent-from-copy"),
+        pytest.param(False, _links_block("- Blocked by: #3, #12"), None, [3, 12], id="blocker-from-copy"),
+    ],
+)
+def test_a_link_from_the_text_copy_reports_text_and_counts_as_open(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, parent_error: bool, body: str, parent: int | None,
+    open_blockers: list[int],
+) -> None:
+    """Review round 4 F-039 / F-041: a blocker of unknown state is open, and
+    a link GitHub did not confirm makes links_state "text"."""
+    ctx, _recorder = _context(
+        monkeypatch, tmp_path, graphql_answer=_answer_with_a_link_from_the_text_copy(body, parent_error=parent_error)
+    )
+
+    assert ctx["parent"] == parent
+    assert ctx["open_blockers"] == open_blockers
+    assert ctx["links_state"] == "text"
