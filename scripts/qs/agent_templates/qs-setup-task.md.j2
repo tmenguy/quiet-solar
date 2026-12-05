@@ -83,9 +83,38 @@ The user provides ONE of:
 - A path to an external plan via `--plan /path/to/plan.md`
 - An existing GitHub issue via `--issue N`
 
+Or `--auto` (QS-470): set up the issue `what_next.py` picks — the most
+recently unblocked one (step 0).
+
 Optional: `--no-worktree` (create branch only, skip worktree).
+Optional, only with `--issue N`: `--despite-blockers` — set the issue up
+even when a blocker is open or was closed as "not planned" (step 2).
+
+Usage errors — say so and stop, before anything else:
+- `--auto` with `--issue`, `--plan` or a free-text subject;
+- `--auto` with `--no-worktree` is a usage error: a branch-only setup is
+  never pushed, so `what_next.py` would not see the issue as in progress
+  and a later `--auto` would pick it again;
+- `--despite-blockers` without `--issue N` is a usage error.
 
 ## Steps
+
+### 0. `--auto` (QS-470)
+
+Only when the request has `--auto` (its usage errors are under Input).
+
+1. Run:
+
+   ```bash
+   python scripts/qs/what_next.py
+   ```
+
+   Exit ≠ 0, or no JSON → print its `error` / `detail` and stop.
+2. `pick` is null → print `table` verbatim (its warnings included), then
+   "nothing unblocked to start automatically", and stop.
+3. Otherwise print "auto-picked #N — <the pick's `why`>" (the `why` of
+   the `unblocked` entry whose `number` is `pick`) and go on as
+   `--issue N` with N = `pick`.
 
 ### 1. Obtain the GitHub issue
 
@@ -202,11 +231,50 @@ you just resolved):
 
 ```bash
 [% if harness == "claude" %]
-python scripts/qs/setup_task.py {{issue_number}} --title "{{title}}" --next-cmd "/{{NEXT_PHASE}}" --harness claude-code
+python scripts/qs/setup_task.py {{issue_number}} --title "{{title}}" --next-cmd "/{{NEXT_PHASE}}" --harness claude-code {{despite_blockers}}
 [% else %]
-python scripts/qs/setup_task.py {{issue_number}} --title "{{title}}" --next-cmd "{{NEXT_PHASE}}" --harness opencode
+python scripts/qs/setup_task.py {{issue_number}} --title "{{title}}" --next-cmd "{{NEXT_PHASE}}" --harness opencode {{despite_blockers}}
 [% endif %]
 ```
+
+`{{despite_blockers}}` is `--despite-blockers` when the request has it, otherwise nothing.
+
+**Exit 3 — stopped for the user's decision, not a failure (QS-470).**
+Before any branch or worktree, `setup_task.py` checks the issue's
+blockers. It exits 3 with a JSON `{"stop", "issue", "blockers"}` —
+`stop` is `open_blockers` when a blocker is open (or not visible here),
+`abandoned_blockers` when one was closed as "not planned"; `blockers`
+lists the open, unknown and abandoned ones. Then print
+the blockers, then the commands for each way forward, and stop: ask
+nothing, and never run them yourself — the user types the one they
+choose.
+
+- One line per blocker: "#M — <title> — open", "#M — <title> — closed
+  as not planned on <date>" (the date part of the blocker's `closed_at`),
+  or "#M — not visible here (state unknown)".
+- When the stop's `warning` is not empty, one line with it (why a
+  blocker is unknown: a GitHub read failed — running setup again may
+  clear it).
+- When an open (or unknown) blocker is listed:
+  - wait for #M to be done;
+[% if harness == "claude" %]
+  - set it up anyway: `/setup-task --issue N --despite-blockers`.
+[% else %]
+  - set it up anyway: activate `qs-setup-task` with `--issue N --despite-blockers`.
+[% endif %]
+- When an abandoned blocker is listed (on either stop), first the
+  reminder "#N was written to come after #M, which was closed without
+  being done (not planned).", then:
+  - close this task: `gh issue close N --reason "not planned"` (once);
+[% if harness == "claude" %]
+  - set it up anyway: `/setup-task --issue N --despite-blockers` (once);
+  - reopen #M and set it up first: `gh issue reopen M`, then
+    `/setup-task --issue M` (one line per abandoned blocker).
+[% else %]
+  - set it up anyway: activate `qs-setup-task` with `--issue N --despite-blockers` (once);
+  - reopen #M and set it up first: `gh issue reopen M`, then
+    activate `qs-setup-task` with `--issue M` (one line per abandoned blocker).
+[% endif %]
 [% if harness == "opencode" %]
 
 **Why setup-task stays print-for-user**: the new worktree is a
@@ -232,6 +300,10 @@ model the GUI user must pick — QS-367 E7), plus optional `pycharm_context`).
 [% else %]
 (`new_context`, `same_context`, plus optional `pycharm_context`).
 [% endif %]
+
+When `links_text` is `failed` or `unread`, print one line with
+`links_warning` (the issue's text copy of its links could not be
+repaired, or its links could not be read — setup went on).
 
 ### 3. Tell the user what to do next
 
@@ -357,5 +429,8 @@ explicit `LSP` tool (diagnostics + navigation). See
 - Do NOT touch `legacy/**` — that's frozen historical code (the
   retired per-task-rendering OpenCode pipeline).
 [% endif %]
-- If any step fails, abort and report; do not auto-heal.
+- If any step fails, abort and report; do not auto-heal. An exit 3
+  from `setup_task.py` is a stop for the user's decision, not a
+  failure: print the blockers and the commands of step 2, and stop.
+- `--auto` and the blocker stop ask no question: the scripts decide.
 [% endblock %]

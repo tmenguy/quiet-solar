@@ -21,9 +21,10 @@ branches behavior on whether a PR exists.
 Expected outcome:
 
 - **PR exists, open** — CI verified, user authorizes, `gh pr merge`,
-  remote branch deleted, worktree removed.
+  remote branch deleted, worktree removed; the report shows what this
+  merge unblocked, with the command to start one (QS-470).
 - **PR exists, already merged** — skip merge, just clean up branch +
-  worktree.
+  worktree; the report shows what this merge unblocked.
 - **PR exists, closed unmerged** — user authorizes cleanup, then clean
   up.
 - **No PR** — fast-path cleanup. If worktree has uncommitted/unpushed

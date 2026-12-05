@@ -298,6 +298,21 @@ The standard merge flow.
 [% else %]
 5. Refresh the `--impacted` baseline on the main worktree (QS-276/QS-299).
 [% endif %]
+   **First, what this merge unblocked (QS-470)** — only when the PR is
+[% if harness == "claude" %]
+   merged (merged at step 5, or `state: MERGED` at step 2); never on the
+[% else %]
+   merged (merged at step 4, or `state: MERGED` at step 1); never on the
+[% endif %]
+   closed-unmerged path, which also reaches this step. Run it from this
+   worktree (it still exists here):
+   ```bash
+   python scripts/qs/what_next.py --unblocked-by {{issue}}
+   ```
+   Keep its `table` for the report. Exit ≠ 0, or no JSON → keep one
+   warning line instead ("what this merge unblocked could not be read:
+   <its `error`>"); it never blocks the cleanup.
+
    The merged code is now on the true `main`, so rebuild the testmon
    baseline **there** — the worktree's own `.testmondata` reflects its
    (possibly stale) base and is unsafe to copy back. Capture `MAIN_DIR`
@@ -430,6 +445,19 @@ The standard merge flow.
    (Skip the release suggestion when no `custom_components/quiet_solar/`
    files were in the diff — check `gh pr diff {{pr_number}} --name-only`
    or just inspect the file list.)
+
+   Then, when the PR is merged, after that text fence (a Markdown table
+   does not render inside it): "What this merge unblocked:" followed by
+[% if harness == "claude" %]
+   the step-6 `table` verbatim, then — when it has rows — "To start
+   one, from the main checkout: `/setup-task --issue <N>`". Start
+   nothing yourself. On a step-6 failure, its one warning line instead.
+[% else %]
+   the step-5 `table` verbatim, then — when it has rows — "To start
+   one, from the main checkout: activate `qs-setup-task` with `--issue
+   <N>`". Start nothing yourself. On a step-5 failure, its one warning
+   line instead.
+[% endif %]
 
 [% if harness == "claude" %]
    **Why no launcher payload here**: `/release` runs on the main

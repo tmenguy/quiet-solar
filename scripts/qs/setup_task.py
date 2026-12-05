@@ -5,10 +5,22 @@ Usage::
 
     python scripts/qs/setup_task.py <issue_number> --title "..."
         [--no-worktree] [--harness HARNESS] [--next-cmd "/create-plan"]
+        [--despite-blockers]
 
 Output: JSON containing worktree path, branch, and a harness-specific
 launcher payload (``new_context`` is the shell command or instructions
-the agent should surface to the user).
+the agent should surface to the user), plus ``links_text`` /
+``links_warning`` (QS-470: the repair of the issue's text copy of its
+links).
+
+Before any branch or worktree (QS-470), the issue's text copy of its
+links is brought back in line, then its blockers are checked: an open
+(or unknown) blocker, or one closed as "not planned", stops the setup
+for the user's decision — unless ``--despite-blockers``.
+
+Exit codes: 0 = done; 1 = a failure (a JSON ``error``); 3 = stopped for
+the user's decision (a JSON ``{"stop": "open_blockers" |
+"abandoned_blockers", "issue", "blockers"}``).
 """
 
 from __future__ import annotations
@@ -17,7 +29,9 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 
+import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 from harness import canonicalize as canonicalize_harness  # type: ignore[import-not-found]
 from harness import detect as detect_harness
@@ -177,6 +191,115 @@ def refuse_decompose_epic_for_wrong_lane(
     sys.exit(1)
 
 
+_LINK_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
+# Review F-003: how long to wait before reading the links once more when the
+# text copy names a blocker GitHub's read does not show (a link written a
+# few seconds ago that the read lags behind).
+LAG_PAUSE_SECONDS = 3.0
+
+
+def _stop(kind: str, issue: int, blockers: list[dict], warning: str) -> None:
+    output_json({
+        "stop": kind,
+        "issue": issue,
+        "blockers": [
+            {key: ref[key] for key in ("number", "title", "state", "state_reason", "closed_at")}
+            for ref in blockers
+        ],
+        # Review F-016: why a blocker is unknown (a failed read), "" when all went well.
+        "warning": warning,
+    })
+    sys.exit(3)
+
+
+def _copy_names_more(links: dict) -> bool:
+    """Whether the issue's text copy names a blocker its native links do not show."""
+    copy = issue_links.parse_links_block(links["body"])
+    native = {ref["number"] for ref in links["blocked_by"]}
+    return copy is not None and any(n not in native for n in copy["blocked_by"])
+
+
+def check_links(issue: int, despite: bool) -> tuple[str, str]:
+    """Repair the issue's text copy of its links, then check its blockers (QS-470).
+
+    Returns ``(links_text, links_warning)``. Runs before any git command:
+
+    1. The links are read; when they cannot be, ``("unread", reason)`` —
+       setup goes on (story W9).
+    2. :func:`issue_links.sync_text` brings the text copy back in line; a
+       failure is reported in ``links_warning`` and never stops (W10).
+       When the text copy names a blocker GitHub's read does not show,
+       the links are read once more after :data:`LAG_PAUSE_SECONDS` (a
+       link written seconds ago that the first read lagged behind —
+       review F-003); a blocker still missing then is a stale copy, which
+       the repair rewrites. A failed re-read keeps the first read, with a
+       warning (review F-010): the repair and the check still run, and the
+       blockers only the copy names count as ``unknown`` (review F-012)
+       and stay in the copy (review F-014) — unless one more read, right
+       before the repair, works: it then settles them and replaces the
+       first read (review F-018).
+    3. Unless ``despite``: a blocker that is not closed (``unknown``
+       included — a doubt keeps it) prints the ``open_blockers`` stop
+       object (open, unknown and abandoned blockers) and exits 3; else a
+       blocker closed as ``not_planned`` prints the ``abandoned_blockers``
+       stop object and exits 3 (W8, W11). The stop object carries
+       ``links_warning`` as ``warning`` (review F-016).
+    """
+    try:
+        links = issue_links.read_links(issue)
+    except _LINK_ERRORS as exc:
+        return "unread", f"the links of #{issue} could not be read ({str(exc) or repr(exc)}); no blocker was checked"
+    warnings: list[str] = []
+    unverified: list[dict] = []
+    if _copy_names_more(links):
+        time.sleep(LAG_PAUSE_SECONDS)
+        try:
+            links = issue_links.read_links(issue)
+        except _LINK_ERRORS as exc:
+            # Review F-010: the first read succeeded — keep it. Review F-012:
+            # the blockers only the copy names could be neither confirmed nor
+            # ruled out — a doubt keeps them, as `unknown` blockers.
+            native = {ref["number"] for ref in links["blocked_by"]}
+            copy = issue_links.parse_links_block(links["body"]) or {"blocked_by": []}
+            unverified = [issue_links.text_blocker(n) for n in copy["blocked_by"] if n not in native]
+            warnings.append(
+                f"the links of #{issue} could not be read again ({str(exc) or repr(exc)}); the first read is used"
+            )
+    if unverified:
+        # Review F-018: one more read, right before the repair — when it
+        # works, it settles the doubt (confirms or rules out the copy-only
+        # blockers) and replaces the first read.
+        try:
+            links = issue_links.read_links(issue)
+        except _LINK_ERRORS:
+            pass
+        else:
+            unverified = []
+            warnings.clear()
+    # Review F-014: an unverified copy-only blocker stays in the copy until a
+    # read confirms or rules it out — the repair never erases the doubt.
+    known = [{"type": "blocked_by", "target": ref["number"], "status": "already"} for ref in unverified]
+    try:
+        links_text = issue_links.sync_text(issue, known=known)
+    except _LINK_ERRORS:
+        links_text = "failed"
+    if links_text == "failed":
+        warnings.append(
+            "the text copy of the links could not be repaired — run "
+            f"`python scripts/qs/issue_links.py sync --issue {issue}` to see why"
+        )
+    links_warning = "; ".join(warnings)
+    if not despite:
+        blockers = sorted(links["blocked_by"] + unverified, key=lambda ref: ref["number"])
+        abandoned = [ref for ref in blockers if ref["state_reason"] == "not_planned"]
+        not_done = [ref for ref in blockers if ref["state"] != "closed" or ref in abandoned]
+        if any(ref["state"] != "closed" for ref in blockers):
+            _stop("open_blockers", issue, not_done, links_warning)
+        if abandoned:
+            _stop("abandoned_blockers", issue, abandoned, links_warning)
+    return links_text, links_warning
+
+
 # Public mapping (review-fix #04 SF1) — promoted to match the
 # round-3 SF1 rename of next_step.LAUNCHERS. The two dispatch tables
 # are conceptually the same configuration; keeping the naming
@@ -237,6 +360,11 @@ def main() -> None:
         default=None,
         help="Optional preload prompt for the new session.",
     )
+    parser.add_argument(
+        "--despite-blockers",
+        action="store_true",
+        help="Set the issue up even when a blocker is open or was closed as not planned (QS-470).",
+    )
     args = parser.parse_args()
 
     issue = args.issue_number
@@ -250,6 +378,9 @@ def main() -> None:
     labels = check_declaration(issue)
     refuse_if_epic(issue, labels, args.next_cmd, no_worktree=args.no_worktree)
     refuse_decompose_epic_for_wrong_lane(issue, labels, args.next_cmd)
+    # QS-470: repair the text copy of the links, then stop on an open or
+    # abandoned blocker (exit 3) — before any git command.
+    links_text, links_warning = check_links(issue, args.despite_blockers)
 
     main_dir = get_main_worktree()
 
@@ -327,6 +458,8 @@ def main() -> None:
         "worktree_path": work_dir,
         "no_worktree": args.no_worktree,
         "harness": harness,
+        "links_text": links_text,
+        "links_warning": links_warning,
         **launcher_payload,
     })
 

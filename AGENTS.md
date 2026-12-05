@@ -64,6 +64,9 @@ agent activated (via the agent picker in the OpenCode UI):
 | Finish task          | `qs-finish-task`          | worktree      |
 | Release              | `qs-release`              | main checkout |
 
+What to do next: `python scripts/qs/what_next.py --text` (the
+`/what-next` list).
+
 There is no review phase (QS-455): each implement agent runs the
 adversarial review loop on its own PR in the same session, then hands
 off to `finish-task`.

@@ -36,8 +36,21 @@ def test_project_rules_state_the_issue_links_rule() -> None:
         "qs-links",
         "issue_links.py sync",
         "Why this exists",
+        # QS-470: what to start next, and the setup stop.
+        "what_next.py",
+        "--despite-blockers",
+        "not planned",
+        "/what-next",
+        "--auto",
     ):
         assert token in section, token
+
+
+def test_routing_table_names_what_next() -> None:
+    """QS-470: ``/what-next`` runs inline, like ``/release``."""
+    text = " ".join(RULES.read_text(encoding="utf-8").split())
+    assert '| "What next?" / "what can I start" | `/what-next` (runs inline) | `python scripts/qs/what_next.py --text` |' in text
+    assert "`/what-next` also runs inline" in text
 
 
 def test_context_key_list_names_the_link_keys() -> None:

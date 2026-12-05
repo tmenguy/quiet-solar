@@ -25,6 +25,9 @@ Usage::
     python scripts/qs/issue_links.py add --issue N [--parent P] [--blocked-by M[,M…]]
     python scripts/qs/issue_links.py sync --issue N
 
+:func:`read_open_issues` (QS-470) reads every open issue with its links in
+one paginated query, for ``what_next.py``.
+
 ``show`` prints the issue's links; ``add`` posts the missing ones and
 refreshes the text copy; ``sync`` rewrites the text copy from the native
 links (a link changed by hand). Exit codes: 0 = done; 1 = a link or the
@@ -52,7 +55,15 @@ QUERY = (
     "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name)"
     "{issue(number:$number){number title body repository{nameWithOwner} labels(first:100){nodes{name}} "
     "parent{number state repository{nameWithOwner}} "
-    "blockedBy(first:100){nodes{number state repository{nameWithOwner}}}}}}"
+    "blockedBy(first:100){nodes{number title state stateReason closedAt repository{nameWithOwner}}}}}}"
+)
+# QS-470: every open issue, newest first, 100 per page.
+OPEN_QUERY = (
+    "query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name)"
+    "{issues(states:OPEN,first:100,after:$cursor,orderBy:{field:CREATED_AT,direction:DESC})"
+    "{pageInfo{hasNextPage endCursor} nodes{number title createdAt repository{nameWithOwner} "
+    "labels(first:100){nodes{name}} parent{number title repository{nameWithOwner}} "
+    "blockedBy(first:100){nodes{number title state stateReason closedAt repository{nameWithOwner}}}}}}}"
 )
 ISSUES = "repos/{owner}/{repo}/issues/"
 
@@ -74,6 +85,8 @@ _LIST_RE = re.compile(r"^( *)([-*+]|\d{1,9}[.)])( +)(.*)$")
 # an error on the list itself is fatal (review round 3 F-032).
 _PARENT_PATH = ["repository", "issue", "parent"]
 _BLOCKER_NODES_PATH = ["repository", "issue", "blockedBy", "nodes"]
+# The same two places in the bulk read, under one open issue (QS-470 W15).
+_OPEN_NODES_PATH = ["repository", "issues", "nodes"]
 _RUN_ERRORS = (OSError, subprocess.SubprocessError)
 
 
@@ -114,6 +127,30 @@ def _ref(node: Any) -> dict[str, Any]:
     return {"number": _int(node["number"]), "state": state.lower()}
 
 
+def _blocker_ref(node: Any) -> dict[str, Any]:
+    """A blocker reference: number, title, lower-case state, close reason and time (QS-470).
+
+    ``state_reason`` is GitHub's ``stateReason`` in lower case for a closed
+    blocker (``completed``, ``not_planned``, ``duplicate``), ``""`` when
+    GitHub sends ``null`` for a closed one (an old issue — it counts as
+    done), and ``""`` for an open one whatever GitHub sends. ``closed_at``
+    is GitHub's ``closedAt`` (``None`` when null). Every key is read
+    strictly.
+    """
+    ref = _ref(node)
+    reason = node["stateReason"]
+    if reason is not None and not isinstance(reason, str):
+        raise TypeError(f"expected a state reason, got {reason!r}")
+    closed_at = node["closedAt"]
+    return {
+        "number": ref["number"],
+        "title": _str(node["title"]),
+        "state": ref["state"],
+        "state_reason": (reason or "").lower() if ref["state"] == "closed" else "",
+        "closed_at": None if closed_at is None else _str(closed_at),
+    }
+
+
 def _repo(node: Any) -> str:
     return _str(node["repository"]["nameWithOwner"]).lower()
 
@@ -130,6 +167,16 @@ def _on_the_parent(error: Any) -> bool:
 def _on_a_blocker(error: Any) -> bool:
     path = _error_path(error)
     return path[:4] == _BLOCKER_NODES_PATH and len(path) >= 5
+
+
+def _on_an_open_issue_parent(error: Any) -> bool:
+    path = _error_path(error)
+    return path[:3] == _OPEN_NODES_PATH and len(path) >= 5 and path[4] == "parent"
+
+
+def _on_an_open_issue_blocker(error: Any) -> bool:
+    path = _error_path(error)
+    return path[:3] == _OPEN_NODES_PATH and len(path) >= 7 and path[4:6] == ["blockedBy", "nodes"]
 
 
 def _on_a_link(error: Any) -> bool:
@@ -164,7 +211,14 @@ def _blockers_from_text(body: str) -> list[dict[str, Any]]:
     blocker after a transient failure, never a hidden issue.
     """
     copy = parse_links_block(body)
-    return [] if copy is None else [{"number": n, "state": "unknown"} for n in copy["blocked_by"]]
+    if copy is None:
+        return []
+    return [text_blocker(n) for n in copy["blocked_by"]]
+
+
+def text_blocker(number: int) -> dict[str, Any]:
+    """A blocker known from the text copy only: state ``"unknown"``, nothing else known."""
+    return {"number": number, "title": "", "state": "unknown", "state_reason": "", "closed_at": None}
 
 
 def _nodes(connection: Any) -> list[Any]:
@@ -178,13 +232,25 @@ def _nodes(connection: Any) -> list[Any]:
     return nodes
 
 
+def _graphql(args: list[str], *, stdin: int | None = None) -> Any:
+    """Run ``gh api graphql`` and parse its answer; :class:`LinkError` when unusable."""
+    result = run_gh(["api", "graphql", *args], check=False, stdin=stdin)
+    if result.returncode != 0:
+        raise LinkError(result.stderr.strip() or f"gh api graphql exited {result.returncode}")
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise LinkError(f"unparseable answer: {exc}") from exc
+
+
 def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
     """Read an issue's title, labels, body and links in ONE GraphQL call.
 
     Returns ``{"issue", "title", "labels", "parent", "blocked_by",
     "body"}``: ``parent`` is ``{"number", "state"}`` or ``None``;
     ``blocked_by`` lists every blocker, open or closed, ascending, each
-    ``{"number", "state"}`` with a lower-case state; ``labels`` is a list
+    ``{"number", "title", "state", "state_reason", "closed_at"}`` (see
+    :func:`_blocker_ref`) with a lower-case state; ``labels`` is a list
     of names. A null title or body becomes ``""``, a null list ``[]``.
 
     Only links inside the issue's own repository are this pipeline's
@@ -196,33 +262,17 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
     entry is — one on the blocker list as a whole included. A parent, or
     a blocker node, answered null with an error on it is taken from the
     issue's own text copy, with the state ``"unknown"`` (see
-    :func:`_parent_from_text`, :func:`_blockers_from_text`).
+    :func:`_parent_from_text`, :func:`_blockers_from_text`); such a
+    blocker has ``title`` and ``state_reason`` ``""`` and ``closed_at``
+    ``None`` (:func:`text_blocker`).
 
     Raises :class:`LinkError` when the answer is unusable; lets an
     exception of the subprocess call propagate.
     """
-    result = run_gh(
-        [
-            "api",
-            "graphql",
-            "-f",
-            f"query={QUERY}",
-            "-F",
-            "owner={owner}",
-            "-F",
-            "name={repo}",
-            "-F",
-            f"number={issue}",
-        ],
-        check=False,
+    data = _graphql(
+        ["-f", f"query={QUERY}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"],
         stdin=stdin,
     )
-    if result.returncode != 0:
-        raise LinkError(result.stderr.strip() or f"gh api graphql exited {result.returncode}")
-    try:
-        data = json.loads(result.stdout)
-    except json.JSONDecodeError as exc:
-        raise LinkError(f"unparseable answer: {exc}") from exc
     try:
         errors = data.get("errors") or []
         fatal = errors if not isinstance(errors, list) else [e for e in errors if not _on_a_link(e)]
@@ -242,7 +292,7 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
             parent_ref = None
         nodes = _nodes(node["blockedBy"])
         local = [n for n in nodes if n is not None and _repo(n) == own]
-        blockers = [_ref(n) for n in local]
+        blockers = [_blocker_ref(n) for n in local]
         if None in nodes and isinstance(errors, list) and any(_on_a_blocker(e) for e in errors):
             known = {ref["number"] for ref in blockers}
             blockers += [ref for ref in _blockers_from_text(body) if ref["number"] not in known]
@@ -257,6 +307,75 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
         }
     except (KeyError, TypeError, AttributeError) as exc:
         raise LinkError(f"unexpected answer shape: {exc!r}") from exc
+
+
+def _open_issue(node: Any) -> dict[str, Any]:
+    """One open issue of the bulk read (see :func:`read_open_issues`)."""
+    own = _repo(node)
+    parent = node["parent"]
+    parent_ref = None
+    if parent is not None and _repo(parent) == own:
+        parent_ref = {"number": _int(parent["number"]), "title": _str(parent["title"])}
+    nodes = _nodes(node["blockedBy"])
+    blockers = [_blocker_ref(n) for n in nodes if n is not None and _repo(n) == own]
+    blockers.sort(key=lambda ref: ref["number"])
+    return {
+        "number": _int(node["number"]),
+        "title": _str(node["title"]),
+        "created_at": _str(node["createdAt"]),
+        "labels": [_str(label["name"]) for label in _nodes(node["labels"])],
+        "parent": parent_ref,
+        "blocked_by": blockers,
+        "hidden_blockers": sum(1 for n in nodes if n is None),
+    }
+
+
+def read_open_issues() -> list[dict[str, Any]]:
+    """Every open issue of the repository with its links (QS-470).
+
+    One paginated GraphQL query (:data:`OPEN_QUERY`), 100 per page, newest
+    first: page 1 without a cursor, then ``-f cursor=<endCursor>`` until
+    ``hasNextPage`` is false. Each item is ``{"number", "title",
+    "created_at", "labels", "parent", "blocked_by", "hidden_blockers"}``:
+    ``parent`` is ``{"number", "title"}`` or ``None``; ``blocked_by`` lists
+    blocker refs ascending, each ``{"number", "title", "state",
+    "state_reason", "closed_at"}`` (see :func:`_blocker_ref`).
+
+    Same-repository rule as :func:`read_links`. A linked issue the token
+    cannot see (a null node, with an ``errors`` entry on it) is not fatal
+    (story QS-470 W15): a hidden parent gives ``parent: None``; a hidden
+    blocker is counted in ``hidden_blockers`` and left out of
+    ``blocked_by``. Any other ``errors`` entry is fatal. There is no
+    text-copy fallback: no body is read.
+
+    Raises :class:`LinkError` when an answer is unusable; lets an exception
+    of the subprocess call propagate.
+    """
+    issues: list[dict[str, Any]] = []
+    cursor: str | None = None
+    while True:
+        args = ["-f", f"query={OPEN_QUERY}", "-F", "owner={owner}", "-F", "name={repo}"]
+        if cursor is not None:
+            # `-f`: a cursor is an opaque string, never a number.
+            args += ["-f", f"cursor={cursor}"]
+        data = _graphql(args)
+        try:
+            errors = data.get("errors") or []
+            if not isinstance(errors, list):
+                raise LinkError(f"GraphQL errors: {json.dumps(errors)}")
+            fatal = [e for e in errors if not (_on_an_open_issue_parent(e) or _on_an_open_issue_blocker(e))]
+            if fatal:
+                raise LinkError(f"GraphQL errors: {json.dumps(fatal)}")
+            connection = data["data"]["repository"]["issues"]
+            issues += [_open_issue(node) for node in _nodes(connection)]
+            page = connection["pageInfo"]
+            if not page["hasNextPage"]:
+                return issues
+            cursor = _str(page["endCursor"])
+            if not cursor:
+                raise LinkError("a next page without a cursor")
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise LinkError(f"unexpected answer shape: {exc!r}") from exc
 
 
 # ---------------------------------------------------------------------------

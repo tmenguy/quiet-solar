@@ -1,5 +1,5 @@
 ---
-description: Create GitHub issue + feature branch QS_<N> + worktree, then print the launcher for the new session.
+description: Create GitHub issue + feature branch QS_<N> + worktree, then print the launcher for the new session. `--auto` sets up the most recently unblocked issue; an open or abandoned blocker stops the setup.
 ---
 
 > **Preferred entry**: open a fresh terminal in the main checkout and run
@@ -17,7 +17,11 @@ Use the **qs-setup-task** subagent to handle this. Pass the user's full
 request verbatim as the task description.
 
 Expected outcome:
-- Issue created (or fetched if `--issue N` was passed).
+- Issue created (or fetched if `--issue N` was passed; with `--auto`,
+  the most recently unblocked issue `what_next.py` picks — QS-470).
+- When the issue has an open blocker, or one closed as "not planned",
+  no branch or worktree: the blockers are shown with the exact command
+  for each way forward (`--despite-blockers` sets it up anyway).
 - Branch `QS_<N>` created from `origin/main`.
 - Worktree created at `../<repo>-worktrees/QS_<N>/` (unless
   `--no-worktree`).

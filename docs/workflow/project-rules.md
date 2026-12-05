@@ -307,6 +307,7 @@ which phase to use — infer from context.
 | "Review PR #5" / "review again" (inside worktree)            | the implement agent of the task — its Resume path enters the review loop on the open PR | `/implement-task` or `/implement-setup-task` |
 | "Merge PR #5" or "finish task"                               | `claude --agent qs-finish-task`          | `/finish-task`     |
 | "Create a release"                                           | `claude --agent qs-release` on main      | `/release`         |
+| "What next?" / "what can I start"                            | `/what-next` (runs inline)               | `python scripts/qs/what_next.py --text` |
 | Bug fix / small fix                                          | `claude --agent qs-setup-task` on main   | `/setup-task`      |
 
 **There is no review phase (QS-455).** The implement agent runs the
@@ -334,7 +335,8 @@ sessions; sub-agents are parallel fan-out" for the rationale.
 
 Each command delegates to a static agent under `.claude/agents/` (or
 `.opencode/agents/`) — except `/release`, which runs the `qs-release`
-protocol inline (QS-434). Agents discover task context at runtime from
+protocol inline (QS-434). `/what-next` also runs inline: it is a
+read-only list, with no agent (QS-470). Agents discover task context at runtime from
 `git branch --show-current` — there is no per-task agent rendering.
 
 ### Lanes & axes (QS-332)
@@ -405,10 +407,26 @@ convention of the issue's text:
 - The body of a follow-up issue a story planner files opens with
   "Follow-up of QS-<N>", then `## Why this exists`, `## Scope`,
   `## Done when`: understood on its own, months later.
+- **What to start next** (QS-470): `python scripts/qs/what_next.py` is
+  the one reader of the whole graph. `/what-next` prints its table — the
+  issues a closed blocker freed, most recently freed first, then the 5
+  most recent issues that never had a blocker — and starts nothing.
+  `setup-task --auto` sets up its pick, the most recently unblocked
+  issue that is not in progress, has no abandoned blocker and declares
+  its lane. After a merge, `finish-task` shows what that merge unblocked
+  (`what_next.py --unblocked-by N`) and the command to start one.
+- **Setup stops on a blocker** (QS-470): `setup_task.py` repairs the
+  issue's `qs-links` copy, then — before any branch or worktree — stops
+  (exit 3) on an open blocker, or on one closed as "not planned" (only
+  "not planned" counts as abandoned: "duplicate" and "completed" count
+  as done). The agent prints the blockers and the exact command for each
+  way forward and asks nothing; `--despite-blockers` sets the issue up
+  anyway. When the links cannot be read, setup goes on with a warning.
 
 When this landed: the story planners file their issues this way; the
 implement agents do not file linked issues yet — #471 does that; a split
-is still made by hand — until #472.
+is still made by hand — until #472. `/what-next`, `setup-task --auto`
+and the setup stop came with #470.
 
 ### Epic documents
 

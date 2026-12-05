@@ -1,0 +1,975 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "ec7a40a9bc5125fdc03158ca4bb05de9ecbe077b",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "poll",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
+    },
+    {
+      "n": 2,
+      "head": "47d4785f470af3dedd44153ecc6e98a9676360de",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "trigger",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "new",
+        "F-011": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
+    },
+    {
+      "n": 3,
+      "head": "e06ffebdd6fe51b2d3344bd7509c7c634f6e48ca",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "new",
+        "F-013": "new",
+        "F-010": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
+    },
+    {
+      "n": 4,
+      "head": "2db1031bae7daf8eb117f807c754fd52ecfe48ed",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-012": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
+    },
+    {
+      "n": 5,
+      "head": "3bbc346bb85cb4afcabeac4de8484ed1947b0bf8",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-017": "new",
+        "F-018": "flip-flop",
+        "F-019": "new",
+        "F-020": "new",
+        "F-014": "resolved",
+        "F-016": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
+    },
+    {
+      "n": 6,
+      "head": "43eca144c92d3ac1838d6c55878f36d2098b38e5",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-018": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/what_next.py:65",
+      "title": "[discuss] An issue set up with --no-worktree is never marked in progress, so --auto can pick it again",
+      "note": "The story already lists this under Risks ('--no-worktree ... --auto may pick it. Rare. Accepted.'). Your call: keep it as an accepted risk, also count the main checkout's local QS_<N> branches, or make --auto refuse --no-worktree. The last option changes the qs-setup-task input contract ('may go with --no-worktree').",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/what_next.py:73",
+      "reproduces_when": "`/setup-task --auto --no-worktree` picks #X (setup_task.py:334 only creates a local branch, never pushed), then `/setup-task --auto` runs again: ls-remote on origin finds no QS_X, so pick is #X again",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: --auto refuses --no-worktree (usage error)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-setup-task.md.j2:95"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/what_next.py:211",
+      "title": "_cell does not escape a backslash before a pipe",
+      "note": "Raised from nice-to-have because the scenario is concrete. What happens depends on the renderer: cmark-gfm (GitHub) would drop the backslash instead of adding a column. It only affects the display of a read-only table and needs a rare title.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/what_next.py:212",
+      "reproduces_when": "an open issue or parent title contains `\\|`; _cell outputs `\\\\|`, which a renderer that counts the backslashes (marked's GFM table splitter) treats as a real column separator",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/what_next.py:213"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:225",
+      "title": "check_links: a native link written seconds before setup can be missed and erased from the text copy",
+      "note": "The code path is real: sync_text runs without `known` and rebuilds the copy from read_links (issue_links.py:664-675). The lag is not proven, since QS-467.story.md:360 says GraphQL read lag 'was not checked'. The native link survives, so the planning session's read and its next sync recover it. It is a timing race the story does not claim to handle.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/setup_task.py:227",
+      "reproduces_when": "`create_issue.py --blocked-by M` creates #K and `/setup-task --issue K` runs within seconds, while GitHub's GraphQL read does not yet return the new blockedBy link",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:244"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/qs-setup-task.md.j2:98",
+      "title": "The --despite-blockers usage error sits in step 0, which only runs with --auto",
+      "note": "The template contradicts itself, but the effect is harmless: a newly created issue has no blocker, so a stray --despite-blockers changes nothing.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/qs-setup-task.md.j2:97",
+      "reproduces_when": "`/setup-task \"<free-text subject>\" --despite-blockers` or `--plan p.md --despite-blockers`: step 0 is gated on --auto and skipped, so the usage-error sentence never applies",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-setup-task.md.j2:98"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/qs-setup-task.md.j2:249",
+      "title": "[discuss] The blocker line needs a date the stop object does not carry",
+      "note": "Your call: accept the extra read-only gh call by the agent (allowed by `Bash(gh issue:*)` and by the OpenCode `gh issue view *` permission), add `closed_at` to the stop object (a Contract change), or drop the date from the line.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:201",
+      "reproduces_when": "an exit-3 stop that lists a blocker closed as not planned: the agent has to run `gh issue view M --json closedAt` to print '<date>'",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: add closed_at to the stop object (Contract change, recorded in the story)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:206"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_setup_task.py:556",
+      "title": "\"Before any git command\" (AC-10) is only partly proven",
+      "note": "The code order is correct today (setup_task.py:327). The gap is in how strictly the test pins it.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_setup_task.py:556",
+      "reproduces_when": "check_links is moved between get_main_worktree() and the git fetch in setup_task.main (setup_task.py:327-331): the stubbed get_main_worktree runs no git, so test_open_blocker_stops_before_git still passes",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_setup_task.py:561"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_what_next.py:300",
+      "title": "The order of \"Why now\" parts 2 and 3 is not pinned (AC-6)",
+      "note": "The code puts the parts in the right order today. Only the pin is missing.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_what_next.py:324",
+      "reproduces_when": "a change that swaps the ⚠ and 🔧 parts in what_next._entry (what_next.py:120-122) passes the suite: no fixture combines an abandoned blocker with in-progress",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_what_next.py:549"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_what_next_contract.py:120",
+      "title": "\"No question tool\" on OpenCode is asserted through a Claude tool name",
+      "note": "The behaviour is correct today: the permission block has no question key. Only the pin is weak.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_what_next_contract.py:123",
+      "reproduces_when": "a `question` key added to the OpenCode permission block of qs-setup-task.md.j2 (lines 23-56) passes every test",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/agents/test_what_next_contract.py:138"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": ".claude/commands/setup-task.md:2",
+      "title": "[discuss] The /setup-task command description is unchanged",
+      "note": "Story task 4 asks for the description and the expected outcomes. Only the outcomes changed (lines 20-24). Your call: update the frontmatter description to name --auto and the blocker stop, or confirm that the outcomes list is enough.",
+      "verdict": "CONFIRMED",
+      "evidence": ".claude/commands/setup-task.md:2",
+      "reproduces_when": null,
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: update the /setup-task frontmatter description (--auto, blocker stop)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: .claude/commands/setup-task.md:2"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:245",
+      "title": "[discuss] check_links: a failed lag re-read discards the first, successful read and skips the blocker stop",
+      "note": "Real, introduced by the F-003 fix, but it needs a stale copy and a transient GitHub failure on the second call. W9 still applies: the planning session follows the text copy and stops on an open blocker named there. Your call: keep the first read's links when the re-read fails (with a warning) and still run the repair and the stop check, or keep the current behaviour and say in the story (Design 'Setup checks' step 1) that a failed re-read is 'unread'.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:246-249",
+      "reproduces_when": "issue #42 has a native open blocker #41, its qs-links text copy also names #43 (stale or lagging), so _copy_names_more is true; the second read_links after the 3 s pause raises (gh GraphQL 502, rate limit, network drop): check_links returns (\"unread\", ...) and setup exits 0 with a branch and worktree instead of exit 3 open_blockers for #41",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: keep the first read on a failed re-read (with a warning); still run the repair and the blocker stop; story Design step 1 updated"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:250-270"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/issue_links.py:374",
+      "title": "read_open_issues: no guard against a cursor that does not advance",
+      "note": "Hardening only: the trigger is a hypothetical GitHub or proxy answer that repeats the same endCursor with hasNextPage true. No concrete scenario.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:246",
+      "title": "[discuss] check_links: on a failed re-read, the blockers only the text copy names are dropped silently — no check, no stop, not named in the warning",
+      "note": "Real but rare: it takes a lagging read and a failed re-read together. It is not a regression: before F-010 the same case returned 'unread' and checked nothing. W9 still applies, so the planning session follows the text copy and stops on #43 unless sync_text's own read stripped it. Your call: (a) treat the copy-only numbers as unknown blockers (text_blocker) and stop on them, or (b) keep going but name the unverified numbers in links_warning. These behave differently, and (a) changes Design 'Setup checks' step 1.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:250-266",
+      "reproduces_when": "#42's text copy says '- Blocked by: #43', #43 is open and its native link was written seconds earlier (create_issue.py --blocked-by), the first read_links(42) lags (blocked_by=[]), and the read after the 3 s pause raises LinkError/OSError: blockers = links['blocked_by'] is empty, so setup creates the branch and worktree with no open_blockers stop, and links_warning only says 'the first read is used'",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: on a failed re-read, the copy-only blockers count as unknown and stop the setup (--despite-blockers overrides); story Design step 1 updated"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:256-258,273 (copy-only numbers become text_blocker() 'unknown' entries and join the blockers checked for the open_blockers stop); pinned by tests/qs/test_setup_task.py:922"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:255",
+      "title": "check_links: on a failed re-read, the warning repeats the cause in two messages",
+      "note": "Only the wording is redundant: both messages are accurate (the re-read failed, and the repair failed, at setup_task.py:252-263). Nothing goes wrong at runtime.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 4,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:266",
+      "title": "[discuss] check_links: the copy-only `unverified` blockers ignore the newer read made by the repair (sync_text)",
+      "note": "Confirmed. sync_text calls read_links again (issue_links.py:668) and rebuilds the copy from that read only. `unverified` was computed earlier (setup_task.py:258) and is never revisited. The F-012 fix still works: this run stops, and the next run's read shows a link that really exists once the lag ends. So this is should-fix, a race with a transient failure and no data loss. Your call: (1) while unverified is non-empty, skip the repair or keep the copy-only blockers in it, so the doubt stays in the copy; or (2) let the repair's successful read replace the stored result, which ends the doubt (a stale copy no longer stops; a confirmed blocker shows its real state). They behave differently.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:258,263,273; scripts/qs/issue_links.py:668-696",
+      "reproduces_when": "#42's copy says '- Blocked by: #40, #43', native links show only #40 (closed); the first read lags, the re-read after the 3 s pause raises LinkError, then the read_links inside sync_text succeeds: (a) if it does not show #43, sync_text rewrites the body without #43 ('updated') and setup still exits 3 on #43 'unknown', so the next run finds no copy-only blocker and goes through; (b) if it shows #43, the stop still reports #43 as 'unknown' with no title",
+      "needs_user": true,
+      "relation": null,
+      "state": "superseded",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: keep the doubt in the copy: while copy-only blockers are unverified, the repair keeps them (sync_text known=)"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:268-270; scripts/qs/issue_links.py:671-677"
+        },
+        {
+          "round": 5,
+          "from": "resolved",
+          "to": "superseded",
+          "note": "superseded by F-018"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 4,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:258",
+      "title": "`unverified` has no dedupe: a blocker repeated in the copy is listed twice in the stop",
+      "note": "Refuted: _read_block collects the numbers in a set and returns sorted(blockers), so parse_links_block never repeats a number. `unverified` cannot hold a duplicate, whether the number is repeated on one line or across two.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/issue_links.py:555,565-566",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:203",
+      "title": "[discuss] check_links / _stop: when the stop comes from unverified blockers, the re-read failure warning is lost",
+      "note": "Raised to should-fix: the scenario is concrete and traced. The user only sees '#43 — not visible here (state unknown)' and never learns that a read failed and a retry would likely clear it. The stop object meets its Contract, so this is not must-fix. Your call: add the reason or warning to the exit-3 stop object (a Contract change to the stop object), or accept it as it is.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:201-210,259-261,277",
+      "reproduces_when": "copy names #43, native links do not, the re-read raises LinkError: _stop prints only stop/issue/blockers and exits 3, and links_warning ('could not be read again (...)') is discarded, as in tests/qs/test_setup_task.py:922",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: the exit-3 stop object gains warning (links_warning, '' when none); the agent prints it; Contract change recorded in the story"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:210,284-286; scripts/qs/agent_templates/qs-setup-task.md.j2:255-257"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/qs-setup-task.md.j2:255",
+      "title": "The exit-3 `warning` line glosses every warning as \"a GitHub read failed — running setup again may clear it\"",
+      "note": "Real, but it needs a hand-edited (broken) links block or a concurrent edit or refused write, and the actual warning text is still printed. The fix that keeps the story's Contract (warning = the run's links_warning) is to describe `warning` neutrally in the template. Passing only the read-failure part to _stop would change that Contract.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/qs-setup-task.md.j2:255-257; scripts/qs/setup_task.py:273-278,284-286; scripts/qs/issue_links.py:680-682",
+      "reproduces_when": "#42 has an open native blocker (or one closed as not planned) and a broken links block in its body (or a refused PATCH, or a body edited between read and write): sync_text returns \"failed\", links_warning is the repair message only, and the stop's warning comes with the template's \"a GitHub read failed — running setup again may clear it\" gloss, which a rerun never clears",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:266",
+      "title": "[discuss] check_links: with F-014's `known`, a successful repair read (sync_text's own read) still does not settle the unverified blocker",
+      "note": "This raises again option (2) of F-014 (let the repair's successful read settle the doubt). The user chose option (1) for F-014 (keep the doubt in the copy), and test_the_repair_keeps_an_unverified_blocker_in_the_copy pins that choice. Decision: keep F-014's choice, or have sync_text's read replace the first read (a stale copy would no longer stop, and a confirmed blocker would show its real state).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:268-270,280; scripts/qs/issue_links.py:668-677",
+      "reproduces_when": "the copy of #42 names #43 and the native links do not; the re-read after the pause raises LinkError(\"HTTP 502\"), then the read_links inside sync_text succeeds: #43 is kept in the copy and still reported `unknown` from the first read",
+      "needs_user": true,
+      "relation": {
+        "kind": "FLIP-FLOP",
+        "ref": "F-014"
+      },
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: let the repair's successful read settle the doubt: use it for the stop and the copy (supersedes F-014)"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:268-278"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-setup-task.md.j2:243",
+      "title": "The exit-3 paragraph still gives the JSON shape as {\"stop\", \"issue\", \"blockers\"} — no `warning`",
+      "note": "A wording gap: the next bullet (template line 255) names `warning` explicitly, so the agent still prints it. No runtime scenario.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:283",
+      "title": "A blocker can be `unknown` while the stop's `warning` is \"\"",
+      "note": "Raised from nice-to-have: the path is traced and the scenario is concrete. It is the F-016 gap on another path, where a partly failed read leaves an unknown blocker with no reason. It needs a null blocker node from GitHub, and only the explanation line is missing (the stop itself is correct), so it is not must-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/issue_links.py:296-298; scripts/qs/setup_task.py:217-219,278,284",
+      "reproduces_when": "the first GraphQL answer for #42 has blockedBy.nodes [null] with an errors entry on that node and the text copy names #43: read_links returns #43 as an `unknown` native blocker, _copy_names_more is false (no re-read, no warning), the repair succeeds, and the open_blockers stop lists #43 with \"warning\": \"\"",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 6,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:278",
+      "title": "When the settling read works, `warnings.clear()` deletes every warning gathered so far, not only the re-read one",
+      "note": "Refuted: `warnings` starts empty at line 252. Before line 278 its only append is at line 265, in the same failed-re-read branch that fills `unverified`. The repair warning is appended later, at line 287. When `clear()` runs, the re-read warning is the list's only entry.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/setup_task.py:252,258-267,268",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 6,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_setup_task.py:1017",
+      "title": "No test pins the F-014 rule any more (an unverified blocker kept in the copy when the repair's own read works)",
+      "note": "Confirmed: the rewritten test cannot tell whether `known` is passed, because 'read-again' also refuses sync_text's read. The code is correct today. Only the pin is missing: the case where calls 2 and 3 fail and call 4 works (the copy keeps #43, len(calls)==4, no patch). This test's dropped patch/read-count asserts are part of this finding.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_setup_task.py:1029; tests/qs/_fake_github.py:28; scripts/qs/setup_task.py:281-285",
+      "reproduces_when": "`known = [...]` at setup_task.py:281 is replaced with `known = []`. Every setup test that leaves `unverified` non-empty (lines 889, 911, 935, 1029) sets refuse={\"read-again\"}, so sync_text's read also fails and the body is never written. No test fails, yet with calls 2-3 failing and call 4 working, the repair would drop #43 from the copy.",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 6,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:272",
+      "title": "The settling read runs right after a failed read, with no pause",
+      "note": "Not graded higher: by the reviewer's own account the result stays correct (the doubt is kept). The only cost is time and one extra call, and a pause of a few seconds would not reliably outlast a secondary rate limit.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "max_review_rounds": 6
+}
