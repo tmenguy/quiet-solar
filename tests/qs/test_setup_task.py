@@ -881,11 +881,12 @@ def test_a_failed_second_read_keeps_the_first(
     pauses: list[float],
 ) -> None:
     """F-010: a failed re-read never throws the first, successful read away —
-    the repair and the check still run on it, with a warning."""
+    the repair and the check still run on it, with a warning (with
+    ``--despite-blockers``: the copy-only #41 would stop it — F-012)."""
     github.add(42, body=_block("- Blocked by: #41"))
     github.refuse = {"read-again"}
 
-    git_seen = _run_setup(monkeypatch, tmp_path, github, [], git_ok=True)
+    git_seen = _run_setup(monkeypatch, tmp_path, github, ["--despite-blockers"], git_ok=True)
 
     out = json.loads(capsys.readouterr().out)
     # The repair reads the links once more, which fails too.
@@ -913,5 +914,30 @@ def test_a_failed_second_read_still_stops_on_an_open_blocker(
     assert exc.value.code == 3
     out = json.loads(capsys.readouterr().out)
     assert out["stop"] == "open_blockers"
-    assert [ref["number"] for ref in out["blockers"]] == [41]
+    # F-012: #43, named by the copy only, is a doubt and joins the stop.
+    assert [(ref["number"], ref["state"]) for ref in out["blockers"]] == [(41, "open"), (43, "unknown")]
     assert len(pauses) == 1
+
+
+def test_a_failed_second_read_stops_on_a_copy_only_blocker(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    pauses: list[float],
+) -> None:
+    """F-012: the copy names #43, the first read lagged, the re-read failed:
+    #43 could be neither confirmed nor ruled out — a doubt keeps it."""
+    github.add(40, title="Done", state="CLOSED")
+    github.add(42, blocked_by=[40], body=_block("- Blocked by: #40, #43"))
+    github.refuse = {"read-again"}
+
+    with pytest.raises(SystemExit) as exc:
+        _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
+
+    assert exc.value.code == 3
+    out = json.loads(capsys.readouterr().out)
+    assert out["stop"] == "open_blockers"
+    assert out["blockers"] == [
+        {"number": 43, "title": "", "state": "unknown", "state_reason": "", "closed_at": None},
+    ]

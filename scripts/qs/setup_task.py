@@ -231,7 +231,8 @@ def check_links(issue: int, despite: bool) -> tuple[str, str]:
        link written seconds ago that the first read lagged behind —
        review F-003); a blocker still missing then is a stale copy, which
        the repair rewrites. A failed re-read keeps the first read, with a
-       warning (review F-010): the repair and the check still run.
+       warning (review F-010): the repair and the check still run, and the
+       blockers only the copy names count as ``unknown`` (review F-012).
     3. Unless ``despite``: a blocker that is not closed (``unknown``
        included — a doubt keeps it) prints the ``open_blockers`` stop
        object (open, unknown and abandoned blockers) and exits 3; else a
@@ -243,12 +244,18 @@ def check_links(issue: int, despite: bool) -> tuple[str, str]:
     except _LINK_ERRORS as exc:
         return "unread", f"the links of #{issue} could not be read ({str(exc) or repr(exc)}); no blocker was checked"
     warnings: list[str] = []
+    unverified: list[dict] = []
     if _copy_names_more(links):
         time.sleep(LAG_PAUSE_SECONDS)
         try:
             links = issue_links.read_links(issue)
         except _LINK_ERRORS as exc:
-            # Review F-010: the first read succeeded — keep it.
+            # Review F-010: the first read succeeded — keep it. Review F-012:
+            # the blockers only the copy names could be neither confirmed nor
+            # ruled out — a doubt keeps them, as `unknown` blockers.
+            native = {ref["number"] for ref in links["blocked_by"]}
+            copy = issue_links.parse_links_block(links["body"]) or {"blocked_by": []}
+            unverified = [issue_links.text_blocker(n) for n in copy["blocked_by"] if n not in native]
             warnings.append(
                 f"the links of #{issue} could not be read again ({str(exc) or repr(exc)}); the first read is used"
             )
@@ -263,7 +270,7 @@ def check_links(issue: int, despite: bool) -> tuple[str, str]:
         )
     links_warning = "; ".join(warnings)
     if not despite:
-        blockers = links["blocked_by"]
+        blockers = sorted(links["blocked_by"] + unverified, key=lambda ref: ref["number"])
         abandoned = [ref for ref in blockers if ref["state_reason"] == "not_planned"]
         not_done = [ref for ref in blockers if ref["state"] != "closed" or ref in abandoned]
         if any(ref["state"] != "closed" for ref in blockers):
