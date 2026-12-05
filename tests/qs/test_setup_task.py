@@ -597,6 +597,7 @@ def test_open_blocker_stops_before_git(
         "stop": "open_blockers",
         "issue": 42,
         "blockers": [{"number": 41, "title": "First slice", "state": "open", "state_reason": "", "closed_at": None}],
+        "warning": "",
     }
 
 
@@ -676,6 +677,7 @@ def test_abandoned_blocker_stops(
                 "closed_at": "2026-01-02T00:00:00Z",
             }
         ],
+        "warning": "",
     }
 
 
@@ -941,3 +943,42 @@ def test_a_failed_second_read_stops_on_a_copy_only_blocker(
     assert out["blockers"] == [
         {"number": 43, "title": "", "state": "unknown", "state_reason": "", "closed_at": None},
     ]
+    # F-016: the stop says why #43 is unknown — a read that failed.
+    assert "could not be read again" in out["warning"]
+
+
+def test_the_repair_keeps_an_unverified_blocker_in_the_copy(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    pauses: list[float],
+) -> None:
+    """F-014: the re-read failed, then the repair's own read works and does
+    not show #43: the repair keeps #43 in the copy, so the doubt survives
+    to the next setup instead of being erased by the run that reports it."""
+    import issue_links
+
+    github.add(40, title="Done", state="CLOSED")
+    body = "intro\n\n" + _block("- Blocked by: #40, #43")
+    github.add(42, blocked_by=[40], body=body)
+    real = issue_links.read_links
+    calls: list[int] = []
+
+    def flaky(issue: int, **kwargs: Any) -> Any:
+        calls.append(issue)
+        if len(calls) == 2:  # only the re-read fails
+            raise issue_links.LinkError("HTTP 502")
+        return real(issue, **kwargs)
+
+    monkeypatch.setattr(issue_links, "read_links", flaky)
+
+    with pytest.raises(SystemExit) as exc:
+        _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
+
+    assert exc.value.code == 3
+    out = json.loads(capsys.readouterr().out)
+    assert [(ref["number"], ref["state"]) for ref in out["blockers"]] == [(43, "unknown")]
+    assert len(calls) == 3  # first read, failed re-read, the repair's read
+    assert github.issue(42).body == body
+    assert github.select("patch") == []

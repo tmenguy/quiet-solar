@@ -198,7 +198,7 @@ _LINK_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
 LAG_PAUSE_SECONDS = 3.0
 
 
-def _stop(kind: str, issue: int, blockers: list[dict]) -> None:
+def _stop(kind: str, issue: int, blockers: list[dict], warning: str) -> None:
     output_json({
         "stop": kind,
         "issue": issue,
@@ -206,6 +206,8 @@ def _stop(kind: str, issue: int, blockers: list[dict]) -> None:
             {key: ref[key] for key in ("number", "title", "state", "state_reason", "closed_at")}
             for ref in blockers
         ],
+        # Review F-016: why a blocker is unknown (a failed read), "" when all went well.
+        "warning": warning,
     })
     sys.exit(3)
 
@@ -232,12 +234,14 @@ def check_links(issue: int, despite: bool) -> tuple[str, str]:
        review F-003); a blocker still missing then is a stale copy, which
        the repair rewrites. A failed re-read keeps the first read, with a
        warning (review F-010): the repair and the check still run, and the
-       blockers only the copy names count as ``unknown`` (review F-012).
+       blockers only the copy names count as ``unknown`` (review F-012)
+       and stay in the copy (review F-014).
     3. Unless ``despite``: a blocker that is not closed (``unknown``
        included — a doubt keeps it) prints the ``open_blockers`` stop
        object (open, unknown and abandoned blockers) and exits 3; else a
        blocker closed as ``not_planned`` prints the ``abandoned_blockers``
-       stop object and exits 3 (W8, W11).
+       stop object and exits 3 (W8, W11). The stop object carries
+       ``links_warning`` as ``warning`` (review F-016).
     """
     try:
         links = issue_links.read_links(issue)
@@ -259,8 +263,11 @@ def check_links(issue: int, despite: bool) -> tuple[str, str]:
             warnings.append(
                 f"the links of #{issue} could not be read again ({str(exc) or repr(exc)}); the first read is used"
             )
+    # Review F-014: an unverified copy-only blocker stays in the copy until a
+    # read confirms or rules it out — the repair never erases the doubt.
+    known = [{"type": "blocked_by", "target": ref["number"], "status": "already"} for ref in unverified]
     try:
-        links_text = issue_links.sync_text(issue)
+        links_text = issue_links.sync_text(issue, known=known)
     except _LINK_ERRORS:
         links_text = "failed"
     if links_text == "failed":
@@ -274,9 +281,9 @@ def check_links(issue: int, despite: bool) -> tuple[str, str]:
         abandoned = [ref for ref in blockers if ref["state_reason"] == "not_planned"]
         not_done = [ref for ref in blockers if ref["state"] != "closed" or ref in abandoned]
         if any(ref["state"] != "closed" for ref in blockers):
-            _stop("open_blockers", issue, not_done)
+            _stop("open_blockers", issue, not_done, links_warning)
         if abandoned:
-            _stop("abandoned_blockers", issue, abandoned)
+            _stop("abandoned_blockers", issue, abandoned, links_warning)
     return links_text, links_warning
 
 

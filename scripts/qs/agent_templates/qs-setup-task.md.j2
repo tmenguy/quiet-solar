@@ -252,6 +252,9 @@ choose.
 - One line per blocker: "#M — <title> — open", "#M — <title> — closed
   as not planned on <date>" (the date part of the blocker's `closed_at`),
   or "#M — not visible here (state unknown)".
+- When the stop's `warning` is not empty, one line with it (why a
+  blocker is unknown: a GitHub read failed — running setup again may
+  clear it).
 - When an open (or unknown) blocker is listed:
   - wait for #M to be done;
 [% if harness == "claude" %]

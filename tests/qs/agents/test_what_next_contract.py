@@ -99,6 +99,8 @@ def test_setup_task_exit_3_block(harness: str) -> None:
         assert line in block, line
     # F-005: the date comes from the stop object; the agent only prints.
     assert "`closed_at`" in block
+    # F-016: the stop's `warning` (why a blocker is unknown) is printed.
+    assert "`warning`" in block
     assert "gh issue view" not in block
     assert "wait for #M to be done" in block
     if harness == "claude":
