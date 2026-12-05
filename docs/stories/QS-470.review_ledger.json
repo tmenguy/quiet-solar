@@ -62,6 +62,23 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 4,
+      "head": "2db1031bae7daf8eb117f807c754fd52ecfe48ed",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-012": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -503,7 +520,7 @@
       "reproduces_when": "#42's text copy says '- Blocked by: #43', #43 is open and its native link was written seconds earlier (create_issue.py --blocked-by), the first read_links(42) lags (blocked_by=[]), and the read after the 3 s pause raises LinkError/OSError: blockers = links['blocked_by'] is empty, so setup creates the branch and worktree with no open_blockers stop, and links_warning only says 'the first read is used'",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -518,6 +535,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: on a failed re-read, the copy-only blockers count as unknown and stop the setup (--despite-blockers overrides); story Design step 1 updated"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:256-258,273 (copy-only numbers become text_blocker() 'unknown' entries and join the blockers checked for the open_blockers stop); pinned by tests/qs/test_setup_task.py:922"
         }
       ]
     },
@@ -551,6 +574,105 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 4,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:266",
+      "title": "[discuss] check_links: the copy-only `unverified` blockers ignore the newer read made by the repair (sync_text)",
+      "note": "Confirmed. sync_text calls read_links again (issue_links.py:668) and rebuilds the copy from that read only. `unverified` was computed earlier (setup_task.py:258) and is never revisited. The F-012 fix still works: this run stops, and the next run's read shows a link that really exists once the lag ends. So this is should-fix, a race with a transient failure and no data loss. Your call: (1) while unverified is non-empty, skip the repair or keep the copy-only blockers in it, so the doubt stays in the copy; or (2) let the repair's successful read replace the stored result, which ends the doubt (a stale copy no longer stops; a confirmed blocker shows its real state). They behave differently.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:258,263,273; scripts/qs/issue_links.py:668-696",
+      "reproduces_when": "#42's copy says '- Blocked by: #40, #43', native links show only #40 (closed); the first read lags, the re-read after the 3 s pause raises LinkError, then the read_links inside sync_text succeeds: (a) if it does not show #43, sync_text rewrites the body without #43 ('updated') and setup still exits 3 on #43 'unknown', so the next run finds no copy-only blocker and goes through; (b) if it shows #43, the stop still reports #43 as 'unknown' with no title",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: keep the doubt in the copy: while copy-only blockers are unverified, the repair keeps them (sync_text known=)"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 4,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:258",
+      "title": "`unverified` has no dedupe: a blocker repeated in the copy is listed twice in the stop",
+      "note": "Refuted: _read_block collects the numbers in a set and returns sorted(blockers), so parse_links_block never repeats a number. `unverified` cannot hold a duplicate, whether the number is repeated on one line or across two.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/issue_links.py:555,565-566",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:203",
+      "title": "[discuss] check_links / _stop: when the stop comes from unverified blockers, the re-read failure warning is lost",
+      "note": "Raised to should-fix: the scenario is concrete and traced. The user only sees '#43 — not visible here (state unknown)' and never learns that a read failed and a retry would likely clear it. The stop object meets its Contract, so this is not must-fix. Your call: add the reason or warning to the exit-3 stop object (a Contract change to the stop object), or accept it as it is.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:201-210,259-261,277",
+      "reproduces_when": "copy names #43, native links do not, the re-read raises LinkError: _stop prints only stop/issue/blockers and exits 3, and links_warning ('could not be read again (...)') is discarded, as in tests/qs/test_setup_task.py:922",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: the exit-3 stop object gains warning (links_warning, '' when none); the agent prints it; Contract change recorded in the story"
         }
       ]
     }
