@@ -947,31 +947,86 @@ def test_a_failed_second_read_stops_on_a_copy_only_blocker(
     assert "could not be read again" in out["warning"]
 
 
-def test_the_repair_keeps_an_unverified_blocker_in_the_copy(
+def _flaky_second_read(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Make only the 2nd ``read_links`` call fail (the lag re-read)."""
+    import issue_links
+
+    real = issue_links.read_links
+    calls: list[int] = []
+
+    def flaky(issue: int, **kwargs: Any) -> Any:
+        calls.append(issue)
+        if len(calls) == 2:
+            raise issue_links.LinkError("HTTP 502")
+        return real(issue, **kwargs)
+
+    monkeypatch.setattr(issue_links, "read_links", flaky)
+    return calls
+
+
+def test_a_later_read_rules_out_an_unverified_blocker(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Any,
     github: Any,
     pauses: list[float],
 ) -> None:
-    """F-014: the re-read failed, then the repair's own read works and does
-    not show #43: the repair keeps #43 in the copy, so the doubt survives
-    to the next setup instead of being erased by the run that reports it."""
-    import issue_links
+    """F-018: the re-read failed, a later read works and does not show #43:
+    it settles the doubt — the copy was stale, setup goes on and the repair
+    drops #43 from the copy."""
+    github.add(40, title="Done", state="CLOSED")
+    github.add(42, blocked_by=[40], body="intro\n\n" + _block("- Blocked by: #40, #43"))
+    calls = _flaky_second_read(monkeypatch)
 
+    git_seen = _run_setup(monkeypatch, tmp_path, github, [], git_ok=True)
+
+    out = json.loads(capsys.readouterr().out)
+    assert out["links_text"] == "updated"
+    assert out["links_warning"] == ""
+    assert github.issue(42).body == "intro\n\n" + _block("- Blocked by: #40")
+    assert len(calls) == 4  # first read, failed re-read, the settling read, the repair's read
+    assert git_seen
+
+
+def test_a_later_read_confirms_an_unverified_blocker(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    pauses: list[float],
+) -> None:
+    """F-018: the later read shows #43, open: the stop names it with its real
+    state and title, not as unknown."""
+    github.add(43, title="Real blocker")
+    body = "intro\n\n" + _block("- Blocked by: #43")
+    github.add(42, body=body)
+    github.link_unseen(42, blocker=43)
+    github.lagging = 1  # only the first read misses the link
+    _flaky_second_read(monkeypatch)
+
+    with pytest.raises(SystemExit) as exc:
+        _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
+
+    assert exc.value.code == 3
+    out = json.loads(capsys.readouterr().out)
+    assert [(ref["number"], ref["state"], ref["title"]) for ref in out["blockers"]] == [(43, "open", "Real blocker")]
+    assert out["warning"] == ""
+    assert github.issue(42).body == body
+
+
+def test_an_unverified_blocker_stays_in_the_copy_when_no_read_works(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    pauses: list[float],
+) -> None:
+    """F-012 / F-014 still hold when every later read fails: #43 is unknown
+    and the copy keeps it."""
     github.add(40, title="Done", state="CLOSED")
     body = "intro\n\n" + _block("- Blocked by: #40, #43")
     github.add(42, blocked_by=[40], body=body)
-    real = issue_links.read_links
-    calls: list[int] = []
-
-    def flaky(issue: int, **kwargs: Any) -> Any:
-        calls.append(issue)
-        if len(calls) == 2:  # only the re-read fails
-            raise issue_links.LinkError("HTTP 502")
-        return real(issue, **kwargs)
-
-    monkeypatch.setattr(issue_links, "read_links", flaky)
+    github.refuse = {"read-again"}
 
     with pytest.raises(SystemExit) as exc:
         _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
@@ -979,6 +1034,4 @@ def test_the_repair_keeps_an_unverified_blocker_in_the_copy(
     assert exc.value.code == 3
     out = json.loads(capsys.readouterr().out)
     assert [(ref["number"], ref["state"]) for ref in out["blockers"]] == [(43, "unknown")]
-    assert len(calls) == 3  # first read, failed re-read, the repair's read
     assert github.issue(42).body == body
-    assert github.select("patch") == []

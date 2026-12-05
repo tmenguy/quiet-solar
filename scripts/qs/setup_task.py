@@ -235,7 +235,9 @@ def check_links(issue: int, despite: bool) -> tuple[str, str]:
        the repair rewrites. A failed re-read keeps the first read, with a
        warning (review F-010): the repair and the check still run, and the
        blockers only the copy names count as ``unknown`` (review F-012)
-       and stay in the copy (review F-014).
+       and stay in the copy (review F-014) — unless one more read, right
+       before the repair, works: it then settles them and replaces the
+       first read (review F-018).
     3. Unless ``despite``: a blocker that is not closed (``unknown``
        included — a doubt keeps it) prints the ``open_blockers`` stop
        object (open, unknown and abandoned blockers) and exits 3; else a
@@ -263,6 +265,17 @@ def check_links(issue: int, despite: bool) -> tuple[str, str]:
             warnings.append(
                 f"the links of #{issue} could not be read again ({str(exc) or repr(exc)}); the first read is used"
             )
+    if unverified:
+        # Review F-018: one more read, right before the repair — when it
+        # works, it settles the doubt (confirms or rules out the copy-only
+        # blockers) and replaces the first read.
+        try:
+            links = issue_links.read_links(issue)
+        except _LINK_ERRORS:
+            pass
+        else:
+            unverified = []
+            warnings.clear()
     # Review F-014: an unverified copy-only blocker stays in the copy until a
     # read confirms or rules it out — the repair never erases the doubt.
     known = [{"type": "blocked_by", "target": ref["number"], "status": "already"} for ref in unverified]
