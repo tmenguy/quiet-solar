@@ -98,6 +98,23 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 6,
+      "head": "43eca144c92d3ac1838d6c55878f36d2098b38e5",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-018": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -764,7 +781,7 @@
         "kind": "FLIP-FLOP",
         "ref": "F-014"
       },
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 5,
       "history": [
@@ -779,6 +796,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: let the repair's successful read settle the doubt: use it for the stop and the copy (supersedes F-014)"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:268-278"
         }
       ]
     },
@@ -845,6 +868,105 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 6,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:278",
+      "title": "When the settling read works, `warnings.clear()` deletes every warning gathered so far, not only the re-read one",
+      "note": "Refuted: `warnings` starts empty at line 252. Before line 278 its only append is at line 265, in the same failed-re-read branch that fills `unverified`. The repair warning is appended later, at line 287. When `clear()` runs, the re-read warning is the list's only entry.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/setup_task.py:252,258-267,268",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 6,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_setup_task.py:1017",
+      "title": "No test pins the F-014 rule any more (an unverified blocker kept in the copy when the repair's own read works)",
+      "note": "Confirmed: the rewritten test cannot tell whether `known` is passed, because 'read-again' also refuses sync_text's read. The code is correct today. Only the pin is missing: the case where calls 2 and 3 fail and call 4 works (the copy keeps #43, len(calls)==4, no patch). This test's dropped patch/read-count asserts are part of this finding.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_setup_task.py:1029; tests/qs/_fake_github.py:28; scripts/qs/setup_task.py:281-285",
+      "reproduces_when": "`known = [...]` at setup_task.py:281 is replaced with `known = []`. Every setup test that leaves `unverified` non-empty (lines 889, 911, 935, 1029) sets refuse={\"read-again\"}, so sync_text's read also fails and the body is never written. No test fails, yet with calls 2-3 failing and call 4 working, the repair would drop #43 from the copy.",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 6,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:272",
+      "title": "The settling read runs right after a failed read, with no pause",
+      "note": "Not graded higher: by the reviewer's own account the result stays correct (the doubt is kept). The only cost is time and one extra call, and a pause of a few seconds would not reliably outlast a secondary rate limit.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
