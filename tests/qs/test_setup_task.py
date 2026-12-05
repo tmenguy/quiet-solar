@@ -873,19 +873,45 @@ def test_a_copy_in_line_is_not_read_twice(
     assert json.loads(capsys.readouterr().out)["links_text"] == "unchanged"
 
 
-def test_a_failed_second_read_is_unread(
+def test_a_failed_second_read_keeps_the_first(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Any,
     github: Any,
     pauses: list[float],
 ) -> None:
+    """F-010: a failed re-read never throws the first, successful read away —
+    the repair and the check still run on it, with a warning."""
     github.add(42, body=_block("- Blocked by: #41"))
     github.refuse = {"read-again"}
 
     git_seen = _run_setup(monkeypatch, tmp_path, github, [], git_ok=True)
 
     out = json.loads(capsys.readouterr().out)
-    assert out["links_text"] == "unread"
-    assert out["links_warning"]
+    # The repair reads the links once more, which fails too.
+    assert out["links_text"] == "failed"
+    assert "could not be read again" in out["links_warning"]
+    assert "issue_links.py sync --issue 42" in out["links_warning"]
     assert git_seen
+
+
+def test_a_failed_second_read_still_stops_on_an_open_blocker(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    pauses: list[float],
+) -> None:
+    """F-010: the first read showed an open native blocker — setup stops on it."""
+    github.add(41, title="Open")
+    github.add(42, blocked_by=[41], body=_block("- Blocked by: #41, #43"))
+    github.refuse = {"read-again"}
+
+    with pytest.raises(SystemExit) as exc:
+        _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
+
+    assert exc.value.code == 3
+    out = json.loads(capsys.readouterr().out)
+    assert out["stop"] == "open_blockers"
+    assert [ref["number"] for ref in out["blockers"]] == [41]
+    assert len(pauses) == 1

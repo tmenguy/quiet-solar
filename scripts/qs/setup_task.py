@@ -230,7 +230,8 @@ def check_links(issue: int, despite: bool) -> tuple[str, str]:
        the links are read once more after :data:`LAG_PAUSE_SECONDS` (a
        link written seconds ago that the first read lagged behind —
        review F-003); a blocker still missing then is a stale copy, which
-       the repair rewrites.
+       the repair rewrites. A failed re-read keeps the first read, with a
+       warning (review F-010): the repair and the check still run.
     3. Unless ``despite``: a blocker that is not closed (``unknown``
        included — a doubt keeps it) prints the ``open_blockers`` stop
        object (open, unknown and abandoned blockers) and exits 3; else a
@@ -241,22 +242,26 @@ def check_links(issue: int, despite: bool) -> tuple[str, str]:
         links = issue_links.read_links(issue)
     except _LINK_ERRORS as exc:
         return "unread", f"the links of #{issue} could not be read ({str(exc) or repr(exc)}); no blocker was checked"
+    warnings: list[str] = []
     if _copy_names_more(links):
         time.sleep(LAG_PAUSE_SECONDS)
         try:
             links = issue_links.read_links(issue)
         except _LINK_ERRORS as exc:
-            return "unread", f"the links of #{issue} could not be read ({str(exc) or repr(exc)}); no blocker was checked"
+            # Review F-010: the first read succeeded — keep it.
+            warnings.append(
+                f"the links of #{issue} could not be read again ({str(exc) or repr(exc)}); the first read is used"
+            )
     try:
         links_text = issue_links.sync_text(issue)
     except _LINK_ERRORS:
         links_text = "failed"
-    links_warning = ""
     if links_text == "failed":
-        links_warning = (
+        warnings.append(
             "the text copy of the links could not be repaired — run "
             f"`python scripts/qs/issue_links.py sync --issue {issue}` to see why"
         )
+    links_warning = "; ".join(warnings)
     if not despite:
         blockers = links["blocked_by"]
         abandoned = [ref for ref in blockers if ref["state_reason"] == "not_planned"]
