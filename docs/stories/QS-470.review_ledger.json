@@ -46,6 +46,22 @@
       },
       "coderabbit": "unavailable",
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 3,
+      "head": "e06ffebdd6fe51b2d3344bd7509c7c634f6e48ca",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "new",
+        "F-013": "new",
+        "F-010": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -415,7 +431,7 @@
       "reproduces_when": "issue #42 has a native open blocker #41, its qs-links text copy also names #43 (stale or lagging), so _copy_names_more is true; the second read_links after the 3 s pause raises (gh GraphQL 502, rate limit, network drop): check_links returns (\"unread\", ...) and setup exits 0 with a branch and worktree instead of exit 3 open_blockers for #41",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -430,6 +446,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: keep the first read on a failed re-read (with a warning); still run the repair and the blocker stop; story Design step 1 updated"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:250-270"
         }
       ]
     },
@@ -460,6 +482,72 @@
         },
         {
           "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:246",
+      "title": "[discuss] check_links: on a failed re-read, the blockers only the text copy names are dropped silently — no check, no stop, not named in the warning",
+      "note": "Real but rare: it takes a lagging read and a failed re-read together. It is not a regression: before F-010 the same case returned 'unread' and checked nothing. W9 still applies, so the planning session follows the text copy and stops on #43 unless sync_text's own read stripped it. Your call: (a) treat the copy-only numbers as unknown blockers (text_blocker) and stop on them, or (b) keep going but name the unverified numbers in links_warning. These behave differently, and (a) changes Design 'Setup checks' step 1.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:250-266",
+      "reproduces_when": "#42's text copy says '- Blocked by: #43', #43 is open and its native link was written seconds earlier (create_issue.py --blocked-by), the first read_links(42) lags (blocked_by=[]), and the read after the 3 s pause raises LinkError/OSError: blockers = links['blocked_by'] is empty, so setup creates the branch and worktree with no open_blockers stop, and links_warning only says 'the first read is used'",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: on a failed re-read, the copy-only blockers count as unknown and stop the setup (--despite-blockers overrides); story Design step 1 updated"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:255",
+      "title": "check_links: on a failed re-read, the warning repeats the cause in two messages",
+      "note": "Only the wording is redundant: both messages are accurate (the re-read failed, and the repair failed, at setup_task.py:252-263). Nothing goes wrong at runtime.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
