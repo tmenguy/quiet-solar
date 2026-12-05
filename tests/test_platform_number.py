@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from homeassistant.const import CONF_NAME, STATE_UNAVAILABLE, STATE_UNKNOWN
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.quiet_solar.const import DOMAIN
 from custom_components.quiet_solar.number import (

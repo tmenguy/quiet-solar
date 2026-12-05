@@ -23,7 +23,7 @@ async def test_load_update_interval(
     real_home_config_entry,
 ) -> None:
     """Test that load updates fire at correct intervals (7 seconds)."""
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     config_entry = real_home_config_entry
 
@@ -55,7 +55,7 @@ async def test_state_update_interval(
     real_home_config_entry,
 ) -> None:
     """Test that state updates fire at correct intervals (4 seconds)."""
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     config_entry = real_home_config_entry
 
@@ -87,7 +87,7 @@ async def test_forecast_update_interval(
     real_home_config_entry,
 ) -> None:
     """Test that forecast probers update at correct intervals (30 seconds)."""
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     config_entry = real_home_config_entry
 
@@ -118,7 +118,7 @@ async def test_multiple_interval_updates(
     real_home_config_entry,
 ) -> None:
     """Test that all intervals work together correctly."""
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     config_entry = real_home_config_entry
 
@@ -155,7 +155,7 @@ async def test_time_not_advanced_no_updates(
     real_home_config_entry,
 ) -> None:
     """Test that updates don't fire if time doesn't advance."""
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     config_entry = real_home_config_entry
 
@@ -183,7 +183,7 @@ async def test_unload_stops_updates(
     real_home_config_entry,
 ) -> None:
     """Test that unloading entry stops periodic updates."""
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     config_entry = real_home_config_entry
 

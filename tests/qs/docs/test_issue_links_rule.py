@@ -1,0 +1,46 @@
+"""QS-467 AC-9: the issue-links rule is written in ``docs/workflow/project-rules.md``.
+
+The section is sliced from its heading to the next heading and its
+whitespace flattened, so the tokens may wrap. The ``Lanes & axes`` key
+list names the four new ``context.py`` keys, each in backticks (a bare
+``parent`` would match ``parent_epic``).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+RULES = REPO_ROOT / "docs" / "workflow" / "project-rules.md"
+
+
+def _section(heading: str) -> str:
+    text = RULES.read_text(encoding="utf-8")
+    start = text.index(heading)
+    end = text.find("\n#", start + len(heading))
+    return " ".join(text[start : end if end != -1 else None].split())
+
+
+def test_project_rules_state_the_issue_links_rule() -> None:
+    section = _section("### Issue links")
+    for token in (
+        "issue_links.py",
+        "sub-issue",
+        "blocked by",
+        "open_blockers",
+        "Iceberg",
+        "first slice",
+        "closed parent",
+        "summary",
+        "never in parallel",
+        "qs-links",
+        "issue_links.py sync",
+        "Why this exists",
+    ):
+        assert token in section, token
+
+
+def test_context_key_list_names_the_link_keys() -> None:
+    section = _section("### Lanes & axes")
+    for key in ("`parent`", "`parent_story`", "`open_blockers`", "`links_state`"):
+        assert key in section, key

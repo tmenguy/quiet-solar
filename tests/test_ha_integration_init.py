@@ -153,7 +153,7 @@ async def test_disabled_device_not_added_to_home(hass: HomeAssistant, setup_home
     import uuid
 
     from homeassistant.config_entries import ConfigEntryState
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     # Home is already set up
     home_entry = setup_home_first
@@ -195,7 +195,7 @@ async def test_async_reload_with_exception(hass: HomeAssistant) -> None:
     """Test async_reload_quiet_solar handles exceptions during reload (lines 57-59)."""
     import uuid
 
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.quiet_solar import async_reload_quiet_solar, async_setup
 
@@ -231,7 +231,7 @@ async def test_async_reload_skips_entry_id(hass: HomeAssistant) -> None:
     """Test async_reload_quiet_solar skips specified entry_id (lines 41-42, 53-54)."""
     import uuid
 
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.quiet_solar import async_reload_quiet_solar, async_setup
 

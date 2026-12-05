@@ -204,14 +204,14 @@ async def test_hass_storage_mocks_disk_writes(hass, hass_storage):
     """Store writes must land in the hass_storage dict, never on disk.
 
     QS-346: guards against a re-introduction of the `hass_storage` override
-    that disabled `pytest-homeassistant-custom-component`'s Store mocking and
+    that disabled the HA test plugin's Store mocking and
     leaked real registry files into `site-packages` — a leak that made HA
     2026.8's device-registry v3 split migration hang the whole suite.
     """
     from pathlib import Path
 
     from homeassistant.helpers.storage import Store
-    from pytest_homeassistant_custom_component.common import get_test_config_dir
+    from pytest_homeassistant.common import get_test_config_dir
 
     store = Store(hass, 1, "qs_leak_probe")
     await store.async_save({"probe": True})

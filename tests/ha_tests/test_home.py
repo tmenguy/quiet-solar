@@ -11,7 +11,7 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.quiet_solar.const import (
     CONF_DASHBOARD_SECTION_ICON,
@@ -2324,14 +2324,15 @@ async def test_home_dump_person_car_data_for_debug(
     home._compute_person_needed_time_and_date = MagicMock(
         return_value=(datetime(2026, 1, 15), datetime(2026, 1, 15), datetime(2026, 1, 15, tzinfo=pytz.UTC), False)
     )
-    home.hass.async_add_executor_job = AsyncMock()
+    # Scoped: since HA 2026.12 the registries save through the executor too,
+    # so a mock left on `hass` breaks their write at teardown.
+    with patch.object(home.hass, "async_add_executor_job", AsyncMock()) as executor_job:
+        await home.dump_person_car_data_for_debug(
+            datetime(2026, 1, 16, 8, 0, tzinfo=pytz.UTC),
+            storage_path=str(tmp_path),
+        )
 
-    await home.dump_person_car_data_for_debug(
-        datetime(2026, 1, 16, 8, 0, tzinfo=pytz.UTC),
-        storage_path=str(tmp_path),
-    )
-
-    home.hass.async_add_executor_job.assert_called()
+    executor_job.assert_called()
 
 
 async def test_home_update_forecast_probers_flow(

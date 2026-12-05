@@ -20,7 +20,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 import yaml
 from homeassistant.helpers.template import Template
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.quiet_solar.const import (
     BINARY_SENSOR_CAR_IS_SOC_ESTIMATED,
@@ -1299,7 +1299,7 @@ class TestEntityTranslationKeys:
     @pytest.mark.asyncio
     async def test_all_translation_keys_exist_in_strings_json(self, full_dashboard_home):
         """Every entity with translation_key must have a matching translation."""
-        from homeassistant.helpers.entity import UNDEFINED
+        from homeassistant.helpers.typing import UNDEFINED
 
         home = full_dashboard_home
         translations = _load_strings_json()

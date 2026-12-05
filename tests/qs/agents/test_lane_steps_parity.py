@@ -69,6 +69,17 @@ def _harness_id(p: Path) -> str:
     return p.parent.name.lstrip(".")
 
 
+def _step(harness_dir: Path, agent_name: str, heading: str) -> str:
+    """One top-level bullet of an agent, up to the next one, whitespace flattened.
+
+    Review round 1 F-015: a token that moves out of its step must fail.
+    """
+    body = _body(harness_dir, agent_name)
+    start = body.index(f"- {heading}")
+    end = body.find("\n- ", start + 1)
+    return " ".join(body[start : end if end != -1 else None].split())
+
+
 def _body(harness_dir: Path, agent_name: str) -> str:
     path = harness_dir / f"{agent_name}.md"
     assert path.is_file(), f"Missing agent file: {path}"
@@ -254,6 +265,41 @@ def test_child_planners_read_the_parent_epic_doc(harness_dir: Path, agent_name: 
     body = _body(harness_dir, agent_name)
     assert "`parent_epic_doc`" in body
     assert "git show origin/main:docs/epics/QS-<parent_epic>.md" in body
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+@pytest.mark.parametrize("agent_name", ["qs-create-plan", "qs-diagnose-task"])
+def test_child_planners_read_the_parent_task(harness_dir: Path, agent_name: str) -> None:
+    """QS-467 AC-8 (D16): a child task's planner reads its parent's story, `main` first."""
+    step = _step(harness_dir, agent_name, "**Parent task.**")
+    for token in (
+        "`parent_story`",
+        "git fetch origin main",
+        "git show origin/main:docs/stories/QS-<parent>.story.md",
+        "issue body is the brief",
+    ):
+        assert token in step, f"{agent_name}: {token!r}"
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+@pytest.mark.parametrize("agent_name", ["qs-create-plan", "qs-diagnose-task"])
+def test_planners_stop_on_an_open_blocker(harness_dir: Path, agent_name: str) -> None:
+    """QS-467 AC-8 (D11, D17, D18): the links step repairs, reports, or stops before scoping."""
+    step = _step(harness_dir, agent_name, "**Links and open blockers.**")
+    for token in (
+        "`links_state`",
+        "`github`",
+        "`github-text-stale`",
+        "`text`",
+        "`unknown`",
+        "python scripts/qs/issue_links.py sync --issue {{issue}}",
+        "the links are unknown",
+        "`open_blockers`",
+        "stop before scoping",
+        "plan it anyway",
+        "`Decisions`",
+    ):
+        assert token in step, f"{agent_name}: {token!r}"
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)

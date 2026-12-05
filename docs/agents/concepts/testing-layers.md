@@ -17,7 +17,7 @@ last_verified: 2026-07-29
 Quiet-solar has a **dual test infrastructure**. Domain / unit tests
 use `FakeHass` (a lightweight in-memory HA stand-in) plus factories
 that build real domain objects (no mocks). HA-integration tests use
-`pytest-homeassistant-custom-component`'s real HA fixtures
+`pytest-homeassistant`'s real HA fixtures
 (`tests/ha_tests/`). Each layer has its own `conftest.py` —
 `tests/conftest.py` for the fast/lightweight layer,
 `tests/ha_tests/conftest.py` for the real-HA layer. The two must
@@ -51,7 +51,9 @@ stay in sync or tests pass while testing the wrong thing.
 - Use cases: config flow, entity creation, service-call wiring,
   HADeviceMixin, real HA service-call behaviour.
 - Speed: slow (real HA boot).
-- Fixtures: provided by `pytest-homeassistant-custom-component`.
+- Fixtures: provided by `pytest-homeassistant` (shipped by Home
+  Assistant core; its version is the HA version — it replaced the retired
+  `pytest-homeassistant-custom-component`).
 - Layer pattern files: `tests/ha_tests/conftest.py`,
   `tests/ha_tests/const.py`.
 
@@ -166,7 +168,7 @@ test — domain integration and self-tests alike — for the authoritative
   `except`, `all_ok` stays `True`), so a green run proves nothing.
 - `tests/conftest.py` — shared fixtures for the fast layer.
 - `tests/ha_tests/conftest.py` — shared fixtures for the real-HA
-  layer (mostly pytest-homeassistant-custom-component re-exports
+  layer (mostly pytest-homeassistant re-exports
   + per-test bootstrap helpers).
 - `tests/ha_tests/const.py` — constants specific to the HA layer
   (entity IDs, test config payloads).

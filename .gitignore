@@ -213,3 +213,7 @@ custom_components/volkswagencarnet
 
 # QS-458: the planners' alignment-check explanation pages (never committed).
 .qs/explain/
+
+# pytest-homeassistant (HA 2026.12+): the HA config dir of the test runs —
+# test outputs only (.npy histories, www/, blueprints/).
+tests/testing_config/

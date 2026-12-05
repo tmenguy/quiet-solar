@@ -125,8 +125,9 @@ def test_qs_device_entity_init():
 
     assert entity.device == mock_device
     assert entity._attr_device_info is not None
-    assert "Test Device" in entity._attr_device_info["name"]
-    assert (DOMAIN, mock_device.device_id) in entity._attr_device_info["identifiers"]
+    # HA 2026.12: DeviceInfo is a dataclass; reading it by key is an error.
+    assert "Test Device" in entity._attr_device_info.name
+    assert (DOMAIN, mock_device.device_id) in entity._attr_device_info.identifiers
 
 
 def test_qs_device_entity_unique_id():

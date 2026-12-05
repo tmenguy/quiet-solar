@@ -491,6 +491,14 @@ def test_claude_settings_allow_review_ledger() -> None:
     assert "Bash(python **/scripts/qs/review_ledger.py:*)" in allow
 
 
+def test_claude_settings_allow_issue_links() -> None:
+    """QS-467 AC-10: the links script, and `git show` (D20 — project-wide on Claude)."""
+    allow = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"]["allow"]
+    assert "Bash(python scripts/qs/issue_links.py:*)" in allow
+    assert "Bash(python **/scripts/qs/issue_links.py:*)" in allow
+    assert "Bash(git show:*)" in allow
+
+
 def test_paths_exist() -> None:
     assert Path(REPO_ROOT / "scripts" / "qs" / "review_ledger.py").is_file()
 

@@ -6,7 +6,7 @@ import pytest
 import pytz
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.quiet_solar.const import (
     DOMAIN,

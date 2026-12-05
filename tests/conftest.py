@@ -421,7 +421,7 @@ def create_mock_device(device_type: str, name: str = "Mock Device", **kwargs):
 def auto_enable_custom_integrations(enable_custom_integrations):
     """Enable loading custom integrations in all tests using real HA.
 
-    This fixture is from pytest-homeassistant-custom-component and allows
+    This fixture is from pytest-homeassistant and allows
     the test to discover and load integrations from the custom_components directory.
     """
     yield
@@ -432,7 +432,7 @@ def real_home_config_entry(hass):
     """Create and register real mock config entry for home device."""
     import uuid
 
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -450,7 +450,7 @@ def real_charger_config_entry(hass):
     """Create and register real mock config entry for charger device."""
     import uuid
 
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -468,7 +468,7 @@ def real_car_config_entry(hass):
     """Create and register real mock config entry for car device."""
     import uuid
 
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -532,7 +532,7 @@ async def home_and_charger(hass, setup_home_first):
     """
     import uuid
 
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     # Home is already set up from setup_home_first
     home_entry = setup_home_first
@@ -562,7 +562,7 @@ async def home_and_car(hass, setup_home_first):
     """
     import uuid
 
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     # Home is already set up from setup_home_first
     home_entry = setup_home_first
@@ -592,7 +592,7 @@ async def home_charger_and_car(hass, setup_home_first):
     """
     import uuid
 
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     # Home is already set up
     home_entry = setup_home_first

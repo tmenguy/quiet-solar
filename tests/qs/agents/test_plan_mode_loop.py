@@ -120,6 +120,9 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
         "the waves of the existing rows",
         "the wave after the last planned one",
         "empty or ambiguous",
+        # QS-467: a story planner's follow-up is a sub-issue of its task.
+        "--parent",
+        "issue_links.py add",
     ),
     "docs/workflow/phase-protocols.md": (
         "qs-plan-delta-auditor",
@@ -155,6 +158,8 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
         "**Open questions**",
         # Review round 3 F-030.
         "already says \"Supersedes #<N>\"",
+        # QS-467 AC-14: the superseding issue is a sub-issue of the bug.
+        "--parent",
     ),
 }
 
@@ -672,6 +677,12 @@ def test_iceberg_check_files_through_create_issue(harness_dir: Path) -> None:
     assert "in:title" not in iceberg
     # Review round 5 F-039: several matches → the oldest is adopted.
     assert "adopt the oldest" in iceberg
+    # QS-467 AC-14 (D13): the superseding issue is a sub-issue of the bug.
+    assert "--parent {{issue}}" in iceberg
+    assert "issue_links.py add --issue" in iceberg
+    assert "never re-parent" in iceberg
+    assert "retry once" in iceberg
+    assert "exit 3" in iceberg
 
 
 @pytest.mark.parametrize("name", STORY_PLANNERS)
@@ -679,6 +690,46 @@ def test_story_planners_may_list_issues_on_opencode(name: str) -> None:
     """Review round 2 F-020: the duplicate search before filing a follow-up needs no prompt."""
     bash = _frontmatter(agents_dir("opencode") / f"{name}.md")["permission"]["bash"]
     assert bash.get("gh issue list *") == "allow", name
+
+
+# QS-467: the search tokens the issue offer keeps for all three planners.
+_SEARCH_TOKENS = ("gh issue list --state open", 'whose body opens with "Follow-up of QS-<N>"', "--title '<title>'")
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+@pytest.mark.parametrize("name", STORY_PLANNERS)
+def test_follow_up_is_filed_as_a_sub_issue(harness_dir: Path, name: str) -> None:
+    """QS-467 AC-8: a story planner's follow-up is a sub-issue of its task, with a self-contained body."""
+    block = _alignment_block(_flat(harness_dir / f"{name}.md"))
+    for token in (
+        "--parent {{issue}}",
+        "sub-issue of #{{issue}}",
+        "issue_links.py add --issue",
+        "## Why this exists",
+        "## Scope",
+        "## Done when",
+        "never re-parents",
+        "--blocked-by",
+        *_SEARCH_TOKENS,
+    ):
+        assert token in block, f"{name}: {token!r}"
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+def test_epic_issue_offer_gets_no_parent(harness_dir: Path) -> None:
+    """QS-467 AC-8: the epic agent's issue offer is left as it was until the last slice."""
+    block = _alignment_block(_flat(harness_dir / "qs-decompose-epic.md"))
+    for absent in ("--parent", "issue_links.py", "## Why this exists"):
+        assert absent not in block, absent
+    for token in _SEARCH_TOKENS:
+        assert token in block, token
+
+
+@pytest.mark.parametrize("name", STORY_PLANNERS)
+def test_story_planners_may_read_main_without_a_prompt(name: str) -> None:
+    """QS-467 AC-10 (D20): the Parent task step reads the parent's story from `main`."""
+    bash = _frontmatter(agents_dir("opencode") / f"{name}.md")["permission"]["bash"]
+    assert bash.get("git show *") == "allow", name
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)

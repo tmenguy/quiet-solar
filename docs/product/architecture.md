@@ -240,7 +240,7 @@ CI must validate the full chain, not just quiet-solar in isolation. Pin to HA's 
 - pytest-cov >= 4.0 (100% coverage enforcement)
 - freezegun >= 1.4.0 (time-dependent test control)
 - syrupy >= 4.6.0 (snapshot testing, used sparingly)
-- pytest-homeassistant-custom-component >= 0.13.0 (real HA fixtures)
+- pytest-homeassistant, same version as Home Assistant (real HA fixtures)
 - Factory-based test doubles (not mocks) for domain objects
 - **Dual test infrastructure**: see
   [testing-layers.md](../agents/concepts/testing-layers.md) for the

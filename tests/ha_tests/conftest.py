@@ -1,7 +1,7 @@
 """Fixtures for quiet_solar HA tests.
 
 This module provides pytest fixtures following Home Assistant's testing patterns,
-using pytest-homeassistant-custom-component for a real HA test harness.
+using pytest-homeassistant for a real HA test harness.
 """
 
 from collections.abc import Generator
@@ -11,8 +11,8 @@ import pytest
 from homeassistant.config_entries import SOURCE_USER, ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.syrupy import HomeAssistantSnapshotExtension
 from syrupy.assertion import SnapshotAssertion
 
 from custom_components.quiet_solar.const import DOMAIN
@@ -42,7 +42,7 @@ from .const import (
 def snapshot(snapshot: SnapshotAssertion) -> SnapshotAssertion:
     """Force the Home Assistant snapshot extension regardless of plugin load order.
 
-    Both syrupy and pytest-homeassistant-custom-component register a `snapshot`
+    Both syrupy and pytest-homeassistant register a `snapshot`
     fixture; which one wins depends on pytest plugin load order, which is not
     deterministic across environments. On the GitHub runner syrupy's default
     extension won, so snapshot lookups used the wrong serializer (plain repr)
@@ -57,7 +57,7 @@ def snapshot(snapshot: SnapshotAssertion) -> SnapshotAssertion:
 def auto_enable_custom_integrations(enable_custom_integrations):
     """Enable loading custom integrations in all tests.
 
-    This fixture is from pytest-homeassistant-custom-component and allows
+    This fixture is from pytest-homeassistant and allows
     the test to discover and load integrations from the custom_components directory.
     """
     yield
@@ -270,7 +270,7 @@ def override_platforms(platforms: list[Platform]) -> Generator[None]:
 # Real Object Factory Fixtures
 # =============================================================================
 # These fixtures provide factory functions for creating real quiet-solar objects
-# using the real hass fixture from pytest_homeassistant_custom_component.
+# using the real hass fixture from pytest_homeassistant.
 
 
 @pytest.fixture
@@ -415,7 +415,7 @@ def car_factory(hass: HomeAssistant):
     """Factory fixture for creating real QSCar instances.
 
     This factory creates real QSCar objects using the actual class with
-    the real hass fixture from pytest_homeassistant_custom_component.
+    the real hass fixture from pytest_homeassistant.
 
     Example:
         async def test_car(hass, car_factory, setup_home_entry):
