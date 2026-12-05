@@ -22,6 +22,30 @@
       },
       "coderabbit": "unavailable",
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 2,
+      "head": "47d4785f470af3dedd44153ecc6e98a9676360de",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "trigger",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "new",
+        "F-011": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -40,7 +64,7 @@
       "reproduces_when": "`/setup-task --auto --no-worktree` picks #X (setup_task.py:334 only creates a local branch, never pushed), then `/setup-task --auto` runs again: ls-remote on origin finds no QS_X, so pick is #X again",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -55,6 +79,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: --auto refuses --no-worktree (usage error)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-setup-task.md.j2:95"
         }
       ]
     },
@@ -73,7 +103,7 @@
       "reproduces_when": "an open issue or parent title contains `\\|`; _cell outputs `\\\\|`, which a renderer that counts the backslashes (marked's GFM table splitter) treats as a real column separator",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -88,6 +118,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/what_next.py:213"
         }
       ]
     },
@@ -106,7 +142,7 @@
       "reproduces_when": "`create_issue.py --blocked-by M` creates #K and `/setup-task --issue K` runs within seconds, while GitHub's GraphQL read does not yet return the new blockedBy link",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -121,6 +157,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:244"
         }
       ]
     },
@@ -139,7 +181,7 @@
       "reproduces_when": "`/setup-task \"<free-text subject>\" --despite-blockers` or `--plan p.md --despite-blockers`: step 0 is gated on --auto and skipped, so the usage-error sentence never applies",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -154,6 +196,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-setup-task.md.j2:98"
         }
       ]
     },
@@ -172,7 +220,7 @@
       "reproduces_when": "an exit-3 stop that lists a blocker closed as not planned: the agent has to run `gh issue view M --json closedAt` to print '<date>'",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -187,6 +235,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: add closed_at to the stop object (Contract change, recorded in the story)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:206"
         }
       ]
     },
@@ -205,7 +259,7 @@
       "reproduces_when": "check_links is moved between get_main_worktree() and the git fetch in setup_task.main (setup_task.py:327-331): the stubbed get_main_worktree runs no git, so test_open_blocker_stops_before_git still passes",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -220,6 +274,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_setup_task.py:561"
         }
       ]
     },
@@ -238,7 +298,7 @@
       "reproduces_when": "a change that swaps the ⚠ and 🔧 parts in what_next._entry (what_next.py:120-122) passes the suite: no fixture combines an abandoned blocker with in-progress",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -253,6 +313,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_what_next.py:549"
         }
       ]
     },
@@ -271,7 +337,7 @@
       "reproduces_when": "a `question` key added to the OpenCode permission block of qs-setup-task.md.j2 (lines 23-56) passes every test",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -286,6 +352,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/agents/test_what_next_contract.py:138"
         }
       ]
     },
@@ -304,7 +376,7 @@
       "reproduces_when": null,
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -319,6 +391,78 @@
           "from": "open",
           "to": "accepted",
           "note": "user: update the /setup-task frontmatter description (--auto, blocker stop)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: .claude/commands/setup-task.md:2"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:245",
+      "title": "[discuss] check_links: a failed lag re-read discards the first, successful read and skips the blocker stop",
+      "note": "Real, introduced by the F-003 fix, but it needs a stale copy and a transient GitHub failure on the second call. W9 still applies: the planning session follows the text copy and stops on an open blocker named there. Your call: keep the first read's links when the re-read fails (with a warning) and still run the repair and the stop check, or keep the current behaviour and say in the story (Design 'Setup checks' step 1) that a failed re-read is 'unread'.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:246-249",
+      "reproduces_when": "issue #42 has a native open blocker #41, its qs-links text copy also names #43 (stale or lagging), so _copy_names_more is true; the second read_links after the 3 s pause raises (gh GraphQL 502, rate limit, network drop): check_links returns (\"unread\", ...) and setup exits 0 with a branch and worktree instead of exit 3 open_blockers for #41",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: keep the first read on a failed re-read (with a warning); still run the repair and the blocker stop; story Design step 1 updated"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/issue_links.py:374",
+      "title": "read_open_issues: no guard against a cursor that does not advance",
+      "note": "Hardening only: the trigger is a hypothetical GitHub or proxy answer that repeats the same endCursor with hasNextPage true. No concrete scenario.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
