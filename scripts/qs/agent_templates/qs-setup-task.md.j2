@@ -90,14 +90,18 @@ Optional: `--no-worktree` (create branch only, skip worktree).
 Optional, only with `--issue N`: `--despite-blockers` — set the issue up
 even when a blocker is open or was closed as "not planned" (step 2).
 
+Usage errors — say so and stop, before anything else:
+- `--auto` with `--issue`, `--plan` or a free-text subject;
+- `--auto` with `--no-worktree` is a usage error: a branch-only setup is
+  never pushed, so `what_next.py` would not see the issue as in progress
+  and a later `--auto` would pick it again;
+- `--despite-blockers` without `--issue N` is a usage error.
+
 ## Steps
 
 ### 0. `--auto` (QS-470)
 
-Only when the request has `--auto`. `--auto` with `--issue`, `--plan`
-or a free-text subject is a usage error: say so and stop. So is
-`--despite-blockers` without `--issue N`. `--auto` may go with
-`--no-worktree`.
+Only when the request has `--auto` (its usage errors are under Input).
 
 1. Run:
 
@@ -246,8 +250,8 @@ nothing, and never run them yourself — the user types the one they
 choose.
 
 - One line per blocker: "#M — <title> — open", "#M — <title> — closed
-  as not planned on <date>" (`gh issue view M --json closedAt` gives the
-  date), or "#M — not visible here (state unknown)".
+  as not planned on <date>" (the date part of the blocker's `closed_at`),
+  or "#M — not visible here (state unknown)".
 - When an open (or unknown) blocker is listed:
   - wait for #M to be done;
 [% if harness == "claude" %]

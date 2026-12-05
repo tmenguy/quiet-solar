@@ -53,6 +53,10 @@ def test_setup_task_input_names_the_new_flags(harness: str) -> None:
     section = _flat(_section(body, "## Input", "## Steps"))
     assert "`--auto`" in section
     assert "`--despite-blockers`" in section
+    # F-004: the usage errors apply to every request, not only in step 0.
+    assert "`--despite-blockers` without `--issue N` is a usage error" in section
+    # F-001: an issue set up with --no-worktree is never marked in progress.
+    assert "`--auto` with `--no-worktree` is a usage error" in section
 
 
 @pytest.mark.parametrize("harness", HARNESSES)
@@ -61,16 +65,17 @@ def test_setup_task_auto_step(harness: str) -> None:
     assert body.index("### 0. `--auto`") < body.index("### 1. Obtain the GitHub issue")
     step = _flat(_section(body, "### 0. `--auto`", "### 1. Obtain the GitHub issue"))
     assert "python scripts/qs/what_next.py" in step
-    # The usage error: --auto excludes --issue, --plan and a free-text subject.
-    for token in ("`--issue`", "`--plan`", "usage error"):
-        assert token in step, token
+    # The usage error: --auto excludes --issue, --plan and a free-text subject
+    # (stated under Input, where it applies to every request — F-004).
+    assert "usage errors are under Input" in step
+    section = _flat(_section(body, "## Input", "## Steps"))
+    assert "`--auto` with `--issue`, `--plan` or a free-text subject" in section
     # The failure branch.
     assert "`error`" in step and "`detail`" in step
     # The pick: null branch.
     assert "`pick`" in step and "null" in step
     assert "nothing unblocked to start automatically" in step
     assert "auto-picked #" in step
-    assert "`--no-worktree`" in step
 
 
 @pytest.mark.parametrize("harness", HARNESSES)
@@ -92,6 +97,9 @@ def test_setup_task_exit_3_block(harness: str) -> None:
     assert "`open_blockers`" in block and "`abandoned_blockers`" in block
     for line in ("— open", "closed as not planned on", "not visible here (state unknown)"):
         assert line in block, line
+    # F-005: the date comes from the stop object; the agent only prints.
+    assert "`closed_at`" in block
+    assert "gh issue view" not in block
     assert "wait for #M to be done" in block
     if harness == "claude":
         assert "`/setup-task --issue N --despite-blockers`" in block
@@ -125,6 +133,14 @@ def test_setup_task_asks_no_new_question(harness: str) -> None:
     assert "exit 3 from `setup_task.py` is a stop for the user's decision, not a failure" in flat
     # The printed gh commands are for the user to run, never run by the agent.
     assert "never run them yourself" in flat
+
+
+def test_setup_task_opencode_permissions_have_no_question() -> None:
+    """F-008: OpenCode's question tool is a ``question`` permission key."""
+    body = _body("opencode", "qs-setup-task")
+    frontmatter = body.split("\n---", 2)[0] if body.startswith("---") else body.split("---", 2)[1]
+    assert "permission:" in frontmatter
+    assert not re.search(r"^\s*question\s*:", frontmatter, re.MULTILINE)
 
 
 def test_setup_task_claude_tools_have_no_question_tool() -> None:
@@ -200,8 +216,13 @@ def test_claude_settings_allow_what_next() -> None:
 
 
 def test_setup_and_finish_commands_name_the_new_outcomes() -> None:
-    setup = _flat((COMMANDS / "setup-task.md").read_text(encoding="utf-8"))
+    text = (COMMANDS / "setup-task.md").read_text(encoding="utf-8")
+    setup = _flat(text)
     assert "`--auto`" in setup
     assert "blocker" in setup
+    # F-009: the one-line description names both too.
+    description = next(line for line in text.splitlines() if line.startswith("description:"))
+    assert "--auto" in description
+    assert "blocker" in description
     finish = _flat((COMMANDS / "finish-task.md").read_text(encoding="utf-8"))
     assert "what this merge unblocked" in finish

@@ -1,5 +1,5 @@
 ---
-description: Create GitHub issue + feature branch QS_<N> + worktree, then print the launcher for the new session.
+description: Create GitHub issue + feature branch QS_<N> + worktree, then print the launcher for the new session. `--auto` sets up the most recently unblocked issue; an open or abandoned blocker stops the setup.
 ---
 
 > **Preferred entry**: open a fresh terminal in the main checkout and run

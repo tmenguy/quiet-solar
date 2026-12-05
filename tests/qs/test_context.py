@@ -185,7 +185,7 @@ def _make_fake_run(
                 "blockedBy": {
                     "nodes": [
                         {
-                            "number": b[0], "title": f"Blocker {b[0]}", "state": b[1], "stateReason": None,
+                            "number": b[0], "title": f"Blocker {b[0]}", "state": b[1], "stateReason": None, "closedAt": None,
                             "repository": {"nameWithOwner": b[2] if len(b) > 2 else REPO},
                         }
                         for b in blockers
@@ -1057,7 +1057,7 @@ def test_fallback_state_call_that_raises_propagates(monkeypatch: pytest.MonkeyPa
 
 def _answer_with_a_link_from_the_text_copy(body: str, *, parent_error: bool) -> str:
     repo = {"nameWithOwner": REPO}
-    nodes = [{"number": 3, "title": "Blocker 3", "state": "OPEN", "stateReason": None, "repository": repo}]
+    nodes = [{"number": 3, "title": "Blocker 3", "state": "OPEN", "stateReason": None, "closedAt": None, "repository": repo}]
     errors = []
     if parent_error:
         errors.append({"type": "INTERNAL", "path": ["repository", "issue", "parent"], "message": "x"})

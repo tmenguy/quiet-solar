@@ -29,6 +29,7 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
@@ -191,6 +192,10 @@ def refuse_decompose_epic_for_wrong_lane(
 
 
 _LINK_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
+# Review F-003: how long to wait before reading the links once more when the
+# text copy names a blocker GitHub's read does not show (a link written a
+# few seconds ago that the read lags behind).
+LAG_PAUSE_SECONDS = 3.0
 
 
 def _stop(kind: str, issue: int, blockers: list[dict]) -> None:
@@ -198,10 +203,18 @@ def _stop(kind: str, issue: int, blockers: list[dict]) -> None:
         "stop": kind,
         "issue": issue,
         "blockers": [
-            {key: ref[key] for key in ("number", "title", "state", "state_reason")} for ref in blockers
+            {key: ref[key] for key in ("number", "title", "state", "state_reason", "closed_at")}
+            for ref in blockers
         ],
     })
     sys.exit(3)
+
+
+def _copy_names_more(links: dict) -> bool:
+    """Whether the issue's text copy names a blocker its native links do not show."""
+    copy = issue_links.parse_links_block(links["body"])
+    native = {ref["number"] for ref in links["blocked_by"]}
+    return copy is not None and any(n not in native for n in copy["blocked_by"])
 
 
 def check_links(issue: int, despite: bool) -> tuple[str, str]:
@@ -213,6 +226,11 @@ def check_links(issue: int, despite: bool) -> tuple[str, str]:
        setup goes on (story W9).
     2. :func:`issue_links.sync_text` brings the text copy back in line; a
        failure is reported in ``links_warning`` and never stops (W10).
+       When the text copy names a blocker GitHub's read does not show,
+       the links are read once more after :data:`LAG_PAUSE_SECONDS` (a
+       link written seconds ago that the first read lagged behind —
+       review F-003); a blocker still missing then is a stale copy, which
+       the repair rewrites.
     3. Unless ``despite``: a blocker that is not closed (``unknown``
        included — a doubt keeps it) prints the ``open_blockers`` stop
        object (open, unknown and abandoned blockers) and exits 3; else a
@@ -223,6 +241,12 @@ def check_links(issue: int, despite: bool) -> tuple[str, str]:
         links = issue_links.read_links(issue)
     except _LINK_ERRORS as exc:
         return "unread", f"the links of #{issue} could not be read ({str(exc) or repr(exc)}); no blocker was checked"
+    if _copy_names_more(links):
+        time.sleep(LAG_PAUSE_SECONDS)
+        try:
+            links = issue_links.read_links(issue)
+        except _LINK_ERRORS as exc:
+            return "unread", f"the links of #{issue} could not be read ({str(exc) or repr(exc)}); no blocker was checked"
     try:
         links_text = issue_links.sync_text(issue)
     except _LINK_ERRORS:

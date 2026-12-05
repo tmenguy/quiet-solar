@@ -55,7 +55,7 @@ QUERY = (
     "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name)"
     "{issue(number:$number){number title body repository{nameWithOwner} labels(first:100){nodes{name}} "
     "parent{number state repository{nameWithOwner}} "
-    "blockedBy(first:100){nodes{number title state stateReason repository{nameWithOwner}}}}}}"
+    "blockedBy(first:100){nodes{number title state stateReason closedAt repository{nameWithOwner}}}}}}"
 )
 # QS-470: every open issue, newest first, 100 per page.
 OPEN_QUERY = (
@@ -127,30 +127,28 @@ def _ref(node: Any) -> dict[str, Any]:
     return {"number": _int(node["number"]), "state": state.lower()}
 
 
-def _blocker_ref(node: Any, *, with_closed_at: bool) -> dict[str, Any]:
-    """A blocker reference: number, title, lower-case state and close reason (QS-470).
+def _blocker_ref(node: Any) -> dict[str, Any]:
+    """A blocker reference: number, title, lower-case state, close reason and time (QS-470).
 
     ``state_reason`` is GitHub's ``stateReason`` in lower case for a closed
     blocker (``completed``, ``not_planned``, ``duplicate``), ``""`` when
     GitHub sends ``null`` for a closed one (an old issue — it counts as
-    done), and ``""`` for an open one whatever GitHub sends. With
-    ``with_closed_at`` (the bulk read), ``closed_at`` is GitHub's
-    ``closedAt`` (``None`` when null). Every key is read strictly.
+    done), and ``""`` for an open one whatever GitHub sends. ``closed_at``
+    is GitHub's ``closedAt`` (``None`` when null). Every key is read
+    strictly.
     """
     ref = _ref(node)
     reason = node["stateReason"]
     if reason is not None and not isinstance(reason, str):
         raise TypeError(f"expected a state reason, got {reason!r}")
-    result = {
+    closed_at = node["closedAt"]
+    return {
         "number": ref["number"],
         "title": _str(node["title"]),
         "state": ref["state"],
         "state_reason": (reason or "").lower() if ref["state"] == "closed" else "",
+        "closed_at": None if closed_at is None else _str(closed_at),
     }
-    if with_closed_at:
-        closed_at = node["closedAt"]
-        result["closed_at"] = None if closed_at is None else _str(closed_at)
-    return result
 
 
 def _repo(node: Any) -> str:
@@ -215,7 +213,12 @@ def _blockers_from_text(body: str) -> list[dict[str, Any]]:
     copy = parse_links_block(body)
     if copy is None:
         return []
-    return [{"number": n, "title": "", "state": "unknown", "state_reason": ""} for n in copy["blocked_by"]]
+    return [text_blocker(n) for n in copy["blocked_by"]]
+
+
+def text_blocker(number: int) -> dict[str, Any]:
+    """A blocker known from the text copy only: state ``"unknown"``, nothing else known."""
+    return {"number": number, "title": "", "state": "unknown", "state_reason": "", "closed_at": None}
 
 
 def _nodes(connection: Any) -> list[Any]:
@@ -246,7 +249,7 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
     Returns ``{"issue", "title", "labels", "parent", "blocked_by",
     "body"}``: ``parent`` is ``{"number", "state"}`` or ``None``;
     ``blocked_by`` lists every blocker, open or closed, ascending, each
-    ``{"number", "title", "state", "state_reason"}`` (see
+    ``{"number", "title", "state", "state_reason", "closed_at"}`` (see
     :func:`_blocker_ref`) with a lower-case state; ``labels`` is a list
     of names. A null title or body becomes ``""``, a null list ``[]``.
 
@@ -260,7 +263,8 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
     a blocker node, answered null with an error on it is taken from the
     issue's own text copy, with the state ``"unknown"`` (see
     :func:`_parent_from_text`, :func:`_blockers_from_text`); such a
-    blocker has ``title`` and ``state_reason`` ``""``.
+    blocker has ``title`` and ``state_reason`` ``""`` and ``closed_at``
+    ``None`` (:func:`text_blocker`).
 
     Raises :class:`LinkError` when the answer is unusable; lets an
     exception of the subprocess call propagate.
@@ -288,7 +292,7 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
             parent_ref = None
         nodes = _nodes(node["blockedBy"])
         local = [n for n in nodes if n is not None and _repo(n) == own]
-        blockers = [_blocker_ref(n, with_closed_at=False) for n in local]
+        blockers = [_blocker_ref(n) for n in local]
         if None in nodes and isinstance(errors, list) and any(_on_a_blocker(e) for e in errors):
             known = {ref["number"] for ref in blockers}
             blockers += [ref for ref in _blockers_from_text(body) if ref["number"] not in known]
@@ -313,7 +317,7 @@ def _open_issue(node: Any) -> dict[str, Any]:
     if parent is not None and _repo(parent) == own:
         parent_ref = {"number": _int(parent["number"]), "title": _str(parent["title"])}
     nodes = _nodes(node["blockedBy"])
-    blockers = [_blocker_ref(n, with_closed_at=True) for n in nodes if n is not None and _repo(n) == own]
+    blockers = [_blocker_ref(n) for n in nodes if n is not None and _repo(n) == own]
     blockers.sort(key=lambda ref: ref["number"])
     return {
         "number": _int(node["number"]),

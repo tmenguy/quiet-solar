@@ -533,3 +533,25 @@ def test_a_blocker_without_a_close_time() -> None:
     assert result["unblocked"][1]["unblocked_at"] is None
     assert result["unblocked"][1]["unblocked_by"] == [1]
     assert result["unblocked"][1]["why"] == "unblocked by #1 on an unknown date"
+
+
+def test_table_cell_escapes_a_backslash_before_a_pipe() -> None:
+    """F-002: ``a\\|b`` must not turn into ``a\\\\|b`` — an escaped backslash
+    followed by a real column separator."""
+    import what_next  # type: ignore[import-not-found]
+
+    result = _rank([_issue(5, title="a\\|b", parent={"number": 4, "title": "p\\q"})])
+    row = what_next.render_table(result, None).splitlines()[-1]
+
+    assert row.startswith("| #5 | a\\\\\\|b | feature · factory | #4 p\\\\q | ")
+
+
+def test_why_parts_order_with_every_marker() -> None:
+    """F-007: reason, then the ⚠ markers, then 🔧 in progress."""
+    issues = [_issue(90, blockers=[_blocker(1, reason="not_planned", closed="2026-12-02T00:00:00Z")])]
+
+    [entry] = _rank(issues, in_progress={90})["unblocked"]
+
+    assert entry["why"] == (
+        "unblocked by #1 on 2026-12-02 · ⚠ blocker #1 closed as not planned · 🔧 in progress (branch QS_90)"
+    )

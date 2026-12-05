@@ -209,7 +209,8 @@ def rank(
 
 
 def _cell(text: str) -> str:
-    return text.replace("|", "\\|")
+    """A table cell: ``\\`` escaped first, so that ``\\|`` never ends the cell (review F-002)."""
+    return text.replace("\\", "\\\\").replace("|", "\\|")
 
 
 def _row(entry: dict[str, Any]) -> str:

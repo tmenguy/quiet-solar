@@ -70,8 +70,14 @@ def test_show_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.Capture
         "labels": ["kind:feature", "target:factory", "scale:task"],
         "parent": {"number": 467, "state": "closed"},
         "blocked_by": [
-            {"number": 467, "title": "Native links", "state": "closed", "state_reason": "completed"},
-            {"number": 471, "title": "Follow-ups", "state": "open", "state_reason": ""},
+            {
+                "number": 467,
+                "title": "Native links",
+                "state": "closed",
+                "state_reason": "completed",
+                "closed_at": "2026-01-02T00:00:00Z",
+            },
+            {"number": 471, "title": "Follow-ups", "state": "open", "state_reason": "", "closed_at": None},
         ],
     }
     [read] = gh.select("read")
@@ -99,6 +105,7 @@ def _blocker_node(number: int, state: str = "OPEN", reason: str | None = None, *
         "title": f"Blocker {number}",
         "state": state,
         "stateReason": reason,
+        "closedAt": None,
         "repository": {"nameWithOwner": "tmenguy/quiet-solar"},
         **extra,
     }
@@ -711,7 +718,9 @@ def test_links_to_other_repositories_are_left_out(gh: FakeGitHub, capsys: pytest
     rc, out = _main(capsys, ["show", "--issue", "10"])
     assert rc == 0
     assert out["parent"] is None
-    assert out["blocked_by"] == [{"number": 12, "title": "An issue", "state": "open", "state_reason": ""}]
+    assert out["blocked_by"] == [
+        {"number": 12, "title": "An issue", "state": "open", "state_reason": "", "closed_at": None}
+    ]
 
     rc, out = _main(capsys, ["sync", "--issue", "10"])
     assert out["text"] == "updated"
@@ -844,7 +853,7 @@ def test_errors_on_links_the_token_cannot_see_are_ignored(gh: FakeGitHub, capsys
 
     assert rc == 0
     assert out["parent"] is None
-    assert out["blocked_by"] == [{"number": 3, "title": "Blocker 3", "state": "open", "state_reason": ""}]
+    assert out["blocked_by"] == [_OPEN_3]
 
 
 def test_an_error_elsewhere_in_the_answer_is_still_fatal(gh: FakeGitHub) -> None:
@@ -978,7 +987,8 @@ def test_a_parent_from_the_text_copy_is_not_reposted(gh: FakeGitHub, capsys: pyt
 # ---------------------------------------------------------------------------
 
 
-_OPEN_3 = {"number": 3, "title": "Blocker 3", "state": "open", "state_reason": ""}
+_OPEN_3 = {"number": 3, "title": "Blocker 3", "state": "open", "state_reason": "", "closed_at": None}
+_COPY_12 = {"number": 12, "title": "", "state": "unknown", "state_reason": "", "closed_at": None}
 
 
 def _null_blocker_answer(body: str) -> str:
@@ -1001,7 +1011,7 @@ def _null_blocker_answer(body: str) -> str:
     [
         pytest.param(
             _block("- Blocked by: #3, #12"),
-            [_OPEN_3, {"number": 12, "title": "", "state": "unknown", "state_reason": ""}],
+            [_OPEN_3, _COPY_12],
             id="text-copy-names-it",
         ),
         pytest.param("no block", [_OPEN_3], id="no-text-copy"),
@@ -1041,7 +1051,7 @@ def test_read_links_blocker_carries_title_and_state_reason(gh: FakeGitHub) -> No
     import issue_links  # type: ignore[import-not-found]
 
     nodes = [
-        _blocker_node(1, "CLOSED", "NOT_PLANNED"),
+        _blocker_node(1, "CLOSED", "NOT_PLANNED", closedAt="2026-12-02T10:00:00Z"),
         _blocker_node(2, "CLOSED", "DUPLICATE"),
         _blocker_node(3, "CLOSED", None),
         _blocker_node(4, "OPEN", None),
@@ -1053,12 +1063,12 @@ def test_read_links_blocker_carries_title_and_state_reason(gh: FakeGitHub) -> No
     links = issue_links.read_links(5)
 
     assert links["blocked_by"] == [
-        {"number": 1, "title": "Blocker 1", "state": "closed", "state_reason": "not_planned"},
-        {"number": 2, "title": "Blocker 2", "state": "closed", "state_reason": "duplicate"},
-        {"number": 3, "title": "Blocker 3", "state": "closed", "state_reason": ""},
-        {"number": 4, "title": "Blocker 4", "state": "open", "state_reason": ""},
-        {"number": 5, "title": "Blocker 5", "state": "open", "state_reason": ""},
-        {"number": 6, "title": "Blocker 6", "state": "closed", "state_reason": "completed"},
+        {"number": 1, "title": "Blocker 1", "state": "closed", "state_reason": "not_planned", "closed_at": "2026-12-02T10:00:00Z"},
+        {"number": 2, "title": "Blocker 2", "state": "closed", "state_reason": "duplicate", "closed_at": None},
+        {"number": 3, "title": "Blocker 3", "state": "closed", "state_reason": "", "closed_at": None},
+        {"number": 4, "title": "Blocker 4", "state": "open", "state_reason": "", "closed_at": None},
+        {"number": 5, "title": "Blocker 5", "state": "open", "state_reason": "", "closed_at": None},
+        {"number": 6, "title": "Blocker 6", "state": "closed", "state_reason": "completed", "closed_at": None},
     ]
     assert gh.select("read")[0][4].startswith("query=")
     assert "stateReason" in gh.select("read")[0][4]
@@ -1070,6 +1080,7 @@ def test_read_links_blocker_carries_title_and_state_reason(gh: FakeGitHub) -> No
         pytest.param({k: v for k, v in _blocker_node(3).items() if k != "title"}, id="no-title"),
         pytest.param({k: v for k, v in _blocker_node(3).items() if k != "stateReason"}, id="no-state-reason"),
         pytest.param(_blocker_node(3, "CLOSED", 7), id="reason-not-a-string"),
+        pytest.param({k: v for k, v in _blocker_node(3).items() if k != "closedAt"}, id="no-closed-at"),
     ],
 )
 def test_read_links_blocker_node_is_read_strictly(gh: FakeGitHub, node: dict[str, Any]) -> None:
@@ -1087,7 +1098,7 @@ def test_text_copy_blocker_has_empty_title_and_reason(gh: FakeGitHub, capsys: py
     rc, out = _main(capsys, ["show", "--issue", "5"])
 
     assert rc == 0
-    assert out["blocked_by"] == [_OPEN_3, {"number": 12, "title": "", "state": "unknown", "state_reason": ""}]
+    assert out["blocked_by"] == [_OPEN_3, _COPY_12]
 
 
 def test_read_open_issues_pages(gh: FakeGitHub) -> None:
@@ -1210,7 +1221,16 @@ def test_read_open_issues_hidden_links_are_not_fatal(gh: FakeGitHub) -> None:
         pytest.param(set(), _bulk_answer([_open_node(20)], [{"type": "X", "message": "boom"}]), id="error-without-path"),
         pytest.param(
             set(),
-            _bulk_answer([_open_node(20, blockedBy={"nodes": [_blocker_node(3, "CLOSED", "COMPLETED")]})]),
+            _bulk_answer(
+                [
+                    _open_node(
+                        20,
+                        blockedBy={
+                            "nodes": [{k: v for k, v in _blocker_node(3, "CLOSED", "COMPLETED").items() if k != "closedAt"}]
+                        },
+                    )
+                ]
+            ),
             id="blocker-without-closedAt",
         ),
         pytest.param(set(), json.dumps({"data": {"repository": None}}), id="null-repository"),
