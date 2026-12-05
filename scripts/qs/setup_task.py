@@ -5,10 +5,22 @@ Usage::
 
     python scripts/qs/setup_task.py <issue_number> --title "..."
         [--no-worktree] [--harness HARNESS] [--next-cmd "/create-plan"]
+        [--despite-blockers]
 
 Output: JSON containing worktree path, branch, and a harness-specific
 launcher payload (``new_context`` is the shell command or instructions
-the agent should surface to the user).
+the agent should surface to the user), plus ``links_text`` /
+``links_warning`` (QS-470: the repair of the issue's text copy of its
+links).
+
+Before any branch or worktree (QS-470), the issue's text copy of its
+links is brought back in line, then its blockers are checked: an open
+(or unknown) blocker, or one closed as "not planned", stops the setup
+for the user's decision — unless ``--despite-blockers``.
+
+Exit codes: 0 = done; 1 = a failure (a JSON ``error``); 3 = stopped for
+the user's decision (a JSON ``{"stop": "open_blockers" |
+"abandoned_blockers", "issue", "blockers"}``).
 """
 
 from __future__ import annotations
@@ -18,6 +30,7 @@ import json
 import subprocess
 import sys
 
+import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 from harness import canonicalize as canonicalize_harness  # type: ignore[import-not-found]
 from harness import detect as detect_harness
@@ -177,6 +190,60 @@ def refuse_decompose_epic_for_wrong_lane(
     sys.exit(1)
 
 
+_LINK_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
+
+
+def _stop(kind: str, issue: int, blockers: list[dict]) -> None:
+    output_json({
+        "stop": kind,
+        "issue": issue,
+        "blockers": [
+            {key: ref[key] for key in ("number", "title", "state", "state_reason")} for ref in blockers
+        ],
+    })
+    sys.exit(3)
+
+
+def check_links(issue: int, despite: bool) -> tuple[str, str]:
+    """Repair the issue's text copy of its links, then check its blockers (QS-470).
+
+    Returns ``(links_text, links_warning)``. Runs before any git command:
+
+    1. The links are read; when they cannot be, ``("unread", reason)`` —
+       setup goes on (story W9).
+    2. :func:`issue_links.sync_text` brings the text copy back in line; a
+       failure is reported in ``links_warning`` and never stops (W10).
+    3. Unless ``despite``: a blocker that is not closed (``unknown``
+       included — a doubt keeps it) prints the ``open_blockers`` stop
+       object (open, unknown and abandoned blockers) and exits 3; else a
+       blocker closed as ``not_planned`` prints the ``abandoned_blockers``
+       stop object and exits 3 (W8, W11).
+    """
+    try:
+        links = issue_links.read_links(issue)
+    except _LINK_ERRORS as exc:
+        return "unread", f"the links of #{issue} could not be read ({str(exc) or repr(exc)}); no blocker was checked"
+    try:
+        links_text = issue_links.sync_text(issue)
+    except _LINK_ERRORS:
+        links_text = "failed"
+    links_warning = ""
+    if links_text == "failed":
+        links_warning = (
+            "the text copy of the links could not be repaired — run "
+            f"`python scripts/qs/issue_links.py sync --issue {issue}` to see why"
+        )
+    if not despite:
+        blockers = links["blocked_by"]
+        abandoned = [ref for ref in blockers if ref["state_reason"] == "not_planned"]
+        not_done = [ref for ref in blockers if ref["state"] != "closed" or ref in abandoned]
+        if any(ref["state"] != "closed" for ref in blockers):
+            _stop("open_blockers", issue, not_done)
+        if abandoned:
+            _stop("abandoned_blockers", issue, abandoned)
+    return links_text, links_warning
+
+
 # Public mapping (review-fix #04 SF1) — promoted to match the
 # round-3 SF1 rename of next_step.LAUNCHERS. The two dispatch tables
 # are conceptually the same configuration; keeping the naming
@@ -237,6 +304,11 @@ def main() -> None:
         default=None,
         help="Optional preload prompt for the new session.",
     )
+    parser.add_argument(
+        "--despite-blockers",
+        action="store_true",
+        help="Set the issue up even when a blocker is open or was closed as not planned (QS-470).",
+    )
     args = parser.parse_args()
 
     issue = args.issue_number
@@ -250,6 +322,9 @@ def main() -> None:
     labels = check_declaration(issue)
     refuse_if_epic(issue, labels, args.next_cmd, no_worktree=args.no_worktree)
     refuse_decompose_epic_for_wrong_lane(issue, labels, args.next_cmd)
+    # QS-470: repair the text copy of the links, then stop on an open or
+    # abandoned blocker (exit 3) — before any git command.
+    links_text, links_warning = check_links(issue, args.despite_blockers)
 
     main_dir = get_main_worktree()
 
@@ -327,6 +402,8 @@ def main() -> None:
         "worktree_path": work_dir,
         "no_worktree": args.no_worktree,
         "harness": harness,
+        "links_text": links_text,
+        "links_warning": links_warning,
         **launcher_payload,
     })
 

@@ -31,6 +31,7 @@ fan-out" for the rationale.
 | Implement (dev-env)  | `claude --agent qs-implement-setup-task`     | `/implement-setup-task`  | worktree      |
 | Finish task          | `claude --agent qs-finish-task`              | `/finish-task`           | worktree      |
 | Release              | `claude --agent qs-release`                  | `/release`               | main checkout |
+| What next            | `/what-next` (inline, read-only)             | `python scripts/qs/what_next.py --text` | any checkout |
 
 There is no review phase (QS-455): each implement agent runs the
 adversarial review loop on its own PR in the same session — reviewer

@@ -28,11 +28,18 @@ this document does not duplicate it.
 
 **Runs on**: main checkout.
 **Inputs**: free text describing a feature, OR `--issue N` to use an
-existing GitHub issue, OR `--plan /path/to/plan.md`.
+existing GitHub issue, OR `--plan /path/to/plan.md`, OR `--auto` (QS-470:
+the most recently unblocked issue, the `pick` of
+`scripts/qs/what_next.py`). `--despite-blockers` (with `--issue N`) sets
+the issue up even when a blocker is open or was closed as "not planned".
 **Side effects**: creates GitHub issue, creates branch `QS_<N>`, creates
-worktree at `<repo>-worktrees/QS_<N>/`.
+worktree at `<repo>-worktrees/QS_<N>/`; rewrites the issue's `qs-links`
+block when stale.
 **Output**: launcher command (`scripts/qs/launchers/<harness>.py`-generated)
-the user runs to open a new session on the worktree.
+the user runs to open a new session on the worktree — or, when the issue
+has an open blocker or one closed as "not planned", the exit-3 stop
+(QS-470): no branch, no worktree; the blockers and the exact command for
+each way forward, no question asked.
 **Next phase**: `claude --agent qs-create-plan` in the worktree
 (preferred — fresh interactive session), or `/create-plan` as fallback.
 
@@ -219,7 +226,8 @@ reviewed, fixed, and summarised in one PR comment.
 no-PR abandon/cleanup path, Case A in the agent), in which case merge
 logic is skipped entirely.
 **Side effects**: merges PR, deletes branch on origin, removes worktree.
-**Output**: confirmation; user is directed to `/release` if appropriate.
+**Output**: confirmation, with what this merge unblocked (QS-470) when
+the PR is merged; user is directed to `/release` if appropriate.
 **Next phase**: `/release` from the main checkout (independent), or
 `claude --agent qs-release` if the user prefers the interactive form.
 Note that `qs-finish-task` does **not** call
@@ -250,8 +258,10 @@ as alternatives (see QS-175 OUT OF SCOPE).
    `main` / `master`).
 7. Run `python scripts/qs/cleanup_worktree.py --work-dir <wd>
    --issue <N> --force` (force because code is safely on main).
-8. Report. If merged and production code touched, tell the user to run
-   `/release` from main.
+8. Report. If merged, show what this merge unblocked
+   (`python scripts/qs/what_next.py --unblocked-by <N>`, run before
+   cleanup) and the command to start one — start nothing. If merged and
+   production code touched, tell the user to run `/release` from main.
 
 **Hard rules**:
 - No merge without explicit user authorization.

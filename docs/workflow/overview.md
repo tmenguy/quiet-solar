@@ -19,7 +19,7 @@ phase. The dashed arrow is a separate decision.
 
 ```mermaid
 flowchart TB
-    setup["setup-task · main checkout<br/>issue · lane · branch · worktree<br/>✋ lane question (if undeclared)"]
+    setup["setup-task · main checkout<br/>issue · lane · branch · worktree<br/>stops on an open or abandoned blocker<br/>✋ lane question (if undeclared)"]
 
     subgraph STD["feature × product/factory · bug × factory"]
         plan["create-plan<br/>story file · adversarial plan review<br/>✋ intake · decisions · alignment check"]
@@ -34,7 +34,7 @@ flowchart TB
     end
 
     impl["implement-task / implement-setup-task<br/>TDD · --impacted gate · PR · review loop<br/>✋ review decisions · round cap"]
-    fin["finish-task<br/>CI checks · merge (if a PR is open) · worktree cleanup<br/>✋ merge authorization"]
+    fin["finish-task<br/>CI checks · merge (if a PR is open) · worktree cleanup<br/>what this merge unblocked<br/>✋ merge authorization"]
     rel["release · main checkout<br/>✋ confirm the dry run"]
 
     setup --> plan
@@ -85,7 +85,8 @@ See [lanes/epic-factory.md](lanes/epic-factory.md).
 | `release`        | main checkout        | tag, manifest bump, GitHub Release          |
 
 Two phases (`setup-task`, `release`) are entered from the main checkout;
-the rest run in the worktree.
+the rest run in the worktree. `/what-next` (QS-470) runs from any
+checkout: it only reads.
 
 ## Templated agents — rendered per worktree
 
@@ -176,7 +177,9 @@ gone. This is broken-by-design UX kept **only as a fallback path** for
 environments without the CLI launcher (notably Claude Desktop). The
 slash command files under `.claude/commands/` are reworded — not
 deleted — to flag this distinction. Exception (QS-434): `/release` runs
-the `qs-release` protocol inline in the main session.
+the `qs-release` protocol inline in the main session. `/what-next` also
+runs inline: it is a read-only list of the issues worth starting, with
+no agent (QS-470).
 
 ### Claude Desktop limitation
 

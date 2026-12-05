@@ -9,7 +9,12 @@ It stands in for ``utils.run`` and answers the command families
 - the body PATCH (``gh api -X PATCH repos/{owner}/{repo}/issues/<N> -f body=…``);
 - the REST read of an issue made right before that PATCH
   (``gh api repos/{owner}/{repo}/issues/<N>``);
-- ``gh issue create`` (it creates the next issue and prints its URL).
+- ``gh issue create`` (it creates the next issue and prints its URL);
+- the bulk GraphQL read of every open issue (QS-470 — the query text
+  holds ``issues(``), paged by ``page_size``, newest first; its cursor is
+  the index of the next issue;
+- ``git ls-remote --heads origin refs/heads/QS_*`` (QS-470), answered
+  from ``branches``.
 
 It is **stateful**: a POST adds its link to what the next read returns, a
 PATCH replaces the body, a create adds an issue. Like GitHub (verified on
@@ -22,7 +27,7 @@ Switches:
 - ``refuse`` — a set of command keys answered with a non-zero exit:
   ``"read"``, ``"read-again"`` (every read after the first one),
   ``"id:<n>"``, ``"post-parent"``, ``"post-blocker:<m>"``, ``"patch"``,
-  ``"body"`` (the REST read), ``"create"``;
+  ``"body"`` (the REST read), ``"create"``, ``"bulk"``, ``"ls-remote"``;
 - ``explode`` — the same keys, raising ``OSError`` instead (``gh``
   vanishing in the middle of a run);
 - ``concurrent_edit`` — a body someone writes in the web UI right before
@@ -33,7 +38,9 @@ Switches:
   added (a stale read); :meth:`FakeGitHub.link_unseen` adds a link that
   only a non-lagging read shows;
 - ``read_answer`` — a raw stdout returned by every read, for the shape
-  tests.
+  tests;
+- ``bulk_answers`` — raw stdouts returned by the bulk reads, one per
+  page, in order.
 
 Every command is recorded in ``calls``; :meth:`FakeGitHub.select` filters
 them by family.
@@ -63,6 +70,17 @@ class FakeIssue:
     repo: str = "tmenguy/quiet-solar"
     parent: int | None = None
     blocked_by: list[int] = field(default_factory=list)
+    # QS-470: ``"auto"`` is ``COMPLETED`` for a closed issue, ``None`` for an
+    # open one (GitHub's ``stateReason``); a closed issue gets a close time.
+    state_reason: str | None = "auto"
+    closed_at: str | None = None
+    created_at: str = "2026-01-01T00:00:00Z"
+
+    def __post_init__(self) -> None:
+        if self.state_reason == "auto":
+            self.state_reason = "COMPLETED" if self.state == "CLOSED" else None
+        if self.state == "CLOSED" and self.closed_at is None:
+            self.closed_at = "2026-01-02T00:00:00Z"
 
     @property
     def rest_id(self) -> int:
@@ -81,6 +99,9 @@ class FakeGitHub:
     null_blocker: bool = False
     lagging: int = 0
     read_answer: str | None = None
+    bulk_answers: list[str] | None = None
+    page_size: int = 100
+    branches: list[str] = field(default_factory=list)
     next_number: int = 500
     calls: list[list[str]] = field(default_factory=list)
     stdins: list[Any] = field(default_factory=list)
@@ -113,7 +134,7 @@ class FakeGitHub:
     # -- inspection -----------------------------------------------------------
 
     def select(self, family: str) -> list[list[str]]:
-        """The recorded calls of one family: read, id, post, patch, create."""
+        """The recorded calls of one family: read, bulk, ls_remote, id, post, patch, body, create."""
         return [cmd for cmd in self.calls if _family(cmd) == family]
 
     def parent_of(self, number: int) -> int | None:
@@ -139,7 +160,14 @@ class FakeGitHub:
 
     def _ref(self, number: int) -> dict[str, Any]:
         other = self.issue(number)
-        return {"number": number, "state": other.state, "repository": {"nameWithOwner": other.repo}}
+        return {
+            "number": number,
+            "title": other.title,
+            "state": other.state,
+            "stateReason": other.state_reason,
+            "closedAt": other.closed_at,
+            "repository": {"nameWithOwner": other.repo},
+        }
 
     def _on_read(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
         self._reads += 1
@@ -166,6 +194,44 @@ class FakeGitHub:
             "blockedBy": {"nodes": blocker_nodes},
         }
         return _done(cmd, json.dumps({"data": {"repository": {"issue": node}}}))
+
+    def _on_bulk(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        index = len(self.select("bulk")) - 1
+        self._check(cmd, "bulk")
+        if "bulk" in self.refuse:
+            return _done(cmd, "", 1, "gh: Bad Gateway (HTTP 502)")
+        if self.bulk_answers is not None:
+            return _done(cmd, self.bulk_answers[index])
+        open_issues = sorted(
+            (issue for issue in self.issues.values() if issue.state == "OPEN"),
+            key=lambda issue: (issue.created_at, issue.number),
+            reverse=True,
+        )
+        cursors = [arg for arg in cmd if arg.startswith("cursor=")]
+        start = int(cursors[0].removeprefix("cursor=")) if cursors else 0
+        page = open_issues[start : start + self.page_size]
+        end = start + len(page)
+        nodes = []
+        for issue in page:
+            parent = self.parent_of(issue.number)
+            nodes.append({
+                "number": issue.number,
+                "title": issue.title,
+                "createdAt": issue.created_at,
+                "repository": {"nameWithOwner": issue.repo},
+                "labels": {"nodes": [{"name": name} for name in issue.labels]},
+                "parent": None if parent is None else self._ref(parent),
+                "blockedBy": {"nodes": [self._ref(m) for m in self.blockers_of(issue.number)]},
+            })
+        connection = {"pageInfo": {"hasNextPage": end < len(open_issues), "endCursor": str(end)}, "nodes": nodes}
+        return _done(cmd, json.dumps({"data": {"repository": {"issues": connection}}}))
+
+    def _on_ls_remote(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        self._check(cmd, "ls-remote")
+        if "ls-remote" in self.refuse:
+            return _done(cmd, "", 128, "fatal: unable to access origin")
+        lines = [f"{index:040x}\trefs/heads/{name}\n" for index, name in enumerate(self.branches, 1)]
+        return _done(cmd, "".join(lines))
 
     def _on_id(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
         number = int(cmd[2].removeprefix(OWNER_REPO))
@@ -223,8 +289,12 @@ class FakeGitHub:
 
 
 def _family(cmd: list[str]) -> str:
+    if cmd[:3] == ["gh", "api", "graphql"] and any(arg.startswith("query=") and "issues(" in arg for arg in cmd):
+        return "bulk"
     if cmd[:3] == ["gh", "api", "graphql"]:
         return "read"
+    if cmd[:3] == ["git", "ls-remote", "--heads"]:
+        return "ls_remote"
     if cmd[:3] == ["gh", "issue", "create"]:
         return "create"
     if cmd[:2] == ["gh", "api"] and cmd[2:4] == ["-X", "POST"]:
