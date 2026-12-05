@@ -79,6 +79,25 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 5,
+      "head": "3bbc346bb85cb4afcabeac4de8484ed1947b0bf8",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-017": "new",
+        "F-018": "flip-flop",
+        "F-019": "new",
+        "F-020": "new",
+        "F-014": "resolved",
+        "F-016": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -592,7 +611,7 @@
       "reproduces_when": "#42's copy says '- Blocked by: #40, #43', native links show only #40 (closed); the first read lags, the re-read after the 3 s pause raises LinkError, then the read_links inside sync_text succeeds: (a) if it does not show #43, sync_text rewrites the body without #43 ('updated') and setup still exits 3 on #43 'unknown', so the next run finds no copy-only blocker and goes through; (b) if it shows #43, the stop still reports #43 as 'unknown' with no title",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "superseded",
       "rejected_by": null,
       "decided_round": 4,
       "history": [
@@ -607,6 +626,18 @@
           "from": "open",
           "to": "accepted",
           "note": "user: keep the doubt in the copy: while copy-only blockers are unverified, the repair keeps them (sync_text known=)"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:268-270; scripts/qs/issue_links.py:671-677"
+        },
+        {
+          "round": 5,
+          "from": "resolved",
+          "to": "superseded",
+          "note": "superseded by F-018"
         }
       ]
     },
@@ -658,7 +689,7 @@
       "reproduces_when": "copy names #43, native links do not, the re-read raises LinkError: _stop prints only stop/issue/blockers and exits 3, and links_warning ('could not be read again (...)') is discarded, as in tests/qs/test_setup_task.py:922",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 4,
       "history": [
@@ -673,6 +704,147 @@
           "from": "open",
           "to": "accepted",
           "note": "user: the exit-3 stop object gains warning (links_warning, '' when none); the agent prints it; Contract change recorded in the story"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:210,284-286; scripts/qs/agent_templates/qs-setup-task.md.j2:255-257"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/qs-setup-task.md.j2:255",
+      "title": "The exit-3 `warning` line glosses every warning as \"a GitHub read failed — running setup again may clear it\"",
+      "note": "Real, but it needs a hand-edited (broken) links block or a concurrent edit or refused write, and the actual warning text is still printed. The fix that keeps the story's Contract (warning = the run's links_warning) is to describe `warning` neutrally in the template. Passing only the read-failure part to _stop would change that Contract.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/qs-setup-task.md.j2:255-257; scripts/qs/setup_task.py:273-278,284-286; scripts/qs/issue_links.py:680-682",
+      "reproduces_when": "#42 has an open native blocker (or one closed as not planned) and a broken links block in its body (or a refused PATCH, or a body edited between read and write): sync_text returns \"failed\", links_warning is the repair message only, and the stop's warning comes with the template's \"a GitHub read failed — running setup again may clear it\" gloss, which a rerun never clears",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:266",
+      "title": "[discuss] check_links: with F-014's `known`, a successful repair read (sync_text's own read) still does not settle the unverified blocker",
+      "note": "This raises again option (2) of F-014 (let the repair's successful read settle the doubt). The user chose option (1) for F-014 (keep the doubt in the copy), and test_the_repair_keeps_an_unverified_blocker_in_the_copy pins that choice. Decision: keep F-014's choice, or have sync_text's read replace the first read (a stale copy would no longer stop, and a confirmed blocker would show its real state).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:268-270,280; scripts/qs/issue_links.py:668-677",
+      "reproduces_when": "the copy of #42 names #43 and the native links do not; the re-read after the pause raises LinkError(\"HTTP 502\"), then the read_links inside sync_text succeeds: #43 is kept in the copy and still reported `unknown` from the first read",
+      "needs_user": true,
+      "relation": {
+        "kind": "FLIP-FLOP",
+        "ref": "F-014"
+      },
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: let the repair's successful read settle the doubt: use it for the stop and the copy (supersedes F-014)"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-setup-task.md.j2:243",
+      "title": "The exit-3 paragraph still gives the JSON shape as {\"stop\", \"issue\", \"blockers\"} — no `warning`",
+      "note": "A wording gap: the next bullet (template line 255) names `warning` explicitly, so the agent still prints it. No runtime scenario.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:283",
+      "title": "A blocker can be `unknown` while the stop's `warning` is \"\"",
+      "note": "Raised from nice-to-have: the path is traced and the scenario is concrete. It is the F-016 gap on another path, where a partly failed read leaves an unknown blocker with no reason. It needs a null blocker node from GitHub, and only the explanation line is missing (the stop itself is correct), so it is not must-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/issue_links.py:296-298; scripts/qs/setup_task.py:217-219,278,284",
+      "reproduces_when": "the first GraphQL answer for #42 has blockedBy.nodes [null] with an errors entry on that node and the text copy names #43: read_links returns #43 as an `unknown` native blocker, _copy_names_more is false (no re-read, no warning), the repair succeeds, and the open_blockers stop lists #43 with \"warning\": \"\"",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
