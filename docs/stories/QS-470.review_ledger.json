@@ -1,0 +1,326 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "ec7a40a9bc5125fdc03158ca4bb05de9ecbe077b",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "poll",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/what_next.py:65",
+      "title": "[discuss] An issue set up with --no-worktree is never marked in progress, so --auto can pick it again",
+      "note": "The story already lists this under Risks ('--no-worktree ... --auto may pick it. Rare. Accepted.'). Your call: keep it as an accepted risk, also count the main checkout's local QS_<N> branches, or make --auto refuse --no-worktree. The last option changes the qs-setup-task input contract ('may go with --no-worktree').",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/what_next.py:73",
+      "reproduces_when": "`/setup-task --auto --no-worktree` picks #X (setup_task.py:334 only creates a local branch, never pushed), then `/setup-task --auto` runs again: ls-remote on origin finds no QS_X, so pick is #X again",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: --auto refuses --no-worktree (usage error)"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/what_next.py:211",
+      "title": "_cell does not escape a backslash before a pipe",
+      "note": "Raised from nice-to-have because the scenario is concrete. What happens depends on the renderer: cmark-gfm (GitHub) would drop the backslash instead of adding a column. It only affects the display of a read-only table and needs a rare title.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/what_next.py:212",
+      "reproduces_when": "an open issue or parent title contains `\\|`; _cell outputs `\\\\|`, which a renderer that counts the backslashes (marked's GFM table splitter) treats as a real column separator",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:225",
+      "title": "check_links: a native link written seconds before setup can be missed and erased from the text copy",
+      "note": "The code path is real: sync_text runs without `known` and rebuilds the copy from read_links (issue_links.py:664-675). The lag is not proven, since QS-467.story.md:360 says GraphQL read lag 'was not checked'. The native link survives, so the planning session's read and its next sync recover it. It is a timing race the story does not claim to handle.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/setup_task.py:227",
+      "reproduces_when": "`create_issue.py --blocked-by M` creates #K and `/setup-task --issue K` runs within seconds, while GitHub's GraphQL read does not yet return the new blockedBy link",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/qs-setup-task.md.j2:98",
+      "title": "The --despite-blockers usage error sits in step 0, which only runs with --auto",
+      "note": "The template contradicts itself, but the effect is harmless: a newly created issue has no blocker, so a stray --despite-blockers changes nothing.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/qs-setup-task.md.j2:97",
+      "reproduces_when": "`/setup-task \"<free-text subject>\" --despite-blockers` or `--plan p.md --despite-blockers`: step 0 is gated on --auto and skipped, so the usage-error sentence never applies",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/qs-setup-task.md.j2:249",
+      "title": "[discuss] The blocker line needs a date the stop object does not carry",
+      "note": "Your call: accept the extra read-only gh call by the agent (allowed by `Bash(gh issue:*)` and by the OpenCode `gh issue view *` permission), add `closed_at` to the stop object (a Contract change), or drop the date from the line.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:201",
+      "reproduces_when": "an exit-3 stop that lists a blocker closed as not planned: the agent has to run `gh issue view M --json closedAt` to print '<date>'",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: add closed_at to the stop object (Contract change, recorded in the story)"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_setup_task.py:556",
+      "title": "\"Before any git command\" (AC-10) is only partly proven",
+      "note": "The code order is correct today (setup_task.py:327). The gap is in how strictly the test pins it.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_setup_task.py:556",
+      "reproduces_when": "check_links is moved between get_main_worktree() and the git fetch in setup_task.main (setup_task.py:327-331): the stubbed get_main_worktree runs no git, so test_open_blocker_stops_before_git still passes",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_what_next.py:300",
+      "title": "The order of \"Why now\" parts 2 and 3 is not pinned (AC-6)",
+      "note": "The code puts the parts in the right order today. Only the pin is missing.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_what_next.py:324",
+      "reproduces_when": "a change that swaps the ⚠ and 🔧 parts in what_next._entry (what_next.py:120-122) passes the suite: no fixture combines an abandoned blocker with in-progress",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_what_next_contract.py:120",
+      "title": "\"No question tool\" on OpenCode is asserted through a Claude tool name",
+      "note": "The behaviour is correct today: the permission block has no question key. Only the pin is weak.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_what_next_contract.py:123",
+      "reproduces_when": "a `question` key added to the OpenCode permission block of qs-setup-task.md.j2 (lines 23-56) passes every test",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": ".claude/commands/setup-task.md:2",
+      "title": "[discuss] The /setup-task command description is unchanged",
+      "note": "Story task 4 asks for the description and the expected outcomes. Only the outcomes changed (lines 20-24). Your call: update the frontmatter description to name --auto and the blocker stop, or confirm that the outcomes list is enough.",
+      "verdict": "CONFIRMED",
+      "evidence": ".claude/commands/setup-task.md:2",
+      "reproduces_when": null,
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: update the /setup-task frontmatter description (--auto, blocker stop)"
+        }
+      ]
+    }
+  ]
+}
