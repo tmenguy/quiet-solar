@@ -676,5 +676,6 @@
         }
       ]
     }
-  ]
+  ],
+  "max_review_rounds": 5
 }
