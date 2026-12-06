@@ -2996,7 +2996,18 @@ def test_followups_no_ledger_no_story(led: Ledger) -> None:
 
 
 @pytest.mark.parametrize(
-    "followups", ["x", [1], [{"key": "F-001"}], [{"key": "F-001", "also": "D-1", "outcome": "filed"}]]
+    "followups",
+    [
+        "x",
+        [1],
+        [{"key": "F-001"}],
+        [{"key": "F-001", "also": "D-1", "outcome": "filed", "title": "T"}],
+        # Review fix F-002: the keys of a group are strings, and every record has its title.
+        [{"key": "D-9", "also": [["x"]], "outcome": "pending", "title": "T"}],
+        [{"key": "D-9", "also": [1], "outcome": "pending", "title": "T"}],
+        [{"key": "D-9", "also": [], "outcome": "pending"}],
+        [{"key": "D-9", "also": [], "outcome": "maybe", "title": "T"}],
+    ],
 )
 def test_followups_malformed_record_list_exits_2(led: Ledger, followups: Any) -> None:
     led.write({"version": 1, "rounds": [], "findings": [], "followups": followups})
@@ -3023,7 +3034,17 @@ def test_followup_needs_a_recorded_round(led: Ledger) -> None:
     _story(led, _D1)
     assert "no recorded round" in led.fail("followup", "--key", "D-1", "--outcome", "not-yet")["error"]
     led.start()
-    assert "no recorded round" in led.fail("followup", "--key", "D-1", "--outcome", "not-yet")["error"]
+    err = led.fail("followup", "--key", "D-1", "--outcome", "not-yet")
+    assert err["error"].startswith("round 1 is started but not recorded")
+
+
+def test_followup_refuses_while_a_later_round_is_not_recorded(led: Ledger) -> None:
+    """Review fix F-012: the last round must be recorded — a started round after recorded ones is refused."""
+    _late(led)
+    _commit(led.repo, "a.py", "round 4\n")
+    led.start()
+    err = led.fail("followup", "--key", "F-001", "--outcome", "not-yet")
+    assert (err["error"].startswith("round 4 is started but not recorded"), err["round"]) == (True, 4)
 
 
 @pytest.mark.parametrize("key", ["F-999", "D-9", "nonsense"])
@@ -3222,7 +3243,7 @@ def test_followups_dirty_ledger_start_round_refuses_and_keeps(led: Ledger) -> No
 @pytest.mark.parametrize("writer", ["triage", "cap"])
 def test_followups_survive_triage_and_cap(led: Ledger, writer: str) -> None:
     """C7: every writer edits the loaded dict in place — the list survives."""
-    records = [{"key": "F-009", "also": [], "outcome": "not-yet"}]
+    records = [{"key": "F-009", "also": [], "outcome": "not-yet", "title": "T"}]
     if writer == "triage":
         led.start()
         led.add(_obj([_finding(severity="nice-to-have")]))
@@ -3234,3 +3255,55 @@ def test_followups_survive_triage_and_cap(led: Ledger, writer: str) -> None:
         led.commit_ledger()
         led.ok("cap", "--decision", "extend")
     assert led.data()["followups"] == records
+
+
+# -- review fixes, round 1 (PR 478) ---------------------------------------------
+
+
+def test_fix_f001_followup_key_must_stay_in_its_group(led: Ledger) -> None:
+    """F-001: ``--key`` names a key of the group it writes — a new ``--also`` cannot leave it out."""
+    _late(led)
+    _story(led, _D1, _D2)
+    _pending(led, "F-001", "Group", "--also", "D-1")
+    before = led.path.read_bytes()
+    err = led.fail("followup", "--key", "D-1", "--also", "D-2", "--outcome", "not-yet")
+    assert (err["key"], err["record"]) == ("D-1", "F-001")
+    assert led.path.read_bytes() == before
+    assert _record(led, "D-1", "not-yet", "--also", "D-1,D-2")["also"] == ["D-1", "D-2"]
+
+
+def test_fix_f003_a_story_that_is_not_utf8_is_an_error_object(led: Ledger) -> None:
+    _late(led)
+    path = led.repo / STORY_REL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"### Found during implementation\n\n- D-1 \xff\n")
+    assert "not valid UTF-8" in led.fail("followups")["error"]
+    assert "not valid UTF-8" in led.fail("followup", "--key", "F-001", "--outcome", "not-yet")["error"]
+
+
+def test_fix_f006_a_round_after_the_stop_ends_unfixed_at_stop(led: Ledger) -> None:
+    """F-006: a round recorded after a stop ends the stop's candidates — that loop fixes or re-checks them."""
+    _accepting_rounds(led, 4)
+    led.ok("cap", "--decision", "finish", "--note", "stop")
+    led.commit_ledger()
+    rec = _pending(led, "F-004", "Unfixed")
+    led.commit_ledger()
+    led.round(_obj([], [_check("F-004", "STILL-PRESENT")]), {"F-004": ("accepted", None)}, "--force-full")
+    out = _fu(led)
+    assert out["closed"] is None
+    f4 = _cand(out, "F-004")
+    assert (f4["stale"], f4["why"], f4["record"]) == (True, None, rec)
+
+
+def test_fix_f011_late_should_fix_reads_the_latest_decision(led: Ledger) -> None:
+    """F-011: a finding default-skipped late, then re-decided as a plain skip, is no longer a candidate."""
+    _late(led)
+    assert _keys(_fu(led)) == ["F-001"]
+    data = led.data()
+    history = data["findings"][0]["history"]
+    history += [
+        {"round": 4, "from": "rejected", "to": "open", "note": "challenged: x (C-1); previous: {}"},
+        {"round": 4, "from": "open", "to": "rejected", "note": "default-skip: skip"},
+    ]
+    led.write(data)
+    assert _fu(led)["candidates"] == []

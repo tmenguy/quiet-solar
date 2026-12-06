@@ -884,7 +884,11 @@ The loop is over.
    `git push origin {{branch}}` in every case: `triage` left its ledger
    commit unpushed.
 2. **Offer the follow-ups** — what this loop and this session leave
-   behind, filed as linked issues only on the user's yes:
+   behind, filed as linked issues only on the user's yes. First, if
+   `git status --porcelain` lists anything besides the ledger (a
+   discovery written but not committed, a fix in progress), STOP and ask
+   the user to commit it first — once committed it is reviewed:
+   `next-round` answers `review`. Then:
 
    ```bash
    python scripts/qs/review_ledger.py followups --issue {{issue}}
@@ -964,10 +968,14 @@ The loop is over.
       with `Follow-up of QS-{{issue}}` (remove any `"` from the phrase;
       check the exact title on the JSON):
       `gh issue list --state open --search '"<title>" in:title' --json number,title,body`.
-      One found → adopt its number (a run that died after filing) and
-      link it: `python scripts/qs/issue_links.py add --issue <X> --parent {{issue}}`,
+      Exactly one found → adopt its number (a run that died after
+      filing) and link it: `python scripts/qs/issue_links.py add --issue <X> --parent {{issue}}`,
       plus `--blocked-by {{issue}}` when the record's `blocked` is
       `true` (a link already there is reported `already`, not an error).
+      Several found → adopt none: record
+      `--outcome failed --reason 'several open issues have this title'`
+      and tell the user which ones (a retitled draft is filed on the
+      next run).
    2. Otherwise file it, the body in a single-quoted heredoc so that
       backticks, `$` and quotes are expanded in neither; drop
       `--blocked-by {{issue}}` when the record's `blocked` is `false`:
@@ -989,8 +997,9 @@ The loop is over.
       written, and go on. Nothing filed — `create_issue.py` exit 1 (an
       error object) or exit 2 (bad arguments: no JSON, the reason is on
       stderr) → record `--outcome failed --reason '<error>'`.
-   4. Commit the ledger alone again, then
-      `git push origin {{branch}}` when steps 2–3 committed anything.
+   4. Once every `pending` record is done: if `git status --porcelain` lists the ledger,
+      commit it alone again; then `git push origin {{branch}}` when steps
+      2–3 committed anything.
 4. Post **one** PR comment — a summary line, the CodeRabbit status, the
    follow-ups and the ledger table — unless the PR already carries it. A
    resumed session may run `done` a second time: look first, and skip

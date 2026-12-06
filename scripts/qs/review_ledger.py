@@ -1116,11 +1116,15 @@ def _followups(data: dict[str, Any]) -> list[dict[str, Any]]:
         isinstance(r, dict)
         and isinstance(r.get("key"), str)
         and isinstance(r.get("also"), list)
-        and isinstance(r.get("outcome"), str)
+        and all(isinstance(k, str) for k in r["also"])
+        and r.get("outcome") in FOLLOWUP_OUTCOMES
+        and isinstance(r.get("title"), str)
         for r in records
     )
     if not ok:
-        raise LedgerError(2, "corrupt ledger: followups must be a list of records with key, also and outcome")
+        raise LedgerError(
+            2, "corrupt ledger: followups must be a list of records with key, also (keys), outcome and title"
+        )
     return records
 
 
@@ -1152,6 +1156,8 @@ def _discoveries(root: Path, issue: int) -> tuple[dict[int, dict[str, Any]], dic
         text = path.read_text(encoding="utf-8")
     except OSError:
         return {}, {}, []
+    except UnicodeDecodeError as exc:
+        raise LedgerError(1, "the story is not valid UTF-8", path=str(path)) from exc
     parsed: list[tuple[str, int, dict[str, Any], bool]] = []
     malformed: list[str] = []
     for lines in _story_entries(text):
@@ -1303,8 +1309,11 @@ def cmd_followup(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     """Upsert the record covering ``--key`` with one outcome for its whole group (C2)."""
     data = load(ctx.path)
     records = _followups(data)
-    if not data["rounds"] or not data["rounds"][-1].get("added"):
+    if not data["rounds"]:
         _fail("no recorded round: follow-ups are recorded at the end of the review loop")
+    if not data["rounds"][-1].get("added"):
+        n = data["rounds"][-1]["n"]
+        _fail(f"round {n} is started but not recorded: follow-ups are recorded at the end of the review loop", round=n)
     view = _view(ctx, data)
     blocked = {c["key"]: c["blocked"] for c in view["candidates"]}
     covering = {k: r for r in records for k in (r["key"], *r["also"])}
@@ -1320,6 +1329,9 @@ def cmd_followup(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     also = _split_keys(args.also) if args.also is not None else list(record["also"] if record else [])
     if main_key in also:
         _fail("--also repeats the record's main key", key=main_key)
+    if args.key != main_key and args.key not in also:
+        # Review fix F-001: the key named is written, never dropped from its own group.
+        _fail(f"--also leaves out {args.key}, the key named", key=args.key, record=main_key)
     for key in (args.key, *also):
         owner = covering.get(key)
         if owner is not None and owner is not record:

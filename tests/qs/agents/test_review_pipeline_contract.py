@@ -781,3 +781,20 @@ def test_docs_describe_done_followups() -> None:
     assert "follow-up offer" in overview
     bug = _norm((docs / "lanes" / "bug-product.md").read_text(encoding="utf-8"))
     assert "unrelated work found on the way is a discovery" in bug
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_fix_f007_f008_f010_done_filing_guards(harness: str, filename: str) -> None:
+    """Review fixes of PR 478: F-010 an uncommitted story stops the offer; F-008 only one exact-title match is
+    adopted; F-007 the second ledger commit runs once, and only when the ledger is dirty."""
+    done = _norm(_done(harness, filename))
+    offer = done[done.index("2. **Offer the follow-ups**") : done.index("3. **File** every `pending` record")]
+    dirty = offer[: offer.index("review_ledger.py followups --issue {{issue}}")]
+    assert "lists anything besides the ledger" in dirty and "STOP" in dirty
+    file_ = done[done.index("3. **File** every `pending` record") : done.index("4. Post **one** PR comment")]
+    assert "Exactly one found → adopt" in file_
+    several = file_[file_.index("Several found") :][:300]
+    assert "--outcome failed" in several and "tell the user" in several
+    last = file_[file_.index("4. Once every `pending` record is done") :]
+    assert "if `git status --porcelain` lists the ledger" in last
