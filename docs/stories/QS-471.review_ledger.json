@@ -26,6 +26,36 @@
       },
       "coderabbit": "unavailable",
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 2,
+      "head": "7bfbe9dc7cd4fe6840318a3e9f8a4f0241957078",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "trigger",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-007": "reopened",
+        "F-018": "new",
+        "F-019": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-006": "resolved",
+        "F-008": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-005": "duplicate"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -44,7 +74,7 @@
       "reproduces_when": "record F-001 with also [\"D-1\"]; `followup --key D-1 --also D-2 --outcome not-yet` -> record {key F-001, also [D-2], not-yet}; D-1 no longer covered and offered again",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -59,6 +89,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:1332"
         }
       ]
     },
@@ -77,7 +113,7 @@
       "reproduces_when": "hand-edited ledger with a followups record whose `also` holds a list (TypeError at 1268), or a non-final record without `title` whose key no longer qualifies (KeyError at 1236/1237, and at 1350 in followup); main() catches only LedgerError (1508)",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -92,6 +128,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:1115"
         }
       ]
     },
@@ -110,7 +152,7 @@
       "reproduces_when": "docs/stories/QS-<N>.story.md contains a byte such as \\xff -> UnicodeDecodeError (a ValueError) escapes the `except OSError` and main()",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -125,6 +167,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:1159"
         }
       ]
     },
@@ -191,6 +239,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-6)"
         }
       ]
     },
@@ -209,7 +263,7 @@
       "reproduces_when": "cap --decision finish at round n; done is interrupted after `followup --outcome pending` or before the offer is answered; the user says \"Review again\" (allowed after a stop, review_ledger.py:385-391) and round n+1 is recorded -> closed is no longer current, the pending record goes stale and recordless round-n accepted findings stop qualifying",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -224,6 +278,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: keep the code; state in C1 that a later round ends unfixed-at-stop (that loop fixes or re-checks them); add a test"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-471.story.md:95"
         }
       ]
     },
@@ -234,17 +294,17 @@
       "reported_severity": "nice-to-have",
       "severity_action": "promote",
       "severity": "should-fix",
-      "where": "scripts/qs/agent_templates/_macros.md.j2:992",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:961",
       "title": "`done` steps 2.6/3.4 commit the ledger with no \"if dirty\" guard",
-      "note": "Step 2.6 is safe: it runs only after answers were recorded, and the 'None left' branch skips it. Step 3.4 has no guard, unlike step 1 (_macros.md.j2:882), and reads as possibly per record. The failure is harmless and the agent can carry on, so should-fix.",
+      "note": "F-007 named steps 2.6 and 3.4. The fix guarded only 3.4 (_macros.md.j2:1000), and this is a concrete case where 2.6 commits a clean ledger. Harmless failure: should-fix, like F-007.",
       "verdict": "CONFIRMED",
-      "evidence": "scripts/qs/agent_templates/_macros.md.j2:992",
-      "reproduces_when": "done where step 2 recorded only not-yet/dropped answers (no pending record), so step 2.6 already committed: step 3.4's `git commit -- <ledger>` on a clean ledger exits 1 'nothing to commit'",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:961",
+      "reproduces_when": "on a resume, the only pre-sort item is a stale pending record that the user reopens as a whole ('one outcome for all', _macros.md.j2:951-952) with the same title, labels and group; followup rewrites an identical record (review_ledger.py:1359-1372), the ledger stays clean, and step 2.6's git commit exits 1 'nothing to commit'",
       "needs_user": false,
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
-      "decided_round": 1,
+      "decided_round": 2,
       "history": [
         {
           "round": 1,
@@ -254,6 +314,24 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-5); previous: {\"reported_severity\": \"nice-to-have\", \"severity_action\": \"promote\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/agent_templates/_macros.md.j2:992\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/agent_templates/_macros.md.j2:992\", \"reproduces_when\": \"done where step 2 recorded only not-yet/dropped answers (no pending record), so step 2.6 already committed: step 3.4's `git commit -- <ledger>` on a clean ledger exits 1 'nothing to commit'\", \"note\": \"Step 2.6 is safe: it runs only after answers were recorded, and the 'None left' branch skips it. Step 3.4 has no guard, unlike step 1 (_macros.md.j2:882), and reads as possibly per record. The failure is harmless and the agent can carry on, so should-fix.\", \"needs_user\": false}"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
@@ -275,7 +353,7 @@
       "reproduces_when": "a pending record's exact title equals an open planner follow-up of QS-<N> (body also opens 'Follow-up of QS-<N>'), e.g. the user reopens an item pre-sorted as 'tracked by #Y' and the draft reuses #Y's title; or two open issues match the exact title",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -290,6 +368,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: adopt only when exactly one open issue matches; several -> record failed and tell the user"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:971"
         }
       ]
     },
@@ -341,7 +425,7 @@
       "reproduces_when": "a session is interrupted after writing D-n into the story but before the fix commit; the resumed session reaches done (step 1 commits only the ledger) and D-n is offered and can be filed though no reviewed head contains it",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -356,6 +440,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: done stops before the offer when the story has uncommitted changes (commit them first)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:887"
         }
       ]
     },
@@ -374,7 +464,7 @@
       "reproduces_when": "late should-fix default-skipped in round 3; later challenged (FLIP-FLOP, user decides, review_ledger.py:923); user accepts; check STILL-PRESENT reopens it with the challenger's nice-to-have severity; triage default-skips it 'skip' -> state rejected/default-skip with an earlier late entry, but not a candidate",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -389,6 +479,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: reword C1 to 'its latest decision entry'; add a test"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-471.story.md:84"
         }
       ]
     },
@@ -407,7 +503,7 @@
       "reproduces_when": "rounds 3-4 recorded, round 5 started but not added; `followup --key F-001 --outcome not-yet` exits 1 with 'no recorded round'",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -422,6 +518,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: state the refusal in C2 (last round not recorded), fix the message, add a test"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:1314"
         }
       ]
     },
@@ -440,7 +542,7 @@
       "reproduces_when": "a non-final record F-001 + D-1 where only F-001 no longer qualifies: D-1 is returned stale:true with why 'discovery' and its own blocked, while literal C1 says why null and blocked from the struck entry or true",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -455,6 +557,210 @@
           "from": "open",
           "to": "accepted",
           "note": "user: reword C1: why=null and the blocked fallback apply only to keys that no longer qualify"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-471.story.md:102"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:886",
+      "title": "[discuss] dirty tree at `done` while the loop is closed: the commit is never reviewed",
+      "note": "Decision: in the closed state, either (a) the done text tells the agent to run 'Review again' (start-round --force-full, allowed after a stop by left_as_is at review_ledger.py:385), or (b) rule 2 gives way to a provable code change since the closed round's head. The F-010 stop works on the unclosed path; this is the closed path, which needs an abnormal dirty tree after a stop.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1049",
+      "reproduces_when": "cap --decision finish at round n (closed.round == n); at done step 2 the tree holds an uncommitted D-<n> story line or a partial fix; the user commits it; next-round returns done by rule 2 (review_ledger.py:1049-1050) before rule 4b (1056), so the discovery is offered from an unreviewed head and _view (1267) still lists the fixed findings as unfixed-at-stop",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: text: when the loop is closed, after the commit run the action review with --force-full"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1131",
+      "title": "`_story_entries` starts at the first `### Found during implementation` anywhere, fences included",
+      "note": "Raised by the grid: a concrete scenario, traced in the code. It needs an unusual story layout, and record_discovery's check (_macros.md.j2:533) would show the D-<n> missing, but not why.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1137",
+      "reproduces_when": "a story quotes the C3 heading at column 0 inside a fenced block above the real section: parsing starts in the fence (1137-1138) and stops at the next heading (1140-1141), so the fenced example becomes a candidate and the real entries are dropped; a second such section is ignored",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1163",
+      "title": "near-miss entry shapes are skipped silently or rejected",
+      "note": "Matches the contract: C1 limits malformed to `- D-` / `- ~~D-` entries, and C3 requires `. <tail>`. A skipped near-miss is caught when the entry is written, because record_discovery's check requires the new D-<n> in candidates (_macros.md.j2:533).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1270",
+      "title": "a reused `D-<n>` is hidden forever by a final record",
+      "note": "Needs a reuse that C3 and the macro forbid (_macros.md.j2:517). It is not undetected: record_discovery's check after writing (_macros.md.j2:533) would show the reused D-<n> missing from candidates.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:932",
+      "title": "[discuss] `target:` of a discovery-only group says \"the main discovery's area\"",
+      "note": "Decision (wording of Contract C4 and the macro): keep 'the main discovery's area', or say '`product` or `factory`, by where the work lands'. Speculative: it needs an agent that reads 'area' as a code module. A bad label leaves the record failed, and it is filed again on the next run.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: say '`product` or `factory`, by where the work lands' in the macro and C4"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_review_pipeline_contract.py:780",
+      "title": "AC-9 test checks `follow-up offer` anywhere in overview.md, not in the implement node",
+      "note": "The AC is met today (overview.md:36). The test does not pin the node the AC names, unlike its scoped adversarial-review and phase-protocols checks (lines 772, 777).",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_review_pipeline_contract.py:780",
+      "reproduces_when": "`follow-up offer` removed from the impl[...] node (docs/workflow/overview.md:36) while kept elsewhere in overview.md: the AC-9 test still passes",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
