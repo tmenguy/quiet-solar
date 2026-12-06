@@ -144,6 +144,25 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 8,
+      "head": "4f2a09ac8c65815fe5dce9cb81ff9cea346fa30f",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-032": "new",
+        "F-033": "new",
+        "F-034": "flip-flop",
+        "F-035": "new",
+        "F-029": "resolved",
+        "F-030": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -1254,7 +1273,7 @@
       "reproduces_when": null,
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 7,
       "history": [
@@ -1269,6 +1288,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: pull out only the other-area item(s); keep the same-area grouping (macro + D13)"
+        },
+        {
+          "round": 8,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:948-949"
         }
       ]
     },
@@ -1287,7 +1312,7 @@
       "reproduces_when": null,
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 7,
       "history": [
@@ -1302,6 +1327,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: the regroup counts as reopening a recommended drop: the re-ask offers 'file the <k> (recommended)'"
+        },
+        {
+          "round": 8,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:949-950"
         }
       ]
     },
@@ -1335,6 +1366,141 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-032",
+      "round": 8,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:948",
+      "title": "[discuss] \"the items from the other area\" has no anchor area",
+      "note": "The F-029 fix landed for a lopsided regroup. An even split is a gap it does not cover. Nothing is filed before the re-ask and the user can regroup again, so should-fix. Decision (macro + D13): (a) name an anchor rule (the area of the first key named, or the task's target when a finding is in the group), or (b) each area keeps its own same-area grouping and every side is printed and re-asked.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:946-951",
+      "reproduces_when": "at step 2.4 the user answers 'group D1,D2,D3,D4' (D1,D2 product discoveries, D3,D4 factory discoveries) or 'group D1,D3' (1+1): nothing in 946-951 or D13 (story:56) says which area is the group's own, so one run records D1+D2 and re-asks D3 and D4 as separate drafts, another does the reverse; the re-asked side loses the user's same-area grouping unless the user restates it",
+      "needs_user": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 8,
+      "history": [
+        {
+          "round": 8,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 8,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: user stopped the loop: diminishing returns on the free-answer regroup rule"
+        }
+      ]
+    },
+    {
+      "id": "F-033",
+      "round": 8,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:950",
+      "title": "[discuss] the F-030 reopen is not recorded and is lost on resume",
+      "note": "Raised by the grid: the scenario is concrete and traced, and D10's resume is a path the story handles. The user is still asked before anything is recorded, so there is no wrong filing and no data loss: should-fix, not must-fix. Decision: (a) record the reopen so a resume honours it (may need a new followup outcome, a Contract change), or (b) accept that a resume runs the pre-sort again.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:949",
+      "reproduces_when": "in the /implement-task slash fallback (D10: the run stops at every question), the user's free answer regroups a recommended drop with an item from the other area; the item is pulled out with 'no record yet' (949), the run stops at the re-ask, and on reopening, step 2.1 (909-912) sends it back to the pre-sort, which recommends dropping it again",
+      "needs_user": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 8,
+      "history": [
+        {
+          "round": 8,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 8,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: user stopped the loop: diminishing returns on the free-answer regroup rule"
+        }
+      ]
+    },
+    {
+      "id": "F-034",
+      "round": 8,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:950",
+      "title": "[discuss] a reopened \"tracked by #Y\" drop is recommended for filing alone, duplicating #Y",
+      "note": "This contests the user's F-030 decision ('the regroup counts as reopening a recommended drop: the re-ask offers file (recommended)') for the 'tracked by' drops. A duplicate is filed only on the user's yes after the draft is printed. Decision: keep F-030 as decided, or carve out 'tracked by #Y' drops (show the drop and its reason on the re-ask instead).",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:942",
+      "reproduces_when": "the pre-sort recommends dropping D-2 as 'tracked by #Y'; the user regroups D-2 with an item from the other area; D-2 is pulled out and counts as reopened (949-950), the re-ask offers 'file the D-2 (recommended)' (942), and a yes files it, because step 3.1's adoption (979-986) matches only an exact title with the 'Follow-up of QS-<N>' prefix, not #Y",
+      "needs_user": true,
+      "relation": {
+        "kind": "FLIP-FLOP",
+        "ref": "F-030"
+      },
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 8,
+      "history": [
+        {
+          "round": 8,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 8,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: user stopped the loop: diminishing returns on the free-answer regroup rule"
+        }
+      ]
+    },
+    {
+      "id": "F-035",
+      "round": 8,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:948",
+      "title": "pulling an item out of a pre-sort group leaves the rest of that group unspecified",
+      "note": "Raised by the grid: a concrete scenario on a path the story handles (D13). It needs a cross-area regroup that touches a pre-sort group, and the user is re-asked about B1, so should-fix. Decision: when a pulled-out item came from a pre-sort group, (a) the pre-sort group stays whole and only the user's regroup is refused, (b) the remainder is filed alone, or (c) the remainder is held and re-asked with the pulled-out item.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:948-951",
+      "reproduces_when": "the pre-sort groups B1+B2 (factory); the user answers 'file, and group A1,B1' (A1 product); B1 is pulled out as a separate draft (948-949); 946-951 and 961-965 do not say whether B2 is recorded pending alone (then filed in step 3 with a body the user never saw as a lone draft), stays grouped with B1, or is held for the re-ask",
+      "needs_user": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 8,
+      "history": [
+        {
+          "round": 8,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 8,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: user stopped the loop: diminishing returns on the free-answer regroup rule"
         }
       ]
     }
