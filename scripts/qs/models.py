@@ -93,6 +93,7 @@ _FLAT: dict[str, str] = {
     "qs-plan-scope-guardian": "frontier",
     "qs-plan-premise-checker": "deep",  # QS-455 C-5: code-grounded, like the concrete planner
     "qs-plan-delta-auditor": "light",
+    "qs-plan-slice-auditor": "deep",  # QS-472 D9: reads code, runs in every create-plan round
     "qs-diag-root-cause-skeptic": "deep",
     "qs-diag-fix-minimalist": "frontier",
     "qs-decompose-epic": "frontier",  # QS-340: a planning conversation, like create-plan

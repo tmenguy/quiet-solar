@@ -11,8 +11,9 @@ is real: a "completeness" reviewer doesn't think about scope creep; a
 The **plan review** is a **repeatable, on-demand** review inside the
 planner's mode loop: **round 1** runs the
 **five global plan reviewers**; **round 2+** runs those five
-**plus a sixth, diff-aware** reviewer (`qs-plan-delta-auditor`) — see
-"Round asymmetry" below.
+**plus a diff-aware** reviewer (`qs-plan-delta-auditor`) — see
+"Round asymmetry" below. In `qs-create-plan`,
+every round also runs `qs-plan-slice-auditor` (QS-472).
 
 The **code review** is a loop the implement agent runs on its own PR,
 in the same session, right after opening it (QS-455): a reviewer
@@ -93,9 +94,11 @@ its cost and its benefit. The plan's `Decisions` are the user's choices,
 not drift. **Size check** (QS-479): it names each `Contracts` entry,
 acceptance criterion or task — and each section the story template does
 not define — that no issue requirement and no `Decisions` row stands
-behind, and proposes to remove it or to split it into its own issue;
-a removal or split proposal is `redesign`, so it still changes the
-document from round 2 on (below). **Hard rule**: compare the plan's
+behind, and proposes to remove it; a removal proposal is `redesign`, so
+it still changes the document from round 2 on (below). A part that
+could leave as its own issue is the user's call:
+a split proposal is `discuss` (QS-472), and goes through the planner's
+split check. **Hard rule**: compare the plan's
 scope to the issue's stated scope exactly; read code only to judge
 scope.
 
@@ -106,6 +109,24 @@ the plan makes about existing code, a tool or a root cause, checked
 against the repo. A finding is the contradicting `path:line`, or "no
 evidence found" with where it searched. **Hard rule**: stay on the
 premises — design, scope and concreteness belong to the other lenses.
+
+### `qs-plan-slice-auditor` (`qs-create-plan` only)
+**Lens**: one release, or several? (QS-472) **Input**: plan + the GitHub
+issue body + the task's `kind` and `target` + read-only access to the
+repo. **Looks for**, by case: on a feature without a `Split` section, a
+self-sufficient perimeter smaller than the plan — raised as a `discuss`
+finding, unless a "keep as one task" row of `Decisions` already lists
+it; on a feature with a `Split` section, each slice along the chain
+through two lenses — **scope** (is it the smallest self-sufficient
+perimeter of what was left, does slice 1 deliver value alone, is each
+brief understood on its own) and **dependencies**, read in the code (a
+slice that needs code only a later slice brings, an order the code
+imposes that the chain does not follow, two slices that are one whole);
+on a bug, whether the fix is minimal — the surplus is a `discuss`
+finding for the Iceberg issue. **Hard rule**: a missing split or a
+different cut is always `discuss` — a split is the user's decision. It
+runs in every `qs-create-plan` round, and once when an implement agent
+splits a story before its PR; `qs-decompose-epic` does not spawn it.
 
 ### `qs-plan-delta-auditor` (round 2+ only)
 **Lens**: diff-aware regression/resolution. **Input**: a unified diff
@@ -122,8 +143,10 @@ whole-plan coverage). Returns "No delta to review." on an empty diff.
 
 ### Round asymmetry (plan reviews only)
 
-- **Round 1**: the **5 global reviewers** above, each on the whole plan.
-- **Round 2+**: the same 5 global reviewers (re-run on the whole plan)
+- **Round 1**: the **5 global reviewers** above, each on the whole plan
+  — and, in `qs-create-plan`, `qs-plan-slice-auditor`.
+- **Round 2+**: the same 5 global reviewers (re-run on the whole plan),
+  the slice auditor again in `qs-create-plan`,
   **plus `qs-plan-delta-auditor`**. The orchestrator holds both the
   previous-reviewed plan text and the current text in-session, computes
   the unified diff **in-context**, and pastes that diff + the prior
@@ -156,8 +179,11 @@ to the delta-auditor. Two exceptions are corrected in place, with no
 note line, and stay in that list: a `clarify` finding on a `Contracts`
 entry or an acceptance criterion corrects that entry, and a sentence
 that a reviewer shows false is replaced by the true one, with nothing
-added — what is missing stays a note. A `discuss` finding is handled as
-in round 1: the document grows only by the user's own answers.
+added — what is missing stays a note. `qs-create-plan` has a third one
+(QS-472): a `clarify` finding on a brief of the `Split` section corrects
+that brief, because a brief is filed as it stands, as the body of an
+issue whose reader never sees the notes. A `discuss` finding is handled
+as in round 1: the document grows only by the user's own answers.
 
 It keeps light per-finding state — `open` / `resolved` / `rejected` — in
 the story's "Adversarial Review Notes". Re-runs **dedupe against this

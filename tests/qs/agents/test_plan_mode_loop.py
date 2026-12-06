@@ -95,6 +95,8 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
         "qs-plan-premise-checker",
         "There is no separate review phase",
         "review_ledger.py",
+        # QS-472: the slice auditor joins every create-plan round.
+        "qs-plan-slice-auditor",
     ),
     "docs/workflow/adversarial-review.md": (
         "qs-plan-delta-auditor",
@@ -130,7 +132,13 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
         "or a harmless one",
         "`### Notes for the implementer`",
         "replaced by the true one",
-        "a removal or split proposal is `redesign`",
+        # QS-472: the slice auditor's lens; D16 (a brief is corrected in place) and
+        # D17 (a split proposal is the user's) adjust two QS-479 rules.
+        "### `qs-plan-slice-auditor`",
+        "every round also runs `qs-plan-slice-auditor`",  # review F-011: the intro names it too
+        "a brief of the `Split` section",
+        "a removal proposal is `redesign`",
+        "a split proposal is `discuss`",
     ),
     "docs/workflow/phase-protocols.md": (
         "qs-plan-delta-auditor",
@@ -144,6 +152,10 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
         # QS-458: at least one question, and where the explanation pages go.
         "at least one question",
         ".qs/explain/",
+        # QS-472: the split check, the slice auditor, the filing, the implement split.
+        "qs-plan-slice-auditor",
+        "split_task.py",
+        "Split before the PR",
     ),
     # QS-458: the two diverged lane files say what a planner may now write.
     # Review round 1 (F-004, F-005, F-013): `Open questions` in both templates,
@@ -185,6 +197,10 @@ DOC_FORBIDDEN_MARKERS: dict[str, tuple[str, ...]] = {
         # gets the PR description).
         "the tests that pin text, `tests/qs/agents/` and `tests/qs/docs/`",
         "in place of the empty diff",
+        # QS-472 D17: a split is the user's call.
+        "a removal or split proposal is `redesign`",
+        # Review F-011: the delta auditor is no longer "the sixth" reviewer.
+        "plus a sixth, diff-aware",
     ),
     "docs/workflow/phase-protocols.md": (
         "3–6 questions",
@@ -297,6 +313,9 @@ PLAN_REVIEWERS: tuple[str, ...] = (
     "qs-plan-premise-checker",
     "qs-plan-delta-auditor",
 )
+# QS-472: the slice auditor runs in every create-plan round, next to the global
+# five — it is not one of them, and `qs-decompose-epic` does not get it.
+SLICE_AUDITOR = "qs-plan-slice-auditor"
 DIAGNOSIS_REVIEWERS: tuple[str, ...] = ("qs-diag-root-cause-skeptic", "qs-diag-fix-minimalist")
 PREMISE_CHECKER = "qs-plan-premise-checker"
 
@@ -306,6 +325,7 @@ _READ_ONLY_CLAUDE_TOOLS = {
     "qs-plan-dev-proxy": {"Read", "Glob", "Grep", "LSP"},
     "qs-plan-scope-guardian": {"Read", "Glob", "Grep"},
     "qs-plan-concrete-planner": {"Read", "Glob", "Grep", "LSP"},
+    "qs-plan-slice-auditor": {"Read", "Glob", "Grep", "LSP"},
 }
 _READ_ONLY_BASH = {"*": "ask", "grep *": "allow", "rg *": "allow", "ls *": "allow", "wc *": "allow"}
 
@@ -329,7 +349,7 @@ def _alignment_block(flat: str) -> str:
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
-@pytest.mark.parametrize("name", PLAN_REVIEWERS + DIAGNOSIS_REVIEWERS)
+@pytest.mark.parametrize("name", PLAN_REVIEWERS + (SLICE_AUDITOR,) + DIAGNOSIS_REVIEWERS)
 def test_plan_reviewer_contract(harness_dir: Path, name: str) -> None:
     """C-13: every plan / diagnosis reviewer has the ``discuss`` category, ranks its
     findings, and may answer "No findings." — none carries a quota."""
@@ -404,14 +424,16 @@ def test_scope_guardian_respects_decisions_and_raises_too_little(harness_dir: Pa
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
 def test_scope_guardian_checks_size(harness_dir: Path) -> None:
-    """QS-479 AC-7: the per-item size check, and a removal or split proposal is ``redesign``."""
+    """QS-479 AC-7: the per-item size check, and a removal proposal is ``redesign``.
+    QS-472 D17: a split proposal is ``discuss`` — a split is the user's call."""
     flat = _flat(harness_dir / "qs-plan-scope-guardian.md")
     size = flat[flat.index("**Size check**") :][:700]
     assert "no issue requirement and no `Decisions` row stands behind" in size
     for item in ("section", "`Contracts` entry", "acceptance criterion", "task"):
         assert item in size, item
-    assert "remove it" in size and "split it into its own issue" in size
-    assert "a removal or split proposal is `redesign`" in flat
+    assert "remove it" in size and "leave as its own issue is a `discuss` finding" in size
+    assert "a removal proposal is `redesign`" in flat
+    assert "a split proposal is `discuss`" in flat
     assert "usually `improve`" not in flat
 
 

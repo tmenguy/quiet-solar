@@ -84,7 +84,7 @@ python scripts/qs/context.py
 ```
 
 Capture `issue`, `title`, `branch`, `story_file`, `worktree`, `lane`,
-`target`, `pr_number`, `pr_url`. The story file is your spec.
+`kind`, `target`, `pr_number`, `pr_url`. The story file is your spec.
 
 **Resume (QS-455).** If `pr_number` is not null, the PR is already open:
 skip the implementation steps and go straight to the review loop
@@ -133,6 +133,13 @@ story file (for progress notes). Stop and escalate if you need to
 edit elsewhere.
 
 [[ m.record_discovery() ]]
+
+**Split before the PR (QS-472).** A story that turns out to hold more
+than one release can still be split while you implement it.
+
+[[ m.split_criterion() ]]
+
+[[ m.split_file("implement") ]]
 
 ### 3. Implementation summary
 

@@ -29,9 +29,13 @@ Expected outcome:
   editor before being committed.
 - Adversarial review available on demand: round 1 runs the 5 global
   plan reviewers in parallel; round 2+ adds `qs-plan-delta-auditor`
-  fed an in-context diff. The planner triages the findings itself and
+  fed an in-context diff. Every round also runs `qs-plan-slice-auditor`
+  (is the task one release, or several?). The planner triages the findings itself and
   folds them back into the story; only decisions (`discuss` findings)
   come back to you.
+- A task that holds several releases is split, only on your yes: the
+  story is narrowed to slice 1, and at FINALIZE `split_task.py` files
+  the later slices as linked issues and retitles this task's issue.
 - At FINALIZE (advisory gate, never hard-blocked) the story is committed
   and pushed.
 - Next-phase command printed: launcher form (`claude --agent

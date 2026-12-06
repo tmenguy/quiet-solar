@@ -84,6 +84,9 @@ evidence before hypotheses, hypotheses before cause, cause before plan.
   extend the list with a reasoned progress note in the story; the
   review loop (`qs-review-regression-proof`) flags **unexplained**
   excess as must-fix.
+  A diagnosis never splits: the fix is minimal (QS-472). Wider work is a
+  task-size Iceberg, labelled `kind:feature`, which its own planner may
+  split.
 - **Iceberg check** — is the root cause local, or the tip of something
   generic? If iceberg → create a new issue labelled
   `kind:feature,target:product,scale:task` (or, for an epic,
@@ -183,10 +186,10 @@ with the **red-test protocol** below.
 2. Apply the minimal fix; re-run the test green.
 3. **Scope constraint**: deliver the fix at the scope diagnosed — no
    drive-by refactors, no opportunistic cleanups. Anything bigger than
-   the diagnosed cause goes
-   through the iceberg escalation, never into the bug PR; unrelated work
-   found on the way is a discovery, written in the story and offered at
-   the end of the review loop (QS-471). File-list amendments carry a
+   the diagnosed cause becomes
+   an `Iceberg:` discovery (QS-472, D7), never part of the bug PR;
+   unrelated work found on the way is a discovery, written in the story
+   and offered at the end of the review loop (QS-471). File-list amendments carry a
    reasoned progress note (minimum-diff rule).
 4. **Fallback path**: with an accepted `Fallback accepted:` line in the
    story, implement per plan and document the alternative evidence in

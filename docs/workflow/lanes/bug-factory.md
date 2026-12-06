@@ -63,10 +63,13 @@ each way forward, no question asked.
 round converges, **committed only at FINALIZE**). On Claude, may write
 alignment-check explanation pages under `.qs/explain/` (gitignored). May
 file a follow-up issue through `create_issue.py`, only on the user's
-yes.
+yes. When the task is split (QS-472), also on the user's yes:
+`split_task.py` files the later slices as linked issues, retitles the
+task's issue to slice 1's title and marks its body.
 **Output**: story file with decisions, binding contracts, acceptance
 criteria (`AC-<n>`, each with a `Verified by:`), task breakdown, and
-adversarial review notes appended.
+adversarial review notes appended — narrowed to slice 1, with a `Split`
+section holding the briefs of the later slices, when the task was split.
 **Next phase**: `claude --agent qs-implement-task` or
 `claude --agent qs-implement-setup-task` in the worktree (preferred —
 fresh interactive session), or `/implement-task` /
@@ -87,7 +90,14 @@ question moments"):
   **Intake questions** come first, and only when something is missing:
   no identifiable code area, nothing that says what "done" looks like,
   or a design fork. Then discuss scope/risks/acceptance with the user —
-  iterate indefinitely. As soon as the first round **converges** (the
+  iterate indefinitely. **Split check** (QS-472): once the shape of the
+  plan is known, and again each time the scope grows, the planner checks
+  whether the task holds several releases — at least two self-sufficient
+  perimeters and a signal — and, if so, proposes a split with the
+  `split_task.py --handover` preview; on the user's yes the story is
+  narrowed to slice 1 and gains its `Split` section. No split check on
+  `kind:bug`: the surplus beyond the minimal fix is offered as an Iceberg
+  issue. As soon as the first round **converges** (the
   plan has all required headings — `Problem`, `Goal`, `Decisions`,
   `Contracts`, `Design`, `Acceptance criteria`, `Task breakdown` — or
   the user says "write it"), write the story file and overwrite it on
@@ -97,7 +107,10 @@ question moments"):
 - **REVIEW (invoked)**: spawn the plan reviewers in parallel (one
   message). Round 1 = the **5 global reviewers**; round 2+ = the same 5
   **plus `qs-plan-delta-auditor`** fed an in-context diff + the prior
-  round's accepted findings (the notes left out — see TRIAGE). Round 2
+  round's accepted findings (the notes left out — see TRIAGE). Every
+  round also spawns `qs-plan-slice-auditor` (QS-472: is each slice
+  self-sufficient, is the order right — or is a split missing), and
+  records the `split_hash` of a story that has a `Split` section. Round 2
   runs automatically, once, when
   round 1 accepted a `critical` finding. See
   [adversarial-review.md](adversarial-review.md).
@@ -118,8 +131,12 @@ question moments"):
   kept out becomes a follow-up, and a decision that changes a rule is
   marked durable (skipped only on "skip alignment", which still marks
   the durable decisions). Then an **advisory** gate (never hard-blocks) — if
-  the plan changed since the last review, or open criticals remain, the
-  agent asks but the user decides. Determine `NEXT_PHASE`, chosen by the
+  the plan changed since the last review, open criticals remain, or the
+  `Split` section changed since the last review (its `split_hash`), the
+  agent asks but the user decides. Then, when the story has a `Split`
+  section, **file the split**: `split_task.py` files the later slices,
+  then retitles the issue, then hands over the issues the task blocks
+  (QS-472). Determine `NEXT_PHASE`, chosen by the
   task's declared target (`target:factory` → `implement-setup-task`,
   `target:product` → `implement-task`; QS-321 — never inferred from
   paths; an unusable target STOPs and asks the user), commit + push,
@@ -146,7 +163,9 @@ auto-commits, pushes, opens PR after green quality gate; then runs the
 **review loop** on that PR in the same session and records every round
 in the review ledger `docs/stories/QS-<N>.review_ledger.json` (via
 `scripts/qs/review_ledger.py`); may file follow-up issues through
-`create_issue.py`, only on the user's yes (QS-471).
+`create_issue.py`, only on the user's yes (QS-471); may split the story
+before the PR opens, through `split_task.py`, only on the user's yes
+(QS-472).
 **Output**: PR opened with quality checklist and risk assessment,
 reviewed, fixed, its follow-ups offered as linked issues, and summarised
 in one PR comment.
@@ -158,6 +177,13 @@ in one PR comment.
    already has an open PR, skip the implementation and go to the review
    loop (step 6).
 2. TDD: write failing tests → implement minimum code → refactor.
+   **Split before the PR** (QS-472, never on `kind:bug`): a story that
+   turns out to hold several releases can still be split, at a green
+   point of the TDD cycle — a local commit S of everything, the split
+   proposal, the story narrowed to slice 1, one `qs-plan-slice-auditor`
+   pass, the removal of the code that leaves slice 1, then
+   `split_task.py`. Once the PR is open there is no split: what is left
+   becomes follow-ups.
 3. Present a short implementation summary (files modified, design
    decisions, risks) and go straight to the gate — no confirmation.
 4. **ALWAYS** run the impacted inner-loop gate

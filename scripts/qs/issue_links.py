@@ -24,13 +24,16 @@ Usage::
     python scripts/qs/issue_links.py show --issue N
     python scripts/qs/issue_links.py add --issue N [--parent P] [--blocked-by M[,M…]]
     python scripts/qs/issue_links.py sync --issue N
+    python scripts/qs/issue_links.py remove --issue N --blocked-by M[,M…]
 
 :func:`read_open_issues` (QS-470) reads every open issue with its links in
 one paginated query, for ``what_next.py``.
 
 ``show`` prints the issue's links; ``add`` posts the missing ones and
 refreshes the text copy; ``sync`` rewrites the text copy from the native
-links (a link changed by hand). Exit codes: 0 = done; 1 = a link or the
+links (a link changed by hand); ``remove`` (QS-472) deletes "blocked by"
+links and refreshes the text copy — the cleanup of a split the user
+regrets. Exit codes: 0 = done; 1 = a link or the
 text copy failed, or the links could not be read (an ``{"error",
 "detail"}`` object); 2 = bad arguments, nothing run.
 
@@ -487,30 +490,26 @@ def _is_marker(line: str, marker: str) -> bool:
     return len(text) - len(stripped) <= 3 and stripped.rstrip() == marker
 
 
-def _scan(lines: list[str]) -> tuple[str, int, int, str]:
-    """Locate the block in ``lines`` (each with its own line ending).
+def _fence_walk(lines: list[str]) -> tuple[list[bool], str]:
+    """Which of ``lines`` are inside a code fence, and the fence left open.
 
-    Returns ``(status, start, end, open_fence)``: ``status`` is
-    ``"none"``, ``"broken"`` or ``"ok"`` — with the indexes of the two
-    marker lines when ``"ok"`` — and ``open_fence`` is the top-level fence
-    still open at the end of the body (``""`` when none). A marker is a
-    whole line, ignored inside a code block. Fences follow CommonMark: a
-    closing fence uses the opening one's character, is at least as long
-    and carries no info string; a backtick fence's info string holds no
-    backtick (```` ```x``` ```` is inline code, not a fence); a fence may
-    open on a list item's first line (``- ```` ``, ``1. ```` ``) or inside
-    the item, and then ends with the item — at the first non-blank line
-    indented less than the item's content; a top-level fence left open
-    runs to the end of the body. The block is the last start marker
-    followed by an end marker; a start with no end after it, or an end
-    with no start before it, makes the block broken.
+    Returns ``(flags, open_fence)``: ``flags[i]`` is true when line ``i``
+    is fenced — the opening and closing delimiter lines included — and
+    ``open_fence`` is the top-level fence still open at the end (``""``
+    when none). Each line may carry its line ending or not. Fences follow
+    CommonMark: a closing fence uses the opening one's character, is at
+    least as long and carries no info string; a backtick fence's info
+    string holds no backtick (```` ```x``` ```` is inline code, not a
+    fence); a fence may open on a list item's first line (``- ```` ``,
+    ``1. ```` ``) or inside the item, and then ends with the item — at the
+    first non-blank line indented less than the item's content; a
+    top-level fence left open runs to the end.
     """
+    flags: list[bool] = []
     fence = ""
     fence_col = 0
     items: list[int] = []
-    starts: list[int] = []
-    ends: list[int] = []
-    for index, line in enumerate(lines):
+    for line in lines:
         text = line.rstrip("\r\n")
         indent = len(text) - len(text.lstrip(" "))
         blank = not text.strip()
@@ -519,6 +518,7 @@ def _scan(lines: list[str]) -> tuple[str, int, int, str]:
             run, info = (match.group(2), match.group(3)) if match else ("", "x")
             if run[:1] == fence[0] and len(run) >= len(fence) and not info.strip():
                 fence = ""
+            flags.append(True)
             continue
         fence = ""  # a list item's fence ends with the item
         if not blank:
@@ -533,12 +533,43 @@ def _scan(lines: list[str]) -> tuple[str, int, int, str]:
         match = _FENCE_RE.match(content)
         if match and not (match.group(2)[0] == "`" and "`" in match.group(3)):
             fence, fence_col = match.group(2), (items[-1] if items else 0)
+            flags.append(True)
+            continue
+        flags.append(False)
+    return flags, (fence if not fence_col else "")
+
+
+def fenced_lines(lines: list[str]) -> list[bool]:
+    """One flag per line: true inside a code fence, its delimiter lines included (QS-472).
+
+    The one definition of "which lines are fenced", shared with
+    ``split_task.py`` (see :func:`_fence_walk`).
+    """
+    return _fence_walk(lines)[0]
+
+
+def _scan(lines: list[str]) -> tuple[str, int, int, str]:
+    """Locate the block in ``lines`` (each with its own line ending).
+
+    Returns ``(status, start, end, open_fence)``: ``status`` is
+    ``"none"``, ``"broken"`` or ``"ok"`` — with the indexes of the two
+    marker lines when ``"ok"`` — and ``open_fence`` is the top-level fence
+    still open at the end of the body (``""`` when none). A marker is a
+    whole line, ignored inside a code block (see :func:`_fence_walk` for
+    the fence rules). The block is the last start marker followed by an
+    end marker; a start with no end after it, or an end with no start
+    before it, makes the block broken.
+    """
+    flags, open_fence = _fence_walk(lines)
+    starts: list[int] = []
+    ends: list[int] = []
+    for index, line in enumerate(lines):
+        if flags[index]:
             continue
         if _is_marker(line, START):
             starts.append(index)
         elif _is_marker(line, END):
             ends.append(index)
-    open_fence = fence if not fence_col else ""
     if not starts and not ends:
         return "none", -1, -1, open_fence
     if not starts or not ends or ends[0] < starts[0]:
@@ -655,12 +686,29 @@ def _normalized(text: str) -> str:
     return "\n".join(line.rstrip() for line in text.replace("\r\n", "\n").split("\n")).strip()
 
 
+def _body_unchanged(issue: int, body: str) -> str | None:
+    """``None`` when the issue's body is still ``body``; else why it cannot be written.
+
+    Read once more right before writing a body whole: an edit made in the
+    meantime (the web UI) wins. The reason is ``"could not be read
+    again"`` or ``"was edited meanwhile"``.
+    """
+    current = _rest_body(issue)
+    if current is None:
+        return "could not be read again"
+    if _normalized(current) != _normalized(body):
+        return "was edited meanwhile"
+    return None
+
+
 def sync_text(issue: int, known: Sequence[dict[str, Any]] = ()) -> str:
     """Refresh the text copy of ``issue`` from its native links.
 
     The links of ``known`` (a list from :func:`add_links`) whose status is
     ``added`` or ``already`` are merged in, so that a read lagging behind
-    a write cannot leave them out. Returns ``"updated"``, ``"unchanged"``
+    a write cannot leave them out; a blocker of ``known`` whose status is
+    ``removed`` or ``absent`` (:func:`remove_links`) is left out for the
+    same reason. Returns ``"updated"``, ``"unchanged"``
     or ``"failed"`` (a refused write, a broken block, or a body edited
     since it was read — the reason goes to stderr). Raises
     :class:`LinkError` when the links cannot be read.
@@ -669,6 +717,8 @@ def sync_text(issue: int, known: Sequence[dict[str, Any]] = ()) -> str:
     parent = links["parent"]["number"] if links["parent"] else None
     blockers = {ref["number"] for ref in links["blocked_by"]}
     for link in known:
+        if link["type"] == "blocked_by" and link["status"] in ("removed", "absent"):
+            blockers.discard(link["target"])
         if link["status"] not in ("added", "already"):
             continue
         if link["type"] == "parent" and parent is None:
@@ -682,11 +732,8 @@ def sync_text(issue: int, known: Sequence[dict[str, Any]] = ()) -> str:
         return "failed"
     if _normalized(new_body) == _normalized(body):
         return "unchanged"
-    # Read the body once more right before writing it whole: an edit made
-    # in the meantime (the web UI) wins over the copy.
-    current = _rest_body(issue)
-    if current is None or _normalized(current) != _normalized(body):
-        reason = "could not be read again" if current is None else "was edited meanwhile"
+    reason = _body_unchanged(issue, body)
+    if reason is not None:
         print(f"issue #{issue}: its body {reason}; the text copy is not written", file=sys.stderr)
         return "failed"
     result = run_gh(["api", "-X", "PATCH", f"{ISSUES}{issue}", "-f", f"body={new_body}"], check=False)
@@ -694,6 +741,82 @@ def sync_text(issue: int, known: Sequence[dict[str, Any]] = ()) -> str:
         print(f"issue #{issue}: body write refused: {result.stderr.strip()}", file=sys.stderr)
         return "failed"
     return "updated"
+
+
+def retitle_and_mark(issue: int, title: str, marker: str, *, known_title: str, known_body: str) -> dict[str, Any]:
+    """Set the title of ``issue`` and put ``marker`` as its body's first line (QS-472, D11).
+
+    ``known_title`` and ``known_body`` are the values the caller read.
+    Returns ``{"retitled", "marked", "status", "detail"}``: ``status`` is
+    ``"unchanged"`` (the title is ``title`` and the body's first line is
+    the marker — no call is made), ``"updated"`` or ``"failed"``;
+    ``retitled`` and ``marked`` say what this call wrote. The one PATCH
+    always sends both ``title=`` and ``body=``. The marked body is the
+    marker, a blank line, then the body as read, in the body's own line
+    ending; an empty body becomes the marker alone. A body edited since it
+    was read is never overwritten (``failed``). Never raises the errors it
+    expects: ``gh`` vanishing in the middle is ``failed`` too.
+    """
+    retitle = known_title != title
+    mark = known_body.split("\n", 1)[0].rstrip("\r") != marker
+    if not retitle and not mark:
+        return {"retitled": False, "marked": False, "status": "unchanged", "detail": ""}
+    body = known_body
+    if mark:
+        eol = "\r\n" if "\r\n" in known_body else "\n"
+        body = marker + eol + eol + known_body if known_body else marker
+    try:
+        reason = _body_unchanged(issue, known_body)
+        if reason is not None:
+            return {"retitled": False, "marked": False, "status": "failed", "detail": f"its body {reason}"}
+        result = run_gh(
+            ["api", "-X", "PATCH", f"{ISSUES}{issue}", "-f", f"title={title}", "-f", f"body={body}"], check=False
+        )
+    except _RUN_ERRORS as exc:
+        return {"retitled": False, "marked": False, "status": "failed", "detail": str(exc) or repr(exc)}
+    if result.returncode != 0:
+        detail = result.stderr.strip() or f"gh api exited {result.returncode}"
+        return {"retitled": False, "marked": False, "status": "failed", "detail": detail}
+    return {"retitled": retitle, "marked": mark, "status": "updated", "detail": ""}
+
+
+# ---------------------------------------------------------------------------
+# Removing a link
+# ---------------------------------------------------------------------------
+
+
+def _delete(issue: int, blocker: int) -> dict[str, Any]:
+    rest_id, error = _rest_id(blocker)
+    if rest_id is None:
+        return _link("blocked_by", blocker, "failed", error)
+    result = run_gh(["api", "-X", "DELETE", f"{ISSUES}{issue}/dependencies/blocked_by/{rest_id}"], check=False)
+    if result.returncode != 0:
+        return _link("blocked_by", blocker, "failed", result.stderr.strip() or f"gh api exited {result.returncode}")
+    return _link("blocked_by", blocker, "removed")
+
+
+def remove_links(issue: int, blocked_by: Sequence[int]) -> list[dict[str, Any]]:
+    """Delete the "blocked by" links of ``issue`` toward ``blocked_by`` (QS-472, D15).
+
+    Returns one entry per requested blocker, shaped as in
+    :func:`add_links`, with the status ``"removed"``, ``"absent"`` (no
+    such link — nothing is written) or ``"failed"``. One failed link —
+    ``gh`` vanishing in the middle included — never stops the others.
+    Raises :class:`LinkError` when the current links cannot be read (and
+    lets the subprocess error of that first read propagate). The text copy
+    is not refreshed here: callers run :func:`sync_text` once, after.
+    """
+    current = read_links(issue)
+    links: list[dict[str, Any]] = []
+    for blocker in dict.fromkeys(blocked_by):
+        if not _has_link(current, "blocked_by", blocker):
+            links.append(_link("blocked_by", blocker, "absent"))
+            continue
+        try:
+            links.append(_delete(issue, blocker))
+        except _RUN_ERRORS as exc:
+            links.append(_link("blocked_by", blocker, "failed", str(exc) or repr(exc)))
+    return links
 
 
 # ---------------------------------------------------------------------------
@@ -734,7 +857,10 @@ def _cmd_show(args: argparse.Namespace) -> int:
 
 def _cmd_add(args: argparse.Namespace) -> int:
     try:
-        links = add_links(args.issue, parent=args.parent, blocked_by=args.blocked_by or [])
+        if args.command == "remove":
+            links = remove_links(args.issue, args.blocked_by)
+        else:
+            links = add_links(args.issue, parent=args.parent, blocked_by=args.blocked_by or [])
     except (LinkError, OSError) as exc:
         return _error(exc)
     try:
@@ -758,20 +884,23 @@ def _cmd_sync(args: argparse.Namespace) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Read and write an issue's native GitHub links.")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("show", "add", "sync"):
+    for name in ("show", "add", "sync", "remove"):
         cmd = sub.add_parser(name)
         cmd.add_argument("--issue", type=positive, required=True)
         if name == "add":
             cmd.add_argument("--parent", type=positive, default=None)
+        if name in ("add", "remove"):
             # `extend`: a repeated flag adds its values (review round 2 F-023).
-            cmd.add_argument("--blocked-by", type=positive_list, action="extend", default=None)
+            cmd.add_argument(
+                "--blocked-by", type=positive_list, action="extend", default=None, required=name == "remove"
+            )
     args = parser.parse_args(argv)
-    if args.command == "add":
-        if args.parent is None and not args.blocked_by:
-            parser.error("add needs --parent or --blocked-by")
-        if args.parent == args.issue or args.issue in (args.blocked_by or []):
+    if args.command == "add" and args.parent is None and not args.blocked_by:
+        parser.error("add needs --parent or --blocked-by")
+    if args.command in ("add", "remove"):
+        if getattr(args, "parent", None) == args.issue or args.issue in (args.blocked_by or []):
             parser.error(f"issue #{args.issue} cannot be its own parent or blocker")
-    handler = {"show": _cmd_show, "add": _cmd_add, "sync": _cmd_sync}[args.command]
+    handler = {"show": _cmd_show, "add": _cmd_add, "sync": _cmd_sync, "remove": _cmd_add}[args.command]
     return handler(args)
 
 
