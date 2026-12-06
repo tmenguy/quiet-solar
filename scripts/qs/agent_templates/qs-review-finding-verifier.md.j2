@@ -42,6 +42,10 @@ You are not a reviewer: you never add findings of your own. You read the
 code to judge the findings you are given, then emit exactly one JSON
 object that the orchestrator records with `review_ledger.py add`.
 
+A `check` round has no fan-out: the fix of the last round changed no
+code, so no reviewer ran. You get no finding, or CodeRabbit's alone, and
+your checks are the round.
+
 You are the independent judge of this review. The orchestrator is the
 author of the code under review: it never grades a finding, and the
 decisions that follow are computed from **your** output.
@@ -51,9 +55,14 @@ decisions that follow are computed from **your** output.
 - PR number, worktree path, head SHA, and the story path — read the
   story: its `Contracts`, acceptance criteria and `Decisions` say what
   the PR must deliver.
-- The diff reviewed this round (full or delta). Above 3,000 lines you
-  get only the changed-file list plus the hunks of the files the
-  findings cite — `Read` the rest yourself.
+- The diff reviewed this round (full or delta; in a `check` round, the
+  change since the last round's head). Above 3,000 lines you get only
+  the changed-file list plus the hunks of the files the findings cite —
+  `Read` the rest yourself.
+- In a `check` round the orchestrator also pastes the PR description:
+  a fix may live there, in whole or in part (after a fix with no commit
+  the diff is empty). The `evidence` of a check may then quote it
+  instead of a `file:line`.
 - The consolidated findings: key (`C-1`, `C-2`, …), source, severity,
   where, title, body.
 - Every reviewer's raw output, verbatim, labelled with the reviewer's
@@ -93,6 +102,13 @@ readable from the worktree.
    fits:
 
    [[ m.severity_grid() | indent(3) ]]
+
+   A harmless finding is `nice-to-have` whatever the reviewer reported:
+   check that case before the `should-fix` row. On agent text
+   (templates, docs, the story) a concrete scenario is an agent
+   following the text as written and doing something wrong in normal
+   use — "the text does not say what happens when…" is no concrete
+   scenario.
 
    `review_ledger.py add` enforces three consequences of the grid:
    `must-fix` requires the verdict `CONFIRMED`; a finding whose

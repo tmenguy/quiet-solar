@@ -161,6 +161,18 @@ def test_verifier_contract(harness: str) -> None:
     assert "acceptance criterion or Contract" in grid["must-fix"]
     assert "does not claim to handle" in grid["should-fix"]
     assert "no concrete scenario" in grid["nice-to-have"]
+    # QS-479 C6 — "confirmed but harmless" has a level, and the sentence is its whole definition.
+    assert "or a harmless one: the user is asked before anything happens and nothing is lost" in grid["nice-to-have"]
+    after_grid = flat[flat.index("| `nice-to-have` |") :][:1100]
+    assert "whatever the reviewer reported" in after_grid and "before the `should-fix` row" in after_grid
+    assert "following the text as written" in after_grid
+    assert "is no concrete scenario" in after_grid
+    # QS-479 C1 — the check round: no fan-out, and the PR description after a fix with no commit.
+    intro = flat[: flat.index("## Input")]
+    assert "`check` round" in intro and "no fan-out" in intro
+    inputs = flat[flat.index("## Input") : flat.index("## What to do")]
+    assert "`check` round" in inputs and "the PR description" in inputs
+    assert "a fix may live there" in inputs and "Only that round gets it" not in inputs  # review fix F-002
     # C-9 — graded is final, in both directions.
     assert "`graded`" in flat and "both directions" in flat
     # C-11 — needs_user's three triggers.
@@ -175,6 +187,18 @@ def test_verifier_contract(harness: str) -> None:
     # The grid is the verifier's alone: no reviewer or implement agent renders it.
     for other in (*_REVIEWERS, "qs-implement-task", "qs-implement-setup-task"):
         assert "does not claim to handle" not in _body(harness, f"{other}.md"), other
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+def test_edge_case_hunter_skips_agent_text(harness: str) -> None:
+    """QS-479 D11: in a delta round the hunter reviews code and skips agent text."""
+    flat = _norm(_body(harness, "qs-review-edge-case-hunter.md"))
+    at = flat.index("skips agent text")
+    sentence = flat[flat.rindex(". ", 0, at) : flat.index(". ", at)]
+    assert "delta round" in sentence
+    for path in ("`docs/`", "`scripts/qs/agent_templates/`"):
+        assert path in sentence, path
+    assert flat.count("skips agent text") == 1  # a full round reads agent text
 
 
 # --------------------------------------------------------------------------- #
@@ -234,6 +258,28 @@ def test_loop_contract(harness: str, filename: str, mode: str) -> None:
     for reason in ("`cap`", "`unverified`", "`coderabbit`"):
         assert f"- {reason} —" in _norm(_section(loop, "#### Action `ask-user`")), reason
     assert "sleep <coderabbit_wait>" in loop
+
+    # QS-479 AC-5 — the check round, the cap question, and the note of a follow-up.
+    review = _norm(_section(loop, "#### Action `review`"))
+    assert "a `check` round" in review
+    spawn = review[review.index("3. **Spawn the reviewers.**") : review.index("4. **Consolidate.**")]
+    assert "a `check` round" in spawn and "no reviewer" in spawn
+    audit = review[review.index("**Doc-maintenance audit.**") : review.index("5. **Verify.**")]
+    assert "`check` round" in audit and "skip this audit" in audit
+    verify = review[review.index("5. **Verify.**") : review.index("6. **Record.**")]
+    assert "a `check` round" in verify and "the PR description" in verify
+    # Review fix F-002: every check round gets it — a fix may be in the PR body in part only.
+    assert "a fix may live there" in verify
+    assert "When that diff is empty" not in verify and "only that round gets it" not in verify
+    assert "a non-null `reason` → report it" in review
+    ask = _norm(_section(loop, "#### Action `ask-user`"))
+    cap = ask[ask.index("- `cap` —") : ask.index("- `unverified` —")]
+    for token in ("`tally`", "`recommended` is `extend`", "stop here", '"finish (recommended)"'):
+        assert token in cap, token
+    assert "`recommended`" in _norm(loop[: loop.index("#### Action `review`")])
+    done = _norm(_section(loop, "#### Action `done`"))
+    drafts = done[done.index("3. **Print the drafts**") : done.index("4. Ask **one** question")]
+    assert "its `note`" in drafts
 
     # One push per round: the ledger commit waits for the fix.
     triage = _section(loop, "#### Action `triage`")
@@ -322,6 +368,9 @@ def test_loop_names_every_ledger_rule_holder_not_the_rules(harness: str, filenam
         assert bucket not in loop, bucket
     assert "bug-product" not in loop
     assert not re.search(r"round (?:≥|>=|≤|<=) ?\d", loop)
+    # QS-479: the late-round rules and the check round are read from the JSON too.
+    assert not re.search(r"[Ff]rom round \d", loop)
+    assert "text-only" not in loop
 
 
 @pytest.mark.parametrize("harness", _HARNESSES)

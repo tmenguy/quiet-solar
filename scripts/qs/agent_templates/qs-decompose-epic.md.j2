@@ -166,7 +166,8 @@ invocations**:
   whole document.
 - **Round 2+:** the same 5 **plus `qs-plan-delta-auditor`**, fed an
   in-context unified diff of the previously-reviewed and the current
-  text plus the prior round's accepted findings.
+  text plus the prior round's accepted findings — the notes left out
+  (`resolved (note)`, see TRIAGE).
 
 Artifacts: `qs-plan-critic` — document text only;
 `qs-plan-concrete-planner` — document + file tree + source snippets;
@@ -189,7 +190,7 @@ valid answer. See
   delta-auditor says is still present flips back to `open`.
 - Present deltas first.
 - [[ m.plan_auto_triage("document") | indent(2) ]]
-- Fold accepted findings into the document; set
+- Fold in what the rule above folds — into the document; set
   `changed-since-last-review` = false; → DISCUSS.
 
 ### RESUME (re-entry — e.g. to file the next wave)
