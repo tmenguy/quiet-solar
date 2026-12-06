@@ -205,10 +205,11 @@ invocations**:
   `qs-plan-delta-auditor`**. Hold both the previously-reviewed plan text
   and the current text in-session, compute a unified **in-context diff**
   (no snapshot files, no git diff), and paste that diff plus the
-  prior round's accepted-findings list into the delta-auditor's prompt.
+  prior round's accepted-findings list — the notes left out
+  (`resolved (note)`, see TRIAGE) — into the delta-auditor's prompt.
   The delta-auditor has `tools: Read` only and never diffs anything
-  itself — its job is to (a) verify prior accepted findings were resolved
-  and (b) flag new contradictions the edits introduced.
+  itself — its job is to (a) verify the findings of that list were
+  resolved and (b) flag new contradictions the edits introduced.
 
 Pass each global reviewer its usual artifact: `qs-plan-critic` — plan
 text only; `qs-plan-concrete-planner` — plan + file tree + source
@@ -233,9 +234,9 @@ for each lens. → TRIAGE.
 - **Present deltas first.** Even though the global five ran on the whole
   plan, surface **new / changed / resolved** up front.
 - [[ m.plan_auto_triage("story") | indent(2) ]]
-- Fold accepted findings into the story file; record state in
-  "Adversarial Review Notes"; set `changed-since-last-review` = false;
-  → DISCUSS by default.
+- Fold in what the rule above folds — into the story file; record
+  state in "Adversarial Review Notes"; set `changed-since-last-review` =
+  false; → DISCUSS by default.
 
 ### FINALIZE (on confirmed intent)
 

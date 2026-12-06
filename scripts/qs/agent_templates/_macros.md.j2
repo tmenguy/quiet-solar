@@ -204,11 +204,18 @@ out) and the **acceptance** (how the user will tell it works).
 Nothing fails → ask nothing, and start. Never ask what the issue, the
 repo or a command already answers.
 [%- endmacro -%]
+{#- QS-479 C7: from round 2 on a plan review changes the document only for
+    `critical` and `redesign` findings — every accepted finding adds text,
+    and the next round attacks that text. The rule is one paragraph after
+    the macro's last list item: the tests read "reopen" inside a
+    1500-character window from the macro's first words. -#}
 [%- macro plan_auto_triage(document) -%]
+[% set notes = "`### Notes for the child planners` under `## Adversarial review record`" if document == "document" else "`### Notes for the implementer` under `## Adversarial Review Notes`" %]
 **You triage the findings yourself (QS-455).** The user is not asked to
 sort technical findings. For each one, decide:
 
-- **accept** — fold it into the [[ document ]];
+- **accept** — fold it into the [[ document ]] (from round 2 on: only
+  what the rule below folds);
 - **reject** — with a one-line reason;
 - **defer** — move it to `Open questions`, with the assumption you used
   meanwhile.
@@ -224,6 +231,22 @@ Your message after a review holds only:
 3. one line of counts (accepted / rejected / deferred);
 4. the rejected list, by ID with its reason — the user may reopen any
    of them.
+
+**From round 2 on, only an accepted `critical` or `redesign` finding is
+folded into the [[ document ]] (QS-479).** An accepted `improve` or
+`clarify` finding is one line under
+[[ notes ]],
+marked `resolved (note)` — a mark on the `resolved` state, not a new
+state. The rest of the [[ document ]] is not changed for it, and it is
+left out of the list given to the delta-auditor. Two exceptions are
+corrected in place, with no note line, and stay in that list:
+
+- a `clarify` finding on a `Contracts` entry or an acceptance criterion
+  corrects that entry — binding text stays unambiguous;
+- a sentence that a reviewer shows false is replaced by the true one,
+  with nothing added — what is missing stays a note.
+
+A `defer`, a `reject` and a `discuss` finding are handled as in round 1.
 [%- endmacro -%]
 [%- macro plan_auto_round_two() -%]
 **Automatic round 2 (once).** When the triage of round 1 accepted at
@@ -579,7 +602,7 @@ Read the JSON:
 
 - `discarded: true` → tell the user "round N was not finished — redoing
   it" (`start-round` redoes it as it was asked for, flags included).
-- `mode: full` with a non-null `reason` → report the reason.
+- a non-null `reason` → report it, whatever the `mode`.
 - `status: no-change` → nothing to review on this head: go back to
   `next-round`.
 - exit 1 whose error ends with "committed unfinished", "recovery
@@ -599,14 +622,16 @@ python scripts/qs/review_ledger.py show --issue {{issue}} --format md
 [%- endmacro -%]
 [%- macro review_delta_diff() -%]
 The delta diff (pasted or passed to the delta reviewers, and given to
-the verifier):
+the verifier) — a `check` round uses the same diff, for the verifier
+only:
 
 ```bash
 git diff <base>..<head> -- . ':(exclude)docs/stories/QS-{{issue}}.review_ledger.json'
 ```
 
-Rounds 1–2 are always full; a forced, non-ancestor or merge-crossing
-round is full too (`start-round` says why).
+`start-round` picks the `mode` and says why (`reason`): rounds 1–2 are
+always full, and so is a round asked with `--force-full`, or one whose
+`base` is not an ancestor or is crossed by a merge.
 [%- endmacro -%]
 [%- macro review_consolidate() -%]
 Deduplicate across reviewers (`file:line` + similar text → one entry)
@@ -646,6 +671,13 @@ it:
 ```bash
 python scripts/qs/review_ledger.py show --issue {{issue}} --format json --head <head>
 ```
+
+In a `check` round there was no fan-out: the verifier gets the delta
+diff (the change since `base` — empty after a fix with no commit), the
+ledger, the PR description, pasted
+(`gh pr view {{pr_number}} --json body --jq .body` — a fix may live
+there, in whole or in part), and the consolidated findings if any —
+CodeRabbit's alone — with the wrapper's raw output.
 
 It answers with exactly one fenced `json` block holding one object
 (`"mode": "verified"`): per finding a verdict, `reproduces_when`, the
@@ -703,7 +735,7 @@ QS_LEDGER
 |---|---|
 | `must-fix` | traced in the code (verdict `CONFIRMED`) **and** it happens in normal use of what the story delivers — wrong result, crash, lost data, blocked pipeline step — or an acceptance criterion or Contract is not met. A situation the story explicitly handles (a resume, a retry) is normal use |
 | `should-fix` | real, but needs a situation the story does not claim to handle (hand-edited file, concurrent runs), or its effect disappears without user action and without data loss |
-| `nice-to-have` | no concrete scenario |
+| `nice-to-have` | no concrete scenario — or a harmless one: the user is asked before anything happens and nothing is lost |
 [%- endmacro -%]
 {#- QS-455 D2: the review loop, run by the implement agent on its own PR.
     One macro for both implement templates (DEC-12). It holds no rule:
@@ -735,8 +767,10 @@ again — until `done` or an answer that ends the session. Each action is
 
 `next-round` also returns `round` (the last round), `max` (the round
 cap), `fix` (accepted this round — to fix), `unchecked` (accepted
-earlier, not checked since: the verifier did not run), `open`, `reason`
-and `coderabbit_wait`.
+earlier, not checked since: the verifier did not run), `open`, `reason`,
+`coderabbit_wait`, `recommended` (the answer to recommend at the round
+cap, else `null`) and `tally` (per round: the findings it reported, and
+how many of them are `must-fix`).
 
 #### Action `review`
 
@@ -755,7 +789,11 @@ and `coderabbit_wait`.
    [[ "`Agent` invocations" if harness == "claude" else "sub-agent invocations" ]]), with the inputs of the table
    below. Tell every reviewer to ignore
    `docs/stories/QS-{{issue}}.review_ledger.json` (review bookkeeping,
-   not code). A `coderabbit` round has the CodeRabbit wrapper alone.
+   not code). A `coderabbit` round has the CodeRabbit wrapper alone. So
+   does a `check` round, at most: `start-round` opened it because the
+   fix of the last round changed no code, so it has no reviewer — an
+   empty `roster` means nothing to spawn and nothing to consolidate, and
+   the verifier's checks are the round.
 
    | Agent | Full round | Delta round |
    |---|---|---|
@@ -791,7 +829,7 @@ and `coderabbit_wait`.
    `## Doc maintenance` justification." Fetch the PR's changed paths
    via `gh pr diff {{pr_number}} --name-only` (uncapped — the
    `gh pr view --json files` form truncates at 100 files). A
-   `coderabbit` round skips this audit.
+   `coderabbit` round and a `check` round skip this audit.
 
 5. **Verify.**
 
@@ -929,8 +967,10 @@ The loop is over.
       `blocked`, else "free") and body. The body is understood without
       opening QS-{{issue}}: first line `Follow-up of QS-{{issue}}`, then
       `## Why this exists` (for a finding: its round, `where`,
-      `evidence` and `reproduces_when`; for a discovery: its `line`; one
-      paragraph per item of a group), `## Scope` and `## Done when`.
+      `evidence` and `reproduces_when`, and its `note` when it has one,
+      quoted — for a decision left to the user it states the question
+      and the options; for a discovery: its `line`; one paragraph per
+      item of a group), `## Scope` and `## Done when`.
       Never write `Refs #<N>`, in any letter case
       (`targets.parse_parent_epic` reads it as a parent epic), and never
       the links block: the script appends it. Labels: `kind:bug` if any
@@ -1043,9 +1083,13 @@ QS_COMMENT
 `reason`, and record the answer:
 
 - `cap` — round `round` reached the cap `max` with findings still to
-  fix. "fix and run one more round" (recommended) →
+  fix. Show the `tally` first, one line per round. When `recommended` is
+  `extend`: "fix and run one more round (recommended)" →
   `cap --decision extend`; "finish" → `cap --decision finish --note
-  "<the user's reason>"`.
+  "<the user's reason>"`. When it is `finish` — `cap` refuses `extend`:
+  "finish (recommended)" → `cap --decision finish --note "<the user's
+  reason>"`; "stop here" → record nothing and stop here: the next
+  session gets the same question.
 - `unverified` — the verifier did not run in the last round, so
   `unchecked` findings were never checked. "re-run the round"
   (recommended) → the action `review` with `--force-full`; "finish" →

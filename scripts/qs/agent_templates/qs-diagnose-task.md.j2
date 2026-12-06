@@ -272,13 +272,15 @@ sub-agent invocations**:
   compute a unified **in-context diff** (no snapshot files, no git
   diff), and paste that diff plus the prior round's accepted-findings
 [% if harness == "claude" %]
-  list into the delta-auditor's prompt. The delta-auditor has
+  list — the notes left out (`resolved (note)`, see TRIAGE) — into the
+  delta-auditor's prompt. The delta-auditor has
   `tools: Read` only and never diffs anything itself — its job is to (a)
 [% else %]
-  list into the delta-auditor's prompt. The delta-auditor is read-only
+  list — the notes left out (`resolved (note)`, see TRIAGE) — into the
+  delta-auditor's prompt. The delta-auditor is read-only
   and never diffs anything itself — its job is to (a)
 [% endif %]
-  verify prior accepted findings were resolved and (b) flag new
+  verify the findings of that list were resolved and (b) flag new
   contradictions the edits introduced. (If it turns out to be
   artifact-shape-specific, a strictly shape-neutral one-line adaptation
   is a sanctioned, recorded story amendment — anything larger escalates
@@ -308,9 +310,9 @@ Pass each diagnosis reviewer its artifact: `qs-diag-root-cause-skeptic`
 - **Present deltas first.** Surface **new / changed / resolved** up
   front.
 - [[ m.plan_auto_triage("story") | indent(2) ]]
-- Fold accepted findings into the story file; record state in
-  "Adversarial Review Notes"; set `changed-since-last-review` = false;
-  → DIAGNOSE by default.
+- Fold in what the rule above folds — into the story file; record
+  state in "Adversarial Review Notes"; set `changed-since-last-review` =
+  false; → DIAGNOSE by default.
 
 ### FINALIZE (on confirmed intent)
 

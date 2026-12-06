@@ -1743,6 +1743,7 @@ def test_start_round_roster(led: Ledger, mod: ModuleType, lane: str) -> None:
     led.commit_ledger()
     out4 = led.start("--lane", lane, "--coderabbit")
     assert (out4["mode"], out4["roster"]) == ("coderabbit", [_RABBIT])
+    assert mod._roster(lane, "check") == []  # QS-479 C1: a check round has no reviewer, in any lane
 
 
 def _round1(led: Ledger, coderabbit: str) -> None:
@@ -2038,6 +2039,54 @@ def _t_round_3_refuted_should_fix(led: Ledger) -> None:
     led.add(_obj([_finding(severity="should-fix", verdict="REFUTED")]))
 
 
+def _t_needs_user_in(round_n: int, severity: str) -> Callable[[Ledger], None]:
+    """A finding that carries a question (``needs_user``), reported in round ``round_n``."""
+
+    def build(led: Ledger) -> None:
+        _empty_rounds(led, round_n - 1)
+        led.start()
+        led.add(_obj([_finding(severity=severity, needs_user=True, note="two fixes differ: A or B")]))
+
+    return build
+
+
+def _t_flip_flop_in(round_n: int, severity: str) -> Callable[[Ledger], None]:
+    """Round ``round_n`` undoes F-001, accepted and fixed one round earlier: F-002 is the flip-flop."""
+
+    def build(led: Ledger) -> None:
+        _empty_rounds(led, round_n - 2)
+        _accepted_round1(led)
+        led.start()
+        led.add(_obj([_finding(severity=severity, kind="FLIP-FLOP", ref="F-001")], [_check("F-001")]))
+
+    return build
+
+
+def _t_challenged_in(round_n: int, severity: str) -> Callable[[Ledger], None]:
+    """Round ``round_n`` raises F-001 again, which the user rejected one round earlier."""
+
+    def build(led: Ledger) -> None:
+        _empty_rounds(led, round_n - 2)
+        led.round(_obj([_finding()]), {"F-001": ("rejected", "user")})
+        _commit(led.repo, "a.py", "two\n")
+        led.start()
+        led.add(_obj([_finding(severity=severity, kind="FLIP-FLOP", ref="F-001")]))
+
+    return build
+
+
+def _t_round_3_fallback(severity: str) -> Callable[[Ledger], None]:
+    def build(led: Ledger) -> None:
+        _empty_rounds(led, 2)
+        led.start()
+        led.add(_obj([_unverified(severity=severity)], mode="fallback"))
+
+    return build
+
+
+_SKIPPED = ("rejected", "default-skip", "default-skip: skip")
+_FOLLOW_UP = ("rejected", "default-skip", "default-skip: follow-up")
+
 # case → (builder, finding ID, bucket, decision): decision is ("user", recommended) or (to, by, history note).
 _TRIAGE_CASES: dict[str, tuple[Callable[[Ledger], None], str, str, tuple[str, ...]]] = {
     "must-fix": (_t_must_fix, "F-001", "Blocking", ("accepted", "auto", "auto: fix")),
@@ -2085,6 +2134,23 @@ _TRIAGE_CASES: dict[str, tuple[Callable[[Ledger], None], str, str, tuple[str, ..
         "Dropped by verifier",
         ("rejected", "verifier", "verifier: skip"),
     ),
+    # QS-479 C5 — a question, a flip-flop, a challenge or an unverified round reaches the user
+    # only for a must-fix, or for a should-fix in rounds 1 and 2; a nice-to-have that carries a
+    # question is still asked in rounds 1 and 2, with "skip" first (D15).
+    "needs-user-nice-to-have": (_t_needs_user_in(1, "nice-to-have"), "F-001", "Discuss", ("user", "skip")),
+    "round-2-needs-user-nice-to-have": (_t_needs_user_in(2, "nice-to-have"), "F-001", "Discuss", ("user", "skip")),
+    "round-2-needs-user-should-fix": (_t_needs_user_in(2, "should-fix"), "F-001", "Discuss", ("user", "fix")),
+    "round-3-needs-user-nice-to-have": (_t_needs_user_in(3, "nice-to-have"), "F-001", "Nice-to-have", _SKIPPED),
+    "round-3-needs-user-should-fix": (_t_needs_user_in(3, "should-fix"), "F-001", "Late should-fix", _FOLLOW_UP),
+    "round-3-needs-user-must-fix": (_t_needs_user_in(3, "must-fix"), "F-001", "Discuss", ("user", "fix")),
+    "flip-flop-nice-to-have": (_t_flip_flop_in(2, "nice-to-have"), "F-002", "Nice-to-have", _SKIPPED),
+    "challenged-nice-to-have": (_t_challenged_in(2, "nice-to-have"), "F-001", "Nice-to-have", _SKIPPED),
+    "round-2-flip-flop-should-fix": (_t_flip_flop_in(2, "should-fix"), "F-002", "FLIP-FLOP", ("user", "skip")),
+    "round-3-flip-flop-should-fix": (_t_flip_flop_in(3, "should-fix"), "F-002", "Late should-fix", _FOLLOW_UP),
+    "round-3-challenged-should-fix": (_t_challenged_in(3, "should-fix"), "F-001", "Late should-fix", _FOLLOW_UP),
+    "round-3-flip-flop-must-fix": (_t_flip_flop_in(3, "must-fix"), "F-002", "FLIP-FLOP", ("user", "skip")),
+    "round-3-fallback-should-fix": (_t_round_3_fallback("should-fix"), "F-001", "Late should-fix", _FOLLOW_UP),
+    "round-3-fallback-must-fix": (_t_round_3_fallback("must-fix"), "F-001", "Unverified", ("user", "fix")),
 }
 
 
@@ -2356,9 +2422,21 @@ def _n_coderabbit_owed_after_round_2(wait: int) -> Callable[[Ledger], None]:
     return build
 
 
+def _n_at_cap_without_must_fix(led: Ledger) -> None:
+    """Round 4 accepts a ``should-fix`` — by ``set``, as a ledger written under the old rules holds one."""
+    _accepting_rounds(led, 3)
+    _commit(led.repo, "a.py", "fix 3\n")
+    led.round(_obj([_finding(severity="should-fix")], [_check("F-003")]), {"F-004": ("accepted", None)})
+
+
+def _tally(*must_fix: int) -> list[dict[str, int]]:
+    """The ``tally`` of rounds that each reported ``must_fix[i]`` findings, all of them ``must-fix``."""
+    return [{"round": i, "findings": k, "must_fix": k} for i, k in enumerate(must_fix, start=1)]
+
+
 # case → (builder, action, reason or None, fields)
 _NEXT_CASES: dict[str, tuple[Callable[[Ledger], None], str, str | None, dict[str, Any]]] = {
-    "r1-no-ledger": (_n_no_ledger, "review", None, {"round": 0, "max": 4}),
+    "r1-no-ledger": (_n_no_ledger, "review", None, {"round": 0, "max": 4, "recommended": None, "tally": []}),
     "r2-closed-uncommitted": (_n_closed_uncommitted, "done", None, {"round": 4, "fix": ["F-004"]}),
     "r2-closed-committed": (_n_closed_committed, "done", None, {"round": 4}),
     "r3-started-not-added": (_n_started_not_added, "review", None, {"round": 1}),
@@ -2396,11 +2474,44 @@ _NEXT_CASES: dict[str, tuple[Callable[[Ledger], None], str, str | None, dict[str
         {"round": 2, "coderabbit_wait": None},
     ),
     "r6-clean-round-1": (_n_clean_round_1, "done", None, {"round": 1, "coderabbit_wait": None}),
-    "r6-resolved-in-round-2": (_n_resolved_round_2, "done", None, {"round": 2, "fix": [], "unchecked": []}),
+    "r6-resolved-in-round-2": (
+        _n_resolved_round_2,
+        "done",
+        None,
+        {"round": 2, "fix": [], "unchecked": [], "recommended": None, "tally": _tally(1, 0)},
+    ),
     "r7-fallback-unchecked": (_n_unchecked, "ask-user", "unverified", {"fix": [], "unchecked": ["F-001"]}),
-    "r8-at-cap": (_n_rounds(4), "ask-user", "cap", {"round": 4, "max": 4, "fix": ["F-004"]}),
-    "r8-at-cap-fix-committed": (_n_at_cap_fix_committed, "ask-user", "cap", {"round": 4}),
-    "r8-extended-round-5": (_n_extended_round_5, "ask-user", "cap", {"round": 5, "max": 5}),
+    "r8-at-cap": (
+        _n_rounds(4),
+        "ask-user",
+        "cap",
+        {"round": 4, "max": 4, "fix": ["F-004"], "recommended": "extend", "tally": _tally(1, 1, 1, 1)},
+    ),
+    "r8-at-cap-fix-committed": (
+        _n_at_cap_fix_committed,
+        "ask-user",
+        "cap",
+        {"round": 4, "recommended": "extend", "tally": _tally(1, 1, 1, 1)},
+    ),
+    "r8-extended-round-5": (
+        _n_extended_round_5,
+        "ask-user",
+        "cap",
+        {"round": 5, "max": 5, "recommended": "extend", "tally": _tally(1, 1, 1, 1, 1)},
+    ),
+    # QS-479 C3: nothing accepted in the last round is a must-fix — the answer is "finish".
+    "r8-at-cap-without-must-fix": (
+        _n_at_cap_without_must_fix,
+        "ask-user",
+        "cap",
+        {
+            "round": 4,
+            "max": 4,
+            "fix": ["F-004"],
+            "recommended": "finish",
+            "tally": [*_tally(1, 1, 1), {"round": 4, "findings": 1, "must_fix": 0}],
+        },
+    ),
     "r9-fix-committed": (_n_fix_committed, "review", None, {"fix": ["F-001"], "coderabbit_wait": None}),
     "r10-fix-pending": (_n_fix_pending, "fix-then-review", None, {"round": 1, "fix": ["F-001"], "unchecked": []}),
     "r10-below-cap": (_n_rounds(3), "fix-then-review", None, {"round": 3, "max": 4, "fix": ["F-003"]}),
@@ -2427,8 +2538,25 @@ def test_next_round_rule_table(led: Ledger, mod: ModuleType, case: str) -> None:
     build, action, reason, fields = _NEXT_CASES[case]
     build(led)
     out = led.next()
-    assert set(out) == {"action", "round", "max", "fix", "unchecked", "open", "reason", "coderabbit_wait"}
+    assert set(out) == {
+        "action",
+        "round",
+        "max",
+        "fix",
+        "unchecked",
+        "open",
+        "reason",
+        "coderabbit_wait",
+        "recommended",
+        "tally",
+    }
     assert out["action"] == action, out
+    # QS-479 C3: ``recommended`` answers the cap question only; ``tally`` has one row per round.
+    assert (out["recommended"] is not None) is (out["reason"] == "cap")
+    assert [row["round"] for row in out["tally"]] == [
+        r["n"] for r in (led.data()["rounds"] if led.path.exists() else [])
+    ]
+    assert all(set(row) == {"round", "findings", "must_fix"} for row in out["tally"])
     assert isinstance(out["reason"], str) and out["reason"]
     if reason is not None:
         assert out["reason"] == reason
@@ -3324,3 +3452,265 @@ def test_fix_f015_fenced_heading_and_second_section(led: Ledger) -> None:
     path.write_text(text, encoding="utf-8")
     out = _fu(led)
     assert (_keys(out), out["malformed"]) == (["D-1", "D-2"], [])
+
+
+# ---------------------------------------------------------------------------
+# QS-479 — the convergence brakes: check rounds (C1, C2, C8), the cap (C3,
+# C4), a late round without a must-fix, and the QS-471 replay
+# ---------------------------------------------------------------------------
+
+QS471_LEDGER = REPO_ROOT / "docs" / "stories" / "QS-471.review_ledger.json"
+_DOC = "docs/x.md"
+_TEMPLATE = "scripts/qs/agent_templates/x.md.j2"
+_PINNING_TEST = "tests/qs/agents/test_x.py"
+
+
+def _before_round(led: Ledger, n: int, *, accepted: bool) -> str:
+    """Finished rounds 1 … ``n - 1``; the last one accepts F-001 (a ``must-fix``) or nothing. Its head."""
+    _empty_rounds(led, n - 2)
+    led.round(_obj([_finding()] if accepted else []), {"F-001": ("accepted", None)} if accepted else None)
+    return str(led.data()["rounds"][-1]["head"])
+
+
+# case → (round, the last round accepted a finding, paths changed since its head, flags, mode, reason)
+_CHECK_CASES: dict[str, tuple[int, bool, tuple[str, ...], tuple[str, ...], str, str | None]] = {
+    "text-only": (3, True, (_DOC, _TEMPLATE), (), "check", "text-only change"),
+    # Review fix F-001 (reverses D5): the tests that pin text are code — a reviewer reads them.
+    "pinning-test-is-code": (3, True, (_DOC, _PINNING_TEST), (), "delta", None),
+    "doc-test-is-code": (3, True, (_TEMPLATE, "tests/qs/docs/test_x.py"), (), "delta", None),
+    "fixed-no-commit-pinning-test": (
+        3,
+        True,
+        (_DOC, _PINNING_TEST),
+        ("--fixed-no-commit",),
+        "full",
+        "fixed without a commit",
+    ),
+    "text-and-code": (3, True, (_DOC, _TEMPLATE, "a.py"), (), "delta", None),
+    "other-test-is-code": (3, True, (_DOC, "tests/qs/test_x.py"), (), "delta", None),
+    "prefix-is-a-directory": (3, True, ("docs.py",), (), "delta", None),
+    "nothing-accepted": (3, False, (_DOC,), (), "delta", None),
+    "round-2": (2, True, (_DOC,), (), "full", None),
+    "force-full": (3, True, (_DOC,), ("--force-full",), "full", "forced"),
+    "coderabbit": (3, True, (_DOC,), ("--coderabbit",), "check", "text-only change"),
+    "round-4": (4, True, (_DOC,), (), "check", "text-only change"),
+    "fixed-no-commit": (3, True, (), ("--fixed-no-commit",), "check", "fixed without a commit"),
+    "fixed-no-commit-text": (3, True, (_DOC,), ("--fixed-no-commit",), "check", "fixed without a commit"),
+    "fixed-no-commit-coderabbit": (
+        3,
+        True,
+        (),
+        ("--fixed-no-commit", "--coderabbit"),
+        "check",
+        "fixed without a commit",
+    ),
+    "fixed-no-commit-round-2": (2, True, (), ("--fixed-no-commit",), "full", "fixed without a commit"),
+    "fixed-no-commit-code": (3, True, ("a.py",), ("--fixed-no-commit",), "full", "fixed without a commit"),
+    "fixed-no-commit-force-full": (
+        3,
+        True,
+        (),
+        ("--fixed-no-commit", "--force-full"),
+        "full",
+        "fixed without a commit",
+    ),
+    "fixed-no-commit-nothing-accepted": (3, False, (), ("--fixed-no-commit",), "full", "fixed without a commit"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(_CHECK_CASES))
+def test_start_round_check_mode(led: Ledger, case: str) -> None:
+    """AC-3: ``check`` only in round >= 3 — after a round that accepted a finding, on a text-only
+    change (C2); or on a fix declared with no commit, under the conditions of C8."""
+    n, accepted, paths, flags, mode, reason = _CHECK_CASES[case]
+    last_head = _before_round(led, n, accepted=accepted)
+    for path in paths:
+        _commit(led.repo, path, "changed\n")
+    out = led.start(*flags)
+    assert (out["status"], out["round"], out["mode"], out["reason"]) == ("new", n, mode, reason)
+    assert out["base"] == (None if mode == "full" else last_head)
+    assert led.data()["rounds"][-1]["mode"] == mode  # a new value of the existing key (C1)
+    if mode == "check":
+        assert out["roster"] == ([_RABBIT] if "--coderabbit" in flags else [])
+        assert out["coderabbit"] == ("trigger" if "--coderabbit" in flags else None)
+
+
+def test_start_round_check_mode_redoes_an_interrupted_round(led: Ledger) -> None:
+    """A ``--fixed-no-commit`` round 3 interrupted before ``add`` is redone as a check round."""
+    last_head = _before_round(led, 3, accepted=True)
+    assert led.start("--fixed-no-commit")["mode"] == "check"
+    redo = led.start()  # the resumed session passes no flag
+    assert (redo["discarded"], redo["round"], redo["mode"]) == (True, 3, "check")
+    assert (redo["base"], redo["reason"], redo["roster"]) == (last_head, "fixed without a commit", [])
+
+
+@pytest.mark.parametrize("flags", [(), ("--fixed-no-commit",)])
+def test_start_round_check_mode_needs_a_linear_history(led: Ledger, flags: tuple[str, ...]) -> None:
+    """A merge commit since the last head is a full round, text-only or not (C8, and the delta rule)."""
+    _before_round(led, 3, accepted=True)
+    _git(led.repo, "checkout", "-q", "-b", "side")
+    _commit(led.repo, _DOC, "side\n")
+    _git(led.repo, "checkout", "-q", "main")
+    _commit(led.repo, "docs/y.md", "main\n")
+    _git(led.repo, "merge", "-q", "--no-ff", "-m", "merge side", "side")
+    out = led.start(*flags)
+    assert out["mode"] == "full"
+    assert out["reason"] == ("fixed without a commit" if flags else "merge commit since base")
+
+
+def test_text_only_reads_the_changed_paths(led: Ledger, mod: ModuleType) -> None:
+    """C2: every changed path is text; a git error or no changed path is "not text-only"."""
+    ctx = mod._Ctx(led.repo, ISSUE)
+    base = _head(led.repo)
+    assert mod._text_only(ctx, base, base) is False  # no changed path
+    assert mod._text_only(ctx, base, base, empty=True) is True  # C8: nothing changed counts as text
+    assert mod._text_only(ctx, "0" * 40, base) is False  # git cannot tell
+    assert mod._text_only(ctx, "0" * 40, base, empty=True) is False
+    doc = _commit(led.repo, "docs/é x.md", "text\n")  # a path git would quote
+    assert mod._text_only(ctx, base, doc) is True
+    assert mod.TEXT_PREFIXES == ("docs/", "scripts/qs/agent_templates/")  # review fix F-001: no test folder
+    assert mod._text_only(ctx, doc, _commit(led.repo, _PINNING_TEST, "assert True\n")) is False
+    doc = _head(led.repo)
+    _commit(led.repo, LEDGER_REL, "{}\n")  # the ledger is excluded, here as everywhere
+    assert mod._text_only(ctx, doc, _head(led.repo)) is False
+    assert mod._text_only(ctx, base, _commit(led.repo, "a.py", "code\n")) is False
+    _git(led.repo, "mv", "a.py", "docs/a.md")  # a rename out of the code is a code change
+    _git(led.repo, "commit", "-q", "-m", "rename")
+    assert mod._text_only(ctx, doc, _head(led.repo)) is False
+
+
+def test_check_round_reopens_a_fix_that_did_not_land(led: Ledger) -> None:
+    """AC-3: a check round is a round like any other — ``STILL-PRESENT`` reopens the finding."""
+    _before_round(led, 3, accepted=True)
+    _commit(led.repo, _DOC, "the fix\n")
+    assert led.start()["mode"] == "check"
+    out = led.ok("add", "--keys", "", stdin=_obj([], [_check("F-001", "STILL-PRESENT")]))
+    assert out == {"findings": {}, "checks": {"F-001": "reopened"}}
+    assert led.finding("F-001")["state"] == "open"
+    assert led.ok("triage")["applied"] == [{"id": "F-001", "bucket": "Blocking", "to": "accepted", "by": "auto"}]
+    assert led.finding("F-001")["decided_round"] == 3
+    led.ok("check-round")
+    led.commit_ledger()
+    assert led.next()["action"] == "fix-then-review"
+    _commit(led.repo, _DOC, "the fix, again\n")
+    again = led.start()  # accepted again in round 3: a check round can follow a check round
+    assert (again["round"], again["mode"]) == (4, "check")
+    led.add(_obj([], [_check("F-001")]))
+    led.commit_ledger()
+    assert led.next()["action"] == "done"
+
+
+def test_cap_extend_needs_an_open_must_fix(led: Ledger) -> None:
+    """AC-4 / C4, D7: without a ``must-fix`` waiting for its fix the cap is not extended."""
+    _n_at_cap_without_must_fix(led)
+    nxt = led.next()
+    assert (nxt["action"], nxt["reason"], nxt["recommended"]) == ("ask-user", "cap", "finish")
+    before = led.path.read_bytes()
+    err = led.fail("cap", "--decision", "extend")
+    assert err == {"error": "extend needs an open must-fix", "recommended": "finish", "fix": ["F-004"]}
+    assert led.path.read_bytes() == before
+    assert led.ok("cap", "--decision", "finish", "--note", "no must-fix")["closed"]["round"] == 4
+
+
+def test_cap_extend_is_accepted_with_an_open_must_fix(led: Ledger) -> None:
+    _accepting_rounds(led, 4)
+    assert led.next()["recommended"] == "extend"
+    assert led.ok("cap", "--decision", "extend") == {"decision": "extend", "max_review_rounds": 5}
+
+
+@pytest.mark.parametrize("verified", [True, False])
+def test_late_round_without_must_fix_ends_the_loop(led: Ledger, verified: bool) -> None:
+    """AC-2: in round >= 3, a round with no ``must-fix`` asks nothing, whatever its findings carry.
+
+    Round 2 accepts a fix (F-001) and the user rejects F-002. Round 3 then reports a question, a
+    flip-flop, a challenge — or, unverified, a ``should-fix``: none reaches the user.
+    """
+    _empty_rounds(led, 1)
+    led.round(_obj([_finding("C-1"), _finding("C-2")]), {"F-001": ("accepted", None), "F-002": ("rejected", "user")})
+    _commit(led.repo, "a.py", "the fix\n")
+    assert led.start()["round"] == 3
+    if verified:
+        led.add(
+            _obj(
+                [
+                    _finding("C-1", severity="should-fix", needs_user=True, note="A or B"),
+                    _finding("C-2", severity="nice-to-have", needs_user=True, note="A or B"),
+                    _finding("C-3", severity="should-fix", kind="FLIP-FLOP", ref="F-001"),
+                    _finding("C-4", severity="should-fix", kind="FLIP-FLOP", ref="F-002"),
+                ],
+                [_check("F-001")],
+            )
+        )
+    else:
+        led.add(_obj([_unverified(severity="should-fix")], mode="fallback"))
+    out = led.ok("triage")
+    assert out["user"] == []
+    assert {a["bucket"] for a in out["applied"]} <= {"Late should-fix", "Nice-to-have"}
+    assert all(a["to"] == "rejected" for a in out["applied"])
+    led.ok("check-round")
+    led.commit_ledger()
+    nxt = led.next()
+    if verified:
+        assert (nxt["action"], nxt["round"], nxt["fix"], nxt["unchecked"]) == ("done", 3, [], [])
+        assert _keys(_fu(led)) == ["F-002", "F-003", "F-005"]  # the should-fix ones are follow-ups (D8)
+    else:
+        # D12: a fix never checked does not pass in silence.
+        assert (nxt["action"], nxt["reason"], nxt["unchecked"]) == ("ask-user", "unverified", ["F-001"])
+        assert _keys(_fu(led)) == ["F-003"]  # D14
+
+
+def test_replay_qs471_ends_at_round_3(led: Ledger) -> None:
+    """AC-1: the QS-471 loop (8 rounds, 35 findings, no ``must-fix``) replayed under the new rules.
+
+    Each recorded round is given back as it was reported — its findings as ``NEW``, with their
+    stored grading — and every question is answered with its ``recommended`` option.
+    """
+    recorded = json.loads(QS471_LEDGER.read_text(encoding="utf-8"))
+    assert (len(recorded["rounds"]), len(recorded["findings"])) == (8, 35)
+    nxt: dict[str, Any] = {}
+    for rnd in recorded["rounds"]:
+        assert led.start()["round"] == rnd["n"]
+        reported = sorted((f for f in recorded["findings"] if f["round"] == rnd["n"]), key=lambda f: f["id"])
+        findings = [
+            _finding(
+                f"C-{i}",
+                source=f["source"],
+                severity=f["reported_severity"],
+                graded=f["severity"],
+                where=f["where"],
+                title=f["title"],
+                verdict=f["verdict"],
+                evidence=f["evidence"],
+                reproduces_when=f["reproduces_when"],
+                note=f["note"],
+                needs_user=f["needs_user"],
+            )
+            for i, f in enumerate(reported, start=1)
+        ]
+        held = [f["id"] for f in led.data()["findings"] if f["state"] == "accepted"]
+        checks = [_check(fid, "STILL-PRESENT" if rnd["effects"].get(fid) == "reopened" else "RESOLVED") for fid in held]
+        added = led.add(_obj(findings, checks))
+        assert [res["id"] for res in added["findings"].values()] == [f["id"] for f in reported]
+        for ask in led.ok("triage")["user"]:
+            if ask["recommended"] == "fix":
+                led.set(ask["id"], "accepted")
+            else:
+                led.set(ask["id"], "rejected", "user")
+        led.ok("check-round")
+        led.commit_ledger()
+        nxt = led.next()
+        if nxt["action"] == "done":
+            break
+        assert nxt["action"] == "fix-then-review", nxt
+        _commit(led.repo, "a.py", f"fix of round {rnd['n']}\n")
+    assert (nxt["action"], nxt["round"], nxt["max"]) == ("done", 3, 4)
+    assert nxt["tally"] == [
+        {"round": 1, "findings": 13, "must_fix": 0},
+        {"round": 2, "findings": 6, "must_fix": 0},
+        {"round": 3, "findings": 3, "must_fix": 0},
+    ]
+    assert [r["mode"] for r in led.data()["rounds"]] == ["full", "full", "delta"]
+    late = [c["key"] for c in _fu(led)["candidates"] if c["why"] == "late-should-fix"]
+    assert late == ["F-014", "F-015", "F-020"]
+    assert led.finding("F-018")["rejected_by"] == "user"  # asked in round 2, "skip" first (D15)
+    assert [led.finding(fid)["state"] for fid in ("F-021", "F-022")] == ["rejected", "rejected"]  # never asked (D6)

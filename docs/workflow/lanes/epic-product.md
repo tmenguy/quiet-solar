@@ -97,15 +97,20 @@ question moments"):
 - **REVIEW (invoked)**: spawn the plan reviewers in parallel (one
   message). Round 1 = the **5 global reviewers**; round 2+ = the same 5
   **plus `qs-plan-delta-auditor`** fed an in-context diff + the prior
-  round's accepted findings. Round 2 runs automatically, once, when
+  round's accepted findings (the notes left out — see TRIAGE). Round 2
+  runs automatically, once, when
   round 1 accepted a `critical` finding. See
   [adversarial-review.md](adversarial-review.md).
 - **TRIAGE**: dedupe via the finding-state model
   (`open`/`resolved`/`rejected`), present deltas first. The planner
   triages the findings **itself** (accept / reject with a reason /
   defer to `Open questions`); only `discuss` findings go to the user, in
-  one batch. The rejected list is shown and reopenable. Fold accepted
-  findings into the story, then return to DISCUSS.
+  one batch. The rejected list is shown and reopenable. Fold in the
+  accepted findings — from round 2 on only the `critical` and `redesign`
+  ones: an `improve` or `clarify` one is a note under the review notes,
+  except a correction in place (QS-479 — see
+  [adversarial-review.md](adversarial-review.md)) — then return to
+  DISCUSS.
 - **FINALIZE (on confirmed intent)**: first the **alignment check** —
   at least one question, the general principle first, then the durable
   decisions and what the plan does in concrete situations; a diverging
@@ -176,10 +181,11 @@ in one PR comment.
    [adversarial-review.md](adversarial-review.md) "The code-review
    loop"). Repeat `review_ledger.py next-round`, then do its action:
    - `review` — open a round (`start-round`), spawn **in parallel**
-     exactly the reviewers it returns, consolidate (plus the
-     doc-maintenance audit), spawn `qs-review-finding-verifier` once — a
-     sequential post-pass that grades every finding — and record the
-     round (`add`);
+     exactly the reviewers it returns — none in a `check` round, opened
+     when the last fix touched no code — consolidate, run the
+     doc-maintenance audit (not in a `coderabbit` or a `check` round),
+     spawn `qs-review-finding-verifier` once — a sequential post-pass
+     that grades every finding — and record the round (`add`);
    - `triage` — `triage` applies the default decisions; the user is
      asked, in one batch of closed questions, only what is theirs to
      decide (`Discuss`, `FLIP-FLOP`, `Unverified`); `check-round`;
@@ -187,7 +193,8 @@ in one PR comment.
    - `fix-then-review` — fix exactly the accepted findings (TDD, the
      same gates), commit, push once (the ledger commit and the fix
      together);
-   - `ask-user` — the round cap (4), an unverified round, or CodeRabbit
+   - `ask-user` — the round cap (4, extended only while a `must-fix`
+     is waiting for its fix), an unverified round, or CodeRabbit
      unavailable: the user chooses, `cap` records it;
    - `done` — commit the ledger, push, the follow-up offer (the late
      should-fix findings, the findings left unfixed at a stop and the
