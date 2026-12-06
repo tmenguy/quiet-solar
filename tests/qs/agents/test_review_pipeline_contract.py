@@ -830,6 +830,8 @@ def test_fix_f021_f022_done_round_3(harness: str, filename: str) -> None:
     assert "a finding lands in the task's own `target`" in offer
     regroup = offer[offer.index("may regroup items that have no record yet") :][:300]
     assert "across areas is refused" in regroup  # F-025: the user's regroup too
-    refused = offer[offer.index("across areas is refused") :][:400]  # F-027: the rest of that answer
+    refused = offer[offer.index("across areas is refused") :][:700]  # F-027: the rest of that answer
     assert "the answer's other overrides still apply" in refused
     assert "separate drafts" in refused and "ask the one question again for those items only" in refused
+    assert "only the items from the other area are pulled out" in refused  # F-029
+    assert "counts as reopening it" in refused  # F-030
