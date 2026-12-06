@@ -120,7 +120,8 @@ input through a different lens:
   `qs-plan-scope-guardian`, `qs-plan-premise-checker`. **Round 2+**
   spawns those five **plus `qs-plan-delta-auditor`**, a sixth diff-aware
   reviewer fed an in-context diff of the plan's edits + the prior
-  round's accepted findings. The planner triages the findings itself;
+  round's accepted findings (from round 2 on, without those kept as
+  notes). The planner triages the findings itself;
   only decisions come back to the user.
 - **implement-task** reviews its own PR in a loop. A full round spawns
   `qs-review-blind-hunter`, `qs-review-edge-case-hunter` and

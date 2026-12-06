@@ -81,7 +81,9 @@ git diff {{base}}..HEAD -- . ':(exclude)docs/stories/QS-<N>.review_ledger.json'
 
 In a delta round, still enumerate the boundaries of every function the
 delta touches — read the surrounding code, not only the changed lines,
-since a fix can break an unchanged caller.
+since a fix can break an unchanged caller. A delta round reviews code
+and skips agent text — the files under `docs/` and
+`scripts/qs/agent_templates/`.
 
 For each new or modified function in the diff:
 

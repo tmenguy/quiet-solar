@@ -43,6 +43,9 @@ round. You see only what is in your prompt.
 ## Input
 - The unified diff (orchestrator-produced), passed in your invocation prompt.
 - The prior round's accepted findings + their state (open/resolved/rejected).
+  From round 2 on a planner keeps an accepted `improve` or `clarify`
+  finding as a note (`resolved (note)`) and changes nothing else for it:
+  those are not in your list, and you do not look for them in the diff.
 
 ## What to do
 1. For each prior ACCEPTED finding, judge from the diff whether it was actually

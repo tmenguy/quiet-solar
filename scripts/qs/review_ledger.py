@@ -13,6 +13,11 @@ Every rule of the loop lives here, not in prompt prose (QS-455 DEC-4):
 ``next-round`` says what to do next, ``start-round`` names the roster
 and the CodeRabbit mode, ``triage`` applies the default decisions.
 
+Convergence (QS-479): from round 3 on only a ``must-fix`` is fixed or
+asked about; a fix that touches no code opens a ``check`` round — the
+verifier alone, no reviewer; and the round cap is extended only while a
+``must-fix`` is waiting for its fix.
+
 Round lifecycle = git: a *finished* round has the ledger clean vs
 ``HEAD``; a *started* round has it dirty (or untracked) with >= 1 round
 — or, after the last round was recorded, holds follow-up records not yet
@@ -224,6 +229,44 @@ def _changed_since(ctx: _Ctx, base: str, head: str) -> bool:
     return _diff_rc(ctx, base, head) != 0
 
 
+# A changed path under one of these is *text* (QS-479 C2); any other path is code.
+TEXT_PREFIXES = ("docs/", "scripts/qs/agent_templates/", "tests/qs/agents/", "tests/qs/docs/")
+
+
+def _text_only(ctx: _Ctx, base: str, head: str, *, empty: bool = False) -> bool:
+    """Every path changed between ``base`` and ``head`` (the ledger excluded) is text (QS-479 C2).
+
+    Text is agent templates, docs, and the tests that pin their wording
+    (``TEXT_PREFIXES``). This is its own axis: not ``targets.classify``
+    (product / factory) and not the quality gate's dev-only list — a change
+    under ``scripts/qs/`` is factory and dev-only, and it is code here.
+
+    A git error is "not text-only". So is no changed path at all, unless
+    ``empty`` says a change that touched nothing counts (C8: a fix declared
+    with no commit). Renames are read as a delete and an add, so a file
+    moved out of the code is a code change.
+    """
+    proc = _git(ctx.root, "diff", "--name-only", "--no-renames", "-z", base, head, "--", ".", *ctx.excludes)
+    if proc.returncode != 0:
+        return False
+    paths = [path for path in proc.stdout.split("\0") if path]
+    if not paths:
+        return empty
+    return all(path.startswith(TEXT_PREFIXES) for path in paths)
+
+
+def _not_a_delta_base(ctx: _Ctx, base: str, head: str) -> str | None:
+    """Why the diff ``base..head`` cannot stand for the change since ``base``; ``None`` when it can."""
+    anc = _git(ctx.root, "merge-base", "--is-ancestor", base, head).returncode
+    if anc == 1:
+        return "base not an ancestor"
+    if anc != 0:
+        return "base unknown"
+    if _git(ctx.root, "rev-list", "--merges", f"{base}..{head}").stdout.strip():
+        return "merge commit since base"
+    return None
+
+
 # The routing lives in one place — ``next-round`` (C-1 rule 4 sends an open
 # finding to ``triage``); the hint only points there (QS-453 fix #08 F-059).
 _RECOVERY_HINT = "run `review_ledger.py next-round` and do the action it returns"
@@ -232,7 +275,7 @@ _RECOVERY_HINT = "run `review_ledger.py next-round` and do the action it returns
 def _roster(lane: str, mode: str) -> list[str]:
     """The reviewers of a round, CodeRabbit excluded (C-4)."""
     bug = lane == "bug-product"
-    if mode == "coderabbit":
+    if mode in ("coderabbit", "check"):
         return []
     if mode == "delta":
         return ["qs-review-edge-case-hunter"] if bug else ["qs-review-edge-case-hunter", "qs-review-blind-hunter"]
@@ -451,21 +494,29 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             "coderabbit": None,
             "coderabbit_read": read,
         }
+    # A ``check`` round (QS-479 C1) has no reviewer: the verifier alone checks the fix of the
+    # last round. It needs a fix to check — a text-only change after a round that accepted
+    # nothing is new text, and reviewers read it (a ``delta`` round).
+    to_check = any(f["state"] == "accepted" and f["decided_round"] == last["n"] for f in data["findings"])
     mode, base, reason = "full", None, None
     if "fixed-no-commit" in flags:
         reason = "fixed without a commit"
+        if (
+            n >= 3
+            and "force-full" not in flags
+            and to_check
+            and _not_a_delta_base(ctx, last["head"], head) is None
+            and _text_only(ctx, last["head"], head, empty=True)
+        ):
+            mode, base = "check", last["head"]  # C8: no code changed, so no reviewer is started
     elif forced:
         reason = "forced"
     elif n >= 3:
-        anc = _git(ctx.root, "merge-base", "--is-ancestor", last["head"], head).returncode
-        if anc == 1:
-            reason = "base not an ancestor"
-        elif anc != 0:
-            reason = "base unknown"
-        elif _git(ctx.root, "rev-list", "--merges", f"{last['head']}..{head}").stdout.strip():
-            reason = "merge commit since base"
-        else:
+        reason = _not_a_delta_base(ctx, last["head"], head)
+        if reason is None:
             mode, base = "delta", last["head"]
+            if to_check and _text_only(ctx, last["head"], head):
+                mode, reason = "check", "text-only change"
     return new_round(n, mode, base, reason)
 
 
@@ -916,17 +967,27 @@ def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
     """The triage bucket of an open ``finding`` in its round ``rnd`` (C-12, first match).
 
     A reopened finding has no bucket of its own: it follows its severity.
+
+    The three buckets the user decides are for the findings that can still
+    be fixed in this round (QS-479 C5) — ``asks``: a ``must-fix``, or a
+    ``should-fix`` before ``LATE_ROUND``. A question (``needs_user``) is
+    also asked before ``LATE_ROUND`` whatever the severity. Anything else
+    falls through to the default of its severity: from ``LATE_ROUND`` on,
+    only a ``must-fix`` is fixed or asked about. ``rnd`` is the round being
+    triaged, not the round that first reported the finding.
     """
     severity = finding["severity"]
-    if finding.get("needs_user", False):
+    early = rnd["n"] < LATE_ROUND
+    asks = severity == "must-fix" or (severity == "should-fix" and early)
+    if finding.get("needs_user", False) and (asks or early):
         return "Discuss"
-    if (rnd.get("effects") or {}).get(finding["id"]) in _FLIP_EFFECTS:
+    if asks and (rnd.get("effects") or {}).get(finding["id"]) in _FLIP_EFFECTS:
         return "FLIP-FLOP"
-    if rnd.get("verify_mode") == "fallback" and severity != "nice-to-have":
+    if asks and rnd.get("verify_mode") == "fallback":
         return "Unverified"
     if finding["verdict"] == "REFUTED":
         return "Dropped by verifier"
-    if severity == "should-fix" and rnd["n"] >= LATE_ROUND:
+    if severity == "should-fix" and not early:
         return "Late should-fix"
     if severity in ("must-fix", "should-fix"):
         return "Blocking"
@@ -940,12 +1001,14 @@ def _recommended(bucket: str, severity: str, effect: str | None) -> str:
     """The option listed first for a finding the user decides (C-2).
 
     A flip-flop or a challenge — in its own bucket, or in ``Discuss`` because
-    it also needs the user — recommends keeping the earlier decision.
+    it also needs the user — recommends keeping the earlier decision. So does
+    a ``nice-to-have`` that carries a question (QS-479 D15): a point with no
+    consequence does not cost a round by default.
     """
     if bucket == "FLIP-FLOP" or (bucket == "Discuss" and effect in _FLIP_EFFECTS):
         return "skip"
     if bucket == "Discuss":
-        return "fix"
+        return "skip" if severity == "nice-to-have" else "fix"
     return "fix" if severity == "must-fix" else "skip"
 
 
@@ -1030,6 +1093,12 @@ def _next_action(
     fix = [f["id"] for f in accepted if f["decided_round"] == n]
     unchecked = [f["id"] for f in accepted if f["decided_round"] != n]
     open_ids = [f["id"] for f in data["findings"] if f["state"] == "open"]
+    # QS-479 C3 — the cap is extended only while a must-fix is waiting for its fix.
+    extend = any(f["severity"] == "must-fix" for f in accepted if f["decided_round"] == n)
+    tally = []
+    for rnd in rounds:
+        reported = [f["severity"] for f in data["findings"] if f["round"] == rnd["n"]]
+        tally.append({"round": rnd["n"], "findings": len(reported), "must_fix": reported.count("must-fix")})
 
     def out(action: str, reason: str, wait: int | None = None) -> dict[str, Any]:
         return {
@@ -1041,6 +1110,8 @@ def _next_action(
             "open": open_ids,
             "reason": reason,
             "coderabbit_wait": wait,
+            "recommended": ("extend" if extend else "finish") if reason == "cap" else None,
+            "tally": tally,
         }
 
     if last is None:
@@ -1093,6 +1164,9 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         return {"decision": "finish", "closed": data["closed"]}
     if nxt["reason"] != "cap":
         _fail("extend only answers the round cap", reason=nxt["reason"])
+    if nxt["recommended"] != "extend":
+        # No override (QS-479 C4, D7): to get one more round, finish and ask "Review again".
+        _fail("extend needs an open must-fix", recommended=nxt["recommended"], fix=nxt["fix"])
     data["max_review_rounds"] = n + 1
     save(ctx.path, data)
     return {"decision": "extend", "max_review_rounds": n + 1}
@@ -1479,7 +1553,8 @@ def build_parser() -> argparse.ArgumentParser:
     sr.add_argument(
         "--fixed-no-commit",
         action="store_true",
-        help="the accepted findings are fixed although no commit shows it (forces a full round)",
+        help="the accepted findings are fixed although no commit shows it "
+        "(a full round; from round 3 on a check round, when no code changed)",
     )
     common("next-round")
     ad = common("add")

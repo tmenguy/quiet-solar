@@ -123,6 +123,14 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
         # QS-467: a story planner's follow-up is a sub-issue of its task.
         "--parent",
         "issue_links.py add",
+        # QS-479: the convergence brakes — the check round, the cap, the harmless level,
+        # and the plan review that only changes the document for critical / redesign.
+        "A `check` round",
+        "only while a `must-fix` is waiting",
+        "or a harmless one",
+        "`### Notes for the implementer`",
+        "replaced by the true one",
+        "a removal or split proposal is `redesign`",
     ),
     "docs/workflow/phase-protocols.md": (
         "qs-plan-delta-auditor",
@@ -166,8 +174,21 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
 # QS-458 C-11 / C-12 / C-14: strings the workflow docs must no longer hold.
 DOC_FORBIDDEN_MARKERS: dict[str, tuple[str, ...]] = {
     "docs/workflow/overview.md": (),
-    "docs/workflow/adversarial-review.md": ("3–6 questions", "3-6 questions", "shuffled"),
-    "docs/workflow/phase-protocols.md": ("3–6 questions", "3-6 questions"),
+    "docs/workflow/adversarial-review.md": (
+        "3–6 questions",
+        "3-6 questions",
+        "shuffled",
+        # QS-479: sentences the new rules make false.
+        "Every fix is followed by a review round",
+        "accept (fold in)",
+    ),
+    "docs/workflow/phase-protocols.md": (
+        "3–6 questions",
+        "3-6 questions",
+        # QS-479: from round 2 on only critical / redesign findings are folded in.
+        "Fold accepted findings into the story",
+        "consolidate (plus the doc-maintenance audit)",
+    ),
     "docs/workflow/lanes/epic-factory.md": (),
     "docs/workflow/lanes/bug-product.md": ("gh issue create",),
 }
@@ -243,8 +264,9 @@ def test_workflow_docs_describe_reviewers(
             f"describing the plan reviewers (five global lenses + "
             f"qs-plan-delta-auditor in round 2+) and the one code-review loop."
         )
+    flat = " ".join(body.split())  # a stale sentence may wrap across lines
     for stale in DOC_FORBIDDEN_MARKERS.get(doc_rel, ()):
-        assert stale not in body, f"{doc_rel}: stale {stale!r} (QS-458)"
+        assert stale not in body and stale not in flat, f"{doc_rel}: stale {stale!r} (QS-458, QS-479)"
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
@@ -377,6 +399,19 @@ def test_scope_guardian_respects_decisions_and_raises_too_little(harness_dir: Pa
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+def test_scope_guardian_checks_size(harness_dir: Path) -> None:
+    """QS-479 AC-7: the per-item size check, and a removal or split proposal is ``redesign``."""
+    flat = _flat(harness_dir / "qs-plan-scope-guardian.md")
+    size = flat[flat.index("**Size check**") :][:700]
+    assert "no issue requirement and no `Decisions` row stands behind" in size
+    for item in ("section", "`Contracts` entry", "acceptance criterion", "task"):
+        assert item in size, item
+    assert "remove it" in size and "split it into its own issue" in size
+    assert "a removal or split proposal is `redesign`" in flat
+    assert "usually `improve`" not in flat
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
 def test_concrete_planner_walks_the_plan_for_completeness(harness_dir: Path) -> None:
     flat = _flat(harness_dir / "qs-plan-concrete-planner.md")
     assert "**Completeness**" in flat
@@ -456,6 +491,44 @@ def test_planners_render_question_moments(harness_dir: Path, name: str) -> None:
     finalize = flat.index("### FINALIZE (on confirmed intent)")
     assert finalize < check < flat.index("**Advisory gate")
     assert check < flat.index(commit_marker), commit_marker
+
+
+# QS-479 C7: where a planner writes the notes of round 2 and later.
+_STORY_NOTES = "`### Notes for the implementer` under `## Adversarial Review Notes`"
+_EPIC_NOTES = "`### Notes for the child planners` under `## Adversarial review record`"
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+@pytest.mark.parametrize("name", sorted(PLANNERS))
+def test_planners_render_round_two_rule(harness_dir: Path, name: str) -> None:
+    """QS-479 AC-7: from round 2 on a plan review changes the document only for ``critical``
+    and ``redesign`` findings; the rest is a note, with the exceptions of D10 and D17."""
+    flat = _flat(harness_dir / f"{name}.md")
+    start = flat.index("From round 2 on, only an accepted `critical` or `redesign` finding")
+    assert flat.index("**You triage the findings yourself (QS-455).**") < start
+    rule = flat[start:][:1300]
+    notes, other = (_EPIC_NOTES, _STORY_NOTES) if name == "qs-decompose-epic" else (_STORY_NOTES, _EPIC_NOTES)
+    assert notes in rule
+    assert other not in flat
+    for token in (
+        "`resolved (note)`",
+        "left out of the list given to the delta-auditor",
+        "`Contracts` entry or an acceptance criterion",
+        "replaced by the true one",
+        "with nothing added",
+    ):
+        assert token in rule, token
+    # The two sentences outside the macro no longer contradict it.
+    assert "Fold accepted findings into the" not in flat
+    assert "Fold in what the rule above folds" in flat
+    auditor = flat[flat.index("**plus `qs-plan-delta-auditor`**") :][:700]
+    assert "the notes left out" in auditor
+
+
+@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
+def test_delta_auditor_is_not_given_the_notes(harness_dir: Path) -> None:
+    flat = _flat(harness_dir / "qs-plan-delta-auditor.md")
+    assert "`resolved (note)`" in flat and "not in your list" in flat
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
