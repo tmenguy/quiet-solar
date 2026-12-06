@@ -54,6 +54,48 @@ def _link(issue_number: int, parent: int | None, blocked_by: list[int]) -> tuple
     return links, text
 
 
+def create_linked(
+    title: str, body: str, labels: list[str], parent: int | None, blocked_by: list[int]
+) -> dict[str, Any]:
+    """Create an issue, then link it; the one way the pipeline files an issue (QS-472).
+
+    Returns ``{"error", "detail"}`` — with no ``issue_number`` — when
+    ``gh issue create`` exits non-zero. Otherwise returns the issue dict
+    (``issue_number``, ``url``, ``branch``, ``title``), with ``links`` and
+    ``text`` when a parent or a blocker was asked for. ``--label`` is
+    emitted only for a non-empty ``labels``. An ``OSError`` or
+    ``SubprocessError`` of the create call propagates, and so does the
+    ``ValueError`` of an issue URL that cannot be parsed; the linking
+    never raises the errors it expects.
+    """
+    cmd = ["issue", "create", "--title", title, "--body", body]
+    if labels:
+        cmd.extend(["--label", ",".join(labels)])
+
+    result = run_gh(cmd, check=False)
+    if result.returncode != 0:
+        return {"error": "Failed to create issue", "detail": result.stderr.strip()}
+
+    # Parse issue URL from output
+    url = result.stdout.strip()
+    # Extract issue number from URL like https://github.com/user/repo/issues/42
+    issue_number = int(url.rstrip("/").split("/")[-1])
+
+    out: dict[str, Any] = {
+        "issue_number": issue_number,
+        "url": url,
+        "branch": f"QS_{issue_number}",
+        "title": title,
+    }
+    if parent is None and not blocked_by:
+        return out
+
+    links, text = _link(issue_number, parent, blocked_by)
+    out["links"] = links
+    out["text"] = text
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Create GitHub issue")
     parser.add_argument("--title", required=True, help="Issue title")
@@ -69,36 +111,12 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    # Build gh command
-    cmd = ["issue", "create", "--title", args.title, "--body", args.body]
-    if args.labels:
-        cmd.extend(["--label", args.labels])
-
-    result = run_gh(cmd, check=False)
-    if result.returncode != 0:
-        output_json({"error": "Failed to create issue", "detail": result.stderr.strip()})
-        sys.exit(1)
-
-    # Parse issue URL from output
-    url = result.stdout.strip()
-    # Extract issue number from URL like https://github.com/user/repo/issues/42
-    issue_number = int(url.rstrip("/").split("/")[-1])
-
-    out: dict[str, Any] = {
-        "issue_number": issue_number,
-        "url": url,
-        "branch": f"QS_{issue_number}",
-        "title": args.title,
-    }
-    if args.parent is None and not args.blocked_by:
-        output_json(out)
-        return
-
-    links, text = _link(issue_number, args.parent, args.blocked_by or [])
-    out["links"] = links
-    out["text"] = text
+    labels = args.labels.split(",") if args.labels else []
+    out = create_linked(args.title, args.body, labels, args.parent, args.blocked_by or [])
     output_json(out)
-    if text == "failed" or any(link["status"] == "failed" for link in links):
+    if "error" in out:
+        sys.exit(1)
+    if out.get("text") == "failed" or any(link["status"] == "failed" for link in out.get("links", [])):
         sys.exit(3)
 
 

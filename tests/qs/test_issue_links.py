@@ -1279,3 +1279,305 @@ def test_read_open_issues_normalises_state(gh: FakeGitHub) -> None:
         {"number": 3, "title": "Blocker 3", "state": "closed", "state_reason": "not_planned", "closed_at": "2026-12-02T00:00:00Z"},
         {"number": 4, "title": "Blocker 4", "state": "open", "state_reason": "", "closed_at": None},
     ]
+
+
+# ---------------------------------------------------------------------------
+# QS-472 — fenced lines, retitle-and-mark, removing a link
+# ---------------------------------------------------------------------------
+
+MARKER = "> Narrowed to slice 1 — the later slices are its sub-issues (story QS-10, section Split)."
+
+
+def test_fenced_lines_flags_the_delimiter_lines() -> None:
+    import issue_links  # type: ignore[import-not-found]
+
+    lines = ["a\n", "```text\n", "## Split\n", "```\n", "b\n"]
+    assert issue_links.fenced_lines(lines) == [False, True, True, True, False]
+    assert issue_links.fenced_lines([]) == []
+
+
+def test_fenced_lines_follows_a_list_item_fence() -> None:
+    import issue_links  # type: ignore[import-not-found]
+
+    lines = ["- step\n", "- ```\n", "  foo\n", "  ```\n", "\n", "Text\n"]
+    assert issue_links.fenced_lines(lines) == [False, True, True, True, False, False]
+
+
+@pytest.mark.parametrize(
+    ("body", "flags", "open_fence"),
+    [
+        pytest.param("log:\n````text\ntruncated\n", [False, True, True], "````", id="top-level-left-open"),
+        pytest.param(
+            "- step\n  ```\n  code\n\nParagraph\n", [False, True, True, True, False], "", id="list-item-left-open"
+        ),
+        pytest.param("a\n~~~\nb\n~~~\n", [False, True, True, True], "", id="closed"),
+    ],
+)
+def test_fence_walk_agrees_with_scan_on_the_open_fence(body: str, flags: list[bool], open_fence: str) -> None:
+    import issue_links  # type: ignore[import-not-found]
+
+    lines = issue_links._lines(body)
+    assert issue_links._fence_walk(lines) == (flags, open_fence)
+    assert issue_links._scan(lines)[3] == open_fence
+    assert issue_links.fenced_lines(lines) == flags
+
+
+def test_fenced_lines_takes_lines_without_their_ending() -> None:
+    import issue_links  # type: ignore[import-not-found]
+
+    assert issue_links.fenced_lines(["a", "```", "## Split", "```", "b"]) == [False, True, True, True, False]
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        pytest.param("Original text\n", MARKER + "\n\nOriginal text\n", id="lf"),
+        pytest.param("Original\r\ntext\r\n", MARKER + "\r\n\r\nOriginal\r\ntext\r\n", id="crlf"),
+        pytest.param("", MARKER, id="empty"),
+    ],
+)
+def test_retitle_and_mark_writes_title_and_marker_in_one_patch(gh: FakeGitHub, body: str, expected: str) -> None:
+    import issue_links  # type: ignore[import-not-found]
+
+    gh.add(10, title="Old title", body=body)
+
+    result = issue_links.retitle_and_mark(10, "Slice one", MARKER, known_title="Old title", known_body=body)
+
+    assert result == {"retitled": True, "marked": True, "status": "updated", "detail": ""}
+    [patch] = gh.select("patch")
+    assert "title=Slice one" in patch
+    assert flag_of(patch, "title=") == "-f"
+    assert flag_of(patch, "body=") == "-f"
+    assert gh.issue(10).title == "Slice one"
+    assert gh.issue(10).body == expected
+    assert len(gh.select("body")) == 1  # read once more right before the write
+
+
+def test_retitle_and_mark_with_nothing_to_do_makes_no_call(gh: FakeGitHub) -> None:
+    import issue_links  # type: ignore[import-not-found]
+
+    body = MARKER + "\n\nOriginal text\n"
+    gh.add(10, title="Slice one", body=body)
+
+    result = issue_links.retitle_and_mark(10, "Slice one", MARKER, known_title="Slice one", known_body=body)
+
+    assert result == {"retitled": False, "marked": False, "status": "unchanged", "detail": ""}
+    assert gh.calls == []
+
+
+@pytest.mark.parametrize("what", ["title", "marker"])
+def test_retitle_and_mark_patches_both_fields_when_one_differs(gh: FakeGitHub, what: str) -> None:
+    import issue_links  # type: ignore[import-not-found]
+
+    marked = MARKER + "\r\n\r\nOriginal text"
+    body = marked if what == "title" else "Original text"
+    title = "Old title" if what == "title" else "Slice one"
+    gh.add(10, title=title, body=body)
+
+    result = issue_links.retitle_and_mark(10, "Slice one", MARKER, known_title=title, known_body=body)
+
+    assert result["status"] == "updated"
+    assert (result["retitled"], result["marked"]) == (what == "title", what == "marker")
+    [patch] = gh.select("patch")
+    assert "title=Slice one" in patch
+    assert gh.issue(10).body.count(MARKER) == 1
+    assert gh.issue(10).body.startswith(MARKER)
+    if what == "title":
+        assert gh.issue(10).body == marked
+
+
+def test_retitle_and_mark_refuses_a_body_edited_meanwhile(gh: FakeGitHub) -> None:
+    import issue_links  # type: ignore[import-not-found]
+
+    gh.add(10, title="Old title", body="Original text")
+    gh.concurrent_edit = "edited in the web UI"
+
+    result = issue_links.retitle_and_mark(10, "Slice one", MARKER, known_title="Old title", known_body="Original text")
+
+    assert result == {
+        "retitled": False,
+        "marked": False,
+        "status": "failed",
+        "detail": "its body was edited meanwhile",
+    }
+    assert gh.select("patch") == []
+    assert gh.issue(10).title == "Old title"
+
+
+@pytest.mark.parametrize(
+    ("how", "key", "detail"),
+    [
+        ("refuse", "body", "its body could not be read again"),
+        ("explode", "body", "gh vanished during body"),
+        ("refuse", "patch", "gh: Forbidden (HTTP 403)"),
+        ("explode", "patch", "gh vanished during patch"),
+    ],
+)
+def test_retitle_and_mark_never_raises_the_errors_it_expects(gh: FakeGitHub, how: str, key: str, detail: str) -> None:
+    import issue_links  # type: ignore[import-not-found]
+
+    gh.add(10, title="Old title", body="Original text")
+    setattr(gh, how, {key})
+
+    result = issue_links.retitle_and_mark(10, "Slice one", MARKER, known_title="Old title", known_body="Original text")
+
+    assert (result["retitled"], result["marked"], result["status"]) == (False, False, "failed")
+    assert result["detail"] == detail
+    assert gh.issue(10).title == "Old title"
+    assert gh.issue(10).body == "Original text"
+
+
+@pytest.mark.parametrize(
+    ("setup", "message"),
+    [
+        ("broken", "issue #10: the links block of its body is broken; fix it by hand\n"),
+        ("unreadable", "issue #10: its body could not be read again; the text copy is not written\n"),
+        ("edited", "issue #10: its body was edited meanwhile; the text copy is not written\n"),
+        ("refused", "issue #10: body write refused: gh: Forbidden (HTTP 403)\n"),
+    ],
+)
+def test_sync_text_stderr_messages_are_unchanged(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], setup: str, message: str
+) -> None:
+    """AC-6: sharing the re-read check with ``retitle_and_mark`` changes no message."""
+    import issue_links  # type: ignore[import-not-found]
+
+    gh.add(11)
+    gh.add(10, body=START + "\nno end marker" if setup == "broken" else "original", parent=11)
+    if setup == "unreadable":
+        gh.refuse = {"body"}
+    elif setup == "edited":
+        gh.concurrent_edit = "edited in the web UI"
+    elif setup == "refused":
+        gh.refuse = {"patch"}
+
+    assert issue_links.sync_text(10) == "failed"
+    assert capsys.readouterr().err == message
+
+
+def test_remove_deletes_the_link_and_syncs_the_text_copy(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    gh.add(11)
+    gh.add(12)
+    gh.add(13)
+    gh.add(10, body="Text\n\n" + _block("- Born from: #11", "- Blocked by: #12, #13"), parent=11, blocked_by=[12, 13])
+
+    rc, out = _main(capsys, ["remove", "--issue", "10", "--blocked-by", "13"])
+
+    assert rc == 0
+    assert out == {
+        "issue": 10,
+        "links": [{"type": "blocked_by", "target": 13, "status": "removed", "detail": ""}],
+        "text": "updated",
+    }
+    [delete] = gh.select("delete")
+    assert delete == [
+        "gh",
+        "api",
+        "-X",
+        "DELETE",
+        f"repos/{{owner}}/{{repo}}/issues/10/dependencies/blocked_by/{gh.issue(13).rest_id}",
+    ]
+    assert gh.blockers_of(10) == [12]
+    assert gh.issue(10).body == "Text\n\n" + _block("- Born from: #11", "- Blocked by: #12")
+
+
+def test_remove_of_a_missing_link_is_absent_and_writes_nothing(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gh.add(12)
+    gh.add(13)
+    gh.add(10, body="Text\n\n" + _block("- Blocked by: #12"), blocked_by=[12])
+
+    rc, out = _main(capsys, ["remove", "--issue", "10", "--blocked-by", "13"])
+
+    assert rc == 0
+    assert _statuses(out) == [("blocked_by", 13, "absent")]
+    assert out["text"] == "unchanged"
+    assert gh.select("delete") == []
+    assert gh.select("patch") == []
+    assert gh.select("id") == []
+
+
+@pytest.mark.parametrize(
+    ("how", "key"),
+    [("refuse", "delete-blocker:12"), ("explode", "delete-blocker:12"), ("refuse", "id:12"), ("explode", "id:12")],
+)
+def test_remove_failure_exits_1_and_keeps_the_link(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], how: str, key: str
+) -> None:
+    gh.add(12)
+    gh.add(10, body="Text\n\n" + _block("- Blocked by: #12"), blocked_by=[12])
+    setattr(gh, how, {key})
+
+    rc, out = _main(capsys, ["remove", "--issue", "10", "--blocked-by", "12"])
+
+    assert rc == 1
+    assert _statuses(out) == [("blocked_by", 12, "failed")]
+    assert out["links"][0]["detail"]
+    assert out["text"] == "unchanged"
+    assert gh.blockers_of(10) == [12]
+
+
+@pytest.mark.parametrize("how", ["refuse", "explode"])
+def test_remove_with_unreadable_links_writes_nothing(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], how: str
+) -> None:
+    gh.add(12)
+    gh.add(10, blocked_by=[12])
+    setattr(gh, how, {"read"})
+
+    rc, out = _main(capsys, ["remove", "--issue", "10", "--blocked-by", "12"])
+
+    assert rc == 1
+    assert out["error"] == "issue links could not be read"
+    assert gh.select("delete") == []
+
+
+def test_remove_reports_a_text_copy_it_could_not_write(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    gh.add(12)
+    gh.add(10, body="Text\n\n" + _block("- Blocked by: #12"), blocked_by=[12])
+    import issue_links  # type: ignore[import-not-found]
+
+    gh.refuse = {"read-again"}
+
+    rc = issue_links.main(["remove", "--issue", "10", "--blocked-by", "12"])
+    captured = capsys.readouterr()
+    out = json.loads(captured.out)
+
+    assert rc == 1
+    assert _statuses(out) == [("blocked_by", 12, "removed")]
+    assert out["text"] == "failed"
+    assert "could not be read for the text copy" in captured.err
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["remove", "--issue", "10"],
+        ["remove", "--issue", "10", "--blocked-by", "x"],
+        ["remove", "--issue", "10", "--blocked-by", "10"],
+        ["remove", "--issue", "10", "--parent", "11", "--blocked-by", "12"],
+    ],
+    ids=["no-blocker", "blocker-text", "itself", "parent"],
+)
+def test_remove_refuses_bad_arguments(gh: FakeGitHub, argv: list[str]) -> None:
+    import issue_links  # type: ignore[import-not-found]
+
+    with pytest.raises(SystemExit) as exc:
+        issue_links.main(argv)
+
+    assert exc.value.code == 2
+    assert gh.calls == []
+
+
+def test_sync_text_drops_a_removed_link_a_lagging_read_still_shows(gh: FakeGitHub) -> None:
+    """The read made right after a DELETE may still list the blocker."""
+    import issue_links  # type: ignore[import-not-found]
+
+    gh.add(12)
+    gh.add(13)
+    gh.add(10, body="Text\n\n" + _block("- Blocked by: #12, #13"), blocked_by=[12, 13])
+    removed = [{"type": "blocked_by", "target": 13, "status": "removed", "detail": ""}]
+
+    assert issue_links.sync_text(10, known=removed) == "updated"
+    assert gh.issue(10).body == "Text\n\n" + _block("- Blocked by: #12")
