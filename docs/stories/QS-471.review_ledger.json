@@ -1505,5 +1505,47 @@
       ]
     }
   ],
-  "max_review_rounds": 8
+  "max_review_rounds": 8,
+  "followups": [
+    {
+      "key": "F-014",
+      "also": [],
+      "title": "[discuss] dirty tree at `done` while the loop is closed: the commit is never reviewed",
+      "labels": null,
+      "outcome": "not-yet",
+      "issue": null,
+      "reason": null,
+      "blocked": true
+    },
+    {
+      "key": "F-015",
+      "also": [],
+      "title": "`_story_entries` starts at the first `### Found during implementation` anywhere, fences included",
+      "labels": null,
+      "outcome": "not-yet",
+      "issue": null,
+      "reason": null,
+      "blocked": true
+    },
+    {
+      "key": "F-020",
+      "also": [],
+      "title": "a line starting with inline code (or an indented ```) opens a fence that never closes",
+      "labels": null,
+      "outcome": "not-yet",
+      "issue": null,
+      "reason": null,
+      "blocked": true
+    },
+    {
+      "key": "F-026",
+      "also": [],
+      "title": "the area rule assumes the task's `target` is non-empty",
+      "labels": null,
+      "outcome": "not-yet",
+      "issue": null,
+      "reason": null,
+      "blocked": true
+    }
+  ]
 }
