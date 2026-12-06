@@ -56,6 +56,27 @@
       },
       "coderabbit": "unavailable",
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 3,
+      "head": "42b08e55998273975b6b9dafe133471ce14b6c18",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-015": "reopened",
+        "F-020": "new",
+        "F-014": "reopened",
+        "F-021": "new",
+        "F-022": "new",
+        "F-007": "resolved",
+        "F-018": "resolved",
+        "F-019": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -302,7 +323,7 @@
       "reproduces_when": "on a resume, the only pre-sort item is a stale pending record that the user reopens as a whole ('one outcome for all', _macros.md.j2:951-952) with the same title, labels and group; followup rewrites an identical record (review_ledger.py:1359-1372), the ledger stays clean, and step 2.6's git commit exits 1 'nothing to commit'",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -335,6 +356,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:963"
         }
       ]
     },
@@ -573,17 +600,17 @@
       "reported_severity": "should-fix",
       "severity_action": "keep",
       "severity": "should-fix",
-      "where": "scripts/qs/agent_templates/_macros.md.j2:886",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:887",
       "title": "[discuss] dirty tree at `done` while the loop is closed: the commit is never reviewed",
-      "note": "Decision: in the closed state, either (a) the done text tells the agent to run 'Review again' (start-round --force-full, allowed after a stop by left_as_is at review_ledger.py:385), or (b) rule 2 gives way to a provable code change since the closed round's head. The F-010 stop works on the unclosed path; this is the closed path, which needs an abnormal dirty tree after a stop.",
+      "note": "F-014's in-session path is fixed. The forced review only runs when the tree is dirty, so a commit made before the check (resume, or a hand commit) skips it, which breaks D20's 'filed only from a reviewed head, after a stop too'. A text-level check (HEAD vs the closed round's head) fits the user's text-only choice and leaves the rule table alone. Needs a dirty tree after a stop, like F-014, so should-fix.",
       "verdict": "CONFIRMED",
       "evidence": "scripts/qs/review_ledger.py:1049",
-      "reproduces_when": "cap --decision finish at round n (closed.round == n); at done step 2 the tree holds an uncommitted D-<n> story line or a partial fix; the user commits it; next-round returns done by rule 2 (review_ledger.py:1049-1050) before rule 4b (1056), so the discovery is offered from an unreviewed head and _view (1267) still lists the fixed findings as unfixed-at-stop",
-      "needs_user": true,
+      "reproduces_when": "cap --decision finish at round n. Done step 2 stops on an uncommitted discovery, the session ends, and the user commits and reopens the implement agent. next-round answers done (rule 2, 1049-1050), the tree is clean, and step 2 (_macros.md.j2:887-893) goes straight to followups: the discovery is filed from an unreviewed head",
+      "needs_user": false,
       "relation": null,
-      "state": "accepted",
-      "rejected_by": null,
-      "decided_round": 2,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
       "history": [
         {
           "round": 2,
@@ -596,6 +623,24 @@
           "from": "open",
           "to": "accepted",
           "note": "user: text: when the loop is closed, after the commit run the action review with --force-full"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-3); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/agent_templates/_macros.md.j2:886\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/review_ledger.py:1049\", \"reproduces_when\": \"cap --decision finish at round n (closed.round == n); at done step 2 the tree holds an uncommitted D-<n> story line or a partial fix; the user commits it; next-round returns done by rule 2 (review_ledger.py:1049-1050) before rule 4b (1056), so the discovery is offered from an unreviewed head and _view (1267) still lists the fixed findings as unfixed-at-stop\", \"note\": \"Decision: in the closed state, either (a) the done text tells the agent to run 'Review again' (start-round --force-full, allowed after a stop by left_as_is at review_ledger.py:385), or (b) rule 2 gives way to a provable code change since the closed round's head. The F-010 stop works on the unclosed path; this is the closed path, which needs an abnormal dirty tree after a stop.\", \"needs_user\": true}"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     },
@@ -603,20 +648,20 @@
       "id": "F-015",
       "round": 2,
       "source": "qs-review-edge-case-hunter",
-      "reported_severity": "nice-to-have",
-      "severity_action": "promote",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
       "severity": "should-fix",
-      "where": "scripts/qs/review_ledger.py:1131",
+      "where": "scripts/qs/review_ledger.py:1143",
       "title": "`_story_entries` starts at the first `### Found during implementation` anywhere, fences included",
-      "note": "Raised by the grid: a concrete scenario, traced in the code. It needs an unusual story layout, and record_discovery's check (_macros.md.j2:533) would show the D-<n> missing, but not why.",
+      "note": "Traced: fence = stripped[:3] ('```' for '````text'), and any line starting with ``` closes it. Real stories use ```` fences with inner ``` blocks (QS-372.story.md:251-277, QS-190.story.md:379-411); there the inner fences come in pairs by luck. F-015's fix covers the plain fence. For nested fences it still takes the quoted heading as real, and it can now drop a real section. Needs an unusual story layout, like F-015, so should-fix.",
       "verdict": "CONFIRMED",
-      "evidence": "scripts/qs/review_ledger.py:1137",
-      "reproduces_when": "a story quotes the C3 heading at column 0 inside a fenced block above the real section: parsing starts in the fence (1137-1138) and stops at the next heading (1140-1141), so the fenced example becomes a candidate and the real entries are dropped; a second such section is ignored",
+      "evidence": "scripts/qs/review_ledger.py:1148",
+      "reproduces_when": "the story has a ````markdown block that quotes a ```markdown block holding '### Found during implementation' and '- D-7 — …' above the real section. Line 1144 closes the outer fence on the inner ```markdown line, so D-7 is offered. Or a ````text block with an odd number of inner ``` lines: its closing ```` reopens a fence (1147-1148) that runs to EOF, and the real D-1 drops with no malformed line",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
-      "rejected_by": null,
-      "decided_round": 2,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
       "history": [
         {
           "round": 2,
@@ -629,6 +674,24 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-1); previous: {\"reported_severity\": \"nice-to-have\", \"severity_action\": \"promote\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/review_ledger.py:1131\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/review_ledger.py:1137\", \"reproduces_when\": \"a story quotes the C3 heading at column 0 inside a fenced block above the real section: parsing starts in the fence (1137-1138) and stops at the next heading (1140-1141), so the fenced example becomes a candidate and the real entries are dropped; a second such section is ignored\", \"note\": \"Raised by the grid: a concrete scenario, traced in the code. It needs an unusual story layout, and record_discovery's check (_macros.md.j2:533) would show the D-<n> missing, but not why.\", \"needs_user\": false}"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     },
@@ -713,7 +776,7 @@
       "reproduces_when": null,
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -728,6 +791,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: say '`product` or `factory`, by where the work lands' in the macro and C4"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:935"
         }
       ]
     },
@@ -746,7 +815,7 @@
       "reproduces_when": "`follow-up offer` removed from the impl[...] node (docs/workflow/overview.md:36) while kept elsewhere in overview.md: the AC-9 test still passes",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -761,6 +830,111 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/agents/test_review_pipeline_contract.py:781"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1146",
+      "title": "a line starting with inline code (or an indented ```) opens a fence that never closes",
+      "note": "The inline-code case is real: a backtick fence's info string cannot contain backticks, but 1147 checks only the prefix. This is a regression of the F-015 fix (that layout parsed fine before). The indented part is weak: lstrip is right for fences nested in list items. Needs an unusual line, so should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1147",
+      "reproduces_when": "a story line such as '```x``` is the format' (or '```` ```text ````. No semantic change', the form used in QS-185.story_review_fix_#01.md:251) comes before the Found section, with no later ``` line. Line 1147 opens a fence, and every later entry is skipped silently, with no malformed line",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:891",
+      "title": "[discuss] a forced round after a stop reopens the stop's findings and re-asks the cap",
+      "note": "Decision: is the forced round after a stop (a) an ordinary review round, which re-checks the stop's findings and may ask the cap question again, as the F-006 decision ('a later round … re-checks them') and D20 ('no rule-table change') imply, or (b) a round that only checks the discovery commit? The mechanics are traced. The outcome is the documented behaviour, an extra question with no wrong result, so nice-to-have.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:775",
+      "reproduces_when": "stop at round n with accepted, unfixed findings; a discovery is committed at done and the forced round n+1 runs. closed.round != n+1, so rule 2 no longer applies. The check marks them STILL-PRESENT and they reopen (775-777); re-accepted, fix is non-empty with n+1 >= limit, so next-round answers ask-user cap (1066-1067)",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: state it: the forced round after a stop is an ordinary review — re-checks the stop's findings, may ask the cap again"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:933",
+      "title": "[discuss] `product` or `factory` undefined for a group mixing both",
+      "note": "Decision (wording of C4 and the macro, after F-018): for a discovery group whose items land in both areas, (a) take the main key's area, or (b) never group across areas (pre-sort into separate issues). This is a wording gap, not a runtime failure: the labels are printed in the drafts before the user's yes, and an issue takes exactly one target (targets.py:148).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: never mix areas: the pre-sort never groups discoveries landing in different areas"
         }
       ]
     }
