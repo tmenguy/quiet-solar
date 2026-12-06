@@ -81,7 +81,8 @@ python scripts/qs/context.py
 ```
 
 Parse the JSON. You'll get: `issue`, `title`, `branch`, `story_file`,
-`worktree`, `harness`. From here on, refer to these values.
+`worktree`, `harness`, `kind`, `target`. From here on, refer to these
+values.
 
 [[ m.lane_paragraph("readonly") ]]
 
@@ -148,6 +149,29 @@ move between four modes; DISCUSS is the durable default.
 - [[ m.intake_gate("feature") | indent(2) ]]
 - Discuss scope, risks, and acceptance with the user and iterate
   **indefinitely** — discussion is a durable state, not a one-shot.
+- **Split check (QS-472).** Is this task one release, or several? Check
+  once the shape of the plan is known — before the story is first
+  written — and again each time the scope grows: an answer integrated at
+  the alignment check, an accepted review finding, a `discuss` finding
+  of the slice auditor.
+
+  [[ m.split_criterion() | indent(2) ]]
+
+  You propose, the user decides: nothing is split without their yes.
+
+  - **A bug** (`kind` is `bug`): skip the check. When the plan is wider
+    than the minimal fix, keep the fix here; the rest becomes a
+    `Follow-ups` entry, offered as the Iceberg issue — with the labels
+    above — by the issue offer of the alignment check, at FINALIZE.
+  - **Nothing to split** → write the story as one task.
+  - **"Keep as one task"**, the user's answer to a proposal, is a
+    `Decisions` row that lists the perimeters that were considered. Ask
+    again only when a perimeter outside that list appears.
+  - **A split to propose** → the steps below.
+
+  [[ m.split_write("plan") | indent(2) ]]
+  The issues are filed at FINALIZE, after the reviews have read the
+  briefs.
 - **Convergence → write the story file.** As soon as the first
   discussion round converges — the plan has all the required headings
   of the story structure below **or** the user says "write it" / "save
@@ -159,8 +183,8 @@ move between four modes; DISCUSS is the durable default.
 - **Story structure (QS-455).** Required headings: `Problem`, `Goal`,
   `Decisions`, `Contracts`, `Design`, `Acceptance criteria`,
   `Task breakdown`. Also: `Out of scope`, `Open questions` and
-  `Follow-ups` when non-empty, `Doc maintenance`, `Risks`,
-  `Adversarial Review Notes`.
+  `Follow-ups` when non-empty, `Split` when the task was split,
+  `Doc maintenance`, `Risks`, `Adversarial Review Notes`.
   - `Decisions` — one row per choice the user took or confirmed:
     decision, why, the alternative rejected.
   - `Contracts` — what the change binds itself to (signatures, CLI
@@ -200,9 +224,9 @@ invocations**:
 - **Round 1:** the **5 global reviewers** — `qs-plan-critic`,
   `qs-plan-concrete-planner`, `qs-plan-dev-proxy`,
   `qs-plan-scope-guardian`, `qs-plan-premise-checker` — each on the
-  whole plan.
-- **Round 2+:** the same 5 global reviewers **plus
-  `qs-plan-delta-auditor`**. Hold both the previously-reviewed plan text
+  whole plan, and `qs-plan-slice-auditor` (QS-472).
+- **Round 2+:** the same 5 global reviewers and `qs-plan-slice-auditor`,
+  **plus `qs-plan-delta-auditor`**. Hold both the previously-reviewed plan text
   and the current text in-session, compute a unified **in-context diff**
   (no snapshot files, no git diff), and paste that diff plus the
   prior round's accepted-findings list — the notes left out
@@ -216,11 +240,18 @@ text only; `qs-plan-concrete-planner` — plan + file tree + source
 snippets; `qs-plan-dev-proxy` — plan + paths to project-rules.md and
 project-context.md (it reads the source itself); `qs-plan-scope-guardian`
 — plan + the issue body; `qs-plan-premise-checker` — plan + the issue
-body. Each returns categories `critical` / `redesign` / `improve` /
+body; `qs-plan-slice-auditor` — plan + the issue body + `kind` and
+`target`; it reads the code itself. Each returns categories `critical` / `redesign` / `improve` /
 `clarify` / `discuss`, ranked — and "No findings." is a valid answer.
 See
 [docs/workflow/adversarial-review.md](../../docs/workflow/adversarial-review.md)
 for each lens. → TRIAGE.
+
+**Split hash (QS-472).** When the story has a `Split` section, run
+`python scripts/qs/split_task.py --issue {{issue}} --check` when the
+round starts, and write `split_hash: <h>` — the hash it prints — in that
+round's entry under `Adversarial Review Notes`. A round on a story
+without a `Split` section records nothing.
 
 [[ m.plan_auto_round_two() ]]
 
@@ -233,7 +264,7 @@ for each lens. → TRIAGE.
   still present flips back to `open`.
 - **Present deltas first.** Even though the global five ran on the whole
   plan, surface **new / changed / resolved** up front.
-- [[ m.plan_auto_triage("story") | indent(2) ]]
+- [[ m.plan_auto_triage("story", briefs=true) | indent(2) ]]
 - Fold in what the rule above folds — into the story file; record
   state in "Adversarial Review Notes"; set `changed-since-last-review` =
   false; → DISCUSS by default.
@@ -246,11 +277,21 @@ for each lens. → TRIAGE.
   - if `changed-since-last-review` is true → "the plan changed since the
     last review — run one more before shipping? (yes / ship anyway)";
   - if open criticals > 0 → "there are N open critical findings —
-    proceed? (list / ship anyway)".
+    proceed? (list / ship anyway)";
+  - if the story has a `Split` section → run
+    `python scripts/qs/split_task.py --issue {{issue}} --check` and
+    compare its `split_hash` with the one in the last round's entry:
+    when they differ, or when the last review recorded none, "the split
+    changed since the last review — run one more before filing it?
+    (yes / ship anyway)".
 
   The user decides. Folding accepted findings into the story does **not**
   invalidate the review that produced them. There is no waiver artifact
   — just record in the review notes what shipped open.
+- **File the split (QS-472).** Only when the story has a `Split`
+  section — the script is safe to run again, it adopts what exists:
+
+  [[ m.split_file("finalize") | indent(2) ]]
 - Determine `NEXT_PHASE` (below), then commit + push and emit the
   next-phase launcher payload (below).
 

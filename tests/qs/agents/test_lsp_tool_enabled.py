@@ -56,6 +56,8 @@ LSP_INCLUDE_AGENTS: tuple[str, ...] = (
     # premise checker verifies the plan's claims against the repo.
     "qs-plan-dev-proxy",
     "qs-plan-premise-checker",
+    # QS-472 D8: the slice auditor reads code to check the dependencies between slices.
+    "qs-plan-slice-auditor",
     "qs-review-edge-case-hunter",
     "qs-review-acceptance-auditor",
     "qs-setup-task",

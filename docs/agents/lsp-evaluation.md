@@ -80,6 +80,7 @@ forbids reading the codebase / the repo) and the merge/release agents
 | `qs-plan-concrete-planner` | ✅ | Reads file tree + source snippets to verify diffs |
 | `qs-plan-dev-proxy` | ✅ | Reads the source the plan lands in — fit lens (QS-455) |
 | `qs-plan-premise-checker` | ✅ | Checks the plan's claims about existing code against the repo (QS-455) |
+| `qs-plan-slice-auditor` | ✅ | Reads code to check the dependencies between the slices of a split (QS-472) |
 | `qs-review-edge-case-hunter` | ✅ | Walks branching paths in the PR source |
 | `qs-review-acceptance-auditor` | ✅ | Builds a traceability matrix over source |
 | `qs-review-finding-verifier` | ✅ | Reads the code to confirm or refute each finding (QS-453) |

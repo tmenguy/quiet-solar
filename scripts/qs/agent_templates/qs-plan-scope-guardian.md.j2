@@ -64,8 +64,9 @@ Compare exactly:
 - **Size check** — Name each `Contracts` entry, acceptance criterion or
   task — and each section the story template does not define — that no
   issue requirement and no `Decisions` row stands behind, and propose to
-  remove it or to split it into its own issue. Test each item on its
-  own: there is no numeric measure.
+  remove it. A part that could leave as its own issue is a `discuss`
+  finding — a split is the user's call (QS-472), never the planner's.
+  Test each item on its own: there is no numeric measure.
 - **Too little** — Does the plan stop short of what the issue asks, or
   leave out something the change cannot work without (read the code to
   check)? Raise it as a `discuss` finding with its cost and its benefit:
@@ -116,7 +117,7 @@ the plan does **without** a decision behind it.
   later". Pruning is your job.
 - If the plan does something the issue didn't ask for and no
   `Decisions` row covers it, even if it seems beneficial, that's a
-  finding: a removal or split proposal is `redesign` (remove it, or
-  move it to a separate issue); a question about what stands behind it
-  is `clarify`.
+  finding: a removal proposal is `redesign` (remove it); a split
+  proposal is `discuss` (move it to a separate issue — the user
+  decides); a question about what stands behind it is `clarify`.
 [% endblock %]

@@ -74,8 +74,9 @@ BUG_PRODUCT_SENTINELS: tuple[str, ...] = (
     # the bug roster's own reviewer, and its `explained` input
     "`qs-review-regression-proof`",
     "It receives `explained`",
-    # escalation procedure
-    "through the iceberg escalation",
+    # QS-472 D7: a bug never splits; its wider work is an `Iceberg:` discovery.
+    "an `Iceberg:` discovery",
+    "A diagnosis never splits",
 )
 
 # QS-340: required headings / sentinel lines pinned for the diverged

@@ -73,7 +73,7 @@ LANE_AWARE: frozenset[str] = frozenset(
     }
 )
 
-# The 14 hidden reviewer / helper sub-agents. They get nothing extra —
+# The 15 hidden reviewer / helper sub-agents. They get nothing extra —
 # no Task facts, no lane protocol, no Reference map — so their isolation
 # contracts ("plan text only", "diff only") hold.
 SUBAGENTS: frozenset[str] = frozenset(
@@ -84,6 +84,7 @@ SUBAGENTS: frozenset[str] = frozenset(
         "qs-plan-scope-guardian",
         "qs-plan-premise-checker",
         "qs-plan-delta-auditor",
+        "qs-plan-slice-auditor",
         "qs-diag-root-cause-skeptic",
         "qs-diag-fix-minimalist",
         "qs-review-blind-hunter",

@@ -84,6 +84,7 @@ SUB_AGENT_NAMES: tuple[str, ...] = (
     "qs-plan-scope-guardian",
     "qs-plan-premise-checker",
     "qs-plan-delta-auditor",
+    "qs-plan-slice-auditor",
     "qs-review-blind-hunter",
     "qs-review-edge-case-hunter",
     "qs-review-acceptance-auditor",
