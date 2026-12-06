@@ -127,6 +127,23 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 7,
+      "head": "bda6feb54d66da1edbf9e2717359df9be96a49d4",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-029": "new",
+        "F-030": "new",
+        "F-031": "new",
+        "F-027": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -1165,7 +1182,7 @@
       "reproduces_when": "at step 2.4 the user answers 'drop K3, and group K1 (a finding, task target factory) with K2 (a product discovery)'. Line 946-947 refuses the regroup and says 'propose two issues', but the table at 950-955 has no row for a refused regroup and the per-key override text at 957-960 does not say whether to apply the rest of the answer. So K3 may or may not be recorded, and K1/K2 may get two pending records, no record, or a second question",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 6,
       "history": [
@@ -1180,6 +1197,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: apply the answer's other per-key overrides, keep the two items as separate drafts, re-ask the one question for those two only (macro + D13)"
+        },
+        {
+          "round": 7,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:947-948"
         }
       ]
     },
@@ -1210,6 +1233,105 @@
         },
         {
           "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 7,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:946",
+      "title": "[discuss] a partly cross-area regroup: which items become separate drafts?",
+      "note": "Not verified as a defect. Both readings of 'those items' print drafts (2.3) and re-ask before anything is filed, and the re-ask's free answer can still group F-001/F-003 again, so nothing is filed wrongly and no data is lost. Decision: on a refused regroup, split every item the user named, or pull out only the item(s) from the other area and keep the same-area grouping (and any group the pre-sort made).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: pull out only the other-area item(s); keep the same-area grouping (macro + D13)"
+        }
+      ]
+    },
+    {
+      "id": "F-030",
+      "round": 7,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:942",
+      "title": "[discuss] which options the re-asked question offers when a refused item was a recommended drop",
+      "note": "Not verified as a defect. 'keep those items as separate drafts' (948) makes D-2 a draft, so the 'file the <k>' template applies, and the user still answers before anything is recorded. Decision: should a refused regroup count as the user reopening a recommended drop (offer 'file the <k> (recommended)'), or should the drop recommendation stand on the re-ask (show the drop with its reason and let the user reopen it)?",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: the regroup counts as reopening a recommended drop: the re-ask offers 'file the <k> (recommended)'"
+        }
+      ]
+    },
+    {
+      "id": "F-031",
+      "round": 7,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:948",
+      "title": "the re-ask does not say to print the split drafts first",
+      "note": "Not verified as a defect. Step 2.3 already says the drafts are printed before 'the question', and 948 asks 'the one question' again on 'separate drafts'. Step 3.1 also prints each body before filing. Saying it outright would only make the text clearer.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
