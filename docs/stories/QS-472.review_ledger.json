@@ -26,6 +26,33 @@
       },
       "coderabbit": "unavailable",
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 2,
+      "head": "ac566910f8a3d5bd1494fc84a88677d2d87b4cf6",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "trigger",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-014": "new-downgraded",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-005": "duplicate",
+        "F-006": "duplicate",
+        "F-001": "duplicate",
+        "F-012": "duplicate"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -59,6 +86,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-6)"
         }
       ]
     },
@@ -77,7 +110,7 @@
       "reproduces_when": "the story keeps a `#X` row for a slice that was closed as not planned (the cleanup was not followed through, or an old closed slice is adopted again), and that slice is the chain's last; step 4 hands the waiting issues over to the closed issue",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -92,6 +125,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: User: refuse when the chain's last slice is a closed issue, before any write (exit 1); a closed slice elsewhere in the chain stays allowed. Amends C1 and AC-3."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/split_task.py:569"
         }
       ]
     },
@@ -110,7 +149,7 @@
       "reproduces_when": "the section line is written `**Follow-ups handed over:** #5, #6`, `- Follow-ups handed over: #5`, or indented",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -125,6 +164,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/split_task.py:248"
         }
       ]
     },
@@ -191,6 +236,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-3)"
         }
       ]
     },
@@ -224,6 +275,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-4)"
         }
       ]
     },
@@ -308,7 +365,7 @@
       "reproduces_when": "`split_task.py --issue 0`, `--check --handover`, or an unknown flag: argparse exits 2 with usage on stderr and nothing on stdout (pinned by tests/qs/test_split_task.py:343)",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -323,6 +380,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: User: amend Contract C1 — an argument error exits 2 through argparse with no JSON, the reason on stderr, like create_issue.py. No code change."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-472.story.md:198"
         }
       ]
     },
@@ -341,7 +404,7 @@
       "reproduces_when": "a first creation whose gh output has no parseable URL exits 3 with started true, while the unchanged AC-3 bullet 'Failed first creation, nothing before it' (story:711) says exit 1 with started false; a picked follow-up that is a chain slice is refused (split_task.py:554)",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -356,6 +419,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: User confirms the three notes: (a) an unparseable URL counts as a write, started true; (b) a picked follow-up that is a chain slice is refused; (c) the --handover preview is shown once, at the proposal. Fix: one Decisions row each, and AC-3 aligned on (a). No code change."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-472.story.md:61"
         }
       ]
     },
@@ -374,7 +443,7 @@
       "reproduces_when": null,
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -389,6 +458,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/adversarial-review.md:15"
         }
       ]
     },
@@ -422,6 +497,12 @@
           "from": "open",
           "to": "rejected",
           "note": "user: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-acceptance-auditor (C-9)"
         }
       ]
     },
@@ -455,6 +536,177 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/split_task.py:168",
+      "title": "The same `#X` in two later rows passes `--check` and is adopted twice",
+      "note": "Same defect as F-004 (rejected, default-skip). _slices is unchanged since that decision: the diff only touched the docstring, _follow_ups and the closed-tail check. It needs a hand-edited table, so it grades should-fix, not must-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/split_task.py:171",
+      "reproduces_when": "a hand-edited table with `| 2 — B | #100 | … | #N |` and `| 3 — B | #100 | … | slice 2 |`: both rows pass _not_the_slice (:495), and step 2 calls _add_and_sync(100, parent=N, blocker=100) (:588-591), a self-block; the run then goes on to retitle and hand over, and exits 3 every time",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "relation-invalid: DUPLICATE F-004: severity escalated"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/split_task.py:113",
+      "title": "A code fence left open inside the `Split` section swallows the story's later sections into the last brief",
+      "note": "Real, but needs malformed markdown in the story, which C2 does not address (C2's Fences paragraph only covers skipping fenced lines). The harm is that private story text gets published in an issue.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/split_task.py:123",
+      "reproduces_when": "the last brief's `#### Done when` opens a fence that is never closed, and other `## ` sections follow `## Split`. fenced_lines flags every line to the end of the file (issue_links.py:506,539), so _section finds no end (:123). _brief's heading check sees only unfenced lines (:286) and passes. The body (:289-292) then carries the later story sections into the public slice issue",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/split_task.py:638",
+      "title": "Duplicate slices are not in the chain and can be handed over",
+      "note": "The code path is real (chain = set(numbers.values()) leaves out duplicates), but it needs two failures in a row. The only effect is an extra blocker on an issue that the JSON already lists in `duplicates` and in `handed_over`.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/split_task.py:636",
+      "reproduces_when": "two open issues both qualify as the head slice (same title, `Slice k of QS-N`), and the higher-numbered one has no parent but is blocked by #N, for example after a creation whose parent link failed and a second creation of the same slice",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/split_task.py:132",
+      "title": "A slice title that contains `|` cannot match its brief heading",
+      "note": "Harmless: --check refuses it (:345-348) before anything is written. The other outcome is a stray backslash in the issue title.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/split_task.py:132",
+      "reproduces_when": "a slice titled `A | B`, written `A \\| B` in the row and `A | B` in its brief heading",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/qs/split_task.py:363",
+      "title": "`started` is `null`, not `true`, when a story with a filed row has two `## Split` headings (Contract C1)",
+      "note": "This breaks C1 (story:195-198) and the AC-3 bullet 'A malformed section with a #X row exits 2 with started true'. Two sections is one of the malformed forms. The obvious fix is code: the lenient read should scan every `## Split` section instead of returning False, plus a test. No decision is needed.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/split_task.py:367",
+      "reproduces_when": "a real run (no --check) on a story with two unfenced `## Split` headings and a `| 2 — Two | #500 | … |` row. _section raises (:120-121), has_filed_slice swallows it and returns False (:367-368), and main prints `\"started\": null` (:720)",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
