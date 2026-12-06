@@ -230,6 +230,17 @@ MALFORMED = {
     "row-with-5-cells": _story().replace("| the third part |", "| the third | part |"),
     "no-slice-1-row": _story(ROWS[1:]),
     "no-later-row": _story(ROWS[:1], []),
+    # Review F-014: one issue cannot be two slices.
+    "same-issue-in-two-rows": _story(
+        [
+            ROWS[0],
+            ("2 — Slice two", "#500", "the second part", f"#{N}"),
+            ("3 — Slice three", "#500", "the third part", "slice 2"),
+        ]
+    ),
+    # Review F-015: a fence left open would pour the rest of the story into the last brief.
+    "open-fence-in-the-last-brief": _story(briefs=[BRIEFS[0], BRIEFS[1] + "\n```python\nnever closed\n"]),
+    "open-fence-in-the-prose": _story(prose=PROSE + "\n\n~~~text\nnever closed"),
     "duplicate-slice-id": _story([*ROWS, ("3 — Slice three", "(to file)", "again", "slice 3")]),
     "slice-id-0": _story([*ROWS[:2], ("0 — Slice three", "(to file)", "x", "slice 2")], [BRIEFS[0], _brief(0, "S")]),
     "slice-cell-without-title": _story([*ROWS[:2], ("3", "(to file)", "x", "slice 2")]),
@@ -291,6 +302,25 @@ def test_check_refuses_a_malformed_section(
     assert set(out) == {"error", "detail"}
     assert out["detail"]
     assert gh.calls == []
+
+
+def test_a_closed_fence_at_the_end_of_the_story_is_not_an_open_one(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Review F-015: only a fence that is never closed is refused."""
+    closed = BRIEFS[1] + "\n```python\nprint('closed')\n```\n"
+    story = _story(briefs=[BRIEFS[0], closed]).replace("## Out of scope\n\nNothing.\n", "")
+    assert story.rstrip().endswith("```")
+
+    rc, out = _run(capsys, tmp_path, story, "--check")
+
+    assert rc == 0, out
+    assert out["slices"][1]["body"].endswith("```python\nprint('closed')\n```")
+    # A fence left open in a later section is not the section's business.
+    later = _story() + "\n## Notes\n\n```text\nnever closed\n"
+    rc, out = _run(capsys, tmp_path, later, "--check")
+    assert rc == 0, out
+    assert "never closed" not in json.dumps(out)
 
 
 def test_check_refuses_a_missing_story(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
@@ -556,8 +586,21 @@ def test_started_is_true_when_the_read_of_a_re_run_fails(
         (MALFORMED["row-without-brief"], None),
         (MALFORMED["no-section"], None),
         (None, None),
+        # Review F-018: every malformed form with a filed row says `true` — two sections,
+        # and a fence left open after the table, included.
+        (_filed(MALFORMED["two-sections"], {2: 500}), True),
+        (MALFORMED["two-sections"], None),
+        (_filed(MALFORMED["open-fence-in-the-last-brief"], {3: 501}), True),
     ],
-    ids=["malformed-with-a-number", "malformed", "no-section", "no-story"],
+    ids=[
+        "malformed-with-a-number",
+        "malformed",
+        "no-section",
+        "no-story",
+        "two-sections-with-a-number",
+        "two-sections",
+        "open-fence-with-a-number",
+    ],
 )
 def test_a_real_run_stopped_before_github_reports_started(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path, story: str | None, started: bool | None

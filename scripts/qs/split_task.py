@@ -121,6 +121,12 @@ def _section(text: str) -> tuple[list[str], list[bool]]:
         raise SplitError(f"the story has {len(starts)} `{SECTION}` sections; keep one")
     start = starts[0]
     end = next((i for i in range(start + 1, len(lines)) if not flags[i] and lines[i].startswith("## ")), len(lines))
+    # A fence opened in the section and never closed runs to the end of the
+    # story: it would hide the next `## ` heading and pour the story's later
+    # sections into the last brief. One more line tells an open fence from
+    # a closed one that ends the file.
+    if end == len(lines) and issue_links.fenced_lines([*lines, "."])[-1]:
+        raise SplitError(f"a code fence opened in the `{SECTION}` section is never closed")
     return lines[start:end], flags[start:end]
 
 
@@ -190,6 +196,8 @@ def _slices(rows: list[dict[str, Any]], issue: int) -> tuple[str, list[dict[str,
             raise SplitError(f"the `Issue` cell of slice {k} is {row['issue_cell']!r}, not `#<X>` or `{TO_FILE}`")
         if filed is not None and int(filed.group(1)) == issue:
             raise SplitError(f"the `Issue` cell of slice {k} is the task itself")
+        if filed is not None and any(entry["issue"] == int(filed.group(1)) for entry in slices):
+            raise SplitError(f"`#{filed.group(1)}` is the `Issue` cell of two rows: one issue is one slice")
         blocked_by: str | int
         on_task = _ISSUE_RE.fullmatch(row["blocked_cell"])
         on_slice = _SLICE_RE.fullmatch(row["blocked_cell"])
@@ -361,13 +369,23 @@ def parse_split(text: str, issue: int) -> dict[str, Any]:
 
 
 def has_filed_slice(text: str) -> bool:
-    """Whether a later row of the section holds a ``#X``, read leniently (a malformed section)."""
-    try:
-        lines, flags = _section(text)
-    except SplitError:
-        return False
+    """Whether a later row of a ``## Split`` section holds a ``#X``, read leniently.
+
+    For a section :func:`parse_split` refuses: every ``## Split`` section
+    of the story is read — two of them, or one that a fence left open
+    runs through, included — so that ``started`` never says "unknown"
+    when the story shows a filed slice.
+    """
+    lines = [line.rstrip("\r") for line in text.split("\n")]
+    flags = issue_links.fenced_lines(lines)
+    inside = False
     for index, line in enumerate(lines):
-        cells = None if flags[index] else _cells(line)
+        if flags[index]:
+            continue
+        if line.startswith("## "):
+            inside = line.rstrip() == SECTION
+            continue
+        cells = _cells(line) if inside else None
         if cells is None or len(cells) < 2:
             continue
         titled = _TITLED_RE.fullmatch(cells[0])
