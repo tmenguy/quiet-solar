@@ -1,0 +1,462 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "3eaa04870e90bbaac64dcb436ca2bb46ea8056cf",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "poll",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1320",
+      "title": "`followup --key <also-key> --also …` can drop the named key from its own group",
+      "note": "Traced: the ownership loop (1323-1333) accepts D-1 because its owner is this record, then `also` replaces the group without D-1. The rendered loop never calls it this way (it rewrites a record through its main key), so this needs an agent mistake. The effect goes away with no data loss: D-1 is offered again. Refusing a --key that is not in the resulting group keeps the main-key path for shrinking a group.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1320",
+      "reproduces_when": "record F-001 with also [\"D-1\"]; `followup --key D-1 --also D-2 --outcome not-yet` -> record {key F-001, also [D-2], not-yet}; D-1 no longer covered and offered again",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1112",
+      "title": "`_followups` validation incomplete: malformed records crash with a traceback instead of exit 2",
+      "note": "Real, but only a hand-edited ledger hits it (followup always writes title and string keys). That is a situation the story does not claim to handle, so should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1268",
+      "reproduces_when": "hand-edited ledger with a followups record whose `also` holds a list (TypeError at 1268), or a non-final record without `title` whose key no longer qualifies (KeyError at 1236/1237, and at 1350 in followup); main() catches only LedgerError (1508)",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1152",
+      "title": "a non-UTF-8 story crashes `followups`",
+      "note": "Raised by the grid: the scenario is concrete and confirmed (load() catches ValueError for the ledger, _discoveries does not catch it for the story). It needs an abnormal file the story does not claim to handle, so should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1153",
+      "reproduces_when": "docs/stories/QS-<N>.story.md contains a byte such as \\xff -> UnicodeDecodeError (a ValueError) escapes the `except OSError` and main()",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1108",
+      "title": "a discovery title containing ` — ` is not reported malformed",
+      "note": "Not a defect. C3 forbids ` — ` in the title but allows it in the 'what was found' part, so splitting at the first ` — ` is the contract's reading. Such an entry cannot be told apart from a well-formed one whose line contains ` — `. record_discovery() states the title rule (_macros.md.j2:518) and the user sees the title in the drafts.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/review_ledger.py:1108",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1353",
+      "title": "`--number` accepts 0 or negative",
+      "note": "No concrete scenario: create_issue.py prints a positive issue number. A misread would more likely give a wrong positive number, which no bound would catch. The parser is at review_ledger.py:1484.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1262",
+      "title": "[discuss] `unfixed-at-stop` items vanish or go stale once a round starts after the stop",
+      "note": "Decision: what a stop followed by a new round means for the stop's candidates. Option 1: they stop qualifying (current code; the resumed loop fixes or re-checks them). Option 2: they stay candidates until fixed (C1's unfixed-at-stop changes). Rare path, the story does not state it.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/review_ledger.py:1245",
+      "reproduces_when": "cap --decision finish at round n; done is interrupted after `followup --outcome pending` or before the offer is answered; the user says \"Review again\" (allowed after a stop, review_ledger.py:385-391) and round n+1 is recorded -> closed is no longer current, the pending record goes stale and recordless round-n accepted findings stop qualifying",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: keep the code; state in C1 that a later round ends unfixed-at-stop (that loop fixes or re-checks them); add a test"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:992",
+      "title": "`done` steps 2.6/3.4 commit the ledger with no \"if dirty\" guard",
+      "note": "Step 2.6 is safe: it runs only after answers were recorded, and the 'None left' branch skips it. Step 3.4 has no guard, unlike step 1 (_macros.md.j2:882), and reads as possibly per record. The failure is harmless and the agent can carry on, so should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:992",
+      "reproduces_when": "done where step 2 recorded only not-yet/dropped answers (no pending record), so step 2.6 already committed: step 3.4's `git commit -- <ledger>` on a clean ledger exits 1 'nothing to commit'",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:967",
+      "title": "[discuss] adoption search: several matches, or a planner's follow-up with the same title",
+      "note": "Decision: the adoption rule when the match is ambiguous. Options: (a) adopt only when exactly one issue matches and treat several matches as 'ask / record failed'; (b) also require the title to differ from planner follow-ups, for example by making a reopened tracked item's title distinct. Depends on the agent reusing an exact title.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:963-967",
+      "reproduces_when": "a pending record's exact title equals an open planner follow-up of QS-<N> (body also opens 'Follow-up of QS-<N>'), e.g. the user reopens an item pre-sorted as 'tracked by #Y' and the draft reuses #Y's title; or two open issues match the exact title",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: adopt only when exactly one open issue matches; several -> record failed and tell the user"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:994",
+      "title": "a record still `pending` at comment time fits no slot of the C6 line",
+      "note": "The C6 line (_macros.md.j2:1006) has no pending slot, but nothing concrete triggers the case: a valid `followup --outcome filed` has no known failure cause, and a cut-short step 3 does not reach the comment. On a resume, the title adoption picks up such a record.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1152",
+      "title": "`_discoveries` reads the working-tree story, not HEAD",
+      "note": "Decision: reading the working tree is what makes record_discovery()'s check before the commit work (_macros.md.j2:504-526). Reading HEAD would break that check and change C1. Options: (a) keep the working tree and have done refuse or warn when the story is dirty; (b) read HEAD in followups and add a flag for the check before the commit.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1150",
+      "reproduces_when": "a session is interrupted after writing D-n into the story but before the fix commit; the resumed session reaches done (step 1 commits only the ledger) and D-n is offered and can be filed though no reviewed head contains it",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: done stops before the offer when the story has uncommitted changes (commit them first)"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1192",
+      "title": "[discuss] late-should-fix decided on the latest decision entry, not \"a history entry\" as C1 says",
+      "note": "Lowered: a challenge always goes to the user (FLIP-FLOP bucket), so the divergence needs a multi-round challenge, accept and STILL-PRESENT sequence. There the code follows D1 and the R1-02 resolution ('the decision entry'): the finding is now a nice-to-have. Decision: reword C1 to 'its latest decision entry' (recommended) or change the code; add a test either way.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1192-1197",
+      "reproduces_when": "late should-fix default-skipped in round 3; later challenged (FLIP-FLOP, user decides, review_ledger.py:923); user accepts; check STILL-PRESENT reopens it with the challenger's nice-to-have severity; triage default-skips it 'skip' -> state rejected/default-skip with an earlier late entry, but not a candidate",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: reword C1 to 'its latest decision entry'; add a test"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1307",
+      "title": "[discuss] `followup` refuses when the last round is not recorded, beyond C2's \"no recorded round\"",
+      "note": "Lowered: followup runs only in done, and next-round never answers done while a started round is not recorded, so normal use never hits it. The guard matches triage's (review_ledger.py:955). Decision: state the refusal in C2 ('when the last round is not recorded') and fix the message (recommended), or loosen the guard.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1306-1307",
+      "reproduces_when": "rounds 3-4 recorded, round 5 started but not added; `followup --key F-001 --outcome not-yet` exits 1 with 'no recorded round'",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: state the refusal in C2 (last round not recorded), fix the message, add a test"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1281",
+      "title": "[discuss] C1 uses \"stale key\" in two senses; code keeps why/blocked for still-qualifying keys of a stale group",
+      "note": "The code's behaviour is the intended one: it is pinned by the AC-1 test test_followups_partly_stale_group_is_stale_whole, and the rendered loop routes on `stale`, never on `why`. Decision: reword C1 so that why=null and the blocked fallback apply only to keys that no longer qualify (recommended), or change the code to the literal text.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1281",
+      "reproduces_when": "a non-final record F-001 + D-1 where only F-001 no longer qualifies: D-1 is returned stale:true with why 'discovery' and its own blocked, while literal C1 says why null and blocked from the struck entry or true",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: reword C1: why=null and the blocked fallback apply only to keys that no longer qualify"
+        }
+      ]
+    }
+  ]
+}
