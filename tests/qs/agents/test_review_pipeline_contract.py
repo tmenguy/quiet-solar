@@ -828,3 +828,5 @@ def test_fix_f021_f022_done_round_3(harness: str, filename: str) -> None:
     assert "an ordinary review round" in dirty and "may ask the round cap again" in dirty
     assert "never group items that land in different areas" in offer  # F-023: findings too
     assert "a finding lands in the task's own `target`" in offer
+    regroup = offer[offer.index("may regroup items that have no record yet") :][:300]
+    assert "across areas is refused" in regroup and "two issues" in regroup  # F-025: the user's regroup too
