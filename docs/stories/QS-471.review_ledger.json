@@ -77,6 +77,24 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 4,
+      "head": "2be1ef31da26e9bb54d12f48a3c02c6c3ebb94ac",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-023": "new",
+        "F-024": "new",
+        "F-021": "resolved",
+        "F-022": "resolved",
+        "F-014": "duplicate"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -641,6 +659,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-1)"
         }
       ]
     },
@@ -887,7 +911,7 @@
       "reproduces_when": "stop at round n with accepted, unfixed findings; a discovery is committed at done and the forced round n+1 runs. closed.round != n+1, so rule 2 no longer applies. The check marks them STILL-PRESENT and they reopen (775-777); re-accepted, fix is non-empty with n+1 >= limit, so next-round answers ask-user cap (1066-1067)",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -902,6 +926,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: state it: the forced round after a stop is an ordinary review — re-checks the stop's findings, may ask the cap again"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:893"
         }
       ]
     },
@@ -920,7 +950,7 @@
       "reproduces_when": null,
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -935,6 +965,78 @@
           "from": "open",
           "to": "accepted",
           "note": "user: never mix areas: the pre-sort never groups discoveries landing in different areas"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:917"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:916",
+      "title": "[discuss] a finding grouped with a discovery from the other area takes the task's target",
+      "note": "Real gap: the F-022 rule bans only grouping discoveries from different areas. A finding grouped with a discovery from the other area gets the task's target. This is a different case from F-022, which covered discovery-only groups. It is rare and the labels are printed before the user's yes, so should-fix. Decision (changes Contract C4): treat a finding as landing in the task's target and apply 'never group across areas' to all items, or keep the current rule.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:917",
+      "reproduces_when": "task target is factory; a late should-fix F-0xx and story entry D-2, whose work lands in product, share a cause; the pre-sort may group them (the ban at 917-918 covers only discoveries), and the labels rule (936-937, story :181) gives the group target:factory",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: a finding lands in the task's target; never group across areas applies to every item (macro + C4)"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:893",
+      "title": "\"may ask the round cap again\" does not fit a non-cap stop",
+      "note": "Wording only: cap --decision finish does close on the unverified and coderabbit questions too (review_ledger.py:1090), so 'again' can be imprecise. But the text calls it 'an ordinary review round' that 'may reopen' the stop's findings. A reopened finding then goes to triage and fix-then-review, which is the behaviour the user chose in F-021. No wrong result.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
