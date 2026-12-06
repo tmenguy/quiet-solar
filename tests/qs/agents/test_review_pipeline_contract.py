@@ -815,3 +815,15 @@ def test_fix_f007_f014_f018_done_round_2(harness: str, filename: str) -> None:
     assert "the action `review` with `--force-full`" in closed
     assert "`product` or `factory`, by where the work lands" in offer
     assert "main discovery's area" not in offer
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_fix_f021_f022_done_round_3(harness: str, filename: str) -> None:
+    """Review fixes of PR 478, round 3: F-021 the forced round after a stop is an ordinary review;
+    F-022 the pre-sort never groups discoveries that land in different areas."""
+    done = _norm(_done(harness, filename))
+    offer = done[done.index("2. **Offer the follow-ups**") : done.index("3. **File** every `pending` record")]
+    dirty = offer[: offer.index("review_ledger.py followups --issue {{issue}}")]
+    assert "an ordinary review round" in dirty and "may ask the round cap again" in dirty
+    assert "never group discoveries that land in different areas" in offer

@@ -890,7 +890,9 @@ The loop is over.
    the user to commit it first — once committed it is reviewed:
    `next-round` answers `review`. When the loop was closed
    (`cap --decision finish`), `next-round` answers `done` again: run the
-   action `review` with `--force-full` instead. Then:
+   action `review` with `--force-full` instead — an ordinary review round:
+   it re-checks the findings left at the stop, may reopen them, and may
+   ask the round cap again. Then:
 
    ```bash
    python scripts/qs/review_ledger.py followups --issue {{issue}}
@@ -912,7 +914,8 @@ The loop is over.
    2. **Pre-sort — you recommend, you never decide.** Recommend keeping
       only the items with a concrete effect (wrong behaviour, a risk, a
       missing check, a broken rule), and group the items with the same
-      cause into one issue. Recommend dropping, each with a one-line
+      cause into one issue — but never group discoveries that land in
+      different areas (`product` / `factory`): they are separate issues. Recommend dropping, each with a one-line
       reason, the cosmetic and speculative ones, every `stale` item (it
       no longer qualifies) and the ones an open issue already covers —
       look for one per kept item or group:
