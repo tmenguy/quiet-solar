@@ -59,10 +59,10 @@ decisions that follow are computed from **your** output.
   change since the last round's head). Above 3,000 lines you get only
   the changed-file list plus the hunks of the files the findings cite —
   `Read` the rest yourself.
-- When that diff is empty — a `check` round after a fix with no
-  commit — the orchestrator pastes the PR description instead, and the
-  `evidence` of a check may quote it instead of a `file:line`. Only that
-  round gets it.
+- In a `check` round the orchestrator also pastes the PR description:
+  a fix may live there, in whole or in part (after a fix with no commit
+  the diff is empty). The `evidence` of a check may then quote it
+  instead of a `file:line`.
 - The consolidated findings: key (`C-1`, `C-2`, …), source, severity,
   where, title, body.
 - Every reviewer's raw output, verbatim, labelled with the reviewer's

@@ -673,11 +673,11 @@ python scripts/qs/review_ledger.py show --issue {{issue}} --format json --head <
 ```
 
 In a `check` round there was no fan-out: the verifier gets the delta
-diff (the change since `base`), the ledger, and the consolidated
-findings if any — CodeRabbit's alone — with the wrapper's raw output.
-When that diff is empty — a fix with no commit — paste the PR
-description instead (`gh pr view {{pr_number}} --json body --jq .body`):
-only that round gets it.
+diff (the change since `base` — empty after a fix with no commit), the
+ledger, the PR description, pasted
+(`gh pr view {{pr_number}} --json body --jq .body` — a fix may live
+there, in whole or in part), and the consolidated findings if any —
+CodeRabbit's alone — with the wrapper's raw output.
 
 It answers with exactly one fenced `json` block holding one object
 (`"mode": "verified"`): per finding a verdict, `reproduces_when`, the

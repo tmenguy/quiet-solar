@@ -172,6 +172,7 @@ def test_verifier_contract(harness: str) -> None:
     assert "`check` round" in intro and "no fan-out" in intro
     inputs = flat[flat.index("## Input") : flat.index("## What to do")]
     assert "`check` round" in inputs and "the PR description" in inputs
+    assert "a fix may live there" in inputs and "Only that round gets it" not in inputs  # review fix F-002
     # C-9 — graded is final, in both directions.
     assert "`graded`" in flat and "both directions" in flat
     # C-11 — needs_user's three triggers.
@@ -267,6 +268,9 @@ def test_loop_contract(harness: str, filename: str, mode: str) -> None:
     assert "`check` round" in audit and "skip this audit" in audit
     verify = review[review.index("5. **Verify.**") : review.index("6. **Record.**")]
     assert "a `check` round" in verify and "the PR description" in verify
+    # Review fix F-002: every check round gets it — a fix may be in the PR body in part only.
+    assert "a fix may live there" in verify
+    assert "When that diff is empty" not in verify and "only that round gets it" not in verify
     assert "a non-null `reason` → report it" in review
     ask = _norm(_section(loop, "#### Action `ask-user`"))
     cap = ask[ask.index("- `cap` —") : ask.index("- `unverified` —")]

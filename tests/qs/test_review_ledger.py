@@ -3461,6 +3461,7 @@ def test_fix_f015_fenced_heading_and_second_section(led: Ledger) -> None:
 
 QS471_LEDGER = REPO_ROOT / "docs" / "stories" / "QS-471.review_ledger.json"
 _DOC = "docs/x.md"
+_TEMPLATE = "scripts/qs/agent_templates/x.md.j2"
 _PINNING_TEST = "tests/qs/agents/test_x.py"
 
 
@@ -3473,16 +3474,19 @@ def _before_round(led: Ledger, n: int, *, accepted: bool) -> str:
 
 # case → (round, the last round accepted a finding, paths changed since its head, flags, mode, reason)
 _CHECK_CASES: dict[str, tuple[int, bool, tuple[str, ...], tuple[str, ...], str, str | None]] = {
-    "text-only": (3, True, (_DOC, _PINNING_TEST), (), "check", "text-only change"),
-    "templates-and-doc-tests": (
+    "text-only": (3, True, (_DOC, _TEMPLATE), (), "check", "text-only change"),
+    # Review fix F-001 (reverses D5): the tests that pin text are code — a reviewer reads them.
+    "pinning-test-is-code": (3, True, (_DOC, _PINNING_TEST), (), "delta", None),
+    "doc-test-is-code": (3, True, (_TEMPLATE, "tests/qs/docs/test_x.py"), (), "delta", None),
+    "fixed-no-commit-pinning-test": (
         3,
         True,
-        ("scripts/qs/agent_templates/x.md.j2", "tests/qs/docs/test_x.py"),
-        (),
-        "check",
-        "text-only change",
+        (_DOC, _PINNING_TEST),
+        ("--fixed-no-commit",),
+        "full",
+        "fixed without a commit",
     ),
-    "text-and-code": (3, True, (_DOC, _PINNING_TEST, "a.py"), (), "delta", None),
+    "text-and-code": (3, True, (_DOC, _TEMPLATE, "a.py"), (), "delta", None),
     "other-test-is-code": (3, True, (_DOC, "tests/qs/test_x.py"), (), "delta", None),
     "prefix-is-a-directory": (3, True, ("docs.py",), (), "delta", None),
     "nothing-accepted": (3, False, (_DOC,), (), "delta", None),
@@ -3564,6 +3568,9 @@ def test_text_only_reads_the_changed_paths(led: Ledger, mod: ModuleType) -> None
     assert mod._text_only(ctx, "0" * 40, base, empty=True) is False
     doc = _commit(led.repo, "docs/é x.md", "text\n")  # a path git would quote
     assert mod._text_only(ctx, base, doc) is True
+    assert mod.TEXT_PREFIXES == ("docs/", "scripts/qs/agent_templates/")  # review fix F-001: no test folder
+    assert mod._text_only(ctx, doc, _commit(led.repo, _PINNING_TEST, "assert True\n")) is False
+    doc = _head(led.repo)
     _commit(led.repo, LEDGER_REL, "{}\n")  # the ledger is excluded, here as everywhere
     assert mod._text_only(ctx, doc, _head(led.repo)) is False
     assert mod._text_only(ctx, base, _commit(led.repo, "a.py", "code\n")) is False

@@ -229,15 +229,17 @@ def _changed_since(ctx: _Ctx, base: str, head: str) -> bool:
     return _diff_rc(ctx, base, head) != 0
 
 
-# A changed path under one of these is *text* (QS-479 C2); any other path is code.
-TEXT_PREFIXES = ("docs/", "scripts/qs/agent_templates/", "tests/qs/agents/", "tests/qs/docs/")
+# A changed path under one of these is *text* (QS-479 C2); any other path is code — the
+# tests that pin that text (``tests/qs/agents/``, ``tests/qs/docs/``) included, so that a
+# reviewer reads every change to an assertion (PR 480 review fix F-001).
+TEXT_PREFIXES = ("docs/", "scripts/qs/agent_templates/")
 
 
 def _text_only(ctx: _Ctx, base: str, head: str, *, empty: bool = False) -> bool:
     """Every path changed between ``base`` and ``head`` (the ledger excluded) is text (QS-479 C2).
 
-    Text is agent templates, docs, and the tests that pin their wording
-    (``TEXT_PREFIXES``). This is its own axis: not ``targets.classify``
+    Text is agent templates and docs (``TEXT_PREFIXES``); the tests that pin
+    their wording are code. This is its own axis: not ``targets.classify``
     (product / factory) and not the quality gate's dev-only list — a change
     under ``scripts/qs/`` is factory and dev-only, and it is code here.
 

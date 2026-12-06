@@ -328,9 +328,10 @@ loop from the ledger — `next-round` says where it stands.
   full.
 - **A `check` round** takes the place of a reviewer round, from round 3
   on, when the fix of the last round touched no code (QS-479): every
-  changed path is text — `docs/`, `scripts/qs/agent_templates/`, and the
-  tests that pin text, `tests/qs/agents/` and `tests/qs/docs/` — or the
-  fix left no commit at all (a PR-body edit). No reviewer runs: the
+  changed path is text — `docs/` or `scripts/qs/agent_templates/` — or
+  the fix left no commit at all (a PR-body edit). The tests that pin
+  that text (`tests/qs/agents/`, `tests/qs/docs/`) are code: a fix that
+  carries its test is read by reviewers. No reviewer runs: the
   finding verifier alone checks the accepted findings, with CodeRabbit
   when it is due. It is a round like any other — it counts toward the
   cap, and a fix that did not land reopens its finding. It needs a fix
@@ -400,8 +401,8 @@ returns one JSON object: per finding a **verdict** (`CONFIRMED` /
 consolidation left out (the ledger refuses such a round). If the
 verifier fails, the round is recorded **unverified** (nothing is
 auto-decided). In a `check` round it runs alone — its checks are the
-round — and after a fix with no commit it is given the PR description
-in place of the empty diff.
+round — and it is given the PR description with the diff: a fix may
+live there, in whole or in part.
 
 `graded` is final, in both directions, by this grid:
 

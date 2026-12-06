@@ -181,6 +181,10 @@ DOC_FORBIDDEN_MARKERS: dict[str, tuple[str, ...]] = {
         # QS-479: sentences the new rules make false.
         "Every fix is followed by a review round",
         "accept (fold in)",
+        # Review fixes F-001 (the pinning tests are code) and F-002 (every check round
+        # gets the PR description).
+        "the tests that pin text, `tests/qs/agents/` and `tests/qs/docs/`",
+        "in place of the empty diff",
     ),
     "docs/workflow/phase-protocols.md": (
         "3–6 questions",
