@@ -785,8 +785,8 @@
       "also": [],
       "title": "Run ruff and mypy on the pipeline's own code (scripts/qs, tests/qs)",
       "labels": "kind:feature,target:factory,scale:task",
-      "outcome": "pending",
-      "issue": null,
+      "outcome": "filed",
+      "issue": 483,
       "reason": null,
       "blocked": false
     }
