@@ -59,10 +59,12 @@ decisions that follow are computed from **your** output.
   change since the last round's head). Above 3,000 lines you get only
   the changed-file list plus the hunks of the files the findings cite —
   `Read` the rest yourself.
-- In a `check` round the orchestrator also pastes the PR description:
-  a fix may live there, in whole or in part (after a fix with no commit
-  the diff is empty). The `evidence` of a check may then quote it
-  instead of a `file:line`.
+- In every round — `full`, `delta`, `check` or `coderabbit` — the
+  orchestrator pastes the PR description: a fix may live there, in whole
+  or in part (after a fix with no commit, a `check` round's diff is
+  empty). When the fix is that text itself, the `evidence` of a check
+  may quote it instead of a `file:line`. A claim there that code changed
+  is not evidence: check it in the code.
 - The consolidated findings: key (`C-1`, `C-2`, …), source, severity,
   where, title, body.
 - Every reviewer's raw output, verbatim, labelled with the reviewer's
@@ -80,7 +82,8 @@ readable from the worktree.
 1. **Checks.** For every ledger finding in state `accepted` — all of
    them, none skipped — read the code at its `where` and decide whether
    its fix landed: `RESOLVED` or `STILL-PRESENT`, with `file:line`
-   evidence.
+   evidence — or a quote of the PR description when the fix is that
+   text (see Input).
 2. **Verdicts.** For each consolidated finding:
    - a reported `must-fix` / `should-fix` always gets a verdict:
      `CONFIRMED` (you traced it in the code), `PLAUSIBLE` (consistent
@@ -165,7 +168,7 @@ allowed — in particular no `body`):
 |---|---|---|---|
 | `mode` | yes | no | always `verified` (the orchestrator alone writes `fallback`) |
 | `checks[].ref` / `.status` | yes | no | an `accepted` F-ID · `RESOLVED`/`STILL-PRESENT` |
-| `checks[].evidence` | yes | no | `file:line` |
+| `checks[].evidence` | yes | no | `file:line`, or a quote of the PR description |
 | `findings[].key`, `source`, `severity`, `where`, `title` | yes | no | copied from input; `severity` is the reviewer's, unchanged |
 | `findings[].verdict` | yes | yes | `CONFIRMED`/`PLAUSIBLE`/`REFUTED`; `null` = not verified |
 | `findings[].evidence` | yes | yes | `file:line`; non-null iff `verdict` non-null |

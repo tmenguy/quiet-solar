@@ -167,12 +167,19 @@ def test_verifier_contract(harness: str) -> None:
     assert "whatever the reviewer reported" in after_grid and "before the `should-fix` row" in after_grid
     assert "following the text as written" in after_grid
     assert "is no concrete scenario" in after_grid
-    # QS-479 C1 — the check round: no fan-out, and the PR description after a fix with no commit.
+    # QS-479 C1 — the check round: no fan-out, and the PR description (QS-481: given in every round).
     intro = flat[: flat.index("## Input")]
     assert "`check` round" in intro and "no fan-out" in intro
     inputs = flat[flat.index("## Input") : flat.index("## What to do")]
     assert "`check` round" in inputs and "the PR description" in inputs
     assert "a fix may live there" in inputs and "Only that round gets it" not in inputs  # review fix F-002
+    # QS-481 AC-2 — the PR description in every round, and a PR claim about code is not evidence.
+    assert "`full`, `delta`, `check` or `coderabbit`" in inputs
+    assert "A claim there that code changed is not evidence" in inputs
+    assert "In a `check` round the orchestrator also pastes" not in inputs
+    step1 = flat[flat.index("1. **Checks.**") : flat.index("2. **Verdicts.**")]
+    assert "a quote of the PR description" in step1
+    assert "| `checks[].evidence` | yes | no | `file:line`, or a quote of the PR description |" in body
     # C-9 — graded is final, in both directions.
     assert "`graded`" in flat and "both directions" in flat
     # C-11 — needs_user's three triggers.
@@ -268,9 +275,16 @@ def test_loop_contract(harness: str, filename: str, mode: str) -> None:
     assert "`check` round" in audit and "skip this audit" in audit
     verify = review[review.index("5. **Verify.**") : review.index("6. **Record.**")]
     assert "a `check` round" in verify and "the PR description" in verify
-    # Review fix F-002: every check round gets it — a fix may be in the PR body in part only.
+    # Review fix F-002: every round gets it (QS-481) — a fix may be in the PR body in part only.
     assert "a fix may live there" in verify
     assert "When that diff is empty" not in verify and "only that round gets it" not in verify
+    # QS-481 AC-1 — the PR description is pasted in every round, before the check-round paragraph.
+    cmd = "gh pr view {{pr_number}} --json body --jq .body"
+    no_fan_out = verify.index("In a `check` round there was no fan-out")
+    assert verify.count(cmd) == 1
+    assert verify.index(cmd) < no_fan_out
+    assert verify.index("in every round") < no_fan_out
+    assert "in every round" in verify[verify.index(cmd) :][:80]
     assert "a non-null `reason` → report it" in review
     ask = _norm(_section(loop, "#### Action `ask-user`"))
     cap = ask[ask.index("- `cap` —") : ask.index("- `unverified` —")]

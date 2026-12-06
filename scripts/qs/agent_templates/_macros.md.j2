@@ -657,6 +657,10 @@ it:
 
 - PR number, worktree path, head SHA, and the story path
   (`{{story_file}}`);
+- the PR description, read again this round and pasted
+  (`gh pr view {{pr_number}} --json body --jq .body`) — in every round,
+  whatever its `mode`: a fix may live there, in whole or in part (a
+  `## Doc maintenance` paragraph), and the verifier has no shell;
 - the diff reviewed this round (full, or the delta diff) — above 3,000
   lines, only the changed-file list plus the hunks of the files the
   findings cite (it reads the rest itself);
@@ -674,10 +678,8 @@ python scripts/qs/review_ledger.py show --issue {{issue}} --format json --head <
 
 In a `check` round there was no fan-out: the verifier gets the delta
 diff (the change since `base` — empty after a fix with no commit), the
-ledger, the PR description, pasted
-(`gh pr view {{pr_number}} --json body --jq .body` — a fix may live
-there, in whole or in part), and the consolidated findings if any —
-CodeRabbit's alone — with the wrapper's raw output.
+ledger, and the consolidated findings if any — CodeRabbit's alone —
+with the wrapper's raw output.
 
 It answers with exactly one fenced `json` block holding one object
 (`"mode": "verified"`): per finding a verdict, `reproduces_when`, the
