@@ -33,7 +33,7 @@ flowchart TB
         dec["decompose-epic<br/>epic doc · children filed · landed on main<br/>✋ decomposition · alignment check"]
     end
 
-    impl["implement-task / implement-setup-task<br/>TDD · --impacted gate · PR · review loop<br/>✋ review decisions · round cap"]
+    impl["implement-task / implement-setup-task<br/>TDD · --impacted gate · PR · review loop<br/>✋ review decisions · round cap · follow-up offer"]
     fin["finish-task<br/>CI checks · merge (if a PR is open) · worktree cleanup<br/>what this merge unblocked<br/>✋ merge authorization"]
     rel["release · main checkout<br/>✋ confirm the dry run"]
 

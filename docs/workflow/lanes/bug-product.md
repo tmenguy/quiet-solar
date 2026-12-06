@@ -182,9 +182,12 @@ with the **red-test protocol** below.
    fail for the diagnosed reason, not an import/collection error.
 2. Apply the minimal fix; re-run the test green.
 3. **Scope constraint**: deliver the fix at the scope diagnosed — no
-   drive-by refactors, no opportunistic cleanups. Anything bigger goes
-   through the iceberg escalation, never into the bug PR. File-list
-   amendments carry a reasoned progress note (minimum-diff rule).
+   drive-by refactors, no opportunistic cleanups. Anything bigger than
+   the diagnosed cause goes
+   through the iceberg escalation, never into the bug PR; unrelated work
+   found on the way is a discovery, written in the story and offered at
+   the end of the review loop (QS-471). File-list amendments carry a
+   reasoned progress note (minimum-diff rule).
 4. **Fallback path**: with an accepted `Fallback accepted:` line in the
    story, implement per plan and document the alternative evidence in
    the PR body.

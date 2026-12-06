@@ -140,9 +140,11 @@ question moments"):
 auto-commits, pushes, opens PR after green quality gate; then runs the
 **review loop** on that PR in the same session and records every round
 in the review ledger `docs/stories/QS-<N>.review_ledger.json` (via
-`scripts/qs/review_ledger.py`).
+`scripts/qs/review_ledger.py`); may file follow-up issues through
+`create_issue.py`, only on the user's yes (QS-471).
 **Output**: PR opened with quality checklist and risk assessment,
-reviewed, fixed, and summarised in one PR comment.
+reviewed, fixed, its follow-ups offered as linked issues, and summarised
+in one PR comment.
 **Next phase**: `claude --agent qs-finish-task` in the worktree
 (preferred — fresh interactive session), or `/finish-task` as fallback.
 
@@ -187,8 +189,12 @@ reviewed, fixed, and summarised in one PR comment.
      together);
    - `ask-user` — the round cap (4), an unverified round, or CodeRabbit
      unavailable: the user chooses, `cap` records it;
-   - `done` — commit the ledger, push, post one PR comment (summary,
-     CodeRabbit status, follow-ups, the ledger table).
+   - `done` — commit the ledger, push, the follow-up offer (the late
+     should-fix findings, the findings left unfixed at a stop and the
+     story's `### Found during implementation` discoveries, pre-sorted,
+     in one question; filed as sub-issues of the task only on the user's
+     yes), then post one PR comment (summary, CodeRabbit status, the
+     filed and unfiled follow-ups, the ledger table).
 7. Hand off: emit the launcher payload (preferred,
    `claude --agent qs-finish-task`) plus the slash-command fallback
    (`/finish-task`).

@@ -191,6 +191,9 @@ _LOOP_COMMANDS = (
     "review_ledger.py cap --issue {{issue}} --decision",
     "review_ledger.py show --issue {{issue}} --format md",
     "gh pr comment {{pr_number}}",
+    # QS-471: the follow-up offer of `done`.
+    "review_ledger.py followups --issue {{issue}}",
+    "review_ledger.py followup --issue {{issue}} --key",
 )
 _ACTIONS = ("review", "triage", "fix-then-review", "done", "ask-user")
 _INPUT_TABLE = {
@@ -296,7 +299,14 @@ def test_implement_agents_can_run_loop(filename: str) -> None:
     claude = _frontmatter(_body("claude", filename))
     assert "Agent" in {t.strip() for t in claude["tools"].split(",")}
     bash = _frontmatter(_body("opencode", filename))["permission"]["bash"]
-    for pattern in ("git merge-base*", "gh pr comment *", "python scripts/qs/*", "git push*", "git commit *"):
+    for pattern in (
+        "git merge-base*",
+        "gh pr comment *",
+        "python scripts/qs/*",
+        "git push*",
+        "git commit *",
+        "gh issue list *",  # QS-471: the follow-up offer looks for an issue that already exists
+    ):
         assert bash.get(pattern) == "allow", pattern
     assert bash["*"] == "ask"
 
@@ -576,7 +586,7 @@ def test_fix_f015_done_always_pushes(harness: str, filename: str) -> None:
     """F-015: ``triage`` leaves its ledger commit unpushed, so ``done`` pushes in every case —
     not only when it had a ledger change of its own to commit."""
     done = _norm(_section(_section(_body(harness, filename), "### 6. Review loop"), "#### Action `done`"))
-    step1 = done[: done.index("2. Post **one** PR comment")]
+    step1 = done[: done.index("2. **Offer the follow-ups**")]
     assert "Then `git push origin {{branch}}` in every case" in step1
     assert "then `git push origin {{branch}}`." not in step1  # the old push, inside the "if dirty" clause
 
@@ -593,7 +603,7 @@ def test_fix_f016_f022_a_resumed_done_runs_but_posts_its_comment_once(harness: s
     assert "do not run the action `done` again" not in resume
     assert "safe to run again" in resume
     done = _norm(_section(_section(body, "### 6. Review loop"), "#### Action `done`"))
-    step2 = done[done.index("2. Post **one** PR comment") :]
+    step2 = done[done.index("4. Post **one** PR comment") :]
     already = step2[step2.index("unless the PR already carries it") :][:500]
     assert "gh pr view {{pr_number}} --json comments" in step2
     assert "`Review loop: <R> round(s)`" in already
@@ -622,3 +632,152 @@ def test_start_round_errors_named_in_the_loop_exist_in_the_ledger() -> None:
         "recovery decisions are not committed yet",
     ):
         assert phrase in source, phrase
+
+
+# --------------------------------------------------------------------------- #
+# QS-471 — the implement agents file their follow-ups as linked issues
+# --------------------------------------------------------------------------- #
+
+
+def _done(harness: str, filename: str, mode: str = "unbound") -> str:
+    return _section(_section(_body(harness, filename, mode), "### 6. Review loop"), "#### Action `done`")
+
+
+@pytest.mark.parametrize("mode", _MODES)
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_done_offers_followups(harness: str, filename: str, mode: str) -> None:
+    """AC-4: the C5 ``done`` — push, offer, file, comment, hand off, in that order."""
+    raw = _done(harness, filename, mode)
+    done = _norm(raw)
+    steps = [
+        done.index(f"{n}. {head}")
+        for n, head in enumerate(
+            (
+                "If `git status --porcelain` lists the ledger",
+                "**Offer the follow-ups**",
+                "**File** every `pending` record",
+                "Post **one** PR comment",
+                "Hand off to `finish-task`",
+            ),
+            start=1,
+        )
+    ]
+    assert steps == sorted(steps)
+    offer = done[steps[1] : steps[2]]
+    file_ = done[steps[2] : steps[3]]
+    # Step 1 pushes in every case, before the question (D6).
+    assert "`git push origin {{branch}}` in every case" in done[: steps[1]]
+    # Step 2 — the offer.
+    assert "review_ledger.py followups --issue {{issue}}" in offer
+    for why in ("`late-should-fix`", "`unfixed-at-stop`", "`discovery`"):
+        assert why in offer, why
+    pending = offer[offer.index("is `pending` and not `stale`") :][:200]
+    assert "not asked again" in pending and "step 3" in pending
+    assert "`malformed`" in offer and "information only" in offer
+    assert "you recommend, you never decide" in offer
+    assert "gh issue list --state open --search" in offer
+    for token in (
+        "Follow-up of QS-{{issue}}",
+        "`## Why this exists`",
+        "`## Scope`",
+        "`## Done when`",
+        "Never write `Refs #<N>`",
+        "`scale:task`",
+        "`target`",
+        "`context.py`",
+        "`kind:bug`",
+    ):
+        assert token in offer, token
+    assert '"file the <k> (recommended)" / "not yet"' in offer
+    assert '"confirm the drops (recommended)" / "not yet"' in offer
+    assert "**one** question" in offer
+    assert "review_ledger.py followup --issue {{issue}} --key <K> --outcome" in offer
+    for outcome in ("`pending`", "`not-yet`", "`dropped`"):
+        assert outcome in offer, outcome
+    assert '`--also ""`' in offer and "'\\''" in offer
+    assert "QS-{{issue}}: follow-ups" in offer and "no push yet" in offer
+    # Step 3 — filing.
+    assert "Run `followups` again" in file_
+    assert "print it — no question" in file_
+    assert "'\"<title>\" in:title'" in file_
+    assert "issue_links.py add --issue <X> --parent {{issue}}" in file_
+    assert "create_issue.py --title '<title>' --labels '<labels>' --parent {{issue}}" in file_
+    assert "<<'QS_BODY'" in raw
+    assert "never its exit code alone" in file_
+    for exit_ in ("exit 0 or exit 3", "adopted issue", "exit 1", "exit 2"):
+        assert exit_ in file_, exit_
+    assert "--outcome filed --number <X>" in file_ and "--outcome failed --reason" in file_
+    assert "`git push origin {{branch}}` when steps 2–3 committed anything" in file_
+    # Step 4 — the posted-comment check stays before the comment.
+    comment = done[steps[3] :]
+    assert comment.index("gh pr view {{pr_number}} --json comments") < comment.index("gh pr comment {{pr_number}}")
+    # No column-0 heading inside the loop (``_section`` cuts there).
+    loop = _section(_body(harness, filename, mode), "### 6. Review loop")
+    headings = re.findall(r"^#{1,4} .*$", loop, re.MULTILINE)
+    assert headings == [f"#### Action `{a}`" for a in _ACTIONS] + ["#### On the user's request"]
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_done_comment_lists_filed_followups(harness: str, filename: str) -> None:
+    """AC-5: the comment's follow-up line is C6; the stop note comes from ``closed``."""
+    done = _norm(_done(harness, filename))
+    comment = done[done.index("4. Post **one** PR comment") :]
+    assert (
+        "Follow-ups: <keys → #X, … | none>; not filed: <keys (not yet | dropped: <reason> | failed: <reason>), … | none>."
+        in comment
+    )
+    assert "`F-017+D-1 → #X`" in comment
+    assert "`recorded`" in comment and "`closed`" in comment
+    assert "Follow-ups (should-fix found from round 3 on, not fixed)" not in done
+    assert "the IDs left `accepted`" not in done
+    assert "The follow-ups are the findings `triage` put in" not in done
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_implement_records_discoveries(harness: str, filename: str) -> None:
+    """AC-6: a discovery is a C3 entry, written with the code and checked by ``followups``."""
+    body = _body(harness, filename)
+    step2 = "### 2. TDD implementation (dev-env)" if "setup" in filename else "### 2. TDD implementation"
+    fix = _section(_section(body, "### 6. Review loop"), "#### Action `fix-then-review`")
+    for where in (_section(body, step2), fix):
+        flat = _norm(where)
+        for token in ("Found during implementation", "D-<n>", "review_ledger.py followups"):
+            assert token in flat, token
+        assert "Blocked by #{{issue}} | Free" in flat
+        assert "`malformed`" in flat
+    # In fix-then-review, the paragraph comes before the fix is committed.
+    assert _norm(fix).index("Found during implementation") < _norm(fix).index("Commit the fix")
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_implement_resume_and_rule_on_followups(harness: str, filename: str) -> None:
+    """AC-4: the Resume paragraph and the hard rule of both implement agents."""
+    flat = _norm(_body(harness, filename))
+    resume = flat[flat.index("**Resume (QS-455).**") : flat.index("**Lane (QS-332).**")]
+    assert "files the `pending` ones without asking again" in resume
+    assert "offers the follow-ups" in resume
+    rules = _norm(_section(_body(harness, filename), "## Hard rules"))
+    assert "never file an issue without the user's yes" in rules
+    assert "the pre-sort recommends, it never decides a finding" in rules
+
+
+def test_docs_describe_done_followups() -> None:
+    """AC-9: the workflow docs describe the offer."""
+    docs = REPO_ROOT / "docs" / "workflow"
+    review = _norm((docs / "adversarial-review.md").read_text(encoding="utf-8"))
+    row = review[review.index("| `done` |") :][:600]
+    assert "follow-up offer" in row
+    assert "offered as a linked issue at the end of the loop" in review
+    assert "listed as a follow-up in the PR comment" not in review
+    protocols = _norm((docs / "phase-protocols.md").read_text(encoding="utf-8"))
+    done = protocols[protocols.index("- `done` —") :][:500]
+    assert "follow-up offer" in done
+    assert "may file follow-up issues through `create_issue.py`, only on the user's yes" in protocols
+    overview = (docs / "overview.md").read_text(encoding="utf-8")
+    assert "follow-up offer" in overview
+    bug = _norm((docs / "lanes" / "bug-product.md").read_text(encoding="utf-8"))
+    assert "unrelated work found on the way is a discovery" in bug

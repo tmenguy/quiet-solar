@@ -284,7 +284,7 @@ repeat:  review_ledger.py next-round   →   do its `action`
 | `review` | open a round (`start-round`), spawn exactly the `roster` it returns, consolidate, run the finding verifier, record (`add`) |
 | `triage` | `triage` applies the default decisions; the user is asked only what is theirs; `check-round`; commit the ledger alone — no push yet |
 | `fix-then-review` | fix exactly the accepted findings (TDD, the same gates), commit, push **once** |
-| `done` | commit the ledger, push, post one PR comment, hand off to `finish-task` |
+| `done` | commit the ledger, push, the follow-up offer (file the follow-ups worth it as linked issues, only on the user's yes), post one PR comment, hand off to `finish-task` |
 | `ask-user` | a closed question: the round cap, an unverified round, or CodeRabbit |
 
 A fresh implement session on a branch that already has a PR resumes the
@@ -305,8 +305,7 @@ loop from the ledger — `next-round` says where it stands.
 - **The cap is 4 rounds.** At the cap the user is asked *before* any
   further fix: "fix and run one more round" or "finish".
 - **From round 3 on, only must-fix findings are fixed.** A confirmed
-  should-fix found that late is skipped and listed as a follow-up in the
-  PR comment.
+  should-fix found that late is skipped and offered as a linked issue at the end of the loop.
 
 ### Rosters
 
@@ -390,9 +389,16 @@ when a reviewer challenges it in changed code; `accepted` / `resolved`
 (or `open`, when reopened in the same round) → `superseded` when a
 FLIP-FLOP that undoes it is accepted. Repeats of decided findings are
 suppressed as duplicates. The round lifecycle is git: a committed ledger
-is a finished round; a dirty ledger is an unfinished one, redone by the
-next `start-round`. The loop ends with **one PR comment**: a summary
-line, the CodeRabbit status, the follow-ups, and the ledger table.
+is a finished round; a dirty ledger is an unfinished round — or, once the
+round is recorded, decisions or follow-up records not yet committed,
+which `next-round` sends to `triage` or `done`. The loop ends with the
+follow-up offer (QS-471) — the late should-fix findings, the findings
+left unfixed when the user stopped the loop and the session's
+discoveries, pre-sorted by the agent and filed as sub-issues of the task
+only on the user's yes; `review_ledger.py followups` lists them and
+`followup` records each outcome in the ledger's `followups` list — then
+**one PR comment**: a summary line, the CodeRabbit status, the filed and
+unfiled follow-ups, and the ledger table.
 
 **Why not `/code-review`.** Claude Code's built-in `/code-review` was
 considered as a reviewer and rejected on harness parity alone: it is

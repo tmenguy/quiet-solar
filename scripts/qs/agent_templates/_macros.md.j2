@@ -495,7 +495,43 @@ never edit it by hand). Every subcommand takes `--issue {{issue}}` and
 prints JSON: exit 0 = ok; exit 1 = invalid input or wrong lifecycle
 state (`{"error": ...}`); exit 2 = corrupt ledger — HALT and show the
 error. A round is *finished* once the ledger is committed; a dirty
-ledger is an unfinished round.
+ledger is an unfinished round, or follow-up records not yet committed.
+[%- endmacro -%]
+{#- QS-471 D3 / C3: a discovery is one fixed numbered line in the story,
+    written with the code that revealed it. Rendered in step 2 of both
+    implement templates and in the loop's `fix-then-review`. Column 0
+    only: the C3 headings stay inline, in backticks. -#}
+[%- macro record_discovery() -%]
+**Discoveries (QS-471).** Work outside this story's scope that you find
+on the way and do not do now — a bug elsewhere, a missing check, a rule
+broken in code you did not touch — is a *discovery*. Write it down when
+you find it, in the commit of the code that revealed it, as one line
+under `## Follow-ups` → `### Found during implementation` in
+`{{story_file}}` (create the sub-heading, and `## Follow-ups` if it is
+missing, just before `## Adversarial Review Notes`, or at the end):
+
+```text
+- D-<n> — <title> — <what was found, where>. <Blocked by #{{issue}} | Free>.
+```
+
+`D-<n>` counts from `D-1` in the order you find them; a number is never
+reused or renumbered. The title holds no ` — `. `Blocked by #{{issue}}`
+when the work builds on this task's unmerged change, `Free` otherwise —
+no other issue can block it here. A long line may wrap onto indented
+continuation lines. A discovery later absorbed into this story's scope
+is struck, its tail and number kept:
+`- ~~D-<n> — <title> — <what was found, where>. Free.~~ Absorbed: <why>.`
+Never edit the entries a planner wrote above that sub-heading, and never
+write an outcome there. A cause bigger than the one a diagnosis named is
+not a discovery: it goes back through the lane's Iceberg escalation.
+After writing one, check it:
+
+```bash
+python scripts/qs/review_ledger.py followups --issue {{issue}}
+```
+
+The new `D-<n>` must be listed in `candidates`, not in `malformed`. The
+end of the review loop offers it as a linked issue.
 [%- endmacro -%]
 [%- macro review_open_round(flags) -%]
 Sync the heads first:
@@ -822,6 +858,8 @@ list:
 - A dirty tree outside the ledger when you enter this action is this
   fix, in progress: finish it.
 
+[[ record_discovery() ]]
+
 Commit the fix with the implementation's `git add` line (it excludes the
 ledger), message `QS-{{issue}}: fix review round <R>`, then **push
 once** — the ledger commit and the fix commit together:
@@ -845,10 +883,118 @@ The loop is over.
    two `git add` / `git commit` lines of `triage`). Then
    `git push origin {{branch}}` in every case: `triage` left its ledger
    commit unpushed.
-2. Post **one** PR comment — a summary line, the CodeRabbit status and
-   the ledger table — unless the PR already carries it. A resumed
-   session may run `done` a second time: look first, and skip the
-   comment when one of the PR's comments starts with
+2. **Offer the follow-ups** — what this loop and this session leave
+   behind, filed as linked issues only on the user's yes:
+
+   ```bash
+   python scripts/qs/review_ledger.py followups --issue {{issue}}
+   ```
+
+   Each of its `candidates` has a `key`, a `why` (`late-should-fix`: a
+   should-fix found too late in the loop to be fixed; `unfixed-at-stop`:
+   accepted, then left unfixed when the user stopped the loop;
+   `discovery`: a story entry; `null`: it no longer qualifies), its item
+   data, `blocked`, `stale` and its `record`. `malformed` lists the
+   discovery lines that do not parse, `closed` the stop (if any),
+   `recorded` the records so far.
+
+   1. A candidate whose `record` is `pending` and not `stale` is not
+      asked again: the user's yes was given once — it is filed in
+      step 3. A `stale` record (all its keys), a `failed` one and every
+      candidate without a record go to the pre-sort. None left → print
+      the `malformed` lines, if any, and go to step 3.
+   2. **Pre-sort — you recommend, you never decide.** Recommend keeping
+      only the items with a concrete effect (wrong behaviour, a risk, a
+      missing check, a broken rule), and group the items with the same
+      cause into one issue. Recommend dropping, each with a one-line
+      reason, the cosmetic and speculative ones, every `stale` item (it
+      no longer qualifies) and the ones an open issue already covers —
+      look for one per kept item or group:
+      `gh issue list --state open --search '<keywords>' --json number,title`
+      (→ "tracked by #Y"). You never change a finding's ledger state or
+      severity, and there is no cap on the number kept.
+   3. **Print the drafts** in your message, before the question. For
+      each kept item or group: its title, labels, links ("sub-issue of
+      #{{issue}}", then "blocked by #{{issue}}" when any of its items is
+      `blocked`, else "free") and body. The body is understood without
+      opening QS-{{issue}}: first line `Follow-up of QS-{{issue}}`, then
+      `## Why this exists` (for a finding: its round, `where`,
+      `evidence` and `reproduces_when`; for a discovery: its `line`; one
+      paragraph per item of a group), `## Scope` and `## Done when`.
+      Never write `Refs #<N>`, in any letter case
+      (`targets.parse_parent_epic` reads it as a parent epic), and never
+      the links block: the script appends it. Labels: `kind:bug` if any
+      item is a defect, else `kind:feature`; `target:` the task's own
+      `target` (from `context.py`) if any item is a finding, else the
+      main discovery's area; `scale:task`. Then the recommended drops,
+      by key, with their reason. Then the `malformed` lines, as
+      information only: "not offered — fix the line in a later commit".
+   4. Ask **one** question (decision format): "file the <k> (recommended)" / "not yet"
+      — or, when the pre-sort keeps nothing,
+      "confirm the drops (recommended)" / "not yet". A free answer names
+      keys to drop, to defer (not yet) or to reopen (file), and may
+      regroup items that have no record yet.
+   5. Record every answer with `followup`:
+
+      | Answer | kept item or group | recommended drop |
+      |---|---|---|
+      | file the <k> | `pending` (its exact title and labels, `--also` for a group) | `dropped` (its reason) |
+      | not yet | `not-yet` | `dropped` (its reason) |
+      | confirm the drops | — | `dropped` (its reason) |
+      | not yet, when nothing is kept | — | `not-yet` |
+
+      A free answer overrides per key: drop → `dropped`, defer →
+      `not-yet`, reopen → `pending`. A `stale` record is rewritten as a
+      whole (`--also` without its stale keys, or one outcome for all);
+      a regrouping shrinks the old group first (`--also ""` empties it),
+      then writes the new one. Every free-text argument (title, labels,
+      reason, search phrase) is single-quoted, a `'` written `'\''`:
+
+      ```bash
+      python scripts/qs/review_ledger.py followup --issue {{issue}} --key <K> --outcome <pending|filed|not-yet|dropped|failed> [--also '<K2,K3>'] [--title '<title>'] [--labels '<labels>'] [--number <X>] [--reason '<reason>']
+      ```
+
+   6. Commit the ledger alone (the two `git add` / `git commit` lines of
+      `triage`, message `QS-{{issue}}: follow-ups`) — no push yet.
+3. **File** every `pending` record. Run `followups` again (step 2's
+   answers are in it) and take each `pending` record of `recorded`:
+   1. Build its body as in step 2.3, from the item data of its keys in
+      `candidates`, and print it — no question: the yes was given. Then
+      look for an open issue with that exact title whose body opens
+      with `Follow-up of QS-{{issue}}` (remove any `"` from the phrase;
+      check the exact title on the JSON):
+      `gh issue list --state open --search '"<title>" in:title' --json number,title,body`.
+      One found → adopt its number (a run that died after filing) and
+      link it: `python scripts/qs/issue_links.py add --issue <X> --parent {{issue}}`,
+      plus `--blocked-by {{issue}}` when the record's `blocked` is
+      `true` (a link already there is reported `already`, not an error).
+   2. Otherwise file it, the body in a single-quoted heredoc so that
+      backticks, `$` and quotes are expanded in neither; drop
+      `--blocked-by {{issue}}` when the record's `blocked` is `false`:
+
+      ```bash
+      python scripts/qs/create_issue.py --title '<title>' --labels '<labels>' --parent {{issue}} --blocked-by {{issue}} --body "$(cat <<'QS_BODY'
+      <body>
+      QS_BODY
+      )"
+      ```
+
+   3. Read the JSON a command prints, never its exit code alone. Once an
+      issue number is known — `create_issue.py` exit 0 or exit 3, or an
+      adopted issue, whatever `issue_links.py add` returned — record
+      `followup --issue {{issue}} --key <K> --outcome filed --number <X>`.
+      Then a `links` entry `failed` → retry `issue_links.py add` once,
+      and tell the user what is still missing, with its `detail`; only
+      `text` failed → say that the text copy of the links could not be
+      written, and go on. Nothing filed — `create_issue.py` exit 1 (an
+      error object) or exit 2 (bad arguments: no JSON, the reason is on
+      stderr) → record `--outcome failed --reason '<error>'`.
+   4. Commit the ledger alone again, then
+      `git push origin {{branch}}` when steps 2–3 committed anything.
+4. Post **one** PR comment — a summary line, the CodeRabbit status, the
+   follow-ups and the ledger table — unless the PR already carries it. A
+   resumed session may run `done` a second time: look first, and skip
+   the comment when one of the PR's comments starts with
    `Review loop: <R> round(s)` for this same `<R>`:
 
 ```bash
@@ -857,17 +1003,18 @@ python scripts/qs/review_ledger.py show --issue {{issue}} --format md
 gh pr comment {{pr_number}} --body-file - <<'QS_COMMENT'
 Review loop: <R> round(s), <N> finding(s) — <A> fixed, <B> skipped.
 CodeRabbit: <ok | unavailable (<reason>) | not run>.
-Follow-ups (should-fix found from round 3 on, not fixed): <IDs, or "none">.
+Follow-ups: <keys → #X, … | none>; not filed: <keys (not yet | dropped: <reason> | failed: <reason>), … | none>.
 
 <the table printed by show --format md>
 QS_COMMENT
 ```
 
    The CodeRabbit status is the last non-null `coderabbit` of the rounds
-   (`show --format json`). The follow-ups are the findings `triage` put
-   in `Late should-fix`. After a `cap --decision finish`, add the note
-   and the IDs left `accepted` (not fixed).
-3. Hand off to `finish-task` (the hand-off section below).
+   (`show --format json`). The follow-ups line comes from the records of
+   `followups` (`recorded`): a group is written `F-017+D-1 → #X`. After
+   a `cap --decision finish`, add the stop note (`closed` of
+   `followups`).
+5. Hand off to `finish-task` (the hand-off section below).
 
 #### Action `ask-user`
 

@@ -31,8 +31,10 @@ Expected outcome:
 - Auto-committed, pushed, PR opened.
 - The adversarial review loop run on that PR in the same session
   (reviewer sub-agents, finding verifier, fixes, re-review — recorded in
-  the review ledger and summarised in one PR comment). In this one-shot
-  fallback the loop cannot ask its questions: it stops at the first one.
+  the review ledger and summarised in one PR comment, after offering to
+  file the follow-ups worth it as linked issues). In this one-shot
+  fallback the loop cannot ask its questions: it stops at the first one —
+  possibly the follow-up offer, after the push.
 - Next-phase command printed: launcher form (`claude --agent
   qs-finish-task`) plus slash-command fallback (`/finish-task`).
 

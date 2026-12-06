@@ -152,6 +152,7 @@ def test_implement_agents_capture_worktree(filename: str) -> None:
         assert len(paras) == 1
         assert "`worktree`" in paras[0]
         assert "`pr_number`" in _norm(paras[0]) and "`lane`" in _norm(paras[0])
+        assert "`target`" in _norm(paras[0])  # QS-471: the follow-up labels take the task's target
 
 
 # --------------------------------------------------------------------------- #
