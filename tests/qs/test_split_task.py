@@ -249,6 +249,11 @@ MALFORMED = {
     "non-brief-heading": _story(briefs=[*BRIEFS, "### Notes\n\nFree text."]),
     "bad-follow-ups-value": _story(prose=PROSE + "\n\nFollow-ups handed over: 481"),
     "empty-follow-ups-value": _story(prose=PROSE + "\n\nFollow-ups handed over:"),
+    "follow-ups-line-in-bold": _story(prose=PROSE + "\n\n**Follow-ups handed over:** #481, #482"),
+    "follow-ups-line-as-a-bullet": _story(prose=PROSE + "\n\n- Follow-ups handed over: #481"),
+    "follow-ups-line-indented": _story(prose=PROSE + "\n\n  Follow-ups handed over: #481"),
+    "follow-ups-line-in-another-case": _story(prose=PROSE + "\n\nfollow-ups handed over: #481"),
+    "follow-ups-line-inside-a-sentence": _story(prose=PROSE + " Follow-ups handed over: #481"),
     "two-follow-ups-lines": _story(prose=PROSE + "\n\nFollow-ups handed over: none\nFollow-ups handed over: #481"),
     "two-rows-blocked-by-the-task": _story(_three("", f"#{N}", f"#{N}")),
     "no-row-blocked-by-the-task": _story(_three("", "slice 3", "slice 2")),
@@ -612,6 +617,24 @@ def test_a_filed_slice_is_adopted_by_its_number(
     # A filed brief is frozen: adoption rewrites neither the title nor the text.
     assert gh.issue(480).title == "Renamed by hand"
     assert gh.issue(481).body.startswith("Rewritten.\n")
+
+
+def test_a_closed_issue_is_never_the_last_slice(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Review F-002: the hand-over to a closed last slice would hold nothing."""
+    gh.add(600, title="Waits for the task", blocked_by=[N])
+    gh.add(481, title="Slice three", body=f"Slice 3 of QS-{N}\n", parent=N, state="CLOSED", state_reason="NOT_PLANNED")
+
+    rc, out = _run(capsys, tmp_path, _filed(_story(), {3: 481}))
+
+    assert rc == 1
+    assert _steps(out) == [("adopt", 3, 481)]
+    assert "closed" in out["failed"][0]["detail"]
+    assert out["started"] is True
+    assert out["slices"] == []
+    assert _writes(gh) == []  # slice 2, earlier in the chain, is not created
+    assert gh.blockers_of(600) == [N]
 
 
 def test_a_filed_slice_that_was_itself_split_is_adopted(

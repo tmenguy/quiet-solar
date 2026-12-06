@@ -39,12 +39,15 @@ The section (story QS-472, contract C2)::
 ``k`` is an id, not a position: the order is the ``Blocked by`` chain. A
 slice's issue body is ``Slice <k> of QS-<N>``, a blank line, then its
 brief with the three headings written ``##``. A filed brief is frozen:
-adoption never rewrites a slice's title, body or labels.
+adoption never rewrites a slice's title, body or labels. A closed issue
+stays in the chain, but is never adopted as its last slice: the issues
+handed over to it would wait for nothing.
 
 Exit codes: 0 = done; 1 = something failed and nothing was written in
 this run; 2 = bad arguments, a missing or malformed section, or a
 ``kind:bug`` task — nothing written; 3 = something was written in this
-run and something failed — a re-run is safe.
+run and something failed — a re-run is safe. An argument error is
+argparse's: exit 2, usage on stderr, no JSON.
 
 Every real-run output carries ``started``: ``true`` when the split exists
 on GitHub (a ``#X`` in a later row of the story, a slice found or created
@@ -232,10 +235,24 @@ def _order(slices: list[dict[str, Any]], issue: int) -> list[int]:
 
 
 def _follow_ups(lines: list[str], flags: list[bool], stop: int) -> list[int]:
-    """The ``Follow-ups handed over:`` pick of the prose; ``[]`` for ``none`` or no line."""
-    values = [
-        lines[i][len(FOLLOW_UPS) :].strip() for i in range(1, stop) if not flags[i] and lines[i].startswith(FOLLOW_UPS)
-    ]
+    """The ``Follow-ups handed over:`` pick of the prose; ``[]`` for ``none`` or no line.
+
+    The line starts at column 0 with these exact words. A line that holds
+    them in any other form — bold, a list item, indented, another letter
+    case, inside a sentence — is refused: skipping it would lose the
+    user's pick without a word.
+    """
+    values: list[str] = []
+    for index in range(1, stop):
+        line = lines[index]
+        if flags[index] or FOLLOW_UPS.rstrip(":").lower() not in line.lower():
+            continue
+        if not line.startswith(FOLLOW_UPS):
+            raise SplitError(
+                f"the line {line.strip()!r} must start with `{FOLLOW_UPS}` at column 0, "
+                "with no bold, list marker or indent"
+            )
+        values.append(line[len(FOLLOW_UPS) :].strip())
     if not values:
         return []
     if len(values) > 1:
@@ -549,6 +566,12 @@ def run_split(issue: int, plan: dict[str, Any]) -> tuple[dict[str, Any], int]:
         return run.result()
     numbers, duplicates = _resolve(run, open_issues)
     by_number = {entry["number"]: entry for entry in open_issues}
+    tail = plan["order"][-1]
+    if tail in numbers and numbers[tail] not in by_number:
+        # A closed slice stays in the chain, but never as its last one: the
+        # issues handed over to it would wait for nothing.
+        closed = f"#{numbers[tail]} is closed: the chain's last slice must be an open issue"
+        run.fail("adopt", closed, k=tail, issue=numbers[tail])
     for follow_up in plan["follow_ups"]:
         entry = by_number.get(follow_up)
         if follow_up in numbers.values():

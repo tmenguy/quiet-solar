@@ -135,6 +135,7 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
         # QS-472: the slice auditor's lens; D16 (a brief is corrected in place) and
         # D17 (a split proposal is the user's) adjust two QS-479 rules.
         "### `qs-plan-slice-auditor`",
+        "every round also runs `qs-plan-slice-auditor`",  # review F-011: the intro names it too
         "a brief of the `Split` section",
         "a removal proposal is `redesign`",
         "a split proposal is `discuss`",
@@ -198,6 +199,8 @@ DOC_FORBIDDEN_MARKERS: dict[str, tuple[str, ...]] = {
         "in place of the empty diff",
         # QS-472 D17: a split is the user's call.
         "a removal or split proposal is `redesign`",
+        # Review F-011: the delta auditor is no longer "the sixth" reviewer.
+        "plus a sixth, diff-aware",
     ),
     "docs/workflow/phase-protocols.md": (
         "3–6 questions",

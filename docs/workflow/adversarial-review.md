@@ -11,8 +11,9 @@ is real: a "completeness" reviewer doesn't think about scope creep; a
 The **plan review** is a **repeatable, on-demand** review inside the
 planner's mode loop: **round 1** runs the
 **five global plan reviewers**; **round 2+** runs those five
-**plus a sixth, diff-aware** reviewer (`qs-plan-delta-auditor`) — see
-"Round asymmetry" below.
+**plus a diff-aware** reviewer (`qs-plan-delta-auditor`) — see
+"Round asymmetry" below. In `qs-create-plan`,
+every round also runs `qs-plan-slice-auditor` (QS-472).
 
 The **code review** is a loop the implement agent runs on its own PR,
 in the same session, right after opening it (QS-455): a reviewer
