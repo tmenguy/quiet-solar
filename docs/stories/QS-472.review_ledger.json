@@ -53,6 +53,23 @@
       },
       "coderabbit": "unavailable",
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 3,
+      "head": "d2d87d8bffcab2de7e2f570456a373fe6e9331cd",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-019": "new",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-018": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -554,7 +571,7 @@
       "reproduces_when": "a hand-edited table with `| 2 — B | #100 | … | #N |` and `| 3 — B | #100 | … | slice 2 |`: both rows pass _not_the_slice (:495), and step 2 calls _add_and_sync(100, parent=N, blocker=100) (:588-591), a self-block; the run then goes on to retitle and hand over, and exits 3 every time",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -575,6 +592,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/split_task.py:199"
         }
       ]
     },
@@ -593,7 +616,7 @@
       "reproduces_when": "the last brief's `#### Done when` opens a fence that is never closed, and other `## ` sections follow `## Split`. fenced_lines flags every line to the end of the file (issue_links.py:506,539), so _section finds no end (:123). _brief's heading check sees only unfenced lines (:286) and passes. The body (:289-292) then carries the later story sections into the public slice issue",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -608,6 +631,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/split_task.py:128"
         }
       ]
     },
@@ -692,7 +721,7 @@
       "reproduces_when": "a real run (no --check) on a story with two unfenced `## Split` headings and a `| 2 — Two | #500 | … |` row. _section raises (:120-121), has_filed_slice swallows it and returns False (:367-368), and main prints `\"started\": null` (:720)",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -707,6 +736,45 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/split_task.py:385"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/split_task.py:371",
+      "title": "`has_filed_slice` misses a filed row that sits after a fence left open in the section's prose",
+      "note": "Real, but harmless. `null` never allows a plain drop (C1, D15), so the user is still asked and nothing is lost. The story's own Fences rule says fenced lines are not table rows, so C1's `#X in a k ≥ 2 row` is not broken. Getting here also needs a hand-edit after a partial run. The only problem is that the docstring (:374-377) overstates the open-fence case. This is a different malformed form from F-018 (two sections), whose fix holds.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/split_task.py:383",
+      "reproduces_when": "a real run (no --check) on MALFORMED[\"open-fence-in-the-prose\"] (a `~~~text` fence opened in the prose before the table and never closed) with a later row holding `#500`: fenced_lines flags the table, line 383 skips it, has_filed_slice returns False, and main (:738) prints `started: null`",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
