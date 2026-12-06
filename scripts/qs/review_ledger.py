@@ -6,15 +6,23 @@ run the review loop on their own PR and record every finding, decision
 and state change of its rounds in
 ``docs/stories/QS-<N>.review_ledger.json`` through this script — the
 single writer. Subcommands: ``next-round``, ``start-round``, ``add``,
-``triage``, ``set``, ``check-round``, ``cap``, ``show`` (all take
-``--issue N [--root PATH]``).
+``triage``, ``set``, ``check-round``, ``cap``, ``show``, ``followups``,
+``followup`` (all take ``--issue N [--root PATH]``).
 
 Every rule of the loop lives here, not in prompt prose (QS-455 DEC-4):
 ``next-round`` says what to do next, ``start-round`` names the roster
 and the CodeRabbit mode, ``triage`` applies the default decisions.
 
 Round lifecycle = git: a *finished* round has the ledger clean vs
-``HEAD``; a *started* round has it dirty (or untracked) with >= 1 round.
+``HEAD``; a *started* round has it dirty (or untracked) with >= 1 round
+— or, after the last round was recorded, holds follow-up records not yet
+committed (``done``).
+
+Follow-ups (QS-471): ``followups`` lists what the end of the loop offers
+to file as linked issues — late should-fix findings, findings left
+unfixed when the user stopped the loop, and the story's discovery
+entries (``### Found during implementation``); ``followup`` records one
+outcome per item or group in the ledger's optional ``followups`` list.
 
 Exit codes: 0 ok; 1 invalid input / transition / unknown ID / not a repo
 / wrong lifecycle state (argparse errors too); 2 corrupt ledger. On exit
@@ -35,7 +43,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, NoReturn
 
-from utils import get_repo_root  # type: ignore[import-not-found]
+from utils import STORY_DIR, get_repo_root  # type: ignore[import-not-found]
 
 VERSION = 1
 DIFF_CAP = 200
@@ -1090,6 +1098,296 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     return {"decision": "extend", "max_review_rounds": n + 1}
 
 
+# --- follow-ups (QS-471) --------------------------------------------------------
+
+FOLLOWUP_OUTCOMES = ("pending", "filed", "not-yet", "dropped", "failed")
+_FINAL_OUTCOMES = frozenset({"filed", "not-yet", "dropped"})
+_FOUND_HEADING = "### Found during implementation"
+_SECTION_END_RE = re.compile(r"^#{1,3}\s")
+_TAIL = r"(?P<tail>Blocked by #(?P<blocker>\d+)|Free)\.?"
+_ENTRY_RE = re.compile(rf"^- D-(?P<n>\d+) — (?P<title>.+?) — (?P<line>.+)\. {_TAIL}$")
+_STRUCK_RE = re.compile(rf"^- ~~D-(?P<n>\d+) — (?P<title>.+?) — (?P<line>.+)\. {_TAIL}~~(?:\s.*)?$")
+
+
+def _followups(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """The ledger's ``followups`` records (C7); ``[]`` when absent, exit 2 when malformed."""
+    records = data.get("followups", [])
+    ok = isinstance(records, list) and all(
+        isinstance(r, dict)
+        and isinstance(r.get("key"), str)
+        and isinstance(r.get("also"), list)
+        and all(isinstance(k, str) for k in r["also"])
+        and r.get("outcome") in FOLLOWUP_OUTCOMES
+        and isinstance(r.get("title"), str)
+        for r in records
+    )
+    if not ok:
+        raise LedgerError(
+            2, "corrupt ledger: followups must be a list of records with key, also (keys), outcome and title"
+        )
+    return records
+
+
+def _story_entries(text: str) -> list[list[str]]:
+    """The raw lines of each ``- `` entry of the ``### Found during implementation`` sections (C3).
+
+    Lines inside a code fence are never a heading nor an entry (review fix F-015: a story may quote
+    the format); every section of that name is read.
+    """
+    entries: list[list[str]] = []
+    inside = False
+    fence: str | None = None
+    current: list[str] | None = None
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        if fence is not None:
+            if stripped.startswith(fence):
+                fence = None
+            continue
+        if stripped.startswith(("```", "~~~")):
+            fence = stripped[:3]
+            current = None
+            continue
+        if not inside or _SECTION_END_RE.match(line):
+            inside = line.rstrip() == _FOUND_HEADING
+            current = None
+            continue
+        if line.startswith("- "):
+            current = [line.rstrip()]
+            entries.append(current)
+        elif current is not None and line.strip() and line[0].isspace():
+            current.append(line.rstrip())
+        else:
+            current = None
+    return entries
+
+
+def _discoveries(root: Path, issue: int) -> tuple[dict[int, dict[str, Any]], dict[int, dict[str, Any]], list[str]]:
+    """``(entries, struck, malformed)`` of the story's discovery section (C3); no file or section → nothing."""
+    path = root / STORY_DIR / f"QS-{issue}.story.md"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return {}, {}, []
+    except UnicodeDecodeError as exc:
+        raise LedgerError(1, "the story is not valid UTF-8", path=str(path)) from exc
+    parsed: list[tuple[str, int, dict[str, Any], bool]] = []
+    malformed: list[str] = []
+    for lines in _story_entries(text):
+        if not lines[0].startswith(("- D-", "- ~~D-")):
+            continue
+        raw = "\n".join(lines)
+        joined = " ".join(part.strip() for part in lines)
+        struck = joined.startswith("- ~~")
+        m = (_STRUCK_RE if struck else _ENTRY_RE).match(joined)
+        if m is None or (m.group("blocker") is not None and int(m.group("blocker")) != issue):
+            malformed.append(raw)
+            continue
+        item = {"title": m.group("title"), "line": m.group("line"), "blocked": m.group("blocker") is not None}
+        parsed.append((raw, int(m.group("n")), item, struck))
+    counts: dict[int, int] = {}
+    for _raw, n, _item, _struck in parsed:
+        counts[n] = counts.get(n, 0) + 1
+    entries: dict[int, dict[str, Any]] = {}
+    struck_entries: dict[int, dict[str, Any]] = {}
+    for raw, n, item, struck in parsed:
+        if counts[n] > 1:
+            malformed.append(raw)
+        else:
+            (struck_entries if struck else entries)[n] = item
+    order = {raw: i for i, raw in enumerate("\n".join(lines) for lines in _story_entries(text))}
+    malformed.sort(key=order.__getitem__)
+    return entries, struck_entries, malformed
+
+
+def _late_note() -> str:
+    """The history note ``triage`` writes for a ``Late should-fix`` default (the format of ``_decide``)."""
+    default = _BUCKET_DEFAULTS["Late should-fix"]
+    assert default is not None
+    _to, by, note = default
+    return f"{by}: {note}"
+
+
+def _decision(f: dict[str, Any]) -> dict[str, Any] | None:
+    """The finding's latest decision entry (``open`` → ``accepted`` / ``rejected``)."""
+    for entry in reversed(f["history"]):
+        if entry.get("from") == "open" and entry.get("to") in ("accepted", "rejected"):
+            return entry
+    return None
+
+
+def _key_order(key: str) -> tuple[int, int]:
+    kind, _, num = key.partition("-")
+    return (0 if kind == "F" else 1, int(num) if num.isdigit() else 0)
+
+
+def _finding_item(f: dict[str, Any], why: str | None) -> dict[str, Any]:
+    return {
+        "key": f["id"],
+        "kind": "finding",
+        "why": why,
+        "title": f["title"],
+        "blocked": True,
+        "round": f["round"],
+        "severity": f["severity"],
+        "where": f["where"],
+        "note": f["note"],
+        "evidence": f["evidence"],
+        "reproduces_when": f["reproduces_when"],
+    }
+
+
+def _discovery_item(n: int, entry: dict[str, Any], why: str | None) -> dict[str, Any]:
+    return {
+        "key": f"D-{n}",
+        "kind": "discovery",
+        "why": why,
+        "title": entry["title"],
+        "blocked": entry["blocked"],
+        "line": entry["line"],
+    }
+
+
+def _orphan_item(key: str, record: dict[str, Any]) -> dict[str, Any]:
+    """A record key whose item is gone (finding absent, entry deleted or malformed): ``null`` data."""
+    if key.startswith("F-"):
+        nulls = dict.fromkeys(("round", "severity", "where", "note", "evidence", "reproduces_when"))
+        return {"key": key, "kind": "finding", "why": None, "title": record["title"], "blocked": True, **nulls}
+    return {"key": key, "kind": "discovery", "why": None, "title": record["title"], "blocked": True, "line": None}
+
+
+def _view(ctx: _Ctx, data: dict[str, Any]) -> dict[str, Any]:
+    """The answer of ``followups`` (C1) — shared with ``followup``, which checks its keys against it."""
+    records = _followups(data)
+    rounds = data["rounds"]
+    closed = data.get("closed")
+    current = isinstance(closed, dict) and bool(rounds) and closed.get("round") == rounds[-1]["n"]
+    closed_out = {"round": closed["round"], "note": closed.get("note")} if current else None
+    late = _late_note()
+    qualifying: dict[str, dict[str, Any]] = {}
+    known: dict[str, dict[str, Any]] = {}
+    for f in data["findings"]:
+        known[f["id"]] = _finding_item(f, None)
+        decision = _decision(f)
+        if (
+            f["state"] == "rejected"
+            and f["rejected_by"] == "default-skip"
+            and decision is not None
+            and decision["to"] == "rejected"
+            and decision["note"] == late
+        ):
+            qualifying[f["id"]] = _finding_item(f, "late-should-fix")
+        elif current and f["state"] == "accepted" and f["decided_round"] == closed["round"]:
+            qualifying[f["id"]] = _finding_item(f, "unfixed-at-stop")
+    entries, struck, malformed = _discoveries(ctx.root, ctx.issue)
+    for n, entry in entries.items():
+        qualifying[f"D-{n}"] = _discovery_item(n, entry, "discovery")
+    for n, entry in struck.items():
+        known[f"D-{n}"] = _discovery_item(n, entry, None)
+    covering = {k: r for r in records for k in (r["key"], *r["also"])}
+    candidates: dict[str, dict[str, Any]] = {}
+    for key, item in qualifying.items():
+        record = covering.get(key)
+        if record is None or record["outcome"] not in _FINAL_OUTCOMES:
+            candidates[key] = {**item, "stale": False, "record": record}
+    for record in records:
+        if record["outcome"] in _FINAL_OUTCOMES:
+            continue
+        keys = [record["key"], *record["also"]]
+        if all(k in qualifying for k in keys):
+            continue
+        for k in keys:
+            item = qualifying.get(k) or known.get(k) or _orphan_item(k, record)
+            candidates[k] = {**item, "stale": True, "record": record}
+    ordered = [candidates[k] for k in sorted(candidates, key=_key_order)]
+    for c in ordered:  # keep the C1 key order: the common keys first, then the kind's own
+        tail = {k: c.pop(k) for k in list(c) if k not in ("key", "kind", "why", "title", "blocked", "stale", "record")}
+        c.update(tail)
+    return {"candidates": ordered, "malformed": malformed, "closed": closed_out, "recorded": records}
+
+
+def cmd_followups(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
+    """Read-only: the follow-ups to offer at the end of the loop, and the records so far (C1)."""
+    return _view(ctx, load(ctx.path))
+
+
+def _split_keys(raw: str) -> list[str]:
+    keys = [k.strip() for k in raw.split(",") if k.strip()]
+    if len(set(keys)) != len(keys):
+        _fail("--also lists a key twice", key="also")
+    return keys
+
+
+def cmd_followup(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
+    """Upsert the record covering ``--key`` with one outcome for its whole group (C2)."""
+    data = load(ctx.path)
+    records = _followups(data)
+    if not data["rounds"]:
+        _fail("no recorded round: follow-ups are recorded at the end of the review loop")
+    if not data["rounds"][-1].get("added"):
+        n = data["rounds"][-1]["n"]
+        _fail(f"round {n} is started but not recorded: follow-ups are recorded at the end of the review loop", round=n)
+    view = _view(ctx, data)
+    blocked = {c["key"]: c["blocked"] for c in view["candidates"]}
+    covering = {k: r for r in records for k in (r["key"], *r["also"])}
+    record = covering.get(args.key)
+    if record is not None and record["outcome"] in _FINAL_OUTCOMES:
+        _fail(
+            f"the record {record['key']} is final ({record['outcome']})",
+            key=args.key,
+            record=record["key"],
+            outcome=record["outcome"],
+        )
+    main_key = record["key"] if record is not None else args.key
+    also = _split_keys(args.also) if args.also is not None else list(record["also"] if record else [])
+    if main_key in also:
+        _fail("--also repeats the record's main key", key=main_key)
+    if args.key != main_key and args.key not in also:
+        # Review fix F-001: the key named is written, never dropped from its own group.
+        _fail(f"--also leaves out {args.key}, the key named", key=args.key, record=main_key)
+    for key in (args.key, *also):
+        owner = covering.get(key)
+        if owner is not None and owner is not record:
+            _fail(
+                f"{key} is covered by another record ({owner['key']})",
+                key=key,
+                record=owner["key"],
+                outcome=owner["outcome"],
+            )
+        if key not in blocked:
+            _fail(f"{key} is not a follow-up candidate", key=key)
+    outcome = args.outcome
+    if outcome == "pending":
+        for flag, value in (("--title", args.title), ("--labels", args.labels)):
+            if value is None or not value.strip():
+                _fail(f"{flag} is required with --outcome pending", key=args.key)
+        clash = next((r for r in records if r is not record and r.get("title") == args.title), None)
+        if clash is not None:
+            _fail("another record has this title", key=args.key, record=clash["key"], title=args.title)
+    if outcome == "filed" and args.number is None:
+        _fail("--number is required with --outcome filed", key=args.key)
+    if outcome in ("dropped", "failed") and (args.reason is None or not args.reason.strip()):
+        _fail(f"--reason is required with --outcome {outcome}", key=args.key)
+    default_title = next(c["title"] for c in view["candidates"] if c["key"] == main_key)
+    new = {
+        "key": main_key,
+        "also": also,
+        "title": args.title or (record["title"] if record else default_title),
+        "labels": args.labels or (record.get("labels") if record else None),
+        "outcome": outcome,
+        "issue": args.number if outcome == "filed" else None,
+        "reason": args.reason if outcome in ("dropped", "failed") else None,
+        "blocked": any(blocked[k] for k in (main_key, *also)),
+    }
+    if record is None:
+        records.append(new)
+    else:
+        records[records.index(record)] = new
+    data["followups"] = records
+    save(ctx.path, data)
+    return new
+
+
 # --- show ---------------------------------------------------------------------
 
 
@@ -1201,6 +1499,15 @@ def build_parser() -> argparse.ArgumentParser:
     sh = common("show")
     sh.add_argument("--format", choices=("json", "md"), default="json")
     sh.add_argument("--head")
+    common("followups")
+    fu = common("followup")
+    fu.add_argument("--key", required=True, help="the record's key (a follow-up candidate of `followups`)")
+    fu.add_argument("--outcome", required=True, choices=FOLLOWUP_OUTCOMES)
+    fu.add_argument("--also", help="comma-separated keys the record also covers (replaces the group; '' empties it)")
+    fu.add_argument("--title", help="the exact issue title (required with pending)")
+    fu.add_argument("--labels", help="the issue labels (required with pending)")
+    fu.add_argument("--number", type=int, help="the filed issue's number (required with filed)")
+    fu.add_argument("--reason", help="why (required with dropped and failed)")
     return parser
 
 
@@ -1213,6 +1520,8 @@ _COMMANDS = {
     "check-round": cmd_check_round,
     "cap": cmd_cap,
     "show": cmd_show,
+    "followups": cmd_followups,
+    "followup": cmd_followup,
 }
 
 

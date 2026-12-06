@@ -404,9 +404,24 @@ convention of the issue's text:
 - A planning session (`create-plan`, `diagnose-task`) stops before
   scoping and asks when its task has an open blocker, and when its links
   are unknown.
-- The body of a follow-up issue a story planner files opens with
-  "Follow-up of QS-<N>", then `## Why this exists`, `## Scope`,
-  `## Done when`: understood on its own, months later.
+- The body of a follow-up issue a story planner or an implement agent
+  files opens with "Follow-up of QS-<N>", then `## Why this exists`,
+  `## Scope`, `## Done when`: understood on its own, months later.
+- **Implement follow-ups** (QS-471): the implement agents offer their
+  follow-ups at the end of the review loop, in one question, and file
+  them only on the user's yes — the late should-fix findings, the
+  findings left unfixed when the user stopped the loop, and the
+  discoveries of the session. Each is a sub-issue of the task; a finding
+  is blocked by the task, a discovery only when it builds on the
+  unmerged change. `review_ledger.py followups` lists them and
+  `review_ledger.py followup` records each outcome in the review ledger.
+- **A discovery** — work found during implementation, outside the
+  story's scope, not done now — is one fixed numbered line under
+  `## Follow-ups` → `### Found during implementation` in the story
+  (`- D-<n> — <title> — <what was found, where>. <Blocked by #<N> |
+  Free>.`), committed with the code that revealed it; its number is
+  never reused, and one absorbed later into the story's scope is struck,
+  never deleted.
 - **What to start next** (QS-470): `python scripts/qs/what_next.py` is
   the one reader of the whole graph. `/what-next` prints its table — the
   issues a closed blocker freed, most recently freed first, then the 5
@@ -423,9 +438,9 @@ convention of the issue's text:
   way forward and asks nothing; `--despite-blockers` sets the issue up
   anyway. When the links cannot be read, setup goes on with a warning.
 
-When this landed: the story planners file their issues this way; the
-implement agents do not file linked issues yet — #471 does that; a split
-is still made by hand — until #472. `/what-next`, `setup-task --auto`
+When this landed: the story planners and, since #471, the implement
+agents file their issues this way; a split is still made by hand — until
+#472. `/what-next`, `setup-task --auto`
 and the setup stop came with #470.
 
 ### Epic documents

@@ -1,0 +1,1551 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "3eaa04870e90bbaac64dcb436ca2bb46ea8056cf",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "poll",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
+    },
+    {
+      "n": 2,
+      "head": "7bfbe9dc7cd4fe6840318a3e9f8a4f0241957078",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "trigger",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-007": "reopened",
+        "F-018": "new",
+        "F-019": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-006": "resolved",
+        "F-008": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-005": "duplicate"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
+    },
+    {
+      "n": 3,
+      "head": "42b08e55998273975b6b9dafe133471ce14b6c18",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-015": "reopened",
+        "F-020": "new",
+        "F-014": "reopened",
+        "F-021": "new",
+        "F-022": "new",
+        "F-007": "resolved",
+        "F-018": "resolved",
+        "F-019": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
+    },
+    {
+      "n": 4,
+      "head": "2be1ef31da26e9bb54d12f48a3c02c6c3ebb94ac",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-023": "new",
+        "F-024": "new",
+        "F-021": "resolved",
+        "F-022": "resolved",
+        "F-014": "duplicate"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
+    },
+    {
+      "n": 5,
+      "head": "8f81be749b6d146896f39cbfad03c94f7f9a9962",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-025": "new",
+        "F-026": "new",
+        "F-023": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
+    },
+    {
+      "n": 6,
+      "head": "87e90b4bad65868f87a59a61a948d91c2b01cba7",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-027": "new",
+        "F-028": "new",
+        "F-025": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
+    },
+    {
+      "n": 7,
+      "head": "bda6feb54d66da1edbf9e2717359df9be96a49d4",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-029": "new",
+        "F-030": "new",
+        "F-031": "new",
+        "F-027": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
+    },
+    {
+      "n": 8,
+      "head": "4f2a09ac8c65815fe5dce9cb81ff9cea346fa30f",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-032": "new",
+        "F-033": "new",
+        "F-034": "flip-flop",
+        "F-035": "new",
+        "F-029": "resolved",
+        "F-030": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1320",
+      "title": "`followup --key <also-key> --also …` can drop the named key from its own group",
+      "note": "Traced: the ownership loop (1323-1333) accepts D-1 because its owner is this record, then `also` replaces the group without D-1. The rendered loop never calls it this way (it rewrites a record through its main key), so this needs an agent mistake. The effect goes away with no data loss: D-1 is offered again. Refusing a --key that is not in the resulting group keeps the main-key path for shrinking a group.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1320",
+      "reproduces_when": "record F-001 with also [\"D-1\"]; `followup --key D-1 --also D-2 --outcome not-yet` -> record {key F-001, also [D-2], not-yet}; D-1 no longer covered and offered again",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:1332"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1112",
+      "title": "`_followups` validation incomplete: malformed records crash with a traceback instead of exit 2",
+      "note": "Real, but only a hand-edited ledger hits it (followup always writes title and string keys). That is a situation the story does not claim to handle, so should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1268",
+      "reproduces_when": "hand-edited ledger with a followups record whose `also` holds a list (TypeError at 1268), or a non-final record without `title` whose key no longer qualifies (KeyError at 1236/1237, and at 1350 in followup); main() catches only LedgerError (1508)",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:1115"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1152",
+      "title": "a non-UTF-8 story crashes `followups`",
+      "note": "Raised by the grid: the scenario is concrete and confirmed (load() catches ValueError for the ledger, _discoveries does not catch it for the story). It needs an abnormal file the story does not claim to handle, so should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1153",
+      "reproduces_when": "docs/stories/QS-<N>.story.md contains a byte such as \\xff -> UnicodeDecodeError (a ValueError) escapes the `except OSError` and main()",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:1159"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1108",
+      "title": "a discovery title containing ` — ` is not reported malformed",
+      "note": "Not a defect. C3 forbids ` — ` in the title but allows it in the 'what was found' part, so splitting at the first ` — ` is the contract's reading. Such an entry cannot be told apart from a well-formed one whose line contains ` — `. record_discovery() states the title rule (_macros.md.j2:518) and the user sees the title in the drafts.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/review_ledger.py:1108",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1353",
+      "title": "`--number` accepts 0 or negative",
+      "note": "No concrete scenario: create_issue.py prints a positive issue number. A misread would more likely give a wrong positive number, which no bound would catch. The parser is at review_ledger.py:1484.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-6)"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1262",
+      "title": "[discuss] `unfixed-at-stop` items vanish or go stale once a round starts after the stop",
+      "note": "Decision: what a stop followed by a new round means for the stop's candidates. Option 1: they stop qualifying (current code; the resumed loop fixes or re-checks them). Option 2: they stay candidates until fixed (C1's unfixed-at-stop changes). Rare path, the story does not state it.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/review_ledger.py:1245",
+      "reproduces_when": "cap --decision finish at round n; done is interrupted after `followup --outcome pending` or before the offer is answered; the user says \"Review again\" (allowed after a stop, review_ledger.py:385-391) and round n+1 is recorded -> closed is no longer current, the pending record goes stale and recordless round-n accepted findings stop qualifying",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: keep the code; state in C1 that a later round ends unfixed-at-stop (that loop fixes or re-checks them); add a test"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-471.story.md:95"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:961",
+      "title": "`done` steps 2.6/3.4 commit the ledger with no \"if dirty\" guard",
+      "note": "F-007 named steps 2.6 and 3.4. The fix guarded only 3.4 (_macros.md.j2:1000), and this is a concrete case where 2.6 commits a clean ledger. Harmless failure: should-fix, like F-007.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:961",
+      "reproduces_when": "on a resume, the only pre-sort item is a stale pending record that the user reopens as a whole ('one outcome for all', _macros.md.j2:951-952) with the same title, labels and group; followup rewrites an identical record (review_ledger.py:1359-1372), the ledger stays clean, and step 2.6's git commit exits 1 'nothing to commit'",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-5); previous: {\"reported_severity\": \"nice-to-have\", \"severity_action\": \"promote\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/agent_templates/_macros.md.j2:992\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/agent_templates/_macros.md.j2:992\", \"reproduces_when\": \"done where step 2 recorded only not-yet/dropped answers (no pending record), so step 2.6 already committed: step 3.4's `git commit -- <ledger>` on a clean ledger exits 1 'nothing to commit'\", \"note\": \"Step 2.6 is safe: it runs only after answers were recorded, and the 'None left' branch skips it. Step 3.4 has no guard, unlike step 1 (_macros.md.j2:882), and reads as possibly per record. The failure is harmless and the agent can carry on, so should-fix.\", \"needs_user\": false}"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:963"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:967",
+      "title": "[discuss] adoption search: several matches, or a planner's follow-up with the same title",
+      "note": "Decision: the adoption rule when the match is ambiguous. Options: (a) adopt only when exactly one issue matches and treat several matches as 'ask / record failed'; (b) also require the title to differ from planner follow-ups, for example by making a reopened tracked item's title distinct. Depends on the agent reusing an exact title.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:963-967",
+      "reproduces_when": "a pending record's exact title equals an open planner follow-up of QS-<N> (body also opens 'Follow-up of QS-<N>'), e.g. the user reopens an item pre-sorted as 'tracked by #Y' and the draft reuses #Y's title; or two open issues match the exact title",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: adopt only when exactly one open issue matches; several -> record failed and tell the user"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:971"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:994",
+      "title": "a record still `pending` at comment time fits no slot of the C6 line",
+      "note": "The C6 line (_macros.md.j2:1006) has no pending slot, but nothing concrete triggers the case: a valid `followup --outcome filed` has no known failure cause, and a cut-short step 3 does not reach the comment. On a resume, the title adoption picks up such a record.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1152",
+      "title": "`_discoveries` reads the working-tree story, not HEAD",
+      "note": "Decision: reading the working tree is what makes record_discovery()'s check before the commit work (_macros.md.j2:504-526). Reading HEAD would break that check and change C1. Options: (a) keep the working tree and have done refuse or warn when the story is dirty; (b) read HEAD in followups and add a flag for the check before the commit.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1150",
+      "reproduces_when": "a session is interrupted after writing D-n into the story but before the fix commit; the resumed session reaches done (step 1 commits only the ledger) and D-n is offered and can be filed though no reviewed head contains it",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: done stops before the offer when the story has uncommitted changes (commit them first)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:887"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1192",
+      "title": "[discuss] late-should-fix decided on the latest decision entry, not \"a history entry\" as C1 says",
+      "note": "Lowered: a challenge always goes to the user (FLIP-FLOP bucket), so the divergence needs a multi-round challenge, accept and STILL-PRESENT sequence. There the code follows D1 and the R1-02 resolution ('the decision entry'): the finding is now a nice-to-have. Decision: reword C1 to 'its latest decision entry' (recommended) or change the code; add a test either way.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1192-1197",
+      "reproduces_when": "late should-fix default-skipped in round 3; later challenged (FLIP-FLOP, user decides, review_ledger.py:923); user accepts; check STILL-PRESENT reopens it with the challenger's nice-to-have severity; triage default-skips it 'skip' -> state rejected/default-skip with an earlier late entry, but not a candidate",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: reword C1 to 'its latest decision entry'; add a test"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-471.story.md:84"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1307",
+      "title": "[discuss] `followup` refuses when the last round is not recorded, beyond C2's \"no recorded round\"",
+      "note": "Lowered: followup runs only in done, and next-round never answers done while a started round is not recorded, so normal use never hits it. The guard matches triage's (review_ledger.py:955). Decision: state the refusal in C2 ('when the last round is not recorded') and fix the message (recommended), or loosen the guard.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1306-1307",
+      "reproduces_when": "rounds 3-4 recorded, round 5 started but not added; `followup --key F-001 --outcome not-yet` exits 1 with 'no recorded round'",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: state the refusal in C2 (last round not recorded), fix the message, add a test"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:1314"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1281",
+      "title": "[discuss] C1 uses \"stale key\" in two senses; code keeps why/blocked for still-qualifying keys of a stale group",
+      "note": "The code's behaviour is the intended one: it is pinned by the AC-1 test test_followups_partly_stale_group_is_stale_whole, and the rendered loop routes on `stale`, never on `why`. Decision: reword C1 so that why=null and the blocked fallback apply only to keys that no longer qualify (recommended), or change the code to the literal text.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1281",
+      "reproduces_when": "a non-final record F-001 + D-1 where only F-001 no longer qualifies: D-1 is returned stale:true with why 'discovery' and its own blocked, while literal C1 says why null and blocked from the struck entry or true",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: reword C1: why=null and the blocked fallback apply only to keys that no longer qualify"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-471.story.md:102"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:887",
+      "title": "[discuss] dirty tree at `done` while the loop is closed: the commit is never reviewed",
+      "note": "F-014's in-session path is fixed. The forced review only runs when the tree is dirty, so a commit made before the check (resume, or a hand commit) skips it, which breaks D20's 'filed only from a reviewed head, after a stop too'. A text-level check (HEAD vs the closed round's head) fits the user's text-only choice and leaves the rule table alone. Needs a dirty tree after a stop, like F-014, so should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1049",
+      "reproduces_when": "cap --decision finish at round n. Done step 2 stops on an uncommitted discovery, the session ends, and the user commits and reopens the implement agent. next-round answers done (rule 2, 1049-1050), the tree is clean, and step 2 (_macros.md.j2:887-893) goes straight to followups: the discovery is filed from an unreviewed head",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: text: when the loop is closed, after the commit run the action review with --force-full"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-3); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/agent_templates/_macros.md.j2:886\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/review_ledger.py:1049\", \"reproduces_when\": \"cap --decision finish at round n (closed.round == n); at done step 2 the tree holds an uncommitted D-<n> story line or a partial fix; the user commits it; next-round returns done by rule 2 (review_ledger.py:1049-1050) before rule 4b (1056), so the discovery is offered from an unreviewed head and _view (1267) still lists the fixed findings as unfixed-at-stop\", \"note\": \"Decision: in the closed state, either (a) the done text tells the agent to run 'Review again' (start-round --force-full, allowed after a stop by left_as_is at review_ledger.py:385), or (b) rule 2 gives way to a provable code change since the closed round's head. The F-010 stop works on the unclosed path; this is the closed path, which needs an abnormal dirty tree after a stop.\", \"needs_user\": true}"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-1)"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1143",
+      "title": "`_story_entries` starts at the first `### Found during implementation` anywhere, fences included",
+      "note": "Traced: fence = stripped[:3] ('```' for '````text'), and any line starting with ``` closes it. Real stories use ```` fences with inner ``` blocks (QS-372.story.md:251-277, QS-190.story.md:379-411); there the inner fences come in pairs by luck. F-015's fix covers the plain fence. For nested fences it still takes the quoted heading as real, and it can now drop a real section. Needs an unusual story layout, like F-015, so should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1148",
+      "reproduces_when": "the story has a ````markdown block that quotes a ```markdown block holding '### Found during implementation' and '- D-7 — …' above the real section. Line 1144 closes the outer fence on the inner ```markdown line, so D-7 is offered. Or a ````text block with an odd number of inner ``` lines: its closing ```` reopens a fence (1147-1148) that runs to EOF, and the real D-1 drops with no malformed line",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-1); previous: {\"reported_severity\": \"nice-to-have\", \"severity_action\": \"promote\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/review_ledger.py:1131\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/review_ledger.py:1137\", \"reproduces_when\": \"a story quotes the C3 heading at column 0 inside a fenced block above the real section: parsing starts in the fence (1137-1138) and stops at the next heading (1140-1141), so the fenced example becomes a candidate and the real entries are dropped; a second such section is ignored\", \"note\": \"Raised by the grid: a concrete scenario, traced in the code. It needs an unusual story layout, and record_discovery's check (_macros.md.j2:533) would show the D-<n> missing, but not why.\", \"needs_user\": false}"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1163",
+      "title": "near-miss entry shapes are skipped silently or rejected",
+      "note": "Matches the contract: C1 limits malformed to `- D-` / `- ~~D-` entries, and C3 requires `. <tail>`. A skipped near-miss is caught when the entry is written, because record_discovery's check requires the new D-<n> in candidates (_macros.md.j2:533).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1270",
+      "title": "a reused `D-<n>` is hidden forever by a final record",
+      "note": "Needs a reuse that C3 and the macro forbid (_macros.md.j2:517). It is not undetected: record_discovery's check after writing (_macros.md.j2:533) would show the reused D-<n> missing from candidates.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:932",
+      "title": "[discuss] `target:` of a discovery-only group says \"the main discovery's area\"",
+      "note": "Decision (wording of Contract C4 and the macro): keep 'the main discovery's area', or say '`product` or `factory`, by where the work lands'. Speculative: it needs an agent that reads 'area' as a code module. A bad label leaves the record failed, and it is filed again on the next run.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: say '`product` or `factory`, by where the work lands' in the macro and C4"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:935"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_review_pipeline_contract.py:780",
+      "title": "AC-9 test checks `follow-up offer` anywhere in overview.md, not in the implement node",
+      "note": "The AC is met today (overview.md:36). The test does not pin the node the AC names, unlike its scoped adversarial-review and phase-protocols checks (lines 772, 777).",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_review_pipeline_contract.py:780",
+      "reproduces_when": "`follow-up offer` removed from the impl[...] node (docs/workflow/overview.md:36) while kept elsewhere in overview.md: the AC-9 test still passes",
+      "needs_user": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/agents/test_review_pipeline_contract.py:781"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1146",
+      "title": "a line starting with inline code (or an indented ```) opens a fence that never closes",
+      "note": "The inline-code case is real: a backtick fence's info string cannot contain backticks, but 1147 checks only the prefix. This is a regression of the F-015 fix (that layout parsed fine before). The indented part is weak: lstrip is right for fences nested in list items. Needs an unusual line, so should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1147",
+      "reproduces_when": "a story line such as '```x``` is the format' (or '```` ```text ````. No semantic change', the form used in QS-185.story_review_fix_#01.md:251) comes before the Found section, with no later ``` line. Line 1147 opens a fence, and every later entry is skipped silently, with no malformed line",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:891",
+      "title": "[discuss] a forced round after a stop reopens the stop's findings and re-asks the cap",
+      "note": "Decision: is the forced round after a stop (a) an ordinary review round, which re-checks the stop's findings and may ask the cap question again, as the F-006 decision ('a later round … re-checks them') and D20 ('no rule-table change') imply, or (b) a round that only checks the discovery commit? The mechanics are traced. The outcome is the documented behaviour, an extra question with no wrong result, so nice-to-have.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:775",
+      "reproduces_when": "stop at round n with accepted, unfixed findings; a discovery is committed at done and the forced round n+1 runs. closed.round != n+1, so rule 2 no longer applies. The check marks them STILL-PRESENT and they reopen (775-777); re-accepted, fix is non-empty with n+1 >= limit, so next-round answers ask-user cap (1066-1067)",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: state it: the forced round after a stop is an ordinary review — re-checks the stop's findings, may ask the cap again"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:893"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:933",
+      "title": "[discuss] `product` or `factory` undefined for a group mixing both",
+      "note": "Decision (wording of C4 and the macro, after F-018): for a discovery group whose items land in both areas, (a) take the main key's area, or (b) never group across areas (pre-sort into separate issues). This is a wording gap, not a runtime failure: the labels are printed in the drafts before the user's yes, and an issue takes exactly one target (targets.py:148).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: never mix areas: the pre-sort never groups discoveries landing in different areas"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:917"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:916",
+      "title": "[discuss] a finding grouped with a discovery from the other area takes the task's target",
+      "note": "Real gap: the F-022 rule bans only grouping discoveries from different areas. A finding grouped with a discovery from the other area gets the task's target. This is a different case from F-022, which covered discovery-only groups. It is rare and the labels are printed before the user's yes, so should-fix. Decision (changes Contract C4): treat a finding as landing in the task's target and apply 'never group across areas' to all items, or keep the current rule.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:917",
+      "reproduces_when": "task target is factory; a late should-fix F-0xx and story entry D-2, whose work lands in product, share a cause; the pre-sort may group them (the ban at 917-918 covers only discoveries), and the labels rule (936-937, story :181) gives the group target:factory",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: a finding lands in the task's target; never group across areas applies to every item (macro + C4)"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:917-919"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:893",
+      "title": "\"may ask the round cap again\" does not fit a non-cap stop",
+      "note": "Wording only: cap --decision finish does close on the unverified and coderabbit questions too (review_ledger.py:1090), so 'again' can be imprecise. But the text calls it 'an ordinary review round' that 'may reopen' the stop's findings. A reopened finding then goes to triage and fix-then-review, which is the behaviour the user chose in F-021. No wrong result.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:944",
+      "title": "[discuss] the user's free-answer regroup is not bound by the area rule",
+      "note": "Confirmed. The area ban at 917-919 covers only the agent's pre-sort, while 944-946 lets the user regroup with no limit. This is a different path from F-023, which was about the pre-sort, so it is NEW. It needs the user to merge across areas against the recommendation, so should-fix. Decision for the user (touches C4): (a) refuse or warn on a cross-area regroup and propose two issues, or (b) accept it and let the user pick that group's target: label.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:944-946",
+      "reproduces_when": "task target:product; at step 2.4 the user's free answer merges a late-should-fix finding with a discovery whose work lands in factory; the step 2.3 label rule (_macros.md.j2:937-938) gives the group target:product, and step 5 records it pending with those labels",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: warn + split: a cross-area regroup in a free answer is refused; the agent says so and proposes two issues (macro + C4)"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:946-947"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:917",
+      "title": "the area rule assumes the task's `target` is non-empty",
+      "note": "Raised by the grid: the scenario is concrete (_single_axis_value returns \"\" when the label is missing or doubled, and context.py passes it through). It needs a hand-edited issue label, which the story does not claim to handle, and the bad label shows in the printed draft before the user's yes. So should-fix, not must-fix. Fix: one sentence asking the user for the area when target is empty.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/targets.py:118",
+      "reproduces_when": "after setup, the task issue's target:* label is removed or doubled (target:product and target:factory); context.py:333 then returns target \"\" through parse_axes, and the pre-sort area rule (_macros.md.j2:918) and the label rule (_macros.md.j2:937-938) have no area for a finding, giving a 'target:' label",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 6,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:945",
+      "title": "[discuss] the refused cross-area regroup does not say what happens to the rest of the answer",
+      "note": "The F-025 fix landed as the user chose it. This is a separate gap: what happens after the refusal. It only occurs when the user asks for a cross-area regroup against the recommendation. The worst effect is that K1/K2 are left without a record and offered again on the next run, with no data lost, so should-fix. Decision for the user (touches D13 'one question'): (a) apply the per-key overrides, keep K1/K2 as separate drafts, and ask the one question again for those two only; (b) refuse the whole answer and ask again.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:946-960",
+      "reproduces_when": "at step 2.4 the user answers 'drop K3, and group K1 (a finding, task target factory) with K2 (a product discovery)'. Line 946-947 refuses the regroup and says 'propose two issues', but the table at 950-955 has no row for a refused regroup and the per-key override text at 957-960 does not say whether to apply the rest of the answer. So K3 may or may not be recorded, and K1/K2 may get two pending records, no record, or a second question",
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: apply the answer's other per-key overrides, keep the two items as separate drafts, re-ask the one question for those two only (macro + D13)"
+        },
+        {
+          "round": 7,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:947-948"
+        }
+      ]
+    },
+    {
+      "id": "F-028",
+      "round": 6,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-471.story.md:56",
+      "title": "D13 still allows any regroup in the free answer",
+      "note": "Story consistency only, with no runtime scenario. D13 (story:56) is less strict than C4, which carries the F-025 refusal (story:184-186). The template follows C4.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 7,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:946",
+      "title": "[discuss] a partly cross-area regroup: which items become separate drafts?",
+      "note": "Not verified as a defect. Both readings of 'those items' print drafts (2.3) and re-ask before anything is filed, and the re-ask's free answer can still group F-001/F-003 again, so nothing is filed wrongly and no data is lost. Decision: on a refused regroup, split every item the user named, or pull out only the item(s) from the other area and keep the same-area grouping (and any group the pre-sort made).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: pull out only the other-area item(s); keep the same-area grouping (macro + D13)"
+        },
+        {
+          "round": 8,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:948-949"
+        }
+      ]
+    },
+    {
+      "id": "F-030",
+      "round": 7,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:942",
+      "title": "[discuss] which options the re-asked question offers when a refused item was a recommended drop",
+      "note": "Not verified as a defect. 'keep those items as separate drafts' (948) makes D-2 a draft, so the 'file the <k>' template applies, and the user still answers before anything is recorded. Decision: should a refused regroup count as the user reopening a recommended drop (offer 'file the <k> (recommended)'), or should the drop recommendation stand on the re-ask (show the drop with its reason and let the user reopen it)?",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: the regroup counts as reopening a recommended drop: the re-ask offers 'file the <k> (recommended)'"
+        },
+        {
+          "round": 8,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:949-950"
+        }
+      ]
+    },
+    {
+      "id": "F-031",
+      "round": 7,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:948",
+      "title": "the re-ask does not say to print the split drafts first",
+      "note": "Not verified as a defect. Step 2.3 already says the drafts are printed before 'the question', and 948 asks 'the one question' again on 'separate drafts'. Step 3.1 also prints each body before filing. Saying it outright would only make the text clearer.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-032",
+      "round": 8,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:948",
+      "title": "[discuss] \"the items from the other area\" has no anchor area",
+      "note": "The F-029 fix landed for a lopsided regroup. An even split is a gap it does not cover. Nothing is filed before the re-ask and the user can regroup again, so should-fix. Decision (macro + D13): (a) name an anchor rule (the area of the first key named, or the task's target when a finding is in the group), or (b) each area keeps its own same-area grouping and every side is printed and re-asked.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:946-951",
+      "reproduces_when": "at step 2.4 the user answers 'group D1,D2,D3,D4' (D1,D2 product discoveries, D3,D4 factory discoveries) or 'group D1,D3' (1+1): nothing in 946-951 or D13 (story:56) says which area is the group's own, so one run records D1+D2 and re-asks D3 and D4 as separate drafts, another does the reverse; the re-asked side loses the user's same-area grouping unless the user restates it",
+      "needs_user": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 8,
+      "history": [
+        {
+          "round": 8,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 8,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: user stopped the loop: diminishing returns on the free-answer regroup rule"
+        }
+      ]
+    },
+    {
+      "id": "F-033",
+      "round": 8,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:950",
+      "title": "[discuss] the F-030 reopen is not recorded and is lost on resume",
+      "note": "Raised by the grid: the scenario is concrete and traced, and D10's resume is a path the story handles. The user is still asked before anything is recorded, so there is no wrong filing and no data loss: should-fix, not must-fix. Decision: (a) record the reopen so a resume honours it (may need a new followup outcome, a Contract change), or (b) accept that a resume runs the pre-sort again.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:949",
+      "reproduces_when": "in the /implement-task slash fallback (D10: the run stops at every question), the user's free answer regroups a recommended drop with an item from the other area; the item is pulled out with 'no record yet' (949), the run stops at the re-ask, and on reopening, step 2.1 (909-912) sends it back to the pre-sort, which recommends dropping it again",
+      "needs_user": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 8,
+      "history": [
+        {
+          "round": 8,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 8,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: user stopped the loop: diminishing returns on the free-answer regroup rule"
+        }
+      ]
+    },
+    {
+      "id": "F-034",
+      "round": 8,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:950",
+      "title": "[discuss] a reopened \"tracked by #Y\" drop is recommended for filing alone, duplicating #Y",
+      "note": "This contests the user's F-030 decision ('the regroup counts as reopening a recommended drop: the re-ask offers file (recommended)') for the 'tracked by' drops. A duplicate is filed only on the user's yes after the draft is printed. Decision: keep F-030 as decided, or carve out 'tracked by #Y' drops (show the drop and its reason on the re-ask instead).",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:942",
+      "reproduces_when": "the pre-sort recommends dropping D-2 as 'tracked by #Y'; the user regroups D-2 with an item from the other area; D-2 is pulled out and counts as reopened (949-950), the re-ask offers 'file the D-2 (recommended)' (942), and a yes files it, because step 3.1's adoption (979-986) matches only an exact title with the 'Follow-up of QS-<N>' prefix, not #Y",
+      "needs_user": true,
+      "relation": {
+        "kind": "FLIP-FLOP",
+        "ref": "F-030"
+      },
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 8,
+      "history": [
+        {
+          "round": 8,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 8,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: user stopped the loop: diminishing returns on the free-answer regroup rule"
+        }
+      ]
+    },
+    {
+      "id": "F-035",
+      "round": 8,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:948",
+      "title": "pulling an item out of a pre-sort group leaves the rest of that group unspecified",
+      "note": "Raised by the grid: a concrete scenario on a path the story handles (D13). It needs a cross-area regroup that touches a pre-sort group, and the user is re-asked about B1, so should-fix. Decision: when a pulled-out item came from a pre-sort group, (a) the pre-sort group stays whole and only the user's regroup is refused, (b) the remainder is filed alone, or (c) the remainder is held and re-asked with the pulled-out item.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:948-951",
+      "reproduces_when": "the pre-sort groups B1+B2 (factory); the user answers 'file, and group A1,B1' (A1 product); B1 is pulled out as a separate draft (948-949); 946-951 and 961-965 do not say whether B2 is recorded pending alone (then filed in step 3 with a body the user never saw as a lone draft), stays grouped with B1, or is held for the re-ask",
+      "needs_user": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 8,
+      "history": [
+        {
+          "round": 8,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 8,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: user stopped the loop: diminishing returns on the free-answer regroup rule"
+        }
+      ]
+    }
+  ],
+  "max_review_rounds": 8,
+  "followups": [
+    {
+      "key": "F-014",
+      "also": [],
+      "title": "[discuss] dirty tree at `done` while the loop is closed: the commit is never reviewed",
+      "labels": null,
+      "outcome": "not-yet",
+      "issue": null,
+      "reason": null,
+      "blocked": true
+    },
+    {
+      "key": "F-015",
+      "also": [],
+      "title": "`_story_entries` starts at the first `### Found during implementation` anywhere, fences included",
+      "labels": null,
+      "outcome": "not-yet",
+      "issue": null,
+      "reason": null,
+      "blocked": true
+    },
+    {
+      "key": "F-020",
+      "also": [],
+      "title": "a line starting with inline code (or an indented ```) opens a fence that never closes",
+      "labels": null,
+      "outcome": "not-yet",
+      "issue": null,
+      "reason": null,
+      "blocked": true
+    },
+    {
+      "key": "F-026",
+      "also": [],
+      "title": "the area rule assumes the task's `target` is non-empty",
+      "labels": null,
+      "outcome": "not-yet",
+      "issue": null,
+      "reason": null,
+      "blocked": true
+    }
+  ]
+}

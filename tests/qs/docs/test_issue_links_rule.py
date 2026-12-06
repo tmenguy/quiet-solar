@@ -42,8 +42,13 @@ def test_project_rules_state_the_issue_links_rule() -> None:
         "not planned",
         "/what-next",
         "--auto",
+        # QS-471: the implement agents offer their follow-ups; the discovery rule (D3).
+        "implement agents",
+        "end of the review loop",
+        "Found during implementation",
     ):
         assert token in section, token
+    assert "#471 does that" not in section
 
 
 def test_routing_table_names_what_next() -> None:
