@@ -31,6 +31,7 @@ _FLAT_TABLE = [
     ("qs-plan-scope-guardian", "frontier"),
     ("qs-plan-premise-checker", "deep"),  # QS-455 C-5: code-grounded, like the concrete planner
     ("qs-plan-delta-auditor", "light"),
+    ("qs-plan-slice-auditor", "deep"),  # QS-472 D9: reads code, runs in every create-plan round
     ("qs-diag-root-cause-skeptic", "deep"),
     ("qs-diag-fix-minimalist", "frontier"),
     ("qs-implement-task", "build"),
@@ -76,7 +77,7 @@ def test_classes_exact() -> None:
 
 
 def test_stems_match_registry_and_templates() -> None:
-    assert len(models.STEMS) == 22
+    assert len(models.STEMS) == 23
     assert models.STEMS == render_agents.ORCHESTRATORS | render_agents.SUBAGENTS
     assert set(render_agents._discover_stems(TEMPLATES_DIR)) == models.STEMS
 

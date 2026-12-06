@@ -46,9 +46,25 @@ def test_project_rules_state_the_issue_links_rule() -> None:
         "implement agents",
         "end of the review loop",
         "Found during implementation",
+        # QS-472: the split — its rules, and the manual cleanup of one the user regrets.
+        "split_task.py",
+        "qs-plan-slice-auditor",
+        "Slice <k> of QS-<N>",
+        "an id",
+        "before the PR",
+        "green point",
+        "a bug never splits",
+        "a brief is not a plan",
+        "Follow-ups handed over:",
+        "Iceberg:",
+        "Narrowed to slice 1",
+        "restore N's title",
+        "issue_links.py remove",
+        "smallest perimeter that is self-sufficient",
     ):
         assert token in section, token
     assert "#471 does that" not in section
+    assert "a split is still made by hand" not in section
 
 
 def test_routing_table_names_what_next() -> None:

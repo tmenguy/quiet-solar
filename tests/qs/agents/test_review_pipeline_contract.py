@@ -572,6 +572,13 @@ def test_claude_settings_allow_issue_links() -> None:
     assert "Bash(git show:*)" in allow
 
 
+def test_claude_settings_allow_split_task() -> None:
+    """QS-472 AC-14 (C7): both forms of the split script."""
+    allow = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"]["allow"]
+    assert "Bash(python scripts/qs/split_task.py:*)" in allow
+    assert "Bash(python **/scripts/qs/split_task.py:*)" in allow
+
+
 def test_paths_exist() -> None:
     assert Path(REPO_ROOT / "scripts" / "qs" / "review_ledger.py").is_file()
 

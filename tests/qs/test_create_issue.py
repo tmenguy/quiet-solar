@@ -267,3 +267,108 @@ def test_repeated_blocked_by_flags_accumulate(
 
     assert code == 0
     assert _statuses(out) == [("blocked_by", 471, "added"), ("blocked_by", 472, "added")]
+
+
+# ---------------------------------------------------------------------------
+# QS-472 — `create_linked`: the function `split_task.py` files a slice with
+# ---------------------------------------------------------------------------
+
+
+def _linked_fake(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
+    import utils
+
+    fake = _fake()
+    monkeypatch.setattr(utils, "run", fake)
+    return fake
+
+
+def test_create_linked_creates_labels_and_links(monkeypatch: pytest.MonkeyPatch) -> None:
+    import create_issue
+
+    fake = _linked_fake(monkeypatch)
+
+    out = create_issue.create_linked(
+        "Slice two", "Slice 2 of QS-467", ["kind:feature", "target:factory", "scale:task"], 467, [471]
+    )
+
+    assert out["issue_number"] == 500
+    assert out["url"] == "https://github.com/tmenguy/quiet-solar/issues/500"
+    assert out["branch"] == "QS_500"
+    assert out["title"] == "Slice two"
+    assert _statuses(out) == [("parent", 467, "added"), ("blocked_by", 471, "added")]
+    assert out["text"] == "updated"
+    [create] = fake.select("create")
+    assert create[create.index("--label") + 1] == "kind:feature,target:factory,scale:task"
+    assert fake.issue(500).labels == ["kind:feature", "target:factory", "scale:task"]
+    assert fake.issue(500).body.startswith("Slice 2 of QS-467\n\n")
+
+
+def test_create_linked_without_labels_emits_no_label_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+    import create_issue
+
+    fake = _linked_fake(monkeypatch)
+
+    out = create_issue.create_linked("t", "b", [], None, [])
+
+    assert out == {
+        "issue_number": 500,
+        "url": "https://github.com/tmenguy/quiet-solar/issues/500",
+        "branch": "QS_500",
+        "title": "t",
+    }
+    assert fake.calls == [["gh", "issue", "create", "--title", "t", "--body", "b"]]
+
+
+def test_create_linked_returns_the_error_of_a_refused_create(monkeypatch: pytest.MonkeyPatch) -> None:
+    import create_issue
+
+    fake = _linked_fake(monkeypatch)
+    fake.refuse = {"create"}
+
+    out = create_issue.create_linked("t", "b", ["kind:feature"], 467, [471])
+
+    assert out == {"error": "Failed to create issue", "detail": "gh: could not create issue"}
+    assert fake.select("post") == []
+
+
+def test_create_linked_lets_a_vanishing_gh_propagate(monkeypatch: pytest.MonkeyPatch) -> None:
+    import create_issue
+
+    fake = _linked_fake(monkeypatch)
+    fake.explode = {"create"}
+
+    with pytest.raises(OSError, match="gh vanished during create"):
+        create_issue.create_linked("t", "b", [], 467, [])
+
+
+def test_create_linked_keeps_the_text_copy_stderr_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import create_issue
+
+    fake = _linked_fake(monkeypatch)
+    fake.refuse = {"read-again"}
+
+    out = create_issue.create_linked("t", "b", [], 467, [])
+
+    assert _statuses(out) == [("parent", 467, "added")]
+    assert out["text"] == "failed"
+    assert capsys.readouterr().err.startswith("issue #500: the text copy of its links could not be written: ")
+
+
+def test_main_error_output_and_exit_code_are_unchanged(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import create_issue
+    import utils
+
+    fake = _fake()
+    fake.refuse = {"create"}
+    monkeypatch.setattr(utils, "run", fake)
+    monkeypatch.setattr("sys.argv", ["create_issue.py", "--title", "t", "--parent", "467"])
+    with pytest.raises(SystemExit) as exc:
+        create_issue.main()
+
+    assert exc.value.code == 1
+    expected = {"error": "Failed to create issue", "detail": "gh: could not create issue"}
+    assert capsys.readouterr().out == json.dumps(expected, indent=2) + "\n"

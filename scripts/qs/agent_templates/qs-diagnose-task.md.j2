@@ -208,7 +208,9 @@ move between four modes; DIAGNOSE is the durable default.
   rule**: list the files the fix expects to touch and state a
   blast-radius. Implement may extend the list with a reasoned progress
   note; the review loop (`qs-review-regression-proof`) flags
-  **unexplained** excess as must-fix.
+  **unexplained** excess as must-fix. A diagnosis never splits: the fix
+  is minimal. Wider work is a task-size Iceberg, labelled
+  `kind:feature`, which its own planner may split.
 - **Iceberg check.** Is the root cause local, or the tip of something
   generic? If iceberg → create a superseding issue labelled
   `kind:feature,target:product,scale:task` (or, for an epic,

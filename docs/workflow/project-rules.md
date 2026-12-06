@@ -389,14 +389,16 @@ convention of the issue's text:
   dependency summary field or from the `is:blocked` search, which lag
   after a write.
 - `python scripts/qs/issue_links.py` is the only reader and writer of
-  these links (`show`, `add`, `sync`); `create_issue.py --parent
-  --blocked-by` calls it right after creating the issue.
+  these links (`show`, `add`, `sync`, and `remove` for the cleanup of a
+  split); `create_issue.py --parent --blocked-by` calls it right after
+  creating the issue.
   `python scripts/qs/context.py` reports `parent`, `parent_story`,
   `open_blockers` and `links_state`.
 - Every link the pipeline writes is also copied into the issue's body,
   in a `qs-links` block between `<!-- qs-links:start -->` and
   `<!-- qs-links:end -->` that the pipeline keeps up to date; nothing
-  outside the two markers is touched. A planning session brings a copy
+  outside the two markers is touched — with one exception, the first
+  line a split puts on top of the task's body (below). A planning session brings a copy
   out of line (a link changed by hand) back with `issue_links.py sync`.
   When GitHub's links cannot be read, the copy is followed, an issue
   without one being taken as having no link; a broken copy makes the
@@ -415,6 +417,9 @@ convention of the issue's text:
   is blocked by the task, a discovery only when it builds on the
   unmerged change. `review_ledger.py followups` lists them and
   `review_ledger.py followup` records each outcome in the review ledger.
+  In a bug lane, work wider than the fix is a discovery titled
+  `Iceberg: …` (QS-472): it is never grouped with another item, and it
+  is filed `kind:feature`, with the bug's own target.
 - **A discovery** — work found during implementation, outside the
   story's scope, not done now — is one fixed numbered line under
   `## Follow-ups` → `### Found during implementation` in the story
@@ -422,6 +427,58 @@ convention of the issue's text:
   Free>.`), committed with the code that revealed it; its number is
   never reused, and one absorbed later into the story's scope is struck,
   never deleted.
+- **Split** (QS-472): a task that holds several releases is split into
+  slices, each one a release of its own.
+  `python scripts/qs/split_task.py` does the GitHub side from the
+  story's `Split` section (`--check` parses it, `--handover` previews
+  the hand-over; its docstring holds the mechanics).
+  - *Criterion*: slice 1 is the smallest perimeter that is
+    self-sufficient — functional, or technical — within the task's own
+    target; the remainder is peeled the same way. A split is proposed
+    only with at least two such perimeters and a signal (too large to
+    review as one PR, a part with a risk of its own, later parts planned
+    better once the first has landed); a whole that only works together
+    is never split. The planner proposes, the user decides.
+  - *Bugs*: a bug never splits. Its wider work leaves as one Iceberg
+    issue — `kind:feature`, the bug's own target, `scale:task`, a
+    sub-issue of the bug — which its own planner may split.
+  - *Planning*: `create-plan` checks the size once the plan's shape is
+    known and each time the scope grows; `qs-plan-slice-auditor` reviews
+    it in every round. On the user's yes the story is narrowed to
+    slice 1 and gains its `Split` section; the issues are filed at
+    FINALIZE, after the reviews have read the briefs.
+  - *A slice's issue* opens with `Slice <k> of QS-<N>`, then
+    `## Why this exists`, `## Scope`, `## Done when`, and carries its own
+    labels. `k` is an id, not a position: the "blocked by" links give
+    the order. A filed brief is frozen, and a brief is not a plan: the
+    slice is planned for real only when it starts.
+  - *The task's issue* is retitled to slice 1's title, and its body
+    gains one first line —
+    `> Narrowed to slice 1 — the later slices are its sub-issues (story QS-<N>, section Split).`
+    — above the original text, which is kept.
+  - *Hand-over*: the open issues the task blocks that are not its
+    sub-issues also wait for the chain's last slice; of the task's own
+    blocked follow-ups, only the ones the user picks, written in the
+    section as `Follow-ups handed over:`. Links are only added.
+  - *Implementing*: an implement agent may split only before the PR
+    opens, at a green point of the TDD cycle (a local commit of
+    everything first); code that ships alone stays in slice 1, the rest
+    is removed and named in its brief. Once the PR is open there is no
+    split: what is left becomes follow-ups.
+  - *No undo*: a split may be dropped freely until the script has run
+    for it, and after a run only when the script reports
+    `started: false`. Otherwise finish the chain (a re-run is safe) or
+    clean up by hand, in this order:
+    1. for each issue the split made wait on a slice — the `handed_over`
+       list of the runs, and a filed slice that a new slice blocks after
+       a second split — run
+       `python scripts/qs/issue_links.py remove --issue <Y> --blocked-by <slice>`;
+    2. close each filed slice as "not planned";
+    3. restore N's title — the original one is in the `Split` section;
+    4. delete the marker line from N's body;
+    5. remove the `Split` section from the story and restore its scope;
+       in an implement session, also restore the paths changed since the
+       green-point commit.
 - **What to start next** (QS-470): `python scripts/qs/what_next.py` is
   the one reader of the whole graph. `/what-next` prints its table — the
   issues a closed blocker freed, most recently freed first, then the 5
@@ -439,9 +496,9 @@ convention of the issue's text:
   anyway. When the links cannot be read, setup goes on with a warning.
 
 When this landed: the story planners and, since #471, the implement
-agents file their issues this way; a split is still made by hand — until
-#472. `/what-next`, `setup-task --auto`
-and the setup stop came with #470.
+agents file their issues this way; since #472 a split is made by
+`split_task.py`. `/what-next`, `setup-task --auto` and the setup stop
+came with #470.
 
 ### Epic documents
 

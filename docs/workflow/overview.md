@@ -118,10 +118,12 @@ input through a different lens:
   loop. **Round 1** spawns the 5 global plan reviewers —
   `qs-plan-critic`, `qs-plan-concrete-planner`, `qs-plan-dev-proxy`,
   `qs-plan-scope-guardian`, `qs-plan-premise-checker`. **Round 2+**
-  spawns those five **plus `qs-plan-delta-auditor`**, a sixth diff-aware
+  spawns those five **plus `qs-plan-delta-auditor`**, a diff-aware
   reviewer fed an in-context diff of the plan's edits + the prior
   round's accepted findings (from round 2 on, without those kept as
-  notes). The planner triages the findings itself;
+  notes). Every round also spawns `qs-plan-slice-auditor` (QS-472),
+  which checks whether the task should be split and whether each slice
+  of a split ships alone. The planner triages the findings itself;
   only decisions come back to the user.
 - **implement-task** reviews its own PR in a loop. A full round spawns
   `qs-review-blind-hunter`, `qs-review-edge-case-hunter` and
@@ -159,8 +161,9 @@ is immutable mid-session). The launcher (`scripts/qs/launchers/`) emits
 a `claude --agent qs-<phase>` invocation in the new_context for exactly
 this reason.
 
-**Sub-agents** are the plan reviewers spawned by `qs-create-plan` (5;
-6 in round 2+ with the delta-auditor), the code reviewers spawned by
+**Sub-agents** are the plan reviewers spawned by `qs-create-plan` (the
+5 global ones and the slice auditor; one more in round 2+, the
+delta-auditor), the code reviewers spawned by
 the implement agents' review loop, and the finding verifier that follows
 them. They never ask the user anything. They **stay as
 `Agent`-tool fan-out** — non-interactive, parallel, returning a final
