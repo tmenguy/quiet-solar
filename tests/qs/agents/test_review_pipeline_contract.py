@@ -826,4 +826,5 @@ def test_fix_f021_f022_done_round_3(harness: str, filename: str) -> None:
     offer = done[done.index("2. **Offer the follow-ups**") : done.index("3. **File** every `pending` record")]
     dirty = offer[: offer.index("review_ledger.py followups --issue {{issue}}")]
     assert "an ordinary review round" in dirty and "may ask the round cap again" in dirty
-    assert "never group discoveries that land in different areas" in offer
+    assert "never group items that land in different areas" in offer  # F-023: findings too
+    assert "a finding lands in the task's own `target`" in offer
