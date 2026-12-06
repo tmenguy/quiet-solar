@@ -3307,3 +3307,20 @@ def test_fix_f011_late_should_fix_reads_the_latest_decision(led: Ledger) -> None
     ]
     led.write(data)
     assert _fu(led)["candidates"] == []
+
+
+# -- review fixes, round 2 (PR 478) ---------------------------------------------
+
+
+def test_fix_f015_fenced_heading_and_second_section(led: Ledger) -> None:
+    """F-015: a heading quoted in a code fence is not the section; every real section is read."""
+    text = (
+        "# QS-7\n\n```markdown\n### Found during implementation\n\n- D-7 — Example — in a fence. Free.\n```\n\n"
+        "## Follow-ups\n\n### Found during implementation\n\n" + _D1 + "\n\n## Other\n\n"
+        "### Found during implementation\n\n" + _D2 + "\n"
+    )
+    path = led.repo / STORY_REL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    out = _fu(led)
+    assert (_keys(out), out["malformed"]) == (["D-1", "D-2"], [])

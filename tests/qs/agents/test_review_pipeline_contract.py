@@ -778,7 +778,8 @@ def test_docs_describe_done_followups() -> None:
     assert "follow-up offer" in done
     assert "may file follow-up issues through `create_issue.py`, only on the user's yes" in protocols
     overview = (docs / "overview.md").read_text(encoding="utf-8")
-    assert "follow-up offer" in overview
+    impl = [line for line in overview.splitlines() if line.strip().startswith("impl[")]
+    assert len(impl) == 1 and "follow-up offer" in impl[0]  # review fix F-019: the implement node
     bug = _norm((docs / "lanes" / "bug-product.md").read_text(encoding="utf-8"))
     assert "unrelated work found on the way is a discovery" in bug
 
@@ -798,3 +799,19 @@ def test_fix_f007_f008_f010_done_filing_guards(harness: str, filename: str) -> N
     assert "--outcome failed" in several and "tell the user" in several
     last = file_[file_.index("4. Once every `pending` record is done") :]
     assert "if `git status --porcelain` lists the ledger" in last
+
+
+@pytest.mark.parametrize("harness", _HARNESSES)
+@pytest.mark.parametrize("filename", _IMPLEMENT)
+def test_fix_f007_f014_f018_done_round_2(harness: str, filename: str) -> None:
+    """Review fixes of PR 478, round 2: F-007 step 2.6 commits only a dirty ledger; F-014 a closed loop is
+    reviewed again after the commit; F-018 a discovery-only target is `product` or `factory`."""
+    done = _norm(_done(harness, filename))
+    offer = done[done.index("2. **Offer the follow-ups**") : done.index("3. **File** every `pending` record")]
+    step26 = offer[offer.index("6. If `git status --porcelain` lists the ledger") :]
+    assert "commit it alone" in step26
+    dirty = offer[: offer.index("review_ledger.py followups --issue {{issue}}")]
+    closed = dirty[dirty.index("closed") :][:300]
+    assert "the action `review` with `--force-full`" in closed
+    assert "`product` or `factory`, by where the work lands" in offer
+    assert "main discovery's area" not in offer

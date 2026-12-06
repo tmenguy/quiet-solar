@@ -1129,16 +1129,29 @@ def _followups(data: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _story_entries(text: str) -> list[list[str]]:
-    """The raw lines of each ``- `` entry of the ``### Found during implementation`` section (C3)."""
+    """The raw lines of each ``- `` entry of the ``### Found during implementation`` sections (C3).
+
+    Lines inside a code fence are never a heading nor an entry (review fix F-015: a story may quote
+    the format); every section of that name is read.
+    """
     entries: list[list[str]] = []
     inside = False
+    fence: str | None = None
     current: list[str] | None = None
     for line in text.splitlines():
-        if not inside:
-            inside = line.rstrip() == _FOUND_HEADING
+        stripped = line.lstrip()
+        if fence is not None:
+            if stripped.startswith(fence):
+                fence = None
             continue
-        if _SECTION_END_RE.match(line):
-            break
+        if stripped.startswith(("```", "~~~")):
+            fence = stripped[:3]
+            current = None
+            continue
+        if not inside or _SECTION_END_RE.match(line):
+            inside = line.rstrip() == _FOUND_HEADING
+            current = None
+            continue
         if line.startswith("- "):
             current = [line.rstrip()]
             entries.append(current)

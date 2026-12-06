@@ -888,7 +888,9 @@ The loop is over.
    `git status --porcelain` lists anything besides the ledger (a
    discovery written but not committed, a fix in progress), STOP and ask
    the user to commit it first — once committed it is reviewed:
-   `next-round` answers `review`. Then:
+   `next-round` answers `review`. When the loop was closed
+   (`cap --decision finish`), `next-round` answers `done` again: run the
+   action `review` with `--force-full` instead. Then:
 
    ```bash
    python scripts/qs/review_ledger.py followups --issue {{issue}}
@@ -929,8 +931,8 @@ The loop is over.
       (`targets.parse_parent_epic` reads it as a parent epic), and never
       the links block: the script appends it. Labels: `kind:bug` if any
       item is a defect, else `kind:feature`; `target:` the task's own
-      `target` (from `context.py`) if any item is a finding, else the
-      main discovery's area; `scale:task`. Then the recommended drops,
+      `target` (from `context.py`) if any item is a finding, else
+      `product` or `factory`, by where the work lands; `scale:task`. Then the recommended drops,
       by key, with their reason. Then the `malformed` lines, as
       information only: "not offered — fix the line in a later commit".
    4. Ask **one** question (decision format): "file the <k> (recommended)" / "not yet"
@@ -958,8 +960,9 @@ The loop is over.
       python scripts/qs/review_ledger.py followup --issue {{issue}} --key <K> --outcome <pending|filed|not-yet|dropped|failed> [--also '<K2,K3>'] [--title '<title>'] [--labels '<labels>'] [--number <X>] [--reason '<reason>']
       ```
 
-   6. Commit the ledger alone (the two `git add` / `git commit` lines of
-      `triage`, message `QS-{{issue}}: follow-ups`) — no push yet.
+   6. If `git status --porcelain` lists the ledger, commit it alone (the
+      two `git add` / `git commit` lines of `triage`, message
+      `QS-{{issue}}: follow-ups`) — no push yet.
 3. **File** every `pending` record. Run `followups` again (step 2's
    answers are in it) and take each `pending` record of `recorded`:
    1. Build its body as in step 2.3, from the item data of its keys in
