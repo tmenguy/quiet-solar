@@ -111,6 +111,22 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 6,
+      "head": "87e90b4bad65868f87a59a61a948d91c2b01cba7",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-027": "new",
+        "F-028": "new",
+        "F-025": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -1077,7 +1093,7 @@
       "reproduces_when": "task target:product; at step 2.4 the user's free answer merges a late-should-fix finding with a discovery whose work lands in factory; the step 2.3 label rule (_macros.md.j2:937-938) gives the group target:product, and step 5 records it pending with those labels",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 5,
       "history": [
@@ -1092,6 +1108,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: warn + split: a cross-area regroup in a free answer is refused; the agent says so and proposes two issues (macro + C4)"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:946-947"
         }
       ]
     },
@@ -1125,6 +1147,72 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 6,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:945",
+      "title": "[discuss] the refused cross-area regroup does not say what happens to the rest of the answer",
+      "note": "The F-025 fix landed as the user chose it. This is a separate gap: what happens after the refusal. It only occurs when the user asks for a cross-area regroup against the recommendation. The worst effect is that K1/K2 are left without a record and offered again on the next run, with no data lost, so should-fix. Decision for the user (touches D13 'one question'): (a) apply the per-key overrides, keep K1/K2 as separate drafts, and ask the one question again for those two only; (b) refuse the whole answer and ask again.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:946-960",
+      "reproduces_when": "at step 2.4 the user answers 'drop K3, and group K1 (a finding, task target factory) with K2 (a product discovery)'. Line 946-947 refuses the regroup and says 'propose two issues', but the table at 950-955 has no row for a refused regroup and the per-key override text at 957-960 does not say whether to apply the rest of the answer. So K3 may or may not be recorded, and K1/K2 may get two pending records, no record, or a second question",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: apply the answer's other per-key overrides, keep the two items as separate drafts, re-ask the one question for those two only (macro + D13)"
+        }
+      ]
+    },
+    {
+      "id": "F-028",
+      "round": 6,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-471.story.md:56",
+      "title": "D13 still allows any regroup in the free answer",
+      "note": "Story consistency only, with no runtime scenario. D13 (story:56) is less strict than C4, which carries the F-025 refusal (story:184-186). The template follows C4.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
