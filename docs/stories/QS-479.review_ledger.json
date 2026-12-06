@@ -288,5 +288,27 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "key": "D-2",
+      "also": [],
+      "title": "Review loop: give the verifier the PR description in full and delta rounds",
+      "labels": "kind:bug,target:factory,scale:task",
+      "outcome": "pending",
+      "issue": null,
+      "reason": null,
+      "blocked": true
+    },
+    {
+      "key": "D-1",
+      "also": [],
+      "title": "Delta-auditor prompt names the wrong actors",
+      "labels": null,
+      "outcome": "dropped",
+      "issue": null,
+      "reason": "cosmetic: the prompt names the wrong actors, but no agent acts wrongly on it",
+      "blocked": false
+    }
   ]
 }
