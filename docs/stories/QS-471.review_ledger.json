@@ -95,6 +95,22 @@
       },
       "coderabbit": null,
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 5,
+      "head": "8f81be749b6d146896f39cbfad03c94f7f9a9962",
+      "added": true,
+      "mode": "delta",
+      "coderabbit_expected": null,
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-025": "new",
+        "F-026": "new",
+        "F-023": "resolved"
+      },
+      "coderabbit": null,
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -989,7 +1005,7 @@
       "reproduces_when": "task target is factory; a late should-fix F-0xx and story entry D-2, whose work lands in product, share a cause; the pre-sort may group them (the ban at 917-918 covers only discoveries), and the labels rule (936-937, story :181) gives the group target:factory",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 4,
       "history": [
@@ -1004,6 +1020,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: a finding lands in the task's target; never group across areas applies to every item (macro + C4)"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:917-919"
         }
       ]
     },
@@ -1037,6 +1059,72 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:944",
+      "title": "[discuss] the user's free-answer regroup is not bound by the area rule",
+      "note": "Confirmed. The area ban at 917-919 covers only the agent's pre-sort, while 944-946 lets the user regroup with no limit. This is a different path from F-023, which was about the pre-sort, so it is NEW. It needs the user to merge across areas against the recommendation, so should-fix. Decision for the user (touches C4): (a) refuse or warn on a cross-area regroup and propose two issues, or (b) accept it and let the user pick that group's target: label.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:944-946",
+      "reproduces_when": "task target:product; at step 2.4 the user's free answer merges a late-should-fix finding with a discovery whose work lands in factory; the step 2.3 label rule (_macros.md.j2:937-938) gives the group target:product, and step 5 records it pending with those labels",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: warn + split: a cross-area regroup in a free answer is refused; the agent says so and proposes two issues (macro + C4)"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:917",
+      "title": "the area rule assumes the task's `target` is non-empty",
+      "note": "Raised by the grid: the scenario is concrete (_single_axis_value returns \"\" when the label is missing or doubled, and context.py passes it through). It needs a hand-edited issue label, which the story does not claim to handle, and the bad label shows in the printed draft before the user's yes. So should-fix, not must-fix. Fix: one sentence asking the user for the area when target is empty.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/targets.py:118",
+      "reproduces_when": "after setup, the task issue's target:* label is removed or doubled (target:product and target:factory); context.py:333 then returns target \"\" through parse_axes, and the pre-sort area rule (_macros.md.j2:918) and the label rule (_macros.md.j2:937-938) have no area for a finding, giving a 'target:' label",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
