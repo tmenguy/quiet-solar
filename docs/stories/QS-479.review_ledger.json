@@ -19,6 +19,23 @@
       },
       "coderabbit": "unavailable",
       "coderabbit_retry_at": null
+    },
+    {
+      "n": 2,
+      "head": "d059f15ce15bd55fe6940283363a6be840e25689",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "trigger",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "duplicate"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
     }
   ],
   "findings": [
@@ -37,7 +54,7 @@
       "reproduces_when": "round >= 3, the last round accepted a finding, and the fix commit changes only docs/ plus assertion logic in tests/qs/agents/test_*.py: start-round answers mode check, roster []",
       "needs_user": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -52,6 +69,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: a .py change under tests/qs/agents/ and tests/qs/docs/ counts as code (narrows Contract C2, reverses D5)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:235"
         }
       ]
     },
@@ -70,7 +93,7 @@
       "reproduces_when": "round 2 accepts F-A and F-B; F-B is fixed by a committed story/doc edit and F-A by a PR-body edit; round 3 opens as check (reason 'text-only change' or 'fixed without a commit') with a non-empty diff, so the PR body is not pasted and the verifier, which has no shell, answers STILL-PRESENT for F-A",
       "needs_user": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -85,6 +108,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:675-679"
         }
       ]
     },
@@ -118,6 +147,12 @@
           "from": "open",
           "to": "rejected",
           "note": "user: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-2)"
         }
       ]
     },
@@ -217,6 +252,39 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1100-1103",
+      "title": "[discuss] `tally` counts a `must-fix` only in the round that first reported it, so a reopened one shows zero in the round that reopens it",
+      "note": "Traced: tally counts by f['round'] (the round that first reported the finding), exactly as Contract C3 says. The effect is harmless: the user is asked at the cap, 'recommended' (computed from fix) is still right, and nothing is lost. Decision (it changes C3): keep the tally as it is, count must_fix from each round's effects (reopened, challenged or STILL-PRESENT), or add a column for re-raised findings.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1102",
+      "reproduces_when": "round 3 accepts a must-fix whose fix is text only; round 4 is a check round whose verifier answers STILL-PRESENT; triage re-accepts it with decided_round=4, and next-round at the cap answers recommended 'extend' with tally row {round: 4, findings: 0, must_fix: 0}",
+      "needs_user": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
         }
       ]
     }
