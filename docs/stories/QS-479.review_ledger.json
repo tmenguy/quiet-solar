@@ -295,8 +295,8 @@
       "also": [],
       "title": "Review loop: give the verifier the PR description in full and delta rounds",
       "labels": "kind:bug,target:factory,scale:task",
-      "outcome": "pending",
-      "issue": null,
+      "outcome": "filed",
+      "issue": 481,
       "reason": null,
       "blocked": true
     },
