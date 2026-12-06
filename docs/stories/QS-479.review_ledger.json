@@ -1,0 +1,224 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "8a7d1d9c48c583c0cf5237c151715888da29126d",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "poll",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:233",
+      "title": "`TEXT_PREFIXES` classes the pinning tests as text, so a test-logic change in a `check` round is read by no reviewer",
+      "note": "Real, but it is the risk the story already accepts (D5, Risks 'A check round reads no code'; C2 lists tests/qs/agents/ and tests/qs/docs/). Decision: keep D5 (reject), or narrow C2 so a .py change under the pinning-test dirs counts as code. Narrowing it changes Contract C2 and reverses D5.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:233",
+      "reproduces_when": "round >= 3, the last round accepted a finding, and the fix commit changes only docs/ plus assertion logic in tests/qs/agents/test_*.py: start-round answers mode check, roster []",
+      "needs_user": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: a .py change under tests/qs/agents/ and tests/qs/docs/ counts as code (narrows Contract C2, reverses D5)"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:675",
+      "title": "a `--fixed-no-commit` check round whose diff is not empty never gives the PR description to the verifier",
+      "note": "Traced: the PR body is pasted only when the diff is empty (_macros.md.j2:678, qs-review-finding-verifier.md.j2:63). Any check round whose fix is partly a PR-body edit hides that part from the verifier. A must-fix fixed that way costs one more round toward the cap, and a should-fix turns into a spurious follow-up offer. A plain start-round after a text commit reaches the same state, not only --fixed-no-commit.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:678",
+      "reproduces_when": "round 2 accepts F-A and F-B; F-B is fixed by a committed story/doc edit and F-A by a PR-body edit; round 3 opens as check (reason 'text-only change' or 'fixed without a commit') with a non-empty diff, so the PR body is not pasted and the verifier, which has no shell, answers STILL-PRESENT for F-A",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:500",
+      "title": "[discuss] a `check` round whose verifier fell back cannot be re-run as a `check` round",
+      "note": "Traced (review_ledger.py:500, _macros.md.j2:1093-1096). Graded down because the user is asked first (ask-user / unverified: re-run or finish) and nothing is lost. The only cost is a reviewer round instead of a check. Decision: let to_check also count the unchecked accepted findings after an unverified check round, or have the unverified answer re-run the round in its own mode, or leave it as it is.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:500",
+      "reproduces_when": "round 3 is a check round, the verifier fails and add records mode fallback; next-round answers ask-user / unverified and 're-run the round' runs start-round --force-full, which opens a full reviewer round because to_check only counts findings decided in the last round",
+      "needs_user": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:235-249",
+      "title": "a global plan reviewer raising again a finding kept as a note (`resolved (note)`) is not covered by the dedupe rule",
+      "note": "The TRIAGE bullet already says 'Re-runs dedupe against this state', and the note line is in that state as resolved, so a planner may well dedupe it. At worst the planner writes a second note line for the same point. Nothing is folded into the body and nothing is lost.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/qs-create-plan.md.j2:230",
+      "reproduces_when": "round 2 accepts improve X as a note, the user asks for round 3, and qs-plan-critic raises X again because the body still lacks it",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/adversarial-review.md:339-341",
+      "title": "the stop rule says \"In rounds 1 and 2, a fix that left no commit forces a full round\", which misstates C8 / D16",
+      "note": "The wording is ambiguous, not wrong in effect. It uses D16's convention ('round 2' means the round being opened), and under that reading 'round 1' is vacuous. start-round chooses the mode, not an agent reading this doc, so no behaviour changes.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/adversarial-review.md:340",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-plan-delta-auditor.md.j2:8",
+      "title": "the delta-auditor's two frontmatter descriptions (lines 8 and 18) still say it gets \"the prior round's accepted findings\" without the notes exclusion",
+      "note": "Story note 14 asks for lines 8 and 18 too, and they are unchanged. But the body (line 45) and the planners' own text carry the rule, so no agent does anything wrong: the descriptions are only loose.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/qs-plan-delta-auditor.md.j2:8",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ]
+}
