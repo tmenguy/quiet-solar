@@ -63,7 +63,6 @@ LSP_INCLUDE_AGENTS: tuple[str, ...] = (
     "qs-setup-task",
     "qs-diagnose-task",
     "qs-diag-root-cause-skeptic",
-    "qs-decompose-epic",
     "qs-review-finding-verifier",
 )
 

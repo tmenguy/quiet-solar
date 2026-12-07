@@ -317,10 +317,7 @@ def test_stdout_is_byte_identical(
         "labels": [],
         "kind": "",
         "target": "",
-        "scale": "",
         "lane": "",
-        "parent_epic": None,
-        "parent_epic_doc": "",
         "parent": None,
         "parent_story": "",
         "open_blockers": [],
@@ -334,14 +331,13 @@ def test_stdout_is_byte_identical_labelled_task(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The labelled-task twin of the byte pin (QS-332).
+    """The labelled-task twin of the byte pin (QS-332, QS-473 C4).
 
     Pins the appended-key emission contract — ``labels``, ``kind``,
-    ``target``, ``scale``, ``lane``, ``parent_epic``, ``parent_epic_doc``
-    (QS-340), in that order after the pre-existing keys — with every axis
-    populated and the parent epic resolved from the body's ``Refs`` line
-    (its doc does not exist in ``tmp_path``, so ``parent_epic_doc`` is
-    ``""``).
+    ``target``, ``lane``, then the native links, in that order after the
+    pre-existing keys — with both axes populated. A ``scale:*`` label is
+    listed in ``labels`` and read for nothing; the body's ``Refs`` line
+    sets nothing.
     """
     import utils  # type: ignore[import-not-found]
 
@@ -368,10 +364,7 @@ def test_stdout_is_byte_identical_labelled_task(
         "labels": ["enhancement", "kind:feature", "target:factory", "scale:task"],
         "kind": "feature",
         "target": "factory",
-        "scale": "task",
         "lane": "feature-factory",
-        "parent_epic": 321,
-        "parent_epic_doc": "",
         "parent": None,
         "parent_story": "",
         "open_blockers": [],
@@ -380,59 +373,45 @@ def test_stdout_is_byte_identical_labelled_task(
     assert capsys.readouterr().out == json.dumps(expected, indent=2) + "\n"
 
 
-@pytest.mark.parametrize(
-    ("body", "doc_exists", "expected_suffix"),
-    [
-        ("### Parent epic\n\n#321\n", True, "docs/epics/QS-321.md"),
-        ("### Parent epic\n\n#321\n", False, None),
-        ("no parent here\n", True, None),
-    ],
-    ids=["set-and-exists", "set-but-missing", "unset"],
-)
-def test_parent_epic_doc_resolves_like_story_file(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    body: str,
-    doc_exists: bool,
-    expected_suffix: str | None,
-) -> None:
-    """QS-340 gap 8: a child worktree finds its parent epic's document the
-    way it finds ``story_file`` — an absolute path when it exists, else
-    ``""``."""
-    import context  # type: ignore[import-not-found]
-    import utils  # type: ignore[import-not-found]
-
-    if doc_exists:
-        (tmp_path / "docs" / "epics").mkdir(parents=True)
-        (tmp_path / "docs" / "epics" / "QS-321.md").write_text("# Epic\n")
-    fake_run, _recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path, body=body)
-    monkeypatch.setattr(utils, "run", fake_run)
-
-    ctx = context.build_context()
-    keys = list(ctx)
-    assert keys[keys.index("parent_epic") + 1] == "parent_epic_doc"
-    if expected_suffix is None:
-        assert ctx["parent_epic_doc"] == ""
-    else:
-        assert ctx["parent_epic_doc"] == str(tmp_path / expected_suffix)
-
-
-def test_null_body_from_the_api_degrades_to_no_parent_epic(
+def test_refs_in_body_sets_no_parent(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Review-fix #01: `gh` can return `"body": null` (present-but-null),
-    and `data.get("body", "")` passes the `None` straight to
-    `targets.parse_parent_epic` → `TypeError`. Mirror `create_pr.py`'s
-    `or ""` guard: the context degrades to `parent_epic: null` instead
-    of crashing."""
+    """QS-473 (AC-4, C4): a ``Refs #N`` — or a ``### Parent epic``
+    section — in the body links nothing: ``parent`` comes from the native
+    links only, and no parent-epic key is emitted."""
     import utils  # type: ignore[import-not-found]
 
     fake_run, _recorder = _make_fake_run(
         branch="QS_42",
         repo_root=tmp_path,
-        labels=["kind:feature", "target:factory", "scale:task"],
+        labels=["kind:feature", "target:factory"],
+        body="intro\n\nRefs #5\n\n### Parent epic\n\n#5\n",
+    )
+    monkeypatch.setattr(utils, "run", fake_run)
+
+    _run_main(monkeypatch, [])
+    ctx = json.loads(capsys.readouterr().out)
+
+    assert ctx["parent"] is None
+    assert ctx["parent_story"] == ""
+    assert not {"scale", "parent_epic", "parent_epic_doc"} & set(ctx)
+
+
+def test_null_body_from_the_api_does_not_crash(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Review-fix #01: `gh` can return `"body": null` (present-but-null);
+    the context reads it as an empty body instead of crashing."""
+    import utils  # type: ignore[import-not-found]
+
+    fake_run, _recorder = _make_fake_run(
+        branch="QS_42",
+        repo_root=tmp_path,
+        labels=["kind:feature", "target:factory"],
         body=None,  # type: ignore[arg-type]  # deliberate: JSON null
     )
     monkeypatch.setattr(utils, "run", fake_run)
@@ -440,32 +419,8 @@ def test_null_body_from_the_api_degrades_to_no_parent_epic(
     _run_main(monkeypatch, [])
     ctx = json.loads(capsys.readouterr().out)
 
-    assert ctx["parent_epic"] is None
+    assert ctx["parent"] is None
     assert ctx["lane"] == "feature-factory"
-
-
-def test_epic_lane_derivation(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """An epic-shaped declaration derives ``epic-<target>`` with no kind."""
-    import utils  # type: ignore[import-not-found]
-
-    fake_run, _recorder = _make_fake_run(
-        branch="QS_42",
-        repo_root=tmp_path,
-        labels=["pinned", "scale:epic", "target:factory"],
-    )
-    monkeypatch.setattr(utils, "run", fake_run)
-
-    _run_main(monkeypatch, [])
-    ctx = json.loads(capsys.readouterr().out)
-
-    assert ctx["lane"] == "epic-factory"
-    assert ctx["kind"] == ""
-    assert ctx["scale"] == "epic"
-    assert ctx["parent_epic"] is None
 
 
 # ---------------------------------------------------------------------------
@@ -878,7 +833,7 @@ def test_native_links_are_emitted(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     )
 
     keys = list(ctx)
-    assert keys[keys.index("parent_epic_doc") + 1 :] == LINK_KEYS
+    assert keys[keys.index("lane") + 1 :] == LINK_KEYS
     assert ctx["parent"] == 467
     assert ctx["parent_story"] == str(stories / "QS-467.story.md")
     assert ctx["open_blockers"] == [471]
@@ -957,7 +912,7 @@ def test_unreadable_links_fall_back_to_issue_view(
 
     fake_run, recorder = _make_fake_run(
         branch="QS_42", repo_root=tmp_path, title="Real title", body="Real body",
-        labels=["kind:feature", "target:factory", "scale:task"], gh_rc=gh_rc, graphql_answer=answer,
+        labels=["kind:feature", "target:factory"], gh_rc=gh_rc, graphql_answer=answer,
     )
     monkeypatch.setattr(utils, "run", fake_run)
 
@@ -965,7 +920,7 @@ def test_unreadable_links_fall_back_to_issue_view(
     ctx = json.loads(capsys.readouterr().out)
 
     assert ctx["title"] == "Real title"
-    assert ctx["labels"] == ["kind:feature", "target:factory", "scale:task"]
+    assert ctx["labels"] == ["kind:feature", "target:factory"]
     assert ctx["lane"] == "feature-factory"
     assert len(_select_fallback(recorder)) == 1
     assert [c.stdin for c in _select_fallback(recorder)] == [subprocess.DEVNULL]

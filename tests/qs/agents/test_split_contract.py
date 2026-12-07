@@ -37,7 +37,6 @@ CRITERION_TOKENS = (
     "Iceberg issue",
     "`kind:feature`",
     "the bug's own `target`",
-    "`scale:task`",
     "sub-issue of the bug",
 )
 # C5 — what every filing step says, whatever the phase.
@@ -243,7 +242,7 @@ def test_create_plan_review_names_the_slice_auditor(harness: str) -> None:
 
 
 @pytest.mark.parametrize("harness", HARNESSES)
-@pytest.mark.parametrize("name", ["qs-decompose-epic", "qs-diagnose-task"])
+@pytest.mark.parametrize("name", ["qs-diagnose-task"])
 def test_other_planners_do_not_get_the_slice_auditor(harness: str, name: str) -> None:
     assert SLICE_AUDITOR not in _flat(harness, name)
 
@@ -457,7 +456,7 @@ def test_a_clarify_on_a_brief_is_corrected_in_place(harness: str) -> None:
 
 
 @pytest.mark.parametrize("harness", HARNESSES)
-@pytest.mark.parametrize("name", ["qs-decompose-epic", "qs-diagnose-task"])
+@pytest.mark.parametrize("name", ["qs-diagnose-task"])
 def test_planners_without_a_split_keep_two_exceptions(harness: str, name: str) -> None:
     flat = _flat(harness, name)
     rule = flat[flat.index(_ROUND_TWO) :][:1500]

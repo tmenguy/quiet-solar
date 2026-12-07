@@ -17,8 +17,8 @@ import pytest
 
 from tests.qs._fake_github import FakeGitHub
 
-TASK = ["kind:feature", "target:factory", "scale:task"]
-BUG = ["kind:bug", "target:product", "scale:task"]
+TASK = ["kind:feature", "target:factory"]
+BUG = ["kind:bug", "target:product"]
 NOW = "2026-12-10T12:00:00Z"
 
 
@@ -166,16 +166,19 @@ def test_roots_cap_and_in_progress() -> None:
     )
 
 
-def test_epics_are_left_out() -> None:
+def test_no_issue_left_out_for_its_labels() -> None:
+    """QS-473 (AC-10, C11): an open issue is listed whatever its labels —
+    a former ``scale:epic`` one, an undeclared one."""
     issues = [
         _issue(321, labels=["scale:epic", "target:product"]),
         _issue(322, labels=["scale:epic", "target:factory"], blockers=[_blocker(1)]),
-        _issue(323, labels=["scale:epic", "target:factory"], blockers=[_blocker(1, state="open")], hidden=1),
+        _issue(324, labels=[]),
     ]
 
     result = _rank(issues)
 
-    assert result == {"unblocked": [], "roots": [], "still_blocked": [], "pick": None, "warnings": []}
+    assert [entry["number"] for entry in result["unblocked"]] == [322]
+    assert sorted(entry["number"] for entry in result["roots"]) == [321, 324]
 
 
 # ---------------------------------------------------------------------------

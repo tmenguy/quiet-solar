@@ -2142,7 +2142,7 @@ def _check_lane_targets(branch_override: str | None = None) -> LaneCheckResult:
         return _lane_unavailable(f"could not fetch labels for issue #{issue}", fyi)
 
     # Step 3 — labels readable but declaration missing/incomplete → FAIL
-    # with the exact, shape-aware backfill command.
+    # with the exact backfill commands.
     ok, _missing, message = targets.validate_declaration(labels)
     if not ok:
         text = (
@@ -2152,8 +2152,7 @@ def _check_lane_targets(branch_override: str | None = None) -> LaneCheckResult:
         )
         return LaneCheckResult(declaration_missing=text, fyi=fyi)
 
-    # Step 4 — a `scale:epic` declaration is valid (no kind expected) and
-    # classifies against its target like any other (review PC-11).
+    # Step 4 — classify the change set against the declared target.
     declared = targets.parse_axes(labels)["target"]
     opposite = "product" if declared == "factory" else "factory"
     crossing = [path for path, cls in classified if cls == opposite]
@@ -2174,7 +2173,7 @@ def _check_lane_targets(branch_override: str | None = None) -> LaneCheckResult:
             + "-side portion is substantial,"
             "\nthe recommended remedy is to split the issue: file a separate "
             + opposite
-            + "\ntask and move those changes there (see docs/epics/QS-321.md)."
+            + "\ntask and move those changes there (see docs/workflow/lane-model.md)."
             "\nThis warning never fails the gate; a path that KEEPS warning"
             "\nwrongly earns a targets.py carve-out PR.\n" + "=" * 66
         )

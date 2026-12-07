@@ -149,7 +149,7 @@ Parse the stdout of that command as JSON. The success contract is
 [% endmacro %]
 {#- QS-455 C-6: how an interactive agent asks the user. One channel (the
     harness's question tool), two formats. Used by the review loop and by
-    the three planners. -#}
+    the two planners. -#}
 [%- macro ask_format() -%]
 **Asking the user (QS-455).** Ask through the harness's question tool —
 [[ "`AskUserQuestion`" if harness == "claude" else "the built-in `question` tool" ]] — which shows selectable options
@@ -171,7 +171,7 @@ they return `discuss` findings.
 Never ask what the issue, the repo or a command answers.
 [%- endmacro -%]
 {#- QS-455 D6: the planners' three question moments, shared by
-    qs-create-plan, qs-diagnose-task and qs-decompose-epic (DEC-17).
+    qs-create-plan and qs-diagnose-task (DEC-17).
     `intake_gate` — before drafting; `plan_auto_triage` — after a review;
     `alignment_check` — the first step of FINALIZE (QS-458: three goals,
     what to ask, two-level questions, divergence, follow-ups, durable
@@ -186,16 +186,12 @@ the issue and a quick look at the code — check three things, and ask
   says where the change lands;
 - nothing says **what "done" looks like**;
 - the request sits on a **design fork** — two approaches that lead to
-  different [[ "plans" if flavour == "feature" else ("diagnoses or fixes" if flavour == "bug" else "decompositions") ]].
+  different [[ "plans" if flavour == "feature" else "diagnoses or fixes" ]].
 
 [% if flavour == "bug" %]
 For a bug, the usual gaps are the **symptom** (what exactly goes wrong),
 **expected vs actual**, and the **evidence at hand** (logs, entity
 history, a config) — ask for what is missing before theorising.
-[% elif flavour == "epic" %]
-For an epic, the usual gaps are the **outcome** (what is true when it is
-done), the **boundaries** (what it does not cover), and the **order**
-(what must land first).
 [% else %]
 For a feature, the usual gaps are the **scope** (what is in, what is
 out) and the **acceptance** (how the user will tell it works).
@@ -212,7 +208,7 @@ repo or a command already answers.
     `briefs` adds the briefs of a `Split` section to the exceptions —
     true for qs-create-plan only, the one planner that can split. -#}
 [%- macro plan_auto_triage(document, briefs=false) -%]
-[% set notes = "`### Notes for the child planners` under `## Adversarial review record`" if document == "document" else "`### Notes for the implementer` under `## Adversarial Review Notes`" %]
+[% set notes = "`### Notes for the implementer` under `## Adversarial Review Notes`" %]
 **You triage the findings yourself (QS-455).** The user is not asked to
 sort technical findings. For each one, decide:
 
@@ -262,7 +258,7 @@ findings in — without asking, and only once. Every later round is on the
 user's request.
 [%- endmacro -%]
 [%- macro alignment_check(subject) -%]
-[% set doc = "epic document" if subject == "decomposition" else "story" %]
+[% set doc = "story" %]
 **Alignment check (QS-455)** — the last exchange before you ship, and
 the first step of FINALIZE: before the advisory gate, before anything is
 committed. The [[ doc ]] is what the user commits to; the issue was only a
@@ -278,12 +274,6 @@ It always runs: a clear issue, a discussion that settled everything or a
 "looks good" does not skip it. The user's explicit "skip alignment" skips
 the questions, or ends them at any point; the durable decisions are still
 marked and routed (below), and no follow-up issue is filed.
-[% if subject == "decomposition" %]
-After a skip, a durable decision's doc-update row goes, without asking,
-to the wave after the last planned one — in a document with no `wave`
-column, it is appended without a wave, and the maintainer names the rows
-to file, as for any such document.
-[% endif %]
 
 **What to ask.** Ask at least one question — there is no fixed number.
 First the general principle: the approach the [[ doc ]] takes, and why it
@@ -293,8 +283,6 @@ about what the [[ subject ]] **does** in concrete situations, for the
 decisions that matter only.
 [% if subject == "diagnosis" %]
 Cover the root cause, the fix plan and the red test.
-[% elif subject == "decomposition" %]
-Cover what each child delivers, what is left out, and the order.
 [% else %]
 Pick the situations where a different reading would change the code.
 [% endif %]
@@ -314,9 +302,7 @@ A decision matters when it brings:
 
 Group related points into one question. A question and its options never
 turn on code details: file names, paths, symbols or wording.
-[% if subject != "decomposition" %]
 Nor do they turn on the order of the [[ doc ]]'s own tasks.
-[% endif %]
 Drop a question whose wrong answer would not reveal a real
 misunderstanding. The check is over when every question is answered,
 moved to `Open questions`, or settled after a divergence.
@@ -375,45 +361,15 @@ chooses). A point once settled is never asked again. "Not sure yet" →
 `Open questions`, with the provisional answer. The advisory gate that
 follows offers a review when the [[ doc ]] changed.
 
-[% if subject == "decomposition" %]
-**Growth kept out** of the work planned now is a follow-up. First ask
-one question (decision format): is this work part of the epic?
-
-- *inside the epic* → a `not filed` row of `Decomposition`, in a wave
-  after the last planned one, its child cell starting with
-  `(held back)`. A document with no `wave` column gains one: before
-  writing, propose a wave for every row and have the user confirm the
-  waves of the existing rows. A `(held back)` row is never filed by this
-  FINALIZE, nor by a re-run of it after a refusal, even when its wave is
-  the lowest one left: say so to the user. The mark comes off at a later
-  RESUME, on the user's yes; that FINALIZE files the row.
-- *outside the epic* → a dated entry in the epic's `Decisions`, then the
-  issue offer below. The `Decomposition` table does not change.
-[% else %]
 **Growth kept out** of this task is a follow-up: an entry under
 `Follow-ups` in the story, then the issue offer below.
 [% if subject == "diagnosis" %]
 A cause bigger than this bug stays the Iceberg check's business.
 [% endif %]
-[% endif %]
 
 **The issue offer.** One question (decision format) showing the exact
-title, the body and the lane labels (`kind:*`, `target:*`, and
-`scale:task` unless the user says otherwise; a `scale:epic` issue
-carries no `kind:*`), with "not yet" as an option. The body opens with
-"Follow-up of QS-<N>" and never carries `Refs #<N>`, in any letter case:
-`targets.parse_parent_epic` reads it as a parent-epic declaration.
-[% if subject == "decomposition" %]
-An issue offered as outside the epic never carries a `### Parent epic`
-section.
-[% else %]
-When the task has a parent epic whose document exists (`parent_epic_doc`
-from `context.py` is non-empty — `parent_epic` alone may come from a
-loose `Refs #N`), the question also asks whether to attach the issue to
-it: attached → the body ends with a `### Parent epic` section whose next
-line is `#<E>`, and tell the user that the epic's next RESUME offers to
-add it to its `Decomposition` table — you never edit the epic document
-from a child; not attached → no such section.
+title, the body and the lane labels (`kind:*`, `target:*`), with "not
+yet" as an option. The body opens with "Follow-up of QS-<N>".
 
 **Its links (QS-467).** The follow-up is a sub-issue of this task, and
 the question shows its links next to the title, body and labels:
@@ -425,27 +381,25 @@ without opening QS-<N>: after its first line, `## Why this exists` (what
 was found or decided, and where), `## Scope`, `## Done when`. Never
 write the links block yourself: the script appends it.
 
-[% endif %]
 Only on the user's yes, file it. First — and again on any re-run — look
 for an open issue with that exact title whose body opens with "Follow-up of QS-<N>"
 (`gh issue list --state open --search "\"<title>\" in:title" --json number,title,body`):
 when one exists, it is the one this task already filed — adopt its
-number instead of filing a second one[% if subject != "decomposition" %], and link it —
+number instead of filing a second one, and link it —
 `python scripts/qs/issue_links.py add --issue <X> --parent {{issue}}`
 (plus `--blocked-by <M>` when it is blocked) — so that an issue filed by
-a run that died before linking is linked on the re-run[% endif %]. Any other match (closed, another
+a run that died before linking is linked on the re-run. Any other match (closed, another
 title, another task) is ignored. File it with
 the title in single quotes (a `'`
 inside it is written `'\''`) and the body in a single-quoted heredoc, so
 that backticks, `$` and quotes are expanded in neither:
 
 ```bash
-python scripts/qs/create_issue.py --title '<title>' --labels "<labels>"[% if subject != "decomposition" %] --parent {{issue}} --blocked-by <M>[% endif %] --body "$(cat <<'QS_BODY'
+python scripts/qs/create_issue.py --title '<title>' --labels "<labels>" --parent {{issue}} --blocked-by <M> --body "$(cat <<'QS_BODY'
 <body>
 QS_BODY
 )"
 ```
-[% if subject != "decomposition" %]
 
 Drop `--blocked-by <M>` when the follow-up is free. Read the JSON a
 command prints, never its exit code alone:
@@ -462,7 +416,6 @@ command prints, never its exit code alone:
 - an error object, with no `links` → nothing was linked: say so;
 - `create_issue.py` exits 1 → nothing was filed: say so and keep the
   `Follow-ups` entry without a number.
-[% endif %]
 
 Then write the issue number next to the entry.
 
@@ -485,14 +438,9 @@ Architectural Decisions"); a domain principle →
   the answer here and at NEXT_PHASE;
 - when it is `factory`: a task that updates that doc, and an acceptance
   criterion that the doc states the decision;
-- otherwise: a follow-up (above), labelled
-  `kind:feature,target:factory,scale:task`.
-[% elif subject == "diagnosis" %]
-- a follow-up (above), labelled `kind:feature,target:factory,scale:task`.
+- otherwise: a follow-up (above), labelled `kind:feature,target:factory`.
 [% else %]
-- a child row that delivers the doc update, marked `(held back)` like a
-  growth row (above), in the wave the user names — after a skip, the
-  wave after the last planned one (or appended without a wave, above).
+- a follow-up (above), labelled `kind:feature,target:factory`.
 [% endif %]
 [%- endmacro -%]
 {#- QS-455 C-13: the output rules shared by every plan and diagnosis
@@ -541,9 +489,9 @@ each ship alone.
   task's target stands alone, say so and propose no split.
 - **Bugs**: a bug never splits (`kind:bug`). A bug is a minimal task
   that fixes its goal as well as it can. Wider work found on the way
-  leaves as **one Iceberg issue** — labelled `kind:feature`, the bug's
-  own `target` and `scale:task`, and filed as a sub-issue of the bug —
-  which its own planner may split.
+  leaves as **one Iceberg issue** — labelled `kind:feature` and the
+  bug's own `target`, and filed as a sub-issue of the bug — which its
+  own planner may split.
 [%- endmacro -%]
 [%- macro split_write(phase) -%]
 [% set row = "split during implementation, the user's yes" if phase == "implement" else "split into <M> slices, the user's yes" %]
@@ -563,8 +511,8 @@ Then ask **one** question (decision format) that shows:
 
 - slice 1 — its perimeter, and what it delivers alone;
 - each later slice, in chain order — its title, one line, and its
-  labels (`kind:feature`, `scale:task`, and the task's own `target`
-  unless that slice lands in the other one);
+  labels (`kind:feature`, and the task's own `target` unless that slice
+  lands in the other one);
 [% if phase == "implement" %]
 - where the new slices go when the story is already split — right after
   slice 1: the first new slice is blocked by the task, and the first
@@ -1189,14 +1137,12 @@ The loop is over.
       quoted — for a decision left to the user it states the question
       and the options; for a discovery: its `line`; one paragraph per
       item of a group), `## Scope` and `## Done when`.
-      Never write `Refs #<N>`, in any letter case
-      (`targets.parse_parent_epic` reads it as a parent epic), and never
-      the links block: the script appends it. Labels: `kind:bug` if any
-      item is a defect, else `kind:feature`; `target:` the task's own
-      `target` (from `context.py`) if any item is a finding, else
-      `product` or `factory`, by where the work lands; `scale:task`.
-      An `Iceberg:` discovery is the exception: `kind:feature`, the
-      bug's own `target`, `scale:task`. Then the recommended drops,
+      Never write the links block: the script appends it. Labels:
+      `kind:bug` if any item is a defect, else `kind:feature`; `target:`
+      the task's own `target` (from `context.py`) if any item is a
+      finding, else `product` or `factory`, by where the work lands.
+      An `Iceberg:` discovery is the exception: `kind:feature` and the
+      bug's own `target`. Then the recommended drops,
       by key, with their reason. Then the `malformed` lines, as
       information only: "not offered — fix the line in a later commit".
    4. Ask **one** question (decision format): "file the <k> (recommended)" / "not yet"

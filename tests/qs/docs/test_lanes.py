@@ -1,11 +1,10 @@
-"""QS-332: the 6 workflow lanes exist and are identical by construction.
+"""QS-332: the 4 workflow lanes exist and are identical by construction.
 
 Identity is ENFORCED, divergence is an allowlist (review PC-01/PC-03):
 each lane file must be byte-identical to ``phase-protocols.md`` unless
-its basename is in ``DIVERGED``. The set is empty at QS-332 merge; each
-lane PR's (#335-#340) first act is adding its own file here. This makes
-AC-1 machine-verified and closes the 7-copy silent-drift window between
-this PR and the last lane PR.
+its basename is in ``DIVERGED``. A lane that diverges adds its own file
+there first. QS-473 retired the epic lanes: four lanes are left, and
+``bug-product.md`` is the only diverged one.
 
 Known, pre-authorized cosmetic cost (review DP2-06): relative links
 inside the copies resolve wrong one directory deeper. Do NOT "fix" them
@@ -23,21 +22,18 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 LANES_DIR = REPO_ROOT / "docs" / "workflow" / "lanes"
 PHASE_PROTOCOLS = REPO_ROOT / "docs" / "workflow" / "phase-protocols.md"
 
-# Lane name = {kind}-{target} for tasks, epic-{target} for epics — the
-# 6 lanes of epic #321.
+# Lane name = {kind}-{target} — {bug, feature} x {product, factory}.
 LANES = (
     "bug-product",
     "bug-factory",
     "feature-product",
     "feature-factory",
-    "epic-product",
-    "epic-factory",
 )
 
-# Lane files allowed to diverge from phase-protocols.md. EMPTY at QS-332
-# merge; a lane PR adds its own basename (e.g. "bug-product.md") as its
-# first act, then writes its divergence.
-DIVERGED: frozenset[str] = frozenset({"bug-product.md", "epic-factory.md"})
+# Lane files allowed to diverge from phase-protocols.md; a lane PR adds
+# its own basename (e.g. "bug-product.md") as its first act, then writes
+# its divergence.
+DIVERGED: frozenset[str] = frozenset({"bug-product.md"})
 
 # QS-335: required headings / sentinel lines pinned for the diverged
 # bug × product lane file. Headings and sentinel lines ONLY — never
@@ -79,31 +75,8 @@ BUG_PRODUCT_SENTINELS: tuple[str, ...] = (
     "A diagnosis never splits",
 )
 
-# QS-340: required headings / sentinel lines pinned for the diverged
-# epic × factory lane file (same headings-only discipline as above).
-EPIC_FACTORY_SENTINELS: tuple[str, ...] = (
-    # diverged flow banner
-    "setup → decompose → finish",
-    # the three phase sections of the epic flow
-    "## `setup-task` (agent: `qs-setup-task`)",
-    "## `decompose-epic` (agent: `qs-decompose-epic`)",
-    "## `finish-task` (agent: `qs-finish-task`)",
-    # the epic doc template and the issue-body conventions
-    "### Epic doc template",
-    "### Issue-body conventions",
-    # the two script-owned FINALIZE writers
-    "epic_doc.py land",
-    "epic_doc.py sync-issue",
-    # just-in-time child filing
-    "**File children just in time**",
-    # the landing rule
-    "never through `create_pr.py`",
-    # S2 (fix plan #04): the honest kept-branch re-run hint in finish-task
-    "deleted out-of-band while still registered",
-)
 
-
-def test_exactly_the_six_lane_files_exist() -> None:
+def test_exactly_the_four_lane_files_exist() -> None:
     assert sorted(p.name for p in LANES_DIR.glob("*.md")) == sorted(
         f"{lane}.md" for lane in LANES
     )
@@ -124,8 +97,8 @@ def test_lane_file_is_byte_identical_unless_diverged(lane: str) -> None:
     assert lane_file.read_bytes() == PHASE_PROTOCOLS.read_bytes(), (
         f"docs/workflow/lanes/{lane}.md is not byte-identical to "
         f"phase-protocols.md. Until a lane PR adds it to DIVERGED, every "
-        f"lane file is an exact copy — divergence happens one PR per lane "
-        f"(#335-#340), whose first act is the allowlist entry."
+        f"lane file is an exact copy — divergence happens one PR per lane, "
+        f"whose first act is the allowlist entry."
     )
 
 
@@ -144,23 +117,3 @@ def test_bug_product_lane_carries_required_sentinels(sentinel: str) -> None:
     text = (LANES_DIR / "bug-product.md").read_text(encoding="utf-8")
     assert sentinel in text, f"bug-product.md missing sentinel: {sentinel!r}"
 
-
-@pytest.mark.parametrize("sentinel", EPIC_FACTORY_SENTINELS)
-def test_epic_factory_lane_carries_required_sentinels(sentinel: str) -> None:
-    """The diverged epic × factory lane pins its headings / sentinel lines (QS-340)."""
-    text = (LANES_DIR / "epic-factory.md").read_text(encoding="utf-8")
-    assert sentinel in text, f"epic-factory.md missing sentinel: {sentinel!r}"
-
-
-def test_epic_factory_sentinels_avoid_the_banned_phrase() -> None:
-    """No sentinel may pin the phrase the desktop-fallback test bans."""
-    assert not [s for s in EPIC_FACTORY_SENTINELS if "by necessity" in s]
-
-
-def test_epic_factory_lane_holds_no_next_step_fence() -> None:
-    """The lane file is harness-agnostic prose: the hand-off block lives in
-    the ``qs-decompose-epic`` template, never as a ``next_step.py`` fence
-    here (a fence would need a per-harness ``--harness`` flag)."""
-    text = (LANES_DIR / "epic-factory.md").read_text(encoding="utf-8")
-    fences = text.split("```")[1::2]
-    assert not [f for f in fences if "next_step.py" in f]

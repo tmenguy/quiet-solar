@@ -115,9 +115,6 @@ move between four modes; DISCUSS is the durable default.
 
 ### DISCUSS (default)
 
-- **Parent epic.** If `parent_epic_doc` from `context.py` is non-empty,
-  read that epic document before scoping — it may be older than `main`;
-  `git show origin/main:docs/epics/QS-<parent_epic>.md` gives the latest.
 - **Parent task.** When `parent` from `context.py` is not null, read the
   parent's story before scoping, in this order: `git fetch origin main`
   (if it fails, say so and go on with the same order); then

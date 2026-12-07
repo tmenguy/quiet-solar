@@ -89,8 +89,7 @@ evidence before hypotheses, hypotheses before cause, cause before plan.
   split.
 - **Iceberg check** — is the root cause local, or the tip of something
   generic? If iceberg → create a new issue labelled
-  `kind:feature,target:product,scale:task` (or, for an epic,
-  `target:product,scale:epic` and **no kind**) with
+  `kind:feature,target:product` with
   `python scripts/qs/create_issue.py --parent <N>` — a sub-issue of the
   bug (QS-467) — (after a crash, a re-run adopts
   an open issue whose body already says "Supersedes #<N>" — found by

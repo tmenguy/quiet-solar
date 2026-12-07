@@ -2,8 +2,9 @@
 
 The truth table lives in ``test_targets.py``; these pin only the wiring:
 ``setup_task`` refuses an undeclared/inconsistent issue BEFORE any
-branch/worktree work, with the shape-aware backfill command carrying the
-real issue number.
+branch/worktree work, with the backfill command carrying the real issue
+number — and refuses an unknown ``--next-cmd`` before any ``gh`` or git
+call (QS-473).
 """
 
 from __future__ import annotations
@@ -42,12 +43,12 @@ def _make_fake_run(labels: list[str] | None, *, gh_rc: int = 0):
     [
         ("create-plan", "create-plan"),
         ("/create-plan", "create-plan"),
-        ("/decompose-epic", "decompose-epic"),
-        ("//decompose-epic", "/decompose-epic"),  # stays refused
+        ("/diagnose-task", "diagnose-task"),
+        ("//create-plan", "/create-plan"),  # stays refused
     ],
 )
 def test_phase_strips_exactly_one_leading_slash(next_cmd: str, expected: str) -> None:
-    """N7: one shared normaliser for the three former inline slices."""
+    """N7: one shared normaliser, matching ``resolve_agent_for_next_cmd``."""
     import setup_task
 
     assert setup_task._phase(next_cmd) == expected
@@ -58,91 +59,22 @@ def test_complete_task_declaration_passes(monkeypatch: pytest.MonkeyPatch) -> No
 
     import utils
 
-    fake_run, _seen = _make_fake_run(["kind:feature", "target:factory", "scale:task"])
+    fake_run, _seen = _make_fake_run(["kind:feature", "target:factory"])
     monkeypatch.setattr(utils, "run", fake_run)
     setup_task.check_declaration(332)  # returns without exiting
 
 
-def test_epic_declaration_validates_as_itself(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An epic-shaped declaration is not asked to grow a kind (story D3).
-
-    Declaration validity and the epic *worktree* refusal are deliberately
-    separate steps: the declaration IS valid — what an epic must not get
-    is a branch/worktree (see the epic-refusal tests below).
-    """
-    import setup_task
-
-    import utils
-
-    fake_run, _seen = _make_fake_run(["scale:epic", "target:product", "pinned"])
-    monkeypatch.setattr(utils, "run", fake_run)
-    setup_task.check_declaration(321)
-
-
-# ---------------------------------------------------------------------------
-# Review-fix #04 (must-fix): epic ⇒ NO branch, NO worktree
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "argv_extra", [[], ["--no-worktree"]], ids=["worktree", "no-worktree"]
-)
-def test_epic_issue_is_refused_before_any_git_work(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    argv_extra: list[str],
-) -> None:
-    """The epic model (QS-321): "No implement phase; no branch, worktree,
-    or PR" — an epic's output is a rationale doc on `main` + child issues.
-
-    Machine-enforced here rather than prompt-obeyed, and enforced for
-    `--no-worktree` too: that flag still cuts a BRANCH, which the model
-    also forbids. The fake raises on any non-`gh` command, so this also
-    proves nothing git-side ran.
-    """
-    import setup_task
-
-    import utils
-
-    fake_run, seen = _make_fake_run(["scale:epic", "target:factory"])
-    monkeypatch.setattr(utils, "run", fake_run)
-    monkeypatch.setattr("sys.argv", ["setup_task.py", "321", *argv_extra])
-
-    with pytest.raises(SystemExit) as exc:
-        setup_task.main()
-    assert exc.value.code == 1
-    assert all(cmd[0] == "gh" for cmd in seen)
-
-    out = json.loads(capsys.readouterr().out)
-    assert out["scale"] == "epic"
-    assert "worktree" in out["error"]
-    # Actionable: says what an epic DOES produce instead.
-    assert "child" in out["detail"]
-
-
-def test_task_issue_is_not_refused_as_an_epic(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The guard is scale-specific — a task passes it untouched."""
-    import setup_task
-
-    import utils
-
-    fake_run, _seen = _make_fake_run(["kind:bug", "target:product", "scale:task"])
-    monkeypatch.setattr(utils, "run", fake_run)
-    labels = setup_task.check_declaration(42)
-    setup_task.refuse_if_epic(42, labels)  # returns without exiting
-
-
 def test_check_declaration_returns_the_labels(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The epic guard reuses `check_declaration`'s already-fetched labels
-    — no second `gh` call on the setup path."""
+    """`main` reuses `check_declaration`'s already-fetched labels (the
+    render context, the launcher's lane) — no second `gh` call."""
     import setup_task
 
     import utils
 
-    fake_run, seen = _make_fake_run(["kind:feature", "target:factory", "scale:task"])
+    fake_run, seen = _make_fake_run(["kind:feature", "target:factory"])
     monkeypatch.setattr(utils, "run", fake_run)
     labels = setup_task.check_declaration(332)
-    assert labels == ["kind:feature", "target:factory", "scale:task"]
+    assert labels == ["kind:feature", "target:factory"]
     assert len([c for c in seen if c[:3] == ["gh", "issue", "view"]]) == 1
 
 
@@ -160,8 +92,8 @@ def test_undeclared_issue_refuses_with_backfill_command(
     assert exc.value.code == 1
     out = json.loads(capsys.readouterr().out)
     assert "error" in out
-    assert set(out["missing"]) == {"kind", "target", "scale"}
-    # Shape-aware, actionable, with the REAL issue number substituted.
+    assert set(out["missing"]) == {"kind", "target"}
+    # Actionable, with the REAL issue number substituted.
     assert "gh issue edit 42 --add-label" in out["detail"]
     assert "<N>" not in out["detail"]
 
@@ -174,7 +106,7 @@ def test_conflicting_declaration_refuses(
     import utils
 
     fake_run, _seen = _make_fake_run(
-        ["kind:bug", "target:product", "target:factory", "scale:task"]
+        ["kind:bug", "target:product", "target:factory"]
     )
     monkeypatch.setattr(utils, "run", fake_run)
     with pytest.raises(SystemExit) as exc:
@@ -293,7 +225,7 @@ def test_render_import_error_fails_loudly(
 
     import utils
 
-    monkeypatch.setattr(utils, "run", _fake_run_success(["kind:feature", "target:factory", "scale:task"]))
+    monkeypatch.setattr(utils, "run", _fake_run_success(["kind:feature", "target:factory"]))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setitem(sys.modules, "render_agents", None)  # import → ImportError
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--no-worktree", "--title", "T"])
@@ -319,7 +251,7 @@ def test_render_render_error_fails_loudly(
     def _boom(*_a: Any, **_k: Any) -> None:
         raise render_agents.RenderError("boom")
 
-    monkeypatch.setattr(utils, "run", _fake_run_success(["kind:feature", "target:factory", "scale:task"]))
+    monkeypatch.setattr(utils, "run", _fake_run_success(["kind:feature", "target:factory"]))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setattr(render_agents, "render_all", _boom)
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--no-worktree", "--title", "T"])
@@ -346,7 +278,7 @@ def test_setup_task_passes_labels_lane(
 
     import utils
 
-    labels = ["kind:bug", "target:product", "scale:task"]
+    labels = ["kind:bug", "target:product"]
     seen: dict = {}
 
     class CapturingLauncher:
@@ -374,111 +306,75 @@ def test_setup_task_passes_labels_lane(
     assert out["links_warning"]
 
 
-# ---------------------------------------------------------------------------
-# QS-340: the epic × factory lane gets a short-lived docs-only worktree
-# ---------------------------------------------------------------------------
-
-_EPIC_FACTORY = ["target:factory", "scale:epic"]
-
-
-@pytest.mark.parametrize("next_cmd", ["/decompose-epic", "decompose-epic"])
-def test_epic_factory_with_decompose_epic_is_allowed(next_cmd: str) -> None:
-    import setup_task
-
-    setup_task.refuse_if_epic(340, _EPIC_FACTORY, next_cmd)  # returns without exiting
-
-
-@pytest.mark.parametrize(
-    ("labels", "next_cmd", "no_worktree"),
-    [
-        (_EPIC_FACTORY, "/create-plan", False),
-        (_EPIC_FACTORY, "//decompose-epic", False),
-        (["target:product", "scale:epic"], "/decompose-epic", False),
-        (_EPIC_FACTORY, "/decompose-epic", True),
-    ],
-    ids=["wrong-next-cmd", "double-slash", "product-epic", "no-worktree"],
-)
-def test_epic_refusals(
-    capsys: pytest.CaptureFixture[str],
-    labels: list[str],
-    next_cmd: str,
-    no_worktree: bool,
+def test_two_label_declaration_is_enough(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path
 ) -> None:
-    import setup_task
-
-    with pytest.raises(SystemExit) as exc:
-        setup_task.refuse_if_epic(340, labels, next_cmd, no_worktree=no_worktree)
-    assert exc.value.code == 1
-    out = json.loads(capsys.readouterr().out)
-    assert out["scale"] == "epic"
-    assert "worktree" in out["error"]
-    assert "child" in out["detail"]
-    assert "### Parent epic" in out["detail"]
-    assert "#339" in out["detail"]
-
-
-@pytest.mark.parametrize("next_cmd", ["/decompose-epic", "decompose-epic"])
-@pytest.mark.parametrize(
-    "labels",
-    [
-        ["kind:feature", "target:factory", "scale:task"],
-        ["kind:bug", "target:product", "scale:task"],
-    ],
-    ids=["feature-factory", "bug-product"],
-)
-def test_decompose_epic_refused_for_a_non_epic_issue(
-    capsys: pytest.CaptureFixture[str], labels: list[str], next_cmd: str
-) -> None:
-    """S6: a non-epic task routed to decompose-epic is refused before any git work."""
-    import setup_task
-
-    with pytest.raises(SystemExit) as exc:
-        setup_task.refuse_decompose_epic_for_wrong_lane(42, labels, next_cmd)
-    assert exc.value.code == 1
-    out = json.loads(capsys.readouterr().out)
-    assert "decompose-epic" in out["error"]
-    assert out["lane"] != "epic-factory"
-    assert "epic × factory" in out["detail"]
-
-
-@pytest.mark.parametrize("next_cmd", ["/decompose-epic", "decompose-epic"])
-def test_decompose_epic_allowed_for_epic_factory(next_cmd: str) -> None:
-    """S6: the epic × factory lane still passes the non-epic guard."""
-    import setup_task
-
-    setup_task.refuse_decompose_epic_for_wrong_lane(340, _EPIC_FACTORY, next_cmd)
-
-
-@pytest.mark.parametrize("next_cmd", ["/create-plan", "create-plan", "/implement-task"])
-def test_non_decompose_next_cmd_is_never_touched_by_the_guard(next_cmd: str) -> None:
-    """S6: the guard only concerns ``decompose-epic``; other phases pass through."""
-    import setup_task
-
-    setup_task.refuse_decompose_epic_for_wrong_lane(
-        42, ["kind:feature", "target:factory", "scale:task"], next_cmd
-    )
-
-
-def test_epic_default_next_cmd_is_refused_through_main(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """``main`` forwards ``--next-cmd`` / ``--no-worktree`` to the guard."""
+    """QS-473 (AC-6): an issue declared by ``kind:*`` + ``target:*`` alone —
+    no ``scale:*`` label — is set up."""
+    import render_agents
     import setup_task
 
     import utils
 
-    fake_run, seen = _make_fake_run(_EPIC_FACTORY)
-    monkeypatch.setattr(utils, "run", fake_run)
+    monkeypatch.setattr(utils, "run", _fake_run_success(["kind:feature", "target:factory"]))
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
+    monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
     monkeypatch.setattr(
-        "sys.argv", ["setup_task.py", "340", "--next-cmd", "/decompose-epic", "--no-worktree"]
+        "sys.argv",
+        ["setup_task.py", "42", "--no-worktree", "--title", "T", "--harness", "claude-code"],
+    )
+    setup_task.main()
+    out = json.loads(capsys.readouterr().out)
+    assert "error" not in out
+    assert out["branch"] == "QS_42"
+
+
+# ---------------------------------------------------------------------------
+# QS-473 (D8): an unknown `--next-cmd` is refused before any gh or git call
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("harness", ["claude-code", "opencode", "codex"])
+@pytest.mark.parametrize(
+    "next_cmd", ["made-up-phase", "decompose-epic", "/decompose-epic", "//create-plan"]
+)
+def test_unknown_phase_is_refused_before_any_call(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    harness: str,
+    next_cmd: str,
+) -> None:
+    """QS-473 (AC-6, C7): on the three harnesses, an unknown phase prints
+    the C7 JSON and exits 1 with no ``gh`` and no git call — both seams
+    (``utils.run`` and the ``worktree-setup.sh`` subprocess) raise."""
+    import setup_task
+    from launchers.phases import PHASE_TO_AGENT
+
+    import utils
+
+    def no_call(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        raise AssertionError(f"a command ran before the phase check: {cmd}")
+
+    monkeypatch.setattr(utils, "run", no_call)
+    monkeypatch.setattr(setup_task.subprocess, "run", no_call)
+    monkeypatch.setattr(
+        setup_task, "get_main_worktree", lambda: (_ for _ in ()).throw(AssertionError("git"))
+    )
+    monkeypatch.setattr(
+        "sys.argv", ["setup_task.py", "42", "--harness", harness, "--next-cmd", next_cmd]
     )
     with pytest.raises(SystemExit) as exc:
         setup_task.main()
     assert exc.value.code == 1
-    assert all(cmd[0] == "gh" for cmd in seen)
+    out = json.loads(capsys.readouterr().out)
+    assert out == {
+        "error": f"unknown phase '{next_cmd}' — refusing to set up",
+        "detail": "known phases: " + ", ".join(sorted(PHASE_TO_AGENT)),
+    }
+    assert "decompose-epic" not in PHASE_TO_AGENT
 
 
-@pytest.mark.parametrize("next_cmd", ["/decompose-epic", "decompose-epic"])
+@pytest.mark.parametrize("next_cmd", ["/diagnose-task", "diagnose-task"])
 def test_fail_render_remedy_carries_the_real_next_cmd(
     capsys: pytest.CaptureFixture[str], next_cmd: str
 ) -> None:
@@ -488,8 +384,8 @@ def test_fail_render_remedy_carries_the_real_next_cmd(
         setup_task._fail_render(ImportError("no jinja2"), "/wd", 340, "T", next_cmd)
     assert exc.value.code == 1
     detail = json.loads(capsys.readouterr().out)["detail"]
-    assert "next_step.py --next-cmd decompose-epic --work-dir /wd" in detail
-    assert "--next-cmd /decompose-epic" not in detail
+    assert "next_step.py --next-cmd diagnose-task --work-dir /wd" in detail
+    assert "--next-cmd /diagnose-task" not in detail
 
 
 def test_render_failure_remedy_uses_the_passed_next_cmd(
@@ -501,7 +397,7 @@ def test_render_failure_remedy_uses_the_passed_next_cmd(
 
     import utils
 
-    monkeypatch.setattr(utils, "run", _fake_run_success(["kind:bug", "target:product", "scale:task"]))
+    monkeypatch.setattr(utils, "run", _fake_run_success(["kind:bug", "target:product"]))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setitem(sys.modules, "render_agents", None)
     monkeypatch.setattr(
@@ -517,7 +413,7 @@ def test_render_failure_remedy_uses_the_passed_next_cmd(
 # QS-470: the blocker checks and the text-copy repair, before any git command
 # ---------------------------------------------------------------------------
 
-_TASK = ["kind:feature", "target:factory", "scale:task"]
+_TASK = ["kind:feature", "target:factory"]
 
 
 def _composite_run(gh: Any, labels: list[str], *, git_ok: bool):

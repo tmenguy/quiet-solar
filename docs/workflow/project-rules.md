@@ -242,9 +242,8 @@ The agent-facing documentation hierarchy lives under
 via `covers:` frontmatter. The drift checker
 `scripts/qs/check_doc_drift.py` validates that every `covers:` path
 exists and flags docs whose source was modified without a
-co-modification. The five orchestrator agents
+co-modification. The four orchestrator agents
 ([qs-create-plan](../../scripts/qs/agent_templates/qs-create-plan.md.j2),
-[qs-decompose-epic](../../scripts/qs/agent_templates/qs-decompose-epic.md.j2),
 [qs-diagnose-task](../../scripts/qs/agent_templates/qs-diagnose-task.md.j2),
 [qs-implement-task](../../scripts/qs/agent_templates/qs-implement-task.md.j2),
 [qs-implement-setup-task](../../scripts/qs/agent_templates/qs-implement-setup-task.md.j2)) wire the
@@ -302,7 +301,6 @@ which phase to use — infer from context.
 | "Setup task 3.2" / describe feature / "work on issue #42"    | `claude --agent qs-setup-task` on main   | `/setup-task`      |
 | "Create plan" (inside worktree)                              | `claude --agent qs-create-plan`          | `/create-plan`     |
 | "Diagnose task" (bug × product lane)                         | `claude --agent qs-diagnose-task`        | `/diagnose-task`   |
-| "Decompose epic" (epic × factory lane, in the epic worktree) | `claude --agent qs-decompose-epic`       | `/decompose-epic`  |
 | "Implement task" (inside worktree)                           | `claude --agent qs-implement-task`       | `/implement-task`  |
 | "Review PR #5" / "review again" (inside worktree)            | the implement agent of the task — its Resume path enters the review loop on the open PR | `/implement-task` or `/implement-setup-task` |
 | "Merge PR #5" or "finish task"                               | `claude --agent qs-finish-task`          | `/finish-task`     |
@@ -323,13 +321,6 @@ The **bug × product** lane (QS-335) runs a diagnose-first flow:
 runs a bug roster. `qs-setup-task` resolves the next phase from the
 lane; see [lanes/bug-product.md](lanes/bug-product.md).
 
-The **epic × factory** lane (QS-340) runs `setup → decompose → finish`:
-`qs-setup-task` cuts a short-lived docs-only worktree and routes to
-`decompose-epic`, which lands the epic document and files the children;
-`finish-task` discards the worktree. No PR, no implement phase; see
-[lanes/epic-factory.md](lanes/epic-factory.md) and "Epic documents"
-below.
-
 See [overview.md](overview.md) section "Orchestrators are interactive
 sessions; sub-agents are parallel fan-out" for the rationale.
 
@@ -341,20 +332,18 @@ read-only list, with no agent (QS-470). Agents discover task context at runtime 
 
 ### Lanes & axes (QS-332)
 
-Every task is born in exactly one of **6 lanes** — {bug, feature, epic}
-× {product, factory} — declared at setup as GitHub labels: exactly one
-`target:*` (`product`/`factory`), plus `scale:task` with exactly one
-`kind:*` (`bug`/`feature`) for tasks, or `scale:epic` with **no kind**
-for epics. `scale:task` is the implicit CLI default but is always
-applied explicitly as a label. The lane protocol files live in
-`docs/workflow/lanes/<lane>.md`; `python scripts/qs/context.py` exposes
-`labels`, `kind`, `target`, `scale`, `lane`, `parent_epic`,
-`parent_epic_doc` (the parent's `docs/epics/QS-<N>.md` when it exists
-in the worktree — QS-340), and the native issue links (QS-467, below):
-`parent`, `parent_story`, `open_blockers`, `links_state`. The domain
-module is `scripts/qs/targets.py` (path classification, declaration
-truth table, parent-epic parsing) — one machine-readable definition,
-consumed by `fetch_issue.py`, `setup_task.py`, and the quality gate.
+Every task is born in exactly one of **4 lanes** — {bug, feature} ×
+{product, factory} — declared at setup as GitHub labels: exactly one
+`kind:*` (`bug`/`feature`) and exactly one `target:*`
+(`product`/`factory`); no other label is read (QS-473). The reasons of
+the model are in [lane-model.md](lane-model.md). The lane protocol files
+live in `docs/workflow/lanes/<lane>.md`; `python scripts/qs/context.py`
+exposes `labels`, `kind`, `target`, `lane`, and the native issue links
+(QS-467, below): `parent`, `parent_story`, `open_blockers`,
+`links_state`. The domain module is `scripts/qs/targets.py` (path
+classification, declaration truth table) — one machine-readable
+definition, consumed by `fetch_issue.py`, `setup_task.py`, and the
+quality gate.
 
 The **lane check** runs in `--impacted`, the full gate, and the CI
 `--lane-check` job: a **missing declaration fails**; a **cross-target
@@ -362,9 +351,8 @@ diff warns loudly but never fails** — purpose, not path, is the
 classifier (a product-declared fix that must also enhance a test tool
 stays a product task). The warning lists the crossing files and always
 prints the split recommendation; splitting is at human discretion.
-`create_pr.py` auto-appends `Refs #<epic>` toward a declared parent
-epic, machine-injects a `## Lane note` when the diff crosses the
-declared target, and refuses a `scale:epic` issue outright (QS-340).
+`create_pr.py` machine-injects a `## Lane note` when the diff crosses
+the declared target, and refuses no issue for its labels.
 
 ### Issue links (QS-467)
 
@@ -440,8 +428,8 @@ convention of the issue's text:
     better once the first has landed); a whole that only works together
     is never split. The planner proposes, the user decides.
   - *Bugs*: a bug never splits. Its wider work leaves as one Iceberg
-    issue — `kind:feature`, the bug's own target, `scale:task`, a
-    sub-issue of the bug — which its own planner may split.
+    issue — `kind:feature`, the bug's own target, a sub-issue of the
+    bug — which its own planner may split.
   - *Planning*: `create-plan` checks the size once the plan's shape is
     known and each time the scope grows; `qs-plan-slice-auditor` reviews
     it in every round. On the user's yes the story is narrowed to
@@ -500,37 +488,12 @@ agents file their issues this way; since #472 a split is made by
 `split_task.py`. `/what-next`, `setup-task --auto` and the setup stop
 came with #470.
 
-### Epic documents
+### Commit authorization
 
-An epic's rationale document `docs/epics/QS-<N>.md` reaches `main` by
-**direct commit, landing only the epic's own `docs/epics/QS-<N>.md` with
-the SVGs its `@out` hints declare** (`docs/epics/img/QS-<N>-*.svg`,
-re-rendered in memory by `land` with `main`'s renderer — QS-404),
-through `python scripts/qs/epic_doc.py land` only — **never through
-`create_pr.py`**, whose `Fixes #<N>` would close the epic (it refuses
-an epic issue for that reason). `land` refuses any other changed path,
-an undeclared SVG included (`out-of-scope`), a broken diagram
-(`diagram-error`), a stale `docs/agents/` document (`check_doc_drift.py`),
-and a doc `main` changed since the worktree's base — only the doc can
-conflict, a declared SVG is simply re-rendered; it builds the
-commit on `origin/main` through a temporary index and leaves the working
-tree untouched until the push is verified. If a `docs/epics/` path ever
-becomes `tests/qs`-pinned, `--quick tests/qs` joins the gate.
-Amendments to an existing epic document follow the same rule, or ride a
-child's own PR when that child changes the design. The epic issue body
-is written through `epic_doc.py sync-issue`: additive by default
-(rationale link, `- [ ] #N` child lines), or rewritten to match a
-redesigned document with `--rewrite-from -` (the new body on stdin; the
-link and child lines are still enforced, ticked children stay ticked).
-**Precondition**: `main`'s branch protection has
-`enforce_admins: false`, so the maintainer's direct push is accepted;
-a rejected push surfaces as `status: push-rejected`, and the documented
-last resort is a hand-opened PR carrying `Refs #<N>`.
-
-**Commit authorization**: agents are authorized to commit and push as
-part of their defined workflow steps (e.g., the implement-task agent
-auto-commits and opens a PR after the quality gate passes). Outside of
-agent-driven phases, always ask the user before committing.
+Agents are authorized to commit and push as part of their defined
+workflow steps (e.g., the implement-task agent auto-commits and opens a
+PR after the quality gate passes). Outside of agent-driven phases,
+always ask the user before committing.
 
 ## Code rules reference
 

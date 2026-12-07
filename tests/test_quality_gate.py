@@ -8349,8 +8349,8 @@ class TestTestmonRelocationInvariant:
 # --- QS-332 (B1): the lane check ---
 
 
-_LANE_FACTORY_TASK = ["kind:feature", "target:factory", "scale:task"]
-_LANE_PRODUCT_TASK = ["kind:bug", "target:product", "scale:task"]
+_LANE_FACTORY_TASK = ["kind:feature", "target:factory"]
+_LANE_PRODUCT_TASK = ["kind:bug", "target:product"]
 
 
 def _patch_lane_issue(issue: int = 332, branch: str = "QS_332"):
@@ -8384,7 +8384,7 @@ class TestLaneCheckHelper:
         # resolves — a non-task branch pays nothing.
         files_mock.assert_not_called()
 
-    def test_missing_declaration_fails_with_shape_aware_backfill(self) -> None:
+    def test_missing_declaration_fails_with_backfill(self) -> None:
         with (
             _patch_lane_issue(),
             _patch_lane_labels(["bug"]),
@@ -8443,17 +8443,31 @@ class TestLaneCheckHelper:
         assert res.warning is None
         assert res.declaration_missing is None
 
-    def test_epic_declaration_is_valid_and_classified_against_its_target(self) -> None:
-        """A `scale:epic` declaration has no kind and is NOT asked to grow
-        one (review PC-11); the crossing check runs against its target."""
+    def test_lane_check_two_label_declaration(self) -> None:
+        """QS-473 (AC-17): `kind:*` + `target:*` alone is a complete
+        declaration — no `scale:*` label asked for — and the crossing check
+        runs against its target."""
         with (
             _patch_lane_issue(),
-            _patch_lane_labels(["scale:epic", "target:factory"]),
+            _patch_lane_labels(["kind:feature", "target:factory"]),
             _patch_lane_files(["custom_components/quiet_solar/a.py"]),
         ):
             res = quality_gate._check_lane_targets()
         assert res.declaration_missing is None
         assert res.warning is not None
+
+    def test_lane_warning_points_to_the_lane_model(self) -> None:
+        """QS-473 (AC-17, C15): the split recommendation names
+        `docs/workflow/lane-model.md`."""
+        with (
+            _patch_lane_issue(),
+            _patch_lane_labels(_LANE_PRODUCT_TASK),
+            _patch_lane_files(["scripts/qs/x.py"]),
+        ):
+            res = quality_gate._check_lane_targets()
+        assert res.warning is not None
+        assert "docs/workflow/lane-model.md" in res.warning
+        assert "docs/epics" not in res.warning
 
     def test_gh_failure_local_warns_and_skips(self) -> None:
         with (

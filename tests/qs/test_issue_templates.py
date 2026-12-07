@@ -1,4 +1,7 @@
-"""QS-332 (B3): the 6 lane issue forms, one per lane, exact labels.
+"""QS-332 (B3): the 4 lane issue forms, one per lane, exact labels.
+
+QS-473: a lane is declared by one ``kind:*`` and one ``target:*`` label —
+no ``scale:*`` label, no "Parent epic" field.
 
 GitHub issue forms attach FIXED labels per template — a dropdown cannot
 change labels — so exact lane labels by construction require one form
@@ -20,31 +23,22 @@ TEMPLATE_DIR = REPO_ROOT / ".github" / "ISSUE_TEMPLATE"
 # Review-fix #03 (user decision) amends D3: the legacy `bug` /
 # `enhancement` labels are NO LONGER attached. They created a label-set
 # asymmetry between the two birth paths — the web forms emitted them
-# while the agent path (`--labels "kind:bug,target:product,scale:task"`)
+# while the agent path (`--labels "kind:bug,target:product"`)
 # did not, so the same lane produced two different label sets and skewed
 # any filter keyed on the plain labels. Both paths now produce the
 # axis-only set. Their only code consumer (`story_type`) was deleted by
 # this same task.
 EXPECTED_LABELS = {
-    "bug-product": ["kind:bug", "target:product", "scale:task"],
-    "feature-product": ["kind:feature", "target:product", "scale:task"],
-    "bug-factory": ["kind:bug", "target:factory", "scale:task", "area:dev-pipeline"],
-    "feature-factory": [
-        "kind:feature",
-        "target:factory",
-        "scale:task",
-        "area:dev-pipeline",
-    ],
-    "epic-product": ["scale:epic", "target:product"],
-    "epic-factory": ["scale:epic", "target:factory", "area:dev-pipeline"],
+    "bug-product": ["kind:bug", "target:product"],
+    "feature-product": ["kind:feature", "target:product"],
+    "bug-factory": ["kind:bug", "target:factory", "area:dev-pipeline"],
+    "feature-factory": ["kind:feature", "target:factory", "area:dev-pipeline"],
 }
 
 # Review-fix #03: pinned as GONE from every form, not merely absent from
 # the table above — a future edit re-adding one must fail loudly.
 LEGACY_LABELS = ("bug", "enhancement")
 
-TASK_FORMS = ("bug-product", "feature-product", "bug-factory", "feature-factory")
-EPIC_FORMS = ("epic-product", "epic-factory")
 
 
 def _load(form: str) -> dict:
@@ -58,7 +52,7 @@ def _field_labels(form: str) -> list[str]:
     ]
 
 
-def test_exactly_the_six_lane_forms_plus_config_exist() -> None:
+def test_exactly_the_four_lane_forms_plus_config_exist() -> None:
     names = sorted(p.name for p in TEMPLATE_DIR.iterdir() if p.suffix == ".yml")
     assert names == sorted([*(f"{f}.yml" for f in EXPECTED_LABELS), "config.yml"])
 
@@ -85,24 +79,20 @@ def test_no_form_attaches_a_legacy_label(form: str) -> None:
     )
 
 
-@pytest.mark.parametrize("form", TASK_FORMS)
-def test_task_forms_have_the_parent_epic_field(form: str) -> None:
-    """The field label must be exactly "Parent epic": it renders as the
-    `### Parent epic` heading `targets.parse_parent_epic` keys on."""
-    assert "Parent epic" in _field_labels(form)
-    # Optional by design — "leave empty if none".
-    field = next(
-        item
-        for item in _load(form)["body"]
-        if item["attributes"].get("label") == "Parent epic"
-    )
-    assert field.get("validations", {}).get("required") is not True
+@pytest.mark.parametrize("form", sorted(EXPECTED_LABELS))
+def test_form_declares_one_kind_one_target_and_no_scale(form: str) -> None:
+    """QS-473 (AC-13): one ``kind:*``, one ``target:*``, no ``scale:*``."""
+    labels = _load(form)["labels"]
+    assert len([lb for lb in labels if lb.startswith("kind:")]) == 1
+    assert len([lb for lb in labels if lb.startswith("target:")]) == 1
+    assert not [lb for lb in labels if lb.startswith("scale:")]
 
 
-@pytest.mark.parametrize("form", EPIC_FORMS)
-def test_epic_forms_have_no_parent_epic_field(form: str) -> None:
-    """No epic nesting — and no kind label either (checked via the table)."""
+@pytest.mark.parametrize("form", sorted(EXPECTED_LABELS))
+def test_no_form_has_a_parent_epic_field(form: str) -> None:
+    """QS-473 (AC-13): nothing reads a parent-epic declaration any more."""
     assert "Parent epic" not in _field_labels(form)
+    assert "parent_epic" not in [item.get("id") for item in _load(form)["body"]]
 
 
 def test_blank_issues_are_disabled() -> None:
