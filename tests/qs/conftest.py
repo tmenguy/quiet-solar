@@ -22,12 +22,24 @@ already popped the entry can't raise ``ValueError`` here.
 from __future__ import annotations
 
 import sys
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 SCRIPTS_QS_DIR = Path(__file__).resolve().parents[2] / "scripts" / "qs"
+
+
+@pytest.fixture(autouse=True)
+def _temp_dir_is_tmp_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What a script writes to the temp dir (the launcher's helper script) lands in ``tmp_path``.
+
+    ``TMPDIR`` covers the scripts run as subprocesses; clearing the cached
+    ``tempfile.tempdir`` makes the in-process ``gettempdir()`` read it too.
+    """
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr(tempfile, "tempdir", None)
 
 
 @pytest.fixture(autouse=True)

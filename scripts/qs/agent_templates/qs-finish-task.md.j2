@@ -40,13 +40,6 @@ The user is abandoning the task or cleaning up after `/setup-task` /
 
 1. Inspect the worktree for unsaved work:
    ```bash
-   python scripts/qs/cleanup_worktree.py \
-       --work-dir "{{worktree}}" \
-       --issue {{issue}} \
-       --dry-run
-   ```
-   Then check status without removing:
-   ```bash
    git -C "{{worktree}}" status --porcelain
    git -C "{{worktree}}" log @{u}..HEAD --oneline 2>/dev/null || echo "(no upstream)"
    ```

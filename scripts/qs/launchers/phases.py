@@ -100,8 +100,7 @@ def resolve_agent_for_next_cmd(next_cmd: str) -> str:
     Accepts either the slash form (``"/create-plan"`` — what older
     callers pass) or the bare phase name (``"create-plan"``). Raises
     ``UnknownPhaseError`` (a ``ValueError`` subclass) on any unknown
-    phase. There is **no** silent fallback: free-form prompts get the
-    separate ``--next-prompt`` arg.
+    phase. There is **no** silent fallback.
 
     Args:
         next_cmd: ``"/create-plan"`` or ``"create-plan"`` etc.

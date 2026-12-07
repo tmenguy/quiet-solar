@@ -10,8 +10,7 @@ Usage::
         --next-cmd "/create-plan" \\
         --work-dir /path/to/worktree \\
         --issue 42 \\
-        --title "Story 3.2: foo bar" \\
-        [--next-prompt "Begin your phase protocol."]
+        --title "Story 3.2: foo bar"
 
 ``--next-cmd`` accepts both ``/create-plan`` and ``create-plan``; it is
 resolved through ``launchers/phases.py`` (a static dict, so this script
@@ -46,18 +45,12 @@ def main() -> None:
         required=True,
         help=(
             "Phase name for the next step, bare ('create-plan') or with a "
-            "leading slash ('/create-plan'). See --next-prompt for an initial "
-            "prompt that loads into the new session."
+            "leading slash ('/create-plan')."
         ),
     )
     parser.add_argument("--work-dir", required=True, help="Worktree the new session should open in")
     parser.add_argument("--issue", type=int, required=True)
     parser.add_argument("--title", required=True)
-    parser.add_argument(
-        "--next-prompt",
-        default=None,
-        help="Optional preload prompt for the new session.",
-    )
     args = parser.parse_args()
 
     # In main() rather than an argparse ``type=``: this script reports user
@@ -127,7 +120,6 @@ def main() -> None:
             args.issue,
             args.title,
             next_cmd=args.next_cmd,
-            next_prompt=args.next_prompt,
             caller="next_step",
             lane=lane,
         )

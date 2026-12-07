@@ -129,21 +129,6 @@ def test_build_payload_preserves_launch_opts_and_workdir() -> None:
     assert script.index("--dangerously-skip-permissions") < script.index("--agent")
 
 
-def test_build_payload_appends_next_prompt_when_provided() -> None:
-    """``next_prompt`` is appended as a positional initial prompt."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    payload = claude_launcher.build_payload(
-        "/tmp/work",
-        7,
-        "Title",
-        next_cmd="finish-task",
-        next_prompt="please ship it",
-    )
-    script = _read_script(payload["new_context"])
-    assert "please ship it" in script
-
-
 # --------------------------------------------------------------------------- #
 # Shell-escaping regression — lock that the agent name reaches the script via
 # ``shlex.quote`` so a hypothetical agent name with whitespace or quotes

@@ -176,8 +176,7 @@ to grep the entire tree to figure out what an `ack` is.
   dev-infra paths changed → skip ruff/mypy/translations/coverage, run
   only changed tests), **ui-only** (only `ui/*.j2` and `ui/resources/**`
   changed → skip lint/coverage, run `tests/test_dashboard_rendering.py`
-  plus any changed tests). Required before every commit; `--full`
-  forces the full suite.
+  plus any changed tests). Required before every commit.
 - **Templated agents** — agents defined by one Jinja template per agent
   under `scripts/qs/agent_templates/` and rendered per worktree into the
   gitignored `.claude/agents/` by `scripts/qs/render_agents.py`.

@@ -165,7 +165,6 @@ def _claude_command(
     title: str,
     *,
     agent: str,
-    next_prompt: str | None,
 ) -> str:
     """Build a short ``sh /tmp/qs_launch_<N>.sh`` one-liner to open Claude.
 
@@ -182,8 +181,6 @@ def _claude_command(
         f"cd {safe_dir} && "
         f"claude {CLAUDE_LAUNCH_OPTS} --agent {safe_agent} --name {safe_title}"
     )
-    if next_prompt is not None:
-        full_cmd += f" {shlex.quote(next_prompt)}"
 
     script_path = Path(tempfile.gettempdir()) / f"qs_launch_{issue}.sh"
     script_path.write_text(f"#!/bin/sh\n{full_cmd}\n")
@@ -545,7 +542,6 @@ def build_payload(
     title: str,
     *,
     next_cmd: str,
-    next_prompt: str | None = None,
     caller: Caller = "next_step",
     lane: str | None = None,
 ) -> dict:
@@ -575,7 +571,6 @@ def build_payload(
             (e.g. ``"/create-plan"``).  Surfaced as ``same_context`` so
             the agent can suggest the user run it in the current session
             if they prefer.
-        next_prompt: Optional preload prompt for the new session.
         caller: Which script is handing off. ``"next_step"`` (a
             mid-pipeline phase handoff) additionally gets ``handoff_text``;
             ``"setup_task"`` keeps its own inline block in the setup-task
@@ -598,7 +593,7 @@ def build_payload(
 
     Raises:
         ValueError: if ``next_cmd`` is not a known phase. No silent
-            fallback — free-form prompts go through ``--next-prompt``.
+            fallback.
     """
     agent = resolve_agent_for_next_cmd(next_cmd)
     # Best-effort CLI floor check: warn to stderr if the local
@@ -620,9 +615,7 @@ def build_payload(
     # pin that is deterministically absent on ``--no-worktree`` and
     # silently absent on any write failure.
     pinned = _write_phase_agent(work_dir, agent, effort)
-    new_context = _claude_command(
-        work_dir, issue, title, agent=agent, next_prompt=next_prompt,
-    )
+    new_context = _claude_command(work_dir, issue, title, agent=agent)
 
     payload: dict = {
         "agent": agent,

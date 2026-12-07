@@ -89,19 +89,6 @@ def test_launched_from_inside_the_worktree_still_removes_it(main_and_worktree) -
     assert "QS_77" in _branches(main)
 
 
-def test_dry_run_reports_and_touches_nothing(main_and_worktree, monkeypatch, capsys) -> None:
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    out = _run_main(monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--dry-run"])
-    assert out == {
-        "status": "dry_run",
-        "would_remove_worktree": str(work),
-        "would_push": False,
-        "issue": 77,
-    }
-    assert work.exists() and "QS_77" in _branches(main)
-
-
 def test_dir_gone_errors(
     main_and_worktree, monkeypatch, capsys
 ) -> None:

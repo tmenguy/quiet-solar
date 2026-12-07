@@ -40,6 +40,15 @@ def _main(capsys: pytest.CaptureFixture[str], argv: list[str]) -> tuple[int, dic
     return rc, json.loads(capsys.readouterr().out)
 
 
+def _read(issue: int) -> dict[str, Any]:
+    """The issue's links as :func:`issue_links.read_links` returns them, without the body."""
+    import issue_links  # type: ignore[import-not-found]
+
+    links = issue_links.read_links(issue)
+    links.pop("body")
+    return links
+
+
 def _statuses(out: dict[str, Any]) -> list[tuple[str, int, str]]:
     return [(link["type"], link["target"], link["status"]) for link in out["links"]]
 
@@ -49,7 +58,7 @@ def _statuses(out: dict[str, Any]) -> list[tuple[str, int, str]]:
 # ---------------------------------------------------------------------------
 
 
-def test_show_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+def test_read_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
     gh.add(467, title="Native links", state="CLOSED")
     gh.add(471, title="Follow-ups", state="OPEN")
     gh.add(
@@ -61,9 +70,8 @@ def test_show_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.Capture
         body="hidden",
     )
 
-    rc, out = _main(capsys, ["show", "--issue", "470"])
+    out = _read(470)
 
-    assert rc == 0
     assert out == {
         "issue": 470,
         "title": "What's next",
@@ -87,12 +95,11 @@ def test_show_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.Capture
     assert flag_of(read, "name=") == "-F"
 
 
-def test_show_without_links(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+def test_read_without_links(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
     gh.add(12, title="Plain")
 
-    rc, out = _main(capsys, ["show", "--issue", "12"])
+    out = _read(12)
 
-    assert rc == 0
     assert out["parent"] is None
     assert out["blocked_by"] == []
     assert len(gh.select("read")) == 1
@@ -189,27 +196,6 @@ def test_read_links_lets_a_subprocess_exception_propagate(monkeypatch: pytest.Mo
     monkeypatch.setattr(utils, "run", boom)
     with pytest.raises(FileNotFoundError):
         issue_links.read_links(5)
-
-
-@pytest.mark.parametrize("cause", ["link-error", "no-gh"])
-def test_show_failure_exits_1(
-    monkeypatch: pytest.MonkeyPatch, gh: FakeGitHub, capsys: pytest.CaptureFixture[str], cause: str
-) -> None:
-    import utils  # type: ignore[import-not-found]
-
-    if cause == "link-error":
-        gh.refuse = {"read"}
-    else:
-
-        def boom(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-            raise FileNotFoundError("gh")
-
-        monkeypatch.setattr(utils, "run", boom)
-
-    rc, out = _main(capsys, ["show", "--issue", "5"])
-
-    assert rc == 1
-    assert set(out) == {"error", "detail"}
 
 
 # ---------------------------------------------------------------------------
@@ -715,8 +701,7 @@ def test_links_to_other_repositories_are_left_out(gh: FakeGitHub, capsys: pytest
     gh.add(10, parent=900, blocked_by=[901, 12])
     gh.null_blocker = True
 
-    rc, out = _main(capsys, ["show", "--issue", "10"])
-    assert rc == 0
+    out = _read(10)
     assert out["parent"] is None
     assert out["blocked_by"] == [
         {"number": 12, "title": "An issue", "state": "open", "state_reason": "", "closed_at": None}
@@ -849,9 +834,8 @@ def test_errors_on_links_the_token_cannot_see_are_ignored(gh: FakeGitHub, capsys
         }
     )
 
-    rc, out = _main(capsys, ["show", "--issue", "5"])
+    out = _read(5)
 
-    assert rc == 0
     assert out["parent"] is None
     assert out["blocked_by"] == [_OPEN_3]
 
@@ -960,9 +944,8 @@ def test_a_parent_answered_with_an_error_comes_from_the_text_copy(
         }
     )
 
-    rc, out = _main(capsys, ["show", "--issue", "5"])
+    out = _read(5)
 
-    assert rc == 0
     assert out["parent"] == parent
 
 
@@ -1024,9 +1007,8 @@ def test_a_blocker_answered_with_an_error_comes_from_the_text_copy(
     blocker the pipeline wrote; a hidden issue, never written, stays out."""
     gh.read_answer = _null_blocker_answer(body)
 
-    rc, out = _main(capsys, ["show", "--issue", "5"])
+    out = _read(5)
 
-    assert rc == 0
     assert out["blocked_by"] == blocked_by
 
 
@@ -1095,9 +1077,8 @@ def test_text_copy_blocker_has_empty_title_and_reason(gh: FakeGitHub, capsys: py
     """AC-9: a ref taken from the text copy keeps ``state: "unknown"``."""
     gh.read_answer = _null_blocker_answer(_block("- Blocked by: #12"))
 
-    rc, out = _main(capsys, ["show", "--issue", "5"])
+    out = _read(5)
 
-    assert rc == 0
     assert out["blocked_by"] == [_OPEN_3, _COPY_12]
 
 

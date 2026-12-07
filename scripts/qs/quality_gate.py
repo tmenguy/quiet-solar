@@ -2,24 +2,18 @@
 """Run all quality gates and report results.
 
 Usage:
-    python scripts/qs/quality_gate.py [--fix] [--json] [--cache] [--no-cache] [--full]
+    python scripts/qs/quality_gate.py
     python scripts/qs/quality_gate.py --quick PATH [PATH ...]
     python scripts/qs/quality_gate.py --impacted
     python scripts/qs/quality_gate.py --seed-testmon [--detached --seed-token T]
     python scripts/qs/quality_gate.py --seed-testmon-follow --seed-token T
 
 Options:
-    --fix                    Auto-fix what can be fixed (ruff format, ruff check --fix)
-    --json                   Output JSON instead of human-readable text
-    --cache                  Enable caching — skip gates if git state matches a previous pass
-    --no-cache               Force fresh run even when --cache is present
-    --full                   Force full gate run even if only dev/test files changed
     --quick PATH [PATH ...]  Fast iteration: run only the cited test paths (files
                              or directories) with sysmon; skip ruff/mypy/
-                             translations/coverage/cache/scope. xdist is used
-                             only above a small-run threshold (QS-290) — small
+                             translations/coverage/scope. xdist is used
+                             only above a small-run threshold — small
                              targets run single-process to skip the spin-up.
-                             Mutex with --cache/--no-cache/--full/--fix.
     --impacted               Inner-loop gate (QS-276): run only the testmon-selected
                              tests under --cov=<package>, write coverage.xml, then
                              diff-cover --fail-under=100 against the resolved diff
@@ -28,7 +22,7 @@ Options:
                              QS-371: also runs the CI-mirrored cheap checks (ruff
                              lint / ruff format / mypy / translations) when the
                              change set can move them — see `check_impacted`.
-                             Mutex with --quick/--cache/--no-cache/--full/--fix.
+                             Mutex with --quick.
     --seed-testmon           Sanctioned non-gate subcommand: refresh .testmondata via
                              `pytest --testmon` (no coverage, no pass/fail verdict).
                              Used by finish-task to rebuild the main baseline.
@@ -43,7 +37,7 @@ Smart scope detection:
     When only dev-infrastructure files are modified (tests/, legacy/, docs/,
     scripts/, *.md, .claude/), the quality gate skips the
     full suite (ruff, mypy, translations, full pytest+coverage) and only runs
-    the modified test files. Use --full to override.
+    the modified test files.
 
 Exit codes:
     0 = all gates pass
@@ -54,8 +48,7 @@ Exit codes:
     2 = argument parsing error (e.g., --quick with no paths, or mutex violation)
     3 = required tooling missing (--impacted: testmon / diff-cover not importable;
         --seed-testmon-follow: marker missing/unreadable past the startup grace)
-    4 = --impacted could not resolve a diff base in CI
-        (--seed-testmon-follow: no terminal state within the max wait — re-attach)
+    4 = --seed-testmon-follow: no terminal state within the max wait — re-attach
     5 = --seed-testmon-follow: a foreign token owns the marker — this run was
         superseded / taken over, OR its start could not be confirmed (both
         safe-to-close). Exit codes 1/3/4 are REUSED by --seed-testmon-follow with
@@ -71,7 +64,6 @@ import json
 import math
 import os
 import re
-import shlex
 import signal
 import sqlite3
 import subprocess
@@ -252,123 +244,38 @@ def _has_xdist() -> bool:
     return _HAS_XDIST_CACHE
 
 
-_WORKERS_ENV = "QS_QG_PYTEST_WORKERS"
-
-
 def _pytest_workers() -> str | None:
-    """Return the worker count for `pytest -n`, or None for serial mode.
-
-    Returns None when:
-    - `pytest-xdist` is not available in the venv, or
-    - `QS_QG_PYTEST_WORKERS` is set to `"0"` or all-whitespace/empty
-      (explicit serial mode).
-
-    Defaults to `"auto"` when xdist is present and no override is set.
-
-    The raw env value is normalized: leading/trailing whitespace is stripped,
-    case-insensitive `"auto"` is accepted, and positive integers are returned
-    as their canonical decimal string. Invalid values (negative numbers,
-    non-numeric text) emit a one-line stderr warning and fall back to `"auto"`
-    rather than silently breaking pytest's argparse with an unfriendly error.
-    """
-    if not _has_xdist():
-        return None
-    raw = os.environ.get(_WORKERS_ENV, "auto")
-    val = raw.strip()
-    if val == "" or val == "0":
-        return None
-    if val.lower() == "auto":
-        return "auto"
-    try:
-        parsed = int(val)
-    except ValueError:
-        sys.stderr.write(f'[pytest] invalid {_WORKERS_ENV}={raw!r}, falling back to "auto"\n')
-        sys.stderr.flush()
-        return "auto"
-    if parsed > 0:
-        return str(parsed)
-    sys.stderr.write(f'[pytest] invalid {_WORKERS_ENV}={raw!r}, falling back to "auto"\n')
-    sys.stderr.flush()
-    return "auto"
+    """`"auto"` for `pytest -n` when `pytest-xdist` is in the venv, else None (serial)."""
+    return "auto" if _has_xdist() else None
 
 
-# QS-290 (S-1): at or below this many collected tests, `check_pytest_files`
-# runs single-process — xdist's per-worker whole-target collection costs more
+# At or below this many collected tests, `check_pytest_files` runs
+# single-process — xdist's per-worker whole-target collection costs more
 # than the parallelism saves.
 #
-# 50 is a deliberately CONSERVATIVE constant, not a tuned value. Supporting
+# 50 is a deliberately conservative constant, not a tuned value. Supporting
 # measurements (10 cores): 43 tests → serial 11.5 s vs xdist 16.8 s (pytest
 # phase); 35 real-HA tests → serial 6.34 s vs xdist 6.78 s (i.e. serial is at
-# worst neutral there). Above the threshold nothing changes. Below it, the
-# worst case is a sub-50 target of unusually slow tests losing a bounded few
-# seconds — and `QS_QG_PYTEST_WORKERS=auto` forces xdist back. Deliberately
-# NOT an env knob: one more tuning surface for a bounded, recoverable cost.
+# worst neutral there). Above the threshold nothing changes.
 _SERIAL_MAX_TESTS = 50
-
-
-def _workers_env_is_explicit() -> bool:
-    """True iff `QS_QG_PYTEST_WORKERS` carries a value we can act on verbatim.
-
-    Provenance cannot come from `_pytest_workers()`'s return value (`"auto"` for
-    both unset and `auto`), so it is read from the environment here. A MALFORMED value is deliberately NOT explicit —
-    `_pytest_workers()` already warns and falls back to `"auto"` for `autoo` /
-    `-1` / `4x`, and honouring the typo as a deliberate xdist request silently
-    cost a small target its serial fast path. Accepted spellings mirror
-    `_pytest_workers()` exactly: empty, `0`, case-insensitive `auto`, or a
-    positive integer.
-    """
-    raw = os.environ.get(_WORKERS_ENV)
-    if raw is None:
-        return False
-    val = raw.strip()
-    if val == "" or val == "0" or val.lower() == "auto":
-        return True
-    try:
-        return int(val) > 0
-    except ValueError:
-        return False
 
 
 def _resolve_files_workers(count: int | None) -> str | None:
     """Worker count for `check_pytest_files`, or None for single-process.
 
-    QS-290 (S-1). Decision order:
-
-    Checked in this order — the order matters, and the table is the contract:
-
-    | Condition                            | Result                       |
-    | ------------------------------------ | ---------------------------- |
-    | `QS_QG_PYTEST_WORKERS` **valid**     | `_pytest_workers()` verbatim |
-    | xdist unavailable                    | serial (unchanged)           |
-    | `count is None` (unknown)            | `-n auto`                    |
-    | `count <= _SERIAL_MAX_TESTS`         | serial (fast path)           |
-    | otherwise                            | `-n auto`                    |
-
-    Explicitness is detected from the environment, NOT from
-    `_pytest_workers()`'s return value: that returns `"auto"` both when the
-    var is unset and when it is set to `auto`, so it cannot carry provenance.
-    An explicit request must win over the threshold in BOTH directions
-    (`0` → serial on a huge target; `8` → `-n 8` on a tiny one).
-
-    A MALFORMED value (`autoo`, `-1`, `4x`) counts as UNSET, not as an explicit
-    request: `_pytest_workers()` warns and falls
-    back to `"auto"` for those, and treating the typo as deliberate silently
-    forced xdist onto a 3-test target, losing the fast path with no way for the
-    user to tell why. The warning still fires — only the provenance changes.
+    | Condition                    | Result             |
+    | ---------------------------- | ------------------ |
+    | xdist unavailable            | serial             |
+    | `count is None` (unknown)    | `-n auto`          |
+    | `count <= _SERIAL_MAX_TESTS` | serial (fast path) |
+    | otherwise                    | `-n auto`          |
 
     Emits the fast-path rationale on stderr directly rather than via `_emit`
     (which would double-prefix). The `[pytest]` prefix is neutral because this
     also serves the dev-only / ui-only scopes, not just `--quick`.
     """
     workers = _pytest_workers()
-    # Explicitness is checked FIRST so an explicit request is honoured *as such*
-    # (including `0`/`""` → None → serial), rather than arriving at the same
-    # answer via a `workers is None` short-circuit that made the decision table
-    # above describe a path the code did not take.
-    if _workers_env_is_explicit():
-        return workers
     if workers is None:
-        # xdist missing — nothing to demote.
         return None
     if count is not None and count <= _SERIAL_MAX_TESTS:
         sys.stderr.write(
@@ -387,18 +294,6 @@ def _pytest_env() -> dict[str, str]:
     the faster `sys.monitoring` core on Python 3.12+.
     """
     return {**os.environ, "COVERAGE_CORE": "sysmon"}
-
-
-CACHE_FILE = REPO_ROOT / ".quality_gate_cache"
-
-
-def _get_git_state() -> tuple[str, str, bool]:
-    """Return (branch_name, commit_hash, is_clean) from git."""
-    branch = _run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
-    commit = _run(["git", "rev-parse", "HEAD"]).stdout.strip()
-    status = _run(["git", "status", "--porcelain", "-uno"]).stdout.strip()
-    is_clean = len(status) == 0
-    return branch, commit, is_clean
 
 
 def _get_changed_files() -> list[str]:
@@ -518,40 +413,6 @@ def _detect_scope(changed_files: list[str]) -> dict:
         "changed_test_files": test_files,
         "reason": f"only dev/test files changed ({_plural(len(changed_files), 'file')})",
     }
-
-
-def _read_cache() -> dict | None:
-    """Read and validate the cache file. Return None if missing or invalid."""
-    if not CACHE_FILE.exists():
-        return None
-    try:
-        data = json.loads(CACHE_FILE.read_text())
-    except json.JSONDecodeError, OSError:
-        return None
-    if not isinstance(data, dict) or "branch" not in data or "commit" not in data:
-        return None
-    return data
-
-
-def _write_cache(branch: str, commit: str, results: list[dict]) -> None:
-    """Write cache file with current git state and gate results."""
-    data = {
-        "branch": branch,
-        "commit": commit,
-        "all_passed": True,
-        "results": results,
-        "timestamp": datetime.now(tz=UTC).isoformat(),
-    }
-    CACHE_FILE.write_text(json.dumps(data, indent=2))
-
-
-def _is_cache_valid(cache: dict | None, branch: str, commit: str, is_clean: bool) -> bool:
-    """Check if cached results match the current git state."""
-    if cache is None:
-        return False
-    if not is_clean:
-        return False
-    return cache.get("branch") == branch and cache.get("commit") == commit
 
 
 _PROGRESS_CHARS = ".FEsxX"
@@ -941,19 +802,15 @@ def _stream_pytest(
 def check_pytest() -> dict:
     """Run pytest with 100% coverage check and progress reporting.
 
-    Adds `-n <workers>` when `pytest-xdist` is available (configurable via
-    `QS_QG_PYTEST_WORKERS`, default `"auto"`), prepends `--cov-report=`
-    before `--cov-report=term-missing` to override `pytest.ini`'s html
-    default without wiping our explicit report, and runs the subprocess
-    with `COVERAGE_CORE=sysmon` (set inside `_stream_pytest`).
+    Adds `-n auto` when `pytest-xdist` is available, prepends
+    `--cov-report=` before `--cov-report=term-missing` to override
+    `pytest.ini`'s html default without wiping our explicit report, and
+    runs the subprocess with `COVERAGE_CORE=sysmon` (set inside
+    `_stream_pytest`).
 
-    Stderr warnings (mutually exclusive):
-    - `[pytest] xdist not available, running single-process`
-      when pytest-xdist is missing from the venv (silent fallback would
-      otherwise hide a major perf regression);
-    - `[pytest] QS_QG_PYTEST_WORKERS=<v> — running single-process by request`
-      when xdist is available but the user explicitly forced serial mode
-      via the env var (acknowledges the override took effect).
+    Warns on stderr (`[pytest] xdist not available, running
+    single-process`) when pytest-xdist is missing from the venv: a silent
+    fallback would hide a major perf regression.
     """
     cmd = [
         VENV_PYTHON,
@@ -974,13 +831,7 @@ def check_pytest() -> dict:
     if workers is not None:
         cmd.extend(["-n", workers])
     else:
-        # Emit a serial-mode rationale so users see *why* xdist isn't in use.
-        if not _has_xdist():
-            sys.stderr.write("[pytest] xdist not available, running single-process\n")
-        else:
-            # xdist available, but user-forced serial via QS_QG_PYTEST_WORKERS=0 or "".
-            raw = os.environ.get(_WORKERS_ENV, "").strip()
-            sys.stderr.write(f"[pytest] {_WORKERS_ENV}={raw!r} — running single-process by request\n")
+        sys.stderr.write("[pytest] xdist not available, running single-process\n")
         sys.stderr.flush()
     return _stream_pytest(cmd)
 
@@ -988,16 +839,14 @@ def check_pytest() -> dict:
 def check_pytest_files(test_files: list[str]) -> dict:
     """Run pytest on specific test paths (files or directories), no coverage.
 
-    Honours `_pytest_workers()` for xdist parallelization — same resolver as
-    the full gate (`check_pytest`), so `QS_QG_PYTEST_WORKERS` overrides apply
-    here too. Serial fallback is SILENT when xdist is missing or explicitly
-    disabled (only the full gate warns about those, to avoid duplicate noise
-    from the dev-only fast path and `--quick`) — but the QS-290 threshold
-    demotion below DOES announce itself, since that one is our own decision
-    rather than the environment's (this
-    docstring previously claimed "no stderr warning" without qualification).
+    Uses `_pytest_workers()` for xdist parallelization — same resolver as
+    the full gate (`check_pytest`). Serial fallback is silent when xdist is
+    missing (only the full gate warns about it, to avoid duplicate noise
+    from the dev-only fast path and `--quick`) — but the threshold
+    demotion below does announce itself, since that one is our own decision
+    rather than the environment's.
 
-    QS-290 (S-1) serial fast path: xdist's spin-up (one whole-target
+    Serial fast path: xdist's spin-up (one whole-target
     collection per worker, each re-importing the HA-heavy conftest) costs
     several seconds regardless of how few tests run. Measured on a 43-test
     target: serial 11.5 s vs xdist 16.8 s (pytest phase). So a target at or
@@ -1031,13 +880,10 @@ def check_pytest_files(test_files: list[str]) -> dict:
     return _stream_pytest(cmd, total_tests=count if count is not None else _LEARN_FROM_STREAM)
 
 
-def check_ruff_lint(fix: bool = False) -> dict:
+def check_ruff_lint() -> dict:
     """Run ruff check."""
     _emit("ruff_lint", "running")
-    cmd = [_venv_tool("ruff"), "check", str(SRC_DIR)]
-    if fix:
-        cmd.append("--fix")
-    result = _run(cmd)
+    result = _run([_venv_tool("ruff"), "check", str(SRC_DIR)])
     passed = result.returncode == 0
     _emit("ruff_lint", "PASS" if passed else "FAIL")
     return {
@@ -1049,14 +895,10 @@ def check_ruff_lint(fix: bool = False) -> dict:
     }
 
 
-def check_ruff_format(fix: bool = False) -> dict:
+def check_ruff_format() -> dict:
     """Run ruff format check."""
     _emit("ruff_format", "running")
-    if fix:
-        cmd = [_venv_tool("ruff"), "format", str(SRC_DIR)]
-    else:
-        cmd = [_venv_tool("ruff"), "format", "--check", str(SRC_DIR)]
-    result = _run(cmd)
+    result = _run([_venv_tool("ruff"), "format", "--check", str(SRC_DIR)])
     passed = result.returncode == 0
     _emit("ruff_format", "PASS" if passed else "FAIL")
     return {
@@ -1163,13 +1005,11 @@ def _run_cheap_gates_parallel(
 ) -> list[dict]:
     """Run cheap gates concurrently and return their results (unordered).
 
-    Each spec is `(callable, kwargs, gate_names)`. The callable returns
-    either a single result dict or a list of result dicts (the latter is
-    used by the M1 serialized ruff-pair wrapper that produces two results
-    from one future). `gate_names` lists the gate names this callable
-    is responsible for — used to synthesize failure results when the
-    callable raises (S6), so an unhandled exception in one gate doesn't
-    abort the whole pipeline and let the traceback escape `main()`.
+    Each spec is `(callable, kwargs, gate_names)`. The callable returns one
+    result dict. `gate_names` lists the gate names this callable is
+    responsible for — used to synthesize failure results when the callable
+    raises, so an unhandled exception in one gate doesn't abort the whole
+    pipeline and let the traceback escape `main()`.
     """
     results: list[dict] = []
     with ThreadPoolExecutor(max_workers=len(specs)) as pool:
@@ -1190,60 +1030,30 @@ def _run_cheap_gates_parallel(
                         }
                     )
                 continue
-            # The ruff-pair composite returns list[dict]; everything else
-            # returns a single dict.
-            if isinstance(result, list):
-                results.extend(result)
-            else:
-                results.append(result)
+            results.append(result)
     return results
 
 
-def _output_results(
-    results: list[dict],
-    *,
-    all_passed: bool,
-    cached: bool,
-    json_mode: bool,
-    scope: str = "full",
-) -> None:
-    """Print gate results in human-readable or JSON format."""
-    if json_mode:
-        print(
-            json.dumps(
-                {
-                    "all_passed": all_passed,
-                    "cached": cached,
-                    "scope": scope,
-                    "gates": results,
-                },
-                indent=2,
-            )
-        )
+def _output_results(results: list[dict], *, all_passed: bool) -> None:
+    """Print the gate results."""
+    for r in results:
+        status = "PASS" if r["passed"] else "FAIL"
+        print(f"  [{status}] {r['name']}")
+        # Detail and stderr, each its first 5 lines, detail first: a generator
+        # failure's detail says "see stderr below", and ruff/mypy can populate
+        # both.
+        if not r["passed"]:
+            for field in ("detail", "stderr"):
+                reason = r.get(field)
+                if reason:
+                    for line in reason.split("\n")[:5]:
+                        print(f"         {line}")
+    print()
+    if all_passed:
+        print("All quality gates passed.")
     else:
-        if cached:
-            print("  [CACHED] All gates passed (cached result)\n")
-        else:
-            for r in results:
-                status = "PASS" if r["passed"] else "FAIL"
-                print(f"  [{status}] {r['name']}")
-                # QS-371 (R2): print detail AND stderr (each first 5 lines,
-                # skipping whichever is empty), detail first. Mirrors
-                # `_impacted_cheap_checks`. A generator failure's detail says
-                # "see stderr below", and ruff/mypy can populate both — showing
-                # only one (the old `detail or stderr`) hid the other.
-                if not r["passed"]:
-                    for field in ("detail", "stderr"):
-                        reason = r.get(field)
-                        if reason:
-                            for line in reason.split("\n")[:5]:
-                                print(f"         {line}")
-            print()
-            if all_passed:
-                print("All quality gates passed.")
-            else:
-                failed = [r["name"] for r in results if not r["passed"]]
-                print(f"FAILED gates: {', '.join(failed)}")
+        failed = [r["name"] for r in results if not r["passed"]]
+        print(f"FAILED gates: {', '.join(failed)}")
 
 
 # --- QS-276: impacted-tests inner loop (`--impacted`) + testmon seeding ---
@@ -1312,11 +1122,6 @@ _FETCH_TIMEOUT_SECONDS = 15.0
 # main the stale ref may not be an ancestor at all, but the window is 10
 # minutes and the existing code already tolerates a stale base when a fetch
 # fails — so this is not a new class of risk.
-#
-# CI always fetches fresh — and `_resolve_diff_base` now ENFORCES that by
-# bypassing the TTL under `_is_ci()`. Previously
-# this line was an unbacked assertion: `actions/checkout` leaves a seconds-old
-# `FETCH_HEAD`, which would have made CI skip its own fetch.
 _FETCH_TTL_SECONDS = 600.0
 
 # QS-276 review-fix NH1: bound the diff-cover subprocess too — a
@@ -1324,26 +1129,6 @@ _FETCH_TTL_SECONDS = 600.0
 # as an unbounded fetch (S1). diff-cover only parses an already-written
 # coverage.xml + a git diff, so a generous cap is safe.
 _DIFF_COVER_TIMEOUT_SECONDS = 60.0
-
-# Static decision (Design A): whether the pinned pytest-testmon attributes
-# per-test coverage correctly across xdist workers, so the selection /
-# seeding passes can run in parallel.
-#
-# QS-276 review-fix: empirically verified TRUE for pytest-testmon==2.2.0 +
-# pytest-xdist==3.8.0. testmon 2.2.0 ships first-class xdist support
-# (`TestmonXdistSync`, `pytest_xdist_node_collection_finished`,
-# controller↔worker `workerinput` plumbing). Probed on a throwaway repo:
-# under `-n auto` the superset property holds exactly (no-op → 0 selected,
-# covered edit → reselect, uncovered edit → 0) AND testmon ⊕ pytest-cov
-# combine the per-worker `.coverage` files into a valid `coverage.xml`
-# that diff-cover reads at 100%. Leaving this serial made the select-all
-# worst case (~45 min) *slower* than the `-n auto` full gate — the whole
-# point of the inner loop is lost. A *runtime* probe of testmon's own
-# xdist support would add an uncoverable branch, so this stays a module
-# constant; `_pytest_workers()` (already probed + tested) still decides
-# the actual worker count and honours `QS_QG_PYTEST_WORKERS`.
-_TESTMON_SUPPORTS_XDIST = True
-
 
 def _impacted_tooling_available() -> bool:
     """Return True iff `testmon` AND `diff_cover` import from VENV_PYTHON.
@@ -1547,28 +1332,18 @@ def _resolve_diff_base() -> str | None:
     upstream). The base is live git, independent of the seeded
     `.testmondata`.
 
-    QS-276 review-fix NH2: a candidate ref is only accepted if it shares
-    a merge-base with HEAD. A shallow CI clone (`fetch-depth: 1`) can
-    resolve `origin/main` to a commit with no common ancestor, which
-    would make diff-cover diff against unrelated history and report a
-    spuriously huge changed-line set. An unreachable ref is skipped (and
-    a warning emitted); if nothing reachable resolves, we return None and
-    the caller applies the no-base policy (warn-skip locally, exit 4 CI).
+    A candidate ref is only accepted if it shares a merge-base with HEAD:
+    a shallow clone can resolve `origin/main` to a commit with no common
+    ancestor, which would make diff-cover diff against unrelated history
+    and report a spuriously huge changed-line set. An unreachable ref is
+    skipped (and a warning emitted); if nothing reachable resolves, we
+    return None and the caller warns and skips the diff-coverage check.
 
-    QS-290 (S-7): the fetch is TTL-cached on when `origin/main` was last
-    fetched. If the base then fails to resolve, the fetch is retried ONCE — a
-    skipped fetch must never be the reason we give up (a fresh worktree with a
-    stale marker copy could otherwise report "no diff base" and exit 4 in CI).
-
-    The TTL is **bypassed under CI**. The
-    `_FETCH_TTL_SECONDS` rationale asserts "CI always fetches fresh", and
-    nothing enforced it — `actions/checkout` leaves a seconds-old `FETCH_HEAD`,
-    so a CI `--impacted` would have skipped its own fetch and resolved against
-    whatever base checkout happened to leave. The retry-once path only rescues
-    `base is None`, not resolvable-but-stale, so the bypass is the safe default.
+    The fetch is TTL-cached on when `origin/main` was last fetched. If the
+    base then fails to resolve, the fetch is retried ONCE — a skipped fetch
+    must never be the reason we give up.
     """
-    # CI: don't even probe the marker — the answer cannot change the decision.
-    age = None if _is_ci() else _fetch_head_age()
+    age = _fetch_head_age()
     if age is not None and age < _FETCH_TTL_SECONDS:
         skipped_fetch = True
         _emit("impacted", f"diff base: fetch skipped (origin/main fetched {_fmt_fetch_age(age)} ago)")
@@ -1578,8 +1353,8 @@ def _resolve_diff_base() -> str | None:
     base = _resolve_base_ladder()
     if base is None and skipped_fetch:
         _fetch_origin_main()
-        # The first walk already emitted any NH2
-        # shallow-clone warning; repeating it for the same invocation is noise.
+        # The first walk already emitted any shallow-clone warning;
+        # repeating it for the same invocation is noise.
         base = _resolve_base_ladder(warn=False)
     return base
 
@@ -1820,7 +1595,7 @@ def _impacted_cheap_checks(paths: list[str] | None) -> list[str]:
     QS-371 (D2). Names are ordered by `_CHEAP_GATE_ORDER`; `[]` means every
     selected gate passed or none was selected. The check functions are looked
     up as module globals on every call (as `main` does), so a test's
-    `patch.object` applies. With `fix=False` both ruff gates are read-only, so
+    `patch.object` applies. Both ruff gates are read-only, so
     running them concurrently is safe. The only side effect beyond the tools
     themselves is `check_translations` regenerating a stale `en.json` (D6).
     """
@@ -1830,8 +1605,8 @@ def _impacted_cheap_checks(paths: list[str] | None) -> list[str]:
         _emit("cheap-checks", "SKIP (no package .py / lint-config / translations-source change)")
         return []
     spec_for: dict[str, tuple[Callable[..., Any], dict[str, Any]]] = {
-        "ruff_format": (check_ruff_format, {"fix": False}),
-        "ruff_lint": (check_ruff_lint, {"fix": False}),
+        "ruff_format": (check_ruff_format, {}),
+        "ruff_lint": (check_ruff_lint, {}),
         "mypy": (check_mypy, {}),
         "translations": (check_translations, {}),
     }
@@ -1855,64 +1630,11 @@ def _impacted_cheap_checks(paths: list[str] | None) -> list[str]:
     return failed
 
 
-def _impacted_diagram_check(paths: list[str] | None, root: Path | None = None) -> list[str]:
-    """QS-404: fail on a stale SVG diagram; return `["diagrams"]` on failure, else `[]`.
-
-    testmon fingerprints only `.py` files, so a Markdown-only change set takes
-    the non-`.py` early exit and a stale diagram would surface only in CI's
-    `tests/qs/test_mermaid_svg.py::test_every_svg_in_docs_is_up_to_date`. This
-    step renders, in `--check` mode with the WORKTREE's renderer (what CI on
-    the PR runs), every changed `docs/**/*.md` that still exists — the same
-    `docs/` scope as CI; a file without an `@out` block renders nothing and
-    passes. A `None` listing (git failure) checks every `docs/**/*.md` —
-    fail-closed. Deliberately not triggered: a hand-edited `.svg` without a
-    changed `.md` (left to CI), and `scripts/qs/mermaid_svg.py` itself
-    (testmon selects `tests/qs/test_mermaid_svg.py` for it). Not a fifth
-    cheap gate: the full gate already runs the every-SVG test in its pytest
-    pass. Any exception — an unimportable renderer included — is an `error:`
-    line, never a traceback; a run without `docs/` Markdown never imports it.
-    """
-    root = root or REPO_ROOT
-    if paths is None:
-        sources = sorted((root / "docs").rglob("*.md"))
-    else:
-        sources = [
-            root / p for p in paths if p.startswith("docs/") and p.endswith(".md") and (root / p).is_file()
-        ]
-    if not sources:
-        _emit("diagrams", "SKIP (no docs/ Markdown changed)")
-        return []
-    try:
-        import mermaid_svg  # noqa: PLC0415 — sibling import, loaded only when a doc changed
-
-        code, report = mermaid_svg.run(sources, check=True)
-    except Exception as exc:  # noqa: BLE001 — a renderer crash is a FAIL line, not a traceback
-        code, report = 1, {"status": "error", "message": f"{type(exc).__name__}: {exc}"}
-    if code == 0:
-        _emit("diagrams", "PASS")
-        return []
-    top = root.resolve()
-    stale = report.get("stale")
-    if report.get("status") == "stale" and isinstance(stale, list):
-        for svg in stale:
-            _emit("diagrams", f"stale: {os.path.relpath(svg, top)}")
-    else:
-        _emit("diagrams", f"error: {report.get('message', report)}")
-    rel = " ".join(shlex.quote(os.path.relpath(src.resolve(), top)) for src in sources)
-    _emit("diagrams", f"fix: python scripts/qs/mermaid_svg.py render {rel}")
-    _emit("diagrams", "FAIL")
-    return ["diagrams"]
-
-
 def _with_cheap(rc: int, cheap_failed: list[str]) -> int:
-    """Fold the cheap-check verdict into the tail's exit code (QS-371, D4).
-
-    `cheap_failed` also carries `"diagrams"` when the stale-SVG check failed
-    (QS-404) — the verdict line then reads
-    `[impacted] FAIL (cheap checks failed: diagrams)`.
+    """Fold the cheap-check verdict into the tail's exit code.
 
     A cheap failure turns a 0 into 1; a non-zero tail code keeps its meaning
-    (1 test/coverage fail, 4 no base in CI). Either way the verdict is the LAST
+    (a test or coverage failure). Either way the verdict is the LAST
     line of the output, so it is not lost above the testmon output or after the
     non-`.py` exit's PASS lines.
     """
@@ -2371,8 +2093,8 @@ def _build_testmon_cmd() -> list[str]:
     before the XML report, and there is NO `--cov-fail-under` — the 100%
     verdict is delegated to diff-cover on the changed lines only (a
     whole-tree subset run is always <100% and would otherwise fail before
-    diff-cover runs). xdist is gated on the static `_TESTMON_SUPPORTS_XDIST`
-    constant.
+    diff-cover runs). testmon attributes per-test coverage correctly across
+    xdist workers, so the pass runs in parallel.
     """
     cmd = [
         VENV_PYTHON,
@@ -2413,10 +2135,9 @@ def _build_testmon_cmd() -> list[str]:
         "-o",
         "console_output_style=count",
     ]
-    if _TESTMON_SUPPORTS_XDIST:
-        workers = _pytest_workers()
-        if workers is not None:
-            cmd.extend(["-n", workers])
+    workers = _pytest_workers()
+    if workers is not None:
+        cmd.extend(["-n", workers])
     return cmd
 
 
@@ -2613,9 +2334,8 @@ def check_impacted() -> int:
     """Run the `--impacted` inner-loop gate; return the process exit code.
 
     Pipeline: tooling probe → orphan-shard hygiene → testmon DB hygiene →
-    lane check → CI-mirrored cheap checks (QS-371) → stale-SVG diagram check
-    (QS-404, `_impacted_diagram_check`) → non-`.py` early exit
-    (QS-290 S-4) → diff-base ladder → one `_run_impacted_pass` → (on an
+    lane check → CI-mirrored cheap checks → non-`.py` early exit →
+    diff-base ladder → one `_run_impacted_pass` → (on an
     incremental changed-line FAIL) exactly one self-heal rebuild + retry.
     Everything from the early exit on lives in `_check_impacted_tail`; its exit
     code is folded with the cheap-check verdict by `_with_cheap`.
@@ -2650,34 +2370,22 @@ def check_impacted() -> int:
     - Everything else (docs, other `scripts/`, `tests/`, agent files, UI
       assets) selects nothing and prints `[cheap-checks] SKIP`.
 
-    **Stale-SVG diagram check (QS-404).** Right after the cheap checks, on a
-    warm or a cold baseline alike: every changed `docs/**/*.md` (a `None`
-    listing: every `docs/**/*.md`) is rendered in `--check` mode, so a stale
-    SVG fails here as it does in CI. No `docs/` Markdown changed prints
-    `[diagrams] SKIP`. A failure joins the cheap-check verdict as `diagrams`.
-
     A cheap failure never short-circuits: the tail still runs, then a 0 becomes
     1 (`[impacted] FAIL (cheap checks failed: …)` as the last line) and a
-    non-zero tail code is kept (with a `note:` line). There is no `--fix`
-    under `--impacted`; each failing gate prints its fix / rerun command.
+    non-zero tail code is kept (with a `note:` line). Each failing gate
+    prints its fix / rerun command.
     Before the cheap checks, unchanged: exit 3 (tooling) and the lane-check
     failure (exit 1, an out-of-band declaration problem).
 
-    Ordering consequences worth knowing: because the early exit is evaluated
-    BEFORE `_resolve_diff_base`, a non-`.py` change set in CI whose base cannot
-    be resolved now returns 0 rather than the diagnostic exit 4. That is
-    deliberate — the diff-coverage verdict genuinely is vacuous either way, and
-    there is nothing for a resolvable base to add — but it IS a behaviour
-    change on the CI branch, so it is recorded here rather than left to be
-    rediscovered. And because the cheap checks run BEFORE the early exit
-    (QS-371), a non-`.py` change set that triggers them (a lint-config or
-    translations-source path) can now return 1.
+    Ordering consequence worth knowing: because the cheap checks run BEFORE
+    the early exit, a non-`.py` change set that triggers them (a lint-config
+    or translations-source path) can return 1.
 
     Exit codes: 0 pass · 1 selected-test failure OR diff-coverage <100% OR a
     CI-mirrored cheap check (ruff lint / ruff format / mypy / translations)
-    failed OR a stale / unrenderable SVG diagram (QS-404) OR lane-check failure · 3 testmon / diff-cover not importable ·
-    4 no diff base resolvable in CI (warn-and-skip → 0 locally so an offline
-    dev isn't blocked).
+    failed OR lane-check failure · 3 testmon / diff-cover not importable.
+    No resolvable diff base warns and skips the diff-coverage check (exit 0),
+    so an offline dev isn't blocked.
 
     Fail-safe: a corrupt / schema-incompatible `.testmondata` makes
     testmon select *all* tests (its native recovery), never silently
@@ -2743,12 +2451,11 @@ def check_impacted() -> int:
         return 1
 
     early_exit_paths = _impacted_early_exit_paths()
-    # QS-371 (D4): the CI-mirrored cheap checks run BEFORE the non-`.py` early
+    # The CI-mirrored cheap checks run BEFORE the non-`.py` early
     # exit (a `pyproject.toml`-only change set is still linted/type-checked)
     # and never fail fast — the tail still runs, so one run surfaces every
     # problem, and `_with_cheap` folds both verdicts into the exit code.
-    # QS-404: the stale-SVG check joins them, before the same early exit.
-    cheap_failed = _impacted_cheap_checks(early_exit_paths) + _impacted_diagram_check(early_exit_paths)
+    cheap_failed = _impacted_cheap_checks(early_exit_paths)
     rc = _check_impacted_tail(early_exit_paths=early_exit_paths, was_incremental=was_incremental)
     return _with_cheap(rc, cheap_failed)
 
@@ -2791,9 +2498,6 @@ def _check_impacted_tail(*, early_exit_paths: list[str] | None, was_incremental:
 
     base = _resolve_diff_base()
     if base is None:
-        if _is_ci():
-            _emit("impacted", "no diff base (origin/main) resolvable in CI")
-            return 4
         _emit("impacted", "no diff base resolvable — skipping diff-coverage check (offline/fresh worktree)")
         return 0
 
@@ -3135,11 +2839,9 @@ def _build_seed_testmon_cmd() -> list[str]:
     """Build the `--seed-testmon` baseline-refresh pytest argv.
 
     Runs the whole suite under `--testmon` to (re)build `.testmondata`;
-    no coverage, no verdict. Parallelized with xdist (QS-276 review-fix)
-    when `_TESTMON_SUPPORTS_XDIST` is set and workers resolve — seeding
-    the baseline is the heaviest testmon pass (a full select-all), so it
-    benefits the most from `-n auto`. Honours `QS_QG_PYTEST_WORKERS` via
-    the shared `_pytest_workers()` resolver.
+    no coverage, no verdict. Parallelized with xdist when it is available —
+    seeding the baseline is the heaviest testmon pass (a full select-all),
+    so it benefits the most from `-n auto`.
 
     NH1 (review-fix #05): unlike the inner-loop `_build_testmon_cmd`, this
     deliberately does NOT `--ignore tests/test_quality_gate.py`. Seeding is
@@ -3148,10 +2850,9 @@ def _build_seed_testmon_cmd() -> list[str]:
     the inner-loop `--ignore` here (it would leave the baseline incomplete).
     """
     cmd = [VENV_PYTHON, "-m", "pytest", "--testmon", "-q"]
-    if _TESTMON_SUPPORTS_XDIST:
-        workers = _pytest_workers()
-        if workers is not None:
-            cmd.extend(["-n", workers])
+    workers = _pytest_workers()
+    if workers is not None:
+        cmd.extend(["-n", workers])
     return cmd
 
 
@@ -3566,11 +3267,6 @@ def seed_testmon_follow(token: str) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run quality gates")
-    parser.add_argument("--fix", action="store_true", help="Auto-fix formatting/lint issues")
-    parser.add_argument("--json", action="store_true", help="JSON output")
-    parser.add_argument("--cache", action="store_true", help="Enable result caching based on git state")
-    parser.add_argument("--no-cache", action="store_true", help="Force fresh run (overrides --cache)")
-    parser.add_argument("--full", action="store_true", help="Force full gate run regardless of scope")
     parser.add_argument(
         "--quick",
         nargs="+",
@@ -3586,8 +3282,7 @@ def main() -> None:
         action="store_true",
         help=(
             "Inner-loop gate: testmon-selected tests under --cov, then "
-            "diff-cover --fail-under=100 on the changed lines. Mutex with "
-            "--quick/--cache/--no-cache/--full/--fix."
+            "diff-cover --fail-under=100 on the changed lines. Mutex with --quick."
         ),
     )
     parser.add_argument(
@@ -3614,7 +3309,7 @@ def main() -> None:
         action="store_true",
         help=(
             "Refresh .testmondata via `pytest --testmon` (no coverage, no verdict). "
-            "Mutex with --impacted/--quick/--cache/--no-cache/--full/--fix."
+            "Mutex with --impacted/--quick."
         ),
     )
     parser.add_argument(
@@ -3660,33 +3355,15 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    # --quick is mutually exclusive with cache/full/fix. argparse's nargs="+"
-    # validation fires first for the "no paths" case (exit 2 with its own
-    # "expected at least one argument" message), so this only handles the
-    # explicit-conflict case.
-    if args.quick and (args.cache or args.no_cache or args.full or args.fix):
-        parser.error(
-            "you cannot combine --quick with --cache, --no-cache, --full, or --fix"
-        )
+    # --impacted is a self-contained inner-loop gate with its own selection
+    # + coverage semantics, incompatible with --quick's bare-pytest run.
+    if args.impacted and args.quick:
+        parser.error("you cannot combine --impacted with --quick")
 
-    # --impacted joins the same mutex: it is a self-contained inner-loop
-    # gate with its own selection + coverage semantics, incompatible with
-    # the cache/scope/fix machinery and with --quick's bare-pytest run.
-    if args.impacted and (args.quick or args.cache or args.no_cache or args.full or args.fix):
-        parser.error(
-            "you cannot combine --impacted with --quick, --cache, --no-cache, --full, or --fix"
-        )
-
-    # QS-332: --lane-check joins the execution-mode mutex ladder — it is a
-    # self-contained read-only subcommand, incompatible with every other
-    # execution mode (including the seed trio below).
-    if args.lane_check and (
-        args.impacted or args.quick or args.cache or args.no_cache or args.full or args.fix
-    ):
-        parser.error(
-            "you cannot combine --lane-check with --impacted, --quick, --cache, "
-            "--no-cache, --full, or --fix"
-        )
+    # --lane-check is a self-contained read-only subcommand, incompatible
+    # with every other execution mode (including the seed trio below).
+    if args.lane_check and (args.impacted or args.quick):
+        parser.error("you cannot combine --lane-check with --impacted or --quick")
     if args.lane_check and (
         args.seed_testmon or args.seed_testmon_status or args.seed_testmon_follow
     ):
@@ -3710,39 +3387,16 @@ def main() -> None:
             "mutually exclusive"
         )
 
-    # --seed-testmon (QS-276 review-fix M1) is a self-contained maintenance
-    # subcommand, not a gate mode: combining it with any execution mode
-    # silently dropped the seeding request (the main() dispatch order
-    # short-circuited --impacted before it, and it before cache/scope/full).
-    # Make the conflict an explicit usage error instead. (Cross-seed pairs are
-    # already handled by the centralized check above.)
-    if args.seed_testmon and (
-        args.impacted or args.quick or args.cache or args.no_cache or args.full or args.fix
+    # The seed subcommands are not gate modes: combining one with an
+    # execution mode would silently drop it (main()'s dispatch order), so the
+    # conflict is a usage error. (Cross-seed pairs are handled above.)
+    for flag, given in (
+        ("--seed-testmon", args.seed_testmon),
+        ("--seed-testmon-status", args.seed_testmon_status),
+        ("--seed-testmon-follow", args.seed_testmon_follow),
     ):
-        parser.error(
-            "you cannot combine --seed-testmon with --impacted, --quick, --cache, "
-            "--no-cache, --full, or --fix"
-        )
-
-    # QS-286: --seed-testmon-status is a read-only query subcommand, not a
-    # gate mode. Mirror the --seed-testmon execution-mode mutex.
-    if args.seed_testmon_status and (
-        args.impacted or args.quick or args.cache or args.no_cache or args.full or args.fix
-    ):
-        parser.error(
-            "you cannot combine --seed-testmon-status with --impacted, --quick, "
-            "--cache, --no-cache, --full, or --fix"
-        )
-
-    # QS-299: --seed-testmon-follow is a read-only streaming query subcommand.
-    # Same execution-mode mutex.
-    if args.seed_testmon_follow and (
-        args.impacted or args.quick or args.cache or args.no_cache or args.full or args.fix
-    ):
-        parser.error(
-            "you cannot combine --seed-testmon-follow with --impacted, --quick, "
-            "--cache, --no-cache, --full, or --fix"
-        )
+        if given and (args.impacted or args.quick):
+            parser.error(f"you cannot combine {flag} with --impacted or --quick")
 
     # QS-299: --seed-token is meaningful only with --seed-testmon (identifies the
     # run) or --seed-testmon-follow (identifies the run to track); elsewhere it is
@@ -3803,13 +3457,7 @@ def main() -> None:
         sys.stderr.flush()
         result = check_pytest_files(args.quick)
         result["name"] = f"pytest --quick ({len(args.quick)} path(s))"
-        _output_results(
-            [result],
-            all_passed=result["passed"],
-            cached=False,
-            json_mode=args.json,
-            scope="quick",
-        )
+        _output_results([result], all_passed=result["passed"])
         sys.exit(0 if result["passed"] else 1)
 
     # QS-332: --lane-check short-circuits before scope detection, like
@@ -3817,13 +3465,13 @@ def main() -> None:
     if args.lane_check:
         sys.exit(run_lane_check(args.branch))
 
-    # --impacted short-circuits before scope detection / caching, exactly
+    # --impacted short-circuits before scope detection, exactly
     # like --quick: it is its own gate with a bespoke exit-code table.
     if args.impacted:
         sys.exit(check_impacted())
 
     # QS-299: --seed-testmon-follow is a read-only streaming query — short-circuit
-    # before cache/scope, like the other subcommands. `--seed-token` is guaranteed
+    # before scope detection, like the other subcommands. `--seed-token` is guaranteed
     # present by the usage-error check above.
     if args.seed_testmon_follow:
         sys.exit(seed_testmon_follow(args.seed_token))
@@ -3834,24 +3482,9 @@ def main() -> None:
         sys.exit(seed_testmon(token=args.seed_token, detached=args.detached))
 
     # QS-286: --seed-testmon-status is a read-only query — short-circuit
-    # before cache/scope detection like the other subcommands.
+    # before scope detection like the other subcommands.
     if args.seed_testmon_status:
         sys.exit(seed_testmon_status())
-
-    use_cache = args.cache and not args.fix and not args.no_cache
-
-    # Check cache before running gates
-    if use_cache:
-        branch, commit, is_clean = _get_git_state()
-        cache = _read_cache()
-        if cache is not None and _is_cache_valid(cache, branch, commit, is_clean):
-            _output_results(
-                cache["results"],
-                all_passed=True,
-                cached=True,
-                json_mode=args.json,
-            )
-            sys.exit(0)
 
     # Detect scope
     changed_files = _get_changed_files()
@@ -3867,16 +3500,6 @@ def main() -> None:
 
     scope_info = _detect_scope(changed_files)
     scope = scope_info["scope"]
-    if args.full:
-        # QS-290 (D-18): `--full` overrides the detected scope, so keeping
-        # `_detect_scope`'s reason printed the self-contradicting
-        # `scope: FULL (only dev/test files changed (1 file))`. Substitute a
-        # reason that is true — but ONLY when the detection did not already say
-        # `full`, otherwise we would clobber the genuinely useful
-        # `production files changed: …` explanation with a redundant one.
-        if scope != "full":
-            scope_info = {**scope_info, "reason": "--full flag"}
-        scope = "full"
 
     if scope == "dev-only":
         sys.stderr.write(f"  scope: DEV-ONLY ({scope_info['reason']})\n")
@@ -3909,47 +3532,18 @@ def main() -> None:
         # Run the cheap gates concurrently — they all spawn short-lived
         # subprocesses and benefit from overlap. Pytest runs serially
         # afterwards so xdist's `-n auto` workers don't oversubscribe the CPU.
-        #
-        # M1: under --fix, `ruff format` and `ruff check --fix` both rewrite
-        # the same files; running them concurrently produces a write race
-        # (lost edits, truncated writes, non-deterministic results). Serialize
-        # them inside one composite future while the read-only gates (mypy,
-        # translations) keep running concurrently.
-        if args.fix:
-
-            def _ruff_pair_serial() -> list[dict]:
-                """Run the two write-mutating ruff gates back-to-back."""
-                return [
-                    check_ruff_format(fix=True),
-                    check_ruff_lint(fix=True),
-                ]
-
-            specs: list[tuple[Callable[..., Any], dict[str, Any], list[str]]] = [
-                (_ruff_pair_serial, {}, ["ruff_format", "ruff_lint"]),
-                (check_mypy, {}, ["mypy"]),
-                (check_translations, {}, ["translations"]),
-            ]
-        else:
-            specs = [
-                (check_ruff_format, {"fix": False}, ["ruff_format"]),
-                (check_ruff_lint, {"fix": False}, ["ruff_lint"]),
-                (check_mypy, {}, ["mypy"]),
-                (check_translations, {}, ["translations"]),
-            ]
-
+        specs: list[tuple[Callable[..., Any], dict[str, Any], list[str]]] = [
+            (check_ruff_format, {}, ["ruff_format"]),
+            (check_ruff_lint, {}, ["ruff_lint"]),
+            (check_mypy, {}, ["mypy"]),
+            (check_translations, {}, ["translations"]),
+        ]
         cheap_results = _run_cheap_gates_parallel(specs)
         results = sorted(cheap_results, key=lambda r: _CHEAP_GATE_ORDER.index(r["name"]))
         results.append(check_pytest())
 
     all_passed = all(r["passed"] for r in results)
-
-    # Write cache on pass (only when caching is enabled and full scope)
-    if use_cache and all_passed and scope == "full":
-        branch, commit, is_clean = _get_git_state()
-        if is_clean:
-            _write_cache(branch, commit, results)
-
-    _output_results(results, all_passed=all_passed, cached=False, json_mode=args.json, scope=scope)
+    _output_results(results, all_passed=all_passed)
     sys.exit(0 if all_passed else 1)
 
 

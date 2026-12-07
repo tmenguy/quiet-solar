@@ -2,7 +2,7 @@
 
 Every test patches ``utils.run`` with the stateful fake of
 :mod:`tests.qs._fake_github`, so every ``gh`` call is seen, in order. The
-story is a file under ``tmp_path``, passed with ``--story``.
+story is a file under ``tmp_path``, served by a patched ``find_story_file``.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import re
 import subprocess
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -84,10 +85,11 @@ def _run(capsys: pytest.CaptureFixture[str], tmp_path: Path, story: str | None, 
     path = tmp_path / "story.md"
     if story is not None:
         path.write_text(story, encoding="utf-8")
-    try:
-        rc = split_task.main(["--issue", str(N), "--story", str(path), *args])
-    except SystemExit as exc:  # argparse
-        return int(exc.code), None  # type: ignore[arg-type]
+    with patch.object(split_task, "find_story_file", return_value=path if story is not None else None):
+        try:
+            rc = split_task.main(["--issue", str(N), *args])
+        except SystemExit as exc:  # argparse
+            return int(exc.code), None  # type: ignore[arg-type]
     return rc, json.loads(capsys.readouterr().out)
 
 

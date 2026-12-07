@@ -5,7 +5,7 @@ The agent writes the story — a narrowed slice 1, and a ``## Split``
 section holding one table row and one brief per later slice. This script
 does the GitHub side, and never writes the story::
 
-    python scripts/qs/split_task.py --issue N [--story PATH] [--check | --handover]
+    python scripts/qs/split_task.py --issue N [--check | --handover]
 
 - ``--check`` parses the section and prints the plan; no ``gh`` call.
 - ``--handover`` previews which open issues blocked by the task would
@@ -675,7 +675,7 @@ def handover(issue: int, story: Path | None) -> tuple[dict[str, Any], int]:
     section: no slice is left out then.
     """
     slices: set[int] = set()
-    if story is not None and story.is_file():
+    if story is not None:
         try:
             plan = parse_split(story.read_text(encoding="utf-8"), issue)
         except SplitError as exc:
@@ -710,22 +710,21 @@ def handover(issue: int, story: Path | None) -> tuple[dict[str, Any], int]:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Split a task into linked issues from its story's Split section.")
     parser.add_argument("--issue", type=issue_links.positive, required=True, help="The task being split")
-    parser.add_argument("--story", type=Path, default=None, help="Story file (default: the task's own)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="Parse the section and print the plan; no gh call")
     mode.add_argument("--handover", action="store_true", help="Preview the hand-over; reads GitHub, writes nothing")
     args = parser.parse_args(argv)
 
-    story = args.story if args.story is not None else find_story_file(args.issue)
+    story = find_story_file(args.issue)
     if args.handover:
         out, code = handover(args.issue, story)
         output_json(out)
         return code
 
-    text: str | None = story.read_text(encoding="utf-8") if story is not None and story.is_file() else None
+    text: str | None = story.read_text(encoding="utf-8") if story is not None else None
     try:
         if text is None:
-            raise SplitError(f"no story file for issue #{args.issue}" if story is None else f"{story} is not a file")
+            raise SplitError(f"no story file for issue #{args.issue}")
         plan = parse_split(text, args.issue)
     except SplitError as exc:
         error: dict[str, Any] = {

@@ -45,8 +45,8 @@ class RenderError(RuntimeError):
     """Raised at the two API boundaries when rendering cannot proceed.
 
     :func:`build_render_context` wraps lane-file read failures;
-    :func:`render_all` wraps :class:`jinja2.TemplateError`, output
-    ``OSError`` and the tracked-target guard. A missing ``jinja2``
+    :func:`render_all` wraps :class:`jinja2.TemplateError` and output
+    ``OSError``. A missing ``jinja2``
     surfaces as ``ImportError`` at import time — which is why the hooks
     import this module function-locally.
     """
@@ -272,29 +272,6 @@ def _discover_stems(templates_dir: Path) -> list[str]:
     return stems
 
 
-def _guard_tracked(out_root: Path) -> None:
-    """Refuse to render over agent files tracked in ``out_root``'s index.
-
-    The rendered agents are gitignored output; a tracked one would be
-    silently rewritten. A non-git ``out_root`` has no guard.
-    """
-    try:
-        result = run_git(
-            ["-C", str(out_root), "ls-files", "--", str(_AGENTS_DIR)],
-            check=False,
-        )
-    except OSError:
-        return
-    if result.returncode != 0:
-        return
-    if result.stdout.strip():
-        raise RenderError(
-            "refusing to overwrite tracked agent files; untrack them first "
-            "(git rm --cached .claude/agents/*.md): "
-            + ", ".join(result.stdout.split())
-        )
-
-
 def _atomic_write(path: Path, text: str) -> None:
     # Every output-side failure funnels through ``RenderError`` too (the
     # write mirror of the loader-input side): ``mkdir`` / ``mkstemp`` /
@@ -336,9 +313,9 @@ def render_all(
     Writes nothing to stdout.
 
     Raises:
-        RenderError: on any Jinja error, output failure, when the
-            tracked-target guard trips, or when a template has no model
-            policy row (raised before any file is written).
+        RenderError: on any Jinja error, output failure, or when a
+            template has no model policy row (raised before any file is
+            written).
     """
     work_dir = str(work_dir)
     if context is None:
@@ -347,8 +324,6 @@ def render_all(
         Path(templates_dir) if templates_dir is not None else _default_templates_dir(work_dir)
     )
     out_path = Path(out_root) if out_root is not None else Path(work_dir)
-
-    _guard_tracked(out_path)
 
     env = _make_env(templates_path)
     # Wrap discovery too: the glob touches the filesystem, so an unreadable

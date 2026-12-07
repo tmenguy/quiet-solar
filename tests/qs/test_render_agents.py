@@ -4,7 +4,7 @@ Two layers:
 
 - **Synthetic templates** in ``tmp_path`` exercise the renderer's
   mechanics in isolation (custom delimiters, macro import, atomic write,
-  the tracked-target guard, every context state, the CLI).
+  every context state, the CLI).
 - **Real templates** under ``scripts/qs/agent_templates/`` are rendered
   in both modes and checked against the registry, the frontmatter
   contract and the inlining partition.
@@ -512,52 +512,6 @@ def test_default_dirs_work_dir_first(tmp_path: Path) -> None:
     empty.mkdir()
     assert r._default_templates_dir(empty) == Path(r.__file__).parent / "agent_templates"
     assert r._default_lanes_dir(empty).name == "lanes"
-
-
-# ---------------------------------------------------------------------------
-# tracked-target guard
-# ---------------------------------------------------------------------------
-
-
-def _git_repo(path: Path) -> None:
-    subprocess.run(["git", "init", "-q"], cwd=path, check=True)
-    subprocess.run(["git", "config", "user.email", "t@t"], cwd=path, check=True)
-    subprocess.run(["git", "config", "user.name", "t"], cwd=path, check=True)
-
-
-def test_guard_refuses_tracked(tmp_path: Path) -> None:
-    tdir = _synthetic_templates(tmp_path)
-    _git_repo(tmp_path)
-    agent = tmp_path / ".claude" / "agents" / "qs-synthetic.md"
-    agent.parent.mkdir(parents=True)
-    agent.write_text("tracked")
-    subprocess.run(["git", "add", ".claude/agents/qs-synthetic.md"], cwd=tmp_path, check=True)
-    subprocess.run(["git", "commit", "-qm", "x"], cwd=tmp_path, check=True)
-    with pytest.raises(r.RenderError, match="tracked"):
-        r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=tmp_path, templates_dir=tdir)
-
-
-def test_guard_allows_untracked(tmp_path: Path) -> None:
-    tdir = _synthetic_templates(tmp_path)
-    _git_repo(tmp_path)
-    written = r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=tmp_path, templates_dir=tdir)
-    assert len(written) == 1
-
-
-def test_guard_oserror_skips(tmp_path: Path, monkeypatch) -> None:
-    def _boom(*a, **k):
-        raise FileNotFoundError
-
-    monkeypatch.setattr(r, "run_git", _boom)
-    r._guard_tracked(tmp_path)  # no raise
-
-
-def test_guard_nonzero_skips(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(
-        r, "run_git",
-        lambda *a, **k: subprocess.CompletedProcess(a, 128, "", "not a repo"),
-    )
-    r._guard_tracked(tmp_path)  # no raise
 
 
 # ---------------------------------------------------------------------------

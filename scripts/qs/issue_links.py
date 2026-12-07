@@ -21,7 +21,6 @@ for :mod:`context` when the links cannot be read (D18).
 
 Usage::
 
-    python scripts/qs/issue_links.py show --issue N
     python scripts/qs/issue_links.py add --issue N [--parent P] [--blocked-by M[,M…]]
     python scripts/qs/issue_links.py sync --issue N
     python scripts/qs/issue_links.py remove --issue N --blocked-by M[,M…]
@@ -29,7 +28,7 @@ Usage::
 :func:`read_open_issues` (QS-470) reads every open issue with its links in
 one paginated query, for ``what_next.py``.
 
-``show`` prints the issue's links; ``add`` posts the missing ones and
+``add`` posts the missing links and
 refreshes the text copy; ``sync`` rewrites the text copy from the native
 links (a link changed by hand); ``remove`` (QS-472) deletes "blocked by"
 links and refreshes the text copy — the cleanup of a split the user
@@ -845,16 +844,6 @@ def _error(exc: BaseException) -> int:
     return 1
 
 
-def _cmd_show(args: argparse.Namespace) -> int:
-    try:
-        links = read_links(args.issue)
-    except (LinkError, OSError) as exc:
-        return _error(exc)
-    links.pop("body")
-    output_json(links)
-    return 0
-
-
 def _cmd_add(args: argparse.Namespace) -> int:
     try:
         if args.command == "remove":
@@ -884,7 +873,7 @@ def _cmd_sync(args: argparse.Namespace) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Read and write an issue's native GitHub links.")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("show", "add", "sync", "remove"):
+    for name in ("add", "sync", "remove"):
         cmd = sub.add_parser(name)
         cmd.add_argument("--issue", type=positive, required=True)
         if name == "add":
@@ -900,7 +889,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command in ("add", "remove"):
         if getattr(args, "parent", None) == args.issue or args.issue in (args.blocked_by or []):
             parser.error(f"issue #{args.issue} cannot be its own parent or blocker")
-    handler = {"show": _cmd_show, "add": _cmd_add, "sync": _cmd_sync, "remove": _cmd_add}[args.command]
+    handler = {"add": _cmd_add, "sync": _cmd_sync, "remove": _cmd_add}[args.command]
     return handler(args)
 
 

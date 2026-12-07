@@ -242,11 +242,6 @@ def main() -> None:
         help="Slash command to surface for the next phase.",
     )
     parser.add_argument(
-        "--next-prompt",
-        default=None,
-        help="Optional preload prompt for the new session.",
-    )
-    parser.add_argument(
         "--despite-blockers",
         action="store_true",
         help="Set the issue up even when a blocker is open or was closed as not planned.",
@@ -327,7 +322,6 @@ def main() -> None:
         issue,
         title,
         next_cmd=args.next_cmd,
-        next_prompt=args.next_prompt,
         caller="setup_task",
         # The labels' lane feeds the pin's effortLevel.
         lane=targets.parse_axes(labels)["lane"] or None,

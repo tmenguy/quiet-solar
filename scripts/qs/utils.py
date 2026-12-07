@@ -8,9 +8,7 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
-import sys
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -127,30 +125,6 @@ def is_worktree(work_dir: str | Path) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Auth / venv preflight
-# ---------------------------------------------------------------------------
-
-
-def ensure_gh_auth() -> bool:
-    """Return ``True`` if the ``gh`` CLI is authenticated."""
-    result = run(["gh", "auth", "status"], check=False)
-    return result.returncode == 0
-
-
-def ensure_venv() -> str:
-    """Return the path to the project venv's python; fail if missing."""
-    main = get_main_worktree()
-    venv_python = main / "venv" / "bin" / "python"
-    if venv_python.exists():
-        return str(venv_python)
-    local_venv = get_repo_root() / "venv" / "bin" / "python"
-    if local_venv.exists():
-        return str(local_venv)
-    print(json.dumps({"error": "venv not found", "detail": f"Expected at {venv_python}"}))
-    sys.exit(1)
-
-
-# ---------------------------------------------------------------------------
 # JSON output (LLM consumption)
 # ---------------------------------------------------------------------------
 
@@ -220,66 +194,12 @@ def detect_risk_level(changed_files: list[str]) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-_DEFAULT_STAGE_PATHS = [
-    "custom_components/quiet_solar/",
-    "tests/",
-    "scripts/",
-    "docs/stories/",
-    "docs/",
-    ".claude/",
-]
-
-
-_EXCLUDE_PATTERNS = [
-    ".DS_Store",
-    "__pycache__",
-    "venv/",
-    "config/",
-    ".idea/",
-    ".vscode/",
-]
-
-
 def get_changed_files() -> list[str]:
     """Return files changed in this branch vs ``main``."""
     result = run_git(["diff", "--name-only", "main...HEAD"], check=False)
     if result.returncode != 0:
         return []
     return [f for f in result.stdout.strip().split("\n") if f]
-
-
-def auto_commit_and_push(
-    message: str,
-    *,
-    paths: list[str] | None = None,
-) -> dict:
-    """Stage known-safe paths, commit if changes exist, push."""
-    stage_paths = paths or _DEFAULT_STAGE_PATHS
-
-    for p in stage_paths:
-        run_git(["add", p], check=False)
-
-    for pattern in _EXCLUDE_PATTERNS:
-        run_git(["reset", "HEAD", "--", f"*{pattern}*"], check=False)
-
-    result = run_git(["diff", "--cached", "--name-only"], check=False)
-    files = [f for f in result.stdout.strip().split("\n") if f]
-
-    if not files:
-        return {"committed": False, "pushed": False, "files": []}
-
-    commit_result = run_git(["commit", "-m", message], check=False)
-    if commit_result.returncode != 0:
-        return {
-            "committed": False,
-            "pushed": False,
-            "files": files,
-            "detail": commit_result.stderr.strip(),
-        }
-
-    push_result = run_git(["push"], check=False)
-    pushed = push_result.returncode == 0
-    return {"committed": True, "pushed": pushed, "files": files}
 
 
 def find_pr_for_branch(branch: str, *, stdin: int | None = None) -> dict | None:
@@ -305,73 +225,3 @@ def find_pr_for_branch(branch: str, *, stdin: int | None = None) -> dict | None:
         return None
     return {"pr_number": prs[0]["number"], "url": prs[0]["url"]}
 
-
-def ensure_issue_link(pr_number: int, issue_number: int) -> dict:
-    """Ensure PR body has a ``Fixes #<N>`` link; add it if missing."""
-    result = run_gh(["pr", "view", str(pr_number), "--json", "body"], check=False)
-    if result.returncode != 0:
-        return {"linked": False, "added": False, "detail": result.stderr.strip()}
-    try:
-        body = json.loads(result.stdout).get("body", "")
-    except (json.JSONDecodeError, TypeError):
-        return {"linked": False, "added": False, "detail": "invalid JSON"}
-
-    pattern = rf"(?:Fixes|Closes|Resolves)\s+#{issue_number}\b"
-    if re.search(pattern, body, re.IGNORECASE):
-        return {"linked": True, "added": False}
-
-    new_body = body.rstrip() + f"\n\nFixes #{issue_number}\n"
-    edit_result = run_gh(["pr", "edit", str(pr_number), "--body", new_body], check=False)
-    if edit_result.returncode != 0:
-        return {"linked": False, "added": False, "detail": edit_result.stderr.strip()}
-    return {"linked": True, "added": True}
-
-
-def close_issue_if_open(issue_number: int, *, comment: str | None = None) -> dict:
-    """Close ``issue_number`` if it is still open."""
-    result = run_gh(["issue", "view", str(issue_number), "--json", "state"], check=False)
-    if result.returncode != 0:
-        return {"closed": False, "was_open": False, "detail": result.stderr.strip()}
-    try:
-        state = json.loads(result.stdout).get("state", "")
-    except (json.JSONDecodeError, TypeError):
-        return {"closed": False, "was_open": False, "detail": "invalid JSON"}
-    if state != "OPEN":
-        return {"closed": False, "was_open": False}
-
-    cmd = ["issue", "close", str(issue_number)]
-    if comment:
-        cmd.extend(["--comment", comment])
-    close_result = run_gh(cmd, check=False)
-    if close_result.returncode != 0:
-        return {"closed": False, "was_open": True, "detail": close_result.stderr.strip()}
-    return {"closed": True, "was_open": True}
-
-
-def update_story_status(story_file: str | Path, status: str) -> dict:
-    """Update the ``Status:`` line in a story markdown file."""
-    if not story_file:
-        return {"updated": False, "detail": "no story file"}
-    path = Path(story_file)
-    if not path.is_file():
-        return {"updated": False, "detail": "file not found"}
-    content = path.read_text()
-    new_content, count = re.subn(
-        r"^(Status:\s*).*$",
-        rf"\g<1>{status}",
-        content,
-        count=1,
-        flags=re.MULTILINE,
-    )
-    if count == 0:
-        return {"updated": False, "detail": "no Status: line found"}
-    path.write_text(new_content)
-    return {"updated": True}
-
-
-def suggest_release(changed_files: list[str]) -> str:
-    """Return ``"release"`` if production code changed, else ``"no-release"``."""
-    for f in changed_files:
-        if f.startswith("custom_components/"):
-            return "release"
-    return "no-release"

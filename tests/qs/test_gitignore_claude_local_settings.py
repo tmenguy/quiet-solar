@@ -24,8 +24,8 @@ Review-fix #01 M2: the pattern carries a trailing `*` so it also covers
 the writer's **siblings** — the atomic-write temp
 (`settings.local.json.<pid>.tmp`). `finally` cleanup covers Ctrl-C and
 `SystemExit` but not `SIGKILL`, an OOM kill, or power loss, so a temp can
-survive; un-ignored it would be swept into the next commit by
-`utils.auto_commit_and_push` (which stages `.claude/` wholesale) and would
+survive; un-ignored it would be swept into the next commit by a
+`git add .claude/` and would
 make `qs-finish-task` prompt "Force-delete and lose this work?" over a
 stray temp file.
 
@@ -104,7 +104,7 @@ def test_gitignore_pattern_covers_the_writer_siblings(filename: str) -> None:
         f"{filename!r} is matched by no .gitignore pattern — the pin "
         f"writer's leftovers (atomic-write temp, rebuild backup) would be "
         f"offered for commit, then swept into the next commit by "
-        f"`auto_commit_and_push` (review-fix #01 M2)."
+        f"a `git add .claude/`."
     )
 
 

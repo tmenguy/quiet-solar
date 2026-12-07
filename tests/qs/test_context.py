@@ -474,8 +474,6 @@ def test_parallel_gh_calls_get_devnull_stdin(
         pytest.param([], "QS_42", 42, "42", "QS_42", 1, id="issue-and-branch"),
         pytest.param([], "main", None, None, "main", 1, id="branch-only"),
         pytest.param([], "", None, None, None, 2, id="detached-head"),
-        pytest.param(["--issue", "42"], "", 42, "42", None, 1, id="override-detached"),
-        pytest.param(["--issue", "42"], "QS_99", 42, "42", "QS_99", 1, id="override-other-branch"),
         pytest.param([], "QS_0", 0, None, "QS_0", 1, id="issue-zero-branch"),
     ],
 )
@@ -493,15 +491,11 @@ def test_guard_combinations(
     """Each guard combination issues exactly the ``gh`` calls it should.
 
     The detached-HEAD row records **two** ``git branch --show-current``:
-    ``get_issue_from_branch("")`` re-invokes ``get_current_branch()``. The
-    override rows record one — the override short-circuits. The
-    ``override-other-branch`` row is the leak check: the ``--issue``
-    override must not reach the PR lookup.
+    ``get_issue_from_branch("")`` re-invokes ``get_current_branch()``.
 
-    The sixth row pins the ``issue == 0`` semantics (review fix #01 N1):
-    ``QS_0`` reports ``"issue": 0`` faithfully but is **not** a usable
-    issue number, so no ``gh issue view`` and no story lookup happen. The
-    source story said "do not add a sixth row"; N1 supersedes that.
+    The last row pins the ``issue == 0`` semantics: ``QS_0`` reports
+    ``"issue": 0`` faithfully but is **not** a usable issue number, so no
+    ``gh issue view`` and no story lookup happen.
     """
     import utils  # type: ignore[import-not-found]
 
@@ -538,32 +532,6 @@ def test_guard_combinations(
         assert ctx["pr_number"] == 7
 
     assert len(_select(recorder, GIT_BRANCH)) == want_branch_calls
-
-
-@pytest.mark.parametrize("raw", ["0", "-1"], ids=["zero", "negative"])
-def test_non_positive_issue_override_is_rejected(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, raw: str
-) -> None:
-    """``--issue 0`` / ``--issue -1`` fail at the argparse boundary.
-
-    Previously ``issue_override or ...`` silently discarded ``0`` and fell
-    back to the branch-derived issue, while ``-1`` was truthy enough to
-    issue ``gh issue view -1`` and degrade to an empty title with exit 0.
-    Both now exit 2 instead of producing a useless context
-    (review fix #01 N1).
-    """
-    import context  # type: ignore[import-not-found]
-    import utils  # type: ignore[import-not-found]
-
-    fake_run, recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path)
-    monkeypatch.setattr(utils, "run", fake_run)
-    monkeypatch.setattr("sys.argv", ["context.py", "--issue", raw])
-
-    with pytest.raises(SystemExit) as exc:
-        context.main()
-
-    assert exc.value.code == 2
-    assert recorder == []
 
 
 # ---------------------------------------------------------------------------

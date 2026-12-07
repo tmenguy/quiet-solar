@@ -8,7 +8,6 @@ and worktree path.
 Usage::
 
     python scripts/qs/context.py            # JSON to stdout
-    python scripts/qs/context.py --issue 42 # force a specific issue
 
 Source of truth:
 
@@ -234,7 +233,7 @@ def _note_sibling(exc: BaseException, sibling: BaseException | None) -> None:
         exc.add_note(f"concurrent gh call also failed: {sibling!r}")
 
 
-def build_context(issue_override: int | None = None) -> dict:
+def build_context() -> dict:
     """Assemble the context dictionary for the current task.
 
     The ``title`` and ``pr_number`` lookups are issued concurrently; both
@@ -243,11 +242,10 @@ def build_context(issue_override: int | None = None) -> dict:
     failure as a note.
     """
     branch = get_current_branch()
-    issue = issue_override if issue_override is not None else get_issue_from_branch(branch)
+    issue = get_issue_from_branch(branch)
     # ``0`` is reported faithfully but is not a usable issue number, so
     # guard explicitly instead of relying on truthiness — which conflates
-    # ``QS_0`` with "no issue" and silently discarded ``--issue 0``
-    # (review fix #01 N1; ``main()`` rejects non-positive overrides).
+    # ``QS_0`` with "no issue".
     has_issue = issue is not None and issue > 0
 
     # The two ``gh`` calls are independent (one needs only ``issue``, the
@@ -330,30 +328,9 @@ def build_context(issue_override: int | None = None) -> dict:
     }
 
 
-def _issue_number(raw: str) -> int:
-    """argparse ``type`` for ``--issue``: reject non-positive numbers.
-
-    ``--issue 0`` used to be silently discarded in favour of the
-    branch-derived issue, and ``--issue -1`` was truthy enough to issue a
-    doomed ``gh issue view -1`` and then degrade to an empty title with
-    exit 0. Failing at the boundary beats a useless context
-    (review fix #01 N1).
-    """
-    value = int(raw)
-    if value < 1:
-        raise argparse.ArgumentTypeError(f"issue number must be positive, got {value}")
-    return value
-
-
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Discover the current task's context.")
-    parser.add_argument(
-        "--issue", type=_issue_number, default=None, help="Force a specific issue number."
-    )
-    args = parser.parse_args()
-
-    ctx = build_context(issue_override=args.issue)
-    output_json(ctx)
+    argparse.ArgumentParser(description="Discover the current task's context.").parse_args()
+    output_json(build_context())
     sys.exit(0)
 
 

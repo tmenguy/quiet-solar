@@ -28,8 +28,7 @@ all four; use it only for ad-hoc single-node debugging.
 # ~seconds. QS-371: it also runs the CI-mirrored cheap checks (ruff
 # lint, ruff format, mypy, translations when relevant) on change sets
 # that can move them — trigger rules in the `check_impacted` docstring;
-# a failure never short-circuits the rest of the run. QS-404: + the
-# stale-SVG check on changed `docs/` Markdown (`[diagrams]` lines).
+# a failure never short-circuits the rest of the run.
 # QS-278: coverage ACCUMULATES across runs (--cov-append), so
 # a no-op re-run (testmon selects 0 tests) or a single-file edit (small
 # subset) still has every changed-vs-origin line covered — no spurious
@@ -58,8 +57,7 @@ all four; use it only for ad-hoc single-node debugging.
 # 0 bytes while still bumping the mtime), to actually record a `main`
 # fetch (a `gh pr checkout` or another-branch fetch rewrites it without
 # advancing origin/main), and to carry a non-future mtime (clock skew).
-# Any of those being off just means "fetch as usual". CI always bypasses
-# the TTL entirely.
+# Any of those being off just means "fetch as usual".
 python scripts/qs/quality_gate.py --impacted
 
 # Full quality gate (pytest 100% cov + ruff + mypy + translations).
@@ -69,26 +67,14 @@ python scripts/qs/quality_gate.py --impacted
 # reach for the full gate locally as an inner-loop diagnostic.
 python scripts/qs/quality_gate.py
 
-# Caching for repeated FULL-gate runs — skips gates when git state
-# matches a previous pass on a clean tree.
-python scripts/qs/quality_gate.py --cache
-
-# Auto-fix formatting and lint.
-python scripts/qs/quality_gate.py --fix
-
-# JSON output for scripts.
-python scripts/qs/quality_gate.py --json
-
 # Fast iteration on one or more EXPLICIT test paths (files or dirs).
 # Uses sysmon, skips coverage / ruff / mypy / translations.
 # QS-290: xdist is used only ABOVE a small-run threshold (50 collected
 # tests). At or below it the run is single-process — xdist's per-worker
 # collection re-imports the HA-heavy conftest and costs more than the
 # parallelism saves (43 tests: serial 11.5 s vs xdist 16.8 s). The
-# decision is announced on stderr. `QS_QG_PYTEST_WORKERS=auto` forces
-# xdist back; an explicit value of that var always wins over the
-# threshold, in both directions. Large targets (e.g. `tests/qs`, 680+
-# tests) keep `-n auto` unchanged.
+# decision is announced on stderr. Large targets (e.g. `tests/qs`)
+# keep `-n auto` unchanged.
 # The canonical TDD red/green/refactor command while you iterate on a
 # known test target; --impacted is the pre-commit gate that finds the
 # impacted tests for you.
@@ -134,11 +120,9 @@ Python files changed too — also run
 three iteration commands relate as: `--impacted` is the mandatory
 pre-commit gate (testmon-selected tests + changed-line 100% coverage +
 the CI-mirrored cheap checks (ruff lint, ruff format, mypy,
-translations when relevant) + the stale-SVG check on changed `docs/`
-Markdown, self-heals a drifted baseline); `--quick` is for hammering
-an explicit test path you already know; `--cache` accelerates repeated
-*full*-gate runs. `--impacted` is mutually exclusive with
-`--quick`/`--cache`/`--no-cache`/`--full`/`--fix`.
+translations when relevant), self-heals a drifted baseline); `--quick`
+is for hammering an explicit test path you already know. `--impacted`
+is mutually exclusive with `--quick`.
 
 **Non-Python change sets — `--quick` is the ONLY real check (QS-290).**
 When a change set contains no `.py` file at all, `--impacted` exits
@@ -161,11 +145,6 @@ and the full pipeline runs.)
 Exception (QS-371): a change set touching a lint/type-config or
 translations-source path still runs the CI-mirrored cheap checks — see
 the `check_impacted` docstring.
-
-Exception (QS-404): a changed `docs/**/*.md` still runs the stale-SVG
-diagram check — a stale SVG fails `--impacted` as it fails CI's
-`test_every_svg_in_docs_is_up_to_date`; fix it with
-`python scripts/qs/mermaid_svg.py render <doc>`.
 
 *Cold baselines do not take the exit.* The exit requires a **warm**
 `.testmondata`, because "testmon could never select a test" is only true
@@ -223,8 +202,7 @@ of `custom_components/quiet_solar/` — spelled
 templates and `custom_components/quiet_solar/ui/resources/**` assets
 change (optionally mixed with dev-only paths), the gate runs only
 `tests/test_dashboard_rendering.py` plus any changed test files —
-skipping ruff, mypy, translations, and full coverage. Use `--full` to
-force the full suite.
+skipping ruff, mypy, translations, and full coverage.
 
 ## Architecture constraints
 
