@@ -1,19 +1,21 @@
+{#- What the task's lane changes for this phase. `tail` is "readonly" for
+    a planner, which can go on without the labels, and "implement" for an
+    implement agent, whose gate needs them. -#}
 [%- macro lane_paragraph(tail) -%]
 [%- if lane == "bug-product" -%]
-**Lane.** `bug-product`: this lane diverges from the default flow of
-`docs/workflow/phase-protocols.md`; read
-`docs/workflow/lanes/bug-product.md`, which says only what differs.
+**Lane.** `bug-product` diverges from the default flow: read
+`docs/workflow/lanes/bug-product.md`, which says what differs, before
+you start.
 [%- elif lane -%]
-**Lane.** `[[ lane ]]`: the default flow of
-`docs/workflow/phase-protocols.md` applies.
+**Lane.** `[[ lane ]]` follows the default flow, the one this prompt
+describes.
 [%- else -%]
-**Lane.** No lane was rendered. Run `python scripts/qs/context.py`: if
-its `lane` is set, the labels were added after the render — follow that
-lane (`bug-product` diverges, see `docs/workflow/lanes/bug-product.md`;
-any other lane follows `docs/workflow/phase-protocols.md`). If `lane` is
-empty, follow `docs/workflow/phase-protocols.md` and tell the user the
-issue still needs its axis labels
-(`gh issue edit [[ task_issue ]] --add-label ...`). [[ "This phase is read-only\nwith respect to the gate, so it may proceed on the fallback." if tail == "readonly" else "In this implement\nphase the labels must be resolved **before the first commit** — the\nfirst `--impacted` run fails otherwise (the gate is the backstop, not\na parallel path)." ]]
+**Lane.** Not known when this prompt was rendered: read `lane` in the
+JSON of `python scripts/qs/context.py`. For `bug-product`, read
+`docs/workflow/lanes/bug-product.md`, which says what differs; any other
+lane follows the default flow, the one this prompt describes. An empty
+`lane` means the issue lacks its `kind:*` / `target:*` labels: tell the
+user. [[ "This phase can go on without them." if tail == "readonly" else "The quality gate fails until they are set; its message gives the\ncommands, and the lane is the user's choice." ]]
 [%- endif -%]
 [%- endmacro -%]
 {#- The implement-variant rule, owned here once (the planners'
@@ -69,9 +71,6 @@ leading `/`); any other answer → ask again.
     `handoff_text` (scripts/qs/launchers/claude.py), printed verbatim. -#}
 [% macro handoff(next_cmd) %]
 [% set banner = caller() | trim %]
-**Before running** — substitute `{{title}}` with the issue's current
-title[[ (";\nsubstitute `" ~ next_cmd ~ "` with the value you resolved above") if next_cmd.startswith("{{") else "" ]].
-
 ```bash
 python scripts/qs/next_step.py \
     --next-cmd "[[ next_cmd ]]" \
@@ -80,11 +79,10 @@ python scripts/qs/next_step.py \
     --title "{{title}}"
 ```
 
-Parse the JSON. If the command exits non-zero or prints no JSON, if the
-JSON contains an `error` key, or if it has no `handoff_text`, STOP and
-print the raw output verbatim. Otherwise print the report below,
-replacing `<handoff_text>` with the payload's `handoff_text` **verbatim**
-(do not rephrase, reorder or drop any part of it):
+`{{title}}` is the issue's current title[[ (", and `" ~ next_cmd ~ "` the phase you resolved above") if next_cmd.startswith("{{") else "" ]].
+Print the report below, with the `handoff_text` of the JSON in place of
+`<handoff_text>`, unchanged. When the command fails, or its JSON has no
+`handoff_text`, show its raw output instead.
 
 ```text
 [% if banner %]
@@ -603,43 +601,42 @@ above, signal included — you propose, the user decides.
 [[ split_filing("finalize") ]]
 [% endif %]
 [%- endmacro -%]
-{#- QS-471 D3 / C3: a discovery is one fixed numbered line in the story,
-    written with the code that revealed it. Rendered in step 2 of both
-    implement templates and in the loop's `fix-then-review`. Column 0
-    only: the C3 headings stay inline, in backticks. -#}
+{#- A discovery is one numbered line of the story, read by
+    `review_ledger.py followups`: the line format below is that parser's.
+    Rendered once, in step 2 of the implement prompts; the review loop's
+    fix step points there. -#}
 [%- macro record_discovery() -%]
-**Discoveries (QS-471).** Work outside this story's scope that you find
-on the way and do not do now — a bug elsewhere, a missing check, a rule
-broken in code you did not touch — is a *discovery*. Write it down when
-you find it, in the commit of the code that revealed it, as one line
-under `## Follow-ups` → `### Found during implementation` in
-`{{story_file}}` (create the sub-heading, and `## Follow-ups` if it is
-missing, just before `## Adversarial Review Notes`, or at the end):
+**Discoveries.** Work outside the story's scope that you find on the way
+and do not do now — a bug elsewhere, a missing check, a rule broken in
+code you did not touch — is a *discovery*. Write it down in the commit
+of the code that revealed it, as one line under `## Follow-ups` →
+`### Found during implementation` in the story (create the headings that
+are missing, `## Follow-ups` at the end of the file):
 
 ```text
-- D-<n> — <title> — <what was found, where>. <Blocked by #{{issue}} | Free>.
+- D-<n> — <title> — <what was found, where>. <Blocked by #[[ task_issue ]] | Free>.
 ```
 
-`D-<n>` counts from `D-1` in the order you find them; a number is never
-reused or renumbered. The title holds no ` — `. `Blocked by #{{issue}}`
-when the work builds on this task's unmerged change, `Free` otherwise —
-no other issue can block it here. A long line may wrap onto indented
-continuation lines. A discovery later absorbed into this story's scope
-is struck, its tail and number kept:
+`<n>` counts from 1 and is never reused. The title holds no ` — `. The
+line ends with `Blocked by #[[ task_issue ]].` when the work builds on this task's
+unmerged change, with `Free.` otherwise; a long line wraps onto indented
+lines. A discovery that you end up doing in this story is struck, not
+deleted:
 `- ~~D-<n> — <title> — <what was found, where>. Free.~~ Absorbed: <why>.`
-Never edit the entries a planner wrote above that sub-heading, and never
-write an outcome there. In a bug lane (`kind` is `bug`, from
-`context.py`), work wider than the fix is a discovery titled
-`Iceberg: <the wider work>`: a bug never splits, and the end of the
-review loop files that discovery on its own, labelled `kind:feature`.
-After writing one, check it:
+Leave the entries a planner wrote above that sub-heading as they are,
+and write no outcome in the story: the review ledger records it.
+[% if kind != "feature" %]
+[[ "This task is a bug:" if kind == "bug" else "When the task is a bug," ]] work wider than the fix is a discovery titled
+`Iceberg: <the wider work>` — a bug is never split.
+[% endif %]
+Check a new line with
 
 ```bash
-python scripts/qs/review_ledger.py followups --issue {{issue}}
+python scripts/qs/review_ledger.py followups --issue [[ task_issue ]]
 ```
 
-The new `D-<n>` must be listed in `candidates`, not in `malformed`. The
-end of the review loop offers it as a linked issue.
+It must be listed in `candidates`, not in `malformed`. The end of the
+review loop offers the discoveries to the user as linked issues.
 [%- endmacro -%]
 {#- The severity grid, rendered in the finding verifier only: its `graded`
     is the final severity. -#}
@@ -661,10 +658,10 @@ the code, so you neither review it nor judge a finding: reviewer
 sub-agents report, the finding verifier grades, the ledger script
 applies the default decisions, and the user decides the rest.
 
-**The ledger.** `docs/stories/QS-{{issue}}.review_ledger.json` records
+**The ledger.** `docs/stories/QS-[[ task_issue ]].review_ledger.json` records
 every finding and decision of this review. Only
 `python scripts/qs/review_ledger.py` writes it; every subcommand takes
-`--issue {{issue}}` and prints JSON. A `hint` in an answer is the next
+`--issue [[ task_issue ]]` and prints JSON. A `hint` in an answer is the next
 thing to do. Exit 1 is a refusal (`{"error": …}`): follow its `hint`, and
 when it has none, stop and show the error to the user. Exit 2 is a
 corrupt ledger: stop and show it.
@@ -675,7 +672,7 @@ corrupt ledger: stop and show it.
 again, until the action `done` is finished:
 
 ```bash
-python scripts/qs/review_ledger.py next-round --issue {{issue}}
+python scripts/qs/review_ledger.py next-round --issue [[ task_issue ]]
 ```
 
 #### Action `review`
@@ -684,7 +681,7 @@ python scripts/qs/review_ledger.py next-round --issue {{issue}}
    when the step that sent you here says so:
 
    ```bash
-   python scripts/qs/review_ledger.py start-round --issue {{issue}}
+   python scripts/qs/review_ledger.py start-round --issue [[ task_issue ]]
    ```
 
    It brings the branch and origin to the same commit (pushing what is
@@ -706,7 +703,7 @@ python scripts/qs/review_ledger.py next-round --issue {{issue}}
    `title`. Pipe the entries as a JSON list, `[]` when there is none:
 
    ```bash
-   python scripts/qs/review_ledger.py consolidate --issue {{issue}} <<'QS_FINDINGS'
+   python scripts/qs/review_ledger.py consolidate --issue [[ task_issue ]] <<'QS_FINDINGS'
    [{"source": "<reviewer agent>", "severity": "<the reviewer's>", "where": "<path:line>", "title": "<title>", "body": "<body>"}]
    QS_FINDINGS
    ```
@@ -720,21 +717,21 @@ python scripts/qs/review_ledger.py next-round --issue {{issue}}
    never edit the verifier's answer to make `add` accept it:
 
    ```bash
-   python scripts/qs/review_ledger.py add --issue {{issue}} <<'QS_LEDGER'
+   python scripts/qs/review_ledger.py add --issue [[ task_issue ]] <<'QS_LEDGER'
    <the JSON object>
    QS_LEDGER
    ```
 
    When the verifier crashed or returned no JSON block, spawn it once
    more; if it fails again, record the round unverified with
-   `add --issue {{issue}} --fallback` (no input).
+   `add --issue [[ task_issue ]] --fallback` (no input).
 
 Then do the action `triage`.
 
 #### Action `triage`
 
 ```bash
-python scripts/qs/review_ledger.py triage --issue {{issue}}
+python scripts/qs/review_ledger.py triage --issue [[ task_issue ]]
 ```
 
 It applies the default decisions (`applied`) and lists in `user` the
@@ -746,14 +743,14 @@ answer, the `FLIP-FLOP` findings first — accepting one supersedes the
 finding it undoes, so a later `set` on that one is refused, as expected:
 
 ```bash
-python scripts/qs/review_ledger.py set --issue {{issue}} --id <F-x> --to accepted --note "<the option chosen>"
-python scripts/qs/review_ledger.py set --issue {{issue}} --id <F-x> --to rejected --by user
+python scripts/qs/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to accepted --note "<the option chosen>"
+python scripts/qs/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user
 ```
 
 Then close the round, which commits the ledger:
 
 ```bash
-python scripts/qs/review_ledger.py close-round --issue {{issue}}
+python scripts/qs/review_ledger.py close-round --issue [[ task_issue ]]
 ```
 
 #### Action `fix-then-review`
@@ -767,7 +764,7 @@ dirty tree outside the ledger when you arrive here is this fix, in
 progress: finish it.
 
 Commit with the implementation's `git add` line (it leaves the ledger
-out), message `QS-{{issue}}: fix review round <round>`; the next round
+out), message `QS-[[ task_issue ]]: fix review round <round>`; the next round
 pushes it. A fix that leaves no commit — an edit of the PR description,
 or a finding that turns out to need no change — would be asked for
 again: do the action `review` now, opening the round with
@@ -775,7 +772,7 @@ again: do the action `review` now, opening the round with
 
 #### Action `ask-user`
 
-Run `git push origin {{branch}}` so that the PR shows the current state.
+Run `git push origin [[ task_branch ]]` so that the PR shows the current state.
 Ask `question` (decision format): its first option is the recommended
 one, and when `reason` is `cap`, show the `tally` first, one line per
 round. Then do the `then` of the option chosen.
@@ -787,7 +784,7 @@ late to be fixed, findings left unfixed when the user stopped the loop,
 the discoveries of the story — is offered as follow-up issues:
 
 ```bash
-python scripts/qs/review_ledger.py followups --issue {{issue}}
+python scripts/qs/review_ledger.py followups --issue [[ task_issue ]]
 ```
 
 1. **Sort the `candidates`.** Recommend filing the ones with a concrete
@@ -800,7 +797,7 @@ python scripts/qs/review_ledger.py followups --issue {{issue}}
    → "tracked by #Y").
 2. **Show the drafts, then ask once.** For each issue to file: its
    title, its kind (`bug` when an item is a defect, else `feature`) and
-   a body that is understood without opening QS-{{issue}} —
+   a body that is understood without opening QS-[[ task_issue ]] —
    `## Why this exists` (the facts of each item: for a finding its
    round, `where`, `evidence`, `reproduces_when` and `note`; for a
    discovery its `line`), `## Scope`, `## Done when`. Then the
@@ -814,15 +811,15 @@ python scripts/qs/review_ledger.py followups --issue {{issue}}
 3. **Record every candidate** as the user answered, one command per
    issue and one per group of drops; on "not yet", the issues you would
    have filed are dropped with that reason. The first command files the
-   issue as a sub-issue of QS-{{issue}}, or adopts the one an
+   issue as a sub-issue of QS-[[ task_issue ]], or adopts the one an
    interrupted run already filed; add `--target <product|factory>` when
    discoveries land outside this task's area:
 
    ```bash
-   python scripts/qs/review_ledger.py followup --issue {{issue}} --keys <K1,K2> --title '<title>' --kind <bug|feature> <<'QS_BODY'
+   python scripts/qs/review_ledger.py followup --issue [[ task_issue ]] --keys <K1,K2> --title '<title>' --kind <bug|feature> <<'QS_BODY'
    <body>
    QS_BODY
-   python scripts/qs/review_ledger.py followup --issue {{issue}} --keys <K3,K4> --drop '<reason>'
+   python scripts/qs/review_ledger.py followup --issue [[ task_issue ]] --keys <K3,K4> --drop '<reason>'
    ```
 
    A filing that fails records nothing: show the error to the user and
@@ -831,7 +828,7 @@ python scripts/qs/review_ledger.py followups --issue {{issue}}
    that sums up the review:
 
    ```bash
-   python scripts/qs/review_ledger.py finish --issue {{issue}}
+   python scripts/qs/review_ledger.py finish --issue [[ task_issue ]]
    ```
 
    Then hand off to `finish-task` (the hand-off section below).
