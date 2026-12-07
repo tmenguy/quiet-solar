@@ -1152,12 +1152,12 @@ def test_story_is_found_from_the_current_branch(tmp_path: Path) -> None:
 
 
 def test_without_a_story_only_a_modified_doc_satisfies(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Outside a git repo there is no branch, so no story: the check still runs."""
+    """A branch that is no task branch has no story: the check still runs."""
     repo = _stale_repo(tmp_path)
 
     mod = _import_module()
-    assert mod.main(["--repo-root", str(repo), "--paths", SOURCE]) == 1
-    assert mod.main(["--repo-root", str(repo), "--paths", SOURCE, DOC]) == 0
+    assert mod.main(["--repo-root", str(repo), "--branch", "main", "--paths", SOURCE]) == 1
+    assert mod.main(["--repo-root", str(repo), "--branch", "main", "--paths", SOURCE, DOC]) == 0
     capsys.readouterr()
 
 

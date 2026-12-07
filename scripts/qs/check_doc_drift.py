@@ -511,6 +511,7 @@ def main(argv: list[str] | None = None) -> int:
         story = Path(args.story)
         if not story.is_absolute():
             story = repo_root / story
+        story = story.resolve()
         if not story.is_file():
             print(f"error: --story does not exist: {story}", file=sys.stderr)
             return 2
