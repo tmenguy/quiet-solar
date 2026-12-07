@@ -19,6 +19,8 @@
       "Bash(python **/scripts/qs/split_task.py:*)",
       "Bash(python scripts/qs/what_next.py:*)",
       "Bash(python **/scripts/qs/what_next.py:*)",
+      "Bash(python scripts/qs/pr_ready.py:*)",
+      "Bash(python **/scripts/qs/pr_ready.py:*)",
       "Bash(python scripts/qs/context.py:*)",
       "Bash(python **/scripts/qs/context.py:*)",
       "Bash(python scripts/qs/targets.py:*)",

@@ -308,8 +308,10 @@ the directory to open.
   Agent-SDK run, or any script whose `cwd` is inside a pinned worktree
   inherits the pin, with no interactive header to reveal it. Worst case:
   after the implement → finish-task handoff, a bare invocation in that
-  worktree boots as the orchestrator whose job is to merge the PR and
-  remove the worktree. **Pass `--agent` explicitly in any automation.**
+  worktree boots as the orchestrator that waits for CI, merges the PR
+  without asking once it is green, and removes the worktree (QS-485:
+  launching `finish-task` is the merge authorization).
+  **Pass `--agent` explicitly in any automation.**
 - **A corrupt or symlinked pin file produces no pin — and stays that way.**
   Those are the states the writer refuses (above), and like every other
   bad-pin case the GUI shows you nothing. The signals are

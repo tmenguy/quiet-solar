@@ -7731,9 +7731,9 @@ class TestProjectRulesDocGuards:
         assert "companion" in rules  # documented as the --seed-testmon companion
 
     def test_phase_protocols_step5_completion_signal_present(self) -> None:
-        """review-fix #04 (AC#9): pin the phase-protocols.md step-5 completion
-        -signal note, symmetric to the project-rules guard above so a drift /
-        revert of the step-5 line is caught."""
+        """review-fix #04 (AC#9): pin the phase-protocols.md completion-signal
+        note of the baseline step, symmetric to the project-rules guard above
+        so a drift / revert of that line is caught."""
         proto = (Path(__file__).resolve().parent.parent / "docs" / "workflow" / "phase-protocols.md").read_text()
         assert "quality_gate.py --seed-testmon-status" in proto
         assert ".testmondata.seed.log" in proto

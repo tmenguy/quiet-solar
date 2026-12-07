@@ -164,8 +164,10 @@ On exits 2/3 with an open fix PR (`pr_number` non-null from
 fix), the diagnose agent closes the PR first
 (`gh pr close <pr_number> --comment "superseded — see issue"`) so
 finish-task lands on its CLOSED-unmerged cleanup branch instead of
-offering to merge the superseded fix. Only when no fix PR exists is
-the handoff the Case A no-PR cleanup.
+merging the superseded fix without asking. When that close fails, the
+diagnose agent stops before the handoff: the PR is still open, and
+finish-task would merge it once its CI is green. Only when no fix PR
+exists is the handoff the Case A no-PR cleanup.
 
 ---
 
