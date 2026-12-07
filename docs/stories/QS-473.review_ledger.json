@@ -50,5 +50,9 @@
         }
       ]
     }
-  ]
+  ],
+  "closed": {
+    "round": 1,
+    "note": "CodeRabbit unavailable"
+  }
 }
