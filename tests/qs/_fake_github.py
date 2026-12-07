@@ -43,8 +43,6 @@ Switches:
 - ``concurrent_edit`` — a body someone writes in the web UI right before
   the REST read that precedes a PATCH; ``concurrent_edit_on`` limits it
   to the reads of one issue (QS-472);
-- ``null_blocker`` — the blocker list holds a ``null`` node (an issue the
-  token cannot see);
 - ``lagging`` — the first ``lagging`` reads ignore the links the POSTs
   added (a stale read); :meth:`FakeGitHub.link_unseen` adds a link that
   only a non-lagging read shows;
@@ -110,7 +108,6 @@ class FakeGitHub:
     concurrent_edit_on: int | None = None
     fail_create_at: int | None = None
     create_answer: str | None = None
-    null_blocker: bool = False
     lagging: int = 0
     read_answer: str | None = None
     bulk_answers: list[str] | None = None
@@ -197,9 +194,6 @@ class FakeGitHub:
         lag = self._reads <= self.lagging
         parent = issue.parent if lag else self.parent_of(number)
         blockers = issue.blocked_by if lag else self.blockers_of(number)
-        blocker_nodes: list[Any] = [self._ref(m) for m in blockers]
-        if self.null_blocker:
-            blocker_nodes.append(None)
         node = {
             "number": number,
             "title": issue.title,
@@ -207,7 +201,7 @@ class FakeGitHub:
             "repository": {"nameWithOwner": issue.repo},
             "labels": {"nodes": [{"name": name} for name in issue.labels]},
             "parent": None if parent is None else self._ref(parent),
-            "blockedBy": {"nodes": blocker_nodes},
+            "blockedBy": {"nodes": [self._ref(m) for m in blockers]},
         }
         return _done(cmd, json.dumps({"data": {"repository": {"issue": node}}}))
 

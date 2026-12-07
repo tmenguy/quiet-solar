@@ -389,7 +389,7 @@ def test_text_flag(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
 
     gh.refuse = {"bulk"}
     rc, out = _main(capsys, ["--text"])
-    assert rc == 1
+    assert rc == 2
     assert set(json.loads(out)) == {"error", "detail"}
 
     rc, out = _main(capsys, ["--text", "--unblocked-by", "x"])
@@ -455,7 +455,7 @@ def test_read_failures(
 
     rc, out = _main(capsys, [])
 
-    assert rc == 1
+    assert rc == 2
     result = json.loads(out)
     assert set(result) == {"error", "detail"}
     assert result["detail"]

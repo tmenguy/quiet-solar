@@ -1,4 +1,4 @@
-"""Tests for ``scripts/qs/issue_links.py`` — native issue links and their text copy (QS-467).
+"""Tests for ``scripts/qs/issue_links.py`` — native issue links.
 
 Every test patches ``utils.run`` and only ``utils.run`` with the stateful
 fake of :mod:`tests.qs._fake_github`, so every ``gh`` call the module
@@ -17,13 +17,6 @@ from tests.qs._fake_github import STDERR_422, FakeGitHub, flag_of
 
 START = "<!-- qs-links:start -->"
 END = "<!-- qs-links:end -->"
-HEADER = "**Links** — kept by the pipeline; GitHub's own links are the truth."
-
-
-def _block(*lines: str, eol: str = "\n") -> str:
-    return eol.join([START, HEADER, *lines, END])
-
-
 @pytest.fixture
 def gh(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
     import utils  # type: ignore[import-not-found]
@@ -225,17 +218,20 @@ def test_add_posts_only_missing_links(gh: FakeGitHub, capsys: pytest.CaptureFixt
     assert flag_of(blocker_post, "issue_id=") == "-F"
     assert gh.parent_of(470) == 467
     assert sorted(gh.blockers_of(470)) == [467, 471]
+    # The links are GitHub's own: the issue's body is neither read again nor written.
+    assert set(out) == {"issue", "links"}
+    assert gh.select("body") == []
+    assert gh.select("patch") == []
 
 
 def test_add_with_every_link_present_posts_nothing(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
     gh.add(467)
-    gh.add(470, parent=467, blocked_by=[467], body=_block("- Born from: #467", "- Blocked by: #467"))
+    gh.add(470, parent=467, blocked_by=[467])
 
     rc, out = _main(capsys, ["add", "--issue", "470", "--parent", "467", "--blocked-by", "467"])
 
     assert rc == 0
     assert _statuses(out) == [("parent", 467, "already"), ("blocked_by", 467, "already")]
-    assert out["text"] == "unchanged"
     assert gh.select("post") == []
     assert gh.select("id") == []
     assert gh.select("patch") == []
@@ -288,7 +284,6 @@ def test_add_failed_post_whose_reread_fails_is_failed(gh: FakeGitHub, capsys: py
     assert rc == 1
     assert _statuses(out) == [("parent", 11, "failed")]
     assert out["links"][0]["detail"] == STDERR_422
-    assert out["text"] == "failed"
 
 
 def test_add_id_lookup_failure_fails_only_that_link(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
@@ -356,305 +351,19 @@ def test_add_with_unreadable_links_writes_nothing(
 
     rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11"])
 
-    assert rc == 1
+    assert rc == 2
     assert set(out) == {"error", "detail"}
     assert gh.select("post") == []
-    assert gh.select("patch") == []
 
 
 # ---------------------------------------------------------------------------
-# AC-15 — the text copy
+# Failures in the middle of a run; links that are not this pipeline's
 # ---------------------------------------------------------------------------
-
-
-def test_add_writes_the_text_copy(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(467)
-    gh.add(471)
-    gh.add(470, body="Follow-up of QS-467\n\n## Why this exists\n\n`$x` @me\n")
-
-    rc, out = _main(capsys, ["add", "--issue", "470", "--parent", "467", "--blocked-by", "471,467"])
-
-    assert rc == 0
-    assert out["text"] == "updated"
-    [patch] = gh.select("patch")
-    assert flag_of(patch, "body=") == "-f"
-    assert patch.index("-X") < patch.index("-f")
-    assert gh.issue(470).body == (
-        "Follow-up of QS-467\n\n## Why this exists\n\n`$x` @me\n\n"
-        + _block("- Born from: #467", "- Blocked by: #467, #471")
-    )
-    # The PATCH comes after the POSTs.
-    families = [c for c in (cmd[3] if cmd[2] == "-X" else None for cmd in gh.calls) if c]
-    assert families == ["POST", "POST", "POST", "PATCH"]
-
-
-def test_text_copy_is_written_after_a_failed_link(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(10, body="text")
-    gh.add(11)
-    gh.add(12)
-    gh.refuse = {"post-blocker:12"}
-
-    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11", "--blocked-by", "12"])
-
-    assert rc == 1
-    assert out["text"] == "updated"
-    assert gh.issue(10).body == "text\n\n" + _block("- Born from: #11")
-
-
-def test_text_copy_includes_links_a_lagging_read_misses(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(10, body="text")
-    gh.add(11)
-    gh.add(12)
-    gh.lagging = 2  # the read made for the text copy does not show the new links yet
-
-    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11", "--blocked-by", "12"])
-
-    assert rc == 0
-    assert len(gh.select("read")) == 2
-    assert out["text"] == "updated"
-    assert gh.issue(10).body == "text\n\n" + _block("- Born from: #11", "- Blocked by: #12")
-
-
-def test_text_copy_replaces_an_existing_block_in_place(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(11)
-    gh.add(12)
-    body = "intro\n\n" + _block("- Born from: #11") + "\n\ntrailer kept\n"
-    gh.add(10, parent=11, body=body)
-
-    rc, out = _main(capsys, ["add", "--issue", "10", "--blocked-by", "12"])
-
-    assert rc == 0
-    assert out["text"] == "updated"
-    assert gh.issue(10).body == "intro\n\n" + _block("- Born from: #11", "- Blocked by: #12") + "\n\ntrailer kept\n"
-
-
-def test_text_copy_on_an_empty_body(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(10)
-    gh.add(11)
-
-    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11"])
-
-    assert rc == 0
-    assert gh.issue(10).body == _block("- Born from: #11")
-
-
-@pytest.mark.parametrize("eol", ["\n", "\r\n"], ids=["lf", "crlf"])
-def test_text_copy_in_line_is_not_rewritten(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], eol: str) -> None:
-    gh.add(11)
-    body = f"intro{eol}{eol}" + _block("- Born from: #11", eol=eol) + f"{eol}"
-    gh.add(10, parent=11, body=body)
-
-    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11"])
-
-    assert rc == 0
-    assert out["text"] == "unchanged"
-    assert gh.select("patch") == []
-    assert gh.issue(10).body == body
-
-
-def test_crlf_body_gets_a_crlf_block_and_keeps_its_text(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(11)
-    gh.add(10, body="intro\r\nline two\r\n")
-
-    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11"])
-
-    assert rc == 0
-    assert gh.issue(10).body == "intro\r\nline two\r\n\r\n" + _block("- Born from: #11", eol="\r\n")
-
-
-def test_marker_in_a_code_fence_is_not_the_block(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    import issue_links  # type: ignore[import-not-found]
-
-    gh.add(11)
-    quoted = "The format:\n\n```text\n" + _block("- Born from: #99") + "\n```\n"
-    gh.add(10, body=quoted)
-
-    assert issue_links.parse_links_block(quoted) is None
-    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11"])
-
-    assert rc == 0
-    assert out["text"] == "updated"
-    assert gh.issue(10).body == quoted + "\n" + _block("- Born from: #11")
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        pytest.param(f"intro\n{START}\n- Born from: #11\n", id="no-end"),
-        pytest.param(f"intro\n- Born from: #11\n{END}\n", id="no-start"),
-        pytest.param(_block("- Born from: someone"), id="unreadable-line"),
-        pytest.param(_block("- Blocked by: nothing"), id="unreadable-blockers"),
-    ],
-)
-def test_broken_block_is_not_rewritten(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], body: str) -> None:
-    import issue_links  # type: ignore[import-not-found]
-
-    gh.add(11)
-    gh.add(10, body=body)
-
-    assert issue_links.parse_links_block(body) is None
-    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11"])
-
-    assert rc == 1
-    assert _statuses(out) == [("parent", 11, "added")]
-    assert out["text"] == "failed"
-    assert gh.select("patch") == []
-    assert gh.issue(10).body == body
-
-
-@pytest.mark.parametrize("cause", ["refused-write", "unreadable-read"])
-def test_text_failure_keeps_the_link_results(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], cause: str) -> None:
-    gh.add(10)
-    gh.add(11)
-    gh.refuse = {"patch"} if cause == "refused-write" else {"read-again"}
-
-    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11"])
-
-    assert rc == 1
-    assert _statuses(out) == [("parent", 11, "added")]
-    assert out["text"] == "failed"
-
-
-def test_sync_rewrites_from_the_native_links(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(11)
-    gh.add(12, state="CLOSED")
-    gh.add(10, parent=11, blocked_by=[12], body="intro\n\n" + _block("- Born from: #99"))
-
-    rc, out = _main(capsys, ["sync", "--issue", "10"])
-
-    assert rc == 0
-    assert out == {"issue": 10, "links": [], "text": "updated"}
-    assert gh.select("post") == []
-    assert gh.issue(10).body == "intro\n\n" + _block("- Born from: #11", "- Blocked by: #12")
-
-
-def test_sync_in_line_is_unchanged(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(10, body="no links here")
-
-    rc, out = _main(capsys, ["sync", "--issue", "10"])
-
-    assert rc == 0
-    assert out["text"] == "unchanged"
-    assert gh.select("patch") == []
-
-
-def test_sync_removes_the_block_of_an_unlinked_issue(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(10, body="intro\n\n" + _block("- Born from: #11") + "\n")
-
-    rc, out = _main(capsys, ["sync", "--issue", "10"])
-
-    assert rc == 0
-    assert out["text"] == "updated"
-    assert gh.issue(10).body == "intro"
-
-
-@pytest.mark.parametrize("cause", ["refused-write", "unreadable-links"])
-def test_sync_failures_exit_1(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], cause: str) -> None:
-    gh.add(11)
-    gh.add(10, parent=11)
-    gh.refuse = {"patch"} if cause == "refused-write" else {"read"}
-
-    rc, out = _main(capsys, ["sync", "--issue", "10"])
-
-    assert rc == 1
-    if cause == "refused-write":
-        assert out == {"issue": 10, "links": [], "text": "failed"}
-    else:
-        assert set(out) == {"error", "detail"}
-
-
-def test_parse_links_block_round_trip() -> None:
-    import issue_links  # type: ignore[import-not-found]
-
-    body = "intro\r\n\r\n" + _block("- Born from: #467", "- Blocked by: #471, #470", eol="\r\n")
-    assert issue_links.parse_links_block(body) == {"parent": 467, "blocked_by": [470, 471]}
-    assert issue_links.parse_links_block(_block("- Blocked by: #3")) == {"parent": None, "blocked_by": [3]}
-    # The last complete block is the block.
-    two = _block("- Born from: #1") + "\n\n" + _block("- Born from: #2")
-    assert issue_links.parse_links_block(two) == {"parent": 2, "blocked_by": []}
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        pytest.param("", id="empty"),
-        pytest.param("no block at all", id="no-block"),
-        pytest.param(f"{START}\n- Born from: #1\n", id="broken"),
-        pytest.param(f"{END}\n" + _block("- Born from: #1"), id="end-before-start"),
-    ],
-)
-def test_parse_links_block_without_or_with_a_broken_block(body: str) -> None:
-    import issue_links  # type: ignore[import-not-found]
-
-    assert issue_links.parse_links_block(body) is None
-
-
-@pytest.mark.parametrize(
-    ("body", "status"),
-    [
-        pytest.param("plain", "none", id="none"),
-        pytest.param(_block("- Born from: #1"), "ok", id="ok"),
-        pytest.param(f"{START}\n", "broken", id="broken"),
-        pytest.param("```\n" + START + "\n```", "none", id="fenced"),
-    ],
-)
-def test_links_block_status(body: str, status: str) -> None:
-    import issue_links  # type: ignore[import-not-found]
-
-    assert issue_links.links_block_status(body) == status
-
-
-# ---------------------------------------------------------------------------
-# Review round 1 (PR #474)
-# ---------------------------------------------------------------------------
-
-
-def test_unclosed_fence_is_closed_before_the_block(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    """F-002: an unclosed fence runs to the end of the body (CommonMark); the
-    block is appended after a closing fence, and a second sync finds it."""
-    import issue_links  # type: ignore[import-not-found]
-
-    gh.add(11)
-    gh.add(10, body="log:\n````text\ntruncated output\n")
-
-    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11"])
-
-    assert rc == 0
-    assert gh.issue(10).body == "log:\n````text\ntruncated output\n````\n\n" + _block("- Born from: #11")
-    assert issue_links.links_block_status(gh.issue(10).body) == "ok"
-    rc, out = _main(capsys, ["sync", "--issue", "10"])
-    assert out["text"] == "unchanged"
-    assert gh.issue(10).body.count(START) == 1
-
-
-@pytest.mark.parametrize(
-    "prefix",
-    [
-        pytest.param("```x = 1``` is the call\n\n", id="inline-code-is-not-a-fence"),
-        pytest.param("```\n```python\nquoted\n```\n\n", id="info-string-does-not-close"),
-        pytest.param(
-            "````md\n```\n<!-- qs-links:start -->\n- Born from: #1\n<!-- qs-links:end -->\n```\n````\n\n",
-            id="longer-fence-holds-a-shorter-one",
-        ),
-        pytest.param(
-            "Example:\n\n    <!-- qs-links:start -->\n    - Born from: #1\n    <!-- qs-links:end -->\n\n",
-            id="indented-code-block",
-        ),
-    ],
-)
-def test_fences_follow_commonmark(prefix: str) -> None:
-    """F-002 / F-004: only the real block, outside every code block, is read."""
-    import issue_links  # type: ignore[import-not-found]
-
-    body = prefix + _block("- Born from: #7")
-    assert issue_links.links_block_status(body) == "ok"
-    assert issue_links.parse_links_block(body) == {"parent": 7, "blocked_by": []}
-    assert issue_links.parse_links_block(prefix) is None
 
 
 def test_a_vanishing_gh_fails_only_its_link(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    """F-005: an OSError in the middle of the run fails that link only; the
-    link already added is reported and written to the text copy."""
+    """An OSError in the middle of the run fails that link only; the link
+    already added is reported."""
     gh.add(10)
     gh.add(11)
     gh.add(12)
@@ -665,8 +374,7 @@ def test_a_vanishing_gh_fails_only_its_link(gh: FakeGitHub, capsys: pytest.Captu
     assert rc == 1
     assert _statuses(out) == [("parent", 11, "added"), ("blocked_by", 12, "failed")]
     assert "gh vanished" in out["links"][1]["detail"]
-    assert out["text"] == "updated"
-    assert "- Born from: #11" in gh.issue(10).body
+    assert gh.parent_of(10) == 11
 
 
 def test_a_vanishing_gh_on_the_reread_fails_only_its_link(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
@@ -683,23 +391,12 @@ def test_a_vanishing_gh_on_the_reread_fails_only_its_link(gh: FakeGitHub, capsys
     assert out["links"][1]["detail"] == STDERR_422
 
 
-def test_block_lines_are_read_case_insensitively() -> None:
-    """F-008: a hand-edited case never makes a blocker disappear."""
-    import issue_links  # type: ignore[import-not-found]
-
-    body = f"{START}\n- BORN FROM: #3\n- blocked by: #9, #4\n{END}"
-    assert issue_links.parse_links_block(body) == {"parent": 3, "blocked_by": [4, 9]}
-    assert issue_links.links_block_status(f"{START}\n- blocked by: nobody\n{END}") == "broken"
-
-
 def test_links_to_other_repositories_are_left_out(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    """F-009: a parent or blocker in another repository, or one the token
-    cannot see, is not a link of this pipeline."""
+    """A parent or blocker in another repository is not a link of this pipeline."""
     gh.add(900, repo="home-assistant/core")
     gh.add(901, repo="home-assistant/core")
     gh.add(12)
     gh.add(10, parent=900, blocked_by=[901, 12])
-    gh.null_blocker = True
 
     out = _read(10)
     assert out["parent"] is None
@@ -707,137 +404,31 @@ def test_links_to_other_repositories_are_left_out(gh: FakeGitHub, capsys: pytest
         {"number": 12, "title": "An issue", "state": "open", "state_reason": "", "closed_at": None}
     ]
 
-    rc, out = _main(capsys, ["sync", "--issue", "10"])
-    assert out["text"] == "updated"
-    assert gh.issue(10).body == _block("- Blocked by: #12")
 
-
-def test_end_marker_followed_by_a_unicode_separator_is_never_glued(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("blocker_nodes", "error_path"),
+    [
+        pytest.param([None], ["repository", "issue", "blockedBy", "nodes", 0], id="blocker-with-its-error"),
+        pytest.param([None], None, id="null-blocker-alone"),
+        pytest.param([], ["repository", "issue", "parent"], id="parent-with-its-error"),
+    ],
+)
+def test_a_link_github_does_not_show_makes_the_links_unreadable(
+    gh: FakeGitHub, blocker_nodes: list[Any], error_path: list[Any] | None
 ) -> None:
-    """F-010: lines end at ``\\n`` only; a text glued to the end marker by a
-    U+2028 makes the block broken — it is not rewritten into a worse one."""
+    """An issue the token cannot see, or a failure on one node: the link is
+    never read as "no link"."""
     import issue_links  # type: ignore[import-not-found]
 
-    body = f"x\n{START}\n- Born from: #1\n{END} tail\n"
-    gh.add(1)
-    gh.add(10, parent=2, body=body)
-    gh.add(2)
-
-    assert issue_links.links_block_status(body) == "broken"
-    rc, out = _main(capsys, ["sync", "--issue", "10"])
-    assert out["text"] == "failed"
-    assert gh.issue(10).body == body
-
-
-def test_other_separators_outside_the_block_are_kept(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(11)
-    gh.add(10, body="page one\x0cpage two same paragraph\n")
-
-    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11"])
-
-    assert rc == 0
-    assert gh.issue(10).body == "page one\x0cpage two same paragraph\n\n" + _block("- Born from: #11")
-
-
-def test_body_edited_during_sync_is_not_overwritten(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    """F-011: the body is read again right before the write; an edit made
-    in between wins, and the text copy is reported failed."""
-    gh.add(11)
-    gh.add(10, body="original")
-    gh.concurrent_edit = "edited in the web UI"
-
-    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11"])
-
-    assert rc == 1
-    assert _statuses(out) == [("parent", 11, "added")]
-    assert out["text"] == "failed"
-    assert gh.select("patch") == []
-    assert gh.issue(10).body == "edited in the web UI"
-
-
-@pytest.mark.parametrize("how", ["refuse", "explode"])
-def test_unreadable_body_before_the_write_fails_the_text(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], how: str
-) -> None:
-    gh.add(11)
-    gh.add(10, body="original")
-    setattr(gh, how, {"body"})
-
-    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11"])
-
-    assert rc == 1
-    assert out["text"] == "failed"
-    assert gh.select("patch") == []
-
-
-def test_a_write_reads_the_body_once_more_before_it(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(11)
-    gh.add(10, body="original")
-
-    _main(capsys, ["add", "--issue", "10", "--parent", "11"])
-
-    assert len(gh.select("body")) == 1
-    order = [cmd for cmd in gh.calls if cmd[:2] == ["gh", "api"] and cmd[2] != "graphql"]
-    assert len(order[-2]) == 3  # the REST read …
-    assert order[-1][3] == "PATCH"  # … right before the PATCH
-
-
-# ---------------------------------------------------------------------------
-# Review round 2 (PR #474)
-# ---------------------------------------------------------------------------
-
-
-def test_a_fence_opened_on_a_list_marker_line_is_seen() -> None:
-    """F-019: ``- ```` opens a fence inside the list item; its closing fence
-    is not read as a new opening one."""
-    import issue_links  # type: ignore[import-not-found]
-
-    body = "- Example:\n- ```\n  foo\n  ```\n\nText\n\n" + _block("- Born from: #5")
-    assert issue_links.parse_links_block(body) == {"parent": 5, "blocked_by": []}
-    numbered = "1. ```\n   foo\n   ```\n\n" + _block("- Born from: #6")
-    assert issue_links.parse_links_block(numbered) == {"parent": 6, "blocked_by": []}
-
-
-def test_a_fence_left_open_in_a_list_item_ends_with_the_item(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """F-020: no stray closing fence is appended — the item, and its fence,
-    already ended (CommonMark)."""
-    import issue_links  # type: ignore[import-not-found]
-
-    gh.add(5)
-    gh.add(10, body="- step\n  ```\n  code\n\nParagraph\n")
-
-    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "5"])
-
-    assert rc == 0
-    assert gh.issue(10).body == "- step\n  ```\n  code\n\nParagraph\n\n" + _block("- Born from: #5")
-    assert issue_links.links_block_status(gh.issue(10).body) == "ok"
-
-
-def test_errors_on_links_the_token_cannot_see_are_ignored(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    """F-022: GitHub answers an invisible linked issue with a null node and
-    an ``errors`` entry pointing at it; the rest of the answer is used."""
-    node = {
-        **_GOOD_NODE,
-        "parent": None,
-        "blockedBy": {"nodes": [None, _blocker_node(3)]},
+    answer: dict[str, Any] = {
+        "data": {"repository": {"issue": {**_GOOD_NODE, "blockedBy": {"nodes": [_blocker_node(3), *blocker_nodes]}}}}
     }
-    gh.read_answer = json.dumps(
-        {
-            "data": {"repository": {"issue": node}},
-            "errors": [
-                {"type": "FORBIDDEN", "path": ["repository", "issue", "blockedBy", "nodes", 0], "message": "no access"},
-                {"type": "NOT_FOUND", "path": ["repository", "issue", "parent"], "message": "no access"},
-            ],
-        }
-    )
+    if error_path is not None:
+        answer["errors"] = [{"type": "INTERNAL", "path": error_path, "message": "x"}]
+    gh.read_answer = json.dumps(answer)
 
-    out = _read(5)
-
-    assert out["parent"] is None
-    assert out["blocked_by"] == [_OPEN_3]
+    with pytest.raises(issue_links.LinkError):
+        issue_links.read_links(5)
 
 
 def test_an_error_elsewhere_in_the_answer_is_still_fatal(gh: FakeGitHub) -> None:
@@ -854,7 +445,7 @@ def test_an_error_elsewhere_in_the_answer_is_still_fatal(gh: FakeGitHub) -> None
 
 
 def test_repeated_blocked_by_flags_accumulate(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    """F-023: ``--blocked-by 3 --blocked-by 4`` links both."""
+    """``--blocked-by 3 --blocked-by 4`` links both."""
     gh.add(9)
     gh.add(3)
     gh.add(4)
@@ -863,24 +454,6 @@ def test_repeated_blocked_by_flags_accumulate(gh: FakeGitHub, capsys: pytest.Cap
 
     assert rc == 0
     assert _statuses(out) == [("blocked_by", 3, "added"), ("blocked_by", 4, "added")]
-
-
-@pytest.mark.parametrize("indent", [1, 2, 3])
-def test_a_marker_indented_up_to_3_spaces_is_the_marker(indent: int) -> None:
-    """F-030: only 4 spaces make indented code."""
-    import issue_links  # type: ignore[import-not-found]
-
-    pad = " " * indent
-    body = f"{pad}{START}\n{HEADER}\n- Born from: #8\n{pad}{END}\n"
-    assert issue_links.parse_links_block(body) == {"parent": 8, "blocked_by": []}
-
-
-def test_a_tilde_fence_hides_a_quoted_block() -> None:
-    import issue_links  # type: ignore[import-not-found]
-
-    quoted = "~~~\n" + _block("- Born from: #1") + "\n```\n~~~\n\n"
-    assert issue_links.parse_links_block(quoted) is None
-    assert issue_links.parse_links_block(quoted + _block("- Born from: #2")) == {"parent": 2, "blocked_by": []}
 
 
 def test_a_vanishing_gh_on_an_id_lookup_fails_only_its_link(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
@@ -896,11 +469,6 @@ def test_a_vanishing_gh_on_an_id_lookup_fails_only_its_link(gh: FakeGitHub, caps
     assert "gh vanished" in out["links"][1]["detail"]
 
 
-# ---------------------------------------------------------------------------
-# Review round 3 (PR #474)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("path", "blocked_by"),
     [
@@ -909,8 +477,7 @@ def test_a_vanishing_gh_on_an_id_lookup_fails_only_its_link(gh: FakeGitHub, caps
     ],
 )
 def test_an_error_on_the_whole_blocker_list_is_fatal(gh: FakeGitHub, path: list[str], blocked_by: Any) -> None:
-    """F-032: only an error on one node means "a blocker the token cannot
-    see"; an error on the list itself never reads as "no blockers"."""
+    """An error on the list itself never reads as "no blockers"."""
     import issue_links  # type: ignore[import-not-found]
 
     gh.read_answer = json.dumps(
@@ -921,104 +488,6 @@ def test_an_error_on_the_whole_blocker_list_is_fatal(gh: FakeGitHub, path: list[
     )
     with pytest.raises(issue_links.LinkError):
         issue_links.read_links(5)
-
-
-@pytest.mark.parametrize(
-    ("body", "parent"),
-    [
-        pytest.param(_block("- Born from: #467"), {"number": 467, "state": "unknown"}, id="text-copy-has-it"),
-        pytest.param("no block", None, id="no-text-copy"),
-        pytest.param(f"{START}\n- Born from: #467\n", None, id="broken-text-copy"),
-    ],
-)
-def test_a_parent_answered_with_an_error_comes_from_the_text_copy(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], body: str, parent: dict[str, Any] | None
-) -> None:
-    """F-033: a null parent with an error on it is a transient failure or an
-    issue the token cannot see; the issue's own text copy (same answer)
-    tells — the pipeline only writes links it can see."""
-    gh.read_answer = json.dumps(
-        {
-            "data": {"repository": {"issue": {**_GOOD_NODE, "body": body, "parent": None}}},
-            "errors": [{"type": "INTERNAL", "path": ["repository", "issue", "parent"], "message": "boom"}],
-        }
-    )
-
-    out = _read(5)
-
-    assert out["parent"] == parent
-
-
-def test_a_parent_from_the_text_copy_is_not_reposted(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    """F-033: the parent kept from the text copy counts as present."""
-    gh.read_answer = json.dumps(
-        {
-            "data": {"repository": {"issue": {**_GOOD_NODE, "body": _block("- Born from: #467"), "parent": None}}},
-            "errors": [{"type": "INTERNAL", "path": ["repository", "issue", "parent"], "message": "boom"}],
-        }
-    )
-
-    rc, out = _main(capsys, ["add", "--issue", "5", "--parent", "467"])
-
-    assert _statuses(out) == [("parent", 467, "already")]
-    assert gh.select("post") == []
-    assert gh.select("patch") == []
-
-
-# ---------------------------------------------------------------------------
-# Review round 4 (PR #474)
-# ---------------------------------------------------------------------------
-
-
-_OPEN_3 = {"number": 3, "title": "Blocker 3", "state": "open", "state_reason": "", "closed_at": None}
-_COPY_12 = {"number": 12, "title": "", "state": "unknown", "state_reason": "", "closed_at": None}
-
-
-def _null_blocker_answer(body: str) -> str:
-    """A blocker list holding #3 and one null node, with its errors entry."""
-    node = {
-        **_GOOD_NODE,
-        "body": body,
-        "blockedBy": {"nodes": [_blocker_node(3), None]},
-    }
-    return json.dumps(
-        {
-            "data": {"repository": {"issue": node}},
-            "errors": [{"type": "INTERNAL", "path": ["repository", "issue", "blockedBy", "nodes", 1], "message": "x"}],
-        }
-    )
-
-
-@pytest.mark.parametrize(
-    ("body", "blocked_by"),
-    [
-        pytest.param(
-            _block("- Blocked by: #3, #12"),
-            [_OPEN_3, _COPY_12],
-            id="text-copy-names-it",
-        ),
-        pytest.param("no block", [_OPEN_3], id="no-text-copy"),
-    ],
-)
-def test_a_blocker_answered_with_an_error_comes_from_the_text_copy(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], body: str, blocked_by: list[dict[str, Any]]
-) -> None:
-    """F-039: like the parent (F-033) — a transient failure keeps the
-    blocker the pipeline wrote; a hidden issue, never written, stays out."""
-    gh.read_answer = _null_blocker_answer(body)
-
-    out = _read(5)
-
-    assert out["blocked_by"] == blocked_by
-
-
-def test_a_blocker_from_the_text_copy_is_not_reposted(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.read_answer = _null_blocker_answer(_block("- Blocked by: #3, #12"))
-
-    rc, out = _main(capsys, ["add", "--issue", "5", "--blocked-by", "12"])
-
-    assert _statuses(out) == [("blocked_by", 12, "already")]
-    assert gh.select("post") == []
 
 
 # ---------------------------------------------------------------------------
@@ -1071,15 +540,6 @@ def test_read_links_blocker_node_is_read_strictly(gh: FakeGitHub, node: dict[str
     gh.read_answer = json.dumps({"data": {"repository": {"issue": {**_GOOD_NODE, "blockedBy": {"nodes": [node]}}}}})
     with pytest.raises(issue_links.LinkError):
         issue_links.read_links(5)
-
-
-def test_text_copy_blocker_has_empty_title_and_reason(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    """AC-9: a ref taken from the text copy keeps ``state: "unknown"``."""
-    gh.read_answer = _null_blocker_answer(_block("- Blocked by: #12"))
-
-    out = _read(5)
-
-    assert out["blocked_by"] == [_OPEN_3, _COPY_12]
 
 
 def test_read_open_issues_pages(gh: FakeGitHub) -> None:
@@ -1284,25 +744,6 @@ def test_fenced_lines_follows_a_list_item_fence() -> None:
     assert issue_links.fenced_lines(lines) == [False, True, True, True, False, False]
 
 
-@pytest.mark.parametrize(
-    ("body", "flags", "open_fence"),
-    [
-        pytest.param("log:\n````text\ntruncated\n", [False, True, True], "````", id="top-level-left-open"),
-        pytest.param(
-            "- step\n  ```\n  code\n\nParagraph\n", [False, True, True, True, False], "", id="list-item-left-open"
-        ),
-        pytest.param("a\n~~~\nb\n~~~\n", [False, True, True, True], "", id="closed"),
-    ],
-)
-def test_fence_walk_agrees_with_scan_on_the_open_fence(body: str, flags: list[bool], open_fence: str) -> None:
-    import issue_links  # type: ignore[import-not-found]
-
-    lines = issue_links._lines(body)
-    assert issue_links._fence_walk(lines) == (flags, open_fence)
-    assert issue_links._scan(lines)[3] == open_fence
-    assert issue_links.fenced_lines(lines) == flags
-
-
 def test_fenced_lines_takes_lines_without_their_ending() -> None:
     import issue_links  # type: ignore[import-not-found]
 
@@ -1408,48 +849,15 @@ def test_retitle_and_mark_never_raises_the_errors_it_expects(gh: FakeGitHub, how
     assert gh.issue(10).body == "Original text"
 
 
-@pytest.mark.parametrize(
-    ("setup", "message"),
-    [
-        ("broken", "issue #10: the links block of its body is broken; fix it by hand\n"),
-        ("unreadable", "issue #10: its body could not be read again; the text copy is not written\n"),
-        ("edited", "issue #10: its body was edited meanwhile; the text copy is not written\n"),
-        ("refused", "issue #10: body write refused: gh: Forbidden (HTTP 403)\n"),
-    ],
-)
-def test_sync_text_stderr_messages_are_unchanged(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], setup: str, message: str
-) -> None:
-    """AC-6: sharing the re-read check with ``retitle_and_mark`` changes no message."""
-    import issue_links  # type: ignore[import-not-found]
-
-    gh.add(11)
-    gh.add(10, body=START + "\nno end marker" if setup == "broken" else "original", parent=11)
-    if setup == "unreadable":
-        gh.refuse = {"body"}
-    elif setup == "edited":
-        gh.concurrent_edit = "edited in the web UI"
-    elif setup == "refused":
-        gh.refuse = {"patch"}
-
-    assert issue_links.sync_text(10) == "failed"
-    assert capsys.readouterr().err == message
-
-
-def test_remove_deletes_the_link_and_syncs_the_text_copy(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(11)
+def test_remove_deletes_the_link(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
     gh.add(12)
     gh.add(13)
-    gh.add(10, body="Text\n\n" + _block("- Born from: #11", "- Blocked by: #12, #13"), parent=11, blocked_by=[12, 13])
+    gh.add(10, body="Text", blocked_by=[12, 13])
 
     rc, out = _main(capsys, ["remove", "--issue", "10", "--blocked-by", "13"])
 
     assert rc == 0
-    assert out == {
-        "issue": 10,
-        "links": [{"type": "blocked_by", "target": 13, "status": "removed", "detail": ""}],
-        "text": "updated",
-    }
+    assert out == {"issue": 10, "links": [{"type": "blocked_by", "target": 13, "status": "removed", "detail": ""}]}
     [delete] = gh.select("delete")
     assert delete == [
         "gh",
@@ -1459,7 +867,7 @@ def test_remove_deletes_the_link_and_syncs_the_text_copy(gh: FakeGitHub, capsys:
         f"repos/{{owner}}/{{repo}}/issues/10/dependencies/blocked_by/{gh.issue(13).rest_id}",
     ]
     assert gh.blockers_of(10) == [12]
-    assert gh.issue(10).body == "Text\n\n" + _block("- Born from: #11", "- Blocked by: #12")
+    assert gh.issue(10).body == "Text"
 
 
 def test_remove_of_a_missing_link_is_absent_and_writes_nothing(
@@ -1467,13 +875,12 @@ def test_remove_of_a_missing_link_is_absent_and_writes_nothing(
 ) -> None:
     gh.add(12)
     gh.add(13)
-    gh.add(10, body="Text\n\n" + _block("- Blocked by: #12"), blocked_by=[12])
+    gh.add(10, blocked_by=[12])
 
     rc, out = _main(capsys, ["remove", "--issue", "10", "--blocked-by", "13"])
 
     assert rc == 0
     assert _statuses(out) == [("blocked_by", 13, "absent")]
-    assert out["text"] == "unchanged"
     assert gh.select("delete") == []
     assert gh.select("patch") == []
     assert gh.select("id") == []
@@ -1487,7 +894,7 @@ def test_remove_failure_exits_1_and_keeps_the_link(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], how: str, key: str
 ) -> None:
     gh.add(12)
-    gh.add(10, body="Text\n\n" + _block("- Blocked by: #12"), blocked_by=[12])
+    gh.add(10, blocked_by=[12])
     setattr(gh, how, {key})
 
     rc, out = _main(capsys, ["remove", "--issue", "10", "--blocked-by", "12"])
@@ -1495,7 +902,6 @@ def test_remove_failure_exits_1_and_keeps_the_link(
     assert rc == 1
     assert _statuses(out) == [("blocked_by", 12, "failed")]
     assert out["links"][0]["detail"]
-    assert out["text"] == "unchanged"
     assert gh.blockers_of(10) == [12]
 
 
@@ -1509,26 +915,9 @@ def test_remove_with_unreadable_links_writes_nothing(
 
     rc, out = _main(capsys, ["remove", "--issue", "10", "--blocked-by", "12"])
 
-    assert rc == 1
+    assert rc == 2
     assert out["error"] == "issue links could not be read"
     assert gh.select("delete") == []
-
-
-def test_remove_reports_a_text_copy_it_could_not_write(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(12)
-    gh.add(10, body="Text\n\n" + _block("- Blocked by: #12"), blocked_by=[12])
-    import issue_links  # type: ignore[import-not-found]
-
-    gh.refuse = {"read-again"}
-
-    rc = issue_links.main(["remove", "--issue", "10", "--blocked-by", "12"])
-    captured = capsys.readouterr()
-    out = json.loads(captured.out)
-
-    assert rc == 1
-    assert _statuses(out) == [("blocked_by", 12, "removed")]
-    assert out["text"] == "failed"
-    assert "could not be read for the text copy" in captured.err
 
 
 @pytest.mark.parametrize(
@@ -1551,14 +940,108 @@ def test_remove_refuses_bad_arguments(gh: FakeGitHub, argv: list[str]) -> None:
     assert gh.calls == []
 
 
-def test_sync_text_drops_a_removed_link_a_lagging_read_still_shows(gh: FakeGitHub) -> None:
-    """The read made right after a DELETE may still list the blocker."""
+# ---------------------------------------------------------------------------
+# strip-text-copy — the block older runs wrote into the issue's body
+# ---------------------------------------------------------------------------
+
+
+def _block(*lines: str, eol: str = "\n") -> str:
+    return eol.join([START, "**Links** — kept by the pipeline; GitHub's own links are the truth.", *lines, END])
+
+
+@pytest.mark.parametrize(
+    ("body", "stripped"),
+    [
+        pytest.param("Text\n\n" + _block("- Born from: #11"), "Text", id="at-the-end"),
+        pytest.param(_block("- Born from: #11") + "\n", "", id="alone"),
+        pytest.param(
+            "intro\n\n" + _block("- Blocked by: #12") + "\n\ntrailer kept\n", "intro\n\ntrailer kept\n", id="in-the-middle"
+        ),
+        pytest.param(
+            "intro\r\n\r\n" + _block("- Born from: #11", eol="\r\n") + "\r\n", "intro", id="crlf"
+        ),
+        pytest.param(
+            "log:\n````text\ntruncated\n````\n\n   " + _block("- Born from: #11"), "log:\n````text\ntruncated\n````", id="indented-marker"
+        ),
+    ],
+)
+def test_strip_text_copy_removes_the_block(body: str, stripped: str) -> None:
     import issue_links  # type: ignore[import-not-found]
 
-    gh.add(12)
-    gh.add(13)
-    gh.add(10, body="Text\n\n" + _block("- Blocked by: #12, #13"), blocked_by=[12, 13])
-    removed = [{"type": "blocked_by", "target": 13, "status": "removed", "detail": ""}]
+    text, removed = issue_links.strip_text_copy(body)
 
-    assert issue_links.sync_text(10, known=removed) == "updated"
-    assert gh.issue(10).body == "Text\n\n" + _block("- Blocked by: #12")
+    assert text == stripped
+    assert len(removed) == 1
+    assert removed[0].lstrip().startswith(START)
+    assert removed[0].endswith(END)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param("no block at all\n", id="no-block"),
+        pytest.param("The format:\n\n```text\n" + _block("- Born from: #99") + "\n```\n", id="quoted-in-a-fence"),
+        pytest.param("- step\n- ~~~\n  " + START + "\n  " + END + "\n  ~~~\n", id="quoted-in-a-list-item-fence"),
+        pytest.param("    " + START + "\n    - Born from: #1\n    " + END + "\n", id="indented-code"),
+        pytest.param(f"intro\n{START}\n- Born from: #11\n", id="start-without-end"),
+        pytest.param(f"intro\n- Born from: #11\n{END}\n", id="end-without-start"),
+    ],
+)
+def test_strip_text_copy_leaves_everything_else_alone(body: str) -> None:
+    import issue_links  # type: ignore[import-not-found]
+
+    assert issue_links.strip_text_copy(body) == (body, [])
+
+
+def test_strip_text_copy_prints_and_writes_nothing_without_apply(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body = "Text\n\n" + _block("- Born from: #11", "- Blocked by: #12")
+    gh.add(10, body=body)
+
+    rc, out = _main(capsys, ["strip-text-copy", "--issue", "10"])
+
+    assert rc == 0
+    assert out == {"issue": 10, "removed": [_block("- Born from: #11", "- Blocked by: #12")], "applied": False}
+    assert gh.select("patch") == []
+    assert gh.issue(10).body == body
+
+
+def test_strip_text_copy_apply_edits_the_body(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    gh.add(10, body="Text\n\n" + _block("- Born from: #11"))
+
+    rc, out = _main(capsys, ["strip-text-copy", "--issue", "10", "--apply"])
+
+    assert rc == 0
+    assert out["applied"] is True
+    [patch] = gh.select("patch")
+    assert flag_of(patch, "body=") == "-f"
+    assert gh.issue(10).body == "Text"
+
+
+def test_strip_text_copy_apply_without_a_block_writes_nothing(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gh.add(10, body="Text")
+
+    rc, out = _main(capsys, ["strip-text-copy", "--issue", "10", "--apply"])
+
+    assert rc == 0
+    assert out == {"issue": 10, "removed": [], "applied": False}
+    assert gh.select("patch") == []
+
+
+@pytest.mark.parametrize("key", ["body", "patch"])
+@pytest.mark.parametrize("how", ["refuse", "explode"])
+def test_strip_text_copy_github_failure_exits_2(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], how: str, key: str
+) -> None:
+    body = "Text\n\n" + _block("- Born from: #11")
+    gh.add(10, body=body)
+    setattr(gh, how, {key})
+
+    rc, out = _main(capsys, ["strip-text-copy", "--issue", "10", "--apply"])
+
+    assert rc == 2
+    assert set(out) == {"error", "detail"}
+    assert gh.issue(10).body == body

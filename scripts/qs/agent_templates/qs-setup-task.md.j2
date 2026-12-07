@@ -140,20 +140,16 @@ python scripts/qs/setup_task.py {{issue_number}} --title "{{title}}" --next-cmd 
 **Exit 3 — stopped for the user's decision, not a failure (QS-470).**
 Before any branch or worktree, `setup_task.py` checks the issue's
 blockers. It exits 3 with a JSON `{"stop", "issue", "blockers"}` —
-`stop` is `open_blockers` when a blocker is open (or not visible here),
+`stop` is `open_blockers` when a blocker is open,
 `abandoned_blockers` when one was closed as "not planned"; `blockers`
-lists the open, unknown and abandoned ones. Then print
+lists the open and abandoned ones. Then print
 the blockers, then the commands for each way forward, and stop: ask
 nothing, and never run them yourself — the user types the one they
 choose.
 
-- One line per blocker: "#M — <title> — open", "#M — <title> — closed
-  as not planned on <date>" (the date part of the blocker's `closed_at`),
-  or "#M — not visible here (state unknown)".
-- When the stop's `warning` is not empty, one line with it (why a
-  blocker is unknown: a GitHub read failed — running setup again may
-  clear it).
-- When an open (or unknown) blocker is listed:
+- One line per blocker: "#M — <title> — open" or "#M — <title> — closed
+  as not planned on <date>" (the date part of the blocker's `closed_at`).
+- When an open blocker is listed:
   - wait for #M to be done;
   - set it up anyway: `/setup-task --issue N --despite-blockers`.
 - When an abandoned blocker is listed (on either stop), first the
@@ -173,9 +169,8 @@ Capture `worktree_path`, `branch`, and the launcher payload
 (`new_context`, `same_context`, `phase_agent_pinned`, `phase_model` — the
 model the GUI user must pick).
 
-When `links_text` is `failed` or `unread`, print one line with
-`links_warning` (the issue's text copy of its links could not be
-repaired, or its links could not be read — setup went on).
+When `links_warning` is not empty, print one line with it (the issue's
+links could not be read: no blocker was checked, and setup went on).
 
 ### 3. Tell the user what to do next
 

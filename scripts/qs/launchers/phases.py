@@ -12,7 +12,7 @@ grep-able. The ``qs-<phase>`` convention (every value is
 the mapping stays as an explicit dict so that adding a new phase
 remains a single-line, reviewable change.
 
-Public names (``PHASE_TO_AGENT``, ``resolve_agent_for_next_cmd``,
+Public names (``PHASE_TO_AGENT``, ``phase_name``, ``resolve_agent_for_next_cmd``,
 ``UnknownPhaseError``) are intentional — they are imported across modules (``claude.py``,
 ``next_step.py``, tests). Ruff's ``PLC2701`` would
 flag underscore-prefixed names as private-import violations.
@@ -21,6 +21,16 @@ flag underscore-prefixed names as private-import violations.
 from __future__ import annotations
 
 from collections.abc import Sequence
+
+
+def phase_name(next_cmd: str) -> str:
+    """A ``--next-cmd`` value as its phase name: exactly one leading ``/`` is stripped.
+
+    ``/create-plan`` and ``create-plan`` both give ``create-plan``;
+    ``//create-plan`` stays ``/create-plan``, an unknown phase — it is a
+    caller bug, not a name to heal.
+    """
+    return next_cmd[1:] if next_cmd.startswith("/") else next_cmd
 
 
 class UnknownPhaseError(ValueError):
@@ -60,13 +70,10 @@ class UnknownPhaseError(ValueError):
         # Callers that build the exception synthetically (e.g. tests)
         # can pass it explicitly.
         if phase is None:
-            phase = value[1:] if value.startswith("/") else value
-        # Comma-separated rendering reads more cleanly than ``repr(list)``
-        # — the latter mixes square brackets and single quotes that look
-        # like noise when ``value`` is also a short string (review-fix
-        # #03 NTH5). Include the post-normalization lookup key when it
-        # differs from ``value`` so a debugger doesn't have to re-derive
-        # it (review-fix #04 NTH4).
+            phase = phase_name(value)
+        # Comma-separated rendering reads more cleanly than ``repr(list)``.
+        # The post-normalization lookup key is included when it differs
+        # from ``value``, so a debugger doesn't have to re-derive it.
         if phase != value:
             head = f"Unknown phase {value!r} (lookup key {phase!r})"
         else:
@@ -114,11 +121,9 @@ def resolve_agent_for_next_cmd(next_cmd: str) -> str:
             the raw input and the list of accepted phases so callers
             don't have to re-parse the message.
     """
-    # Strip exactly one leading slash. ``//create-plan`` is intentionally
-    # rejected — it indicates a caller bug, not a phase name we should heal.
-    phase = next_cmd[1:] if next_cmd.startswith("/") else next_cmd
+    phase = phase_name(next_cmd)
     if phase in PHASE_TO_AGENT:
         return PHASE_TO_AGENT[phase]
     # Pass ``phase`` explicitly so the exception's ``.phase`` attribute
-    # records the post-normalization lookup key (review-fix #04 NTH4).
+    # records the post-normalization lookup key.
     raise UnknownPhaseError(next_cmd, sorted(PHASE_TO_AGENT), phase=phase)

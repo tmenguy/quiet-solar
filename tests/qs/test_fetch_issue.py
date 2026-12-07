@@ -172,7 +172,7 @@ def test_malformed_label_entries_degrade_to_structured_error(
 
     with pytest.raises(SystemExit) as exc:
         fetch_issue.main()
-    assert exc.value.code == 1
+    assert exc.value.code == 2
     assert "error" in json.loads(capsys.readouterr().out)
 
 
@@ -212,7 +212,7 @@ def test_incomplete_or_non_dict_json_degrades_to_structured_error(
 
     with pytest.raises(SystemExit) as exc:
         fetch_issue.main()
-    assert exc.value.code == 1
+    assert exc.value.code == 2
     assert "error" in json.loads(capsys.readouterr().out)
 
 
@@ -228,5 +228,5 @@ def test_gh_failure_exits_nonzero(
     monkeypatch.setattr("sys.argv", ["fetch_issue.py", "--issue", "1"])
     with pytest.raises(SystemExit) as exc:
         fetch_issue.main()
-    assert exc.value.code == 1
+    assert exc.value.code == 2
     assert "error" in json.loads(capsys.readouterr().out)

@@ -89,26 +89,14 @@ move between four modes; DIAGNOSE is the durable default.
   `git show origin/main:docs/stories/QS-<parent>.story.md` (the latest);
   if `main` has none, the worktree copy `parent_story` when non-empty; if
   there is none either, this task's own issue body is the brief.
-- **Links and open blockers.** First `links_state` from `context.py`:
-  - `github` → nothing to say;
-  - `github-text-stale` → the issue's text copy of its links is out of
-    line with GitHub's links: repair it, without asking —
-    `python scripts/qs/issue_links.py sync --issue {{issue}}`. If it
-    reports `text: failed`, tell the user that the links block of the
-    issue is broken and must be fixed by hand, and go on: GitHub's links
-    were read;
-  - `text` → tell the user that GitHub's links could not be read and that
-    the issue's text copy is followed instead — what it gives, or that
-    the issue has no text copy and is taken as having no link — and go
-    on;
-  - `unknown` → the links are unknown: stop before scoping, say so, and
-    ask the question below.
-
-  Then `open_blockers`: when it lists issues, stop before scoping — tell
-  the user which open issues block this task and ask (decision format)
-  whether to plan it anyway or to stop here; go on only on their answer.
-  "Plan it anyway" is recorded in the story's `Decisions`; a later
-  session of the same task that finds it there does not ask again.
+- **Links and open blockers.** Stop before scoping when `links_state`
+  from `context.py` is `unknown` (GitHub's links could not be read) or
+  when `open_blockers` lists issues. Tell the user which it is — the
+  links are unknown, or these open issues block the task — and ask
+  (decision format) whether to plan it anyway or to stop here; go on
+  only on their answer. "Plan it anyway" is recorded in the story's
+  `Decisions`; a later session of the same task that finds it there
+  does not ask again.
 - [[ m.intake_gate("bug") | indent(2) ]]
 - **Evidence gathering.** Ask the user for production data *before*
   theorising. Pick from the checklists in your lane file (generic:

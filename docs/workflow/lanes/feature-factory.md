@@ -25,8 +25,7 @@ the most recently unblocked issue, the `pick` of
 `scripts/qs/what_next.py`). `--despite-blockers` (with `--issue N`) sets
 the issue up even when a blocker is open or was closed as "not planned".
 **Side effects**: creates GitHub issue, creates branch `QS_<N>`, creates
-worktree at `<repo>-worktrees/QS_<N>/`; rewrites the issue's `qs-links`
-block when stale.
+worktree at `<repo>-worktrees/QS_<N>/`.
 **Output**: launcher command (`scripts/qs/launchers/claude.py`-generated)
 the user runs to open a new session on the worktree — or, when the issue
 has an open blocker or one closed as "not planned", the exit-3 stop

@@ -38,22 +38,6 @@ def _make_fake_run(labels: list[str] | None, *, gh_rc: int = 0):
     return fake_run, seen
 
 
-@pytest.mark.parametrize(
-    ("next_cmd", "expected"),
-    [
-        ("create-plan", "create-plan"),
-        ("/create-plan", "create-plan"),
-        ("/diagnose-task", "diagnose-task"),
-        ("//create-plan", "/create-plan"),  # stays refused
-    ],
-)
-def test_phase_strips_exactly_one_leading_slash(next_cmd: str, expected: str) -> None:
-    """N7: one shared normaliser, matching ``resolve_agent_for_next_cmd``."""
-    import setup_task
-
-    assert setup_task._phase(next_cmd) == expected
-
-
 def test_complete_task_declaration_passes(monkeypatch: pytest.MonkeyPatch) -> None:
     import setup_task
 
@@ -298,9 +282,8 @@ def test_setup_task_passes_labels_lane(
     assert seen["lane"] == targets.parse_axes(labels)["lane"] == "bug-product"
     out = json.loads(capsys.readouterr().out)
     assert out["new_context"] == "fake"
-    # QS-470 AC-12: the success JSON carries the two link keys (the fake
-    # answers the GraphQL read with an empty stdout: links unread).
-    assert out["links_text"] == "unread"
+    # The success JSON carries the link warning (the fake answers the
+    # GraphQL read with an empty stdout: links unread).
     assert out["links_warning"]
 
 
@@ -405,14 +388,14 @@ def test_render_failure_remedy_uses_the_passed_next_cmd(
 
 
 # ---------------------------------------------------------------------------
-# QS-470: the blocker checks and the text-copy repair, before any git command
+# The blocker checks, before any git command
 # ---------------------------------------------------------------------------
 
 _TASK = ["kind:feature", "target:factory"]
 
 
 def _composite_run(gh: Any, labels: list[str], *, git_ok: bool):
-    """Labels from ``gh issue view``; GraphQL / REST / PATCH from the fake
+    """Labels from ``gh issue view``; the GraphQL read from the fake
     GitHub; git answered OK — or raising, to prove no git command ran."""
     git_seen: list[list[str]] = []
 
@@ -469,16 +452,12 @@ def github() -> Any:
     return FakeGitHub()
 
 
-def _block(*lines: str) -> str:
-    return "\n".join(["<!-- qs-links:start -->", "**Links** — kept by the pipeline; GitHub's own links are the truth.", *lines, "<!-- qs-links:end -->"])
-
-
 def test_open_blocker_stops_before_git(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
     """AC-10: exit 3 with the ``open_blockers`` object, before any git command."""
     github.add(41, title="First slice")
-    github.add(42, blocked_by=[41], body=_block("- Blocked by: #41"))
+    github.add(42, blocked_by=[41])
 
     with pytest.raises(SystemExit) as exc:
         _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
@@ -488,19 +467,18 @@ def test_open_blocker_stops_before_git(
         "stop": "open_blockers",
         "issue": 42,
         "blockers": [{"number": 41, "title": "First slice", "state": "open", "state_reason": "", "closed_at": None}],
-        "warning": "",
     }
 
 
 def test_open_blocker_stop_lists_abandoned(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
-    """AC-10: the open-blocker stop lists the open, unknown and abandoned
-    blockers — never a blocker that is done."""
+    """AC-10: the open-blocker stop lists the open and abandoned blockers —
+    never a blocker that is done."""
     github.add(39, title="Done", state="CLOSED")
     github.add(40, title="Dropped", state="CLOSED", state_reason="NOT_PLANNED", closed_at="2026-12-03T08:00:00Z")
     github.add(41, title="Open")
-    github.add(42, blocked_by=[39, 40, 41], body=_block("- Blocked by: #39, #40, #41"))
+    github.add(42, blocked_by=[39, 40, 41])
 
     with pytest.raises(SystemExit) as exc:
         _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
@@ -519,30 +497,6 @@ def test_open_blocker_stop_lists_abandoned(
     }
 
 
-def test_unknown_blocker_stops(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
-) -> None:
-    """A blocker taken from the text copy (state ``unknown``): a doubt keeps it."""
-    body = _block("- Blocked by: #3, #12")
-    node = {
-        "number": 42, "title": "t", "body": body, "repository": {"nameWithOwner": "tmenguy/quiet-solar"},
-        "labels": {"nodes": []}, "parent": None,
-        "blockedBy": {"nodes": [None]},
-    }
-    github.read_answer = json.dumps({
-        "data": {"repository": {"issue": node}},
-        "errors": [{"type": "INTERNAL", "path": ["repository", "issue", "blockedBy", "nodes", 0], "message": "x"}],
-    })
-
-    with pytest.raises(SystemExit) as exc:
-        _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
-
-    assert exc.value.code == 3
-    out = json.loads(capsys.readouterr().out)
-    assert out["stop"] == "open_blockers"
-    assert [(ref["number"], ref["state"]) for ref in out["blockers"]] == [(3, "unknown"), (12, "unknown")]
-
-
 def test_abandoned_blocker_stops(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
@@ -550,7 +504,7 @@ def test_abandoned_blocker_stops(
     github.add(39, title="Done", state="CLOSED")
     github.add(40, title="Dropped", state="CLOSED", state_reason="NOT_PLANNED")
     github.add(38, title="Dup", state="CLOSED", state_reason="DUPLICATE")
-    github.add(42, blocked_by=[38, 39, 40], body=_block("- Blocked by: #38, #39, #40"))
+    github.add(42, blocked_by=[38, 39, 40])
 
     with pytest.raises(SystemExit) as exc:
         _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
@@ -568,7 +522,6 @@ def test_abandoned_blocker_stops(
                 "closed_at": "2026-01-02T00:00:00Z",
             }
         ],
-        "warning": "",
     }
 
 
@@ -585,12 +538,11 @@ def test_despite_blockers_goes_on(
         github.add(41)
     else:
         github.add(41, state="CLOSED", state_reason=reason)
-    github.add(42, blocked_by=[41], body=_block("- Blocked by: #41"))
+    github.add(42, blocked_by=[41])
 
     git_seen = _run_setup(monkeypatch, tmp_path, github, ["--despite-blockers"], git_ok=True)
 
     out = json.loads(capsys.readouterr().out)
-    assert out["links_text"] == "unchanged"
     assert out["links_warning"] == ""
     assert git_seen
 
@@ -598,13 +550,22 @@ def test_despite_blockers_goes_on(
 def test_closed_blockers_go_on(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
+    """Only GitHub's links count: an old text copy in the body, naming an
+    open issue, is neither followed nor rewritten."""
     github.add(41, state="CLOSED")
-    github.add(42, blocked_by=[41], body=_block("- Blocked by: #41"))
+    github.add(43)
+    body = "intro\n\n<!-- qs-links:start -->\n- Blocked by: #41, #43\n<!-- qs-links:end -->"
+    github.add(42, blocked_by=[41], body=body)
 
     git_seen = _run_setup(monkeypatch, tmp_path, github, [], git_ok=True)
 
-    assert json.loads(capsys.readouterr().out)["links_text"] == "unchanged"
+    out = json.loads(capsys.readouterr().out)
+    assert out["links_warning"] == ""
+    assert "links_text" not in out
     assert git_seen
+    assert len(github.select("read")) == 1
+    assert github.select("patch") == []
+    assert github.issue(42).body == body
 
 
 @pytest.mark.parametrize("how", ["refuse", "explode", "subprocess"])
@@ -615,7 +576,7 @@ def test_links_unread(
     github: Any,
     how: str,
 ) -> None:
-    """AC-12: links that cannot be read → ``unread`` with a warning; setup goes on (W9)."""
+    """AC-12: links that cannot be read → a warning; setup goes on."""
     import issue_links
 
     if how == "refuse":
@@ -632,297 +593,5 @@ def test_links_unread(
     git_seen = _run_setup(monkeypatch, tmp_path, github, [], git_ok=True)
 
     out = json.loads(capsys.readouterr().out)
-    assert out["links_text"] == "unread"
-    assert out["links_warning"]
+    assert "no blocker was checked" in out["links_warning"]
     assert git_seen
-    assert github.select("patch") == []
-
-
-def test_links_text_repaired(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Any,
-    github: Any,
-    pauses: list[float],
-) -> None:
-    """AC-12 / W10: a stale text copy is brought back in line, before the check."""
-    github.add(41, state="CLOSED")
-    github.add(42, blocked_by=[41], body="intro\n\n" + _block("- Blocked by: #99"))
-
-    _run_setup(monkeypatch, tmp_path, github, [], git_ok=True)
-
-    out = json.loads(capsys.readouterr().out)
-    assert out["links_text"] == "updated"
-    assert out["links_warning"] == ""
-    assert github.issue(42).body == "intro\n\n" + _block("- Blocked by: #41")
-    # The copy named #99, which the read did not show: read once more first.
-    assert len(pauses) == 1
-
-
-@pytest.mark.parametrize("how", ["failed", "oserror", "subprocess", "link-error"])
-def test_links_repair_failure_never_stops(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Any,
-    github: Any,
-    how: str,
-) -> None:
-    """AC-12 / W10: a failed repair is reported, and setup goes on."""
-    import issue_links
-
-    github.add(41, state="CLOSED")
-    github.add(42, blocked_by=[41], body="intro")
-    if how == "failed":
-        github.refuse = {"patch"}
-    else:
-        error = {
-            "oserror": OSError("gh vanished"),
-            "subprocess": subprocess.TimeoutExpired("gh", 30),
-            "link-error": issue_links.LinkError("boom"),
-        }[how]
-
-        def boom(*_a: Any, **_k: Any) -> Any:
-            raise error
-
-        monkeypatch.setattr(issue_links, "sync_text", boom)
-
-    git_seen = _run_setup(monkeypatch, tmp_path, github, [], git_ok=True)
-
-    out = json.loads(capsys.readouterr().out)
-    assert out["links_text"] == "failed"
-    assert out["links_warning"] == (
-        "the text copy of the links could not be repaired — run "
-        "`python scripts/qs/issue_links.py sync --issue 42` to see why"
-    )
-    assert git_seen
-
-
-def test_repair_failure_does_not_skip_the_blocker_check(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
-) -> None:
-    github.add(41)
-    github.add(42, blocked_by=[41], body="intro")
-    github.refuse = {"patch"}
-
-    with pytest.raises(SystemExit) as exc:
-        _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
-
-    assert exc.value.code == 3
-
-
-
-@pytest.fixture
-def pauses(monkeypatch: pytest.MonkeyPatch) -> list[float]:
-    import setup_task
-
-    seen: list[float] = []
-    monkeypatch.setattr(setup_task.time, "sleep", seen.append)
-    return seen
-
-
-def test_a_lagging_read_is_read_again(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Any,
-    github: Any,
-    pauses: list[float],
-) -> None:
-    """F-003: a blocker link written seconds ago (``create_issue.py`` writes
-    the link and the copy) that the first read lags behind: the copy names
-    it, so the links are read once more — setup stops on it, and the copy
-    is never stripped of it."""
-    import setup_task
-
-    github.add(41, title="Just linked")
-    body = "intro\n\n" + _block("- Blocked by: #41")
-    github.add(42, body=body)
-    github.link_unseen(42, blocker=41)
-    github.lagging = 1  # only the first read misses the link
-
-    with pytest.raises(SystemExit) as exc:
-        _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
-
-    assert exc.value.code == 3
-    out = json.loads(capsys.readouterr().out)
-    assert [(ref["number"], ref["state"]) for ref in out["blockers"]] == [(41, "open")]
-    assert pauses == [setup_task.LAG_PAUSE_SECONDS]
-    assert github.issue(42).body == body
-    assert github.select("patch") == []
-
-
-def test_a_copy_in_line_is_not_read_twice(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Any,
-    github: Any,
-    pauses: list[float],
-) -> None:
-    github.add(41, state="CLOSED")
-    github.add(42, blocked_by=[41], body=_block("- Blocked by: #41"))
-
-    _run_setup(monkeypatch, tmp_path, github, [], git_ok=True)
-
-    assert pauses == []
-    assert json.loads(capsys.readouterr().out)["links_text"] == "unchanged"
-
-
-def test_a_failed_second_read_keeps_the_first(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Any,
-    github: Any,
-    pauses: list[float],
-) -> None:
-    """F-010: a failed re-read never throws the first, successful read away —
-    the repair and the check still run on it, with a warning (with
-    ``--despite-blockers``: the copy-only #41 would stop it — F-012)."""
-    github.add(42, body=_block("- Blocked by: #41"))
-    github.refuse = {"read-again"}
-
-    git_seen = _run_setup(monkeypatch, tmp_path, github, ["--despite-blockers"], git_ok=True)
-
-    out = json.loads(capsys.readouterr().out)
-    # The repair reads the links once more, which fails too.
-    assert out["links_text"] == "failed"
-    assert "could not be read again" in out["links_warning"]
-    assert "issue_links.py sync --issue 42" in out["links_warning"]
-    assert git_seen
-
-
-def test_a_failed_second_read_still_stops_on_an_open_blocker(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Any,
-    github: Any,
-    pauses: list[float],
-) -> None:
-    """F-010: the first read showed an open native blocker — setup stops on it."""
-    github.add(41, title="Open")
-    github.add(42, blocked_by=[41], body=_block("- Blocked by: #41, #43"))
-    github.refuse = {"read-again"}
-
-    with pytest.raises(SystemExit) as exc:
-        _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
-
-    assert exc.value.code == 3
-    out = json.loads(capsys.readouterr().out)
-    assert out["stop"] == "open_blockers"
-    # F-012: #43, named by the copy only, is a doubt and joins the stop.
-    assert [(ref["number"], ref["state"]) for ref in out["blockers"]] == [(41, "open"), (43, "unknown")]
-    assert len(pauses) == 1
-
-
-def test_a_failed_second_read_stops_on_a_copy_only_blocker(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Any,
-    github: Any,
-    pauses: list[float],
-) -> None:
-    """F-012: the copy names #43, the first read lagged, the re-read failed:
-    #43 could be neither confirmed nor ruled out — a doubt keeps it."""
-    github.add(40, title="Done", state="CLOSED")
-    github.add(42, blocked_by=[40], body=_block("- Blocked by: #40, #43"))
-    github.refuse = {"read-again"}
-
-    with pytest.raises(SystemExit) as exc:
-        _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
-
-    assert exc.value.code == 3
-    out = json.loads(capsys.readouterr().out)
-    assert out["stop"] == "open_blockers"
-    assert out["blockers"] == [
-        {"number": 43, "title": "", "state": "unknown", "state_reason": "", "closed_at": None},
-    ]
-    # F-016: the stop says why #43 is unknown — a read that failed.
-    assert "could not be read again" in out["warning"]
-
-
-def _flaky_second_read(monkeypatch: pytest.MonkeyPatch) -> list[int]:
-    """Make only the 2nd ``read_links`` call fail (the lag re-read)."""
-    import issue_links
-
-    real = issue_links.read_links
-    calls: list[int] = []
-
-    def flaky(issue: int, **kwargs: Any) -> Any:
-        calls.append(issue)
-        if len(calls) == 2:
-            raise issue_links.LinkError("HTTP 502")
-        return real(issue, **kwargs)
-
-    monkeypatch.setattr(issue_links, "read_links", flaky)
-    return calls
-
-
-def test_a_later_read_rules_out_an_unverified_blocker(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Any,
-    github: Any,
-    pauses: list[float],
-) -> None:
-    """F-018: the re-read failed, a later read works and does not show #43:
-    it settles the doubt — the copy was stale, setup goes on and the repair
-    drops #43 from the copy."""
-    github.add(40, title="Done", state="CLOSED")
-    github.add(42, blocked_by=[40], body="intro\n\n" + _block("- Blocked by: #40, #43"))
-    calls = _flaky_second_read(monkeypatch)
-
-    git_seen = _run_setup(monkeypatch, tmp_path, github, [], git_ok=True)
-
-    out = json.loads(capsys.readouterr().out)
-    assert out["links_text"] == "updated"
-    assert out["links_warning"] == ""
-    assert github.issue(42).body == "intro\n\n" + _block("- Blocked by: #40")
-    assert len(calls) == 4  # first read, failed re-read, the settling read, the repair's read
-    assert git_seen
-
-
-def test_a_later_read_confirms_an_unverified_blocker(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Any,
-    github: Any,
-    pauses: list[float],
-) -> None:
-    """F-018: the later read shows #43, open: the stop names it with its real
-    state and title, not as unknown."""
-    github.add(43, title="Real blocker")
-    body = "intro\n\n" + _block("- Blocked by: #43")
-    github.add(42, body=body)
-    github.link_unseen(42, blocker=43)
-    github.lagging = 1  # only the first read misses the link
-    _flaky_second_read(monkeypatch)
-
-    with pytest.raises(SystemExit) as exc:
-        _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
-
-    assert exc.value.code == 3
-    out = json.loads(capsys.readouterr().out)
-    assert [(ref["number"], ref["state"], ref["title"]) for ref in out["blockers"]] == [(43, "open", "Real blocker")]
-    assert out["warning"] == ""
-    assert github.issue(42).body == body
-
-
-def test_an_unverified_blocker_stays_in_the_copy_when_no_read_works(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Any,
-    github: Any,
-    pauses: list[float],
-) -> None:
-    """F-012 / F-014 still hold when every later read fails: #43 is unknown
-    and the copy keeps it."""
-    github.add(40, title="Done", state="CLOSED")
-    body = "intro\n\n" + _block("- Blocked by: #40, #43")
-    github.add(42, blocked_by=[40], body=body)
-    github.refuse = {"read-again"}
-
-    with pytest.raises(SystemExit) as exc:
-        _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
-
-    assert exc.value.code == 3
-    out = json.loads(capsys.readouterr().out)
-    assert [(ref["number"], ref["state"]) for ref in out["blockers"]] == [(43, "unknown")]
-    assert github.issue(42).body == body
