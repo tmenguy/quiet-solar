@@ -17,25 +17,15 @@ unhandled** edge cases.
 
 ## Input
 
-The PR number, passed in your invocation prompt. You have full
-read-only access to the repo. In a **delta round** the orchestrator also
-passes a `base` SHA (the last reviewed head) and the exclude pathspec.
-Always ignore `docs/stories/QS-<N>.review_ledger.json` (review
-bookkeeping, not code).
+Your prompt is the round's brief. It gives the round's mode (full or
+delta), the command that prints the diff to review — the whole PR, or
+in a delta round the change since the last reviewed head — and the path
+of the review ledger, which you ignore (review bookkeeping, not code).
+You have full read-only access to the repo.
 
 ## What to do
 
-Full round:
-
-```bash
-gh pr diff {{pr_number}}
-```
-
-Delta round — review only what changed since `base`:
-
-```bash
-git diff {{base}}..HEAD -- . ':(exclude)docs/stories/QS-<N>.review_ledger.json'
-```
+Run the brief's diff command and review what it prints.
 
 In a delta round, still enumerate the boundaries of every function the
 delta touches — read the surrounding code, not only the changed lines,
@@ -65,7 +55,7 @@ for related call sites.
 ## Output format
 
 ```text
-### Edge-Case-Hunter findings for PR #{{pr_number}}
+### Edge-Case-Hunter findings
 
 #### must-fix
 - [file.py:42] <function> — unhandled: <edge case>. Reproduces when ...

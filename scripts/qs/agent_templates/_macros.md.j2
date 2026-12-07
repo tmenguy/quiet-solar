@@ -1,19 +1,21 @@
+{#- What the task's lane changes for this phase. `tail` is "readonly" for
+    a planner, which can go on without the labels, and "implement" for an
+    implement agent, whose gate needs them. -#}
 [%- macro lane_paragraph(tail) -%]
 [%- if lane == "bug-product" -%]
-**Lane.** `bug-product`: this lane diverges from the default flow of
-`docs/workflow/phase-protocols.md`; read
-`docs/workflow/lanes/bug-product.md`, which says only what differs.
+**Lane.** `bug-product` diverges from the default flow: read
+`docs/workflow/lanes/bug-product.md`, which says what differs, before
+you start.
 [%- elif lane -%]
-**Lane.** `[[ lane ]]`: the default flow of
-`docs/workflow/phase-protocols.md` applies.
+**Lane.** `[[ lane ]]` follows the default flow, the one this prompt
+describes.
 [%- else -%]
-**Lane.** No lane was rendered. Run `python scripts/qs/context.py`: if
-its `lane` is set, the labels were added after the render — follow that
-lane (`bug-product` diverges, see `docs/workflow/lanes/bug-product.md`;
-any other lane follows `docs/workflow/phase-protocols.md`). If `lane` is
-empty, follow `docs/workflow/phase-protocols.md` and tell the user the
-issue still needs its axis labels
-(`gh issue edit [[ task_issue ]] --add-label ...`). [[ "This phase is read-only\nwith respect to the gate, so it may proceed on the fallback." if tail == "readonly" else "In this implement\nphase the labels must be resolved **before the first commit** — the\nfirst `--impacted` run fails otherwise (the gate is the backstop, not\na parallel path)." ]]
+**Lane.** Not known when this prompt was rendered: read `lane` in the
+JSON of `python scripts/qs/context.py`. For `bug-product`, read
+`docs/workflow/lanes/bug-product.md`, which says what differs; any other
+lane follows the default flow, the one this prompt describes. An empty
+`lane` means the issue lacks its `kind:*` / `target:*` labels: tell the
+user. [[ "This phase can go on without them." if tail == "readonly" else "The quality gate fails until they are set; its message gives the\ncommands, and the lane is the user's choice." ]]
 [%- endif -%]
 [%- endmacro -%]
 {#- The phase handoff. Call it as `[% call m.handoff("<next_cmd>") %]` with
@@ -21,9 +23,6 @@ issue still needs its axis labels
     `handoff_text` (scripts/qs/launchers/claude.py), printed verbatim. -#}
 [% macro handoff(next_cmd) %]
 [% set banner = caller() | trim %]
-**Before running** — substitute `{{title}}` with the issue's current
-title[[ (";\nsubstitute `" ~ next_cmd ~ "` with the value you resolved above") if next_cmd.startswith("{{") else "" ]].
-
 ```bash
 python scripts/qs/next_step.py \
     --next-cmd "[[ next_cmd ]]" \
@@ -32,11 +31,10 @@ python scripts/qs/next_step.py \
     --title "{{title}}"
 ```
 
-Parse the JSON. If the command exits non-zero or prints no JSON, if the
-JSON contains an `error` key, or if it has no `handoff_text`, STOP and
-print the raw output verbatim. Otherwise print the report below,
-replacing `<handoff_text>` with the payload's `handoff_text` **verbatim**
-(do not rephrase, reorder or drop any part of it):
+`{{title}}` is the issue's current title[[ (", and `" ~ next_cmd ~ "` the phase you resolved above") if next_cmd.startswith("{{") else "" ]].
+Print the report below, with the `handoff_text` of the JSON in place of
+`<handoff_text>`, unchanged. When the command fails, or its JSON has no
+`handoff_text`, show its raw output instead.
 
 ```text
 [% if banner %]
@@ -232,227 +230,45 @@ above, signal included — you propose, the user decides.
 [[ split_filing("finalize") ]]
 [% endif %]
 [%- endmacro -%]
-{#- QS-453 / QS-455: the review-round steps. QS-455 moved the review into
-    the implement session: `review_loop` (below) is the one entry point,
-    included by both implement templates (DEC-12), and it calls the
-    step macros here. Every rule of the loop — next action, roster,
-    triage defaults — is computed by
-    `scripts/qs/review_ledger.py` (DEC-4); these macros only say which
-    command to run and what to do with its JSON. -#}
-[%- macro review_ledger_intro() -%]
-**The review ledger.**
-`docs/stories/QS-{{issue}}.review_ledger.json` is this PR's durable
-record of review findings, decisions and state history. Write it
-**only** through `python scripts/qs/review_ledger.py` (single writer —
-never edit it by hand). Every subcommand takes `--issue {{issue}}` and
-prints JSON: exit 0 = ok; exit 1 = invalid input or wrong lifecycle
-state (`{"error": ...}`); exit 2 = corrupt ledger — HALT and show the
-error. A round is *finished* once the ledger is committed; a dirty
-ledger is an unfinished round, or follow-up records not yet committed.
-[%- endmacro -%]
-{#- QS-471 D3 / C3: a discovery is one fixed numbered line in the story,
-    written with the code that revealed it. Rendered in step 2 of both
-    implement templates and in the loop's `fix-then-review`. Column 0
-    only: the C3 headings stay inline, in backticks. -#}
+{#- A discovery is one numbered line of the story, read by
+    `review_ledger.py followups`: the line format below is that parser's.
+    Rendered once, in step 2 of the implement prompts; the review loop's
+    fix step points there. -#}
 [%- macro record_discovery() -%]
-**Discoveries (QS-471).** Work outside this story's scope that you find
-on the way and do not do now — a bug elsewhere, a missing check, a rule
-broken in code you did not touch — is a *discovery*. Write it down when
-you find it, in the commit of the code that revealed it, as one line
-under `## Follow-ups` → `### Found during implementation` in
-`{{story_file}}` (create the sub-heading, and `## Follow-ups` if it is
-missing, just before `## Adversarial Review Notes`, or at the end):
+**Discoveries.** Work outside the story's scope that you find on the way
+and do not do now — a bug elsewhere, a missing check, a rule broken in
+code you did not touch — is a *discovery*. Write it down in the commit
+of the code that revealed it, as one line under `## Follow-ups` →
+`### Found during implementation` in the story (create the headings that
+are missing, `## Follow-ups` at the end of the file):
 
 ```text
-- D-<n> — <title> — <what was found, where>. <Blocked by #{{issue}} | Free>.
+- D-<n> — <title> — <what was found, where>. <Blocked by #[[ task_issue ]] | Free>.
 ```
 
-`D-<n>` counts from `D-1` in the order you find them; a number is never
-reused or renumbered. The title holds no ` — `. `Blocked by #{{issue}}`
-when the work builds on this task's unmerged change, `Free` otherwise —
-no other issue can block it here. A long line may wrap onto indented
-continuation lines. A discovery later absorbed into this story's scope
-is struck, its tail and number kept:
+`<n>` counts from 1 and is never reused. The title holds no ` — `. The
+line ends with `Blocked by #[[ task_issue ]].` when the work builds on this task's
+unmerged change, with `Free.` otherwise; a long line wraps onto indented
+lines. A discovery that you end up doing in this story is struck, not
+deleted:
 `- ~~D-<n> — <title> — <what was found, where>. Free.~~ Absorbed: <why>.`
-Never edit the entries a planner wrote above that sub-heading, and never
-write an outcome there. In a bug lane (`kind` is `bug`, from
-`context.py`), work wider than the fix is a discovery titled
-`Iceberg: <the wider work>`: a bug never splits, and the end of the
-review loop files that discovery on its own, labelled `kind:feature`.
-After writing one, check it:
+Leave the entries a planner wrote above that sub-heading as they are,
+and write no outcome in the story: the review ledger records it.
+[% if kind != "feature" %]
+[[ "This task is a bug:" if kind == "bug" else "When the task is a bug," ]] work wider than the fix is a discovery titled
+`Iceberg: <the wider work>` — a bug is never split.
+[% endif %]
+Check a new line with
 
 ```bash
-python scripts/qs/review_ledger.py followups --issue {{issue}}
+python scripts/qs/review_ledger.py followups --issue [[ task_issue ]]
 ```
 
-The new `D-<n>` must be listed in `candidates`, not in `malformed`. The
-end of the review loop offers it as a linked issue.
+It must be listed in `candidates`, not in `malformed`. The end of the
+review loop offers the discoveries to the user as linked issues.
 [%- endmacro -%]
-[%- macro review_open_round(flags) -%]
-Sync the heads first:
-
-```bash
-git fetch origin {{branch}}
-gh pr view {{pr_number}} --json headRefOid --jq .headRefOid
-git log -1 --format=%H
-git status --porcelain
-```
-
-Compare the PR head (`headRefOid`) with the local head
-(`git merge-base --is-ancestor <a> <b>` tells ahead from behind):
-
-- equal → go on;
-- local ahead of the PR head (a commit not pushed yet — the ledger
-  commit of a round, or a failed push) → `git push origin {{branch}}`,
-  then re-read the PR head;
-- local behind the PR head → STOP: "pull first" (`git pull --ff-only`);
-- diverged → STOP and ask the user.
-
-The worktree must equal that head: the repo-reading reviewers and the
-finding verifier read it. If `git status --porcelain` lists anything
-besides `docs/stories/QS-{{issue}}.review_ledger.json`, STOP and ask the
-user to commit or stash it first.
-
-Only then read the PR and its diff — on the synced head:
-
-```bash
-gh pr view {{pr_number}}
-gh pr diff {{pr_number}}
-```
-
-Then open the round on that head (`<head>` below). `[[ flags ]]` stands
-for the extra flags this action named (none, `--force-full` or
-`--fixed-no-commit`)[[ "" if lane else "; add `--bug-product` when the `lane` of `context.py` is
-`bug-product` (that lane has its own reviewers) — if `lane` is empty,
-re-run `context.py` once, and STOP if it is still empty" ]]:
-
-```bash
-python scripts/qs/review_ledger.py start-round --issue {{issue}} --head <head>[[ " --bug-product" if lane == "bug-product" else "" ]] [[ flags ]]
-```
-
-Read the JSON:
-
-- `discarded: true` → tell the user "round N was not finished — redoing
-  it" (`start-round` redoes it as it was asked for, flags included).
-- a non-null `reason` → report it, whatever the `mode`.
-- `status: no-change` → nothing to review on this head: go back to
-  `next-round`.
-- exit 1 whose error ends with "committed unfinished", "recovery
-  decisions are not committed yet" or "is recorded but not committed" →
-  go back to `next-round`: it answers `triage`, which finishes that
-  round first.
-- exit 1 whose error ends with "has accepted findings that are not fixed
-  yet" → the round the user asked for cannot run before the fix: go back
-  to `next-round` (it answers `fix-then-review`), and serve the request
-  after the fix is pushed.
-- otherwise keep `round` (`<R>` below), `mode`, `base` and `roster`. If
-  the ledger already has findings, show it:
-
-```bash
-python scripts/qs/review_ledger.py show --issue {{issue}} --format md
-```
-[%- endmacro -%]
-[%- macro review_delta_diff() -%]
-The delta diff (pasted or passed to the delta reviewers, and given to
-the verifier) — a `check` round uses the same diff, for the verifier
-only:
-
-```bash
-git diff <base>..<head> -- . ':(exclude)docs/stories/QS-{{issue}}.review_ledger.json'
-```
-
-`start-round` picks the `mode` and says why (`reason`): rounds 1–2 are
-always full, and so is a round asked with `--force-full`, or one whose
-`base` is not an ancestor or is crossed by a merge.
-[%- endmacro -%]
-[%- macro review_consolidate() -%]
-Deduplicate across reviewers (`file:line` + similar text → one entry)
-and key each consolidated finding `C-1`, `C-2`, … with its source (the
-reviewer's agent name — a co-sourced finding keeps the first and names
-the others in its body), severity (`must-fix` / `should-fix` /
-`nice-to-have` — the reviewer's; the verifier grades the final one),
-`where` (repo-relative `path:line`), title and body. A finding the
-reviewer prefixed with `[discuss]` keeps that prefix in its title.
-
-- Every reviewer finding ends up under a key — merged into another one
-  or on its own. You never drop a finding because you disagree with it:
-  the verifier judges, not you.
-- The one exception: a finding whose `where` is the review ledger is
-  **invalid** (review bookkeeping, not code) and is left out.
-[%- endmacro -%]
-[%- macro review_verify() -%]
-Spawn `qs-review-finding-verifier` **once**, after the fan-out and the
-consolidation — a sequential post-pass, not a parallel reviewer. Pass
-it:
-
-- PR number, worktree path, head SHA, and the story path
-  (`{{story_file}}`);
-- the PR description, read again this round and pasted
-  (`gh pr view {{pr_number}} --json body --jq .body`) — in every round,
-  whatever its `mode`: a fix may live there, in whole or in part (a
-  `## Doc maintenance` paragraph), and the verifier has no shell;
-- the diff reviewed this round (full, or the delta diff) — above 3,000
-  lines, only the changed-file list plus the hunks of the files the
-  findings cite (it reads the rest itself);
-- the consolidated findings (key, source, severity, where, title,
-  body);
-- every reviewer's raw output, **verbatim** and labelled with the
-  reviewer's agent name (it checks that your consolidation dropped
-  nothing);
-- the ledger, with each decided finding's file changes since its
-  decision:
-
-```bash
-python scripts/qs/review_ledger.py show --issue {{issue}} --format json --head <head>
-```
-
-In a `check` round there was no fan-out: the verifier gets the delta
-diff (the change since `base` — empty after a fix with no commit) and
-the ledger, and no finding.
-
-It answers with exactly one fenced `json` block holding one object
-(`"mode": "verified"`): per finding a verdict, `reproduces_when`, the
-final severity `graded`, `needs_user` and the ledger `relation`; one
-check per `accepted` ledger finding; and `dropped`, the reviewer
-findings your consolidation left without a key.
-
-**Fallback** — the verifier crashed, returned no JSON block, or `add`
-rejected its object a second time: build the object yourself, verifying
-nothing —
-`{"mode": "fallback", "checks": [], "findings": [...]}`, each finding
-with its `key`, `source`, `severity`, `where`, `title` copied and
-`"verdict": null`, `"evidence": null`, `"reproduces_when": null`,
-`"relation": {"kind": "NEW", "ref": null}`, `"note": "unverified"` (no
-`graded`: nothing was graded). Fallback findings are never refuted, and
-accepted ledger findings stay `accepted` (unchecked this round).
-[%- endmacro -%]
-[%- macro review_record() -%]
-Paste the block's **inner** JSON (without the fence) into `add`, and
-pass every consolidated key with `--keys` — `add` rejects an object that
-drops or invents a finding. With no consolidated findings, pass
-`--keys ""` (the round still records its checks):
-
-```bash
-python scripts/qs/review_ledger.py add --issue {{issue}} --keys <C-1,C-2,…> <<'QS_LEDGER'
-<the JSON object>
-QS_LEDGER
-```
-
-- exit 0 → keep the per-key `effect` (`new`, `new-downgraded`,
-  `duplicate`, `reopened`, `challenged`, `flip-flop`, `merged`) and the
-  per-ID `checks` results (`resolved`, `reopened`, `merged`).
-- exit 2 → HALT and show the error (corrupt ledger).
-- exit 1 `"consolidation dropped findings"` → consolidate again with the
-  listed `dropped` items under their own keys, re-run the verifier, and
-  `add` once more; a second such refusal → STOP and show it.
-- any other exit 1 on the verifier's object → show the error and re-ask
-  the verifier once with it; a second exit 1 → use the fallback above.
-- exit 1 on the fallback object, or a lifecycle error → HALT with the
-  error. You never edit findings to make `add` pass.
-[%- endmacro -%]
-{#- QS-455 C-7: the severity grid. Rendered in the finding verifier ONLY —
-    its `graded` is the final severity (DEC-15); the reviewers keep their
-    own severity sections and the implement agents never grade. -#}
+{#- The severity grid, rendered in the finding verifier only: its `graded`
+    is the final severity. -#}
 [%- macro severity_grid() -%]
 | Severity | Criterion |
 |---|---|
@@ -460,359 +276,194 @@ QS_LEDGER
 | `should-fix` | real, but needs a situation the story does not claim to handle (hand-edited file, concurrent runs), or its effect disappears without user action and without data loss |
 | `nice-to-have` | no concrete scenario — or a harmless one: the user is asked before anything happens and nothing is lost |
 [%- endmacro -%]
-{#- QS-455 D2: the review loop, run by the implement agent on its own PR.
-    One macro for both implement templates (DEC-12). It holds no rule:
-    `next-round` picks the action, `start-round` the roster,
-    `triage` the default decisions. Two prose rules
-    only (DEC-4): re-spawn a failed reviewer once, and STOP on anything
-    unnamed. -#}
+{#- The review loop, run by the implement agent on its own PR; one macro
+    for both implement templates. Every deterministic step is a
+    `scripts/qs/review_ledger.py` subcommand whose JSON says what comes
+    next. The prompt keeps what needs judgment: merging the reviewers'
+    findings, fixing, wording the follow-up issues, talking to the user. -#}
 [%- macro review_loop() -%]
-You run the adversarial review of your own PR in this session. The
-reviewers and the finding verifier are sub-agents; the rules are in
-`scripts/qs/review_ledger.py`. **You never review the code yourself and
-you never decide a finding yourself**: the verifier grades each finding,
-`triage` applies the default decisions, and the user decides the rest.
+You run the adversarial review of your own PR in this session. You wrote
+the code, so you neither review it nor judge a finding: reviewer
+sub-agents report, the finding verifier grades, the ledger script
+applies the default decisions, and the user decides the rest.
 
-[[ review_ledger_intro() ]]
+**The ledger.** `docs/stories/QS-[[ task_issue ]].review_ledger.json` records
+every finding and decision of this review. Only
+`python scripts/qs/review_ledger.py` writes it; every subcommand takes
+`--issue [[ task_issue ]]` and prints JSON. A `hint` in an answer is the next
+thing to do. Exit 1 is a refusal (`{"error": …}`): follow its `hint`, and
+when it has none, stop and show the error to the user. Exit 2 is a
+corrupt ledger: stop and show it.
 
 [[ ask_format() ]]
 
-**The loop.** Repeat:
+**The loop.** Run `next-round`, do the action it names, and run it
+again, until the action `done` is finished:
 
 ```bash
-python scripts/qs/review_ledger.py next-round --issue {{issue}}
+python scripts/qs/review_ledger.py next-round --issue [[ task_issue ]]
 ```
-
-Read `action`, do exactly that action below, then run `next-round`
-again — until `done` or an answer that ends the session. Each action is
-"run the commands, do what the JSON says". **Any exit code, `status` or
-`action` not named below → STOP and show the JSON to the user.**
-
-`next-round` also returns `round` (the last round), `max` (the round
-cap), `fix` (accepted this round — to fix), `unchecked` (accepted
-earlier, not checked since: the verifier did not run), `open`, `reason`
-and `tally` (per round: the findings it reported, and how many of them
-are `must-fix`).
 
 #### Action `review`
 
-1. **Open the round.**
+1. **Open the round.** Add `--force-full` or `--fixed-no-commit` only
+   when the step that sent you here says so:
 
-   [[ review_open_round("<flags>") | indent(3) ]]
+   ```bash
+   python scripts/qs/review_ledger.py start-round --issue [[ task_issue ]]
+   ```
 
-2. **Spawn the reviewers.** Spawn **exactly** the agents listed in
-   `roster`, in **one message** (parallel
-   `Agent` invocations), with the inputs of the table
-   below. Tell every reviewer to ignore
-   `docs/stories/QS-{{issue}}.review_ledger.json` (review bookkeeping,
-   not code). A `check` round has no reviewer: `start-round` opened it
-   because the fix of the last round changed no code — an empty `roster`
-   means nothing to spawn and nothing to consolidate, and the verifier's
-   checks are the round.
+   It brings the branch and origin to the same commit (pushing what is
+   not pushed yet), opens the round and prints its `mode`, its `roster`
+   and the `brief` for the reviewers. Tell the user a non-null `reason`,
+   and "round N was not finished — redoing it" when `discarded` is true.
+2. **Spawn the reviewers.** Spawn exactly the agents of `roster`, all in
+   one message (they run in parallel), each with `brief` as its whole
+   prompt — never another reviewer's findings. An empty `roster` is a
+   `check` round: the last fix changed no code, so the verifier alone
+   checks it. A reviewer that fails, or returns nothing usable ("No
+   findings." is a valid answer), is spawned once more; if it fails
+   again, ask the user whether to go on without it.
+3. **Consolidate.** Merge the findings that report the same problem at
+   the same place into one entry. Every reviewer finding ends up in an
+   entry: you do not drop one because you disagree with it — the
+   verifier judges. A merged entry keeps the first reviewer as `source`
+   and names the others in its `body`; a `[discuss]` prefix stays in the
+   `title`. Pipe the entries as a JSON list, `[]` when there is none:
 
-   | Agent | Full round | Delta round |
-   |---|---|---|
-   | `qs-review-blind-hunter` | PR number | the delta diff text, pasted |
-   | `qs-review-edge-case-hunter` | PR number + worktree | + `base` + the ledger exclude pathspec |
-   | `qs-review-acceptance-auditor` | PR number + story path | — |
-   | `qs-review-regression-proof` | PR number + story path + `explained` | — |
+   ```bash
+   python scripts/qs/review_ledger.py consolidate --issue [[ task_issue ]] <<'QS_FINDINGS'
+   [{"source": "<reviewer agent>", "severity": "<the reviewer's>", "where": "<path:line>", "title": "<title>", "body": "<body>"}]
+   QS_FINDINGS
+   ```
 
-   `explained` is the list of files a review fix touched: the ledger
-   path plus `git diff --name-only <rounds[0].head>..<head>`
-   (`rounds[0].head` from `show --format json` — everything changed
-   after round 1 is a review fix).
+4. **Verify.** Spawn `qs-review-finding-verifier` once. Its prompt is
+   the `verifier_input` folder that `consolidate` printed, then every
+   reviewer's raw output, verbatim and labelled with the reviewer's
+   agent name: the verifier checks that your consolidation dropped
+   nothing. It answers with one fenced `json` block.
+5. **Record.** Pipe the block's inner JSON to `add`, unchanged — you
+   never edit the verifier's answer to make `add` accept it:
 
-   [[ review_delta_diff() | indent(3) ]]
+   ```bash
+   python scripts/qs/review_ledger.py add --issue [[ task_issue ]] <<'QS_LEDGER'
+   <the JSON object>
+   QS_LEDGER
+   ```
 
-   A reviewer that errors, or returns an empty or malformed output
-   ("No findings." is a valid output), is re-spawned **once**; on a
-   second failure ask the user: continue without it or stop.
+   When the verifier crashed or returned no JSON block, spawn it once
+   more; if it fails again, record the round unverified with
+   `add --issue [[ task_issue ]] --fallback` (no input).
 
-3. **Consolidate.**
-
-   [[ review_consolidate() | indent(3) ]]
-
-   **Doc-maintenance audit.** Inspect the PR body. If it contains no
-   `## Doc maintenance` heading AND
-   `python scripts/qs/check_doc_drift.py --paths <PR-changed-files>`
-   invoked against the PR diff exits non-zero (1 = stale doc,
-   2 = a doc now covers a deleted/renamed source), add a **must-fix**
-   finding (source `orchestrator:doc-maintenance`): "PR touches
-   docs-tracked source without updating `docs/agents/` or providing a
-   `## Doc maintenance` justification." Fetch the PR's changed paths
-   via `gh pr diff {{pr_number}} --name-only` (uncapped — the
-   `gh pr view --json files` form truncates at 100 files). A `check`
-   round skips this audit.
-
-4. **Verify.**
-
-   [[ review_verify() | indent(3) ]]
-
-5. **Record.**
-
-   [[ review_record() | indent(3) ]]
-
-Then continue with the action `triage`.
+Then do the action `triage`.
 
 #### Action `triage`
 
 ```bash
-python scripts/qs/review_ledger.py triage --issue {{issue}}
+python scripts/qs/review_ledger.py triage --issue [[ task_issue ]]
 ```
 
-It puts every `open` finding in its bucket and applies the automatic
-decisions (`applied`). `user` lists the findings that are the user's to
-decide (`Discuss`, `FLIP-FLOP`, `Unverified`):
-
-- `user` empty → nothing to ask.
-- `user` non-empty → ask them in **one batch**, decision format: per
-  finding its `title`, `severity`, `bucket` and `note`, with the option
-  `recommended` first. The options are "fix" and "skip"; when `note`
-  names several fixes (a `Discuss` finding), each fix is its own option.
-  Record each answer with `set` — `FLIP-FLOP` answers first; "fix" →
-  `--to accepted` (the option chosen goes in `--note`), "skip" →
-  `--to rejected --by user`. Accepting a `FLIP-FLOP` finding supersedes
-  the one it undoes — a later `set` on that one is then refused because
-  it is `superseded`: that is expected.
+It applies the default decisions (`applied`) and lists in `user` the
+findings that are the user's to decide. Ask those in one batch (decision
+format): per finding its `title`, `severity`, `bucket` and `note`, with
+the option `recommended` first. The options are "fix" and "skip"; when
+`note` names several fixes, each fix is its own option. Record each
+answer, the `FLIP-FLOP` findings first — accepting one supersedes the
+finding it undoes, so a later `set` on that one is refused, as expected:
 
 ```bash
-python scripts/qs/review_ledger.py set --issue {{issue}} --id <F-x> --to accepted --note "<the option chosen>"
-python scripts/qs/review_ledger.py set --issue {{issue}} --id <F-x> --to rejected --by user
+python scripts/qs/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to accepted --note "<the option chosen>"
+python scripts/qs/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user
 ```
 
-Then check and commit the ledger **alone**:
+Then close the round, which commits the ledger:
 
 ```bash
-python scripts/qs/review_ledger.py check-round --issue {{issue}}
-git add "docs/stories/QS-{{issue}}.review_ledger.json"
-git commit -m "QS-{{issue}}: review round <R>" -- "docs/stories/QS-{{issue}}.review_ledger.json"
+python scripts/qs/review_ledger.py close-round --issue [[ task_issue ]]
 ```
-
-`check-round` exit 1 → findings are still `open`: ask the user about the
-listed IDs, then run it again. **no push yet** — the next action pushes
-(the ledger commit and the fix travel in one push, one CI run).
 
 #### Action `fix-then-review`
 
-Fix exactly the findings listed in `fix` (read each one's `where`,
-`title`, `note`, `evidence` and `reproduces_when` with
-`show --format json`) — nothing else, and no finding that is not in the
-list:
+Fix the findings listed in `findings`, and nothing else. Work as in the
+implementation: a failing test first, the same edit scope, the same
+gates. A decision that adds or changes a story Contract or an acceptance
+criterion updates the story in the same commit. Work you find on the way
+and do not do now is a discovery, written as in step 2 of this phase. A
+dirty tree outside the ledger when you arrive here is this fix, in
+progress: finish it.
 
-- Same discipline as the implementation: a failing test first, the same
-  edit scope, then the same gates (`--impacted`, plus
-  `--quick tests/qs` when the fix touches a `tests/qs`-pinned non-Python
-  file).
-- A `Discuss` decision that adds or changes a story Contract or an
-  acceptance criterion updates the story (`Contracts`, `Decisions`) in
-  the same commit.
-- A dirty tree outside the ledger when you enter this action is this
-  fix, in progress: finish it.
-
-[[ record_discovery() ]]
-
-Commit the fix with the implementation's `git add` line (it excludes the
-ledger), message `QS-{{issue}}: fix review round <R>`, then **push
-once** — the ledger commit and the fix commit together:
-
-```bash
-git push origin {{branch}}
-```
-
-A fix that commits nothing — an edit of the PR body, or a finding that
-turns out to need no change — leaves the code where the last round saw
-it, so `next-round` would answer `fix-then-review` again. Push the
-ledger commit, then run the action `review` with `--fixed-no-commit`
-(`start-round` refuses `--force-full` while a fix shows no commit): its
-verifier checks the accepted findings.
-
-#### Action `done`
-
-The loop is over.
-
-1. If `git status --porcelain` lists the ledger, commit it alone (the
-   two `git add` / `git commit` lines of `triage`). Then
-   `git push origin {{branch}}` in every case: `triage` left its ledger
-   commit unpushed.
-2. **Offer the follow-ups** — what this loop and this session leave
-   behind, filed as linked issues only on the user's yes. First, if
-   `git status --porcelain` lists anything besides the ledger (a
-   discovery written but not committed, a fix in progress), STOP and ask
-   the user to commit it first — once committed it is reviewed:
-   `next-round` answers `review`. When the loop was closed
-   (`cap --decision finish`), `next-round` answers `done` again: run the
-   action `review` with `--force-full` instead — an ordinary review round:
-   it re-checks the findings left at the stop, may reopen them, and may
-   ask the round cap again. Then:
-
-   ```bash
-   python scripts/qs/review_ledger.py followups --issue {{issue}}
-   ```
-
-   Each of its `candidates` has a `key`, a `why` (`late-should-fix`: a
-   should-fix found too late in the loop to be fixed; `unfixed-at-stop`:
-   accepted, then left unfixed when the user stopped the loop;
-   `discovery`: a story entry; `null`: it no longer qualifies), its item
-   data, `blocked`, `stale` and its `record`. `malformed` lists the
-   discovery lines that do not parse, `closed` the stop (if any),
-   `recorded` the records so far.
-
-   1. A candidate whose `record` is `pending` and not `stale` is not
-      asked again: the user's yes was given once — it is filed in
-      step 3. A `stale` record (all its keys), a `failed` one and every
-      candidate without a record go to the pre-sort. None left → print
-      the `malformed` lines, if any, and go to step 3.
-   2. **Pre-sort — you recommend, you never decide.** Recommend keeping
-      only the items with a concrete effect (wrong behaviour, a risk, a
-      missing check, a broken rule), and group the items with the same
-      cause into one issue — but never group items that land in different
-      areas (`product` / `factory`; a finding lands in the task's own
-      `target`): they are separate issues. An `Iceberg:` discovery (the
-      wider work of a bug, QS-472) is never grouped with another item.
-      Recommend dropping, each with a one-line
-      reason, the cosmetic and speculative ones, every `stale` item (it
-      no longer qualifies) and the ones an open issue already covers —
-      look for one per kept item or group:
-      `gh issue list --state open --search '<keywords>' --json number,title`
-      (→ "tracked by #Y"). You never change a finding's ledger state or
-      severity, and there is no cap on the number kept.
-   3. **Print the drafts** in your message, before the question. For
-      each kept item or group: its title, labels, links ("sub-issue of
-      #{{issue}}", then "blocked by #{{issue}}" when any of its items is
-      `blocked`, else "free") and body. The body is understood without
-      opening QS-{{issue}}: first line `Follow-up of QS-{{issue}}`, then
-      `## Why this exists` (for a finding: its round, `where`,
-      `evidence` and `reproduces_when`, and its `note` when it has one,
-      quoted — for a decision left to the user it states the question
-      and the options; for a discovery: its `line`; one paragraph per
-      item of a group), `## Scope` and `## Done when`.
-      Never write the links block: the script appends it. Labels:
-      `kind:bug` if any item is a defect, else `kind:feature`; `target:`
-      the task's own `target` (from `context.py`) if any item is a
-      finding, else `product` or `factory`, by where the work lands.
-      An `Iceberg:` discovery is the exception: `kind:feature` and the
-      bug's own `target`. Then the recommended drops,
-      by key, with their reason. Then the `malformed` lines, as
-      information only: "not offered — fix the line in a later commit".
-   4. Ask **one** question (decision format): "file the <k> (recommended)" / "not yet"
-      — or, when the pre-sort keeps nothing,
-      "confirm the drops (recommended)" / "not yet". A free answer names
-      keys to drop, to defer (not yet) or to reopen (file), and may
-      regroup items that have no record yet — a regroup across areas is refused:
-      say so; the answer's other overrides still apply and are recorded;
-      only the items from the other area are pulled out — the same-area
-      grouping stays — and kept as separate drafts (no record yet); a
-      recommended drop among them counts as reopening it. A regroup that
-      includes an `Iceberg:` item is refused too: it stays on its own.
-      Print those drafts, and ask the one question again for those items
-      only.
-   5. Record every answer with `followup`:
-
-      | Answer | kept item or group | recommended drop |
-      |---|---|---|
-      | file the <k> | `pending` (its exact title and labels, `--also` for a group) | `dropped` (its reason) |
-      | not yet | `not-yet` | `dropped` (its reason) |
-      | confirm the drops | — | `dropped` (its reason) |
-      | not yet, when nothing is kept | — | `not-yet` |
-
-      A free answer overrides per key: drop → `dropped`, defer →
-      `not-yet`, reopen → `pending`. A `stale` record is rewritten as a
-      whole (`--also` without its stale keys, or one outcome for all);
-      a regrouping shrinks the old group first (`--also ""` empties it),
-      then writes the new one. Every free-text argument (title, labels,
-      reason, search phrase) is single-quoted, a `'` written `'\''`:
-
-      ```bash
-      python scripts/qs/review_ledger.py followup --issue {{issue}} --key <K> --outcome <pending|filed|not-yet|dropped|failed> [--also '<K2,K3>'] [--title '<title>'] [--labels '<labels>'] [--number <X>] [--reason '<reason>']
-      ```
-
-   6. If `git status --porcelain` lists the ledger, commit it alone (the
-      two `git add` / `git commit` lines of `triage`, message
-      `QS-{{issue}}: follow-ups`) — no push yet.
-3. **File** every `pending` record. Run `followups` again (step 2's
-   answers are in it) and take each `pending` record of `recorded`:
-   1. Build its body as in step 2.3, from the item data of its keys in
-      `candidates`, and print it — no question: the yes was given. Then
-      look for an open issue with that exact title whose body opens
-      with `Follow-up of QS-{{issue}}` (remove any `"` from the phrase;
-      check the exact title on the JSON):
-      `gh issue list --state open --search '"<title>" in:title' --json number,title,body`.
-      Exactly one found → adopt its number (a run that died after
-      filing) and link it: `python scripts/qs/issue_links.py add --issue <X> --parent {{issue}}`,
-      plus `--blocked-by {{issue}}` when the record's `blocked` is
-      `true` (a link already there is reported `already`, not an error).
-      Several found → adopt none: record
-      `--outcome failed --reason 'several open issues have this title'`
-      and tell the user which ones (a retitled draft is filed on the
-      next run).
-   2. Otherwise file it, the body in a single-quoted heredoc so that
-      backticks, `$` and quotes are expanded in neither; drop
-      `--blocked-by {{issue}}` when the record's `blocked` is `false`:
-
-      ```bash
-      python scripts/qs/create_issue.py --title '<title>' --labels '<labels>' --parent {{issue}} --blocked-by {{issue}} --body "$(cat <<'QS_BODY'
-      <body>
-      QS_BODY
-      )"
-      ```
-
-   3. Read the JSON a command prints, never its exit code alone. Once an
-      issue number is known — `create_issue.py` exit 0 or exit 3, or an
-      adopted issue, whatever `issue_links.py add` returned — record
-      `followup --issue {{issue}} --key <K> --outcome filed --number <X>`.
-      Then a `links` entry `failed` → retry `issue_links.py add` once,
-      and tell the user what is still missing, with its `detail`; only
-      `text` failed → say that the text copy of the links could not be
-      written, and go on. Nothing filed — `create_issue.py` exit 1 (an
-      error object) or exit 2 (bad arguments: no JSON, the reason is on
-      stderr) → record `--outcome failed --reason '<error>'`.
-   4. Once every `pending` record is done: if `git status --porcelain` lists the ledger,
-      commit it alone again; then `git push origin {{branch}}` when steps
-      2–3 committed anything.
-4. Post **one** PR comment — a summary line, the follow-ups and the
-   ledger table — unless the PR already carries it. A
-   resumed session may run `done` a second time: look first, and skip
-   the comment when one of the PR's comments starts with
-   `Review loop: <R> round(s)` for this same `<R>`:
-
-```bash
-gh pr view {{pr_number}} --json comments --jq '.comments[].body' | grep -c "^Review loop: <R> round"
-python scripts/qs/review_ledger.py show --issue {{issue}} --format md
-gh pr comment {{pr_number}} --body-file - <<'QS_COMMENT'
-Review loop: <R> round(s), <N> finding(s) — <A> fixed, <B> skipped.
-Follow-ups: <keys → #X, … | none>; not filed: <keys (not yet | dropped: <reason> | failed: <reason>), … | none>.
-
-<the table printed by show --format md>
-QS_COMMENT
-```
-
-   The follow-ups line comes from the records of
-   `followups` (`recorded`): a group is written `F-017+D-1 → #X`. After
-   a `cap --decision finish`, add the stop note (`closed` of
-   `followups`).
-5. Hand off to `finish-task` (the hand-off section below).
+Commit with the implementation's `git add` line (it leaves the ledger
+out), message `QS-[[ task_issue ]]: fix review round <round>`; the next round
+pushes it. A fix that leaves no commit — an edit of the PR description,
+or a finding that turns out to need no change — would be asked for
+again: do the action `review` now, opening the round with
+`--fixed-no-commit`.
 
 #### Action `ask-user`
 
-`git push origin {{branch}}` first, then ask (decision format) by
-`reason`, and record the answer:
+Run `git push origin [[ task_branch ]]` so that the PR shows the current state.
+Ask `question` (decision format): its first option is the recommended
+one, and when `reason` is `cap`, show the `tally` first, one line per
+round. Then do the `then` of the option chosen.
 
-- `cap` — round `round` reached the cap `max` with a `must-fix` still
-  to fix. Show the `tally` first, one line per round. "fix and run one
-  more round (recommended)" → `cap --decision extend`; "finish" →
-  `cap --decision finish --note "<the user's reason>"`.
-- `unverified` — the verifier did not run in the last round, so
-  `unchecked` findings were never checked. "re-run the round"
-  (recommended) → the action `review` with `--force-full`; "finish" →
-  `cap --decision finish --note "<the user's reason>"`.
+#### Action `done`
+
+The loop is over. What it leaves behind — should-fix findings found too
+late to be fixed, findings left unfixed when the user stopped the loop,
+the discoveries of the story — is offered as follow-up issues:
 
 ```bash
-python scripts/qs/review_ledger.py cap --issue {{issue}} --decision <finish|extend> --note "<text>"
+python scripts/qs/review_ledger.py followups --issue [[ task_issue ]]
 ```
 
-After `cap`, run `next-round` again.
+1. **Sort the `candidates`.** Recommend filing the ones with a concrete
+   effect (wrong behaviour, a risk, a missing check, a broken rule), and
+   group into one issue those that share a cause and land in the same
+   area (`product` / `factory`). Recommend dropping, each with a
+   one-line reason, the cosmetic and speculative ones and those an open
+   issue already covers
+   (`gh issue list --state open --search '<keywords>' --json number,title`
+   → "tracked by #Y").
+2. **Show the drafts, then ask once.** For each issue to file: its
+   title, its kind (`bug` when an item is a defect, else `feature`) and
+   a body that is understood without opening QS-[[ task_issue ]] —
+   `## Why this exists` (the facts of each item: for a finding its
+   round, `where`, `evidence`, `reproduces_when` and `note`; for a
+   discovery its `line`), `## Scope`, `## Done when`. Then the
+   recommended drops with their reasons, and the `malformed` lines, for
+   information ("not offered — fix the line in a later commit"). Ask one
+   question (decision format): "file the <k> (recommended)" / "not yet"
+   — or, when you recommend filing none, "confirm the drops
+   (recommended)" / "file some". A free answer may move a key between
+   file and drop, or regroup. With no candidate there is nothing to ask:
+   go to step 4.
+3. **Record every candidate** as the user answered, one command per
+   issue and one per group of drops; on "not yet", the issues you would
+   have filed are dropped with that reason. The first command files the
+   issue as a sub-issue of QS-[[ task_issue ]], or adopts the one an
+   interrupted run already filed; add `--target <product|factory>` when
+   discoveries land outside this task's area:
+
+   ```bash
+   python scripts/qs/review_ledger.py followup --issue [[ task_issue ]] --keys <K1,K2> --title '<title>' --kind <bug|feature> <<'QS_BODY'
+   <body>
+   QS_BODY
+   python scripts/qs/review_ledger.py followup --issue [[ task_issue ]] --keys <K3,K4> --drop '<reason>'
+   ```
+
+   A filing that fails records nothing: show the error to the user and
+   ask whether to try again or drop it.
+4. **Finish.** This commits the ledger, pushes, and posts the PR comment
+   that sums up the review:
+
+   ```bash
+   python scripts/qs/review_ledger.py finish --issue [[ task_issue ]]
+   ```
+
+   Then hand off to `finish-task` (the hand-off section below).
 
 #### On the user's request
 
-- "Review again" → the action `review` with `--force-full`.
+"Review again" → the action `review`, opening the round with
+`--force-full`.
 [%- endmacro -%]

@@ -17,18 +17,16 @@ You verify the PR fulfills every acceptance criterion in the story.
 
 ## Input
 
-The PR number AND the path to the story file, passed in your invocation
-prompt.
+Your prompt is the round's brief. It gives the path of the story, the
+command that prints the PR diff, and the path of the review ledger,
+which you ignore (review bookkeeping, not code).
 
 ## What to do
 
 1. Read the story file.
 2. Extract every acceptance criterion. For Given/When/Then format, each
    triple is one AC.
-3. Fetch the PR diff:
-   ```bash
-   gh pr diff {{pr_number}}
-   ```
+3. Run the brief's diff command.
 4. Build a traceability matrix:
 
    | AC # | Criterion | Implemented in        | Tested in              | Status |
@@ -52,7 +50,7 @@ prompt.
 ## Output format
 
 ```text
-### Acceptance-Auditor findings for PR #{{pr_number}}
+### Acceptance-Auditor findings
 
 **Traceability matrix:**
 

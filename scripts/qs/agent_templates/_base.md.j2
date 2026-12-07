@@ -39,21 +39,19 @@ the task: the PR, whether the story exists, the issue links.
 
 ## Reference map
 
-Deterministic pointers (read on demand — not inlined, to keep this
-prompt tight):
+Files to read when you need them:
 
-- `docs/workflow/project-rules.md` — the pipeline's hard rules (TDD,
-  the quality gate, doc maintenance).
-- `docs/workflow/project-context.md` — what Quiet Solar is and how its
-  pieces fit together.
-- `docs/workflow/adversarial-review.md` — the plan reviewers, and the
-  code-review loop the implement phases run.
-- `docs/workflow/harness.md` — the Claude Code launch surfaces (CLI and
-  GUI) and the model policy.
-- `docs/workflow/phase-protocols.md` — every phase's contract; the
-  bug × product lane's differences are in
-  `docs/workflow/lanes/bug-product.md`.
-- `docs/agents/index.md` — the maintenance docs for the pipeline's own
-  code.
-- `docs/stories/` — the per-task story files (`QS-<N>.story.md`).
+- `docs/workflow/project-rules.md` — the commands, the architecture
+  constraints, the issue links.
+- `docs/workflow/project-context.md` — what Quiet Solar is, and its code
+  rules.
+- `docs/agents/index.md` — the docs that describe the product's code,
+  listed by source file.
+- `docs/workflow/phase-protocols.md` — every phase's contract;
+  `docs/workflow/lanes/bug-product.md` — what differs in the
+  bug × product lane.
+- `docs/workflow/adversarial-review.md` — the plan reviewers and the
+  code-review loop.
+- `docs/workflow/harness.md` — the launch surfaces (CLI, GUI) and the
+  model policy.
 [% endif %]
