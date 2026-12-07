@@ -403,8 +403,8 @@ def test_render_policy_path_resolves_model_and_effort(tmp_path: Path) -> None:
         out_root=out, templates_dir=tdir,
     )
     agents_c = out / ".claude" / "agents"
-    assert (agents_c / "qs-finish-task.md").read_text() == "model=claude-haiku-5-5 effort=None\n"
-    assert (agents_c / "qs-create-plan.md").read_text() == "model=claude-fable-5-2 effort=high\n"
+    assert (agents_c / "qs-finish-task.md").read_text() == f"model={models.MODELS['fast']} effort=None\n"
+    assert (agents_c / "qs-create-plan.md").read_text() == f"model={models.MODELS['frontier']} effort=high\n"
 
 
 def test_render_context_missing_model_key_applies_policy(tmp_path: Path) -> None:
@@ -420,8 +420,8 @@ def test_render_context_missing_model_key_applies_policy(tmp_path: Path) -> None
     out = tmp_path / "o"
     r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=tdir)
     agents_c = out / ".claude" / "agents"
-    assert (agents_c / "qs-finish-task.md").read_text() == "model=claude-haiku-5-5 effort=None\n"
-    assert (agents_c / "qs-implement-task.md").read_text() == "model=claude-opus-5-5 effort=high\n"
+    assert (agents_c / "qs-finish-task.md").read_text() == f"model={models.MODELS['fast']} effort=None\n"
+    assert (agents_c / "qs-implement-task.md").read_text() == f"model={models.MODELS['deep']} effort=high\n"
 
 
 def test_render_model_scalar_and_mapping(tmp_path: Path) -> None:
@@ -434,7 +434,7 @@ def test_render_model_scalar_and_mapping(tmp_path: Path) -> None:
 
     assert "model=some-model-id\n" in rendered("mapping", {"qs-synthetic": "some-model-id"})
     # An explicit *class* is translated to its model.
-    assert "model=claude-opus-5-5\n" in rendered("class", "deep")
+    assert f"model={models.MODELS['deep']}\n" in rendered("class", "deep")
     # A bare alias or a full ID is emitted verbatim (the override contract:
     # pass a class, or own the literal's validity).
     for value in ("opus", "claude-opus-4-8"):
@@ -451,7 +451,7 @@ def test_render_mapping_leaves_an_unnamed_stem_on_the_policy(tmp_path: Path) -> 
         tmp_path, context=_synthetic_context(tmp_path, model={"qs-other": "x"}),
         out_root=out, templates_dir=tdir,
     )
-    assert (out / ".claude" / "agents" / "qs-finish-task.md").read_text() == "model=claude-haiku-5-5 effort=None\n"
+    assert (out / ".claude" / "agents" / "qs-finish-task.md").read_text() == f"model={models.MODELS['fast']} effort=None\n"
 
 
 def test_default_dirs_work_dir_first(tmp_path: Path) -> None:
@@ -562,8 +562,8 @@ def test_claude_frontmatter_contract(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("labels", "stem", "expected"),
     [
-        (["kind:feature", "target:factory"], "qs-create-plan", "claude-fable-5-2"),
-        (["kind:bug", "target:product"], "qs-diagnose-task", "claude-opus-5-5"),
+        (["kind:feature", "target:factory"], "qs-create-plan", "frontier"),
+        (["kind:bug", "target:product"], "qs-diagnose-task", "deep"),
     ],
 )
 def test_claude_frontmatter_model_by_lane(
@@ -571,7 +571,7 @@ def test_claude_frontmatter_model_by_lane(
 ) -> None:
     out = _render_real(tmp_path, bound=True, labels=labels)
     data = yaml.safe_load(_frontmatter((out / ".claude" / "agents" / f"{stem}.md").read_text()))
-    assert data["model"] == expected
+    assert data["model"] == models.MODELS[expected]
 
 
 def _frontmatter(text: str) -> str:

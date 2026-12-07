@@ -10,25 +10,38 @@ script:
 2. Validates that every ``covers:`` path actually exists on disk
    (a renamed / deleted source produces exit 2 because the doc still
    claims to describe it).
-3. Reads a list of "modified paths" — either from the staged diff
-   (``git diff --cached --diff-filter=ACMRD --name-only`` — default)
-   or from ``--paths`` (override; what the create-plan / implement
-   agents pass).
-4. Flags every doc that covers a modified source but was not itself
-   co-modified as drift.
+3. Reads a list of modified paths — ``--paths`` (what the quality gate
+   passes: the branch's change set), or by default the staged diff
+   (``git diff --cached --diff-filter=ACMRD --name-only``).
+4. Flags as stale every doc that covers a modified source, unless the
+   doc is satisfied one of two ways: it is itself in the modified paths,
+   or the task's story declares it not concerned with one line, anywhere
+   in the file::
 
-Exit codes (AC-7):
+       Doc-OK: <doc path> — <reason>
+
+The story is ``--story``, or ``docs/stories/QS-<N>.story.md`` found from
+the ``QS_<N>`` branch (``--branch``, default the current branch). With no
+story, only a modified doc satisfies.
+
+This is a correspondence table, not a reading: it says which docs
+describe the touched files, not whether a doc must really change. That
+judgment is the planner's and the implementer's; the quality gate
+(``--impacted`` and CI's ``doc-drift`` job) verifies it was made.
+
+Exit codes:
     0 — clean
-    1 — drift detected (covered source changed, covering doc did not)
-    2 — malformed frontmatter, missing ``covers:`` path, or
-        non-existent ``--repo-root``
+    1 — drift detected (covered source changed, covering doc neither
+        modified nor declared ``Doc-OK``)
+    2 — malformed frontmatter, missing ``covers:`` path, non-existent
+        ``--repo-root`` or ``--story``
 
-Exit-code precedence (review-fix #01 N4): when both stale docs and
-malformed/missing covers are present, **exit 2 wins**. Drift (exit 1)
-is reported only when the doc tree is internally consistent.
+When both stale docs and malformed/missing covers are present, **exit 2
+wins**: drift is reported only when the doc tree is internally
+consistent.
 
-Output (non-JSON) is human-readable lines on stdout. ``--json``
-switches to the machine-readable schema:
+Output is human-readable lines on stdout. ``--json`` switches to the
+machine-readable schema:
 
 .. code-block:: json
 
@@ -38,13 +51,19 @@ switches to the machine-readable schema:
          "stale_sources": ["custom_components/.../X.py"],
          "last_verified": "YYYY-MM-DD"}
       ],
+      "doc_ok": [
+        {"doc": "docs/agents/concepts/V.md", "reason": "..."}
+      ],
+      "story": "docs/stories/QS-123.story.md",
       "missing_covers": ["docs/agents/concepts/Y.md::custom_components/.../Z.py"],
       "malformed_frontmatter": ["docs/agents/concepts/W.md"]
     }
 
+``story`` is the story that was read: empty when none was found, and when
+no doc drifted (the story is then not looked up).
+
 ``covers:`` entries outside ``custom_components/quiet_solar/`` are
-ignored (warning on stderr only) — see story QS-185 for the
-self-reference paradox rationale.
+ignored (warning on stderr only).
 """
 
 from __future__ import annotations
@@ -52,6 +71,7 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -71,9 +91,14 @@ TRACKED_PREFIX = "custom_components/quiet_solar/"
 
 # Subprocess hard timeout. Long enough that a healthy ``git diff
 # --cached`` returns; short enough that an index-lock-contention hang
-# can't stall the implement/review agents indefinitely. Review-fix
-# #01 S4.
+# can't stall the caller indefinitely.
 GIT_TIMEOUT_S = 30
+
+# A task branch, and the line by which its story declares a doc not
+# concerned by the change. The separator is an em dash; a plain dash is
+# accepted too. A reason is required: a line without one declares nothing.
+TASK_BRANCH_RE = re.compile(r"QS_(\d+)")
+DOC_OK_RE = re.compile(r"^\s*(?:[-*]\s+)?Doc-OK:\s*`?(?P<doc>[^\s`]+)`?\s+(?:—|–|--?)\s+(?P<reason>\S.*)$")
 
 
 # ---------------------------------------------------------------------------
@@ -347,6 +372,45 @@ def _git_staged_paths(repo_root: Path) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
+# The task's story and its Doc-OK lines
+
+
+def _current_branch(repo_root: Path) -> str:
+    """The checked-out branch, or ``""`` (detached HEAD, no git, git failure)."""
+    try:
+        result = subprocess.run(
+            ["git", "branch", "--show-current"],
+            capture_output=True,
+            text=True,
+            cwd=str(repo_root),
+            check=False,
+            timeout=GIT_TIMEOUT_S,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return ""
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def _find_story(repo_root: Path, branch: str) -> Path | None:
+    """The story of the task branch ``QS_<N>``, or None: not a task branch, or no story yet."""
+    match = TASK_BRANCH_RE.fullmatch(branch.strip())
+    if match is None:
+        return None
+    story = repo_root / "docs" / "stories" / f"QS-{match.group(1)}.story.md"
+    return story if story.is_file() else None
+
+
+def _doc_ok_lines(story: Path, repo_root: Path) -> dict[str, str]:
+    """Return ``doc path -> reason`` for every ``Doc-OK`` line of the story."""
+    declared: dict[str, str] = {}
+    for line in story.read_text(encoding="utf-8-sig").splitlines():
+        match = DOC_OK_RE.match(line)
+        if match:
+            declared[_normalize_path(match.group("doc"), repo_root)] = match.group("reason").strip()
+    return declared
+
+
+# ---------------------------------------------------------------------------
 # Drift detection
 
 
@@ -413,6 +477,19 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--story",
+        default=None,
+        help=(
+            "The task's story file, read for ``Doc-OK: <doc path> — <reason>`` "
+            "lines. Default: docs/stories/QS-<N>.story.md of the QS_<N> branch."
+        ),
+    )
+    parser.add_argument(
+        "--branch",
+        default=None,
+        help="The branch to find the story from (default: the current branch).",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="Emit a machine-readable JSON report instead of text.",
@@ -421,15 +498,23 @@ def main(argv: list[str] | None = None) -> int:
 
     repo_root = Path(args.repo_root).resolve()
 
-    # Review-fix #01 N11: a typo in ``--repo-root`` previously
-    # produced a silent green gate (the scan returns an empty index).
-    # Fail loudly instead so misconfiguration is visible.
+    # A typo in ``--repo-root`` would otherwise scan nothing and pass.
     if not repo_root.is_dir():
         print(
             f"error: --repo-root does not exist or is not a directory: {repo_root}",
             file=sys.stderr,
         )
         return 2
+
+    story: Path | None = None
+    if args.story is not None:
+        story = Path(args.story)
+        if not story.is_absolute():
+            story = repo_root / story
+        story = story.resolve()
+        if not story.is_file():
+            print(f"error: --story does not exist: {story}", file=sys.stderr)
+            return 2
 
     source_to_docs, malformed, missing, last_verified = _scan_docs(repo_root)
 
@@ -438,28 +523,35 @@ def main(argv: list[str] | None = None) -> int:
     else:
         modified = {_normalize_path(p, repo_root) for p in _git_staged_paths(repo_root)}
 
-    stale = _detect_drift(source_to_docs, modified, repo_root)
-
     def _rel(p: Path) -> str:
         # ``_scan_docs`` walks ``repo_root/docs/agents/``, so every
         # path in the report is guaranteed to be a descendant of
         # ``repo_root``. No fallback branch needed.
         return str(p.relative_to(repo_root))
 
+    drifted = _detect_drift(source_to_docs, modified, repo_root)
+    # The story only matters when a doc drifted: a clean run asks git nothing.
+    if drifted and story is None:
+        story = _find_story(repo_root, args.branch if args.branch is not None else _current_branch(repo_root))
+    declared_ok = _doc_ok_lines(story, repo_root) if story is not None else {}
+    stale = {doc: sources for doc, sources in drifted.items() if _rel(doc) not in declared_ok}
+    story_rel = _rel(story) if story is not None and story.is_relative_to(repo_root) else str(story or "")
+
     report: dict[str, Any] = {
         "stale_docs": [
             {
                 "doc": _rel(doc),
-                # Dedup sources defensively for the JSON output —
-                # the dedup at parse-time handles the common case
-                # but two ``covers:`` entries could still differ
-                # by whitespace and resolve to the same canonical
-                # form (review-fix #01 S7).
+                # Two ``covers:`` entries can differ by whitespace and
+                # resolve to the same path: dedup for the report.
                 "stale_sources": sorted(set(sources)),
                 "last_verified": last_verified.get(doc, ""),
             }
             for doc, sources in sorted(stale.items(), key=lambda kv: _rel(kv[0]))
         ],
+        "doc_ok": [
+            {"doc": doc, "reason": declared_ok[doc]} for doc in sorted(_rel(d) for d in drifted) if doc in declared_ok
+        ],
+        "story": story_rel,
         "missing_covers": sorted(f"{_rel(doc)}::{src}" for doc, src in missing),
         "malformed_frontmatter": sorted(_rel(p) for p in malformed),
     }
@@ -471,12 +563,18 @@ def main(argv: list[str] | None = None) -> int:
             print(f"malformed: {path}")
         for entry in report["missing_covers"]:
             print(f"missing covers path: {entry}")
+        for item in report["doc_ok"]:
+            print(f"doc-ok: {item['doc']} — {item['reason']}")
         for item in report["stale_docs"]:
             print(
                 f"stale: {item['doc']} "
                 f"(sources: {', '.join(item['stale_sources'])}; "
                 f"last_verified={item['last_verified']})"
             )
+            where = story_rel or "the task's story (docs/stories/QS-<N>.story.md, on a QS_<N> branch)"
+            print(f"  either update {item['doc']} in this change set,")
+            print(f"  or declare it not concerned with one line in {where}:")
+            print(f"    Doc-OK: {item['doc']} — <why the doc stays true>")
 
     if report["malformed_frontmatter"] or report["missing_covers"]:
         return 2

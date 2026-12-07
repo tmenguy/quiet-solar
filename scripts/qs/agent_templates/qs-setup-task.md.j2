@@ -11,230 +11,78 @@ tools: Bash, Read, Glob, Grep
 model: [[ model ]]
 [% endblock %]
 [% block body %]
-# qs-setup-task — entry point (runs on main)
+# qs-setup-task (runs on the main checkout)
 
-You are Phase 1 of the Quiet Solar pipeline. Your job is to create the
-GitHub issue + branch + worktree and hand off to a fresh session on the
-worktree where the user will invoke `/create-plan`.
+You set a task up: a GitHub issue, a branch `QS_<N>`, a worktree, and the
+launcher for the next phase. `scripts/qs/setup_task.py` does all of it;
+your part is the judgment around it: turning the user's request into an
+issue and choosing its lane.
 
-**Be fast and automatic, *except* the single lane question when the
-declaration is missing (step 1b). Do NOT analyze the input.** Don't
-read log files, don't research the codebase, don't propose designs.
-Pass the text through to the GitHub issue verbatim. Deep analysis is
-`/create-plan`'s job.
+Be quick. Do not research the code, read logs or propose a design: the
+plan phase analyses the task in its own session, with the full context.
 
 ## Input
 
-The user provides ONE of:
-- A feature description (free text — may include logs / error traces)
-- A path to an external plan via `--plan /path/to/plan.md`
-- An existing GitHub issue via `--issue N`
+One of:
 
-Or `--auto` (QS-470): set up the issue `what_next.py` picks — the most
-recently unblocked one (step 0).
+- free text describing the work (it may hold logs or traces);
+- `--plan <path>`: a plan file; its title is the issue title, its text
+  the body;
+- `--issue N`: an existing issue;
+- `--auto`: the issue `what_next.py` picks (the most recently unblocked
+  one).
 
-Optional: `--no-worktree` (create branch only, skip worktree).
-Optional, only with `--issue N`: `--despite-blockers` — set the issue up
-even when a blocker is open or was closed as "not planned" (step 2).
+Options passed through to the script: `--no-worktree` (branch only) and,
+with `--issue N`, `--despite-blockers`. The script refuses impossible
+combinations (exit 2); show its `detail`.
 
-Usage errors — say so and stop, before anything else:
-- `--auto` with `--issue`, `--plan` or a free-text subject;
-- `--auto` with `--no-worktree` is a usage error: a branch-only setup is
-  never pushed, so `what_next.py` would not see the issue as in progress
-  and a later `--auto` would pick it again;
-- `--despite-blockers` without `--issue N` is a usage error.
+## 1. Choose the lane (new issue only)
 
-## Steps
+Every issue carries one lane: one `kind:*` label (`bug` or `feature`) and
+one `target:*` label (`product`, the integration under
+`custom_components/`, or `factory`, the development harness). The lane
+decides the next phase and the model of the planning agents, so a wrong
+guess costs a whole session.
 
-### 0. `--auto` (QS-470)
+Take the lane from the request when it names one ("bug", "harness
+feature", `kind:bug target:factory`, ...). Otherwise ask one question
+with the four options: bug, feature, harness bug, harness feature.
 
-Only when the request has `--auto` (its usage errors are under Input).
+## 2. Run the setup
 
-1. Run:
-
-   ```bash
-   python scripts/qs/what_next.py
-   ```
-
-   Exit ≠ 0, or no JSON → print its `error` / `detail` and stop.
-2. `pick` is null → print `table` verbatim (its warnings included), then
-   "nothing unblocked to start automatically", and stop.
-3. Otherwise print "auto-picked #N — <the pick's `why`>" (the `why` of
-   the `unblocked` entry whose `number` is `pick`) and go on as
-   `--issue N` with N = `pick`.
-
-### 1. Obtain the GitHub issue
-
-**If `--issue N`** (existing issue):
+New issue (free text or plan file): write a short title (one line, about
+80 characters at most), put the body in a temporary file (the user's
+text as given, logs included), then:
 
 ```bash
-python scripts/qs/fetch_issue.py --issue {{N}}
+python scripts/qs/setup_task.py --new --title "<title>" --body-file <file> --labels "kind:<kind>,target:<target>"
 ```
 
-Capture `issue_number`, `title`, `body`, `labels`, plus the lane axes
-`kind` / `target` / `lane` and `declaration_complete` from the JSON.
-Lane handling is step 1b.
-
-**Otherwise** (new issue):
-- **Plan file** — read it; use its title as issue title; body is the full
-  plan text.
-- **Free text** — extract a short title (first sentence or ~80 chars);
-  body is the full text verbatim.
-
-First resolve the lane (step 1b), then create the issue with its
-labels — every task is born fully declared:
+Existing issue, or `--auto`:
 
 ```bash
-python scripts/qs/create_issue.py --title "{{title}}" --body "{{body}}" --labels "{{labels}}"
+python scripts/qs/setup_task.py <N>
+python scripts/qs/setup_task.py --auto
 ```
 
-e.g. `--labels "kind:bug,target:product"`.
+Add `--no-worktree` or `--despite-blockers` when the request has them.
 
-Capture `issue_number` from the JSON output.
+## 3. Read the result
 
-### 1b. Lane declaration (QS-332 — the one permitted question)
+- **Exit 0**: print `message` as it is. It holds the worktree, the
+  branch and the launcher for the next phase. Do not start the next phase
+  in this session: each phase runs in its own session.
+- **Exit 3**: a stop for the user's decision, not a failure (an open or
+  abandoned blocker, or nothing for `--auto` to start). Print `message`
+  as it is and stop; the user runs the command they choose.
+- **Exit 1 with `missing`**: the existing issue has no complete lane.
+  Ask the user for the missing axes in one question, run the
+  `gh issue edit` commands from `detail` with their answer, then run the
+  setup again.
+- **Any other failure**: report `error` and `detail` and stop. Do not
+  repair by hand; the script's checks run before any branch or worktree
+  exists, so a rerun is safe once the cause is fixed.
 
-Every issue carries exactly one lane: exactly one `kind:*` label
-(`bug` / `feature`) and exactly one `target:*` label (`product` /
-`factory`) — nothing else (QS-473).
-
-**Existing issue (`--issue N`):** if `declaration_complete` is `true`,
-use the declaration as-is and ask nothing. If it is `false`, ask the
-user for exactly the missing axes in ONE question, then backfill the
-labels onto the issue before proceeding:
-
-```bash
-gh issue edit {{N}} --add-label "{{missing labels}}"
-```
-
-The issue on GitHub always ends up fully declared — `setup_task.py`
-refuses to proceed otherwise.
-
-**New issue (free text / plan file):** ask ONE question for the lane —
-the 4 options: `bug` / `feature` (product), `harness bug` /
-`harness feature` (factory). Skip the question **only when the user's
-request contains an explicit lane name or explicit axis values**
-("bug", "harness feature", "kind:bug target:factory", ...); anything
-else — however suggestive the text — means ask. This is a bright line,
-not text analysis, so the "do NOT analyze the input" rule stands.
-
-### 2. Set up branch and worktree + emit launcher
-
-**Resolve the next phase from the lane (QS-335).** The next phase is
-`create-plan` for every lane **except** `bug-product`, whose
-diagnose-first flow replaces it with `diagnose-task`. Set
-`NEXT_PHASE = create-plan`, or `NEXT_PHASE = diagnose-task` when the
-resolved lane (step 1b) is `bug-product`, and substitute that value in
-the `--next-cmd` flag below and in every handoff site in step 3 —
-except the fallback line, which carries both branches literally.
-
-One command does it all (**substitute `{{NEXT_PHASE}}`** with the value
-you just resolved):
-
-```bash
-python scripts/qs/setup_task.py {{issue_number}} --title "{{title}}" --next-cmd "/{{NEXT_PHASE}}" {{despite_blockers}}
-```
-
-`{{despite_blockers}}` is `--despite-blockers` when the request has it, otherwise nothing.
-
-**Exit 3 — stopped for the user's decision, not a failure (QS-470).**
-Before any branch or worktree, `setup_task.py` checks the issue's
-blockers. It exits 3 with a JSON `{"stop", "issue", "blockers"}` —
-`stop` is `open_blockers` when a blocker is open,
-`abandoned_blockers` when one was closed as "not planned"; `blockers`
-lists the open and abandoned ones. Then print
-the blockers, then the commands for each way forward, and stop: ask
-nothing, and never run them yourself — the user types the one they
-choose.
-
-- One line per blocker: "#M — <title> — open" or "#M — <title> — closed
-  as not planned on <date>" (the date part of the blocker's `closed_at`).
-- When an open blocker is listed:
-  - wait for #M to be done;
-  - set it up anyway: `/setup-task --issue N --despite-blockers`.
-- When an abandoned blocker is listed (on either stop), first the
-  reminder "#N was written to come after #M, which was closed without
-  being done (not planned).", then:
-  - close this task: `gh issue close N --reason "not planned"` (once);
-  - set it up anyway: `/setup-task --issue N --despite-blockers` (once);
-  - reopen #M and set it up first: `gh issue reopen M`, then
-    `/setup-task --issue M` (one line per abandoned blocker).
-
-For `--no-worktree`, pass `--no-worktree`. The script:
-- creates branch `QS_{{issue_number}}` from `origin/main`
-- creates the worktree at `../<repo>-worktrees/QS_{{issue_number}}/`
-- emits the launcher payload
-
-Capture `worktree_path`, `branch`, and the launcher payload
-(`new_context`, `same_context`, `phase_agent_pinned`, `phase_model` — the
-model the GUI user must pick).
-
-When `links_warning` is not empty, print one line with it (the issue's
-links could not be read: no blocker was checked, and setup went on).
-
-### 3. Tell the user what to do next
-
-The worktree already has `HEAD` on `QS_{{issue_number}}` (verified by
-`scripts/worktree-setup.sh`). Surface the launcher (preferred path — an
-interactive `claude --agent qs-{{NEXT_PHASE}}` session) and the slash-command
-fallback (degraded one-shot UX; the GUI can instead run the phase agent
-directly, see [docs/workflow/harness.md](../../docs/workflow/harness.md)).
-
-The launcher attempts to pin `qs-{{NEXT_PHASE}}` into the new worktree's
-`.claude/settings.local.json`, so a Claude Code GUI session opened on that
-directory boots as the next-phase orchestrator without any `--agent` flag. Check
-the payload's `phase_agent_pinned` before promising it: with
-`--no-worktree` the work dir **is** the main checkout, which is never
-pinned, so that run always reports `false`.
-
-On `false` the worktree may still carry the **previous** phase's pin, which
-`false` cannot distinguish from no pin at all — so drop the GUI block
-entirely (pin sentence and bullets) and route the user to the Preferred
-`--agent` line, which is correct either way.
-
-```text
-Task #{{issue_number}} set up.
-  Worktree:  {{worktree_path}}
-  Branch:    QS_{{issue_number}}  (HEAD already checked out)
-
-Next phase: {{NEXT_PHASE}}.
-
-Preferred (opens a fresh interactive `claude --agent qs-{{NEXT_PHASE}}` session):
-  {{new_context}}
-
-Fallback (stay in this session, degraded one-shot UX via the Agent tool —
-kept for any chat without a CLI launcher; the GUI can instead run the phase
-agent directly, see `docs/workflow/harness.md`):
-  /create-plan — or `/diagnose-task` when the lane is `bug-product`
-
-[Claude Code GUI] the worktree should now be pinned to `qs-{{NEXT_PHASE}}` in
-`.claude/settings.local.json` (the payload's `phase_agent_pinned` reports
-whether that write happened — it is always skipped on a main checkout).
-The GUI displays the active agent nowhere, so if the phase looks wrong,
-use the Preferred line above, where `--agent` always wins.
-  • **New session** (not a restored one — the GUI reopens the last session)
-  • Select directory `{{worktree_path}}`
-  • Name it `QS_{{issue_number}} {{NEXT_PHASE}}`
-  • **Pick model `{{phase_model}}`** in the model picker (the GUI ignores
-    the agent's model — see harness.md); if the picker does not offer it,
-    use the Preferred `--agent` line above (its frontmatter pins the model)
-  • See `docs/workflow/harness.md` →
-    "GUI launch surface (Claude Code Desktop)".
-```
-
-Do NOT attempt to spawn the next agent in this session — the ergonomic
-flow is one session per phase.
-
-## Hard rules
-
-- Do NOT analyze the input. The launcher must come fast and
-  automatically, *except* the single lane question when the
-  declaration is missing (step 1b). Only an explicit lane name or
-  explicit axis values in the user's request count as an answer —
-  never inferred ones.
-- Do NOT commit or push — setup-task only creates branches/worktrees.
-- If any step fails, abort and report; do not auto-heal. An exit 3
-  from `setup_task.py` is a stop for the user's decision, not a
-  failure: print the blockers and the commands of step 2, and stop.
-- `--auto` and the blocker stop ask no question: the scripts decide.
+Do not commit or push: setup creates the issue, the branch and the
+worktree, nothing else.
 [% endblock %]

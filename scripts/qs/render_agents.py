@@ -174,8 +174,8 @@ def build_render_context(
     ``model=None`` (the default) means "the policy": :func:`render_all`
     resolves each agent's model from ``scripts/qs/models.py``. An explicit
     ``str`` / ``Mapping`` (stem → value) is an override: a value that is a
-    model **class** (``build`` / ``deep`` / ``frontier`` / ``light`` /
-    ``fast``) is translated to its model; any other value (a full Claude
+    model **class** (``deep`` / ``frontier`` / ``light`` / ``fast``) is
+    translated to its model; any other value (a full Claude
     ID, a bare alias) is emitted verbatim — the caller owns its validity.
     """
     work_dir = str(work_dir)
