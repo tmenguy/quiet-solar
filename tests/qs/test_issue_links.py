@@ -55,7 +55,7 @@ def test_show_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.Capture
     gh.add(
         470,
         title="What's next",
-        labels=["kind:feature", "target:factory", "scale:task"],
+        labels=["kind:feature", "target:factory"],
         parent=467,
         blocked_by=[471, 467],
         body="hidden",
@@ -67,7 +67,7 @@ def test_show_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.Capture
     assert out == {
         "issue": 470,
         "title": "What's next",
-        "labels": ["kind:feature", "target:factory", "scale:task"],
+        "labels": ["kind:feature", "target:factory"],
         "parent": {"number": 467, "state": "closed"},
         "blocked_by": [
             {

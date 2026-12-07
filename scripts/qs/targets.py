@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Lane domain module (QS-332): axes, declaration validity, path targets.
 
-Single machine-readable source of truth for the 6-lane model of epic
-QS-321 — 6 lanes = {bug, feature, epic} x {product, factory}. Three
-consumers in-repo: the quality gate (lane check), ``fetch_issue.py``
-and ``setup_task.py`` (declaration validation). The declaration-validity
-rule lives HERE and only here (one truth table).
+Single machine-readable source of truth for the lane model — 4 lanes =
+{bug, feature} x {product, factory}, declared by exactly one ``kind:*``
+and exactly one ``target:*`` label (QS-473). The reasons of the model
+are in ``docs/workflow/lane-model.md``. Three consumers in-repo: the
+quality gate (lane check), ``fetch_issue.py`` and ``setup_task.py``
+(declaration validation). The declaration-validity rule lives HERE and
+only here (one truth table).
 
 Deliberately NOT ``quality_gate._is_dev_only``'s complement and not a
 replacement for it: ``_is_dev_only`` drives scope *detection* (which
@@ -20,12 +22,10 @@ Ad-hoc classification query (AC-10)::
 
 from __future__ import annotations
 
-import re
 import sys
 
 KINDS = ("bug", "feature")
 TARGETS = ("product", "factory")
-SCALES = ("task", "epic")
 
 # --- classify(): fully enumerated classification (story D5) ---------------
 
@@ -68,8 +68,8 @@ _FACTORY_BASENAMES = frozenset(
 # shipped integration to HACS).
 _PRODUCT_BASENAMES = frozenset({"hacs.json"})
 
-# ``docs/agents/`` is product BY EPIC RULING — the drift checker ties it
-# to product source.
+# ``docs/agents/`` is product: it describes the product, and the drift
+# checker ties it to product source.
 _PRODUCT_PREFIXES = (
     "custom_components/",
     "docs/agents/",
@@ -78,9 +78,8 @@ _PRODUCT_PREFIXES = (
 )
 
 # Enumerated neutrality (silent): every task commits its story;
-# ``docs/epics/`` is target-neutral by epic rule; `LICENSE` belongs to
-# the repo, not a target (review-fix #01).
-_NEUTRAL_PREFIXES = ("docs/stories/", "docs/epics/")
+# `LICENSE` belongs to the repo, not a target (review-fix #01).
+_NEUTRAL_PREFIXES = ("docs/stories/",)
 _NEUTRAL_BASENAMES = frozenset({"README.md", "LICENSE"})
 
 
@@ -119,22 +118,18 @@ def _single_axis_value(labels: list[str], axis: str, values: tuple[str, ...]) ->
 
 
 def parse_axes(labels: list[str]) -> dict[str, str]:
-    """Parse the three axes (+ derived ``lane``) out of raw label names.
+    """Parse the two axes (+ derived ``lane``) out of raw label names.
 
     Best-effort and never-raising: an absent or ambiguous (multi-label)
-    axis yields ``""``. ``lane`` is ``{kind}-{target}`` for tasks,
-    ``epic-{target}`` for epics, ``""`` when undeclared/incomplete.
+    axis yields ``""``, and so does a single label holding an unknown
+    value. ``lane`` is ``{kind}-{target}`` when both axes are set, ``""``
+    otherwise. Any other label is never read (QS-473: a former third
+    axis is an unknown label like any other).
     """
     kind = _single_axis_value(labels, "kind", KINDS)
     target = _single_axis_value(labels, "target", TARGETS)
-    scale = _single_axis_value(labels, "scale", SCALES)
-    if scale == "epic" and target:
-        lane = f"epic-{target}"
-    elif scale == "task" and kind and target:
-        lane = f"{kind}-{target}"
-    else:
-        lane = ""
-    return {"kind": kind, "target": target, "scale": scale, "lane": lane}
+    lane = f"{kind}-{target}" if kind and target else ""
+    return {"kind": kind, "target": target, "lane": lane}
 
 
 # --- validate_declaration(): THE truth table (story D1) --------------------
@@ -143,26 +138,21 @@ def parse_axes(labels: list[str]) -> dict[str, str]:
 def validate_declaration(labels: list[str]) -> tuple[bool, list[str], str]:
     """Validate an issue's lane declaration; return ``(ok, missing, message)``.
 
-    Rules (exactly one place — three consumers):
+    Rules (exactly one place — three consumers): exactly one
+    ``target:*`` and exactly one ``kind:*``, each holding a known value,
+    whatever other labels are present (QS-473).
 
-    - exactly one ``target:*``;
-    - ``scale:epic``  ⇒ no ``kind:*`` at all;
-    - ``scale:task``  ⇒ exactly one ``kind:*`` (task is also the shape
-      assumed when ``scale`` is missing/ambiguous).
-
-    ``missing`` lists the invalid-or-missing axis names. ``message`` is
-    shape-aware (task vs epic) and its remediation is **executable
+    ``missing`` lists the invalid-or-missing axis names (``"target"``
+    and/or ``"kind"``). ``message``'s remediation is **executable
     verbatim** (review-fix #01): every printed ``gh issue edit`` command
     contains only concrete labels — ``--remove-label`` for duplicate-axis
-    labels (remove all, then re-add the chosen one) and for an epic's
-    stray ``kind:*``; ``--add-label`` only for the deterministic
-    ``scale:task`` default. Axes whose value is the user's choice are
-    prose (``kind:bug / kind:feature``), never ``a|b`` alternatives baked
-    into a command. The one placeholder is ``<N>`` — callers substitute
-    the issue number (``message.replace("<N>", str(issue))``).
+    labels (remove all, then re-add the chosen one) and for a single
+    label holding an unknown value. Axes whose value is the user's choice
+    are prose (``kind:bug / kind:feature``), never ``a|b`` alternatives
+    baked into a command. The one placeholder is ``<N>`` — callers
+    substitute the issue number (``message.replace("<N>", str(issue))``).
     """
     axes = parse_axes(labels)
-    is_epic_shape = "scale:epic" in labels and "scale:task" not in labels
 
     def _axis_labels(axis: str) -> list[str]:
         return sorted(lb for lb in labels if lb.startswith(f"{axis}:"))
@@ -170,7 +160,6 @@ def validate_declaration(labels: list[str]) -> tuple[bool, list[str], str]:
     missing: list[str] = []
     problems: list[str] = []
     remove: list[str] = []  # concrete labels to remove (executable)
-    add: list[str] = []  # concrete, deterministic labels to add
     choose: list[str] = []  # user-chosen additions, described in prose
 
     def _check_axis(axis: str, choices: str) -> None:
@@ -192,36 +181,18 @@ def validate_declaration(labels: list[str]) -> tuple[bool, list[str], str]:
             # printed remediation produced a duplicate-axis failure on
             # the next run (a guaranteed second round-trip).
             remove.extend(present)
-            if axis == "scale" and not is_epic_shape:
-                # The implicit CLI default (D1) — deterministic, so it
-                # may appear in a verbatim-runnable command.
-                add.append("scale:task")
-            else:
-                choose.append(f"exactly one of {choices}")
+            choose.append(f"exactly one of {choices}")
 
     _check_axis("target", "target:product / target:factory")
-    _check_axis("scale", "scale:task / scale:epic")
-
-    if is_epic_shape:
-        kind_labels = _axis_labels("kind")
-        if kind_labels:
-            missing.append("kind")
-            problems.append("an epic carries no kind:* label")
-            remove.extend(kind_labels)
-    else:
-        _check_axis("kind", "kind:bug / kind:feature")
+    _check_axis("kind", "kind:bug / kind:feature")
 
     if not missing:
         return True, [], ""
 
-    shape = "epic" if is_epic_shape else "task"
-    lines = [f"incomplete lane declaration ({shape}): " + "; ".join(problems)]
-    if remove or add:
+    lines = ["incomplete lane declaration: " + "; ".join(problems)]
+    if remove:
         lines.append("fix with (run exactly as printed):")
-        if remove:
-            lines.append(f'  gh issue edit <N> --remove-label "{",".join(remove)}"')
-        if add:
-            lines.append(f'  gh issue edit <N> --add-label "{",".join(add)}"')
+        lines.append(f'  gh issue edit <N> --remove-label "{",".join(remove)}"')
     if choose:
         lines.append(
             "then add, via gh issue edit <N> --add-label, with the user's "
@@ -229,41 +200,6 @@ def validate_declaration(labels: list[str]) -> tuple[bool, list[str], str]:
         )
         lines.extend(f"  {item}" for item in choose)
     return False, missing, "\n".join(lines)
-
-
-# --- parse_parent_epic() (story D4) ----------------------------------------
-
-_PARENT_EPIC_SECTION = re.compile(
-    r"^###\s+Parent epic\s*$", re.IGNORECASE | re.MULTILINE
-)
-# Case-insensitive (review-fix #01): GitHub's own keyword matching is,
-# and `_PARENT_EPIC_SECTION` above already is — `refs #321` must count.
-_REFS_RE = re.compile(r"\bRefs #(\d+)", re.IGNORECASE)
-# The structured field accepts the repo's own issue convention too
-# (review-fix #01): `321`, `#321`, `QS-321`, `qs-321`, `QS-#321`.
-_PARENT_EPIC_VALUE = re.compile(r"(?:QS-)?#?(\d+)", re.IGNORECASE)
-
-
-def parse_parent_epic(body: str) -> int | None:
-    """Resolve the declared parent epic from an issue body, or ``None``.
-
-    The structured issue-form section (a ``### Parent epic`` heading whose
-    following non-empty line is ``(?:QS-)?#?(\\d+)``) wins over free-text
-    cross-references (review PC-05); fallback is the first ``Refs #N``.
-    Explicit, never guessed.
-    """
-    section = _PARENT_EPIC_SECTION.search(body)
-    if section:
-        for line in body[section.end() :].splitlines():
-            stripped = line.strip()
-            if not stripped:
-                continue
-            match = _PARENT_EPIC_VALUE.fullmatch(stripped)
-            if match:
-                return int(match.group(1))
-            break  # first non-empty line is not a number — fall back
-    refs = _REFS_RE.search(body)
-    return int(refs.group(1)) if refs else None
 
 
 # --- ad-hoc classification query (AC-10) -----------------------------------

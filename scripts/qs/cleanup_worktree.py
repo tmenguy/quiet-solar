@@ -19,9 +19,8 @@ Usage::
     # Dry run
     python scripts/qs/cleanup_worktree.py --work-dir /path --issue 42 --dry-run
 
-    # Also delete the local QS_<N> branch (QS-340 — the epic × factory
-    # lane, so a re-entry starts fresh from origin/main)
-    python scripts/qs/cleanup_worktree.py --work-dir /path --issue 42 --force --delete-branch
+The branch is never touched (finish-task deletes the remote branch on
+its own).
 """
 
 from __future__ import annotations
@@ -166,61 +165,6 @@ def remove_worktree(work_dir: Path) -> str | None:
     return error
 
 
-_PROTECTED_BRANCHES = frozenset({"main", "master"})
-
-
-def delete_local_branch(main_wt: Path, branch: str) -> tuple[bool, str | None]:
-    """``git branch -D <branch>`` in the main worktree; ``(deleted, error)``.
-
-    Runs with ``cwd=main_wt`` so it works even when the process cwd was
-    the (now removed) worktree. Refuses ``main`` / ``master``.
-    """
-    if branch in _PROTECTED_BRANCHES:
-        return False, f"refusing to delete protected branch: {branch}"
-    result = subprocess.run(
-        ["git", "-C", str(main_wt), "branch", "-D", branch],
-        capture_output=True,
-        text=True,
-        cwd=str(main_wt),
-        check=False,
-    )
-    if result.returncode != 0:
-        return False, result.stderr.strip() or f"git branch -D {branch} exited {result.returncode}"
-    return True, None
-
-
-def _current_branch(work_dir: Path) -> str | None:
-    """The worktree's checked-out branch, or ``None`` when it is unknown (S3).
-
-    Uses ``git branch --show-current`` (N1): a detached HEAD prints nothing, and
-    unlike ``rev-parse --abbrev-ref HEAD`` it is never confused into
-    ``heads/QS_N`` by a same-named tag. An empty result (detached HEAD) or a
-    failed read both map to ``None`` — "unknown", to be resolved against the
-    worktree registration, not mistaken for a branch and treated as a mismatch.
-    """
-    result = subprocess.run(
-        ["git", "-C", str(work_dir), "branch", "--show-current"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        return None
-    return result.stdout.strip() or None
-
-
-def _branch_exists(main_wt: Path, branch: str) -> bool:
-    """Whether ``refs/heads/<branch>`` exists in the main worktree (S4)."""
-    result = subprocess.run(
-        ["git", "-C", str(main_wt), "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],
-        capture_output=True,
-        text=True,
-        cwd=str(main_wt),
-        check=False,
-    )
-    return result.returncode == 0
-
-
 def _registered_branch(main_wt: Path, work_dir: Path) -> tuple[str, str | None]:
     """Look ``work_dir`` up in ``git worktree list --porcelain`` (S3/S4).
 
@@ -252,35 +196,6 @@ def _registered_branch(main_wt: Path, work_dir: Path) -> tuple[str, str | None]:
         elif current == target and line == "detached":
             return "detached", None
     return "absent", None
-
-
-def _delete_branch_after_removal(main_wt: Path, branch: str) -> dict:
-    """Guarded ``QS_<N>`` branch delete (S4). Returns ``branch_deleted``,
-    ``branch_delete_error``, ``branch_absent`` and ``checked_out_elsewhere``.
-
-    An already-absent branch is reported as deleted (a re-run after a fully
-    successful first run is not a failure). A ``branch -D`` that fails because
-    the branch is checked out in another worktree is flagged distinctly.
-    """
-    if not _branch_exists(main_wt, branch):
-        return {
-            "branch_deleted": True,
-            "branch_delete_error": None,
-            "branch_absent": True,
-            "checked_out_elsewhere": False,
-        }
-    deleted, error = delete_local_branch(main_wt, branch)
-    checked_out = (
-        not deleted
-        and error is not None
-        and ("used by worktree" in error or "checked out at" in error)
-    )
-    return {
-        "branch_deleted": deleted,
-        "branch_delete_error": error,
-        "branch_absent": False,
-        "checked_out_elsewhere": checked_out,
-    }
 
 
 def _main_worktree_or_fallback() -> Path:
@@ -397,94 +312,6 @@ def _emit(work_dir: Path, *, status: str, wt_error: str | None, fields: dict, me
     })
 
 
-def _retry_branch_delete(work_dir: Path, branch_name: str) -> None:
-    """S4/S1: the worktree dir is already gone (and ``--force`` was given). Prune
-    the stale registration and delete the local branch so a failed first run can
-    be retried — but only after **the porcelain registration proves** the branch
-    belonged to this worktree. Only ``kind == "branch"`` with a matching
-    ``registered`` deletes: a ``detached`` registration proves nothing (S1), a
-    registration on another branch is a mismatch, and an absent/unreadable one
-    proves nothing either — all keep the branch."""
-    try:
-        main_wt = _main_worktree_or_fallback()
-    except (RuntimeError, subprocess.CalledProcessError, OSError) as exc:
-        _emit(
-            work_dir,
-            status="removed-branch-kept",
-            wt_error=None,
-            fields={"branch_delete_error": f"Could not determine main worktree: {exc}"},
-            message=f"Worktree directory was already gone; branch {branch_name} kept.",
-        )
-        return
-
-    kind, registered = _registered_branch(main_wt, work_dir)
-    if kind == "branch" and registered == branch_name:
-        # Proven ours — prune the stale registration and delete the branch.
-        _prune_worktrees(main_wt)
-        result = _delete_branch_after_removal(main_wt, branch_name)
-        if result["checked_out_elsewhere"]:
-            status = "branch-checked-out-elsewhere"
-        elif result["branch_deleted"]:
-            status = "removed"
-        else:
-            status = "removed-branch-kept"
-        if result["branch_deleted"]:
-            message = f"Worktree directory was already gone; branch {branch_name} deleted."
-        else:
-            message = (
-                f"Worktree directory was already gone; branch {branch_name} kept: "
-                f"{result['branch_delete_error']}"
-            )
-        _emit(work_dir, status=status, wt_error=None, fields=result, message=message)
-        return
-
-    if kind == "branch":  # registered != branch_name — mismatched --issue.
-        _emit(
-            work_dir,
-            status="error",
-            wt_error=None,
-            fields={
-                "branch_delete_error": (
-                    f"refusing to delete {branch_name}: the stale worktree "
-                    f"registration for {work_dir} is on {registered!r} (mismatched --issue)"
-                )
-            },
-            message=f"Refusing to touch {branch_name}: worktree registration is on {registered!r}.",
-        )
-        return
-
-    if kind == "detached":
-        # S1: prune the stale registration, but a detached registration proves
-        # nothing about ownership — keep the branch (as the live path does).
-        _prune_worktrees(main_wt)
-        _emit(
-            work_dir,
-            status="removed-branch-kept",
-            wt_error=None,
-            fields={
-                "branch_delete_error": (
-                    f"registration was detached; nothing proves it belonged to {branch_name}"
-                )
-            },
-            message=f"Worktree directory was already gone; branch {branch_name} kept (detached registration).",
-        )
-        return
-
-    # kind in ("absent", "unreadable")
-    _emit(
-        work_dir,
-        status="removed-branch-kept",
-        wt_error=None,
-        fields={
-            "branch_delete_error": (
-                f"no worktree registration for {work_dir}; nothing proves it "
-                f"belonged to {branch_name}, so the branch is kept"
-            )
-        },
-        message=f"Worktree directory was already gone; branch {branch_name} kept (no registration).",
-    )
-
-
 def main() -> None:  # noqa: C901
     parser = argparse.ArgumentParser(description="Clean up a git worktree.")
     parser.add_argument("--work-dir", required=True)
@@ -492,13 +319,7 @@ def main() -> None:  # noqa: C901
     parser.add_argument("--force", action="store_true", help="Skip safety checks.")
     parser.add_argument("--push-first", action="store_true", help="Push before cleanup.")
     parser.add_argument("--dry-run", action="store_true", help="Print plan; don't act.")
-    parser.add_argument(
-        "--delete-branch",
-        action="store_true",
-        help="Also delete the local QS_<N> branch after removing the worktree.",
-    )
     args = parser.parse_args()
-    branch_name = f"QS_{args.issue}"
 
     work_dir = Path(args.work_dir).resolve()
 
@@ -507,18 +328,11 @@ def main() -> None:  # noqa: C901
             "status": "dry_run",
             "would_remove_worktree": str(work_dir),
             "would_push": bool(args.push_first),
-            "would_delete_branch": branch_name if args.delete_branch else None,
             "issue": args.issue,
         })
         return
 
     if not work_dir.exists():
-        if args.delete_branch and args.force:
-            # S4: a failed first run left the dir gone but the branch behind.
-            # ``--force`` is required (as for discarding a live worktree) — prune
-            # and delete so cleanup can be retried instead of dead-ending.
-            _retry_branch_delete(work_dir, branch_name)
-            return
         output_json({
             "status": "error",
             "message": f"Worktree directory does not exist: {work_dir}",
@@ -567,140 +381,8 @@ def main() -> None:  # noqa: C901
             })
             return
 
-    if not args.delete_branch:
-        wt_error = remove_worktree(work_dir)
-        if wt_error and work_dir.exists():
-            _emit(
-                work_dir,
-                status="error",
-                wt_error=wt_error,
-                fields={},
-                message=f"Worktree removal failed: {wt_error}",
-            )
-            return
-        if wt_error:
-            # N2: remove_worktree flagged an error but the directory is actually
-            # gone — prune the stale registration and report success with the
-            # error noted, rather than dead-ending on a spurious failure.
-            try:
-                _prune_worktrees(_main_worktree_or_fallback())
-            except (RuntimeError, subprocess.CalledProcessError, OSError):
-                pass
-        _emit(
-            work_dir,
-            status="removed",
-            wt_error=wt_error,
-            fields={},
-            message=f"Worktree QS_{args.issue} fully cleaned up.",
-        )
-        return
-
-    _cleanup_with_branch(work_dir, args.issue, branch_name)
-
-
-def _cleanup_with_branch(work_dir: Path, issue: int, branch_name: str) -> None:  # noqa: C901
-    """Remove a live worktree and (safely) its local branch (M1 / S3 / N4).
-
-    Ownership is proven **primarily** by the porcelain worktree registration in
-    the main worktree (M1 (d)): the registration must place ``work_dir`` on
-    ``branch_name`` (or be ``detached``). ``rev-parse`` HEAD is only a secondary
-    cross-check that gates the *branch deletion*. This keeps a mistyped
-    ``--issue``, the main checkout, a subdirectory, or an unrelated clone from
-    ever being removed.
-    """
-    try:
-        main_wt = _main_worktree_or_fallback().resolve()
-    except (RuntimeError, subprocess.CalledProcessError, OSError) as exc:
-        # M1 (c): without the main worktree we cannot prove ownership — refuse.
-        # N4: a worktree-level refusal belongs in ``worktree_remove_error``.
-        main_wt_error = f"Could not determine main worktree: {exc}"
-        _emit(
-            work_dir,
-            status="error",
-            wt_error=main_wt_error,
-            fields={},
-            message=f"Refusing to remove {work_dir}: {main_wt_error}.",
-        )
-        return
-
-    if work_dir.resolve() == main_wt:
-        # M1 (a): never remove the main checkout. N4: worktree-level refusal.
-        _emit(
-            work_dir,
-            status="error",
-            wt_error=(
-                f"refusing to remove {work_dir}: it is the main checkout, not a linked worktree"
-            ),
-            fields={},
-            message=f"Refusing to remove {work_dir}: it is the main checkout.",
-        )
-        return
-
-    kind, registered = _registered_branch(main_wt, work_dir)
-    if kind in ("absent", "unreadable"):
-        # M1 (a/b): not a registered linked worktree (a subdirectory, an
-        # unrelated clone, a stray path) — refuse and touch nothing. N4: this
-        # is a worktree-level refusal, and the message tells the user what to do.
-        _emit(
-            work_dir,
-            status="error",
-            wt_error=(
-                f"refusing to remove {work_dir}: it is not a registered linked "
-                f"worktree ({kind}) — nothing was touched"
-            ),
-            fields={},
-            message=(
-                f"Refusing to remove {work_dir}: not a registered linked worktree ({kind}). "
-                "Inspect and delete it manually if it is a stale leftover."
-            ),
-        )
-        return
-    if kind == "branch" and registered != branch_name:
-        # S3/M1 (d): the registration is on another branch — mismatched --issue.
-        # N4: worktree-level refusal.
-        _emit(
-            work_dir,
-            status="error",
-            wt_error=(
-                f"refusing to remove worktree: it is registered on {registered!r}, "
-                f"not {branch_name} (mismatched --issue) — nothing was touched"
-            ),
-            fields={},
-            message=f"Refusing to remove {work_dir}: registered on {registered!r}, not {branch_name}.",
-        )
-        return
-    if kind == "detached" and work_dir.name != branch_name:
-        # S3 (#04): a detached registration is not proof of --issue ownership.
-        # Only remove it when the directory follows the QS_<N> naming convention
-        # of worktree-setup.sh — else a mistyped --issue could force-remove
-        # another task's detached worktree. N4: worktree-level refusal.
-        _emit(
-            work_dir,
-            status="error",
-            wt_error=(
-                f"refusing to remove worktree: it has a detached registration and its "
-                f"directory name {work_dir.name!r} is not {branch_name} (mismatched "
-                "--issue) — nothing was touched"
-            ),
-            fields={},
-            message=(
-                f"Refusing to remove {work_dir}: detached registration and dir name "
-                f"is not {branch_name}."
-            ),
-        )
-        return
-
-    # Ownership is proven by the registration (kind == "branch" and matches, or
-    # "detached"). The branch is deleted only when the secondary HEAD cross-check
-    # also confirms it — a detached/unreadable HEAD, or a detached registration,
-    # keeps the branch (S3).
-    checked_out = _current_branch(work_dir)
-    delete_branch_ok = kind == "branch" and checked_out == branch_name
-
     wt_error = remove_worktree(work_dir)
     if wt_error and work_dir.exists():
-        # S3: a genuine removal failure with the dir still present — do not press
-        # on to the branch (that would mask the removal error).
         _emit(
             work_dir,
             status="error",
@@ -709,45 +391,21 @@ def _cleanup_with_branch(work_dir: Path, issue: int, branch_name: str) -> None: 
             message=f"Worktree removal failed: {wt_error}",
         )
         return
-
     if wt_error:
-        # N4: remove_worktree reported an error but the dir is actually gone —
-        # prune the stale registration and continue to the guarded branch delete.
-        _prune_worktrees(main_wt)
-
-    if not delete_branch_ok:
-        # S3/N3: the branch is kept on purpose — report the *actual* reason rather
-        # than a fixed "(unknown HEAD)". A detached registration, an unreadable
-        # HEAD and a HEAD that disagrees with the registration are distinct.
-        if kind == "detached":
-            reason = "detached registration"
-        elif checked_out is None:
-            reason = "HEAD unreadable"
-        else:
-            reason = f"HEAD `{checked_out}` does not match the registration"
-        _emit(
-            work_dir,
-            status="removed-branch-kept",
-            wt_error=wt_error,
-            fields={"branch_delete_error": f"branch {branch_name} kept: {reason}"},
-            message=f"Worktree {work_dir} removed; branch {branch_name} kept ({reason}).",
-        )
-        return
-
-    result = _delete_branch_after_removal(main_wt, branch_name)
-    if result["checked_out_elsewhere"]:
-        status = "branch-checked-out-elsewhere"
-        message = (
-            f"Worktree {work_dir} removed; branch {branch_name} is checked out in "
-            f"another worktree: {result['branch_delete_error']}"
-        )
-    elif result["branch_deleted"]:
-        status = "removed"
-        message = f"Worktree QS_{issue} fully cleaned up."
-    else:
-        status = "removed-branch-kept"
-        message = f"Worktree QS_{issue} removed; branch {branch_name} kept: {result['branch_delete_error']}"
-    _emit(work_dir, status=status, wt_error=wt_error, fields=result, message=message)
+        # N2: remove_worktree flagged an error but the directory is actually
+        # gone — prune the stale registration and report success with the
+        # error noted, rather than dead-ending on a spurious failure.
+        try:
+            _prune_worktrees(_main_worktree_or_fallback())
+        except (RuntimeError, subprocess.CalledProcessError, OSError):
+            pass
+    _emit(
+        work_dir,
+        status="removed",
+        wt_error=wt_error,
+        fields={},
+        message=f"Worktree QS_{args.issue} fully cleaned up.",
+    )
 
 
 if __name__ == "__main__":  # pragma: no cover

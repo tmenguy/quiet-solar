@@ -6,29 +6,20 @@ Usage:
 
 Output: JSON with PR number and URL.
 
-QS-332 (B5) — two machine-owned additions, both fed by ONE
-``gh issue view N --json body,labels`` call (issued before the PR
-lookup and the push, so the QS-340 epic refusal below runs first):
+QS-332 (B5) — one machine-owned addition, fed by ONE
+``gh issue view N --json labels`` call (issued before the PR lookup and
+the push):
 
-- **auto-``Refs``**: a parent epic declared in the issue body
-  (``targets.parse_parent_epic`` — explicit, never guessed) is appended
-  inside the fixes-line slot (``Fixes #N`` then ``Refs #E``) so a child
-  PR never auto-closes its epic. No CLI override flags by design
-  (review SG2-01): the escape hatch for a wrong ``Refs`` is editing the
-  issue body, the declared source of truth.
 - **Lane note**: the changed files are classified against the issue's
   declared ``target:*`` label; when the diff crosses targets, a
   ``## Lane note`` section listing the crossing files verbatim is
   injected into the PR body. Recomputed from ``targets.classify`` — no
   sentinel-string parsing of gate output (review N-4/DP2-02).
 
-A failing/unparseable issue lookup degrades to today's body (no Refs,
-no note) rather than blocking the PR.
-
-QS-340 — a ``scale:epic`` issue is refused (exit 1) before any PR
-lookup or push: ``Fixes #<epic>`` would close the epic, whose document
-lands through ``epic_doc.py land`` instead. A lookup failure keeps the
-fail-open behaviour above.
+Whenever an issue is resolved the body holds ``Fixes #<issue>``, and
+never a ``Refs`` line of the script's own; no issue is refused for its
+labels (QS-473). A failing/unparseable issue lookup degrades to the
+plain body (no note) rather than blocking the PR.
 """
 
 from __future__ import annotations
@@ -51,56 +42,48 @@ from utils import (
 )
 
 
-def _fetch_issue(issue: int) -> tuple[str, list[str]] | None:
-    """Return ``(body, label_names)`` from ONE ``gh issue view`` call.
+def _fetch_issue(issue: int) -> list[str] | None:
+    """Return the issue's label names from ONE ``gh issue view`` call.
 
     Any failure (non-zero exit, bad JSON) degrades to ``None`` — the PR
-    body stays byte-identical to today's (fail-open, QS-332 B5).
+    body then carries no Lane note (fail-open, QS-332 B5).
     """
-    result = run_gh(["issue", "view", str(issue), "--json", "body,labels"], check=False)
+    result = run_gh(["issue", "view", str(issue), "--json", "labels"], check=False)
     if result.returncode != 0:
         return None
     try:
         data = json.loads(result.stdout)
-        issue_body = data.get("body") or ""
         # `or []` (QS-332 review-fix #03): a `"labels": null` response is
-        # valid JSON and its BODY is perfectly readable — the bare
-        # `.get(..., [])` raised `TypeError` into the broad `except`
-        # below and silently dropped the parent-epic `Refs` (and any
-        # Lane note) for no good reason.
-        labels = [lb["name"] for lb in data.get("labels") or []]
+        # valid JSON — it degrades to no label instead of raising
+        # `TypeError` into the broad `except` below.
+        return [lb["name"] for lb in data.get("labels") or []]
     except (json.JSONDecodeError, TypeError, KeyError, AttributeError):
         # `AttributeError` (QS-332 review-fix #04): a non-dict top-level
         # value (`null`, `[]`, `42`) makes `.get` raise, which used to
         # escape this guard as a raw traceback.
         return None
-    return issue_body, labels
 
 
-def _epic_and_lane_note(
-    issue_body: str, labels: list[str], changed: list[str]
-) -> tuple[int | None, str]:
-    """Return ``(parent_epic, lane_note_section)`` for the PR body."""
-    epic = targets.parse_parent_epic(issue_body)
-
+def _lane_note(labels: list[str], changed: list[str]) -> str:
+    """Return the ``## Lane note`` section for the PR body, or ``""``."""
     declared = targets.parse_axes(labels)["target"]
-    lane_section = ""
-    if declared:
-        opposite = "product" if declared == "factory" else "factory"
-        crossing = [f for f in changed if targets.classify(f) == opposite]
-        if crossing:
-            file_list = "".join(f"- `{f}`\n" for f in crossing)
-            lane_section = (
-                "\n## Lane note\n"
-                f"This task declares `target:{declared}` but the diff touches "
-                f"{opposite}-classified files:\n\n"
-                f"{file_list}\n"
-                f"Verify these serve the declared {declared} purpose "
-                "(purpose, not path, is the classifier). If the "
-                f"{opposite}-side portion is substantial, consider splitting "
-                "the issue.\n"
-            )
-    return epic, lane_section
+    if not declared:
+        return ""
+    opposite = "product" if declared == "factory" else "factory"
+    crossing = [f for f in changed if targets.classify(f) == opposite]
+    if not crossing:
+        return ""
+    file_list = "".join(f"- `{f}`\n" for f in crossing)
+    return (
+        "\n## Lane note\n"
+        f"This task declares `target:{declared}` but the diff touches "
+        f"{opposite}-classified files:\n\n"
+        f"{file_list}\n"
+        f"Verify these serve the declared {declared} purpose "
+        "(purpose, not path, is the classifier). If the "
+        f"{opposite}-side portion is substantial, consider splitting "
+        "the issue.\n"
+    )
 
 
 def main() -> None:
@@ -114,20 +97,10 @@ def main() -> None:
     branch = get_current_branch()
     issue = args.issue or get_issue_from_branch(branch)
 
-    # QS-340: fetched BEFORE the PR lookup and the push — an epic must be
-    # refused before anything is pushed. Still the one `gh issue view`
-    # call that also feeds the parent-epic Refs and the Lane note.
-    issue_info = _fetch_issue(issue) if issue else None
-    if issue_info is not None and targets.parse_axes(issue_info[1])["scale"] == "epic":
-        output_json({
-            "error": f"issue #{issue} is scale:epic — refusing to open a PR",
-            "detail": (
-                "An epic never has a PR: `Fixes #<epic>` would close it. Its "
-                "document lands on main through `python scripts/qs/epic_doc.py "
-                "land` (see docs/workflow/lanes/epic-factory.md)."
-            ),
-        })
-        sys.exit(1)
+    # The one `gh issue view` call: its labels feed the Lane note (the
+    # declared target). Fetched before the PR lookup and the push, as it
+    # always was; a failure only drops the note.
+    issue_labels = _fetch_issue(issue) if issue else None
 
     # Check for existing PR to prevent duplicates
     existing = find_pr_for_branch(branch)
@@ -165,11 +138,7 @@ def main() -> None:
 
     # Build PR body
     fixes_line = f"\nFixes #{issue}\n" if issue else ""
-    lane_section = ""
-    if issue_info is not None:
-        epic, lane_section = _epic_and_lane_note(*issue_info, changed)
-        if epic is not None:
-            fixes_line = f"\nFixes #{issue}\nRefs #{epic}\n"
+    lane_section = _lane_note(issue_labels, changed) if issue_labels is not None else ""
     body = f"""## Summary
 {args.summary}
 {fixes_line}

@@ -131,7 +131,7 @@ def test_setup_task_asks_no_new_question(harness: str) -> None:
     body = _body(harness, "qs-setup-task")
     flat = _flat(body)
     assert "AskUserQuestion" not in body
-    assert "the single lane/epic question" in flat
+    assert "the single lane question" in flat
     assert "exit 3 from `setup_task.py` is a stop for the user's decision, not a failure" in flat
     # The printed gh commands are for the user to run, never run by the agent.
     assert "never run them yourself" in flat

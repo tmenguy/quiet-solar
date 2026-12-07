@@ -2,7 +2,7 @@
 
 Two phases fan out into parallel sub-agents, each examining the same
 input through a different lens: the **plan phase** (`create-plan`,
-`diagnose-task`, `decompose-epic`) on the plan, and the **implement
+`diagnose-task`) on the plan, and the **implement
 phase** (`implement-task`, `implement-setup-task`) on its own PR. The
 goal is to catch issues a single reviewer would miss because lens bias
 is real: a "completeness" reviewer doesn't think about scope creep; a
@@ -49,7 +49,7 @@ them concurrently.
 In OpenCode: the same fan-out — all of the round's reviewers invoked in
 parallel in one message.
 
-## Plan reviewers (used by `qs-create-plan` and `qs-decompose-epic`)
+## Plan reviewers (used by `qs-create-plan`)
 
 Spawned with the plan draft (and, where noted, an additional artifact).
 Each returns a findings list with categories `critical` / `redesign` /
@@ -126,7 +126,7 @@ on a bug, whether the fix is minimal — the surplus is a `discuss`
 finding for the Iceberg issue. **Hard rule**: a missing split or a
 different cut is always `discuss` — a split is the user's decision. It
 runs in every `qs-create-plan` round, and once when an implement agent
-splits a story before its PR; `qs-decompose-epic` does not spawn it.
+splits a story before its PR.
 
 ### `qs-plan-delta-auditor` (round 2+ only)
 **Lens**: diff-aware regression/resolution. **Input**: a unified diff
@@ -171,9 +171,7 @@ round 2 on, only an accepted `critical` or `redesign` finding is**
 (QS-479): every accepted finding adds text, and the next round attacks
 that text. An accepted `improve` or `clarify` finding is one line under
 `### Notes for the implementer` in the story's
-`## Adversarial Review Notes` (in an epic document:
-`### Notes for the child planners` under
-`## Adversarial review record`), marked `resolved (note)`; the rest of
+`## Adversarial Review Notes`, marked `resolved (note)`; the rest of
 the document is not changed for it, and it is left out of the list given
 to the delta-auditor. Two exceptions are corrected in place, with no
 note line, and stay in that list: a `clarify` finding on a `Contracts`
@@ -229,23 +227,14 @@ options (numbered text only in a session that has neither):
     context included, goes in the "why" of its `Decisions` entry) or
     challenged with a concrete case. "Not sure yet" → `Open questions`,
     with the provisional answer.
-  - **Growth kept out** is a follow-up. In a plan or a diagnosis: an
-    entry under `Follow-ups`, and an issue offered with its exact title,
-    body and lane labels, filed with `create_issue.py` only on the
-    user's yes ("not yet" is an option). Its body never carries
-    `Refs #<N>` (read as a parent-epic declaration); when the task has a
-    parent epic the user chooses whether to attach it through a
-    `### Parent epic` section (only when the parent epic's document
-    exists); the epic's next RESUME offers to add it to its table. In an
-    epic the user says whether the work is inside it — a `not filed` row
-    in a later wave, marked `(held back)` so that neither this FINALIZE
-    nor a re-run files it — or outside it — a note in `Decisions` and the
-    same issue offer. A legacy epic document gains a `wave` column only
-    after the user confirms the waves of the existing rows. Before
-    filing, an open issue with the same title that this task already
-    filed (its body opens with "Follow-up of QS-<N>") is looked for and
-    adopted; any other match is ignored. QS-467: in a plan or a
-    diagnosis the follow-up is filed as a sub-issue of the task
+  - **Growth kept out** is a follow-up: an entry under `Follow-ups`,
+    and an issue offered with its exact title, body and lane labels
+    (`kind:*`, `target:*`), filed with `create_issue.py` only on the
+    user's yes ("not yet" is an option). Before filing, an open issue
+    with the same title that this task already filed (its body opens
+    with "Follow-up of QS-<N>") is looked for and adopted; any other
+    match is ignored. QS-467: the follow-up is filed as a sub-issue of
+    the task
     (`create_issue.py --parent`), blocked (`--blocked-by`) only when it
     cannot start before another issue is closed, and an issue found by
     the search is linked with `issue_links.py add`. Its body opens with
@@ -260,12 +249,10 @@ options (numbered text only in a session that has neither):
     `docs/product/architecture.md` (architecture) or
     `docs/agents/principles/` (domain). Routing: on a `target:factory`
     plan, a task and an acceptance criterion; otherwise a follow-up
-    labelled `kind:feature,target:factory,scale:task` (only the factory
+    labelled `kind:feature,target:factory` (only the factory
     implement agent may edit `docs/**`); when the target is
     empty or ambiguous, the planner asks the variant first and uses the
-    answer at NEXT_PHASE too; in an epic, a child row — after a "skip alignment",
-    in the wave after the last planned one (appended without a wave in a
-    document with no `wave` column).
+    answer at NEXT_PHASE too.
 
 ## Code reviewers (spawned by the implement agents' review loop)
 

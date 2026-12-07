@@ -4,9 +4,9 @@
 Usage:
     python scripts/qs/fetch_issue.py --issue 42
 
-Output: JSON with issue number, title, body, labels, the parsed lane
-axes (``kind``/``target``/``scale``/``lane``), ``parent_epic`` and
-``declaration_complete`` (QS-332). The axis parsing and the
+Output: JSON with issue number, title, body, labels, state, the parsed
+lane axes (``kind``/``target``/``lane``) and ``declaration_complete``
+(QS-332). The axis parsing and the
 declaration truth table live in :mod:`targets` — one table, three
 consumers.
 """
@@ -76,9 +76,7 @@ def main() -> None:
         "state": state,
         "kind": axes["kind"],
         "target": axes["target"],
-        "scale": axes["scale"],
         "lane": axes["lane"],
-        "parent_epic": targets.parse_parent_epic(body),
         "declaration_complete": declaration_ok,
         "branch": f"QS_{number}",
     })

@@ -37,27 +37,16 @@ nodes ``id["…"]`` (box), ``id(["…"])`` (stadium), ``id[("…")]``
 
 Usage::
 
-    python scripts/qs/mermaid_svg.py render docs/epics/QS-<N>.md
-    python scripts/qs/mermaid_svg.py render --check docs/epics/QS-<N>.md
+    python scripts/qs/mermaid_svg.py render docs/workflow/overview.md
+    python scripts/qs/mermaid_svg.py render --check docs/workflow/overview.md
 
 Contract: JSON on stdout; exit 0 when every SVG was written (``render``)
 or is up to date (``--check``), exit 1 on a stale SVG or a refused block.
 No side effects at import.
 
-Two other callers (QS-404):
-
-- ``quality_gate.py --impacted`` imports this module and runs
-  :func:`run` with ``check=True`` over the changed ``docs/`` Markdown,
-  so a stale SVG fails before commit as it does in CI.
-- ``epic_doc.py land`` reads **origin/main's** copy of this file with
-  ``git show`` and execs it into a fresh module, then calls
-  :func:`outputs_from_text` on the epic document it lands, so the SVGs
-  it lands are the ones CI on ``main`` expects.
-
-Import contract (relied on by ``epic_doc.py land``, pinned by a test):
-stdlib-only imports; no use of the module's file, spec or any data file;
-no side effect at import — module level only imports, defines and
-assigns.
+One other caller (QS-404): ``quality_gate.py --impacted`` imports this
+module and runs :func:`run` with ``check=True`` over the changed
+``docs/`` Markdown, so a stale SVG fails before commit as it does in CI.
 """
 
 from __future__ import annotations

@@ -48,7 +48,7 @@ python scripts/qs/quality_gate.py --seed-testmon-status  # read-only: report the
 - **Logging**: lazy `%s`, no f-strings in log calls, no periods at end.
 - **Translations**: NEVER edit `translations/en.json` — edit `strings.json`, run `bash scripts/generate-translations.sh`.
 
-## Pipeline — eight phase agents
+## Pipeline — seven phase agents
 
 Each phase runs as an OpenCode session with the corresponding static
 agent activated (via the agent picker in the OpenCode UI):
@@ -58,7 +58,6 @@ agent activated (via the agent picker in the OpenCode UI):
 | Setup task           | `qs-setup-task`           | main checkout |
 | Create plan          | `qs-create-plan`          | worktree      |
 | Diagnose task        | `qs-diagnose-task`        | worktree      |
-| Decompose epic       | `qs-decompose-epic`       | worktree      |
 | Implement (product)  | `qs-implement-task`       | worktree      |
 | Implement (dev-env)  | `qs-implement-setup-task` | worktree      |
 | Finish task          | `qs-finish-task`          | worktree      |

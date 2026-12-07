@@ -43,7 +43,7 @@ def rendered_root(mode: str = "unbound") -> Path:
         if mode == "bound":
             ctx = _r.build_render_context(
                 tmp, bound=True, issue=42, title="A title",
-                labels=["kind:feature", "target:factory", "scale:task"],
+                labels=["kind:feature", "target:factory"],
                 fetch=False, lanes_dir=_LANES,
             )
         else:

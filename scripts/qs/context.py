@@ -13,17 +13,14 @@ Usage::
 Source of truth:
 
 - ``issue``: parsed from ``git branch --show-current`` (``QS_<N>``)
-- ``title``, ``labels``, ``kind``/``target``/``scale``/``lane``,
-  ``parent_epic``, ``parent``, ``open_blockers``, ``links_state``: from
+- ``title``, ``labels``, ``kind``/``target``/``lane``, ``parent``,
+  ``open_blockers``, ``links_state``: from
   one GraphQL call, :func:`issue_links.read_links` (QS-467; QS-332 — the
   axis parsing lives in :mod:`targets`). When that answer is unusable,
   the former ``gh issue view <N> --json title,labels,body`` call is run
   and the links are taken from the issue's text copy (see
   :func:`fetch_issue_fields`)
 - ``story_file``: ``docs/stories/QS-<N>.story.md`` (if it exists)
-- ``parent_epic_doc``: ``docs/epics/QS-<parent_epic>.md`` (if a parent
-  epic is declared and its document exists in this worktree — QS-340;
-  it may be older than ``main``)
 - ``parent``: the native parent issue's number, or ``null``
 - ``parent_story``: ``docs/stories/QS-<parent>.story.md`` (if it exists
   in this worktree, else ``""``)
@@ -187,8 +184,8 @@ def _former_issue_fields(issue: int) -> dict | None:
         data = json.loads(result.stdout)
         # `or ""` / `or []` (QS-332 review-fix #01): the API can return a
         # present-but-null field (`"body": null`), and a bare `.get`
-        # default doesn't catch that — `parse_parent_epic(None)` raises.
-        # Mirrors `create_pr.py`'s guard.
+        # default doesn't catch that — the text-copy parsing of the body
+        # would raise on `None`.
         return {
             "title": data.get("title") or "",
             "labels": [lb["name"] for lb in data.get("labels") or []],
@@ -306,16 +303,13 @@ def build_context(issue_override: int | None = None) -> dict:
         raise pr_exc
 
     # QS-332: the lane axes are APPENDED after the existing keys, in this
-    # order — labels, kind, target, scale, lane, parent_epic, then
-    # parent_epic_doc (QS-340), then parent, parent_story, open_blockers
-    # and links_state (QS-467). That order is the emission contract
-    # `tests/qs/test_context.py`'s byte-identity pin is written against; do
-    # not reorder.
+    # order — labels, kind, target, lane, then parent, parent_story,
+    # open_blockers and links_state (QS-467). That order is the emission
+    # contract `tests/qs/test_context.py`'s byte-identity pin is written
+    # against; do not reorder.
     axes = targets.parse_axes(fields["labels"])
-    parent_epic = targets.parse_parent_epic(fields["body"])
     repo_root = get_repo_root()
-    parent_doc = repo_root / "docs" / "epics" / f"QS-{parent_epic}.md" if parent_epic else None
-    # QS-467: the native links, appended after `parent_epic_doc` in this order.
+    # QS-467: the native links, appended after `lane` in this order.
     parent = fields["parent"]
     parent_story = find_story_file(parent) if parent is not None else None
     return {
@@ -331,11 +325,7 @@ def build_context(issue_override: int | None = None) -> dict:
         "labels": fields["labels"],
         "kind": axes["kind"],
         "target": axes["target"],
-        "scale": axes["scale"],
         "lane": axes["lane"],
-        "parent_epic": parent_epic,
-        # Same shape as ``story_file``: absolute path when it exists, else "".
-        "parent_epic_doc": str(parent_doc) if parent_doc and parent_doc.is_file() else "",
         "parent": parent,
         "parent_story": str(parent_story) if parent_story else "",
         "open_blockers": fields["open_blockers"],
