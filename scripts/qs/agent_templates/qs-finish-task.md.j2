@@ -2,7 +2,7 @@
 [% block frontmatter %]
 name: qs-finish-task
 description: >-
-  Phase 5 of the QS pipeline. Callable at any moment. If a PR exists,
+  Finish phase of the QS pipeline. Callable at any moment. If a PR exists,
   waits for its CI and merges it as soon as everything is green —
   launching it is the merge authorization — then cleans up. Otherwise
   just cleans up the worktree and remote branch. Use when the user says
