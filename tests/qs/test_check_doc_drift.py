@@ -1063,3 +1063,130 @@ def test_nonexistent_repo_root_exits_nonzero(
     assert exit_code != 0
     err = capsys.readouterr().err
     assert "repo-root" in err.lower() or str(missing) in err
+
+
+# ---------------------------------------------------------------------------
+# The story's ``Doc-OK`` lines
+
+
+SOURCE = "custom_components/quiet_solar/foo.py"
+DOC = "docs/agents/concepts/foo.md"
+
+
+def _stale_repo(tmp_path: Path) -> Path:
+    """A repo where changing ``SOURCE`` alone leaves ``DOC`` stale."""
+    repo = _setup_repo(tmp_path)
+    _make_source(repo, SOURCE)
+    _write_doc(repo, "foo", covers=[SOURCE])
+    return repo
+
+
+def _write_story(repo: Path, issue: int, body: str) -> Path:
+    story = repo / "docs" / "stories" / f"QS-{issue}.story.md"
+    story.parent.mkdir(parents=True, exist_ok=True)
+    story.write_text(body, encoding="utf-8")
+    return story
+
+
+def test_doc_ok_line_in_the_given_story_satisfies_the_doc(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    repo = _stale_repo(tmp_path)
+    story = _write_story(repo, 12, f"# Story\n\nSome text.\n\nDoc-OK: {DOC} — only a log message changed\n")
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--story", str(story), "--paths", SOURCE]) == 0
+    assert f"doc-ok: {DOC} — only a log message changed" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"- Doc-OK: `{DOC}` — a bullet, the path in backticks",
+        f"  Doc-OK: {DOC} - a plain dash",
+        f"Doc-OK: ./{DOC} — a dotted path",
+    ],
+)
+def test_doc_ok_line_tolerates_markdown_dressing(tmp_path: Path, line: str) -> None:
+    repo = _stale_repo(tmp_path)
+    story = _write_story(repo, 12, f"{line}\n")
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--story", str(story), "--paths", SOURCE]) == 0
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"Doc-OK: {DOC}",
+        f"Doc-OK: {DOC} —",
+        "Doc-OK: docs/agents/concepts/other.md — the wrong doc",
+        f"Doc OK {DOC} — not the form",
+    ],
+    ids=["no-reason", "empty-reason", "another-doc", "another-form"],
+)
+def test_a_line_that_declares_nothing_leaves_the_doc_stale(tmp_path: Path, line: str) -> None:
+    repo = _stale_repo(tmp_path)
+    story = _write_story(repo, 12, f"{line}\n")
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--story", str(story), "--paths", SOURCE]) == 1
+
+
+def test_story_is_found_from_the_task_branch(tmp_path: Path) -> None:
+    repo = _stale_repo(tmp_path)
+    _write_story(repo, 34, f"Doc-OK: {DOC} — not concerned\n")
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--branch", "QS_34", "--paths", SOURCE]) == 0
+    # Another task's story, and a branch that is no task branch, declare nothing.
+    assert mod.main(["--repo-root", str(repo), "--branch", "QS_35", "--paths", SOURCE]) == 1
+    assert mod.main(["--repo-root", str(repo), "--branch", "harness-simplification", "--paths", SOURCE]) == 1
+
+
+def test_story_is_found_from_the_current_branch(tmp_path: Path) -> None:
+    repo = _stale_repo(tmp_path)
+    _write_story(repo, 34, f"Doc-OK: {DOC} — not concerned\n")
+    subprocess.run(["git", "init", "-q", "-b", "QS_34", str(repo)], check=True)
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--paths", SOURCE]) == 0
+
+
+def test_without_a_story_only_a_modified_doc_satisfies(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Outside a git repo there is no branch, so no story: the check still runs."""
+    repo = _stale_repo(tmp_path)
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--paths", SOURCE]) == 1
+    assert mod.main(["--repo-root", str(repo), "--paths", SOURCE, DOC]) == 0
+    capsys.readouterr()
+
+
+def test_stale_doc_output_names_both_ways_out(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    repo = _stale_repo(tmp_path)
+    story = _write_story(repo, 12, "# Story\n")
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--story", str(story), "--paths", SOURCE]) == 1
+    out = capsys.readouterr().out
+    assert f"update {DOC}" in out
+    assert "docs/stories/QS-12.story.md" in out
+    assert f"Doc-OK: {DOC} — " in out
+
+
+def test_missing_story_file_exits_2(tmp_path: Path) -> None:
+    repo = _stale_repo(tmp_path)
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--story", "docs/stories/QS-99.story.md", "--paths", SOURCE]) == 2
+
+
+def test_json_reports_the_story_and_the_declared_docs(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    repo = _stale_repo(tmp_path)
+    story = _write_story(repo, 12, f"Doc-OK: {DOC} — not concerned\n")
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--story", str(story), "--paths", SOURCE, "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["stale_docs"] == []
+    assert payload["doc_ok"] == [{"doc": DOC, "reason": "not concerned"}]
+    assert payload["story"] == "docs/stories/QS-12.story.md"

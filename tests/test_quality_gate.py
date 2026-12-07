@@ -12,7 +12,6 @@ import signal
 import sqlite3
 import subprocess
 import sys
-import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -31,26 +30,6 @@ QG_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "quality_gate"
 
 
 # --- Helpers ---
-
-
-def _make_all_pass_results() -> list[dict]:
-    """Return gate results where everything passes."""
-    return [
-        {"name": "ruff_format", "passed": True, "detail": ""},
-        {"name": "ruff_lint", "passed": True, "detail": ""},
-        {"name": "mypy", "passed": True, "detail": ""},
-        {"name": "translations", "passed": True, "detail": ""},
-        {"name": "pytest", "passed": True, "coverage": "100%", "missing": [], "detail": "", "stderr": ""},
-    ]
-
-
-def _patch_full_scope():
-    """Force full scope so dev-only detection doesn't skip gates."""
-    return patch.object(
-        quality_gate,
-        "_detect_scope",
-        return_value={"scope": "full", "changed_test_files": [], "reason": "patched for test"},
-    )
 
 
 _DEFAULT_EARLY_EXIT_PATHS = ["custom_components/quiet_solar/home_model/load.py"]
@@ -85,6 +64,8 @@ def _lane_check_isolated(tmp_path_factory: pytest.TempPathFactory):
 # `_cheap_checks_isolated` fixture below stubs the module attribute for every
 # test, so `TestImpactedCheapChecks` calls (or re-patches with) this reference.
 _REAL_IMPACTED_CHEAP_CHECKS = quality_gate._impacted_cheap_checks
+_REAL_IMPACTED_DOC_DRIFT = quality_gate._impacted_doc_drift
+_REAL_IMPACTED_EXTRA_TESTS = quality_gate._impacted_extra_tests
 
 
 @pytest.fixture(autouse=True)
@@ -95,7 +76,11 @@ def _cheap_checks_isolated():
     assert it is never called) or would otherwise spawn a real mypy — stub the
     step to "all passed" by default. `TestImpactedCheapChecks` re-patches it.
     """
-    with patch.object(quality_gate, "_impacted_cheap_checks", return_value=[]):
+    with (
+        patch.object(quality_gate, "_impacted_cheap_checks", return_value=[]),
+        patch.object(quality_gate, "_impacted_doc_drift", return_value=[]),
+        patch.object(quality_gate, "_impacted_extra_tests", return_value=[]),
+    ):
         yield
 
 
@@ -120,40 +105,14 @@ def _patch_early_exit(paths: list[str] | None | object = _KEEP_PY):
     does NOT fire.
     """
     resolved = _DEFAULT_EARLY_EXIT_PATHS if paths is _KEEP_PY else paths
-    return patch.object(quality_gate, "_impacted_early_exit_paths", return_value=resolved)
+    return patch.object(quality_gate, "_change_set", return_value=resolved)
 
 
-def _patch_all_gates(results: list[dict] | None = None):
-    """Context manager that patches all five gate check functions."""
-    r = results or _make_all_pass_results()
-
-    class _Ctx:
-        def __init__(self) -> None:
-            self.patches = [
-                patch.object(quality_gate, "check_ruff_format", return_value=r[0]),
-                patch.object(quality_gate, "check_ruff_lint", return_value=r[1]),
-                patch.object(quality_gate, "check_mypy", return_value=r[2]),
-                patch.object(quality_gate, "check_translations", return_value=r[3]),
-                patch.object(quality_gate, "check_pytest", return_value=r[4]),
-            ]
-            self.mocks: list = []
-
-        def __enter__(self):
-            self.mocks = [p.__enter__() for p in self.patches]
-            return self.mocks
-
-        def __exit__(self, *args):
-            for p in self.patches:
-                p.__exit__(*args)
-
-    return _Ctx()
-
-
-# --- main() output and scope dispatch ---
+# --- result output ---
 
 
 class TestMainOutput:
-    """`_output_results` and the dev-only scope of `main()`."""
+    """`_output_results`, which prints the `--quick` verdict."""
 
     def test_stderr_only_failure_shown_in_text_output(
         self, capsys: pytest.CaptureFixture[str]
@@ -193,289 +152,11 @@ class TestMainOutput:
         assert "ERROR: missing reference [%key:x%]" in out
         assert out.index("see stderr below") < out.index("ERROR: missing reference")
 
-    def test_dev_only_scope_skips_lint_gates_and_runs_pytest_only(
-        self,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        """Dev-only scope skips ruff/mypy/translations, runs only pytest on changed files."""
-        dev_only_scope = {
-            "scope": "dev-only",
-            "changed_test_files": ["tests/test_example.py"],
-            "reason": "only dev/test files changed (1 files)",
-        }
-        pytest_result = {"name": "pytest", "passed": True, "detail": ""}
-
-        with (
-            patch("sys.argv", ["quality_gate.py"]),
-            patch.object(quality_gate, "_detect_scope", return_value=dev_only_scope),
-            patch.object(quality_gate, "check_pytest_files", return_value=pytest_result) as mock_pytest_files,
-            _patch_all_gates() as mocks,
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            quality_gate.main()
-
-        assert exc_info.value.code == 0
-        # mocks order: [ruff_format, ruff_lint, mypy, translations, pytest]
-        # Lint gates should NOT have been called
-        for m in mocks[:4]:  # ruff_format, ruff_lint, mypy, translations
-            m.assert_not_called()
-        # Full pytest should NOT have been called either
-        mocks[4].assert_not_called()
-        # Only check_pytest_files should have been called
-        mock_pytest_files.assert_called_once_with(["tests/test_example.py"])
-        assert "All quality gates passed." in capsys.readouterr().out
-
-
-# --- T1: pytest invocation with xdist + sysmon + suppress html ---
-
-
-class TestCheckPytestInvocation:
-    """Tests for the pytest gate command construction (AC1, AC2, AC4)."""
-
-    def test_default_uses_n_auto_and_sysmon(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """check_pytest builds cmd with `-n auto` and runs with COVERAGE_CORE=sysmon."""
-        captured: dict = {}
-
-        def fake_stream(cmd: list[str]) -> dict:
-            captured["cmd"] = cmd
-            captured["env"] = quality_gate._pytest_env()
-            return {"name": "pytest", "passed": True, "coverage": "100%", "missing": [], "detail": "", "stderr": ""}
-
-        with (
-            patch.object(quality_gate, "_has_xdist", return_value=True),
-            patch.object(quality_gate, "_stream_pytest", side_effect=fake_stream),
-        ):
-            quality_gate.check_pytest()
-
-        cmd = captured["cmd"]
-        assert "-n" in cmd
-        n_index = cmd.index("-n")
-        assert cmd[n_index + 1] == "auto"
-        assert captured["env"]["COVERAGE_CORE"] == "sysmon"
-
-    def test_missing_xdist_falls_back_serial(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        """When xdist is not importable, gate runs serially and warns to stderr."""
-        captured: dict = {}
-
-        def fake_stream(cmd: list[str]) -> dict:
-            captured["cmd"] = cmd
-            return {"name": "pytest", "passed": True, "coverage": "100%", "missing": [], "detail": "", "stderr": ""}
-
-        with (
-            patch.object(quality_gate, "_has_xdist", return_value=False),
-            patch.object(quality_gate, "_stream_pytest", side_effect=fake_stream),
-        ):
-            quality_gate.check_pytest()
-
-        assert "-n" not in captured["cmd"]
-        err = capsys.readouterr().err
-        assert "xdist not available" in err
-
-    def test_cov_report_empty_appended(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """cmd contains `--cov-report=` (empty value) to override pytest.ini's html default."""
-        captured: dict = {}
-
-        def fake_stream(cmd: list[str]) -> dict:
-            captured["cmd"] = cmd
-            return {"name": "pytest", "passed": True, "coverage": "100%", "missing": [], "detail": "", "stderr": ""}
-
-        with (
-            patch.object(quality_gate, "_has_xdist", return_value=True),
-            patch.object(quality_gate, "_stream_pytest", side_effect=fake_stream),
-        ):
-            quality_gate.check_pytest()
-
-        assert "--cov-report=" in captured["cmd"]
-
-    def test_collect_only_subprocess_has_no_n_and_no_sysmon(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """The --collect-only count subprocess must not get `-n` or COVERAGE_CORE=sysmon.
-
-        Both the count subprocess and the main pytest run go through subprocess.Popen
-        so we can capture each call's env kwarg and verify the two-subprocess invariant
-        (count subprocess inherits parent env, main subprocess adds COVERAGE_CORE).
-        """
-        popen_calls: list = []
-
-        class FakePopen:
-            def __init__(self, cmd, **kwargs):  # type: ignore[no-untyped-def]
-                popen_calls.append({"cmd": list(cmd), "env": kwargs.get("env")})
-                self.stdout = io.StringIO("0 tests collected\n")
-                self.stderr = io.StringIO("")
-                self.returncode = 0
-
-            def communicate(self, *a, **kw):  # type: ignore[no-untyped-def]
-                return ("0 tests collected\n", "")
-
-            def wait(self):  # type: ignore[no-untyped-def]
-                return 0
-
-        with (
-            patch.object(quality_gate, "_has_xdist", return_value=True),
-            patch.object(quality_gate.subprocess, "Popen", FakePopen),
-        ):
-            quality_gate.check_pytest()
-
-        assert len(popen_calls) == 2, f"expected 2 Popen calls, got {len(popen_calls)}"
-
-        # First Popen is the --collect-only count subprocess.
-        collect = popen_calls[0]
-        assert "--collect-only" in collect["cmd"]
-        assert "-n" not in collect["cmd"]
-        # S8: collect subprocess must NOT inherit COVERAGE_CORE=sysmon.
-        # Either env is None (uses parent env) or, if set, must not select sysmon.
-        collect_env = collect["env"]
-        if collect_env is not None:
-            assert collect_env.get("COVERAGE_CORE") != "sysmon", (
-                "collect-only subprocess unexpectedly got COVERAGE_CORE=sysmon"
-            )
-
-        # Second Popen is the main pytest run — must have sysmon and -n.
-        main = popen_calls[1]
-        assert "-n" in main["cmd"]
-        main_env = main["env"]
-        assert main_env is not None
-        assert main_env.get("COVERAGE_CORE") == "sysmon"
-
-
 # --- T2: concurrent cheap gates, pytest serialized last (AC3) ---
 
 
-class TestConcurrentGates:
-    """Tests for parallel execution of cheap gates and serial pytest after."""
-
-    def test_cheap_gates_run_concurrently(self, tmp_path: Path) -> None:
-        """Cheap gates run in parallel — verified deterministically via a Barrier.
-
-        Each mocked cheap gate calls `barrier.wait(timeout=2.0)`. If any gate
-        ran serially, the barrier times out and the test fails deterministically;
-        if all four ran in parallel, the barrier releases all of them at once.
-        """
-        barrier = threading.Barrier(4)
-
-        def make_gate(name: str):  # type: ignore[no-untyped-def]
-            def _fn(**kwargs):  # type: ignore[no-untyped-def]
-                try:
-                    barrier.wait(timeout=2.0)
-                except threading.BrokenBarrierError:
-                    pytest.fail(f"gate {name} did not run concurrently with the others")
-                return {"name": name, "passed": True, "detail": ""}
-
-            return _fn
-
-        pytest_result = {
-            "name": "pytest",
-            "passed": True,
-            "coverage": "100%",
-            "missing": [],
-            "detail": "",
-            "stderr": "",
-        }
-
-        start = time.monotonic()
-        with (
-            patch("sys.argv", ["quality_gate.py"]),
-            _patch_full_scope(),
-            patch.object(quality_gate, "check_ruff_format", side_effect=make_gate("ruff_format")),
-            patch.object(quality_gate, "check_ruff_lint", side_effect=make_gate("ruff_lint")),
-            patch.object(quality_gate, "check_mypy", side_effect=make_gate("mypy")),
-            patch.object(quality_gate, "check_translations", side_effect=make_gate("translations")),
-            patch.object(quality_gate, "check_pytest", return_value=pytest_result),
-            pytest.raises(SystemExit),
-        ):
-            quality_gate.main()
-        elapsed = time.monotonic() - start
-
-        # Sanity ceiling — the Barrier is the primary signal, this just guards
-        # against truly absurd wall-clock blow-ups (e.g. silent hang on a slow CI).
-        assert elapsed < 5.0, f"expected concurrent execution, took {elapsed:.2f}s"
-
-    def test_pytest_runs_after_cheap_gates(self, tmp_path: Path) -> None:
-        """check_pytest is called only after all 4 cheap gates have completed."""
-        order: list[str] = []
-        cheap_started: list[str] = []
-
-        def make_cheap(name: str):  # type: ignore[no-untyped-def]
-            def _fn(**kwargs):  # type: ignore[no-untyped-def]
-                cheap_started.append(name)
-                # Sleep briefly so all four are in-flight if parallel
-                time.sleep(0.05)
-                order.append(name)
-                return {"name": name, "passed": True, "detail": ""}
-
-            return _fn
-
-        def fake_pytest():  # type: ignore[no-untyped-def]
-            order.append("pytest")
-            return {"name": "pytest", "passed": True, "coverage": "100%", "missing": [], "detail": "", "stderr": ""}
-
-        with (
-            patch("sys.argv", ["quality_gate.py"]),
-            _patch_full_scope(),
-            patch.object(quality_gate, "check_ruff_format", side_effect=make_cheap("ruff_format")),
-            patch.object(quality_gate, "check_ruff_lint", side_effect=make_cheap("ruff_lint")),
-            patch.object(quality_gate, "check_mypy", side_effect=make_cheap("mypy")),
-            patch.object(quality_gate, "check_translations", side_effect=make_cheap("translations")),
-            patch.object(quality_gate, "check_pytest", side_effect=fake_pytest),
-            pytest.raises(SystemExit),
-        ):
-            quality_gate.main()
-
-        # All 4 cheap gates should be in order before pytest
-        cheap_names = {"ruff_format", "ruff_lint", "mypy", "translations"}
-        pytest_index = order.index("pytest")
-        cheap_completion_indexes = [order.index(name) for name in cheap_names]
-        assert all(i < pytest_index for i in cheap_completion_indexes), (
-            f"pytest must run after all cheap gates; order={order}"
-        )
-
-    def test_results_preserve_canonical_order(
-        self,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        """The gates are reported in canonical order regardless of completion order."""
-
-        def make(name: str, delay: float):  # type: ignore[no-untyped-def]
-            def _fn(**kwargs):  # type: ignore[no-untyped-def]
-                time.sleep(delay)
-                return {"name": name, "passed": True, "detail": ""}
-
-            return _fn
-
-        # Mypy finishes first, ruff_format last — should still be reported in canonical order
-        with (
-            patch("sys.argv", ["quality_gate.py"]),
-            _patch_full_scope(),
-            patch.object(quality_gate, "check_ruff_format", side_effect=make("ruff_format", 0.15)),
-            patch.object(quality_gate, "check_ruff_lint", side_effect=make("ruff_lint", 0.10)),
-            patch.object(quality_gate, "check_mypy", side_effect=make("mypy", 0.01)),
-            patch.object(quality_gate, "check_translations", side_effect=make("translations", 0.05)),
-            patch.object(
-                quality_gate,
-                "check_pytest",
-                return_value={
-                    "name": "pytest",
-                    "passed": True,
-                    "coverage": "100%",
-                    "missing": [],
-                    "detail": "",
-                    "stderr": "",
-                },
-            ),
-            pytest.raises(SystemExit),
-        ):
-            quality_gate.main()
-
-        names = re.findall(r"\[PASS\] (\w+)", capsys.readouterr().out)
-        assert names == ["ruff_format", "ruff_lint", "mypy", "translations", "pytest"]
+class TestGateOutputPrefix:
+    """Every gate line is prefixed once with its gate name."""
 
     def test_emit_writes_to_stderr_with_prefix(
         self,
@@ -560,186 +241,6 @@ class TestPytestIniRegression:
         assert "--cov-report=html" not in pytest_ini
 
 
-# --- T9 regression: CI workflow yaml is valid and uses xdist + sysmon ---
-
-
-class TestCiWorkflowConfig:
-    """Regression guard for .github/workflows/pr-quality.yml (QS-292 shape)."""
-
-    @staticmethod
-    def _load_workflow(filename: str = "pr-quality.yml") -> dict[str, Any]:
-        try:
-            import yaml
-        except ImportError:
-            pytest.skip("PyYAML not installed")
-
-        repo_root = Path(__file__).resolve().parent.parent
-        wf_path = repo_root / ".github" / "workflows" / filename
-        if not wf_path.exists():
-            pytest.skip("workflow file missing")
-        loaded: dict[str, Any] = yaml.safe_load(wf_path.read_text())
-        return loaded
-
-    def test_shard_job_uses_xdist_sysmon(self) -> None:
-        """The shard job's pytest step uses -n auto and COVERAGE_CORE=sysmon.
-
-        The step is selected BY NAME (`Run shard …`), not by "first step
-        whose run contains pytest" — test-shard has two pytest steps and
-        the collect-only one comes first and carries neither flag.
-        """
-        data = self._load_workflow()
-        shard_job = data["jobs"]["test-shard"]
-        run_steps = [s for s in shard_job["steps"] if s.get("name", "").startswith("Run shard")]
-        assert run_steps, "no 'Run shard …' step found in test-shard job"
-        pytest_step = run_steps[0]
-        assert "-n auto" in pytest_step["run"] or "--numprocesses auto" in pytest_step["run"]
-        env = pytest_step.get("env", {})
-        assert env.get("COVERAGE_CORE") == "sysmon"
-
-    def test_required_check_name_is_pinned(self) -> None:
-        """The aggregation job's name is the LITERAL required status check.
-
-        Branch protection on `main` requires exactly the string
-        `Tests (100% Coverage)`; renaming it blocks every PR forever.
-        """
-        data = self._load_workflow()
-        assert data["jobs"]["test"]["name"] == "Tests (100% Coverage)"
-
-    def test_aggregation_runs_even_when_a_shard_fails(self) -> None:
-        """`if: !cancelled()` + a needs.test-shard.result guard step.
-
-        Without them a failing shard SKIPS the aggregation job, and
-        branch protection treats a skipped required check as passing.
-        `!cancelled()` gives identical anti-skip protection to
-        `always()` WITHOUT turning a cancelled run into a hard red
-        (review fix #01 S3). (`if` is a safe YAML key — unlike `on`, it
-        is not a YAML 1.1 boolean.)
-        """
-        data = self._load_workflow()
-        test_job = data["jobs"]["test"]
-        condition = str(test_job["if"])
-        assert "cancelled()" in condition and "!" in condition, (
-            f"jobs.test `if` must be a !cancelled() guard, got {condition!r}"
-        )
-        assert "always()" not in condition, (
-            "always() also fires on cancellation, turning a cancelled run into a hard red"
-        )
-        assert any("needs.test-shard.result" in str(s.get("if", "")) for s in test_job["steps"]), (
-            "no step in jobs.test guards on needs.test-shard.result"
-        )
-
-    def test_translations_value_check_lives_in_required_job(self) -> None:
-        """D-14: the translations check must sit INSIDE the required context.
-
-        `Tests (100% Coverage)` is the only required status check on
-        `main`, so a value-stale en.json is blocked only if the check
-        runs in that job. A future edit could delete the step and every
-        other gate would stay green (review fix #01 S7).
-        """
-        data = self._load_workflow()
-        steps = data["jobs"]["test"]["steps"]
-        gen_steps = [s for s in steps if "generate-translations.sh" in s.get("run", "")]
-        assert gen_steps, "no generate-translations.sh step in the required `test` job"
-        # The check is only meaningful if the regenerated output is then
-        # compared — a bare generator call always exits 0.
-        assert any("git diff" in s.get("run", "") for s in gen_steps), (
-            "generate-translations.sh runs but its output is never diffed"
-        )
-
-    def test_split_counts_agree(self) -> None:
-        """All four hard-coded shard counts agree.
-
-        len(matrix.shard), the `--splits N` in the shard pytest command,
-        the `--splits N` passed to ci_reconcile_shards.py, and the `/N`
-        suffix in the shard job's display name (review fix #01 S10a —
-        moving to 6 shards would otherwise leave job names reading `/4`).
-        """
-        data = self._load_workflow()
-        shard_job = data["jobs"]["test-shard"]
-        matrix_len = len(shard_job["strategy"]["matrix"]["shard"])
-
-        run_steps = [s for s in shard_job["steps"] if s.get("name", "").startswith("Run shard")]
-        assert run_steps
-        match = re.search(r"--splits (\d+)", run_steps[0]["run"])
-        assert match, "no --splits flag in the shard pytest command"
-        pytest_splits = int(match.group(1))
-
-        reconcile_steps = [s for s in data["jobs"]["test"]["steps"] if "ci_reconcile_shards.py" in s.get("run", "")]
-        assert reconcile_steps, "no ci_reconcile_shards.py step in jobs.test"
-        match = re.search(r"--splits (\d+)", reconcile_steps[0]["run"])
-        assert match, "no --splits flag in the reconcile command"
-        reconcile_splits = int(match.group(1))
-
-        match = re.search(r"/(\d+)\s*$", shard_job["name"])
-        assert match, f"shard job name has no /N suffix: {shard_job['name']!r}"
-        name_splits = int(match.group(1))
-
-        assert matrix_len == pytest_splits == reconcile_splits == name_splits
-
-    def test_coverage_pin_matches_requirements(self) -> None:
-        """The aggregation job's `coverage==` pin twins requirements_test.txt.
-
-        The shards' data must be written and read by the same coverage
-        version; bumping one side only silently breaks that invariant
-        (review fix #01 S10b).
-        """
-        data = self._load_workflow()
-        wf_pins = {
-            m.group(1)
-            for s in data["jobs"]["test"]["steps"]
-            if (m := re.search(r"coverage==([\d.]+)", s.get("run", "")))
-        }
-        assert len(wf_pins) == 1, f"expected exactly one coverage== pin, got {wf_pins}"
-
-        repo_root = Path(__file__).resolve().parent.parent
-        reqs = (repo_root / "requirements_test.txt").read_text()
-        match = re.search(r"^coverage==([\d.]+)", reqs, re.MULTILINE)
-        assert match, "no top-level coverage== pin in requirements_test.txt"
-        assert wf_pins == {match.group(1)}, (
-            f"workflow pins coverage {wf_pins}, requirements_test.txt pins {match.group(1)}"
-        )
-
-    def test_shard_and_aggregation_jobs_are_hardened(self) -> None:
-        """Both new jobs drop credentials and declare least-privilege perms.
-
-        Each runs `pip install` from third-party packages; leaving the
-        git credential store populated hands a compromised dependency a
-        usable token (review fix #01 S4, zizmor `artipacked` /
-        `excessive-permissions`).
-        """
-        data = self._load_workflow()
-        for job_name in ("test-shard", "test"):
-            job = data["jobs"][job_name]
-            assert job.get("permissions") == {"contents": "read"}, (
-                f"jobs.{job_name} lacks `permissions: contents: read`"
-            )
-            checkouts = [s for s in job["steps"] if "actions/checkout" in str(s.get("uses", ""))]
-            assert checkouts, f"jobs.{job_name} has no checkout step"
-            for step in checkouts:
-                assert step.get("with", {}).get("persist-credentials") is False, (
-                    f"jobs.{job_name} checkout must set persist-credentials: false"
-                )
-
-    def test_release_workflow_is_aligned(self) -> None:
-        """AC-7 / D-15: release.yml matches pr-quality's pytest invocation.
-
-        Nothing else in `tests/` references release.yml, so the exact
-        drift D-15 documents could silently recur (review fix #01 S8).
-        """
-        data = self._load_workflow("release.yml")
-        steps = data["jobs"]["quality-gate"]["steps"]
-
-        pytest_steps = [s for s in steps if "pytest" in s.get("run", "")]
-        assert pytest_steps, "no pytest step in release.yml quality-gate job"
-        step = pytest_steps[0]
-        assert "-n auto" in step["run"] or "--numprocesses auto" in step["run"]
-        assert step.get("env", {}).get("COVERAGE_CORE") == "sysmon"
-
-        setup_steps = [s for s in steps if "actions/setup-python" in str(s.get("uses", ""))]
-        assert setup_steps, "no setup-python step in release.yml"
-        assert setup_steps[0].get("with", {}).get("cache") == "pip"
-
-
 # --- B1: requirements_test.txt includes pytest-xdist ---
 
 
@@ -822,38 +323,6 @@ class TestHasXdistProbe:
         assert call_count == 1, f"expected 1 probe call, got {call_count}"
 
 
-# --- Review-fix #01 S1: --cov-report= empty must come BEFORE term-missing ---
-
-
-class TestCovReportOrdering:
-    """Tests for S1: empty --cov-report= must precede positive entries
-    so it clears inherited reports without wiping the explicit ones we add.
-    """
-
-    def test_cov_report_empty_precedes_term_missing(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        captured: dict = {}
-
-        def fake_stream(cmd: list[str]) -> dict:
-            captured["cmd"] = cmd
-            return {"name": "pytest", "passed": True, "coverage": "100%", "missing": [], "detail": "", "stderr": ""}
-
-        with (
-            patch.object(quality_gate, "_has_xdist", return_value=True),
-            patch.object(quality_gate, "_stream_pytest", side_effect=fake_stream),
-        ):
-            quality_gate.check_pytest()
-
-        cmd = captured["cmd"]
-        empty_idx = cmd.index("--cov-report=")
-        term_idx = cmd.index("--cov-report=term-missing")
-        assert empty_idx < term_idx, (
-            "empty --cov-report= must come BEFORE --cov-report=term-missing (otherwise it wipes term-missing)"
-        )
-
-
 # --- Review-fix #01 S2 + S3: parser handles xfailed/xpassed/skipped + anchoring ---
 
 
@@ -896,188 +365,6 @@ class TestParserExtendedCounts:
         text = "5 passed checks remaining\n10 passed, 0 failed in 1.23s\n"
         counts = quality_gate._parse_pytest_output(text)
         assert counts["passed"] == 10, f"parser misread non-summary line as summary; got passed={counts['passed']}"
-
-
-# --- Review-fix #01 S4: _pytest_workers normalizes/validates env value ---
-
-
-# --- Review-fix #01 S5: Popen uses explicit UTF-8 with replace errors ---
-
-
-class TestPopenUtf8Encoding:
-    """Tests for S5: both Popen calls in _stream_pytest must explicitly use
-    encoding='utf-8' and errors='replace' so decoding never crashes under
-    LANG=C / LC_ALL=POSIX environments.
-    """
-
-    def test_stream_pytest_popen_uses_utf8_replace(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        popen_calls: list[dict] = []
-
-        class FakePopen:
-            def __init__(self, cmd, **kwargs):  # type: ignore[no-untyped-def]
-                popen_calls.append({"cmd": list(cmd), "kwargs": kwargs})
-                self.stdout = io.StringIO("0 tests collected\n")
-                self.stderr = io.StringIO("")
-                self.returncode = 0
-
-            def communicate(self, *a, **kw):  # type: ignore[no-untyped-def]
-                return ("0 tests collected\n", "")
-
-            def wait(self):  # type: ignore[no-untyped-def]
-                return 0
-
-        with (
-            patch.object(quality_gate, "_has_xdist", return_value=True),
-            patch.object(quality_gate.subprocess, "Popen", FakePopen),
-        ):
-            quality_gate.check_pytest()
-
-        assert len(popen_calls) == 2, f"expected 2 Popen calls, got {len(popen_calls)}"
-        for i, call in enumerate(popen_calls):
-            kwargs = call["kwargs"]
-            assert kwargs.get("encoding") == "utf-8", f"Popen call {i} missing encoding='utf-8': kwargs={kwargs!r}"
-            assert kwargs.get("errors") == "replace", f"Popen call {i} missing errors='replace': kwargs={kwargs!r}"
-
-
-# --- Review-fix #01 S6: cheap-gate exception synthesizes failure, pipeline continues ---
-
-
-class TestCheapGateExceptionHandling:
-    """Tests for S6: if a cheap gate raises, main() synthesizes a failure
-    result so the standard FAILED-gates path runs (no traceback escape).
-    """
-
-    def test_cheap_gate_exception_does_not_crash_main(
-        self,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        """RuntimeError from check_mypy → mypy reported as failed, pytest still runs."""
-        pytest_result = {
-            "name": "pytest",
-            "passed": True,
-            "coverage": "100%",
-            "missing": [],
-            "detail": "",
-            "stderr": "",
-        }
-
-        with (
-            patch("sys.argv", ["quality_gate.py"]),
-            _patch_full_scope(),
-            patch.object(
-                quality_gate,
-                "check_ruff_format",
-                return_value={
-                    "name": "ruff_format",
-                    "passed": True,
-                    "detail": "",
-                },
-            ),
-            patch.object(
-                quality_gate,
-                "check_ruff_lint",
-                return_value={
-                    "name": "ruff_lint",
-                    "passed": True,
-                    "detail": "",
-                },
-            ),
-            patch.object(quality_gate, "check_mypy", side_effect=RuntimeError("boom")),
-            patch.object(
-                quality_gate,
-                "check_translations",
-                return_value={
-                    "name": "translations",
-                    "passed": True,
-                    "detail": "",
-                },
-            ),
-            patch.object(quality_gate, "check_pytest", return_value=pytest_result),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            quality_gate.main()
-
-        # mypy synthesized failure → exit 1
-        assert exc_info.value.code == 1
-        out = capsys.readouterr().out
-        assert "[FAIL] mypy" in out
-        assert "boom" in out
-        # pytest still ran (came after cheap gates)
-        assert "[PASS] pytest" in out
-
-
-# --- Review-fix #01 S7: explicit serial mode emits a distinct warning ---
-
-
-# --- Review-fix #01 S10: real check_pytest run does not produce htmlcov ---
-
-
-class TestHtmlcovNotWritten:
-    """Tests for S10: AC4's "no htmlcov/ directory written" is verified end-to-end."""
-
-    def test_qg_run_does_not_write_htmlcov(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """A real check_pytest run against a tmp tree does not produce htmlcov/.
-
-        Mimics the project's real `pytest.ini` (post-T4: no `--cov-report=html`
-        in addopts) and a trivial 100%-covered package. End-to-end regression
-        guard against a future re-introduction of `--cov-report=html` in
-        addopts or a regression in the cmd-construction that re-enables it.
-
-        Note: pytest-cov treats `--cov-report=` (empty) as "no-op" when other
-        `--cov-report=*` entries exist (only clears when it's the sole entry).
-        So the actual mechanism preventing htmlcov in the real project is T4
-        (no `--cov-report=html` in pytest.ini addopts), not the cmd-level
-        empty override — that's why this test mimics the real pytest.ini
-        without html rather than testing the empty override's effect.
-        """
-        venv_python = Path(quality_gate.VENV_PYTHON)
-        if not venv_python.exists():
-            pytest.skip("venv python not available")
-
-        # Force serial — xdist is not needed for a one-test sanity run.
-        monkeypatch.setattr(quality_gate, "_has_xdist", lambda: False)
-
-        src = tmp_path / "src_pkg"
-        src.mkdir()
-        (src / "__init__.py").write_text("def hello():\n    return 1\n")
-
-        tests = tmp_path / "tests"
-        tests.mkdir()
-        (tests / "test_trivial.py").write_text(
-            "import sys\n"
-            f"sys.path.insert(0, {str(tmp_path)!r})\n"
-            "from src_pkg import hello\n"
-            "def test_one():\n    assert hello() == 1\n"
-        )
-
-        # Mimic the real (post-T4) pytest.ini's relevant addopts — no html.
-        # `asyncio_mode = auto` matches the real pytest.ini so pytest-asyncio's
-        # autouse async fixtures don't error out under this sub-pytest run.
-        (tmp_path / "pytest.ini").write_text(
-            "[pytest]\naddopts =\n    --strict-markers\n    -ra\n    --cov-report=term-missing\nasyncio_mode = auto\n"
-        )
-
-        monkeypatch.setattr(quality_gate, "TESTS_DIR", tests)
-        monkeypatch.setattr(quality_gate, "SRC_DIR", src)
-        monkeypatch.setattr(quality_gate, "REPO_ROOT", tmp_path)
-
-        result = quality_gate.check_pytest()
-
-        assert result["passed"] is True, (
-            f"trivial test must pass; detail={result.get('detail')!r}, stderr={result.get('stderr')!r}"
-        )
-        assert not (tmp_path / "htmlcov").exists(), (
-            "htmlcov/ was unexpectedly created — pytest.ini addopts or the QG"
-            " cmd construction re-enabled the html report"
-        )
 
 
 # --- QS-183 T6: --quick fast-iteration mode ---
@@ -1135,8 +422,8 @@ class TestQuickMode:
             patch.object(quality_gate, "check_ruff_format") as mock_ruff_format,
             patch.object(quality_gate, "check_mypy") as mock_mypy,
             patch.object(quality_gate, "check_translations") as mock_trans,
-            patch.object(quality_gate, "check_pytest") as mock_full_pytest,
-            patch.object(quality_gate, "_detect_scope") as mock_detect_scope,
+            patch.object(quality_gate, "full_suite") as mock_full_pytest,
+            patch.object(quality_gate, "full_run") as mock_detect_scope,
             patch.object(
                 quality_gate,
                 "check_pytest_files",
@@ -1327,43 +614,6 @@ class TestQuickMode:
         assert cited in collect_cmd, f"collect-only cmd must include the cited path {cited!r}; got {collect_cmd!r}"
         assert str(quality_gate.TESTS_DIR) not in collect_cmd, (
             f"collect-only cmd must NOT walk full TESTS_DIR; got {collect_cmd!r}"
-        )
-
-    def test_check_pytest_full_path_still_uses_tests_dir_for_collect(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """Negative half of finding 2 — the full-gate `check_pytest()` caller
-        must KEEP collecting against `TESTS_DIR` (its semantics are
-        "whole-suite coverage", so the count subprocess walking everything
-        is correct there).
-        """
-        popen_calls: list[dict] = []
-
-        class FakePopen:
-            def __init__(self, cmd, **kwargs):  # type: ignore[no-untyped-def]
-                popen_calls.append({"cmd": list(cmd), "kwargs": kwargs})
-                self.stdout = io.StringIO("0 tests collected\n")
-                self.stderr = io.StringIO("")
-                self.returncode = 0
-
-            def communicate(self, *a, **kw):  # type: ignore[no-untyped-def]
-                return ("0 tests collected\n", "")
-
-            def wait(self):  # type: ignore[no-untyped-def]
-                return 0
-
-        with (
-            patch.object(quality_gate, "_has_xdist", return_value=False),
-            patch.object(quality_gate.subprocess, "Popen", FakePopen),
-        ):
-            quality_gate.check_pytest()
-
-        assert len(popen_calls) == 2, f"expected 2 Popen calls, got {len(popen_calls)}"
-        collect_cmd = popen_calls[0]["cmd"]
-        assert "--collect-only" in collect_cmd
-        assert str(quality_gate.TESTS_DIR) in collect_cmd, (
-            f"full-gate collect-only must include TESTS_DIR; got {collect_cmd!r}"
         )
 
     @pytest.mark.parametrize(
@@ -1867,49 +1117,6 @@ class TestSerialFastPath:
         assert len(collect_spawns) == 1, f"expected 1 collect-only spawn, got {fake.calls!r}"
         assert len(fake.calls) == 2, fake.calls
 
-    def test_dev_only_scope_path_gets_the_fast_path(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """AC7: the fast path lands in `check_pytest_files`, which also serves
-        `main()`'s dev-only scope — intentional (1–3 changed test files)."""
-        captured: dict = {}
-
-        def fake_stream(cmd: list[str], total_tests: int | None = None) -> dict:
-            captured["cmd"] = cmd
-            return {"name": "pytest", "passed": True, "detail": ""}
-
-        with (
-            patch("sys.argv", ["quality_gate.py"]),
-            patch.object(quality_gate, "_get_changed_files", return_value=["tests/test_x.py"]),
-            patch.object(quality_gate, "_has_xdist", return_value=True),
-            patch.object(quality_gate, "_collect_test_count", return_value=4),
-            patch.object(quality_gate, "_stream_pytest", side_effect=fake_stream),
-            pytest.raises(SystemExit),
-        ):
-            quality_gate.main()
-        assert "-n" not in captured["cmd"], captured["cmd"]
-        assert "single-process" in capsys.readouterr().err
-
-
-class TestFullGateUntouchedByFastPath:
-    """QS-290 AC11: `check_pytest` keeps whole-tree collection AND `-n auto`."""
-
-    def test_full_gate_still_collects_tests_dir_and_requests_auto(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        fake = _fake_popen(collect_stdout="3 tests collected\n")
-        with (
-            patch.object(quality_gate, "_has_xdist", return_value=True),
-            patch.object(quality_gate.subprocess, "Popen", fake),
-        ):
-            quality_gate.check_pytest()
-        assert len(fake.calls) == 2, fake.calls
-        assert str(quality_gate.TESTS_DIR) in fake.calls[0]
-        run_cmd = fake.calls[1]
-        # A 3-test whole-tree count must NOT demote the full gate to serial.
-        assert run_cmd[run_cmd.index("-n") + 1] == "auto", run_cmd
-
-
 class TestPytestExitCodeFidelity:
     """QS-290 AC13 (permanent): a non-zero pytest exit propagates through
     `_stream_pytest` / `check_pytest_files` on BOTH argv shapes, and the
@@ -2132,218 +1339,6 @@ class TestImpactedPassNoCollectOnly:
         )
 
 
-# --- QS-208 T1.1: _is_ui_asset detector ---
-
-
-class TestIsUIAsset:
-    """Tests for the `_is_ui_asset` UI-asset classifier (AC-6)."""
-
-    def test_recognizes_j2_template_anywhere_under_ui(self) -> None:
-        """Both top-level and nested `.j2` files under `ui/` count as UI assets."""
-        assert (
-            quality_gate._is_ui_asset("custom_components/quiet_solar/ui/quiet_solar_dashboard_template.yaml.j2") is True
-        )
-        assert quality_gate._is_ui_asset("custom_components/quiet_solar/ui/subdir/partial.j2") is True
-
-    def test_recognizes_any_file_under_resources(self) -> None:
-        """Any file under `ui/resources/` is a UI asset, regardless of extension.
-
-        Convention: nothing under `ui/resources/` is Python. Even a hypothetical
-        `.py` file there is treated as a UI asset (and would be a category error
-        — Python code belongs outside `resources/`).
-        """
-        assert quality_gate._is_ui_asset("custom_components/quiet_solar/ui/resources/qs-car-card.js") is True
-        assert quality_gate._is_ui_asset("custom_components/quiet_solar/ui/resources/sub/nested.css") is True
-        # Convention-documenting test: nothing should be .py here, but if it
-        # is, it still routes through the UI fast path. Users should move it.
-        assert quality_gate._is_ui_asset("custom_components/quiet_solar/ui/resources/hypothetical.py") is True
-
-    def test_rejects_python_at_ui_root(self) -> None:
-        """`.py` files directly under `ui/` are Python production code, not UI assets."""
-        assert quality_gate._is_ui_asset("custom_components/quiet_solar/ui/dashboard.py") is False
-        assert quality_gate._is_ui_asset("custom_components/quiet_solar/ui/__init__.py") is False
-
-    def test_rejects_paths_outside_ui(self) -> None:
-        """Files outside `custom_components/quiet_solar/ui/` are never UI assets."""
-        assert quality_gate._is_ui_asset("custom_components/quiet_solar/home_model/foo.py") is False
-        assert quality_gate._is_ui_asset("custom_components/quiet_solar/ha_model/bar.py") is False
-        assert quality_gate._is_ui_asset("tests/test_baz.py") is False
-        assert quality_gate._is_ui_asset("scripts/qs/quality_gate.py") is False
-
-
-# --- QS-208 T1.2: _detect_scope returns "ui-only" ---
-
-
-class TestDetectScopeUIOnly:
-    """Tests for the new `"ui-only"` branch in `_detect_scope` (AC-1, AC-3, AC-5)."""
-
-    def test_returns_ui_only_when_only_j2_changed(self) -> None:
-        """Diff of one `.j2` template → scope is `"ui-only"`."""
-        info = quality_gate._detect_scope(["custom_components/quiet_solar/ui/quiet_solar_dashboard_template.yaml.j2"])
-        assert info["scope"] == "ui-only"
-        assert info["changed_test_files"] == []
-
-    def test_returns_ui_only_when_only_resources_changed(self) -> None:
-        """Diff of multiple files under `ui/resources/` → scope is `"ui-only"`."""
-        info = quality_gate._detect_scope(
-            [
-                "custom_components/quiet_solar/ui/resources/qs-car-card.js",
-                "custom_components/quiet_solar/ui/resources/qs-water-boiler-card.js",
-            ]
-        )
-        assert info["scope"] == "ui-only"
-
-    def test_returns_full_when_dashboard_py_also_changed(self) -> None:
-        """Diff containing `ui/dashboard.py` plus a `.j2` → scope is `"full"`.
-
-        The Python module is production code under `quiet_solar/`; it doesn't
-        match `_is_dev_only` or `_is_ui_asset` and must force the full gate.
-        """
-        info = quality_gate._detect_scope(
-            [
-                "custom_components/quiet_solar/ui/quiet_solar_dashboard_template.yaml.j2",
-                "custom_components/quiet_solar/ui/dashboard.py",
-            ]
-        )
-        assert info["scope"] == "full"
-        assert "dashboard.py" in info["reason"]
-
-    def test_returns_full_when_init_py_also_changed(self) -> None:
-        """Diff containing `ui/__init__.py` plus a `.j2` → scope is `"full"`."""
-        info = quality_gate._detect_scope(
-            [
-                "custom_components/quiet_solar/ui/quiet_solar_dashboard_template.yaml.j2",
-                "custom_components/quiet_solar/ui/__init__.py",
-            ]
-        )
-        assert info["scope"] == "full"
-        assert "__init__.py" in info["reason"]
-
-    def test_returns_ui_only_when_mixed_with_dev_only_and_dedupes(self) -> None:
-        """UI assets mixed with dev-only paths still resolve to `"ui-only"`,
-        and changed test files surface in `changed_test_files`.
-        """
-        info = quality_gate._detect_scope(
-            [
-                "custom_components/quiet_solar/ui/quiet_solar_dashboard_template.yaml.j2",
-                "docs/stories/QS-208.story.md",
-                "tests/test_dashboard_rendering.py",
-            ]
-        )
-        assert info["scope"] == "ui-only"
-        assert info["changed_test_files"] == ["tests/test_dashboard_rendering.py"]
-
-
-# --- scope reason pluralization ---
-
-
-class TestDetectScopeReasonPluralization:
-    """QS-290 (D-18, AC10): the dev-only / ui-only reason strings must agree
-    with themselves grammatically — `(1 file)`, not `(1 files)`.
-
-    There was previously NO assertion anywhere on the dev-only reason
-    string (the `_detect_scope` call sites in the main() tests supply it as
-    a patched *input*), so the mis-pluralization survived untested.
-    """
-
-    def test_dev_only_singular(self) -> None:
-        info = quality_gate._detect_scope(["docs/workflow/project-rules.md"])
-        assert info["scope"] == "dev-only"
-        assert info["reason"] == "only dev/test files changed (1 file)"
-
-    def test_dev_only_plural(self) -> None:
-        info = quality_gate._detect_scope(["docs/a.md", "scripts/qs/quality_gate.py"])
-        assert info["scope"] == "dev-only"
-        assert info["reason"] == "only dev/test files changed (2 files)"
-
-    def test_ui_only_singular(self) -> None:
-        info = quality_gate._detect_scope(["custom_components/quiet_solar/ui/a.j2"])
-        assert info["scope"] == "ui-only"
-        assert info["reason"] == "only UI assets and dev files changed (1 UI asset, 1 file)"
-
-    def test_ui_only_plural(self) -> None:
-        info = quality_gate._detect_scope(
-            [
-                "custom_components/quiet_solar/ui/a.j2",
-                "custom_components/quiet_solar/ui/resources/b.js",
-                "docs/c.md",
-            ]
-        )
-        assert info["scope"] == "ui-only"
-        assert info["reason"] == "only UI assets and dev files changed (2 UI assets, 3 files)"
-
-
-# --- QS-208 T1.3 + T1.4: main() dispatches ui-only branch correctly ---
-
-
-class TestUIOnlyMainBranch:
-    """End-to-end tests for the ui-only branch in `main()` (AC-1, AC-2, AC-4, AC-5)."""
-
-    def test_ui_only_scope_skips_lint_gates_and_runs_only_dashboard_rendering(
-        self,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        """ui-only scope: skips all lint gates + full pytest; runs only the
-        canonical dashboard-rendering test; emits the UI-ONLY banner."""
-        ui_only_scope = {
-            "scope": "ui-only",
-            "changed_test_files": [],
-            "reason": "only UI assets and dev files changed (1 UI asset(s), 1 total)",
-        }
-        pytest_result = {"name": "pytest", "passed": True, "detail": ""}
-
-        with (
-            patch("sys.argv", ["quality_gate.py"]),
-            patch.object(quality_gate, "_detect_scope", return_value=ui_only_scope),
-            patch.object(quality_gate, "check_pytest_files", return_value=pytest_result) as mock_pytest_files,
-            _patch_all_gates() as mocks,
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            quality_gate.main()
-
-        assert exc_info.value.code == 0
-        # mocks order: [ruff_format, ruff_lint, mypy, translations, pytest]
-        for m in mocks[:4]:
-            m.assert_not_called()
-        # Full pytest must NOT run either.
-        mocks[4].assert_not_called()
-        # Only the UI fast-path pytest invocation runs, on the canonical file.
-        mock_pytest_files.assert_called_once_with(["tests/test_dashboard_rendering.py"])
-
-        captured = capsys.readouterr()
-        assert "All quality gates passed." in captured.out
-        # Stderr banner: exact text per AC-1.
-        assert "scope: UI-ONLY" in captured.err
-        assert "skipping ruff, mypy, translations, full coverage" in captured.err
-
-    def test_ui_only_scope_dedupes_when_canonical_test_in_changed_set(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        """When the canonical test file is itself in the diff, the merged
-        list still contains it exactly once (set semantics)."""
-        ui_only_scope = {
-            "scope": "ui-only",
-            "changed_test_files": [
-                "tests/test_dashboard_rendering.py",
-                "tests/test_other.py",
-            ],
-            "reason": "only UI assets and dev files changed",
-        }
-        pytest_result = {"name": "pytest", "passed": True, "detail": ""}
-
-        with (
-            patch("sys.argv", ["quality_gate.py"]),
-            patch.object(quality_gate, "_detect_scope", return_value=ui_only_scope),
-            patch.object(quality_gate, "check_pytest_files", return_value=pytest_result) as mock_pytest_files,
-            _patch_all_gates(),
-            pytest.raises(SystemExit),
-        ):
-            quality_gate.main()
-
-        mock_pytest_files.assert_called_once_with(["tests/test_dashboard_rendering.py", "tests/test_other.py"])
-
 # ===========================================================================
 # QS-276 — `--impacted` inner loop + `--seed-testmon`
 # ===========================================================================
@@ -2496,8 +1491,7 @@ class TestResolveDiffBase:
         )
         with patch.object(quality_gate, "_run", side_effect=router):
             assert quality_gate._resolve_diff_base() == "deadbeefcafe"
-        # review-fix NH2 (#05): the merge-base sha + tracked ref are announced.
-        assert "diff base: deadbeefcafe (merge-base with origin/feature)" in capsys.readouterr().err
+        assert "diff base: deadbeefcafe" in capsys.readouterr().err
 
     def test_none_when_no_upstream(self) -> None:
         router = self._router({"origin/main": 1, "main": 1}, upstream=(1, ""))
@@ -3389,18 +2383,15 @@ class TestCheckImpacted:
         mock_reset.assert_not_called()
 
 
-class TestImpactedEarlyExitPaths:
-    """QS-290 (S-4, AC2): `_impacted_early_exit_paths` against REAL git.
+class TestChangeSet:
+    """`_change_set` against REAL git.
 
-    The helper must return a genuine SUPERSET of the paths diff-cover would
-    consider, or the early exit becomes a false PASS. It is exercised against
-    throwaway repos rather than mocks precisely because the claim under test is
-    about git's diff semantics, not about our control flow.
-
-    Zero-arg and total by design: it resolves the base itself. With the base
-    resolve left in `check_impacted`, that `_run` call would sit OUTSIDE the
-    seam and still fire in every test that patches `_run` wholesale — defeating
-    the "patch one seam" remedy the 16 existing call sites rely on.
+    With `untracked=True` it must return a genuine SUPERSET of the paths
+    diff-cover would consider, or the non-`.py` early exit becomes a false
+    PASS. It is exercised against throwaway repos rather than mocks because
+    the claim under test is about git's diff semantics, not about our
+    control flow. It resolves the base itself, so one patch of `_change_set`
+    silences every git call of a `check_impacted` test.
     """
 
     @staticmethod
@@ -3427,7 +2418,7 @@ class TestImpactedEarlyExitPaths:
 
     def _paths(self, repo: Path) -> list[str] | None:
         with patch.object(quality_gate, "REPO_ROOT", repo):
-            return quality_gate._impacted_early_exit_paths()
+            return quality_gate._change_set(untracked=True)
 
     @staticmethod
     def _has_py(paths: list[str] | None) -> bool:
@@ -3613,6 +2604,15 @@ class TestImpactedEarlyExitPaths:
         assert "mod.py" in paths, paths
         assert self._has_py(paths)
 
+    def test_untracked_files_are_listed_only_on_request(self, repo: Path) -> None:
+        """The lane check and CI's doc-drift job judge what CI can see."""
+        (repo / "scratch.py").write_text("X = 1\n")
+        (repo / "mod.py").write_text("A = 2\n")
+        with patch.object(quality_gate, "REPO_ROOT", repo):
+            tracked = quality_gate._change_set(untracked=False)
+        assert tracked == ["docs/a.md", "mod.py"]
+        assert self._paths(repo) == ["docs/a.md", "mod.py", "scratch.py"]
+
     def test_committed_range_is_unioned_not_substituted(self, repo: Path) -> None:
         """The committed range is an ADDITION: a worktree-only edit that was
         never committed must still be reported."""
@@ -3661,7 +2661,7 @@ class TestImpactedEarlyExitPaths:
             return _cp(0, stdout="")
 
         with patch.object(quality_gate, "_run", side_effect=_side_effect):
-            assert quality_gate._impacted_early_exit_paths() is None
+            assert quality_gate._change_set(untracked=True) is None
 
     def test_fail_closed_when_only_the_committed_range_fails(self) -> None:
         """The NEW call must fail closed on its own,
@@ -3676,7 +2676,7 @@ class TestImpactedEarlyExitPaths:
             return _cp(0, stdout="")
 
         with patch.object(quality_gate, "_run", side_effect=_side_effect):
-            assert quality_gate._impacted_early_exit_paths() is None
+            assert quality_gate._change_set(untracked=True) is None
 
     def test_fail_closed_when_only_the_index_rung_fails(self) -> None:
         """The index rung must fail closed on its own."""
@@ -3689,7 +2689,7 @@ class TestImpactedEarlyExitPaths:
             return _cp(0, stdout="")
 
         with patch.object(quality_gate, "_run", side_effect=_side_effect):
-            assert quality_gate._impacted_early_exit_paths() is None
+            assert quality_gate._change_set(untracked=True) is None
 
     def test_all_git_output_is_nul_delimited(self) -> None:
         """Every path-listing call must pass `-z`, or
@@ -3703,7 +2703,7 @@ class TestImpactedEarlyExitPaths:
             return _cp(0, stdout="")
 
         with patch.object(quality_gate, "_run", side_effect=_side_effect):
-            quality_gate._impacted_early_exit_paths()
+            quality_gate._change_set(untracked=True)
         listing = [c for c in seen if c[:2] == ["git", "diff"] or c[:2] == ["git", "ls-files"]]
         assert len(listing) == 4, listing
         for cmd in listing:
@@ -3724,7 +2724,7 @@ class TestImpactedEarlyExitPaths:
             return _cp(0, stdout="")
 
         with patch.object(quality_gate, "_run", side_effect=_side_effect):
-            quality_gate._impacted_early_exit_paths()
+            quality_gate._change_set(untracked=True)
         diffs = [c for c in seen if c[:2] == ["git", "diff"]]
         assert len(diffs) == 3, diffs
         for cmd in diffs:
@@ -3771,7 +2771,7 @@ class TestImpactedEarlyExitPaths:
             return _cp(0, stdout="")
 
         with patch.object(quality_gate, "_run", side_effect=_side_effect):
-            assert quality_gate._impacted_early_exit_paths() is None
+            assert quality_gate._change_set(untracked=True) is None
 
 
 class TestImpactedNonPyEarlyExit:
@@ -3817,7 +2817,6 @@ class TestImpactedNonPyEarlyExit:
         mock_run.assert_not_called()  # no diff-cover, no git at all
         err = capsys.readouterr().err
         assert "no Python files changed" in err, err
-        assert "--quick tests/qs" in err, err
 
     def test_no_git_fetch_argv_on_the_exit_path(self) -> None:
         """AC3: assert on the argv, not just on `_resolve_diff_base` — the
@@ -4037,7 +3036,7 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate, "_clean_orphan_cov_shards") as mock_clean,
             patch.object(quality_gate, "_ensure_testmon_db_safe") as mock_safe,
             patch.object(
-                quality_gate, "_impacted_early_exit_paths", return_value=["docs/a.md"]
+                quality_gate, "_change_set", return_value=["docs/a.md"]
             ) as mock_seam,
         ):
             manager.attach_mock(mock_clean, "clean")
@@ -4171,14 +3170,16 @@ class TestImpactedCheapChecks:
             (["custom_components/__init__.pyi"], TOOLS),
             (["docs/ruff.toml"], []),
             ([".github/workflows/pr-quality.yml"], []),
-            (["scripts/qs/quality_gate.py"], []),
+            (["scripts/qs/quality_gate.py"], ["ruff_format", "ruff_lint"]),
             (["custom_components/quiet_solar/strings.json"], ["translations"]),
             (["custom_components/quiet_solar/translations/en.json"], ["translations"]),
             (["scripts/strings_from_homeassistant.json"], ["translations"]),
             (["scripts/generate_translations.py"], ["translations"]),
             (["scripts/generate-translations.sh"], ["translations"]),
             (["docs/x.md"], []),
-            (["scripts/qs/foo.py"], []),
+            (["scripts/qs/foo.py"], ["ruff_format", "ruff_lint"]),
+            (["scripts/foo.py"], []),
+            (["scripts/qs/agent_templates/x.md.j2"], []),
             (["tests/test_x.py"], []),
             (["custom_components/quiet_solar/ui/resources/x.js"], []),
             ([], []),
@@ -4195,19 +3196,13 @@ class TestImpactedCheapChecks:
             "components-pyproject", "package-pyi", "package-parent-init",
             "package-parent-init-pyi", "docs-ruff-toml",
             "pr-quality-yml", "quality-gate-py", "strings-json", "translations-dir",
-            "ha-strings", "generator-py", "generator-sh", "docs", "other-scripts-py",
-            "tests", "ui-asset", "empty", "unknown-fails-closed", "py-and-strings-ordered",
+            "ha-strings", "generator-py", "generator-sh", "docs", "harness-py",
+            "other-scripts-py", "harness-non-py", "tests", "ui-asset", "empty", "unknown-fails-closed", "py-and-strings-ordered",
         ],
     )
     def test_trigger_table(self, paths: list[str] | None, expected: list[str]) -> None:
         """AC6 / AC7 / AC8."""
         assert quality_gate._impacted_cheap_gate_names(paths) == expected
-
-    def test_cheap_gate_order_is_pinned(self) -> None:
-        """The canonical cheap-gate order is the single source both the full
-        gate (`main`) and `--impacted` read — `main` has no other order
-        source — so pinning it here keeps the two from drifting (QS-371 N3)."""
-        assert quality_gate._CHEAP_GATE_ORDER == ("ruff_format", "ruff_lint", "mypy", "translations")
 
     # --- D2: the step ---
 
@@ -4249,7 +3244,7 @@ class TestImpactedCheapChecks:
         assert "[ruff_format] Would reformat: a.py" in err
         assert "[ruff_format] Would reformat: b.py" in err
         assert "[ruff_format] warn: x" in err
-        assert "[ruff_format] fix: venv/bin/ruff format custom_components/quiet_solar/" in err
+        assert "[ruff_format] fix: venv/bin/ruff format custom_components/quiet_solar/ scripts/qs/" in err
         assert "[cheap-checks] FAIL (ruff_format)" in err
 
     def test_stderr_only_failure_is_shown(self, capsys: pytest.CaptureFixture[str]) -> None:
@@ -4267,7 +3262,7 @@ class TestImpactedCheapChecks:
             assert _REAL_IMPACTED_CHEAP_CHECKS(["pyproject.toml"]) == ["ruff_lint"]
         err = capsys.readouterr().err
         assert "[ruff_lint] <exception>: boom" in err
-        assert "[ruff_lint] rerun: venv/bin/ruff check custom_components/quiet_solar/ (add --fix to auto-fix)" in err
+        assert "[ruff_lint] rerun: venv/bin/ruff check custom_components/quiet_solar/ scripts/qs/" in err
 
     def test_translations_failure_prints_detail_and_no_hint(self, capsys: pytest.CaptureFixture[str]) -> None:
         bad = {"name": "translations", "passed": False, "detail": "en.json was outdated"}
@@ -4400,7 +3395,7 @@ class TestImpactedCheapChecks:
         with (
             self._seams(
                 _impacted_cheap_checks=_REAL_IMPACTED_CHEAP_CHECKS,
-                _impacted_early_exit_paths=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
+                _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
                 _check_impacted_tail=MagicMock(return_value=0),
             ),
             self._checks(**bad),
@@ -4413,12 +3408,12 @@ class TestImpactedCheapChecks:
         for hint in hints:
             assert hint in err
         assert f"[cheap-checks] FAIL ({expected})" in err
-        assert err.splitlines()[-1] == f"[impacted] FAIL (cheap checks failed: {expected})"
+        assert err.splitlines()[-1] == f"[impacted] FAIL (checks failed: {expected})"
 
     def test_step_receives_the_early_exit_paths(self) -> None:
         tail = MagicMock(return_value=0)
         with self._seams(
-            _impacted_early_exit_paths=MagicMock(return_value=["pyproject.toml"]),
+            _change_set=MagicMock(return_value=["pyproject.toml"]),
             _check_impacted_tail=tail,
         ):
             assert quality_gate.check_impacted() == 0
@@ -4428,7 +3423,7 @@ class TestImpactedCheapChecks:
     def test_lane_failure_short_circuits_before_the_cheap_checks(self) -> None:
         with self._seams(
             _check_lane_targets=MagicMock(return_value=quality_gate.LaneCheckResult(declaration_missing="x")),
-            _impacted_early_exit_paths=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
+            _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
         ):
             assert quality_gate.check_impacted() == 1
         quality_gate._impacted_cheap_checks.assert_not_called()
@@ -4439,7 +3434,7 @@ class TestImpactedCheapChecks:
         """AC4: cheap failures turn a 0 into 1, never mask a non-zero code."""
         with self._seams(
             _impacted_cheap_checks=MagicMock(return_value=cheap),
-            _impacted_early_exit_paths=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
+            _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
             _check_impacted_tail=MagicMock(return_value=tail_rc),
         ):
             rc = quality_gate.check_impacted()
@@ -4447,13 +3442,13 @@ class TestImpactedCheapChecks:
         if not cheap:
             assert rc == tail_rc
             assert "[impacted] FAIL (cheap" not in err
-            assert "note: cheap checks also failed" not in err
+            assert "note: checks also failed" not in err
         elif tail_rc == 0:
             assert rc == 1
-            assert err.splitlines()[-1] == "[impacted] FAIL (cheap checks failed: mypy)"
+            assert err.splitlines()[-1] == "[impacted] FAIL (checks failed: mypy)"
         else:
             assert rc == tail_rc
-            assert err.splitlines()[-1] == "[impacted] note: cheap checks also failed: mypy"
+            assert err.splitlines()[-1] == "[impacted] note: checks also failed: mypy"
 
     def _through_real_tail(self, **overrides: Any) -> int:
         with self._seams(_impacted_cheap_checks=MagicMock(return_value=["mypy"]), **overrides):
@@ -4463,17 +3458,17 @@ class TestImpactedCheapChecks:
         """AC4 end-to-end: the non-`.py` early exit prints its PASS lines, yet
         the run exits 1 and ends on the cheap-check verdict."""
         rc = self._through_real_tail(
-            _impacted_early_exit_paths=MagicMock(return_value=["pyproject.toml"]),
+            _change_set=MagicMock(return_value=["pyproject.toml"]),
             _resolve_diff_base=MagicMock(side_effect=AssertionError("early exit expected")),
         )
         assert rc == 1
         err = capsys.readouterr().err
         assert "no Python files changed" in err
-        assert err.splitlines()[-1] == "[impacted] FAIL (cheap checks failed: mypy)"
+        assert err.splitlines()[-1] == "[impacted] FAIL (checks failed: mypy)"
 
     def test_real_tail_no_base_becomes_1(self) -> None:
         rc = self._through_real_tail(
-            _impacted_early_exit_paths=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
+            _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
             _resolve_diff_base=MagicMock(return_value=None),
         )
         assert rc == 1
@@ -4481,7 +3476,7 @@ class TestImpactedCheapChecks:
     def test_real_tail_pass_becomes_1(self) -> None:
         run_pass = MagicMock(return_value=(quality_gate._IMPACTED_PASS, False))
         rc = self._through_real_tail(
-            _impacted_early_exit_paths=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
+            _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
             _resolve_diff_base=MagicMock(return_value="origin/main"),
             _run_impacted_pass=run_pass,
         )
@@ -4497,7 +3492,7 @@ class TestImpactedCheapChecks:
         )
         rebuild = MagicMock()
         rc = self._through_real_tail(
-            _impacted_early_exit_paths=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
+            _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
             _resolve_diff_base=MagicMock(return_value="origin/main"),
             _run_impacted_pass=run_pass,
             _rebuild_testmon_baseline=rebuild,
@@ -4511,13 +3506,13 @@ class TestImpactedCheapChecks:
         simultaneous test failure keeps its exit code, with the note line."""
         run_pass = MagicMock(return_value=(quality_gate._IMPACTED_TESTS_FAILED, False))
         rc = self._through_real_tail(
-            _impacted_early_exit_paths=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
+            _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
             _resolve_diff_base=MagicMock(return_value="origin/main"),
             _run_impacted_pass=run_pass,
         )
         assert rc == 1
         run_pass.assert_called_once_with("origin/main")
-        assert capsys.readouterr().err.splitlines()[-1] == "[impacted] note: cheap checks also failed: mypy"
+        assert capsys.readouterr().err.splitlines()[-1] == "[impacted] note: checks also failed: mypy"
 
     @pytest.mark.parametrize("mypy_passes", [False, True], ids=["mypy-fails", "all-pass"])
     def test_config_only_change_set_is_checked(
@@ -4529,7 +3524,7 @@ class TestImpactedCheapChecks:
         with (
             self._seams(
                 _impacted_cheap_checks=_REAL_IMPACTED_CHEAP_CHECKS,
-                _impacted_early_exit_paths=MagicMock(return_value=["pyproject.toml"]),
+                _change_set=MagicMock(return_value=["pyproject.toml"]),
                 _testmon_baseline_warm=MagicMock(return_value=True),
                 _resolve_diff_base=MagicMock(side_effect=AssertionError("early exit expected")),
             ),
@@ -4546,16 +3541,7 @@ class TestImpactedCheapChecks:
             assert "[cheap-checks] PASS" in err
         else:
             assert rc == 1
-            assert err.splitlines()[-1] == "[impacted] FAIL (cheap checks failed: mypy)"
-
-
-_DIAGRAM_BLOCK = (
-    "flowchart TB\n"
-    '    a["A"]\n'
-    "    %% @out img/x.svg\n"
-    "    %% @canvas 200 100\n"
-    "    %% @node a at=10,10 size=100,50\n"
-)
+            assert err.splitlines()[-1] == "[impacted] FAIL (checks failed: mypy)"
 
 
 class TestTestmonSchemaVersion:
@@ -6126,7 +5112,7 @@ class TestSeedFollowCli:
         with (
             patch("sys.argv", ["quality_gate.py", "--seed-testmon-follow", "--seed-token", "T"]),
             patch.object(quality_gate, "seed_testmon_follow", return_value=5) as mock_follow,
-            patch.object(quality_gate, "_detect_scope") as mock_scope,
+            patch.object(quality_gate, "full_run") as mock_scope,
             pytest.raises(SystemExit) as exc,
         ):
             quality_gate.main()
@@ -6286,18 +5272,6 @@ class TestImpactedCli:
         assert exc.value.code == exit_code
         mock_check.assert_called_once_with()
 
-    def test_impacted_short_circuits_before_scope(self) -> None:
-        with (
-            patch("sys.argv", ["quality_gate.py", "--impacted"]),
-            patch.object(quality_gate, "check_impacted", return_value=0),
-            patch.object(quality_gate, "_detect_scope") as mock_scope,
-            patch.object(quality_gate, "_get_changed_files") as mock_changed,
-            pytest.raises(SystemExit),
-        ):
-            quality_gate.main()
-        for m in (mock_scope, mock_changed):
-            m.assert_not_called()
-
     def test_impacted_mutex_exits_2(self, capsys: pytest.CaptureFixture[str]) -> None:
         with (
             patch("sys.argv", ["quality_gate.py", "--impacted", "--quick", "tests/test_x.py"]),
@@ -6332,7 +5306,7 @@ class TestImpactedCli:
         with (
             patch("sys.argv", ["quality_gate.py", "--seed-testmon"]),
             patch.object(quality_gate, "seed_testmon", return_value=seed_code) as mock_seed,
-            patch.object(quality_gate, "_detect_scope") as mock_scope,
+            patch.object(quality_gate, "full_run") as mock_scope,
             pytest.raises(SystemExit) as exc,
         ):
             quality_gate.main()
@@ -6368,7 +5342,7 @@ class TestImpactedCli:
         with (
             patch("sys.argv", ["quality_gate.py", "--seed-testmon-status"]),
             patch.object(quality_gate, "seed_testmon_status", return_value=status_code) as mock_status,
-            patch.object(quality_gate, "_detect_scope") as mock_scope,
+            patch.object(quality_gate, "full_run") as mock_scope,
             pytest.raises(SystemExit) as exc,
         ):
             quality_gate.main()
@@ -6749,7 +5723,7 @@ def _patch_lane_files(paths: list[str] | None):
     """Patch the fail-closed lane change-set seam (review-fix #01: the
     lane check computes its own tracked-only, NUL-delimited change set —
     `None` means a git failure and must reach the fail-closed arm)."""
-    return patch.object(quality_gate, "_lane_changed_files", return_value=paths)
+    return patch.object(quality_gate, "_change_set", return_value=paths)
 
 
 class TestLaneCheckHelper:
@@ -6760,7 +5734,7 @@ class TestLaneCheckHelper:
     def test_skips_silently_when_no_issue_resolvable(self) -> None:
         with (
             patch.object(quality_gate, "_resolve_lane_issue", return_value=None),
-            patch.object(quality_gate, "_lane_changed_files") as files_mock,
+            patch.object(quality_gate, "_change_set") as files_mock,
         ):
             res = quality_gate._check_lane_targets()
         assert res == quality_gate.LaneCheckResult(None, None, None)
@@ -7165,66 +6139,6 @@ class TestLaneCheckImpactedCallSite:
             assert quality_gate.check_impacted() == 0
 
 
-class TestLaneCheckMainCallSite:
-    """Call site 2: `main()`, between `_get_changed_files()` and
-    `_detect_scope(...)`, for the full gate."""
-
-    def test_missing_declaration_fails_before_any_gate_runs(self) -> None:
-        with (
-            patch("sys.argv", ["quality_gate.py"]),
-            patch.object(quality_gate, "_get_changed_files", return_value=["scripts/qs/x.py"]),
-            _patch_lane_files(["scripts/qs/x.py"]),
-            _patch_lane_issue(),
-            _patch_lane_labels([]),
-            _patch_all_gates() as mocks,
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            quality_gate.main()
-        assert exc_info.value.code == 1
-        for m in mocks:
-            m.assert_not_called()
-
-    def test_warning_goes_to_stderr(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """Warning/FYI go to stderr, never into the result lines on stdout."""
-        with (
-            patch("sys.argv", ["quality_gate.py"]),
-            patch.object(
-                quality_gate,
-                "_get_changed_files",
-                return_value=["custom_components/quiet_solar/a.py", "mystery.bin"],
-            ),
-            _patch_lane_files(["custom_components/quiet_solar/a.py", "mystery.bin"]),
-            _patch_lane_issue(),
-            _patch_lane_labels(_LANE_FACTORY_TASK),
-            _patch_full_scope(),
-            _patch_all_gates(),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            quality_gate.main()
-        assert exc_info.value.code == 0
-        captured = capsys.readouterr()
-        assert "mystery.bin" not in captured.out
-        assert "custom_components/quiet_solar/a.py" in captured.err
-        assert "mystery.bin" in captured.err  # the unknown-path FYI
-
-    def test_quick_mode_never_runs_the_lane_check(self) -> None:
-        with (
-            patch("sys.argv", ["quality_gate.py", "--quick", "tests/qs"]),
-            patch.object(quality_gate, "_check_lane_targets") as lane_mock,
-            patch.object(
-                quality_gate,
-                "check_pytest_files",
-                return_value={"name": "pytest", "passed": True, "detail": ""},
-            ),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            quality_gate.main()
-        assert exc_info.value.code == 0
-        lane_mock.assert_not_called()
-
-
 class TestLaneCheckSubcommand:
     """`--lane-check` (reviews CR-3 + N-1): a cheap subcommand running the
     lane steps only — no pytest, no coverage — in the execution-mode
@@ -7258,20 +6172,19 @@ class TestLaneCheckSubcommand:
                 "_check_lane_targets",
                 return_value=quality_gate.LaneCheckResult(None, None, None),
             ) as lane_mock,
-            _patch_all_gates() as mocks,
+            patch.object(quality_gate, "full_run") as full_run,
+            patch.object(quality_gate, "check_impacted") as impacted,
             pytest.raises(SystemExit) as exc_info,
         ):
             quality_gate.main()
         assert exc_info.value.code == 0
         lane_mock.assert_called_once_with("QS_45")
-        for m in mocks:
-            m.assert_not_called()
+        full_run.assert_not_called()
+        impacted.assert_not_called()
 
     def test_git_failure_in_ci_fails_closed_end_to_end(self) -> None:
-        """Review-fix #01: `_get_changed_files` maps git failures to `[]`,
-        which silently degraded the CI job to declaration-only. The lane
-        check now computes its own FAIL-CLOSED change set: a git failure
-        (`None`) in CI exits non-zero from the subcommand."""
+        """The change set is fail-closed: a git failure (`None`) in CI exits
+        non-zero from the subcommand."""
         with (
             patch("sys.argv", ["quality_gate.py", "--lane-check"]),
             _patch_lane_files(None),
@@ -7371,77 +6284,6 @@ class TestFetchLaneLabelsTimeout:
             assert quality_gate._fetch_lane_labels(332, "QS_332") is None
 
 
-class TestLaneChangedFiles:
-    """Review-fix #01: the lane check's own change-set helper — tracked
-    paths only, NUL-delimited (`-z`, the QS-290 non-ASCII treatment),
-    returncode-checked and FAIL-CLOSED (`None` on any git failure, so the
-    CI fail-closed arm of `_check_lane_targets` is reachable where CI
-    actually runs)."""
-
-    def _fake_run(self, outputs: dict[str, tuple[int, str]]):
-        def fake_run(cmd, **kwargs):
-            key = " ".join(cmd)
-            for fragment, (rc, out) in outputs.items():
-                if fragment in key:
-                    return subprocess.CompletedProcess(cmd, rc, stdout=out, stderr="")
-            raise AssertionError(f"unexpected command: {cmd}")
-
-        return patch.object(quality_gate, "_run", side_effect=fake_run)
-
-    def test_union_of_the_three_tracked_diffs_sorted(self) -> None:
-        with self._fake_run(
-            {
-                "origin/main...HEAD": (0, "b.md\0a.py\0"),
-                "--cached": (0, "c.md\0"),
-                "diff --name-only -z HEAD": (0, "a.py\0d.md\0"),
-            }
-        ):
-            assert quality_gate._lane_changed_files() == ["a.py", "b.md", "c.md", "d.md"]
-
-    @pytest.mark.parametrize(
-        "failing", ["origin/main...HEAD", "--cached", "diff --name-only -z HEAD"]
-    )
-    def test_any_git_failure_returns_none(self, failing: str) -> None:
-        outputs = {
-            "origin/main...HEAD": (0, "a.py\0"),
-            "--cached": (0, ""),
-            "diff --name-only -z HEAD": (0, ""),
-        }
-        outputs[failing] = (128, "")
-        with self._fake_run(outputs):
-            assert quality_gate._lane_changed_files() is None
-
-    def test_non_ascii_paths_arrive_unquoted(self) -> None:
-        """`-z` emits raw bytes — no `core.quotePath` C-quoting, so
-        `docs/workflow/données.md` classifies factory, not unknown."""
-        with self._fake_run(
-            {
-                "origin/main...HEAD": (0, "docs/workflow/données.md\0"),
-                "--cached": (0, ""),
-                "diff --name-only -z HEAD": (0, ""),
-            }
-        ):
-            files = quality_gate._lane_changed_files()
-        assert files == ["docs/workflow/données.md"]
-        import targets as targets_mod
-
-        assert targets_mod.classify(files[0]) == "factory"
-
-    def test_untracked_files_are_not_listed(self) -> None:
-        """No `git ls-files --others` rung — tracked diffs only (the
-        untracked union stays in `_impacted_early_exit_paths`, for the
-        early-exit decision alone)."""
-        commands: list[list[str]] = []
-
-        def fake_run(cmd, **kwargs):
-            commands.append(list(cmd))
-            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-
-        with patch.object(quality_gate, "_run", side_effect=fake_run):
-            assert quality_gate._lane_changed_files() == []
-        assert all("ls-files" not in " ".join(cmd) for cmd in commands)
-
-
 class TestSeedModeSkipsLaneCheck:
     """Review-fix #01: AC-5's "never runs in --seed-testmon" clause was
     unpinned (only the `--quick` half had a dedicated skip test)."""
@@ -7534,3 +6376,523 @@ class TestFetchLaneLabelsNonDictJson:
             patch.object(quality_gate, "_run", side_effect=fake_run),
         ):
             assert quality_gate._fetch_lane_labels(332, "QS_332") is None
+
+
+# --- The dumb path: `--ci <job>` and the no-argument full run ---
+
+
+class _Steps:
+    """Stands in for `quality_gate._step`: records each command, returns a scripted exit code."""
+
+    def __init__(self, codes: dict[str, int] | None = None) -> None:
+        self.codes = codes or {}
+        self.calls: list[tuple[str, list[str], dict[str, str] | None]] = []
+
+    def __call__(self, name: str, cmd: list[str], env: dict[str, str] | None = None) -> int:
+        self.calls.append((name, cmd, env))
+        return self.codes.get(name, 0)
+
+    @property
+    def names(self) -> list[str]:
+        return [name for name, _, _ in self.calls]
+
+    def cmd(self, name: str) -> list[str]:
+        return next(cmd for step, cmd, _ in self.calls if step == name)
+
+    def env(self, name: str) -> dict[str, str]:
+        env = next(env for step, _, env in self.calls if step == name)
+        assert env is not None
+        return env
+
+
+class TestStep:
+    """`_step` runs a real command and hands back its real exit code."""
+
+    def test_exit_code_and_output_pass_through(self, capfd: pytest.CaptureFixture[str]) -> None:
+        rc = quality_gate._step("demo", [sys.executable, "-c", "import sys; print('hello'); sys.exit(3)"])
+        assert rc == 3
+        out = capfd.readouterr().out
+        assert "hello" in out
+        assert "[demo] FAIL (exit 3)" in out
+
+    def test_missing_executable_is_127(self, capfd: pytest.CaptureFixture[str]) -> None:
+        assert quality_gate._step("demo", ["/nonexistent/tool"]) == 127
+        capfd.readouterr()
+
+    def test_runs_from_the_repo_root(self, capfd: pytest.CaptureFixture[str]) -> None:
+        quality_gate._step("demo", [sys.executable, "-c", "import os; print(os.getcwd())"])
+        assert str(quality_gate.REPO_ROOT) in capfd.readouterr().out
+
+
+class TestCiJobs:
+    def test_lint_covers_product_and_harness_and_runs_both_commands(self) -> None:
+        steps = _Steps({"ruff_lint": 1})
+        with patch.object(quality_gate, "_step", steps):
+            assert quality_gate.ci_lint() == 1
+        assert steps.names == ["ruff_lint", "ruff_format"]
+        for name, args in (("ruff_lint", ["check"]), ("ruff_format", ["format", "--check"])):
+            cmd = steps.cmd(name)
+            assert cmd[:3] == [quality_gate.VENV_PYTHON, "-m", "ruff"]
+            assert cmd[3:] == [*args, "custom_components/quiet_solar/", "scripts/qs/"]
+
+    def test_lint_passes_when_both_pass(self) -> None:
+        with patch.object(quality_gate, "_step", _Steps()):
+            assert quality_gate.ci_lint() == 0
+
+    def test_lint_fails_on_format_alone(self) -> None:
+        with patch.object(quality_gate, "_step", _Steps({"ruff_format": 1})):
+            assert quality_gate.ci_lint() == 1
+
+    def test_typecheck_is_mypy_on_the_product_only(self) -> None:
+        steps = _Steps({"mypy": 2})
+        with patch.object(quality_gate, "_step", steps):
+            assert quality_gate.ci_typecheck() == 2
+        assert steps.cmd("mypy") == [quality_gate.VENV_PYTHON, "-m", "mypy", "custom_components/quiet_solar/"]
+
+    def test_impacted_and_ci_run_the_same_lint_and_type_commands(self) -> None:
+        """One command per tool: what passes before the commit is what CI runs."""
+        steps = _Steps()
+        captured: list[list[str]] = []
+
+        def fake_run(cmd: list[str], *_a: Any, **_k: Any) -> subprocess.CompletedProcess[str]:
+            captured.append(cmd)
+            return _cp(0)
+
+        with patch.object(quality_gate, "_step", steps), patch.object(quality_gate, "_run", side_effect=fake_run):
+            quality_gate.ci_lint()
+            quality_gate.ci_typecheck()
+            quality_gate.check_ruff_lint()
+            quality_gate.check_ruff_format()
+            quality_gate.check_mypy()
+        assert captured == [steps.cmd("ruff_lint"), steps.cmd("ruff_format"), steps.cmd("mypy")]
+
+    def test_shard_command_and_environment(self, tmp_path: Path) -> None:
+        steps = _Steps({"shard 2/4": 1})
+        with (
+            patch.object(quality_gate, "_step", steps),
+            patch.object(quality_gate, "_record_collected_total") as collect,
+        ):
+            assert quality_gate.ci_shard(2, tmp_path / "out") == 1
+        collect.assert_not_called()
+        cmd = steps.cmd("shard 2/4")
+        assert cmd[:4] == [quality_gate.VENV_PYTHON, "-m", "pytest", "tests/"]
+        assert cmd[cmd.index("-n") + 1] == "auto"
+        assert cmd[cmd.index("--splits") + 1] == str(quality_gate.CI_SPLITS)
+        assert cmd[cmd.index("--group") + 1] == "2"
+        assert "--cov=custom_components/quiet_solar" in cmd
+        assert f"--junitxml={tmp_path / 'out' / 'junit-shard-2.xml'}" in cmd
+        env = steps.env("shard 2/4")
+        assert env["TZ"] == "Europe/Paris"
+        assert env["COVERAGE_CORE"] == "sysmon"
+        assert env["COVERAGE_FILE"] == str(tmp_path / "out" / ".coverage.shard-2")
+        assert (tmp_path / "out").is_dir()
+
+    @pytest.mark.parametrize(
+        ("summary", "expected"),
+        [("40 tests collected in 1.2s", "40"), ("12/40 tests collected (28 deselected) in 1.2s", "12")],
+        ids=["plain", "deselected"],
+    )
+    def test_shard_1_records_the_collected_total(self, tmp_path: Path, summary: str, expected: str) -> None:
+        steps = _Steps()
+        collected = subprocess.CompletedProcess([], 0, stdout=f"tests/test_a.py::test_x\n\n{summary}\n", stderr="")
+        with (
+            patch.object(quality_gate, "_step", steps),
+            patch.object(quality_gate.subprocess, "run", return_value=collected) as run,
+        ):
+            assert quality_gate.ci_shard(1, tmp_path) == 0
+        assert (tmp_path / "total-collected.txt").read_text().strip() == expected
+        assert "--collect-only" in run.call_args.args[0]
+        assert run.call_args.kwargs["env"]["TZ"] == "Europe/Paris"
+        assert steps.names == ["shard 1/4"]
+
+    @pytest.mark.parametrize(
+        ("returncode", "stdout", "expected"),
+        [(2, "ERROR collecting tests/test_a.py\n", 2), (0, "nothing useful\n", 1)],
+        ids=["collection-error", "no-summary"],
+    )
+    def test_shard_1_fails_without_running_when_the_count_is_unknown(
+        self, tmp_path: Path, returncode: int, stdout: str, expected: int
+    ) -> None:
+        steps = _Steps()
+        collected = subprocess.CompletedProcess([], returncode, stdout=stdout, stderr="")
+        with (
+            patch.object(quality_gate, "_step", steps),
+            patch.object(quality_gate.subprocess, "run", return_value=collected),
+        ):
+            assert quality_gate.ci_shard(1, tmp_path) == expected
+        assert steps.calls == []
+        assert not (tmp_path / "total-collected.txt").exists()
+
+    def test_aggregate_runs_every_check_in_order(self, tmp_path: Path) -> None:
+        steps = _Steps()
+        with (
+            patch.object(quality_gate, "_step", steps),
+            patch.object(quality_gate, "check_translations", return_value={"name": "translations", "passed": True}),
+        ):
+            assert quality_gate.ci_aggregate(tmp_path) == 0
+        assert steps.names == ["reconcile", "coverage combine", "coverage report"]
+        reconcile = steps.cmd("reconcile")
+        assert reconcile[1] == str(quality_gate.SCRIPT_DIR / "ci_reconcile_shards.py")
+        assert reconcile[2:] == [str(tmp_path), "--splits", str(quality_gate.CI_SPLITS)]
+        assert steps.cmd("coverage combine")[1:] == ["-m", "coverage", "combine", "--keep", str(tmp_path)]
+        assert steps.cmd("coverage report")[1:] == ["-m", "coverage", "report", "--show-missing", "--fail-under=100"]
+        # The combined data stays beside the shards, away from the repo's own `.coverage`.
+        for name in ("coverage combine", "coverage report"):
+            assert steps.env(name)["COVERAGE_FILE"] == str(tmp_path / ".coverage")
+
+    @pytest.mark.parametrize(
+        ("codes", "translations_pass", "expected_rc", "expected_steps"),
+        [
+            ({}, False, 1, ["reconcile", "coverage combine", "coverage report"]),
+            ({"reconcile": 1}, True, 1, ["reconcile", "coverage combine", "coverage report"]),
+            ({"coverage report": 2}, True, 2, ["reconcile", "coverage combine", "coverage report"]),
+            ({"coverage combine": 1}, True, 1, ["reconcile", "coverage combine"]),
+        ],
+        ids=["translations-stale", "shards-do-not-reconcile", "coverage-below-100", "nothing-to-combine"],
+    )
+    def test_aggregate_fails_when_any_check_fails(
+        self,
+        tmp_path: Path,
+        codes: dict[str, int],
+        translations_pass: bool,
+        expected_rc: int,
+        expected_steps: list[str],
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        steps = _Steps(codes)
+        translations = {"name": "translations", "passed": translations_pass, "detail": "en.json was outdated"}
+        with (
+            patch.object(quality_gate, "_step", steps),
+            patch.object(quality_gate, "check_translations", return_value=translations),
+        ):
+            assert quality_gate.ci_aggregate(tmp_path) == expected_rc
+        assert steps.names == expected_steps
+        assert ("en.json was outdated" in capsys.readouterr().out) is (not translations_pass)
+
+    def test_doc_drift_checks_the_tracked_change_set(self) -> None:
+        steps = _Steps({"doc-drift": 1})
+        with (
+            patch.object(quality_gate, "_step", steps),
+            patch.object(quality_gate, "_change_set", return_value=["a.py", "docs/b.md"]) as change_set,
+        ):
+            assert quality_gate.ci_doc_drift("QS_12") == 1
+        change_set.assert_called_once_with(untracked=False)
+        cmd = steps.cmd("doc-drift")
+        assert cmd[1] == str(quality_gate.SCRIPT_DIR / "check_doc_drift.py")
+        assert cmd[2:] == ["--branch", "QS_12", "--paths", "a.py", "docs/b.md"]
+
+    def test_doc_drift_fails_closed_when_git_cannot_give_the_change_set(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        steps = _Steps()
+        with patch.object(quality_gate, "_step", steps), patch.object(quality_gate, "_change_set", return_value=None):
+            assert quality_gate.ci_doc_drift(None) == 1
+        assert steps.calls == []
+        assert "FAIL" in capsys.readouterr().out
+
+    def test_doc_drift_passes_on_a_branch_with_no_task(self, capfd: pytest.CaptureFixture[str]) -> None:
+        """A PR from a branch that is not `QS_<N>` has no story: the real checker still runs, and passes clean."""
+        with patch.object(quality_gate, "_change_set", return_value=["scripts/qs/quality_gate.py", "README.md"]):
+            assert quality_gate.ci_doc_drift("harness-simplification") == 0
+        capfd.readouterr()
+
+
+class TestFullRun:
+    def _run(self, **codes: int) -> tuple[int, list[str]]:
+        ran: list[str] = []
+
+        def check(name: str):  # type: ignore[no-untyped-def]
+            def _fn() -> int:
+                ran.append(name)
+                return codes.get(name, 0)
+
+            return _fn
+
+        with (
+            patch.object(quality_gate, "ci_lint", check("lint")),
+            patch.object(quality_gate, "ci_typecheck", check("typecheck")),
+            patch.object(quality_gate, "ci_translations", check("translations")),
+            patch.object(quality_gate, "full_suite", check("tests")),
+            patch.object(quality_gate, "_change_set", side_effect=AssertionError("the full run reads no change set")),
+            patch.object(quality_gate, "_run", side_effect=AssertionError("the full run captures nothing")),
+        ):
+            return quality_gate.full_run(), ran
+
+    def test_everything_runs_and_passes(self, capsys: pytest.CaptureFixture[str]) -> None:
+        assert self._run() == (0, ["lint", "typecheck", "translations", "tests"])
+        assert "All quality gates passed." in capsys.readouterr().out
+
+    def test_a_failure_does_not_stop_the_later_checks(self, capsys: pytest.CaptureFixture[str]) -> None:
+        rc, ran = self._run(lint=1, tests=5)
+        assert rc == 1
+        assert ran == ["lint", "typecheck", "translations", "tests"]
+        assert "FAILED gates: lint, tests" in capsys.readouterr().out
+
+    def test_exit_code_is_the_failing_checks_own(self, capsys: pytest.CaptureFixture[str]) -> None:
+        assert self._run(tests=5)[0] == 5
+        capsys.readouterr()
+
+    def test_the_suite_runs_whole_in_parallel_at_100_percent(self) -> None:
+        steps = _Steps()
+        with patch.object(quality_gate, "_step", steps):
+            assert quality_gate.full_suite() == 0
+        cmd = steps.cmd("tests")
+        assert cmd[:4] == [quality_gate.VENV_PYTHON, "-m", "pytest", "tests/"]
+        assert cmd[cmd.index("-n") + 1] == "auto"
+        assert "--cov=custom_components/quiet_solar" in cmd
+        assert "--cov-fail-under=100" in cmd
+        assert "--testmon" not in cmd
+        env = steps.env("tests")
+        assert env["TZ"] == "Europe/Paris"
+        assert env["COVERAGE_CORE"] == "sysmon"
+
+    def test_translations_check_reports_its_reason(self, capsys: pytest.CaptureFixture[str]) -> None:
+        stale = {"name": "translations", "passed": False, "detail": "en.json was outdated", "stderr": "boom"}
+        with patch.object(quality_gate, "check_translations", return_value=stale):
+            assert quality_gate.ci_translations() == 1
+        out = capsys.readouterr().out
+        assert "en.json was outdated" in out
+        assert "boom" in out
+
+
+class TestCiCli:
+    @staticmethod
+    def _main(*argv: str) -> int:
+        with patch("sys.argv", ["quality_gate.py", *argv]), pytest.raises(SystemExit) as exc:
+            quality_gate.main()
+        code = exc.value.code
+        assert isinstance(code, int)
+        return code
+
+    def test_no_argument_is_the_full_run(self) -> None:
+        with patch.object(quality_gate, "full_run", return_value=7) as full:
+            assert self._main() == 7
+        full.assert_called_once_with()
+
+    @pytest.mark.parametrize(
+        ("job", "function"),
+        [("lint", "ci_lint"), ("typecheck", "ci_typecheck")],
+    )
+    def test_jobs_without_arguments(self, job: str, function: str) -> None:
+        with patch.object(quality_gate, function, return_value=4) as fn, patch.object(quality_gate, "full_run") as full:
+            assert self._main("--ci", job) == 4
+        fn.assert_called_once_with()
+        full.assert_not_called()
+
+    def test_shard_and_aggregate_take_the_artifacts_directory(self, tmp_path: Path) -> None:
+        with patch.object(quality_gate, "ci_shard", return_value=0) as shard:
+            assert self._main("--ci", "shard", "--shard", "3", "--artifacts", str(tmp_path)) == 0
+        shard.assert_called_once_with(3, tmp_path.resolve())
+        with patch.object(quality_gate, "ci_aggregate", return_value=0) as aggregate:
+            assert self._main("--ci", "aggregate", "--artifacts", str(tmp_path)) == 0
+        aggregate.assert_called_once_with(tmp_path.resolve())
+
+    def test_artifacts_default_to_the_repo_root(self) -> None:
+        with patch.object(quality_gate, "ci_shard", return_value=0) as shard:
+            assert self._main("--ci", "shard", "--shard", "1") == 0
+        shard.assert_called_once_with(1, quality_gate.REPO_ROOT)
+
+    def test_doc_drift_takes_the_branch(self) -> None:
+        with patch.object(quality_gate, "ci_doc_drift", return_value=0) as drift:
+            assert self._main("--ci", "doc-drift", "--branch", "QS_12") == 0
+        drift.assert_called_once_with("QS_12")
+
+    @pytest.mark.parametrize(
+        "argv",
+        [
+            ["--ci", "shard"],
+            ["--ci", "shard", "--shard", "0"],
+            ["--ci", "shard", "--shard", "5"],
+            ["--ci", "lint", "--shard", "1"],
+            ["--ci", "lint", "--artifacts", "x"],
+            ["--ci", "lint", "--branch", "QS_1"],
+            ["--ci", "nope"],
+            ["--ci", "lint", "--impacted"],
+            ["--ci", "lint", "--quick", "tests/qs"],
+            ["--ci", "lint", "--lane-check"],
+            ["--ci", "lint", "--seed-testmon"],
+            ["--shard", "1"],
+            ["--artifacts", "x"],
+        ],
+        ids=lambda argv: " ".join(argv),
+    )
+    def test_usage_errors_exit_2(self, argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+        with patch.object(quality_gate, "full_run") as full, patch.object(quality_gate, "run_ci_job") as job:
+            assert self._main(*argv) == 2
+        full.assert_not_called()
+        job.assert_not_called()
+        capsys.readouterr()
+
+    def test_the_gate_loads_on_a_bare_interpreter(self) -> None:
+        """Two CI jobs run it with nothing installed: `-S` hides every third-party package."""
+        result = subprocess.run(
+            [sys.executable, "-S", str(SCRIPTS_DIR / "quality_gate.py"), "--help"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        assert "--ci" in result.stdout
+
+
+# --- What `--impacted` runs beside the testmon pass ---
+
+
+class TestImpactedExtraTests:
+    QS = "tests/qs"
+    GATE = "tests/test_quality_gate.py"
+    UI = "tests/test_dashboard_rendering.py"
+
+    @pytest.mark.parametrize(
+        ("paths", "expected"),
+        [
+            (["scripts/qs/agent_templates/qs-implement-task.md.j2"], ["tests/qs"]),
+            ([".claude/commands/implement-task.md"], ["tests/qs"]),
+            ([".claude/settings.json"], ["tests/qs"]),
+            (["docs/workflow/project-rules.md"], ["tests/qs"]),
+            ([".github/workflows/pr-quality.yml"], ["tests/qs"]),
+            (["scripts/worktree-setup.sh"], ["tests/qs"]),
+            (["pyproject.toml"], ["tests/qs"]),
+            (["CLAUDE.md"], ["tests/qs"]),
+            (["docs/agents/concepts/charger-budgeting.md"], ["tests/qs"]),
+            (["scripts/qs/quality_gate.py"], ["tests/test_quality_gate.py"]),
+            (["tests/test_quality_gate.py"], ["tests/test_quality_gate.py"]),
+            (["scripts/qs/targets.py"], ["tests/test_quality_gate.py"]),
+            (["scripts/qs/check_doc_drift.py"], ["tests/test_quality_gate.py"]),
+            (["custom_components/quiet_solar/ui/quiet_solar_dashboard_template.yaml.j2"], [UI]),
+            (["custom_components/quiet_solar/ui/resources/qs-car-card.js"], [UI]),
+            # What testmon follows on its own, or what no test reads.
+            (["scripts/qs/review_ledger.py"], []),
+            (["tests/qs/test_targets.py"], []),
+            (["custom_components/quiet_solar/ui/dashboard.py"], []),
+            (["custom_components/quiet_solar/home_model/load.py"], []),
+            (["custom_components/quiet_solar/strings.json"], []),
+            (["docs/stories/QS-12.story.md"], []),
+            (["README.md"], []),
+            ([], []),
+            (
+                ["scripts/qs/quality_gate.py", "docs/workflow/overview.md", "custom_components/quiet_solar/ui/a.j2"],
+                ["tests/qs", "tests/test_quality_gate.py", UI],
+            ),
+            (None, ["tests/qs", "tests/test_quality_gate.py", UI]),
+        ],
+        ids=lambda value: "+".join(value) if isinstance(value, list) and value else None,
+    )
+    def test_which_test_paths_a_change_set_calls_for(self, paths: list[str] | None, expected: list[str]) -> None:
+        assert quality_gate._impacted_extra_test_paths(paths) == expected
+
+    def test_nothing_runs_when_nothing_is_called_for(self) -> None:
+        with patch.object(quality_gate, "check_pytest_files") as run:
+            assert _REAL_IMPACTED_EXTRA_TESTS(["custom_components/quiet_solar/const.py"]) == []
+        run.assert_not_called()
+
+    def test_the_paths_run_without_coverage_and_pass(self, capsys: pytest.CaptureFixture[str]) -> None:
+        with patch.object(quality_gate, "check_pytest_files", return_value={"name": "pytest", "passed": True}) as run:
+            assert _REAL_IMPACTED_EXTRA_TESTS(["docs/workflow/overview.md", "scripts/qs/quality_gate.py"]) == []
+        run.assert_called_once_with(["tests/qs", "tests/test_quality_gate.py"])
+        assert "[extra-tests] PASS" in capsys.readouterr().err
+
+    def test_a_failure_is_reported_with_the_command_to_rerun(self, capsys: pytest.CaptureFixture[str]) -> None:
+        failed = {"name": "pytest", "passed": False, "detail": "FAILED tests/qs/test_x.py::test_y", "stderr": ""}
+        with patch.object(quality_gate, "check_pytest_files", return_value=failed):
+            assert _REAL_IMPACTED_EXTRA_TESTS(["CLAUDE.md"]) == ["extra_tests"]
+        err = capsys.readouterr().err
+        assert "[extra-tests] FAILED tests/qs/test_x.py::test_y" in err
+        assert "quality_gate.py --quick tests/qs" in err
+
+
+class TestImpactedDocDrift:
+    def test_clean_change_set_passes(self, capsys: pytest.CaptureFixture[str]) -> None:
+        with patch.object(quality_gate, "_run", return_value=_cp(0)) as run:
+            assert _REAL_IMPACTED_DOC_DRIFT(["a.py"]) == []
+        cmd = run.call_args.args[0]
+        assert cmd[0] == quality_gate.VENV_PYTHON
+        assert cmd[1:] == [str(quality_gate.SCRIPT_DIR / "check_doc_drift.py"), "--paths", "a.py"]
+        assert "[doc-drift] PASS" in capsys.readouterr().err
+
+    def test_a_stale_doc_fails_and_its_ways_out_are_printed(self, capsys: pytest.CaptureFixture[str]) -> None:
+        checker = _cp(1, stdout="stale: docs/agents/x.md\n  either update docs/agents/x.md\n", stderr="")
+        with patch.object(quality_gate, "_run", return_value=checker):
+            assert _REAL_IMPACTED_DOC_DRIFT(["a.py"]) == ["doc_drift"]
+        err = capsys.readouterr().err
+        assert "[doc-drift] stale: docs/agents/x.md" in err
+        assert "[doc-drift]   either update docs/agents/x.md" in err
+
+    def test_unknown_change_set_skips(self, capsys: pytest.CaptureFixture[str]) -> None:
+        with patch.object(quality_gate, "_run") as run:
+            assert _REAL_IMPACTED_DOC_DRIFT(None) == []
+        run.assert_not_called()
+        assert "[doc-drift] SKIP" in capsys.readouterr().err
+
+    def test_the_real_checker_judges_a_real_change_set(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """End to end against this repository's docs: a covered source alone is stale, with its doc it is not."""
+        source = "custom_components/quiet_solar/ha_model/charger.py"
+        doc = "docs/agents/concepts/charger-budgeting.md"
+        assert _REAL_IMPACTED_DOC_DRIFT([source]) == ["doc_drift"]
+        assert f"Doc-OK: {doc}" in capsys.readouterr().err
+        assert _REAL_IMPACTED_DOC_DRIFT([source, doc]) == []
+
+
+class TestImpactedSideChecksWiring:
+    """Doc drift and the extra tests fail the gate the way a cheap check does."""
+
+    @pytest.fixture(autouse=True)
+    def _warm_baseline(self, tmp_path: Path):
+        db = tmp_path / ".testmondata"
+        db.write_bytes(b"x")
+        with (
+            patch.object(quality_gate, "TESTMON_DATA", db),
+            patch.object(quality_gate, "COVERAGE_DATA", tmp_path / ".coverage"),
+            patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
+            patch.object(quality_gate, "_ensure_testmon_db_safe"),
+        ):
+            yield
+
+    @pytest.mark.parametrize(
+        ("doc_drift", "extra", "expected_rc", "last_line"),
+        [
+            ([], [], 0, None),
+            (["doc_drift"], [], 1, "[impacted] FAIL (checks failed: doc_drift)"),
+            ([], ["extra_tests"], 1, "[impacted] FAIL (checks failed: extra_tests)"),
+            (["doc_drift"], ["extra_tests"], 1, "[impacted] FAIL (checks failed: doc_drift, extra_tests)"),
+        ],
+        ids=["all-pass", "doc-drift", "extra-tests", "both"],
+    )
+    def test_a_side_failure_fails_a_passing_tail(
+        self,
+        doc_drift: list[str],
+        extra: list[str],
+        expected_rc: int,
+        last_line: str | None,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        paths = ["docs/workflow/overview.md"]
+        with (
+            _patch_early_exit(paths),
+            patch.object(quality_gate, "_impacted_doc_drift", return_value=doc_drift) as drift,
+            patch.object(quality_gate, "_impacted_extra_tests", return_value=extra) as extra_tests,
+            patch.object(quality_gate, "_check_impacted_tail", return_value=0) as tail,
+        ):
+            assert quality_gate.check_impacted() == expected_rc
+        drift.assert_called_once_with(paths)
+        extra_tests.assert_called_once_with(paths)
+        tail.assert_called_once()
+        if last_line:
+            assert capsys.readouterr().err.splitlines()[-1] == last_line
+
+    def test_a_harness_only_change_set_runs_the_harness_tests_before_the_early_exit(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """No `.py` changed: the testmon pass has nothing to do, the harness tests still run."""
+        failed = {"name": "pytest", "passed": False, "detail": "FAILED tests/qs/x", "stderr": ""}
+        with (
+            _patch_early_exit(["scripts/qs/agent_templates/_macros.md.j2"]),
+            patch.object(quality_gate, "_impacted_extra_tests", _REAL_IMPACTED_EXTRA_TESTS),
+            patch.object(quality_gate, "check_pytest_files", return_value=failed) as run,
+            patch.object(quality_gate, "_resolve_diff_base", side_effect=AssertionError("early exit expected")),
+        ):
+            assert quality_gate.check_impacted() == 1
+        run.assert_called_once_with(["tests/qs"])
+        err = capsys.readouterr().err
+        assert "no Python files changed" in err
+        assert err.splitlines()[-1] == "[impacted] FAIL (checks failed: extra_tests)"

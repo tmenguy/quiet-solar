@@ -26,20 +26,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements_test.txt
 
-      - name: Ruff lint
-        run: ruff check custom_components/quiet_solar/
-
-      - name: Ruff format check
-        run: ruff format --check custom_components/quiet_solar/
-
-      - name: MyPy type check
-        run: mypy custom_components/quiet_solar/
-
-      - name: Run tests with 100% coverage
-        env:
-          TZ: Europe/Paris
-          COVERAGE_CORE: sysmon
-        run: pytest tests/ -n auto --cov=custom_components/quiet_solar --cov-report=term-missing --cov-fail-under=100
+      # Lint, type check, translations and the whole suite at 100%
+      # coverage: the gate's no-argument run, the same checks as a PR.
+      - name: Quality gate
+        run: python scripts/qs/quality_gate.py
 
   hacs-validate:
     name: HACS Validation

@@ -22,12 +22,6 @@ Expected outcome:
 - `python scripts/qs/quality_gate.py --impacted` passes (dev-only
   changes carry no product-coverage delta, so that side is a fast
   no-op; the tooling's own testmon-selected tests still run).
-- For change sets touching any `tests/qs`-pinned non-Python file
-  (agent files, commands, workflow docs, `.claude/settings.json`) —
-  even when Python files changed too —
-  `python scripts/qs/quality_gate.py --quick tests/qs` also passes
-  before commit (testmon cannot see non-Python files, so `--impacted`
-  alone is blind there).
 - A story that turns out to hold several releases may be split before
   the PR opens, only on your yes (never a bug): the story is narrowed to
   slice 1 and `split_task.py` files the later slices as linked issues.

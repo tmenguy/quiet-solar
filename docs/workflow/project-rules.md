@@ -14,10 +14,10 @@ energy self-consumption through a constraint-based solver.
 ## Commands
 
 Activate `source venv/bin/activate` for all Python commands.
-`scripts/qs/quality_gate.py` is the **single test entry point** —
-it owns the cache, `pytest-xdist` parallelization,
-`COVERAGE_CORE=sysmon`, and scope detection. Raw `pytest` bypasses
-all four; use it only for ad-hoc single-node debugging.
+`scripts/qs/quality_gate.py` is the **single test entry point**, for
+agents and for CI — it owns `pytest-xdist` parallelization and
+`COVERAGE_CORE=sysmon`. Raw `pytest` bypasses both; use it only for
+ad-hoc single-node debugging.
 
 ```bash
 # Impacted-tests inner loop (QS-276) — the implement-phase pre-commit
@@ -39,16 +39,6 @@ all four; use it only for ad-hoc single-node debugging.
 # changed-line miss from an INCREMENTAL run it automatically rebuilds
 # the baseline and re-checks once — recovering from a drifted baseline
 # left by a killed run with NO manual file deletion ever required.
-# QS-290: a change set with NO .py file at all EXITS EARLY — no pytest,
-# no diff-cover, no `git fetch` — a handful of local git calls instead
-# of 10-24 s of work.
-# testmon fingerprints AST blocks in .py files only, so such a run could
-# never select a test, and diff-cover has no Python lines to score: the
-# verdict was ALREADY vacuous, the exit only stops paying for it. The
-# change set is computed against the MERGE-BASE (committed + staged +
-# unstaged + untracked), a superset of diff-cover's three-dot range, and
-# any git failure fails CLOSED (no exit). See "non-Python change sets"
-# below for what to run instead.
 # QS-290: the `origin/main` fetch is TTL-cached (10 min) on FETCH_HEAD,
 # so a TDD burst stops re-fetching. A stale base is OLDER, so the
 # changed-line set is a superset — a TTL hit can only turn a PASS into a
@@ -111,52 +101,13 @@ source venv/bin/activate && pytest tests/test_solver.py::test_function_name -v
 enforced in **CI on every PR** and is
 what actually guarantees full coverage. The implement phase ALWAYS
 runs `--impacted` before commit/PR and never substitutes the full gate
-locally (the only local full-gate run is an explicit user request). For
-change sets touching any `tests/qs`-pinned non-Python file (agent
-files, commands, workflow docs, `.claude/settings.json`) — even when
-Python files changed too — also run
-`python scripts/qs/quality_gate.py --quick tests/qs` before commit
-(testmon cannot see non-Python files). The
+locally (the only local full-gate run is an explicit user request). The
 three iteration commands relate as: `--impacted` is the mandatory
 pre-commit gate (testmon-selected tests + changed-line 100% coverage +
 the CI-mirrored cheap checks (ruff lint, ruff format, mypy,
 translations when relevant), self-heals a drifted baseline); `--quick`
 is for hammering an explicit test path you already know. `--impacted`
 is mutually exclusive with `--quick`.
-
-**Non-Python change sets — `--quick` is the ONLY real check (QS-290).**
-When a change set contains no `.py` file at all, `--impacted` exits
-early and checks **nothing**: testmon fingerprints AST blocks in `.py`
-files only, so it could never select a test, and diff-cover has no
-Python lines to score. Its green is honest but empty — it was equally
-empty before the early exit, which merely stopped paying 10–24 s for it.
-So a `--quick` run is not a supplement there, it is **the**
-verification, and it stays mandatory. Which target depends on what
-changed — matching the hint the gate itself prints:
-
-| Non-Python change | Run |
-| --- | --- |
-| agent files, commands, workflow docs, `.claude/settings.json` | `python scripts/qs/quality_gate.py --quick tests/qs` |
-| `ui/*.j2` templates, `ui/resources/**` JS/CSS | `python scripts/qs/quality_gate.py --quick tests/test_dashboard_rendering.py` |
-
-(A failed git probe does **not** take the early exit — it fails closed
-and the full pipeline runs.)
-
-Exception (QS-371): a change set touching a lint/type-config or
-translations-source path still runs the CI-mirrored cheap checks — see
-the `check_impacted` docstring.
-
-*Cold baselines do not take the exit.* The exit requires a **warm**
-`.testmondata`, because "testmon could never select a test" is only true
-while it has a baseline: against a cold or purged one testmon
-select-alls, and those over-selected tests can fail. Skipping them would
-turn a real failure into a PASS, so a cold baseline falls through to the
-full run instead. On a warm baseline the deferred re-sync is a pure cost
-shift: the next `.py` run selects more tests than usual, once. One gap
-remains (#341): after a package install/upgrade/removal or a Python
-micro bump, testmon resets its environment fingerprint and would
-select-all, but the baseline still looks warm — so a non-`.py` run can
-be optimistic there until the next `.py` change set.
 
 **Raw-`pytest` grammar rule.** Allowed: `pytest <path>::<nodeid> [-v]`
 — the positional argument MUST contain `::`. Forbidden as a habitual
@@ -187,23 +138,6 @@ The detached seed accepts `--detached` (own process group) and
 an earlier still-running one (last-wins), and a stale baseline is always
 safe (new worktrees just over-select tests).
 
-**Carve-out — CI test workflows (QS-292).**
-`.github/workflows/pr-quality.yml` and
-`.github/workflows/release.yml` invoke `pytest` and `coverage`
-directly, by design. The raw-`pytest` grammar rule and the
-"`quality_gate.py` is the single test entry point" rule govern
-*interactive and agent* commands, not CI. Where the PR suite is
-sharded, the job providing the required status check on `main` ends in
-a single authoritative fail-under-100 coverage verdict over the whole
-of `custom_components/quiet_solar/` — spelled
-`pytest --cov-fail-under=100` or `coverage report --fail-under=100`.
-
-**UI-only fast path.** When only `custom_components/quiet_solar/ui/*.j2`
-templates and `custom_components/quiet_solar/ui/resources/**` assets
-change (optionally mixed with dev-only paths), the gate runs only
-`tests/test_dashboard_rendering.py` plus any changed test files —
-skipping ruff, mypy, translations, and full coverage.
-
 ## Architecture constraints
 
 - **Two-layer boundary**: `home_model/` NEVER imports `homeassistant.*`. `ha_model/` bridges both.
@@ -220,13 +154,9 @@ The agent-facing documentation hierarchy lives under
 via `covers:` frontmatter. The drift checker
 `scripts/qs/check_doc_drift.py` validates that every `covers:` path
 exists and flags docs whose source was modified without a
-co-modification. The four orchestrator agents
-([qs-create-plan](../../scripts/qs/agent_templates/qs-create-plan.md.j2),
-[qs-diagnose-task](../../scripts/qs/agent_templates/qs-diagnose-task.md.j2),
-[qs-implement-task](../../scripts/qs/agent_templates/qs-implement-task.md.j2),
-[qs-implement-setup-task](../../scripts/qs/agent_templates/qs-implement-setup-task.md.j2)) wire the
-checker into their phase protocol — the implement agents twice: on the
-staged diff before the commit, and on the PR diff in their review loop. Taxonomy: **concept** (one source
+co-modification. `--impacted` and CI's `doc-drift` job run it on the
+change set: a doc it lists is settled by updating it, or by one line in
+the task's story, `Doc-OK: <doc path> — <reason>`. Taxonomy: **concept** (one source
 file), **principle** (cross-cutting rule), **use-case** (end-to-end
 scenario), **persona** (user archetype).
 
@@ -256,11 +186,6 @@ for variables and `[% %]` for blocks. Never write a literal `[[` or `[%`
 inside a template (a Markdown reference link such as `[[x]](…)` must be
 avoided); a violation raises `TemplateSyntaxError` → `RenderError` in the
 template tests.
-
-Because testmon cannot see non-Python files, a change set touching
-`scripts/qs/agent_templates/**` (or any `tests/qs`-pinned non-Python file)
-must run `python scripts/qs/quality_gate.py --quick tests/qs` as a
-pre-commit supplement to `--impacted`.
 
 ## Workflow routing
 
@@ -319,7 +244,7 @@ classification, declaration truth table) — one machine-readable
 definition, consumed by `fetch_issue.py`, `setup_task.py`, and the
 quality gate.
 
-The **lane check** runs in `--impacted`, the full gate, and the CI
+The **lane check** runs in `--impacted` and the CI
 `--lane-check` job: a **missing declaration fails**; a **cross-target
 diff warns loudly but never fails** — purpose, not path, is the
 classifier (a product-declared fix that must also enhance a test tool
