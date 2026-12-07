@@ -44,7 +44,8 @@ Three cycles, three responsibilities:
 per cycle) and **amps-gated like a load** (`_battery_gate`): delta =
 amps(new power) − amps(reference), the power being the grid-charge power the
 command really asserts (`battery.commanded_grid_charge_power`: the consign of a
-`CMD_FORCE_CHARGE` with the switch ON on a usable number, else 0 — QS-491) and
+`CMD_FORCE_CHARGE` with the switch ON on a number `ok` or `unusable`, else 0 —
+QS-491) and
 the reference the **measured** grid-charge
 reading while the current command is a force charge. A delta ≤ 0 on every
 phase skips the gate; a refused command is dropped with a `FORBID` warning
@@ -75,12 +76,12 @@ dropped (`drop_running_command`: rung and lost-control clock go with it),
 `launch_command(CMD_IDLE, recheck=True)` is called (absorbed, stack cleared,
 when a `CMD_IDLE` is already in flight) and `check_and_relaunch_command`
 runs. The marker clears once `CMD_IDLE` is confirmed with nothing in flight
-or stacked — QS then touches nothing more — and whenever the battery block
-of a driving mode runs. A battery QS never commanded, a disabled battery
-and `home_mode is None` are never touched. Errors are logged, never raised.
-`_drives_battery()` (mode set, not `off` / `sensors only`, battery in use)
-and the marker also decide whether `remove_device` releases the grid-charge
-number on unload (D8).
+or stacked — QS then touches nothing more — whenever the battery block of a
+driving mode runs, and when the battery is removed or disabled
+(`remove_device`: a pending release never carries over to the next battery).
+A battery QS never commanded, a disabled battery and `home_mode is None` are
+never touched. Errors are logged, never raised. `remove_device` writes
+nothing to a removed or disabled battery (D8).
 
 Each cycle is guarded by an `asyncio.Lock` to prevent re-entrance.
 The locks are independent (state polling and load management can

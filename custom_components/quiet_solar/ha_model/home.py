@@ -2079,11 +2079,8 @@ class QSHome(QSDynamicGroup):
         device.home = self
 
         if isinstance(device, QSBattery):
-            # F-020 / QS-491 D8: no forced charge may outlive QS — but in a home mode that does
-            # not drive the battery, once released, a manual charge is the user's and survives
-            if self._drives_battery() or self._battery_release_pending:
-                device.schedule_grid_charge_release()
-            # a pending release belongs to this battery, never to the next one (QS-491 F-005)
+            # QS-491 D8: a removed or disabled battery gets nothing written; a pending release
+            # belongs to this battery, never to the next one (F-005)
             self._battery_release_pending = False
             self.physical_battery = None
         elif isinstance(device, QSCar):
@@ -3199,15 +3196,6 @@ class QSHome(QSDynamicGroup):
         if accepted:
             await battery.launch_command(time, current, ctxt="current command no longer set", recheck=True)
         return delta
-
-    def _drives_battery(self) -> bool:
-        """QS-491 D5 / D8: the home mode drives the battery (set, not off / sensors only, battery in use)."""
-        if self.home_mode is None or self.home_mode in [
-            QSHomeMode.HOME_MODE_OFF.value,
-            QSHomeMode.HOME_MODE_SENSORS_ONLY.value,
-        ]:
-            return False
-        return self.battery is not None
 
     async def _release_battery(self, time: datetime) -> None:
         """QS-491 D5: in a home mode that does not drive the battery, undo once what QS left running.

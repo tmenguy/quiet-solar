@@ -196,11 +196,10 @@ they match vacuously (a fully-unconfigured battery probes `True`, not
   `max_charging_power` (wide open), then `P` to the grid number (snap down,
   write time stamped) **last**. A grid value of 0 is written **first**. The
   probe compares the landed value; a 0 reading never confirms a charge.
-- **Unload** (F-020; QS-491 D8): `schedule_grid_charge_release` (from
-  `QSHome.remove_device`) is a best-effort single write of 0 on a number
-  `ok` or `stop_only`, whatever the switch — made only when the home drives
-  the battery or a release is pending, so a manual charge started in a
-  non-driving mode survives a reload.
+- **Unload / disable** (QS-491 D8): a removed or disabled battery gets
+  nothing written — QS-457's F-020 unload write of 0 is gone. A device
+  charge left running bounds itself (hence the short-lived device charge
+  recommended below).
 - **Quantum** (D15): `grid_charge_quantum_w = max(50 W, number step)`.
 - **Chargers** (D8): during a force charge,
   `get_current_battery_asked_change_for_outside_production_system()`

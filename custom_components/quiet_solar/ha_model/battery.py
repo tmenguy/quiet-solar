@@ -415,17 +415,6 @@ class QSBattery(HADeviceMixin, Battery):
                 "set_grid_charge_power: battery error setting grid charge power %s", e, exc_info=True, stack_info=True
             )
 
-    def schedule_grid_charge_release(self) -> None:
-        """Unload / removal (F-020, QS-491 D8): best-effort single write of 0, so no forced charge outlives QS.
-
-        Written on a number `ok` or `stop_only`, whatever the switch (D1); the home
-        decides whether to call it (only while it drives the battery or a release
-        is pending).
-        """
-        if self.grid_charge_power_number is None:
-            return
-        self.hass.async_create_task(self.set_grid_charge_power(0))
-
     def grid_charge_write_age_s(self, time: datetime) -> float | None:
         """Seconds since the last grid-charge write (None = never)."""
         if self._grid_charge_last_write_time is None:

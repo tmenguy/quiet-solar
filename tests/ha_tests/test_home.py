@@ -3350,22 +3350,6 @@ async def test_force_charge_delta_carried_to_loads(hass: HomeAssistant, home_con
     load.launch_command.assert_awaited()
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        "rewrite",
-        "never_written",
-        "attempt_grace",
-        "write_grace",
-        "refused_twice",
-        "full",
-        "running",
-        "no_plan",
-        "plan_differs",
-        "confirmed",
-        "not_forced",
-    ],
-)
 async def _qs457_load_home(hass: HomeAssistant, home_config_entry: ConfigEntry, current_power: float | None):
     await hass.config_entries.async_setup(home_config_entry.entry_id)
     await hass.async_block_till_done()
@@ -3805,29 +3789,24 @@ async def test_release_marker_cleared_when_home_drives_battery(
     assert home._battery_release_pending is False
 
 
+@pytest.mark.parametrize("pending", [False, True])
 @pytest.mark.parametrize(
-    ("mode", "pending", "released"),
-    [
-        (QSHomeMode.HOME_MODE_ON.value, False, True),
-        (QSHomeMode.HOME_MODE_NO_SOLAR.value, False, True),
-        (QSHomeMode.HOME_MODE_OFF.value, True, True),
-        (QSHomeMode.HOME_MODE_OFF.value, False, False),
-        (QSHomeMode.HOME_MODE_CHARGER_ONLY.value, False, False),
-        (None, False, False),
-    ],
+    "mode",
+    [QSHomeMode.HOME_MODE_ON.value, QSHomeMode.HOME_MODE_OFF.value, QSHomeMode.HOME_MODE_CHARGER_ONLY.value, None],
 )
-async def test_remove_battery_releases_grid_charge(
-    hass: HomeAssistant, home_config_entry: ConfigEntry, mode, pending: bool, released: bool
+async def test_remove_battery_writes_nothing(
+    hass: HomeAssistant, home_config_entry: ConfigEntry, qs491_service_calls, mode, pending: bool
 ) -> None:
-    """F-020 / QS-491 AC-9b (D8): unload writes 0 only while the home drives the battery or a release is pending."""
-    home, battery = await _qs457_home_with_battery(hass, home_config_entry, grid_reading="3000")
-    battery.schedule_grid_charge_release = MagicMock()
+    """QS-491 D8 (F-011): a removed or disabled battery gets nothing written, whatever the mode."""
+    home, battery = await _qs491_home_with_real_battery(hass, home_config_entry, grid_reading="3000")
+    battery.current_command = _force(3000.0)
     home.home_mode = mode
     home._battery_release_pending = pending
 
     home.remove_device(battery)
+    await hass.async_block_till_done()
 
-    assert battery.schedule_grid_charge_release.call_count == (1 if released else 0)
+    assert qs491_service_calls == []
     assert home.physical_battery is None
     # QS-491 F-005: a pending release belongs to the removed battery, never to the next one
     assert home._battery_release_pending is False

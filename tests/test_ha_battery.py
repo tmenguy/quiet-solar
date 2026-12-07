@@ -2782,40 +2782,6 @@ def _real_is_value_full(battery):
 
 
 @pytest.mark.parametrize(
-    ("status", "switch_on", "expected_writes"),
-    [
-        ("ok", True, [0]),
-        ("ok", False, [0]),
-        ("stop_only", True, [0]),
-        ("unusable", True, []),
-        ("missing", True, []),
-    ],
-)
-@pytest.mark.asyncio
-async def test_release_grid_charge_on_removal(
-    hass,
-    battery_config_entry,
-    battery_home,
-    battery_hass_data,
-    recorded_service_calls,
-    status,
-    switch_on,
-    expected_writes,
-):
-    """F-020 / QS-491 D8: unload writes 0 once on a number ok or stop_only, whatever the switch."""
-    extra = {CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER: None} if status == "missing" else {}
-    battery = _grid_battery(hass, battery_config_entry, battery_home, **extra)
-    if status == "unusable":
-        await _async_set_state(hass, "number.grid_charge", STATE_UNAVAILABLE)
-    else:
-        await _grid_reads(hass, "3000", _STOP_ONLY_ATTRS if status == "stop_only" else None)
-    battery.qs_battery_grid_charge_off_peak = switch_on
-    battery.schedule_grid_charge_release()
-    await hass.async_block_till_done()
-    assert _grid_writes(recorded_service_calls) == expected_writes
-
-
-@pytest.mark.parametrize(
     ("status", "switch_on", "expected"),
     [("ok", True, 3000.0), ("ok", False, 0.0), ("stop_only", True, 0.0), ("missing", True, 0.0)],
 )
