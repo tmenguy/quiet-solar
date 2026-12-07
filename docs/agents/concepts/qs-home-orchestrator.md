@@ -42,8 +42,10 @@ Three cycles, three responsibilities:
 
 **Launch gates (QS-457)**: the battery command is popped (oldest due, one
 per cycle) and **amps-gated like a load** (`_battery_gate`): delta =
-amps(new power) − amps(reference), the power being the total consign of a
-`CMD_FORCE_CHARGE` (else 0) and the reference the **measured** grid-charge
+amps(new power) − amps(reference), the power being the grid-charge power the
+command really asserts (`battery.commanded_grid_charge_power`: the consign of a
+`CMD_FORCE_CHARGE` with the switch ON on a usable number, else 0 — QS-491) and
+the reference the **measured** grid-charge
 reading while the current command is a force charge. A delta ≤ 0 on every
 phase skips the gate; a refused command is dropped with a `FORBID` warning
 (the next solve re-emits slot 0). An accepted positive delta starts the load

@@ -144,6 +144,11 @@ class QSBattery(HADeviceMixin, Battery):
 
         return ret
 
+    def commanded_grid_charge_power(self, command: LoadCommand) -> float:
+        """Grid-charge power (W) the command really asserts on the number (QS-491 D2); 0 when none."""
+        grid = self._command_to_values(command)["grid_charge_power"]
+        return float(grid) if grid is not None else 0.0
+
     async def execute_command(self, time: datetime, command: LoadCommand) -> bool | None:
 
         if command.is_like(CMD_GREEN_CHARGE_ONLY):

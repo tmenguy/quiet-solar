@@ -2083,6 +2083,8 @@ class QSHome(QSDynamicGroup):
             # not drive the battery, once released, a manual charge is the user's and survives
             if self._drives_battery() or self._battery_release_pending:
                 device.schedule_grid_charge_release()
+            # a pending release belongs to this battery, never to the next one (QS-491 F-005)
+            self._battery_release_pending = False
             self.physical_battery = None
         elif isinstance(device, QSCar):
             for charger in self._chargers:
@@ -3139,16 +3141,13 @@ class QSHome(QSDynamicGroup):
 
     # ---- QS-457 / QS-491: battery launch gate (D2c), re-check (D4) and release (D5) ----
 
-    def _battery_command_power(self, command: LoadCommand) -> float:
-        """Grid power a battery command asks for: the total consign of a force charge, else 0."""
-        return float(command.power_consign) if command.is_like(CMD_FORCE_CHARGE) else 0.0
-
     def _battery_gate(
         self, battery: QSBattery, command: LoadCommand, time: datetime, warn: bool = True
     ) -> tuple[bool, list[float | int]]:
         """Amps gate of a battery command, like a load (D2c).
 
-        Delta = amps(new power) - amps(reference), the reference being the
+        Delta = amps(new power) - amps(reference), the new power being the grid
+        power the command asserts (QS-491 F-001), the reference being the
         MEASURED grid-charge reading while the current command is a force
         charge (an ended device charge reads 0), else 0. A delta <= 0 on every
         phase skips the gate. Returns (accepted, positive delta to carry).
@@ -3159,7 +3158,9 @@ class QSHome(QSDynamicGroup):
         if current is not None and current.is_like(CMD_FORCE_CHARGE):
             reference = float(battery.get_grid_charge_power() or 0)
         delta = diff_amps(
-            battery.get_phase_amps_from_power_for_budgeting(self._battery_command_power(command)),
+            # QS-491 F-001: the power the command really asserts — a force charge that now asserts 0
+            # (switch OFF, stop-only number) is a reduction, never refused, never a phantom delta
+            battery.get_phase_amps_from_power_for_budgeting(battery.commanded_grid_charge_power(command)),
             battery.get_phase_amps_from_power_for_budgeting(reference),
         )
         if all(d <= 0 for d in delta):

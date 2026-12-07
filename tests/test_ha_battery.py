@@ -2813,3 +2813,20 @@ async def test_release_grid_charge_on_removal(
     battery.schedule_grid_charge_release()
     await hass.async_block_till_done()
     assert _grid_writes(recorded_service_calls) == expected_writes
+
+
+@pytest.mark.parametrize(
+    ("status", "switch_on", "expected"),
+    [("ok", True, 3000.0), ("ok", False, 0.0), ("stop_only", True, 0.0), ("missing", True, 0.0)],
+)
+@pytest.mark.asyncio
+async def test_commanded_grid_charge_power(
+    hass, battery_config_entry, battery_home, battery_hass_data, status, switch_on, expected
+):
+    """QS-491 F-001: the grid power a command really asserts (0 when nothing is asserted)."""
+    extra = {CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER: None} if status == "missing" else {}
+    battery = _grid_battery(hass, battery_config_entry, battery_home, **extra)
+    await _grid_reads(hass, "0", _STOP_ONLY_ATTRS if status == "stop_only" else None)
+    battery.qs_battery_grid_charge_off_peak = switch_on
+    assert battery.commanded_grid_charge_power(_forced(3000.0)) == expected
+    assert battery.commanded_grid_charge_power(CMD_ON) == 0.0

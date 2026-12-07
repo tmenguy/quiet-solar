@@ -1080,6 +1080,7 @@ async def test_home_update_loads_solver_path(
     # QS-457: the battery launch is amps-gated — real commands and a tuple-returning father
     battery.current_command = None
     battery.running_command = None
+    battery.commanded_grid_charge_power = MagicMock(return_value=0.0)
     battery.get_phase_amps_from_power_for_budgeting = lambda p: [p / 230.0, 0.0, 0.0]
     battery.father_device = MagicMock()
     battery.father_device.is_delta_current_acceptable = MagicMock(return_value=(True, [0.0, 0.0, 0.0]))
@@ -3583,6 +3584,27 @@ async def test_battery_recheck_current_command(
         assert "Error while re-checking command" in caplog.text
 
 
+@pytest.mark.parametrize("why_zero", ["switch_off", "stop_only"])
+async def test_battery_recheck_stop_gated_on_asserted_value(
+    hass: HomeAssistant, home_config_entry: ConfigEntry, qs491_service_calls, why_zero: str
+) -> None:
+    """QS-491 F-001: a confirmed force charge that now asserts 0 is a reduction — never refused, no phantom delta."""
+    home, battery = await _qs491_home_with_real_battery(hass, home_config_entry, grid_reading="1000")
+    if why_zero == "switch_off":
+        battery.qs_battery_grid_charge_off_peak = False
+    else:
+        hass.states.async_set(_GRID_NUMBER, "1000", {"unit_of_measurement": "W", "min": 0, "max": 20})
+    battery.current_command = _force(3000.0)
+    battery.is_value_full = MagicMock(return_value=False)
+    home.is_delta_current_acceptable = MagicMock(return_value=(False, [9.0, 0.0, 0.0]))
+
+    delta = await home._launch_battery_command(_QS457_T0)
+
+    home.is_delta_current_acceptable.assert_not_called()
+    assert delta == [0, 0, 0]
+    assert _qs491_grid_writes(qs491_service_calls) == [0]
+
+
 async def test_battery_recheck_escalates(
     hass: HomeAssistant, home_config_entry: ConfigEntry, qs491_service_calls, caplog
 ) -> None:
@@ -3807,3 +3829,5 @@ async def test_remove_battery_releases_grid_charge(
 
     assert battery.schedule_grid_charge_release.call_count == (1 if released else 0)
     assert home.physical_battery is None
+    # QS-491 F-005: a pending release belongs to the removed battery, never to the next one
+    assert home._battery_release_pending is False
