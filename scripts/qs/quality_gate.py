@@ -60,6 +60,7 @@ import math
 import os
 import re
 import shlex
+import shutil
 import signal
 import sqlite3
 import subprocess
@@ -3120,12 +3121,19 @@ def ci_shard(shard: int, artifacts: Path) -> int:
     Leaves `.coverage.shard-<n>` and `junit-shard-<n>.xml` in `artifacts`;
     shard 1 also records the collected total. A shard's own coverage report
     shows only what that shard exercised: the verdict is the aggregate job's.
+
+    The coverage data file is named relative to the repo root, where pytest
+    runs, and moved to `artifacts` afterwards. Some tests run a nested
+    `pytest --cov` in a scratch directory and inherit `COVERAGE_FILE`: a
+    relative name sends their data to their own directory, an absolute one
+    would make them erase the shard's.
     """
     artifacts.mkdir(parents=True, exist_ok=True)
     if shard == 1:
         collected = _record_collected_total(artifacts)
         if collected:
             return collected
+    data_file = f".coverage.shard-{shard}"
     cmd = [
         VENV_PYTHON,
         "-m",
@@ -3140,19 +3148,19 @@ def ci_shard(shard: int, artifacts: Path) -> int:
         f"--cov={PRODUCT_PACKAGE.rstrip('/')}",
         f"--junitxml={artifacts / f'junit-shard-{shard}.xml'}",
     ]
-    return _step(
-        f"shard {shard}/{CI_SPLITS}",
-        cmd,
-        _suite_env(COVERAGE_FILE=str(artifacts / f".coverage.shard-{shard}")),
-    )
+    rc = _step(f"shard {shard}/{CI_SPLITS}", cmd, _suite_env(COVERAGE_FILE=data_file))
+    if artifacts != REPO_ROOT:
+        for produced in REPO_ROOT.glob(f"{data_file}*"):
+            shutil.move(produced, artifacts / produced.name)
+    return rc
 
 
 def ci_aggregate(artifacts: Path) -> int:
     """The verdict over the shards: translations, shard reconciliation, 100% combined coverage.
 
-    The combined data file is kept in `artifacts`, and the shards' files are
-    left in place, so the job can be re-run on the same directory and a local
-    run leaves the repo's own `.coverage` alone.
+    The combined data file is written in `artifacts`, so a local run leaves
+    the repo's own `.coverage` alone. Combining consumes the shards' data
+    files: the job runs once per set of shards.
     """
     env = {**os.environ, "COVERAGE_FILE": str(artifacts / ".coverage")}
     translations = ci_translations()
@@ -3160,7 +3168,7 @@ def ci_aggregate(artifacts: Path) -> int:
         "reconcile",
         [VENV_PYTHON, str(SCRIPT_DIR / "ci_reconcile_shards.py"), str(artifacts), "--splits", str(CI_SPLITS)],
     )
-    coverage = _step("coverage combine", [VENV_PYTHON, "-m", "coverage", "combine", "--keep", str(artifacts)], env)
+    coverage = _step("coverage combine", [VENV_PYTHON, "-m", "coverage", "combine", str(artifacts)], env)
     if coverage == 0:
         coverage = _step(
             "coverage report",

@@ -6484,8 +6484,41 @@ class TestCiJobs:
         env = steps.env("shard 2/4")
         assert env["TZ"] == "Europe/Paris"
         assert env["COVERAGE_CORE"] == "sysmon"
-        assert env["COVERAGE_FILE"] == str(tmp_path / "out" / ".coverage.shard-2")
         assert (tmp_path / "out").is_dir()
+
+    def test_shard_coverage_data_is_written_at_the_root_then_moved(self, tmp_path: Path) -> None:
+        """A nested `pytest --cov` run by a test inherits `COVERAGE_FILE`: a relative
+        name keeps it away from the shard's data, wherever the artifacts go."""
+        root = tmp_path / "repo"
+        root.mkdir()
+        out = tmp_path / "out"
+        seen: dict[str, str] = {}
+
+        def fake_step(name: str, cmd: list[str], env: dict[str, str] | None = None) -> int:
+            assert env is not None
+            seen["COVERAGE_FILE"] = env["COVERAGE_FILE"]
+            # What pytest-cov leaves at the repo root: the data file, and a worker's stray one.
+            (root / ".coverage.shard-3").write_text("data")
+            (root / ".coverage.shard-3.host.42.XyZ").write_text("stray")
+            (root / ".coverage").write_text("the repo's own")
+            return 0
+
+        with patch.object(quality_gate, "REPO_ROOT", root), patch.object(quality_gate, "_step", fake_step):
+            assert quality_gate.ci_shard(3, out) == 0
+        assert seen["COVERAGE_FILE"] == ".coverage.shard-3"
+        assert sorted(p.name for p in out.iterdir()) == [".coverage.shard-3", ".coverage.shard-3.host.42.XyZ"]
+        assert sorted(p.name for p in root.iterdir()) == [".coverage"]
+
+    def test_shard_coverage_data_stays_when_the_artifacts_are_the_repo_root(self, tmp_path: Path) -> None:
+        """CI's layout: the upload step picks the files up where pytest left them."""
+
+        def fake_step(name: str, cmd: list[str], env: dict[str, str] | None = None) -> int:
+            (tmp_path / ".coverage.shard-2").write_text("data")
+            return 0
+
+        with patch.object(quality_gate, "REPO_ROOT", tmp_path), patch.object(quality_gate, "_step", fake_step):
+            assert quality_gate.ci_shard(2, tmp_path) == 0
+        assert (tmp_path / ".coverage.shard-2").read_text() == "data"
 
     @pytest.mark.parametrize(
         ("summary", "expected"),
@@ -6534,7 +6567,7 @@ class TestCiJobs:
         reconcile = steps.cmd("reconcile")
         assert reconcile[1] == str(quality_gate.SCRIPT_DIR / "ci_reconcile_shards.py")
         assert reconcile[2:] == [str(tmp_path), "--splits", str(quality_gate.CI_SPLITS)]
-        assert steps.cmd("coverage combine")[1:] == ["-m", "coverage", "combine", "--keep", str(tmp_path)]
+        assert steps.cmd("coverage combine")[1:] == ["-m", "coverage", "combine", str(tmp_path)]
         assert steps.cmd("coverage report")[1:] == ["-m", "coverage", "report", "--show-missing", "--fail-under=100"]
         # The combined data stays beside the shards, away from the repo's own `.coverage`.
         for name in ("coverage combine", "coverage report"):
