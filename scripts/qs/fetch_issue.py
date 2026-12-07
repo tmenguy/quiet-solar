@@ -37,18 +37,20 @@ def main() -> None:
     axes = targets.parse_axes(label_names)
     declaration_ok, _missing, _message = targets.validate_declaration(label_names)
 
-    output_json({
-        "issue_number": data["number"],
-        "title": data["title"],
-        "body": data["body"],
-        "labels": label_names,
-        "state": data["state"],
-        "kind": axes["kind"],
-        "target": axes["target"],
-        "lane": axes["lane"],
-        "declaration_complete": declaration_ok,
-        "branch": f"QS_{data['number']}",
-    })
+    output_json(
+        {
+            "issue_number": data["number"],
+            "title": data["title"],
+            "body": data["body"],
+            "labels": label_names,
+            "state": data["state"],
+            "kind": axes["kind"],
+            "target": axes["target"],
+            "lane": axes["lane"],
+            "declaration_complete": declaration_ok,
+            "branch": f"QS_{data['number']}",
+        }
+    )
 
 
 if __name__ == "__main__":

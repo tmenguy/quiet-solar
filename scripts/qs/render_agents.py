@@ -302,9 +302,7 @@ def render_all(
     work_dir = str(work_dir)
     if context is None:
         context = build_render_context(work_dir)
-    templates_path = (
-        Path(templates_dir) if templates_dir is not None else _default_templates_dir(work_dir)
-    )
+    templates_path = Path(templates_dir) if templates_dir is not None else _default_templates_dir(work_dir)
     out_path = Path(out_root) if out_root is not None else Path(work_dir)
 
     env = _make_env(templates_path)
@@ -335,9 +333,7 @@ def render_all(
         try:
             spec_for[stem] = models.resolve(context.get("lane"), stem)
         except models.ModelPolicyError as exc:
-            raise RenderError(
-                f"no model policy row for agent {stem!r}; add it to scripts/qs/models.py"
-            ) from exc
+            raise RenderError(f"no model policy row for agent {stem!r}; add it to scripts/qs/models.py") from exc
 
     # ``jinja2``'s loader raises NON-jinja2 exceptions on several load
     # failure modes — ``UnicodeDecodeError`` (⊂ ``ValueError``) on a

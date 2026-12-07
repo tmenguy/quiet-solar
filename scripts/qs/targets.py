@@ -157,10 +157,7 @@ def validate_declaration(labels: list[str]) -> tuple[bool, list[str], str]:
         present = _axis_labels(axis)
         if len(present) > 1:
             missing.append(axis)
-            problems.append(
-                f"exactly one {axis}:* label is required "
-                f"({len(present)} present: {', '.join(present)})"
-            )
+            problems.append(f"exactly one {axis}:* label is required ({len(present)} present: {', '.join(present)})")
             remove.extend(present)
             choose.append(f"exactly one of {choices}")
         elif not axes[axis]:
@@ -185,10 +182,7 @@ def validate_declaration(labels: list[str]) -> tuple[bool, list[str], str]:
         lines.append("fix with (run exactly as printed):")
         lines.append(f'  gh issue edit <N> --remove-label "{",".join(remove)}"')
     if choose:
-        lines.append(
-            "then add, via gh issue edit <N> --add-label, with the user's "
-            "chosen value substituted:"
-        )
+        lines.append("then add, via gh issue edit <N> --add-label, with the user's chosen value substituted:")
         lines.extend(f"  {item}" for item in choose)
     return False, missing, "\n".join(lines)
 

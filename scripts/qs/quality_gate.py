@@ -116,9 +116,7 @@ def _mypy_cmd() -> list[str]:
     return [VENV_PYTHON, "-m", "mypy", PRODUCT_PACKAGE]
 
 
-def _run(
-    cmd: list[str], cwd: str | None = None, timeout: float | None = None
-) -> subprocess.CompletedProcess[str]:
+def _run(cmd: list[str], cwd: str | None = None, timeout: float | None = None) -> subprocess.CompletedProcess[str]:
     """Run a subprocess, capturing stdout/stderr.
 
     `timeout` (QS-276 review-fix S1) bounds calls on the inner-loop hot
@@ -249,10 +247,7 @@ def _resolve_files_workers(count: int | None) -> str | None:
     if workers is None:
         return None
     if count is not None and count <= _SERIAL_MAX_TESTS:
-        sys.stderr.write(
-            f"[pytest] {count} tests <= {_SERIAL_MAX_TESTS} - single-process "
-            f"(skipping xdist spin-up)\n"
-        )
+        sys.stderr.write(f"[pytest] {count} tests <= {_SERIAL_MAX_TESTS} - single-process (skipping xdist spin-up)\n")
         sys.stderr.flush()
         return None
     return workers
@@ -906,6 +901,7 @@ _FETCH_TTL_SECONDS = 600.0
 # coverage.xml + a git diff, so a generous cap is safe.
 _DIFF_COVER_TIMEOUT_SECONDS = 60.0
 
+
 def _impacted_tooling_available() -> bool:
     """Return True iff `testmon` AND `diff_cover` import from VENV_PYTHON.
 
@@ -914,8 +910,7 @@ def _impacted_tooling_available() -> bool:
     not the orchestrator's.
     """
     probe = (
-        "import importlib.util as u, sys; "
-        "sys.exit(0 if u.find_spec('testmon') and u.find_spec('diff_cover') else 1)"
+        "import importlib.util as u, sys; sys.exit(0 if u.find_spec('testmon') and u.find_spec('diff_cover') else 1)"
     )
     return _run([VENV_PYTHON, "-c", probe]).returncode == 0
 
@@ -1297,9 +1292,7 @@ def _impacted_cheap_gate_names(paths: list[str] | None) -> list[str]:
         return list(_CHEAP_GATE_ORDER)
     tools = any(_path_moves_tool_verdict(p) for p in paths)
     harness = any(p.startswith(HARNESS_SCRIPTS) and p.endswith(".py") for p in paths)
-    translations = any(
-        p in _CHEAP_TRANSLATIONS_PATHS or p.startswith(_CHEAP_TRANSLATIONS_PREFIX) for p in paths
-    )
+    translations = any(p in _CHEAP_TRANSLATIONS_PATHS or p.startswith(_CHEAP_TRANSLATIONS_PREFIX) for p in paths)
     names: list[str] = []
     if tools or harness:
         names.extend(("ruff_format", "ruff_lint"))
@@ -1536,7 +1529,7 @@ def _read_lane_label_cache(issue: int, branch: str) -> list[str] | None:
         return None
     try:
         data = json.loads(LANE_CACHE_FILE.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except OSError, json.JSONDecodeError:
         return None
     if not isinstance(data, dict):
         return None
@@ -1579,7 +1572,7 @@ def _fetch_lane_labels(issue: int, branch: str) -> list[str] | None:
         # the `TypeError` arm to `None` claimed `gh` was UNAVAILABLE and
         # degraded to warn+skip locally / fail-closed in CI instead.
         labels = [lb["name"] for lb in json.loads(result.stdout).get("labels") or []]
-    except (json.JSONDecodeError, TypeError, KeyError, AttributeError):
+    except json.JSONDecodeError, TypeError, KeyError, AttributeError:
         # `AttributeError` (QS-332 review-fix #04): a non-dict top-level
         # value (`null`, `[]`, `42`) makes `.get` raise, which used to
         # escape this guard as a raw traceback.
@@ -1588,9 +1581,7 @@ def _fetch_lane_labels(issue: int, branch: str) -> list[str] | None:
     if ok and not _is_ci():
         try:
             LANE_CACHE_FILE.write_text(
-                json.dumps(
-                    {"issue": issue, "branch": branch, "labels": labels, "time": time.time()}
-                ),
+                json.dumps({"issue": issue, "branch": branch, "labels": labels, "time": time.time()}),
                 encoding="utf-8",
             )
         except OSError:
@@ -1654,8 +1645,7 @@ def _check_lane_targets(branch_override: str | None = None) -> LaneCheckResult:
     if not ok:
         text = (
             f"lane check FAILED: issue #{issue} has no complete lane declaration "
-            f"(QS-332: every task is born in exactly one lane).\n"
-            + message.replace("<N>", str(issue))
+            f"(QS-332: every task is born in exactly one lane).\n" + message.replace("<N>", str(issue))
         )
         return LaneCheckResult(declaration_missing=text, fyi=fyi)
 
@@ -1675,9 +1665,7 @@ def _check_lane_targets(branch_override: str | None = None) -> LaneCheckResult:
             + f" but the diff\ntouches {opposite}-classified files:\n"
             + "\n".join(f"  - {path}" for path in crossing)
             + f"\nVerify these serve the declared {declared} purpose (purpose, not"
-            "\npath, is the classifier). If the "
-            + opposite
-            + "-side portion is substantial,"
+            "\npath, is the classifier). If the " + opposite + "-side portion is substantial,"
             "\nthe recommended remedy is to split the issue: file a separate "
             + opposite
             + "\ntask and move those changes there (see docs/workflow/lane-model.md)."
@@ -1727,7 +1715,7 @@ def _testmon_schema_version() -> int | None:
         return None
     try:
         return int(res.stdout.strip())
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -2018,10 +2006,7 @@ def _testmon_baseline_warm() -> bool:
         # FileNotFoundError (vanished baseline) plus any other transient stat
         # failure — treat all as cold.
         return False
-    return not any(
-        (TESTMON_DATA.parent / (TESTMON_DATA.name + suffix)).exists()
-        for suffix in ("-wal", "-shm")
-    )
+    return not any((TESTMON_DATA.parent / (TESTMON_DATA.name + suffix)).exists() for suffix in ("-wal", "-shm"))
 
 
 def _run_impacted_pass(base: str) -> tuple[str, bool]:
@@ -2249,11 +2234,7 @@ def _check_impacted_tail(*, early_exit_paths: list[str] | None, was_incremental:
     # after which the first pass select-alls; without the `ran_select_all`
     # guard a genuine gap there would fire a pointless rebuild + second full
     # select-all.
-    if (
-        verdict == _IMPACTED_CHANGED_LINES_UNCOVERED
-        and was_incremental
-        and not ran_select_all
-    ):
+    if verdict == _IMPACTED_CHANGED_LINES_UNCOVERED and was_incremental and not ran_select_all:
         _emit(
             "impacted",
             "rebuilding testmon baseline and re-checking (changed lines <100% on an incremental run)",
@@ -2415,7 +2396,7 @@ def _pid_alive(pid: int) -> bool:
         os.kill(pid, 0)
     except PermissionError:
         return True
-    except (ProcessLookupError, OverflowError, ValueError, TypeError):
+    except ProcessLookupError, OverflowError, ValueError, TypeError:
         return False
     return True
 
@@ -2424,7 +2405,7 @@ def _read_seed_marker() -> dict | None:
     """The `SEED_STATUS` marker, or None when it is missing, unreadable or not a JSON object."""
     try:
         marker = json.loads(SEED_STATUS.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     if not isinstance(marker, dict):
         return None
@@ -2509,7 +2490,7 @@ def _terminate_process_group(pgid: int | None, pid: int) -> None:
             os.killpg(pgid, signal.SIGTERM)
         else:
             os.kill(pid, signal.SIGTERM)
-    except (ProcessLookupError, PermissionError, OverflowError, ValueError, TypeError, OSError):
+    except ProcessLookupError, PermissionError, OverflowError, ValueError, TypeError, OSError:
         pass
 
 
@@ -3057,11 +3038,7 @@ def main() -> None:
         # Don't promise xdist we won't deliver: `_pytest_workers()` returns None
         # exactly when xdist is absent or explicitly disabled, in which case the
         # threshold is irrelevant and the run is serial regardless of size.
-        mode = (
-            "single-process"
-            if _pytest_workers() is None
-            else f"xdist above {_SERIAL_MAX_TESTS} tests"
-        )
+        mode = "single-process" if _pytest_workers() is None else f"xdist above {_SERIAL_MAX_TESTS} tests"
         sys.stderr.write(
             f"[quick] running {len(args.quick)} path(s) with sysmon, {mode}"
             f" (no coverage / ruff / mypy / translations)\n"

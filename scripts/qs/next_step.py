@@ -43,10 +43,7 @@ def main() -> None:
     parser.add_argument(
         "--next-cmd",
         required=True,
-        help=(
-            "Phase name for the next step, bare ('create-plan') or with a "
-            "leading slash ('/create-plan')."
-        ),
+        help=("Phase name for the next step, bare ('create-plan') or with a leading slash ('/create-plan')."),
     )
     parser.add_argument("--work-dir", required=True, help="Worktree the new session should open in")
     parser.add_argument("--issue", type=int, required=True)
@@ -56,11 +53,13 @@ def main() -> None:
     # In main() rather than an argparse ``type=``: this script reports user
     # errors as JSON, and an argparse type error prints a usage banner.
     if not args.next_cmd.strip():
-        output_json({
-            "error": "empty next-cmd",
-            "value": args.next_cmd,
-            "detail": "--next-cmd must be a non-empty, non-whitespace string",
-        })
+        output_json(
+            {
+                "error": "empty next-cmd",
+                "value": args.next_cmd,
+                "detail": "--next-cmd must be a non-empty, non-whitespace string",
+            }
+        )
         sys.exit(1)
 
     if not args.work_dir.strip():
@@ -72,10 +71,7 @@ def main() -> None:
     # failure must never break a handoff (the payload's
     # `phase_agent_pinned: false` is the second signal). The import is
     # function-local so a missing ``jinja2`` is caught here as ``ImportError``.
-    _render_warn = (
-        f"warning: agent render failed; run python scripts/qs/render_agents.py "
-        f"--work-dir {args.work_dir}"
-    )
+    _render_warn = f"warning: agent render failed; run python scripts/qs/render_agents.py --work-dir {args.work_dir}"
     # The lane selects the planning orchestrators' model class, hence the
     # pinned effortLevel and ``phase_model``. Bound before the ``try``: when
     # the render raises, the handoff falls back to the no-lane row, and the
@@ -95,8 +91,7 @@ def main() -> None:
             )
         elif render_context["facts_state"] == "lookup_failed":
             print(
-                "warning: agent render proceeded with lookup_failed task facts; "
-                "run python scripts/qs/context.py",
+                "warning: agent render proceeded with lookup_failed task facts; run python scripts/qs/context.py",
                 file=sys.stderr,
             )
     except ImportError as exc:
@@ -115,18 +110,22 @@ def main() -> None:
             lane=lane,
         )
     except UnknownPhaseError as exc:
-        output_json({
-            "error": "unknown phase",
-            "value": exc.value,
-            "known": exc.known,
-        })
+        output_json(
+            {
+                "error": "unknown phase",
+                "value": exc.value,
+                "known": exc.known,
+            }
+        )
         sys.exit(1)
     except ModelPolicyError as exc:
-        output_json({
-            "error": "no model policy row",
-            "value": exc.stem,
-            "detail": str(exc),
-        })
+        output_json(
+            {
+                "error": "no model policy row",
+                "value": exc.stem,
+                "detail": str(exc),
+            }
+        )
         sys.exit(1)
     output_json(payload)
     sys.exit(0)

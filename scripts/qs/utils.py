@@ -124,7 +124,7 @@ def is_worktree(work_dir: str | Path) -> bool:
     """
     try:
         return Path(work_dir).resolve() != get_main_worktree().resolve()
-    except (subprocess.CalledProcessError, OSError, RuntimeError):
+    except subprocess.CalledProcessError, OSError, RuntimeError:
         return False
 
 
@@ -185,7 +185,7 @@ def read_issue(issue: int, fields: str = "labels", *, stdin: int | None = None) 
                 out[key] = data[key]
             else:
                 out[key] = data.get(key) or ""
-    except (json.JSONDecodeError, TypeError, KeyError, AttributeError):
+    except json.JSONDecodeError, TypeError, KeyError, AttributeError:
         raise IssueReadError("Invalid JSON from gh CLI", result.stdout.strip()) from None
     return out
 
@@ -275,9 +275,8 @@ def find_pr_for_branch(branch: str, *, stdin: int | None = None) -> dict | None:
         return None
     try:
         prs = json.loads(result.stdout)
-    except (json.JSONDecodeError, TypeError):
+    except json.JSONDecodeError, TypeError:
         return None
     if not prs:
         return None
     return {"pr_number": prs[0]["number"], "url": prs[0]["url"]}
-

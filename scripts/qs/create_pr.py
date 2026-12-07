@@ -97,13 +97,15 @@ def main() -> None:
     # Check for existing PR to prevent duplicates
     existing = find_pr_for_branch(branch)
     if existing:
-        output_json({
-            "pr_number": existing["pr_number"],
-            "url": existing["url"],
-            "branch": branch,
-            "issue": issue,
-            "already_existed": True,
-        })
+        output_json(
+            {
+                "pr_number": existing["pr_number"],
+                "url": existing["url"],
+                "branch": branch,
+                "issue": issue,
+                "already_existed": True,
+            }
+        )
         return
 
     # Push branch
@@ -160,13 +162,15 @@ Generated with [Claude Code](https://claude.com/claude-code)"""
     url = result.stdout.strip()
     pr_number = int(url.rstrip("/").split("/")[-1])
 
-    output_json({
-        "pr_number": pr_number,
-        "url": url,
-        "branch": branch,
-        "issue": issue,
-        "risks": risks,
-    })
+    output_json(
+        {
+            "pr_number": pr_number,
+            "url": url,
+            "branch": branch,
+            "issue": issue,
+            "risks": risks,
+        }
+    )
 
 
 if __name__ == "__main__":

@@ -188,7 +188,7 @@ def _normalize_path(raw: str, repo_root: Path) -> str:
     if is_absolute:
         try:
             s = Path(s).resolve().relative_to(repo_root).as_posix()
-        except (ValueError, OSError):
+        except ValueError, OSError:
             # Outside ``repo_root`` (or unresolvable): leave the
             # absolute string alone. No source under
             # ``custom_components/quiet_solar/`` could ever match.
@@ -248,8 +248,7 @@ def _scan_docs(
         # ``covers:`` with no value).
         if covers is None:
             print(
-                f"warning: {doc_path}: 'covers:' has no value — either "
-                "omit the key or write 'covers: []'.",
+                f"warning: {doc_path}: 'covers:' has no value — either omit the key or write 'covers: []'.",
                 file=sys.stderr,
             )
             malformed.append(doc_path)
@@ -355,16 +354,14 @@ def _git_staged_paths(repo_root: Path) -> list[str]:
         return []
     except subprocess.TimeoutExpired:
         print(
-            f"warning: git diff timeout exceeded ({GIT_TIMEOUT_S}s); "
-            "treating as no staged changes",
+            f"warning: git diff timeout exceeded ({GIT_TIMEOUT_S}s); treating as no staged changes",
             file=sys.stderr,
         )
         return []
 
     if result.returncode != 0:
         print(
-            f"warning: git diff failed (exit {result.returncode}): "
-            f"{result.stderr.strip()}",
+            f"warning: git diff failed (exit {result.returncode}): {result.stderr.strip()}",
             file=sys.stderr,
         )
         return []
@@ -386,7 +383,7 @@ def _current_branch(repo_root: Path) -> str:
             check=False,
             timeout=GIT_TIMEOUT_S,
         )
-    except (FileNotFoundError, subprocess.TimeoutExpired):
+    except FileNotFoundError, subprocess.TimeoutExpired:
         return ""
     return result.stdout.strip() if result.returncode == 0 else ""
 

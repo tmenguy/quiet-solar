@@ -65,7 +65,8 @@ _PRIVATE_MODE = 0o600
 
 
 def check_cli_floor(
-    version_text: str, floor: tuple[int, int, int] = models.CLAUDE_CLI_FLOOR,
+    version_text: str,
+    floor: tuple[int, int, int] = models.CLAUDE_CLI_FLOOR,
 ) -> str | None:
     """Warn if the Claude Code CLI ``version_text`` is below ``floor``.
 
@@ -149,7 +150,7 @@ def _warn_if_cli_below_floor() -> None:
         # ``int()`` raise — the widened ``except`` keeps even that from
         # breaking the handoff (QS-367 N1).
         warning = check_cli_floor(f"{proc.stdout or ''}\n{proc.stderr or ''}")
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except OSError, ValueError, subprocess.SubprocessError:
         return
     if warning is not None:
         print(warning, file=sys.stderr)
@@ -298,7 +299,7 @@ def _late_render(target: Path, agent: str, effort: str | None) -> str | None:
     """
     try:
         parsed = json.loads(target.read_bytes().decode("utf-8-sig"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     if not isinstance(parsed, dict):
         # A live session replaced the object with a non-object between our
@@ -377,8 +378,7 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
     claude_dir = Path(work_dir) / ".claude"
     if not (claude_dir / "agents" / f"{agent}.md").is_file():
         print(
-            f"warning: no {agent}.md under {claude_dir / 'agents'}; "
-            f"not pinning the phase agent",
+            f"warning: no {agent}.md under {claude_dir / 'agents'}; not pinning the phase agent",
             file=sys.stderr,
         )
         return False
@@ -516,14 +516,16 @@ def _handoff_text(
     phase = agent.removeprefix("qs-")
     blocks = [
         f"Next phase: {phase}.",
-        f"Preferred (opens a fresh interactive `claude --agent {agent}` session):\n"
-        f"  {new_context}",
+        f"Preferred (opens a fresh interactive `claude --agent {agent}` session):\n  {new_context}",
     ]
     blocks.append(f"{_FALLBACK_PREAMBLE}\n  /{phase}")
     if pinned:
         blocks.append(
             _GUI_PINNED_BLOCK.format(
-                agent=agent, work_dir=work_dir, issue=issue, phase=phase,
+                agent=agent,
+                work_dir=work_dir,
+                issue=issue,
+                phase=phase,
                 phase_model=phase_model,
             )
         )

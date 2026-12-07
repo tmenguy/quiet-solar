@@ -180,11 +180,7 @@ def build_context() -> dict:
             # already in flight and would otherwise never be settled
             # (review fix #03 C). The window *before* the ``try`` — the
             # title submit itself — is not covered.
-            pr_future = (
-                pool.submit(find_pr_for_branch, branch, stdin=subprocess.DEVNULL)
-                if branch
-                else None
-            )
+            pr_future = pool.submit(find_pr_for_branch, branch, stdin=subprocess.DEVNULL) if branch else None
             # Local git work runs while both gh calls are in flight.
             story_path: Path | None = find_story_file(issue) if has_issue else None
         except BaseException as local_exc:

@@ -77,17 +77,11 @@ def remove_worktree(work_dir: Path) -> str | None:
                     leftover_error = f"shutil.rmtree failed: {exc}"
             _prune_worktrees(main_wt)
             return leftover_error
-        return (
-            "refusing to remove "
-            f"{work_dir}: it is not a registered linked worktree (absent) — "
-            "nothing was touched"
-        )
+        return f"refusing to remove {work_dir}: it is not a registered linked worktree (absent) — nothing was touched"
     if kind == "unreadable":
         # M1 (a/b): the listing itself failed — ownership can't be proven.
         return (
-            "refusing to remove "
-            f"{work_dir}: it is not a registered linked worktree (unreadable) — "
-            "nothing was touched"
+            f"refusing to remove {work_dir}: it is not a registered linked worktree (unreadable) — nothing was touched"
         )
 
     error: str | None = None
@@ -159,7 +153,7 @@ def _main_worktree_or_fallback() -> Path:
     """
     try:
         return get_main_worktree()
-    except (RuntimeError, subprocess.CalledProcessError, OSError):
+    except RuntimeError, subprocess.CalledProcessError, OSError:
         anchor = Path(__file__).resolve().parents[2]
         result = subprocess.run(
             ["git", "-C", str(anchor), "worktree", "list", "--porcelain"],
@@ -247,15 +241,17 @@ def _prune_worktrees(main_wt: Path) -> None:
 
 def _emit(work_dir: Path, *, status: str, wt_error: str | None, fields: dict, message: str) -> None:
     """One place that writes the cleanup result JSON."""
-    output_json({
-        "status": status,
-        "worktree_path": str(work_dir),
-        "worktree_remove_error": wt_error,
-        "branch_deleted": fields.get("branch_deleted", False),
-        "branch_delete_error": fields.get("branch_delete_error"),
-        "branch_absent": fields.get("branch_absent", False),
-        "message": message,
-    })
+    output_json(
+        {
+            "status": status,
+            "worktree_path": str(work_dir),
+            "worktree_remove_error": wt_error,
+            "branch_deleted": fields.get("branch_deleted", False),
+            "branch_delete_error": fields.get("branch_delete_error"),
+            "branch_absent": fields.get("branch_absent", False),
+            "message": message,
+        }
+    )
 
 
 def main() -> None:
@@ -273,10 +269,12 @@ def main() -> None:
     work_dir = Path(args.work_dir).resolve()
 
     if not work_dir.exists():
-        output_json({
-            "status": "error",
-            "message": f"Worktree directory does not exist: {work_dir}",
-        })
+        output_json(
+            {
+                "status": "error",
+                "message": f"Worktree directory does not exist: {work_dir}",
+            }
+        )
         return
 
     wt_error = remove_worktree(work_dir)
@@ -295,7 +293,7 @@ def main() -> None:
         # error noted, rather than dead-ending on a spurious failure.
         try:
             _prune_worktrees(_main_worktree_or_fallback())
-        except (RuntimeError, subprocess.CalledProcessError, OSError):
+        except RuntimeError, subprocess.CalledProcessError, OSError:
             pass
     _emit(
         work_dir,
