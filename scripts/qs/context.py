@@ -13,12 +13,10 @@ Source of truth:
 
 - ``issue``: parsed from ``git branch --show-current`` (``QS_<N>``)
 - ``title``, ``labels``, ``kind``/``target``/``lane``, ``parent``,
-  ``open_blockers``, ``links_state``: from
-  one GraphQL call, :func:`issue_links.read_links` (QS-467; QS-332 — the
-  axis parsing lives in :mod:`targets`). When that answer is unusable,
-  the former ``gh issue view <N> --json title,labels,body`` call is run
-  and the links are taken from the issue's text copy (see
-  :func:`fetch_issue_fields`)
+  ``open_blockers``, ``links_state``: from one GraphQL call,
+  :func:`issue_links.read_links` (the axis parsing lives in
+  :mod:`targets`). When that answer is unusable, ``gh issue view`` still
+  gives the title and the labels (see :func:`fetch_issue_fields`)
 - ``story_file``: ``docs/stories/QS-<N>.story.md`` (if it exists)
 - ``parent``: the native parent issue's number, or ``null``
 - ``parent_story``: ``docs/stories/QS-<parent>.story.md`` (if it exists
@@ -26,14 +24,9 @@ Source of truth:
 - ``open_blockers``: the blockers still open, ascending; ``[]`` when
   none or when the branch carries no issue; ``null`` when unknown —
   never reported as "not blocked"
-- ``links_state``: where those three come from — ``github`` (GitHub's
-  links, and the issue's text copy says the same), ``github-text-stale``
-  (GitHub's links; the text copy is missing, different or broken: the
-  story planners repair it with ``issue_links.py sync``), ``text`` (the
-  text copy, GitHub's links being unreadable — wholly, or for a link
-  GitHub answered null with an error; no copy = no known link),
-  ``unknown`` (nothing to trust), ``""`` (no issue). ``context.py``
-  never writes.
+- ``links_state``: ``github`` (``parent`` and ``open_blockers`` are
+  GitHub's links), ``unknown`` (the links could not be read), ``""`` (no
+  issue)
 - ``pr_number``: from ``gh pr list --head <branch>`` (if open)
 - ``worktree``: current working directory
 
@@ -45,7 +38,6 @@ only network work here and dominate startup latency, so they are fetched
 from __future__ import annotations
 
 import argparse
-import json
 import subprocess
 import sys
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -56,143 +48,62 @@ import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
+    IssueReadError,
     find_pr_for_branch,
     find_story_file,
     get_current_branch,
     get_issue_from_branch,
     get_repo_root,
     output_json,
-    run_gh,
+    read_issue,
 )
 
 
 def _empty_issue_fields() -> dict:
-    """The issue-fields shape with no issue — also the ``_settle`` default
-    at both settle call sites (QS-332 review I1). A fresh dict every call
-    so no caller can mutate a shared default.
+    """The issue-fields shape with no issue — also the ``_settle`` default.
 
-    QS-467: with no issue, nothing is blocked (``open_blockers: []``) and
-    nothing is unknown (``links_state: ""``); the failure paths of
-    :func:`fetch_issue_fields` set ``None`` / ``"unknown"`` themselves.
+    A fresh dict every call so no caller can mutate a shared default.
+    With no issue, nothing is blocked (``open_blockers: []``) and nothing
+    is unknown (``links_state: ""``).
     """
     return {"title": "", "labels": [], "body": "", "parent": None, "open_blockers": [], "links_state": ""}
 
 
 def fetch_issue_fields(issue: int) -> dict:
-    """Fetch the issue's fields and links in ONE GraphQL call (QS-467).
+    """Fetch the issue's fields and links in ONE GraphQL call.
 
     Returns ``title``, ``labels`` (names), ``body``, ``parent`` (number or
     ``None``), ``open_blockers`` (ascending list, or ``None`` when
     unknown) and ``links_state`` (see the module docstring).
 
-    On the normal path the issue's text copy of its links is compared
-    with GitHub's links, with no extra call: same links, or no link and
-    no block → ``"github"``; anything else, a broken block included →
-    ``"github-text-stale"``.
+    When the GraphQL answer is unusable (:class:`issue_links.LinkError`),
+    the links are unknown — ``parent: None``, ``open_blockers: None``,
+    ``links_state: "unknown"`` — and ``gh issue view <N> --json
+    title,labels,body`` is run so that the title and the lane survive;
+    when that call fails too, those fields are empty.
 
-    What degrades: when the GraphQL answer is unusable
-    (:class:`issue_links.LinkError` — and only then), the former call
-    ``gh issue view <N> --json title,labels,body`` is run and the text
-    copy is followed (D18): see :func:`_fields_from_text`. When that call
-    fails too (non-zero exit, unusable JSON), the fields degrade to empty
-    ones with ``parent: None``, ``open_blockers: None`` and
-    ``links_state: "unknown"``.
+    An exception raised by a subprocess call propagates.
 
-    What propagates: an exception raised by a subprocess call — the
-    GraphQL read, the fallback, or a blocker's state call — exactly as
-    before QS-467.
-
-    Public (QS-357): :mod:`render_agents` imports it to resolve a bound
-    task's facts at render time. Ruff's ``PLC2701`` forbids importing an
-    underscore-prefixed name across modules, so the rename to a public
-    name is the mechanism, not cosmetics.
+    Public: :mod:`render_agents` imports it to resolve a bound task's
+    facts at render time.
     """
     try:
         # Concurrent with the PR lookup — see ``utils.run``'s ``stdin``.
         links = issue_links.read_links(issue, stdin=subprocess.DEVNULL)
     except issue_links.LinkError:
-        return _fields_from_text(issue)
-    parent = links["parent"]["number"] if links["parent"] else None
-    native_blockers = sorted({ref["number"] for ref in links["blocked_by"]})
-    status = issue_links.links_block_status(links["body"])
-    if status == "none":
-        in_line = parent is None and not native_blockers
-    else:
-        copy = issue_links.parse_links_block(links["body"])
-        in_line = copy == {"parent": parent, "blocked_by": native_blockers}
-    # A link GitHub answered null with an error on it was taken from the
-    # text copy, state "unknown" (review round 4 F-039 / F-041): a doubt
-    # keeps the blocker, and the links are reported as followed from text.
-    refs = [*links["blocked_by"], *([links["parent"]] if links["parent"] else [])]
-    from_text = any(ref["state"] == "unknown" for ref in refs)
+        unknown = {**_empty_issue_fields(), "open_blockers": None, "links_state": "unknown"}
+        try:
+            return {**unknown, **read_issue(issue, "title,labels,body", stdin=subprocess.DEVNULL)}
+        except IssueReadError:
+            return unknown
     return {
         "title": links["title"],
         "labels": links["labels"],
         "body": links["body"],
-        "parent": parent,
-        "open_blockers": sorted({ref["number"] for ref in links["blocked_by"] if ref["state"] != "closed"}),
-        "links_state": "text" if from_text else ("github" if in_line else "github-text-stale"),
+        "parent": links["parent"]["number"] if links["parent"] else None,
+        "open_blockers": [ref["number"] for ref in links["blocked_by"] if ref["state"] != "closed"],
+        "links_state": "github",
     }
-
-
-def _blocker_is_closed(number: int) -> bool:
-    """``True`` only when the blocker's state reads ``CLOSED`` — a doubt keeps it."""
-    result = run_gh(["issue", "view", str(number), "--json", "state"], check=False, stdin=subprocess.DEVNULL)
-    if result.returncode != 0:
-        return False
-    try:
-        return json.loads(result.stdout).get("state") == "CLOSED"
-    except (json.JSONDecodeError, AttributeError):
-        return False
-
-
-def _fields_from_text(issue: int) -> dict:
-    """The fallback (QS-467 D10, D18): the former call, then the text copy.
-
-    A block → ``parent`` and the blockers come from it, each blocker's
-    state from ``gh issue view <M> --json state``; a blocker whose state
-    is not ``CLOSED`` — open, or unreadable — is listed. No block → no
-    known link. A broken block → ``open_blockers: None``, ``"unknown"``.
-    """
-    fields = _former_issue_fields(issue)
-    if fields is None:
-        return {**_empty_issue_fields(), "open_blockers": None, "links_state": "unknown"}
-    status = issue_links.links_block_status(fields["body"])
-    if status == "broken":
-        return {**fields, "parent": None, "open_blockers": None, "links_state": "unknown"}
-    if status == "none":
-        return {**fields, "parent": None, "open_blockers": [], "links_state": "text"}
-    copy = issue_links.parse_links_block(fields["body"])
-    open_blockers = sorted({n for n in copy["blocked_by"] if not _blocker_is_closed(n)})
-    return {**fields, "parent": copy["parent"], "open_blockers": open_blockers, "links_state": "text"}
-
-
-def _former_issue_fields(issue: int) -> dict | None:
-    """``gh issue view <N> --json title,labels,body`` — ``None`` when unusable."""
-    result = run_gh(
-        ["issue", "view", str(issue), "--json", "title,labels,body"],
-        check=False,
-        # Concurrent with the PR lookup — see ``utils.run``'s ``stdin``.
-        stdin=subprocess.DEVNULL,
-    )
-    if result.returncode != 0:
-        return None
-    try:
-        data = json.loads(result.stdout)
-        # `or ""` / `or []` (QS-332 review-fix #01): the API can return a
-        # present-but-null field (`"body": null`), and a bare `.get`
-        # default doesn't catch that — the text-copy parsing of the body
-        # would raise on `None`.
-        return {
-            "title": data.get("title") or "",
-            "labels": [lb["name"] for lb in data.get("labels") or []],
-            "body": data.get("body") or "",
-        }
-    except (json.JSONDecodeError, TypeError, KeyError, AttributeError):
-        # `AttributeError` (QS-332 review-fix #04): a non-dict top-level
-        # value (`null`, `[]`, `42`) makes `.get` raise. Kept uniform with
-        # the sibling consumers even though this one degrades silently.
-        return None
 
 
 def _settle(future: Future | None, default: Any) -> tuple[Any, BaseException | None]:

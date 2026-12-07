@@ -4,6 +4,9 @@
 Usage:
     python scripts/qs/release.py [--dry-run]
 
+Both runs pull ``main`` first, then re-render the main checkout's agent
+files: the pull may have brought newer templates.
+
 Output: JSON with tag, version, and status.
 """
 
@@ -49,6 +52,19 @@ def bump_manifest(version: str) -> Path:
     return manifest
 
 
+def render_agents_after_pull() -> None:
+    """Re-render the main checkout's agents; warn on failure, never stop the release."""
+    main_dir = get_main_worktree()
+    try:
+        import render_agents  # noqa: PLC0415 — local so a missing jinja2 is caught here
+
+        render_agents.render_all(main_dir)
+    except ImportError as exc:
+        print(f"warning: agent render failed ({exc}); run python scripts/qs/render_agents.py", file=sys.stderr)
+    except render_agents.RenderError as exc:
+        print(f"warning: agent render failed ({exc}); run python scripts/qs/render_agents.py", file=sys.stderr)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Create release")
     parser.add_argument("--dry-run", action="store_true", help="Show what would happen")
@@ -60,8 +76,8 @@ def main() -> None:
         output_json({"error": f"Must be on main branch, currently on {branch}"})
         sys.exit(1)
 
-    # Pull latest
     run_git(["pull"])
+    render_agents_after_pull()
 
     tag = determine_next_tag()
     version = tag.lstrip("v")

@@ -9,52 +9,44 @@ Usage::
 
 Output: JSON containing worktree path, branch, and the launcher payload
 (``new_context`` is the shell command the agent should surface to the
-user), plus ``links_text`` /
-``links_warning`` (QS-470: the repair of the issue's text copy of its
-links).
+user), plus ``links_warning`` (``""``, or why the issue's links could
+not be read — no blocker was checked then).
 
-An unknown ``--next-cmd`` is refused before any ``gh`` or git call
-(QS-473). Before any branch or worktree (QS-470), the issue's text copy
-of its links is brought back in line, then its blockers are checked: an
-open (or unknown) blocker, or one closed as "not planned", stops the
-setup for the user's decision — unless ``--despite-blockers``.
+An unknown ``--next-cmd`` is refused before any ``gh`` or git call.
+Before any branch or worktree, the issue's blockers are checked: an open
+blocker, or one closed as "not planned", stops the setup for the user's
+decision — unless ``--despite-blockers``.
 
-Exit codes: 0 = done; 1 = a failure (a JSON ``error``, an unknown phase
-included); 3 = stopped for the user's decision (a JSON ``{"stop":
-"open_blockers" | "abandoned_blockers", "issue", "blockers"}``).
+Exit codes (they predate the convention of :mod:`utils`, and the
+setup-task prompt reads them): 0 = done; 1 = a failure (a JSON
+``error``, an unknown phase included); 3 = stopped for the user's
+decision (a JSON ``{"stop": "open_blockers" | "abandoned_blockers",
+"issue", "blockers"}``).
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import subprocess
 import sys
-import time
 
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-from launchers.phases import UnknownPhaseError, resolve_agent_for_next_cmd  # type: ignore[import-not-found]
+from launchers.phases import (  # type: ignore[import-not-found]
+    UnknownPhaseError,
+    phase_name,
+    resolve_agent_for_next_cmd,
+)
 
 from utils import (  # type: ignore[import-not-found]
+    IssueReadError,
     get_main_worktree,
     get_worktree_dir,
     output_json,
-    run_gh,
+    read_issue,
     run_git,
 )
-
-
-def _phase(next_cmd: str) -> str:
-    """Normalise a next-command to its phase name (N7).
-
-    Exactly one leading ``/`` is stripped — so ``/create-plan`` and
-    ``create-plan`` both give ``create-plan`` while ``//create-plan`` stays
-    ``/create-plan`` (an unknown phase). Used by :func:`_fail_render`,
-    matching ``launchers.phases.resolve_agent_for_next_cmd``.
-    """
-    return next_cmd[1:] if next_cmd.startswith("/") else next_cmd
 
 
 def check_declaration(issue: int) -> list[str]:
@@ -63,31 +55,14 @@ def check_declaration(issue: int) -> list[str]:
     Returns the issue's label names so the caller can render the agents
     and pick the launcher's lane without a second ``gh`` call.
 
-    QS-332 B2 — enforcement by construction: this runs BEFORE any
-    branch/worktree work. One ``gh issue view --json labels`` call
-    (``check=False`` with an explicit JSON-error path, like its peers);
-    the validity rule itself lives in :func:`targets.validate_declaration`
-    (one truth table, three consumers). The refusal message carries the
+    Runs before any branch or worktree work. The validity rule lives in
+    :func:`targets.validate_declaration`; the refusal message carries the
     exact ``gh issue edit`` backfill commands.
     """
-    result = run_gh(["issue", "view", str(issue), "--json", "labels"], check=False)
-    if result.returncode != 0:
-        output_json({
-            "error": f"Failed to fetch labels for issue #{issue}",
-            "detail": result.stderr.strip(),
-        })
-        sys.exit(1)
     try:
-        # `or []` (QS-332 review-fix #03): `"labels": null` IS valid JSON,
-        # so reporting "Invalid JSON from gh CLI" for it was misleading —
-        # the honest verdict is the ordinary missing-declaration refusal
-        # below, which prints an actionable backfill command.
-        labels = [lb["name"] for lb in json.loads(result.stdout).get("labels") or []]
-    except (json.JSONDecodeError, TypeError, KeyError, AttributeError):
-        # `AttributeError` (QS-332 review-fix #04): a non-dict top-level
-        # value (`null`, `[]`, `42`) makes `.get` raise, which used to
-        # escape this guard as a raw traceback.
-        output_json({"error": "Invalid JSON from gh CLI", "detail": result.stdout.strip()})
+        labels = read_issue(issue)["labels"]
+    except IssueReadError as exc:
+        output_json({"error": exc.error, "detail": exc.detail})
         sys.exit(1)
 
     ok, missing, message = targets.validate_declaration(labels)
@@ -102,13 +77,9 @@ def check_declaration(issue: int) -> list[str]:
 
 
 _LINK_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
-# Review F-003: how long to wait before reading the links once more when the
-# text copy names a blocker GitHub's read does not show (a link written a
-# few seconds ago that the read lags behind).
-LAG_PAUSE_SECONDS = 3.0
 
 
-def _stop(kind: str, issue: int, blockers: list[dict], warning: str) -> None:
+def _stop(kind: str, issue: int, blockers: list[dict]) -> None:
     output_json({
         "stop": kind,
         "issue": issue,
@@ -116,109 +87,42 @@ def _stop(kind: str, issue: int, blockers: list[dict], warning: str) -> None:
             {key: ref[key] for key in ("number", "title", "state", "state_reason", "closed_at")}
             for ref in blockers
         ],
-        # Review F-016: why a blocker is unknown (a failed read), "" when all went well.
-        "warning": warning,
     })
     sys.exit(3)
 
 
-def _copy_names_more(links: dict) -> bool:
-    """Whether the issue's text copy names a blocker its native links do not show."""
-    copy = issue_links.parse_links_block(links["body"])
-    native = {ref["number"] for ref in links["blocked_by"]}
-    return copy is not None and any(n not in native for n in copy["blocked_by"])
+def check_links(issue: int, despite: bool) -> str:
+    """Check the issue's blockers, before any git command; return ``links_warning``.
 
-
-def check_links(issue: int, despite: bool) -> tuple[str, str]:
-    """Repair the issue's text copy of its links, then check its blockers (QS-470).
-
-    Returns ``(links_text, links_warning)``. Runs before any git command:
-
-    1. The links are read; when they cannot be, ``("unread", reason)`` —
-       setup goes on (story W9).
-    2. :func:`issue_links.sync_text` brings the text copy back in line; a
-       failure is reported in ``links_warning`` and never stops (W10).
-       When the text copy names a blocker GitHub's read does not show,
-       the links are read once more after :data:`LAG_PAUSE_SECONDS` (a
-       link written seconds ago that the first read lagged behind —
-       review F-003); a blocker still missing then is a stale copy, which
-       the repair rewrites. A failed re-read keeps the first read, with a
-       warning (review F-010): the repair and the check still run, and the
-       blockers only the copy names count as ``unknown`` (review F-012)
-       and stay in the copy (review F-014) — unless one more read, right
-       before the repair, works: it then settles them and replaces the
-       first read (review F-018).
-    3. Unless ``despite``: a blocker that is not closed (``unknown``
-       included — a doubt keeps it) prints the ``open_blockers`` stop
-       object (open, unknown and abandoned blockers) and exits 3; else a
-       blocker closed as ``not_planned`` prints the ``abandoned_blockers``
-       stop object and exits 3 (W8, W11). The stop object carries
-       ``links_warning`` as ``warning`` (review F-016).
+    When the links cannot be read, the warning says why and setup goes
+    on: no blocker was checked. Otherwise the warning is ``""`` and,
+    unless ``despite``: an open blocker prints the ``open_blockers`` stop
+    object (the open and the abandoned blockers) and exits 3; else a
+    blocker closed as ``not_planned`` prints the ``abandoned_blockers``
+    stop object and exits 3.
     """
     try:
         links = issue_links.read_links(issue)
     except _LINK_ERRORS as exc:
-        return "unread", f"the links of #{issue} could not be read ({str(exc) or repr(exc)}); no blocker was checked"
-    warnings: list[str] = []
-    unverified: list[dict] = []
-    if _copy_names_more(links):
-        time.sleep(LAG_PAUSE_SECONDS)
-        try:
-            links = issue_links.read_links(issue)
-        except _LINK_ERRORS as exc:
-            # Review F-010: the first read succeeded — keep it. Review F-012:
-            # the blockers only the copy names could be neither confirmed nor
-            # ruled out — a doubt keeps them, as `unknown` blockers.
-            native = {ref["number"] for ref in links["blocked_by"]}
-            copy = issue_links.parse_links_block(links["body"]) or {"blocked_by": []}
-            unverified = [issue_links.text_blocker(n) for n in copy["blocked_by"] if n not in native]
-            warnings.append(
-                f"the links of #{issue} could not be read again ({str(exc) or repr(exc)}); the first read is used"
-            )
-    if unverified:
-        # Review F-018: one more read, right before the repair — when it
-        # works, it settles the doubt (confirms or rules out the copy-only
-        # blockers) and replaces the first read.
-        try:
-            links = issue_links.read_links(issue)
-        except _LINK_ERRORS:
-            pass
-        else:
-            unverified = []
-            warnings.clear()
-    # Review F-014: an unverified copy-only blocker stays in the copy until a
-    # read confirms or rules it out — the repair never erases the doubt.
-    known = [{"type": "blocked_by", "target": ref["number"], "status": "already"} for ref in unverified]
-    try:
-        links_text = issue_links.sync_text(issue, known=known)
-    except _LINK_ERRORS:
-        links_text = "failed"
-    if links_text == "failed":
-        warnings.append(
-            "the text copy of the links could not be repaired — run "
-            f"`python scripts/qs/issue_links.py sync --issue {issue}` to see why"
-        )
-    links_warning = "; ".join(warnings)
+        return f"the links of #{issue} could not be read ({str(exc) or repr(exc)}); no blocker was checked"
     if not despite:
-        blockers = sorted(links["blocked_by"] + unverified, key=lambda ref: ref["number"])
+        blockers = links["blocked_by"]
         abandoned = [ref for ref in blockers if ref["state_reason"] == "not_planned"]
-        not_done = [ref for ref in blockers if ref["state"] != "closed" or ref in abandoned]
         if any(ref["state"] != "closed" for ref in blockers):
-            _stop("open_blockers", issue, not_done, links_warning)
+            _stop("open_blockers", issue, [ref for ref in blockers if ref["state"] != "closed" or ref in abandoned])
         if abandoned:
-            _stop("abandoned_blockers", issue, abandoned, links_warning)
-    return links_text, links_warning
+            _stop("abandoned_blockers", issue, abandoned)
+    return ""
 
 
 def _fail_render(exc: Exception, work_dir: str, issue: int, title: str, next_cmd: str) -> None:
-    """Emit the JSON render-failure error and exit 1 (QS-357).
+    """Emit the JSON render-failure error and exit 1.
 
     The branch/worktree already exist, so the remedy is to render by hand
     and then rebuild the launcher payload from the existing worktree — the
-    ``detail`` names both commands verbatim, with the real next phase
-    (QS-340: one leading ``/`` stripped, as ``next_step.py`` expects).
+    ``detail`` names both commands verbatim, with the real next phase.
     """
-    phase = _phase(next_cmd)
+    phase = phase_name(next_cmd)
     output_json({
         "error": "agent render failed",
         "detail": (
@@ -266,9 +170,8 @@ def main() -> None:
     # undeclared/inconsistent one before touching git. The labels also
     # feed the render and the launcher's lane — no extra `gh` call.
     labels = check_declaration(issue)
-    # Repair the text copy of the links, then stop on an open or
-    # abandoned blocker (exit 3) — before any git command.
-    links_text, links_warning = check_links(issue, args.despite_blockers)
+    # Stop on an open or abandoned blocker (exit 3) — before any git command.
+    links_warning = check_links(issue, args.despite_blockers)
 
     main_dir = get_main_worktree()
 
@@ -332,7 +235,6 @@ def main() -> None:
         "branch": branch,
         "worktree_path": work_dir,
         "no_worktree": args.no_worktree,
-        "links_text": links_text,
         "links_warning": links_warning,
         **launcher_payload,
     })

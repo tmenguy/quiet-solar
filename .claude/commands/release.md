@@ -15,13 +15,9 @@ of `main` and a `v*` tag; consent relayed to a subagent is blocked
 
 ## Where the protocol comes from
 
-Follow the `qs-release` phase protocol. After its clean-main pull step
-(`git checkout main`, `git pull`, `git status`), always run
-`python scripts/qs/render_agents.py` (the pull may have brought a newer
-template), then read the rendered `.claude/agents/qs-release.md`. If the
-render fails but the rendered file exists, say it may be stale and use
-it (the one exception to the STOP rule below); if the file does not
-exist, STOP and report.
+Follow the `qs-release` phase protocol: read the rendered
+`.claude/agents/qs-release.md` (`release.py` re-renders it after each
+pull). If the file does not exist, STOP and report.
 
 Use only its `## Phase protocol` and `## Hard rules` sections. Ignore
 everything else in that file: the frontmatter, the generated header, the

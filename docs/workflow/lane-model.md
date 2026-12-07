@@ -7,6 +7,11 @@ Every task is born in exactly one of **four lanes** — {bug, feature} ×
 machine-readable definition is `scripts/qs/targets.py`. This page holds
 the reasons behind them.
 
+There are two flows: the default one,
+[phase-protocols.md](phase-protocols.md), and the bug × product lane's,
+whose differences are in [lanes/bug-product.md](lanes/bug-product.md).
+The other three lanes follow the default flow.
+
 ## Why two targets
 
 **Working on the factory must be cleanly and visibly separated from

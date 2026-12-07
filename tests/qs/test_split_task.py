@@ -401,11 +401,6 @@ def test_bad_arguments_exit_2(
 # ---------------------------------------------------------------------------
 
 
-def _block(*lines: str, eol: str = "\n") -> str:
-    header = "**Links** — kept by the pipeline; GitHub's own links are the truth."
-    return eol.join(["<!-- qs-links:start -->", header, *lines, "<!-- qs-links:end -->"])
-
-
 def test_run_files_the_chain_then_retitles_the_task(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
@@ -432,7 +427,6 @@ def test_run_files_the_chain_then_retitles_the_task(
                     {"type": "parent", "target": N, "status": "added", "detail": ""},
                     {"type": "blocked_by", "target": N, "status": "added", "detail": ""},
                 ],
-                "text": "updated",
             },
             {
                 "slice": 3,
@@ -444,7 +438,6 @@ def test_run_files_the_chain_then_retitles_the_task(
                     {"type": "parent", "target": N, "status": "added", "detail": ""},
                     {"type": "blocked_by", "target": 500, "status": "added", "detail": ""},
                 ],
-                "text": "updated",
             },
         ],
         "handed_over": [],
@@ -455,18 +448,17 @@ def test_run_files_the_chain_then_retitles_the_task(
     assert two.labels == ["kind:feature", "target:factory"]
     assert three.labels == ["kind:feature", "target:product"]
     assert two.body == (
-        f"Slice 2 of QS-{N}\n\n## Why this exists\n\nWhy 2.\n\n## Scope\n\n- scope 2\n\n## Done when\n\n- done 2\n\n"
-        + _block(f"- Born from: #{N}", f"- Blocked by: #{N}")
+        f"Slice 2 of QS-{N}\n\n## Why this exists\n\nWhy 2.\n\n## Scope\n\n- scope 2\n\n## Done when\n\n- done 2"
     )
     assert three.body.startswith(f"Slice 3 of QS-{N}\n\n## Why this exists\n")
-    assert three.body.endswith(_block(f"- Born from: #{N}", "- Blocked by: #500"))
     assert (gh.parent_of(500), gh.blockers_of(500)) == (N, [N])
     assert (gh.parent_of(501), gh.blockers_of(501)) == (N, [500])
-    # The task changes only once its slices exist, in one PATCH.
-    task_patches = [cmd for cmd in gh.select("patch") if cmd[4].endswith(f"/{N}")]
-    assert len(task_patches) == 1
-    assert "title=Slice one" in task_patches[0]
-    assert gh.calls.index(task_patches[0]) > gh.calls.index(gh.select("create")[-1])
+    # The task changes only once its slices exist, in one PATCH — the only
+    # body the run writes.
+    [task_patch] = gh.select("patch")
+    assert task_patch[4].endswith(f"/{N}")
+    assert "title=Slice one" in task_patch
+    assert gh.calls.index(task_patch) > gh.calls.index(gh.select("create")[-1])
     assert gh.issue(N).title == "Slice one"
     assert gh.issue(N).body == MARKER + "\n\nOriginal request\n"
 
@@ -502,7 +494,6 @@ def test_a_re_run_after_a_complete_run_writes_nothing(
     assert _writes(gh) == []
     assert _slices(out) == [(2, 500, "adopted"), (3, 501, "adopted")]
     assert [link["status"] for entry in out["slices"] for link in entry["links"]] == ["already"] * 4
-    assert [entry["text"] for entry in out["slices"]] == ["unchanged", "unchanged"]
     assert (out["retitle"], out["retitled"], out["marked"], out["started"]) == ("unchanged", False, False, True)
     assert out["failed"] == []
 
@@ -811,7 +802,7 @@ def test_a_failed_link_is_recorded_and_the_run_goes_on(
     assert gh.blockers_of(501) == [500]
 
 
-def test_a_text_copy_that_raises_is_recorded_and_the_run_goes_on(
+def test_a_retitle_that_raises_is_recorded(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     gh.explode = {"patch"}
@@ -820,27 +811,8 @@ def test_a_text_copy_that_raises_is_recorded_and_the_run_goes_on(
 
     assert rc == 3
     assert _slices(out) == [(2, 500, "created"), (3, 501, "created")]
-    assert _steps(out) == [("text", 2, 500), ("text", 3, 501), ("retitle", None, N)]
+    assert _steps(out) == [("retitle", None, N)]
     assert out["retitle"] == "failed"
-    assert out["started"] is True
-
-
-def test_a_failure_in_a_run_that_writes_nothing_exits_1(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
-) -> None:
-    """The twin of the two tests above: every slice adopted, every link there."""
-    rc, _out = _run(capsys, tmp_path, _story())
-    assert rc == 0
-    gh.issue(501).body = f"Slice 3 of QS-{N}\n\nIts text copy was removed by hand.\n"
-    gh.calls.clear()
-    gh.explode = {"patch"}
-
-    rc, out = _run(capsys, tmp_path, _filed(_story(), {2: 500, 3: 501}))
-
-    assert rc == 1
-    assert _steps(out) == [("text", 3, 501)]
-    assert [link["status"] for entry in out["slices"] for link in entry["links"]] == ["already"] * 4
-    assert out["retitle"] == "unchanged"
     assert out["started"] is True
 
 
@@ -865,9 +837,8 @@ def test_an_adopted_slice_whose_links_cannot_be_read_is_recorded(
 
     assert rc == 3
     assert _slices(out) == [(2, 480, "adopted"), (3, 500, "created")]
-    assert _steps(out) == [("link", 2, 480), ("link", 2, 480), ("text", 2, 480)]
+    assert _steps(out) == [("link", 2, 480), ("link", 2, 480)]
     assert [link["status"] for link in out["slices"][0]["links"]] == ["failed", "failed"]
-    assert out["slices"][0]["text"] == "failed"
 
 
 def test_a_refused_retitle_is_recorded_and_stops_before_the_hand_over(
@@ -932,14 +903,13 @@ def test_the_last_slice_is_handed_over(gh: FakeGitHub, capsys: pytest.CaptureFix
         {
             "issue": number,
             "links": [{"type": "blocked_by", "target": 501, "status": "added", "detail": ""}],
-            "text": "updated",
         }
         for number in (600, 601, 610)
     ]
     assert gh.blockers_of(600) == [N, 501]  # links are only added
     assert gh.blockers_of(601) == [N, 501]
     assert gh.blockers_of(610) == [N, 501]
-    assert gh.issue(601).body == "Text\n\n" + _block("- Born from: #467", f"- Blocked by: #{N}, #501")
+    assert gh.issue(601).body == "Text\n"  # a hand-over writes links, never a body
     for untouched, blockers in ((602, [467]), (603, [N]), (611, [N]), (612, []), (613, [N])):
         assert gh.blockers_of(untouched) == blockers
     assert gh.blockers_of(500) == [N]  # the chain's own slices are never handed over
@@ -999,8 +969,7 @@ def test_a_re_run_whose_only_failure_is_a_hand_over_link_exits_1(
     rc, out = _run(capsys, tmp_path, _filed(_story(), {2: 500, 3: 501}))
 
     assert rc == 1
-    assert _steps(out) == [("hand-over", None, 600), ("hand-over", None, 600)]
-    assert out["handed_over"][0]["text"] == "failed"
+    assert _steps(out) == [("hand-over", None, 600)]
     assert _writes(gh) == []
 
 
@@ -1103,7 +1072,6 @@ def test_a_second_split_inserts_the_new_slice_right_after_slice_1(
     assert (gh.parent_of(502), gh.blockers_of(502)) == (N, [N])
     assert gh.blockers_of(500) == [N, 502]  # the first slice already filed waits for the new one
     assert gh.blockers_of(501) == [500]
-    assert gh.issue(500).body.endswith(_block(f"- Born from: #{N}", f"- Blocked by: #{N}, #502"))
     assert out["retitle"] == "unchanged"
     assert gh.select("create")[0][gh.select("create")[0].index("--title") + 1] == "Slice four"
     assert [entry["links"][0]["status"] for entry in out["handed_over"]] == ["already"]

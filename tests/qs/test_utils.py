@@ -64,3 +64,73 @@ def test_get_issue_from_branch_accepts_only_pure_digits(branch: str, expected: i
     import utils
 
     assert utils.get_issue_from_branch(branch) == expected
+
+
+def _gh_answers(monkeypatch: pytest.MonkeyPatch, stdout: str, returncode: int = 0) -> list[tuple[list[str], dict[str, Any]]]:
+    """Make ``utils.run`` answer every command with ``stdout``; return the recorded calls."""
+    import utils
+
+    calls: list[tuple[list[str], dict[str, Any]]] = []
+
+    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append((list(cmd), kwargs))
+        return subprocess.CompletedProcess(cmd, returncode, stdout, "gh: boom")
+
+    monkeypatch.setattr(utils, "run", fake_run)
+    return calls
+
+
+def test_read_issue_reduces_labels_to_names_and_nulls_to_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    import utils
+
+    calls = _gh_answers(
+        monkeypatch, '{"number": 7, "title": null, "body": null, "labels": [{"name": "kind:bug"}], "state": "OPEN"}'
+    )
+
+    out = utils.read_issue(7, "number,title,body,labels,state", stdin=subprocess.DEVNULL)
+
+    assert out == {"number": 7, "title": "", "body": "", "labels": ["kind:bug"], "state": "OPEN"}
+    [(cmd, kwargs)] = calls
+    assert cmd == ["gh", "issue", "view", "7", "--json", "number,title,body,labels,state"]
+    assert kwargs["stdin"] == subprocess.DEVNULL
+    assert kwargs["check"] is False
+
+
+def test_read_issue_defaults_to_the_labels_and_takes_null_labels(monkeypatch: pytest.MonkeyPatch) -> None:
+    import utils
+
+    calls = _gh_answers(monkeypatch, '{"labels": null}')
+
+    assert utils.read_issue(7) == {"labels": []}
+    assert calls[0][0][-1] == "labels"
+
+
+@pytest.mark.parametrize(
+    ("stdout", "returncode", "fields", "error"),
+    [
+        pytest.param("", 1, "labels", "Failed to fetch issue #7", id="gh-failed"),
+        pytest.param("not json", 0, "labels", "Invalid JSON from gh CLI", id="unparseable"),
+        pytest.param("[]", 0, "labels", "Invalid JSON from gh CLI", id="not-an-object"),
+        pytest.param('{"labels": [null]}', 0, "labels", "Invalid JSON from gh CLI", id="malformed-label"),
+        pytest.param('{"title": "t"}', 0, "number,title", "Invalid JSON from gh CLI", id="no-number"),
+    ],
+)
+def test_read_issue_raises_on_an_unusable_answer(
+    monkeypatch: pytest.MonkeyPatch, stdout: str, returncode: int, fields: str, error: str
+) -> None:
+    import utils
+
+    _gh_answers(monkeypatch, stdout, returncode)
+
+    with pytest.raises(utils.IssueReadError) as exc:
+        utils.read_issue(7, fields)
+
+    assert exc.value.error == error
+    assert exc.value.detail == ("gh: boom" if returncode else stdout)
+
+
+def test_table_cell_escapes_the_backslash_before_the_pipe() -> None:
+    import utils
+
+    assert utils.table_cell("a|b") == "a\\|b"
+    assert utils.table_cell("a\\|b") == "a\\\\\\|b"

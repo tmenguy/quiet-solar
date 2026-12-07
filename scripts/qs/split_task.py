@@ -43,10 +43,11 @@ adoption never rewrites a slice's title, body or labels. A closed issue
 stays in the chain, but is never adopted as its last slice: the issues
 handed over to it would wait for nothing.
 
-Exit codes: 0 = done; 1 = something failed and nothing was written in
-this run; 2 = bad arguments, a missing or malformed section, or a
-``kind:bug`` task — nothing written; 3 = something was written in this
-run and something failed — a re-run is safe. An argument error is
+Exit codes (they predate the convention of :mod:`utils`, and the split
+prompts read them): 0 = done; 1 = something failed and nothing was
+written in this run; 2 = bad arguments, a missing or malformed section,
+or a ``kind:bug`` task — nothing written; 3 = something was written in
+this run and something failed — a re-run is safe. An argument error is
 argparse's: exit 2, usage on stderr, no JSON.
 
 Every real-run output carries ``started``: ``true`` when the split exists
@@ -422,25 +423,15 @@ def _child_of(entry: dict[str, Any], number: int) -> bool:
     return entry["parent"] is not None and entry["parent"]["number"] == number
 
 
-def _add_and_sync(number: int, *, parent: int | None, blocker: int) -> tuple[list[dict[str, Any]], str, str]:
-    """Add the missing links of ``number`` and refresh its text copy; never raises the errors it expects.
-
-    Returns ``(links, text, text_detail)``. Links are only added, and the
-    text copy is written only when it is out of line.
-    """
+def _add(number: int, *, parent: int | None, blocker: int) -> list[dict[str, Any]]:
+    """Add the missing links of ``number``; never raises the errors it expects."""
     try:
-        links = issue_links.add_links(number, parent=parent, blocked_by=[blocker])
+        return issue_links.add_links(number, parent=parent, blocked_by=[blocker])
     except _ERRORS as exc:
         requested = ([("parent", parent)] if parent is not None else []) + [("blocked_by", blocker)]
-        failed = [
+        return [
             {"type": kind, "target": target, "status": "failed", "detail": _detail(exc)} for kind, target in requested
         ]
-        return failed, "failed", "the links could not be read"
-    try:
-        text = issue_links.sync_text(number, known=links)
-    except _ERRORS as exc:
-        return links, "failed", _detail(exc)
-    return links, text, "the text copy of the links could not be written (the reason is on stderr)"
 
 
 class _Run:
@@ -472,18 +463,13 @@ class _Run:
             return False
         return None
 
-    def record(self, links: list[dict[str, Any]], text: str, text_detail: str, **where: Any) -> None:
-        """Count the writes of one issue's links and text copy, and record their failures."""
-        link_step, text_step = where.pop("steps")
+    def record(self, links: list[dict[str, Any]], step: str, **where: Any) -> None:
+        """Count the links written on one issue, and record the failed ones under ``step``."""
         for link in links:
             if link["status"] == "added":
                 self.wrote = True
             elif link["status"] == "failed":
-                self.fail(link_step, link["detail"], **where)
-        if text == "updated":
-            self.wrote = True
-        elif text == "failed":
-            self.fail(text_step, text_detail, **where)
+                self.fail(step, link["detail"], **where)
 
     def result(self) -> tuple[dict[str, Any], int]:
         out = {
@@ -604,7 +590,7 @@ def run_split(issue: int, plan: dict[str, Any]) -> tuple[dict[str, Any], int]:
         blocker = issue if isinstance(entry["blocked_by"], str) else numbers[entry["blocked_by"]]
         if k in numbers:
             status = "adopted"
-            links, text, text_detail = _add_and_sync(numbers[k], parent=issue, blocker=blocker)
+            links = _add(numbers[k], parent=issue, blocker=blocker)
         else:
             status = "created"
             try:
@@ -622,8 +608,7 @@ def run_split(issue: int, plan: dict[str, Any]) -> tuple[dict[str, Any], int]:
                 return run.result()
             numbers[k] = created["issue_number"]
             run.wrote = run.found = True
-            links, text = created["links"], created["text"]
-            text_detail = "the text copy of the links could not be written (the reason is on stderr)"
+            links = created["links"]
         run.slices.append(
             {
                 "slice": k,
@@ -632,10 +617,9 @@ def run_split(issue: int, plan: dict[str, Any]) -> tuple[dict[str, Any], int]:
                 "status": status,
                 "duplicates": duplicates.get(k, []),
                 "links": links,
-                "text": text,
             }
         )
-        run.record(links, text, text_detail, steps=("link", "text"), k=k, issue=numbers[k])
+        run.record(links, "link", k=k, issue=numbers[k])
 
     # 3. Retitle and mark the task, once its slices exist.
     done = issue_links.retitle_and_mark(
@@ -657,9 +641,9 @@ def run_split(issue: int, plan: dict[str, Any]) -> tuple[dict[str, Any], int]:
         if _blocked_by(entry, issue) and not _child_of(entry, issue) and entry["number"] not in chain
     }
     for number in sorted(waiting | set(plan["follow_ups"])):
-        links, text, text_detail = _add_and_sync(number, parent=None, blocker=last)
-        run.handed_over.append({"issue": number, "links": links, "text": text})
-        run.record(links, text, text_detail, steps=("hand-over", "hand-over"), issue=number)
+        links = _add(number, parent=None, blocker=last)
+        run.handed_over.append({"issue": number, "links": links})
+        run.record(links, "hand-over", issue=number)
     return run.result()
 
 

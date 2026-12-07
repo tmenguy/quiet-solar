@@ -1,10 +1,15 @@
 # Phase protocols
 
+The default flow: every lane follows this document except bug × product,
+whose differences are in [lanes/bug-product.md](lanes/bug-product.md).
+
 Each phase's agent is rendered per worktree from a Jinja template
-under `scripts/qs/agent_templates/` into `.claude/agents/`.
-Agents discover volatile task context at runtime via
-`python scripts/qs/context.py`. This document captures the contract for
-each phase — inputs, outputs, hand-off, hard rules.
+under `scripts/qs/agent_templates/` into `.claude/agents/`, with the
+task's fixed facts (issue, branch, worktree, story path, lane) written
+in. Agents read what changes during the task (PR, story existence,
+issue links) at runtime via `python scripts/qs/context.py`. This
+document captures the contract for each phase — inputs, outputs,
+hand-off, hard rules.
 
 Each phase is invoked **as an interactive session** via
 `claude --agent qs-<phase>` (the launcher form — preferred). The
@@ -25,8 +30,7 @@ the most recently unblocked issue, the `pick` of
 `scripts/qs/what_next.py`). `--despite-blockers` (with `--issue N`) sets
 the issue up even when a blocker is open or was closed as "not planned".
 **Side effects**: creates GitHub issue, creates branch `QS_<N>`, creates
-worktree at `<repo>-worktrees/QS_<N>/`; rewrites the issue's `qs-links`
-block when stale.
+worktree at `<repo>-worktrees/QS_<N>/`.
 **Output**: launcher command (`scripts/qs/launchers/claude.py`-generated)
 the user runs to open a new session on the worktree — or, when the issue
 has an open blocker or one closed as "not planned", the exit-3 stop

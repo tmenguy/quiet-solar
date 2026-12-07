@@ -111,8 +111,10 @@ def test_unknown_stem_raises() -> None:
 def test_lanes_derivation_and_lane_files() -> None:
     expected = tuple(f"{k}-{t}" for k in targets.KINDS for t in targets.TARGETS)
     assert expected == models.LANES
+    # Only the lane that diverges from the default flow has its own file.
     lane_files = {p.stem for p in (REPO_ROOT / "docs" / "workflow" / "lanes").glob("*.md")}
-    assert set(models.LANES) == lane_files
+    assert lane_files == {"bug-product"}
+    assert lane_files <= set(models.LANES)
 
 
 # --- class → model ---------------------------------------------------------

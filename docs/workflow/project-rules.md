@@ -351,20 +351,15 @@ convention of the issue's text:
   dependency summary field or from the `is:blocked` search, which lag
   after a write.
 - `python scripts/qs/issue_links.py` is the only reader and writer of
-  these links (`show`, `add`, `sync`, and `remove` for the cleanup of a
-  split); `create_issue.py --parent --blocked-by` calls it right after
-  creating the issue.
-  `python scripts/qs/context.py` reports `parent`, `parent_story`,
-  `open_blockers` and `links_state`.
-- Every link the pipeline writes is also copied into the issue's body,
-  in a `qs-links` block between `<!-- qs-links:start -->` and
-  `<!-- qs-links:end -->` that the pipeline keeps up to date; nothing
-  outside the two markers is touched — with one exception, the first
-  line a split puts on top of the task's body (below). A planning session brings a copy
-  out of line (a link changed by hand) back with `issue_links.py sync`.
-  When GitHub's links cannot be read, the copy is followed, an issue
-  without one being taken as having no link; a broken copy makes the
-  links unknown.
+  these links (`add`, and `remove` for the cleanup of a split);
+  `create_issue.py --parent --blocked-by` calls it right after creating
+  the issue. `python scripts/qs/context.py` reports `parent`,
+  `parent_story`, `open_blockers` and `links_state` — `github`, or
+  `unknown` when GitHub's links could not be read.
+- The links are not copied into the issue's body. An older issue may
+  still carry such a copy, a `qs-links` block: nothing reads it, and
+  `python scripts/qs/issue_links.py strip-text-copy --issue <N>` prints
+  it (`--apply` removes it).
 - A planning session (`create-plan`, `diagnose-task`) stops before
   scoping and asks when its task has an open blocker, and when its links
   are unknown.
@@ -449,9 +444,9 @@ convention of the issue's text:
   issue that is not in progress, has no abandoned blocker and declares
   its lane. After a merge, `finish-task` shows what that merge unblocked
   (`what_next.py --unblocked-by N`) and the command to start one.
-- **Setup stops on a blocker** (QS-470): `setup_task.py` repairs the
-  issue's `qs-links` copy, then — before any branch or worktree — stops
-  (exit 3) on an open blocker, or on one closed as "not planned" (only
+- **Setup stops on a blocker** (QS-470): `setup_task.py` stops —
+  before any branch or worktree, exit 3 — on an open blocker, or on one
+  closed as "not planned" (only
   "not planned" counts as abandoned: "duplicate" and "completed" count
   as done). The agent prints the blockers and the exact command for each
   way forward and asks nothing; `--despite-blockers` sets the issue up

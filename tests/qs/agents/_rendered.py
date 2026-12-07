@@ -17,7 +17,6 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 _TEMPLATES = REPO_ROOT / "scripts" / "qs" / "agent_templates"
-_LANES = REPO_ROOT / "docs" / "workflow" / "lanes"
 
 # ``render_agents`` is a top-level module under ``scripts/qs/`` — put it on
 # ``sys.path`` here (idempotent with the autouse fixture) so this module can
@@ -34,7 +33,7 @@ def rendered_root() -> Path:
     if not _cache:
         tmp = Path(tempfile.mkdtemp(prefix="qs_rendered_"))
         atexit.register(shutil.rmtree, tmp, ignore_errors=True)
-        ctx = _r.build_render_context(tmp, bound=False, fetch=False, lanes_dir=_LANES)
+        ctx = _r.build_render_context(tmp, bound=False, fetch=False)
         _r.render_all(tmp, context=ctx, out_root=tmp, templates_dir=_TEMPLATES)
         _cache.append(tmp)
     return _cache[0]
