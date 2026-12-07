@@ -8,7 +8,15 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SCRIPTS = ("issue_links.py", "pr_ready.py", "review_ledger.py", "split_task.py", "what_next.py")
+SCRIPTS = (
+    "check_doc_drift.py",
+    "finish_task.py",
+    "issue_links.py",
+    "pr_ready.py",
+    "review_ledger.py",
+    "split_task.py",
+    "what_next.py",
+)
 
 
 def _allow() -> list[str]:
