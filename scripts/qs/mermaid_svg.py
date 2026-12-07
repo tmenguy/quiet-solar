@@ -3,7 +3,7 @@
 
 Mermaid is the source of truth for a diagram's **structure**: nodes,
 groups (``subgraph``), edges with their labels, classes and styles. It
-renders anywhere (GitHub, PyCharm) with an automatic layout that cannot
+renders anywhere (GitHub, an IDE preview) with an automatic layout that cannot
 draw a dense, nested picture well. This script draws such a picture from
 the **same block**: its layout hints live in Mermaid comments, which every
 Mermaid renderer ignores, so the Markdown stays the single source.

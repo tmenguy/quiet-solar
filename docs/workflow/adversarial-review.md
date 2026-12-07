@@ -42,12 +42,8 @@ the parallel rule:
 
 ## How to spawn in parallel
 
-In Claude Code: emit one assistant message with one `Agent` tool call
-per reviewer, each with a different `subagent_type`. The harness runs
-them concurrently.
-
-In OpenCode: the same fan-out — all of the round's reviewers invoked in
-parallel in one message.
+Emit one assistant message with one `Agent` tool call per reviewer, each
+with a different `subagent_type`. Claude Code runs them concurrently.
 
 ## Plan reviewers (used by `qs-create-plan`)
 
@@ -190,9 +186,9 @@ finding the delta-auditor reports as still present flips back to `open`.
 
 ### The planner's three question moments
 
-Questions are asked with the harness's question tool — `AskUserQuestion`
-on Claude, `question` on OpenCode — as closed questions with selectable
-options (numbered text only in a session that has neither):
+Questions are asked with the question tool, `AskUserQuestion`, as closed
+questions with selectable options (numbered text only in a session that
+has no question tool):
 
 - **Intake**, before drafting: asked only when no code area is
   identifiable, nothing says what "done" looks like, or the request sits
@@ -215,10 +211,10 @@ options (numbered text only in a session that has neither):
     that does not depend on the document's choice, the document's option
     landing in a different place from one question to the next; no
     recommendation. A complex question adds **Explain first**.
-  - **Level 2** — on "Explain first", a doubt, or (on Claude) at the
+  - **Level 2** — on "Explain first", a doubt, or at the
     user's request: one concrete case walked step by step, then the same
-    question again. Text with a small diagram on both harnesses; on
-    Claude, for several moving parts, also a self-contained interactive
+    question again. Text with a small diagram; for several moving
+    parts, also a self-contained interactive
     HTML page written to `.qs/explain/` (gitignored) and published as an
     artifact when the session can.
   - **A diverging answer** is understood before it is integrated:
@@ -483,12 +479,6 @@ only on the user's yes; `review_ledger.py followups` lists them and
 `followup` records each outcome in the ledger's `followups` list — then
 **one PR comment**: a summary line, the CodeRabbit status, the filed and
 unfiled follow-ups, and the ledger table.
-
-**Why not `/code-review`.** Claude Code's built-in `/code-review` was
-considered as a reviewer and rejected on harness parity alone: it is
-Claude-only, while both harnesses render the same reviewer roster. Its
-useful ideas — a CONFIRMED / PLAUSIBLE verdict and a concrete failure
-scenario per finding — are what the finding verifier reproduces.
 
 ## Don't confuse the patterns
 

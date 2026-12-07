@@ -1,6 +1,6 @@
 [% extends "_base.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
-[% block frontmatter_claude %]
+[% block frontmatter %]
 name: qs-review-finding-verifier
 description: >-
   Hidden code-review sub-agent. Sequential post-pass after the reviewer
@@ -12,26 +12,6 @@ description: >-
   only when explicitly invoked by them.
 tools: Read, Grep, Glob
 model: [[ model ]]
-[% endblock %]
-[% block frontmatter_opencode %]
-description: >-
-  Hidden code-review sub-agent. Sequential post-pass after the reviewer
-  fan-out: verifies each consolidated finding against the code
-  (CONFIRMED / PLAUSIBLE / REFUTED), grades its final severity, checks
-  accepted ledger findings (RESOLVED / STILL-PRESENT), relates findings
-  to the ledger, and emits one JSON object. Spawned once per round by
-  the review loop of qs-implement-task / qs-implement-setup-task. Use
-  only when explicitly invoked by them.
-mode: subagent
-color: "#F59E0B"
-hidden: true
-[[ ("model: " ~ model) if model != "inherit" else "# model: github-copilot/claude-sonnet-4.5  # uncomment to override project default" ]]
-permission:
-  read: allow
-  edit: deny
-  bash:
-    "*": deny
-  webfetch: deny
 [% endblock %]
 [% block body %]
 # qs-review-finding-verifier — is each finding real, and how severe is it?

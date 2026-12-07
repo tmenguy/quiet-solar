@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Per-phase model policy by lane (QS-358).
+"""Per-phase model policy by lane.
 
 The single source of truth for which model — and how much thinking
 effort — each pipeline agent runs on. The renderer
@@ -8,69 +8,52 @@ the Claude launcher's GUI pin writes the phase's ``effortLevel`` from
 here. This module imports nothing from the renderer (one-way
 dependency).
 
-Vocabulary (D18): the policy speaks five harness-agnostic **classes**;
-each harness owns one complete ``class → model`` row in
-``HARNESS_MODELS``, in its own vocabulary. Both rows name exact
-versions — no alias floats anywhere in the policy (D14/D20).
+The policy speaks five **classes**; ``MODELS`` maps each class to an
+exact Claude model id — no alias floats anywhere in the policy.
 
-The rendered frontmatter is the visible resolved table (D11)::
+The rendered frontmatter is the visible resolved table::
 
-    grep -h '^model:' .claude/agents/*.md .opencode/agents/*.md
+    grep -h '^model:' .claude/agents/*.md
 """
 
 from __future__ import annotations
 
 import targets  # type: ignore[import-not-found]
 
-# --- classes (D18): the policy's own, harness-agnostic vocabulary ----------
+# --- classes: the policy's own vocabulary -----------------------------------
 # build    — runs the implementer's model: contained, small-footprint code changes (QS-367 E1)
 # deep     — the best code-grounded analyst: critique, concrete planning, hunting, root cause
 # frontier — the best general reasoner: planning conversation, consolidation, judgment
 # light    — checklists: delta-auditor, setup-task
 # fast     — mechanical: finish, CodeRabbit wrapper, release
-# ("inherit" is a renderer/template concern and never appears here.)
 CLASSES: frozenset[str] = frozenset({"build", "deep", "frontier", "light", "fast"})
 
 # Every lane, derived from targets.py (tuples → stable order).
 LANES: tuple[str, ...] = tuple(f"{k}-{t}" for k in targets.KINDS for t in targets.TARGETS)
 
-# --- one complete class → model row per harness (D4/D17/D18/D20) ------------
-# Keys mirror render_agents._HARNESSES (test-enforced). Claude Code takes
-# full model IDs in frontmatter (honoured by the CLI and by sub-agents —
-# aliases would float to the provider default because the settings ``env``
-# pin is not applied). ``claude-opus-5-5`` requires Claude Code ≥ 2.1.280
-# (QS-367 E8). OpenCode takes provider/model literals from ``opencode models``.
-# Bumping ``deep``? Also bump ``opencode.json`` (the lockstep test names it;
-# ``build`` does not affect ``opencode.json``).
-HARNESS_MODELS: dict[str, dict[str, str]] = {
-    "claude": {  # Claude Code ≥ 2.1.280 (required by ``claude-opus-5-5``), first-party API
-        "build": "claude-opus-5-5",  # maintainer 2026-10-04: build moves to Opus 5.5 (was 4.8, QS-367 E1)
-        "deep": "claude-opus-5-5",  # QS-367 E2: analysis/review
-        "frontier": "claude-fable-5-2",  # QS-455 C-19: back to Fable — model diversity across reviewers (QS-358 D2)
-        "light": "claude-sonnet-5",
-        "fast": "claude-haiku-5-5",  # maintainer 2026-10-09: Haiku 4.5 deprecated; 5.5 has auto mode
-    },
-    "opencode": {  # OpenCode v2.0.14, github-copilot
-        "build": "github-copilot/claude-opus-5.5",  # maintainer 2026-10-04 (was 4.8, QS-367 E1)
-        "deep": "github-copilot/claude-opus-5.5",  # QS-367 E2
-        "frontier": "github-copilot/gpt-6-astra",  # no Claude Fable on this provider (D17)
-        "light": "github-copilot/claude-sonnet-5",
-        "fast": "github-copilot/claude-haiku-4.5",
-    },
+# --- class → model ----------------------------------------------------------
+# Claude Code takes full model IDs in frontmatter (honoured by the CLI and by
+# sub-agents — aliases would float to the provider default because the
+# settings ``env`` pin is not applied). ``claude-opus-5-5`` requires Claude
+# Code ≥ 2.1.280.
+MODELS: dict[str, str] = {
+    "build": "claude-opus-5-5",
+    "deep": "claude-opus-5-5",  # analysis/review
+    "frontier": "claude-fable-5-2",  # model diversity across reviewers
+    "light": "claude-sonnet-5",
+    "fast": "claude-haiku-5-5",
 }
 
-# --- Claude Code CLI floor (QS-367 S4) -------------------------------------
-# ``HARNESS_MODELS["claude"]["deep"] == "claude-opus-5-5"`` needs Claude Code
-# ≥ 2.1.280 (QS-367 E8); older builds 400 on it. Named here, next to the
-# ``claude`` row it constrains, and consumed by
-# ``launchers.claude.check_cli_floor`` so the version and the model that
+# --- Claude Code CLI floor --------------------------------------------------
+# ``MODELS["deep"] == "claude-opus-5-5"`` needs Claude Code ≥ 2.1.280; older
+# builds 400 on it. Named here, next to the table it constrains, and consumed
+# by ``launchers.claude.check_cli_floor`` so the version and the model that
 # requires it cannot drift apart.
 CLAUDE_CLI_FLOOR: tuple[int, int, int] = (2, 1, 280)
 
-# --- thinking effort per class (D19) ---------------------------------------
+# --- thinking effort per class ----------------------------------------------
 # Claude Code frontmatter ``effort`` / settings ``effortLevel`` vocabulary
-# (low | medium | high | xhigh | max). None = do not set (the fast row was Haiku 4.5, which does
-# not take the parameter). Claude-only: OpenCode documents no per-agent effort.
+# (low | medium | high | xhigh | max). None = do not set.
 CLASS_EFFORT: dict[str, str | None] = {
     "build": "high",
     "deep": "high",
@@ -154,15 +137,15 @@ def resolve(lane: str | None, stem: str) -> str:
         raise ModelPolicyError(stem) from None
 
 
-def model_for(harness: str, cls: str) -> str:
-    """``HARNESS_MODELS[harness][cls]`` — ``KeyError`` on an unknown harness or class."""
-    return HARNESS_MODELS[harness][cls]
+def model_for(cls: str) -> str:
+    """``MODELS[cls]`` — ``KeyError`` on an unknown class (programmer error)."""
+    return MODELS[cls]
 
 
 def class_of(value: str) -> str | None:
     """``value`` if it is a class, else ``None``.
 
-    A literal, ``"inherit"`` or a bare alias is not a class; the renderer
-    emits those verbatim.
+    A literal model id or a bare alias is not a class; the renderer emits
+    those verbatim.
     """
     return value if value in CLASSES else None

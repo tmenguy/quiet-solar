@@ -11,8 +11,8 @@ building a feature. The flow is **diagnose-first**:
 `implement-task`, whose review loop runs a **bug roster** (see "Review
 loop in the bug lane" below). Every other phase follows the shared
 contract; only the divergent details are spelled out below. Each phase has a
-static agent under `.claude/agents/` (mirrored in
-`.opencode/agents/`); agents discover task context at runtime via
+static agent under `.claude/agents/`; agents discover task context at
+runtime via
 `python scripts/qs/context.py`.
 
 Each phase is invoked **as an interactive session** via

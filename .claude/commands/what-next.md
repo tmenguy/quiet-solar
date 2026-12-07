@@ -3,8 +3,7 @@ description: Show the open issues worth starting now, and why — the ones a clo
 ---
 
 You can run this from any checkout that has `scripts/qs/what_next.py`:
-it only reads. On OpenCode, the same list is
-`python scripts/qs/what_next.py --text`.
+it only reads.
 
 ## Run it inline, never delegate
 

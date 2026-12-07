@@ -1,1 +1,1 @@
-"""Quiet Solar development scripts (harness-aware)."""
+"""Quiet Solar development scripts."""

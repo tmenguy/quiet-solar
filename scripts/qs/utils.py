@@ -1,8 +1,7 @@
 """Shared utilities for QS development scripts.
 
-Harness-specific launcher code lives in :mod:`scripts.qs.launchers`; this
-module contains only the genuinely shared helpers (git, gh, story-file
-discovery, commit/PR plumbing).
+Git, gh, story-file discovery and commit/PR plumbing. What is specific to
+Claude Code lives in :mod:`scripts.qs.launchers.claude`.
 """
 
 from __future__ import annotations
@@ -166,9 +165,7 @@ def output_json(data: dict) -> None:
 # ---------------------------------------------------------------------------
 
 
-# Stories live under docs/stories/. Both the new static-agent pipeline
-# and the legacy OpenCode pipeline (whose templates were updated to
-# point here) read from this single canonical location.
+# Stories live under docs/stories/.
 STORY_DIR = "docs/stories"
 
 

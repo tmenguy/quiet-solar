@@ -63,14 +63,11 @@ report adding a label, re-run `context.py` and route again; if they name
 `product` → `implement-task`), use it (assign the bare name — drop any
 leading `/`); any other answer → ask again.
 [%- endmacro -%]
-{#- QS-372: the phase handoff, written once for both harnesses. Call it as
-    `[% call(prefix) m.handoff("<next_cmd>") %]` with banner lines
-    (`[[ prefix ]] ...`) as the body. On Claude the user-facing block is the
-    launcher's `handoff_text` (scripts/qs/launchers/claude.py), printed
-    verbatim; on OpenCode the agent itself runs `new_context`, so its
-    contract stays prose. -#}
+{#- The phase handoff. Call it as `[% call m.handoff("<next_cmd>") %]` with
+    the banner lines as the body. The user-facing block is the launcher's
+    `handoff_text` (scripts/qs/launchers/claude.py), printed verbatim. -#}
 [% macro handoff(next_cmd) %]
-[% set banner = caller("✅" if harness == "claude" else "[OK]") | trim %]
+[% set banner = caller() | trim %]
 **Before running** — substitute `{{worktree}}`, `{{issue}}`, `{{title}}`
 with the values you captured earlier[[ (";\nsubstitute `" ~ next_cmd ~ "` with the value you resolved above") if next_cmd.startswith("{{") else "" ]].
 
@@ -79,11 +76,9 @@ python scripts/qs/next_step.py \
     --next-cmd "[[ next_cmd ]]" \
     --work-dir "{{worktree}}" \
     --issue {{issue}} \
-    --title "{{title}}" \
-    --harness [[ "claude-code" if harness == "claude" else "opencode" ]]
+    --title "{{title}}"
 ```
 
-[% if harness == "claude" %]
 Parse the JSON. If the command exits non-zero or prints no JSON, if the
 JSON contains an `error` key, or if it has no `handoff_text`, STOP and
 print the raw output verbatim. Otherwise print the report below,
@@ -97,62 +92,13 @@ replacing `<handoff_text>` with the payload's `handoff_text` **verbatim**
 [% endif %]
 <handoff_text>
 ```
-[% else %]
-Parse the JSON output of ``next_step.py``.
-
-**If `next_step.py` exits non-zero or prints no JSON, or its JSON has no
-`new_context`**, STOP and print the raw output verbatim.
-
-**If the `next_step.py` JSON contains an `error` key**, STOP and print
-the raw JSON to the user. Do not proceed to run `new_context`.
-
-Otherwise capture the ``new_context`` string.
-
-**Run `new_context` via the Bash tool**. The string is a
-``python scripts/qs/spawn_session.py --agent qs-<phase> --directory
-<wd> --title ... --prompt ...`` invocation — already inside the
-allow-listed ``python scripts/qs/*`` pattern. Do NOT extract only the
-prompt and send it to the current session. Do NOT strip
-``--agent qs-<phase>``. The ``--agent`` flag is what binds the
-next-phase orchestrator to the new session via OpenCode's HTTP API
-``POST /session/<id>/prompt_async`` body — strip it and the prompt
-lands on the default agent, breaking the pipeline silently.
-
-**If the Bash tool returns an error before producing any JSON output**
-(e.g., permission denied, missing interpreter), STOP and print the
-Bash tool's error message verbatim. Do not attempt to parse JSON.
-
-Parse the stdout of that command as JSON. The success contract is
-**binary**:
-
-- ``status == "session_created"`` AND ``agent`` equals `qs-` followed
-  by the phase name passed to `--next-cmd` (here: `qs-[[ next_cmd ]]`)
-  → success; report to the user:
-
-  ```text
-[% if banner %]
-[[ banner | indent(2, first=true) ]]
-[% endif %]
-  [OK] Next phase session created: qs-[[ next_cmd ]]
-       (visible in the OpenCode session list on the left)
-  ```
-
-- **Anything else** (any other ``status`` value, missing or mismatched
-  ``agent`` field, non-zero exit code, malformed JSON) → STOP. Print
-  the raw JSON output verbatim to the user. Do NOT claim the next
-  phase started. The user inspects the JSON and acts on the specific
-  failure mode (``agent_file_missing``, ``agent_file_unreadable``,
-  ``agent_file_empty``, ``worktree_invalid``, ``fallback_cli``,
-  ``fallback_unavailable``, ``session_orphaned`` — each documented in
-  ``scripts/qs/spawn_session.py``).
-[% endif %]
 [% endmacro %]
-{#- QS-455 C-6: how an interactive agent asks the user. One channel (the
-    harness's question tool), two formats. Used by the review loop and by
+{#- How an interactive agent asks the user. One channel (the question
+    tool), two formats. Used by the review loop and by
     the two planners. -#}
 [%- macro ask_format() -%]
-**Asking the user (QS-455).** Ask through the harness's question tool —
-[[ "`AskUserQuestion`" if harness == "claude" else "the built-in `question` tool" ]] — which shows selectable options
+**Asking the user (QS-455).** Ask through the question tool,
+`AskUserQuestion`, which shows selectable options
 and always offers a free answer. One call holds at most 4 questions with
 2–4 options each — a limit of the tool, not a target; more questions →
 consecutive calls. In a session that
@@ -332,7 +278,6 @@ explanation uses the real names from the code: the ban on code details
 applies to the questions only. Add a small text diagram. Then ask that
 single question again, without "Explain first". In a batch, settle the
 clear answers first, then explain the deferred questions one at a time.
-[% if harness == "claude" %]
 
 For several moving parts — a flow across modules or phases, timing,
 options with diverging consequences — and whenever the user asks for it,
@@ -341,7 +286,6 @@ HTML page: a diagram of the parts, a step-through of the case, a toggle
 comparing the options; inline CSS and JS, no network. Always write it to
 `.qs/explain/QS-{{issue}}-<slug>.html` (gitignored) and give its path;
 when the session has an artifact tool, also publish it there.
-[% endif %]
 
 **When an answer differs from the [[ doc ]].** Ask before amending
 anything — a diverging answer is a signal to understand, not yet a
@@ -950,7 +894,7 @@ how many of them are `must-fix`).
 
 3. **Spawn the reviewers.** Spawn **exactly** the agents listed in
    `roster`, in **one message** (parallel
-   [[ "`Agent` invocations" if harness == "claude" else "sub-agent invocations" ]]), with the inputs of the table
+   `Agent` invocations), with the inputs of the table
    below. Tell every reviewer to ignore
    `docs/stories/QS-{{issue}}.review_ledger.json` (review bookkeeping,
    not code). A `coderabbit` round has the CodeRabbit wrapper alone. So

@@ -37,27 +37,24 @@ def test_valid_phase_emits_payload_and_exits_zero(tmp_path: Path) -> None:
             "--work-dir", "/tmp/work",
             "--issue", "42",
             "--title", "Fix bug",
-            "--harness", "claude-code",
         ],
         cwd=str(tmp_path),  # outside the repo — AC-9
     )
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
-    assert payload["harness"] == "claude-code"
     assert payload["agent"] == "qs-create-plan"
     assert payload["same_context"] == "create-plan"
     assert payload["new_context"].startswith("sh ")
 
 
 def test_claude_payload_carries_handoff_text(tmp_path: Path) -> None:
-    """QS-372 AC1: the ``--harness claude-code`` JSON carries ``handoff_text``."""
+    """The handoff JSON carries ``handoff_text``."""
     result = _run(
         [
             "--next-cmd", "finish-task",
             "--work-dir", "/tmp/work",
             "--issue", "372",
             "--title", "Fix bug",
-            "--harness", "claude-code",
         ],
         cwd=str(tmp_path),
     )
@@ -74,7 +71,6 @@ def test_slash_form_accepted_for_back_compat(tmp_path: Path) -> None:
             "--work-dir", "/tmp/work",
             "--issue", "42",
             "--title", "Fix bug",
-            "--harness", "claude-code",
         ],
         cwd=str(tmp_path),
     )
@@ -91,7 +87,6 @@ def test_unknown_phase_emits_error_json_and_exits_nonzero(tmp_path: Path) -> Non
             "--work-dir", "/tmp/work",
             "--issue", "42",
             "--title", "Fix bug",
-            "--harness", "claude-code",
         ],
         cwd=str(tmp_path),
     )
@@ -120,7 +115,6 @@ def test_every_known_phase_resolves(phase: str, tmp_path: Path) -> None:
             "--work-dir", "/tmp/work",
             "--issue", "42",
             "--title", "Title",
-            "--harness", "claude-code",
         ],
         cwd=str(tmp_path),
     )
@@ -129,178 +123,38 @@ def test_every_known_phase_resolves(phase: str, tmp_path: Path) -> None:
     assert payload["agent"] == f"qs-{phase}"
 
 
-# --------------------------------------------------------------------------- #
-# Free-form harness (codex) must NOT be regressed by the strict
-# claude/opencode validation. The codex launcher carries no agent mapping
-# today, so next_step.py must let it pass any --next-cmd value through
-# unchanged. Regression catch for review-fix #1 + #5.
-#
-# OpenCode used to be in this list, but with the new static-agent
-# pipeline (QS-177) opencode now resolves agents like claude —
-# unknown phases raise UnknownPhaseError and emit the
-# `{"error": "unknown phase", ...}` JSON contract. See
-# `test_opencode_rejects_unknown_phase` and `test_opencode_happy_path`
-# below for the new pins.
-# --------------------------------------------------------------------------- #
-
-
-def test_codex_accepts_free_form_next_cmd(tmp_path: Path) -> None:
-    """Codex launcher must accept any --next-cmd string (no agent mapping)."""
-    result = _run(
-        [
-            "--next-cmd", "anything-goes-here",
-            "--work-dir", "/tmp/work",
-            "--issue", "42",
-            "--title", "Title",
-            "--harness", "codex",
-        ],
-        cwd=str(tmp_path),
-    )
-    assert result.returncode == 0, result.stderr
-    payload = json.loads(result.stdout)
-    assert payload["tool"] == "codex"
-    assert payload["same_context"] == "anything-goes-here"
-
-
-def test_opencode_rejects_unknown_phase(tmp_path: Path) -> None:
-    """OpenCode now resolves agents like claude — unknown phase → JSON error, exit 1.
-
-    Contract change from the legacy pipeline (QS-177 Task 7.3). The
-    OpenCode launcher is no longer a free-form passthrough; it enforces
-    the same phase mapping as claude.
-
-    AC #4 mandates exit code **1 specifically** (parity with
-    claude) AND a ``known: [...]`` key in the JSON error
-    payload — both pinned here (review fix #01 must-fix #3).
-    """
-    result = _run(
-        [
-            "--next-cmd", "bogus",
-            "--work-dir", "/tmp/work",
-            "--issue", "42",
-            "--title", "Title",
-            "--harness", "opencode",
-        ],
-        cwd=str(tmp_path),
-    )
-    # AC #4 — exit 1 (not just non-zero) to match the claude
-    # contract; ``2`` is reserved for argparse user errors.
-    assert result.returncode == 1, result.stderr
-    payload = json.loads(result.stdout)
-    assert payload["error"] == "unknown phase"
-    assert payload["value"] == "bogus"
-    # AC #4 — ``known`` list must surface so the user can see what
-    # they meant to type (and downstream tooling can render hints).
-    assert "known" in payload
-    assert isinstance(payload["known"], list)
-    assert len(payload["known"]) > 0
-    assert "create-plan" in payload["known"]
-
-
-def test_opencode_happy_path(tmp_path: Path) -> None:
-    """OpenCode happy path → JSON payload with spawn_session invocation, exit 0.
-
-    QS-177 Task 7.4 — the new opencode launcher emits a
-    ``python scripts/qs/spawn_session.py …`` ``new_context`` for
-    ``caller='next_step'`` (the default when dispatched via
-    ``next_step.py``).
-    """
-    result = _run(
-        [
-            "--next-cmd", "create-plan",
-            "--work-dir", "/tmp/wt",
-            "--issue", "42",
-            "--title", "Foo",
-            "--harness", "opencode",
-        ],
-        cwd=str(tmp_path),
-    )
-    assert result.returncode == 0, result.stderr
-    payload = json.loads(result.stdout)
-    assert payload["tool"] == "opencode"
-    assert payload["agent"] == "qs-create-plan"
-    assert payload["same_context"] == "create-plan"
-    assert payload["new_context"].startswith("python scripts/qs/spawn_session.py")
-
-
-def test_codex_passes_known_phase_through_unchanged(tmp_path: Path) -> None:
-    """Even a known phase under codex stays free-form — no agent key added."""
-    result = _run(
-        [
-            "--next-cmd", "create-plan",
-            "--work-dir", "/tmp/work",
-            "--issue", "42",
-            "--title", "Title",
-            "--harness", "codex",
-        ],
-        cwd=str(tmp_path),
-    )
-    assert result.returncode == 0, result.stderr
-    payload = json.loads(result.stdout)
-    assert payload["tool"] == "codex"
-    # codex launcher is a stub; it doesn't resolve agents.
-    assert "agent" not in payload
-
-
-# --------------------------------------------------------------------------- #
-# Review fix plan #03 — should-fix #9: --work-dir empty rejected upstream
-# --------------------------------------------------------------------------- #
 
 
 @pytest.mark.parametrize("bad_work_dir", ["", "   ", "\t"])
 def test_next_step_rejects_empty_work_dir(
     tmp_path: Path, bad_work_dir: str,
 ) -> None:
-    """Empty / whitespace ``--work-dir`` exits 2 via parser.error.
-
-    Without this guard, the opencode launcher builds a
-    ``python scripts/qs/spawn_session.py … --directory ''``
-    invocation — the user pastes it, runs it, and the failure fires
-    far from the original mistake (review fix #03 should-fix #9).
-    """
+    """Empty / whitespace ``--work-dir`` exits 2 via parser.error."""
     result = _run(
         [
             "--next-cmd", "create-plan",
             "--work-dir", bad_work_dir,
             "--issue", "42",
             "--title", "T",
-            "--harness", "claude-code",
         ],
         cwd=str(tmp_path),
     )
     assert result.returncode == 2, result.stderr
 
 
-# --------------------------------------------------------------------------- #
-# Empty / whitespace --next-cmd must be rejected for ALL harnesses, including
-# codex/opencode (which previously accepted it silently and produced a
-# garbled payload with same_context: ""). Review-fix #02 SF2.
-# --------------------------------------------------------------------------- #
-
-
-@pytest.mark.parametrize(
-    "harness", ["claude-code", "codex", "opencode"],
-)
 @pytest.mark.parametrize("bad_next_cmd", ["", "   ", "\t"])
-def test_empty_or_whitespace_next_cmd_rejected_for_all_harnesses(
-    harness: str, bad_next_cmd: str, tmp_path: Path,
-) -> None:
-    """Empty / whitespace-only --next-cmd → JSON error + exit 1, every harness."""
+def test_empty_or_whitespace_next_cmd_rejected(bad_next_cmd: str, tmp_path: Path) -> None:
+    """Empty / whitespace-only --next-cmd → JSON error + exit 1."""
     result = _run(
         [
             "--next-cmd", bad_next_cmd,
             "--work-dir", "/tmp/work",
             "--issue", "42",
             "--title", "Title",
-            "--harness", harness,
         ],
         cwd=str(tmp_path),
     )
-    assert result.returncode != 0, (
-        f"--harness {harness} accepted empty --next-cmd silently (regression)"
-    )
-    # JSON error shape is identical to the unknown-phase case so downstream
-    # parsing stays simple.
+    assert result.returncode == 1
     payload = json.loads(result.stdout)
     assert payload["error"] == "empty next-cmd"
     assert payload["value"] == bad_next_cmd
@@ -322,7 +176,7 @@ def test_render_import_error_warns_and_still_emits_payload(
         sys, "argv",
         [
             "next_step.py", "--next-cmd", "create-plan", "--work-dir", str(tmp_path),
-            "--issue", "42", "--title", "T", "--harness", "claude-code",
+            "--issue", "42", "--title", "T",
         ],
     )
     with pytest.raises(SystemExit) as exc:
@@ -348,7 +202,7 @@ def test_render_render_error_warns_and_still_emits_payload(
         sys, "argv",
         [
             "next_step.py", "--next-cmd", "create-plan", "--work-dir", str(tmp_path),
-            "--issue", "42", "--title", "T", "--harness", "claude-code",
+            "--issue", "42", "--title", "T",
         ],
     )
     with pytest.raises(SystemExit) as exc:
@@ -362,7 +216,7 @@ def test_render_render_error_warns_and_still_emits_payload(
 def _handoff_argv(work_dir: str) -> list[str]:
     return [
         "next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir,
-        "--issue", "42", "--title", "T", "--harness", "claude-code",
+        "--issue", "42", "--title", "T",
     ]
 
 
@@ -464,14 +318,12 @@ def test_handoff_survives_non_utf8_template(
 # --------------------------------------------------------------------------- #
 
 
-def _capturing_launcher(seen: dict):
-    class CapturingLauncher:
-        @staticmethod
-        def build_payload(*_args: object, **kwargs: object) -> dict:
-            seen.update(kwargs)
-            return {"tool": "fake", "same_context": "x", "new_context": "y"}
+def _capturing_build_payload(seen: dict):
+    def build_payload(*_args: object, **kwargs: object) -> dict:
+        seen.update(kwargs)
+        return {"same_context": "x", "new_context": "y"}
 
-    return CapturingLauncher
+    return build_payload
 
 
 def test_handoff_passes_render_context_lane(
@@ -484,7 +336,7 @@ def test_handoff_passes_render_context_lane(
     monkeypatch.setattr(render_agents, "build_render_context", lambda *a, **k: ctx)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
     seen: dict = {}
-    monkeypatch.setitem(next_step.LAUNCHERS, "claude-code", _capturing_launcher(seen))
+    monkeypatch.setattr(next_step.claude_launcher, "build_payload", _capturing_build_payload(seen))
     monkeypatch.setattr(sys, "argv", _handoff_argv(str(tmp_path)))
 
     with pytest.raises(SystemExit) as exc:
@@ -504,7 +356,7 @@ def test_handoff_passes_no_lane_after_render_error(
 
     monkeypatch.setattr(render_agents, "build_render_context", _boom)
     seen: dict = {}
-    monkeypatch.setitem(next_step.LAUNCHERS, "claude-code", _capturing_launcher(seen))
+    monkeypatch.setattr(next_step.claude_launcher, "build_payload", _capturing_build_payload(seen))
     monkeypatch.setattr(sys, "argv", _handoff_argv(str(tmp_path)))
 
     with pytest.raises(SystemExit) as exc:

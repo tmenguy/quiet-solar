@@ -1,129 +1,55 @@
-# Harness abstraction
+# Harness: Claude Code
 
-The pipeline runs across two harnesses (plus a Codex placeholder)
-with different mechanics:
+The pipeline runs on one runtime, Claude Code (CLI and desktop app).
+Agents live in `.claude/agents/` (rendered, gitignored), slash commands
+in `.claude/commands/`, and each agent's tool allowlist is the `tools:`
+line of its frontmatter. The two planners (`qs-create-plan`,
+`qs-diagnose-task`) also hold the `Artifact` tool, to publish the
+alignment check's explanation page.
 
-| Harness         | Agent dir          | Slash commands     | Session spawn                 | Tool allowlist        |
-| --------------- | ------------------ | ------------------ | ----------------------------- | --------------------- |
-| Claude Code     | `.claude/agents/`  | `.claude/commands/`| `claude` CLI on worktree      | `tools:` frontmatter  |
-| OpenCode        | `.opencode/agents/`| UI agent picker    | HTTP API: POST /session + POST /session/<id>/prompt_async (no reload) | `permission:` block   |
-| Codex (future)  | `.codex/agents/`   | TBD                | TBD                           | TBD                   |
+Independence from Claude Code rests on three rules: what is deterministic
+lives in a Python script with JSON output; what is specific to Claude
+lives in one module, `scripts/qs/launchers/claude.py`; prompts keep only
+judgment.
 
-On Claude the two planners (`qs-create-plan`, `qs-diagnose-task`)
-also hold the `Artifact` tool, to publish the
-alignment check's explanation page (QS-458).
-
-**Why no Cursor row?** Cursor was dropped in QS-357. It natively reads
-`.claude/agents/` — a project `.cursor/agents/` copy only takes
-precedence on a name clash — so the mirrored third copy bought nothing
-while costing a third hand-maintained tree and a third leg on every
-parity pin. Cursor users get the Claude agents for free.
-
-Each agent's **core protocol** (phase steps, quality-gate rules, hard
-rules) MUST stay aligned across harnesses. The **frontmatter** and the
-**declared harness-specific sections** legitimately differ, per
-[project-rules.md](project-rules.md) § "Agent templates": handoff /
-session-spawn blocks (Claude prints launchers for the user; OpenCode
-runs `spawn_session.py` in-band), slash-form vs bare phase references,
-tool-guard prose matching each harness's permission model, and the level-2
-explanation of the planners' alignment check (an interactive HTML page
-under `.qs/explain/` on Claude, text on OpenCode — QS-458). The mechanical handoff
-logic itself is isolated in Python (`scripts/qs/launchers/`).
-
-## Detection — `scripts/qs/harness.py`
-
-`harness.detect()` returns one of `claude-code` / `opencode` / `codex` (there is no `unknown` — detection falls back to `claude-code`).
-Order of resolution:
-
-1. `QS_HARNESS` env var (explicit override).
-2. `CLAUDECODE=1` → `claude-code`.
-3. `OPENCODE_SERVER_PORT` set → `opencode`.
-4. `CODEX_AGENT_*` env vars set → `codex`.
-5. Default: `claude-code`.
-
-## Launcher dispatch — `scripts/qs/launchers/`
+## Launcher — `scripts/qs/launchers/claude.py`
 
 When a phase finishes and the user is about to start the next phase
 (typically in a fresh interactive session), the agent calls
 `python scripts/qs/next_step.py --next-cmd <phase> --work-dir <wd>
 --issue <N> --title <t>`. The `--next-cmd` arg accepts either the bare
-phase name (`create-plan`) or the slash form (`/create-plan`) for
-back-compat; unknown phases raise `ValueError` and produce a JSON
-error payload (no silent fallback). The phase-name → agent-name
-mapping lives in `scripts/qs/launchers/phases.py` as a static dict —
-no filesystem scan, so this works from any CWD.
+phase name (`create-plan`) or the slash form (`/create-plan`); an unknown
+phase produces a JSON error payload (no silent fallback). The
+phase-name → agent-name mapping lives in `scripts/qs/launchers/phases.py`
+as a static dict — no filesystem scan, so this works from any CWD.
 
-`next_step.py` delegates to the harness-specific launcher:
+`next_step.py` calls `launchers/claude.py`, which emits a
+`sh /tmp/qs_launch_<N>.sh` one-liner whose generated script runs
+`claude --agent qs-<phase>` in the worktree. The `--agent` flag is what
+makes the new session interactive — Claude Code loads the agent body as
+the system prompt and the user can converse with the phase persona
+mid-flight.
 
-- **`launchers/claude.py`** — emits a `sh /tmp/qs_launch_<N>.sh` one-liner
-  whose generated script runs `claude --agent qs-<phase>` in the
-  worktree. The `--agent` flag is what makes the new session
-  interactive — Claude Code loads the agent body as the system prompt
-  and the user can converse with the phase persona mid-flight (QS-175).
-- **`launchers/opencode.py`** — under `caller='next_step'`
-  (intermediate phases), POSTs to the OpenCode HTTP API via
-  `scripts/qs/spawn_session.py` to create a new session in the same
-  OpenCode instance with the next phase's agent already activated and
-  a kickoff prompt sent. Under `caller='setup_task'` (Phase 1 →
-  create-plan, cross-workspace), emits a CLI-form
-  `opencode <worktree> --agent <name>` invocation instead, because
-  the new worktree is a different OpenCode workspace. Falls back to
-  the CLI form when the OpenCode server is unreachable
-  (`shutil.which('opencode')` probe required). **Closed limitation**
-  (QS-177 AC #12, closed by QS-190 — best-effort):
-  spawn_session.py performs a pre-flight check on
-  `<work_dir>/.opencode/agents/<agent>.md` (existence + readability +
-  non-empty) AND on the worktree directory itself before the HTTP API
-  call; missing / unreadable / empty agent files and an invalid
-  worktree produce clean `agent_file_missing` / `agent_file_unreadable` /
-  `agent_file_empty` / `worktree_invalid` exit shapes instead of
-  silently landing on the default agent. A TOCTOU window remains
-  between the pre-flight and the HTTP request.
-- **`launchers/codex.py`** — stub.
+The payload carries:
 
-All launchers return a dict with at minimum:
-
-- `tool` (string, e.g. `"claude-code"`)
+- `agent` (the resolved `qs-<phase>` name)
 - `same_context` (string, slash-form fallback command)
 - `new_context` (string, shell command to spawn a fresh session)
+- `phase_agent_pinned` and `phase_model` (see the GUI launch surface below)
+- `handoff_text` (mid-pipeline handoffs: the ready-to-print handoff block)
 
-The **Claude** and **OpenCode** launchers additionally
-emit `agent` (the resolved `qs-<phase>` name — both resolve
-`--next-cmd` strictly via `PHASE_TO_AGENT`). Only **Codex** payloads
-carry no `agent` key: the codex launcher accepts free-form `--next-cmd`
-values that may not map to a static phase — see
-`tests/qs/launchers/test_next_step_cli.py::test_codex_passes_known_phase_through_unchanged`
-for the grep-able contract pin. (The pre-QS-177 pipeline treated
-opencode as free-form too; the static-agent pipeline made it strict.)
-
-**Whitespace in `--next-cmd`** (review-fix #03 NTH7): codex treats
-`--next-cmd` as a free-form string, so trailing or leading whitespace
-inside an otherwise-non-empty value is preserved verbatim
-(`--next-cmd "create-plan "` → `same_context: "create-plan "`). This is
-intentional — explicit free-form is a feature, not a bug. Claude and
-opencode resolve strictly and reject unknown values. The
-empty / whitespace-only case is rejected for all harnesses by
-`next_step.main()` after `parse_args()` returns.
-
-PyCharm convenience commands (`pycharm_context`,
-`pycharm_applescript_context`) are added when PyCharm is detected on
-macOS and the work dir is a worktree.
-
-The Claude launcher also has one **filesystem side effect**: it pins the
+The launcher also has one **filesystem side effect**: it pins the
 resolved phase agent into the worktree's local settings, for the benefit
 of the GUI launch surface documented next.
 
 ## GUI launch surface (Claude Code Desktop)
 
-The Claude harness has **two launch surfaces**: the CLI
+Claude Code has **two launch surfaces**: the CLI
 (`claude --agent qs-<phase>` — what the launcher emits) and the **Claude
-Code GUI** (`Claude.app`). The GUI is a *surface*, not a harness: it
-shares `.claude/` wholesale, so it has no agent directory of its own,
-and `scripts/qs/harness.py` detects it as `claude-code`. GUI sessions
-keep using `--harness claude-code`, and no launcher output is
-conditional on the surface — a GUI user reads the same payload a CLI
-user does, plus the `[Claude Code GUI]` block each orchestrator prints
-at handoff.
+Code GUI** (`Claude.app`). The GUI shares `.claude/` wholesale, so it has
+no agent directory of its own, and no launcher output is conditional on
+the surface — a GUI user reads the same payload a CLI user does, plus the
+`[Claude Code GUI]` block each orchestrator prints at handoff.
 
 ### The mechanism — the `agent` settings key
 
@@ -335,24 +261,20 @@ you are already on the CLI. Caveats:
 Verified 2026-07-31 against `claude` 2.1.220 and `Claude.app`
 (`com.anthropic.claudefordesktop`) 1.24012.9.
 
-## Agent files are rendered, not hand-synchronized
+## Agent files are rendered
 
-Harness sync is a **rendering concern** (QS-357): one Jinja template per
-agent under `scripts/qs/agent_templates/` is the tracked source of truth,
-and `scripts/qs/render_agents.py` renders it into the gitignored
-`.claude/agents/` and `.opencode/agents/`. Harness-specific passages live
-in `[% if harness == "claude" %] … [% else %] … [% endif %]` branches, so
-the two harness bodies are a single faithful merge that can never silently
-drift. Edit the template, never a rendered output. See the "Agent
-templates" rule in [project-rules.md](project-rules.md).
+One Jinja template per agent under `scripts/qs/agent_templates/` is the
+tracked source of truth, and `scripts/qs/render_agents.py` renders it
+into the gitignored `.claude/agents/`. Edit the template, never a
+rendered output. See the "Agent templates" rule in
+[project-rules.md](project-rules.md).
 
 Rendering runs automatically at worktree birth (`setup_task.py`, fatal on
 failure), at every phase handoff (`next_step.py`, warn-and-continue), and
 post-merge on `main` (`qs-finish-task`, best-effort — the one automatic
 render before any agent session on `main`). A **fresh clone** (or an
 in-flight worktree rebased onto the untracking) has no agent files until
-`python scripts/qs/render_agents.py` runs once. **OpenCode discovers
-agents at server start — restart OpenCode to pick up re-rendered agents.**
+`python scripts/qs/render_agents.py` runs once.
 Claude Code re-reads `.claude/agents/` within seconds for directories
 present at session start (always true — every session is opened by a
 handoff that rendered first).
@@ -361,10 +283,10 @@ handoff that rendered first).
 
 Which model — and how much thinking effort — each agent runs on is
 decided by **one policy**, `scripts/qs/models.py` (QS-358), and rendered
-into every agent's frontmatter on both harnesses. Nothing in a template
+into every agent's frontmatter. Nothing in a template
 hand-sets a model.
 
-- **Five classes, harness-agnostic:** `build` (the implementer's model —
+- **Five classes:** `build` (the implementer's model —
   the implementers and their plan dev-proxy, contained small-footprint
   code changes), `deep` (the best code-grounded analyst — critique,
   concrete planning, the hunters, root-cause), `frontier` (the best
@@ -375,32 +297,27 @@ hand-sets a model.
   on the lane (`bug-*` → `deep`, other lanes → `frontier`, no lane →
   `deep`). Reviewers are deliberately spread across classes so one
   fan-out does not share one set of blind spots.
-- **One complete row per harness** in `HARNESS_MODELS`, in that
-  harness's own vocabulary, **both in exact versions**:
+- **One model per class** in `MODELS`, **in exact versions**:
 
-  | class | Claude (frontmatter, full ID) | OpenCode (`github-copilot/…`) | effort |
-  |---|---|---|---|
-  | `build` | `claude-opus-5-5` | `claude-opus-5.5` | `high` |
-  | `deep` | `claude-opus-5-5` | `claude-opus-5.5` | `high` |
-  | `frontier` | `claude-fable-5-2` | `gpt-6-astra` | `high` |
-  | `light` | `claude-sonnet-5` | `claude-sonnet-5` | `medium` |
-  | `fast` | `claude-haiku-5-5` | `claude-haiku-4.5` | — |
+  | class | model (frontmatter, full ID) | effort |
+  |---|---|---|
+  | `build` | `claude-opus-5-5` | `high` |
+  | `deep` | `claude-opus-5-5` | `high` |
+  | `frontier` | `claude-fable-5-2` | `high` |
+  | `light` | `claude-sonnet-5` | `medium` |
+  | `fast` | `claude-haiku-5-5` | — |
 
   `deep` → Opus 5.5 for analysis/review; `build` → Opus 5.5 too since
   2026-10-04 (maintainer; it kept Opus 4.8 for implementer footprint
   under QS-367); the plan dev-proxy runs the implementer's model —
-  see QS-367. To add a harness, add a row (a test refuses a harness the
-  renderer knows but the policy does not).
-- **Declared asymmetries.** On OpenCode the `frontier` class runs GPT-6
-  Astra because the `github-copilot` provider offers no Claude Fable —
-  one `HARNESS_MODELS` cell to revert when it does. On Claude the
-  `frontier` class runs Fable (`claude-fable-5-2`, QS-455) and `deep`
+  see QS-367.
+- **Fable and Opus.** The `frontier` class runs Fable
+  (`claude-fable-5-2`, QS-455) and `deep`
   runs Opus 5.5, so the planning / judgment agents and the hunters do
   not share a model; Fable needs usage credits, and a credit shortage
   fails the `frontier` agents — falling back to Opus is a one-cell edit
-  of that row. **Effort is
-  Claude-only** (OpenCode documents no per-agent effort): Claude
-  sub-agents get frontmatter `effort:`, the Claude main session gets
+  of that table. **Effort:**
+  sub-agents get frontmatter `effort:`, the main session gets
   the pin's `effortLevel`; `fast` (`claude-haiku-5-5`) sets none.
 - **Why full IDs, and no repo-wide alias pin.** The documented settings
   `env` pins (`ANTHROPIC_DEFAULT_OPUS_MODEL`, …) are **not applied** to
@@ -426,30 +343,10 @@ hand-sets a model.
   nor a settings `model` key overrides it (observed 2026-09-23), so the
   handoff names the model to pick (the payload's `phase_model`, QS-367
   E7); the pin's `effortLevel` *is* honoured, and sub-agents follow
-  their frontmatter. OpenCode: edit the agent's `model:` or
-  `opencode.json`. `render_all`'s explicit `model=` override takes a
-  **class** (translated per harness) or a harness-valid literal (emitted
-  verbatim on both harnesses — never pass a bare alias).
+  their frontmatter. `render_all`'s explicit `model=` override takes a
+  **class** (translated to its model) or a full model ID (emitted
+  verbatim — never pass a bare alias).
 - **Changing things.** Retier an agent: edit its `_FLAT` row. Bump a
-  version: edit the `HARNESS_MODELS` cell(s); if `deep` moved on
-  OpenCode, also bump `opencode.json`'s `model` (the project default for
-  agent-less sessions) — the lockstep test names it. Retune effort: edit
+  version: edit the `MODELS` cell. Retune effort: edit
   `CLASS_EFFORT`. See the resolved table with
-  `grep -h '^model:' .claude/agents/*.md .opencode/agents/*.md`.
-- **OpenCode limit.** `opencode run --agent` and the raw OpenCode API
-  ignore the agent's `model` (they use `opencode.json`'s); the policy
-  holds in the TUI and for task-tool sub-agents. The pipeline does not
-  use `opencode run`.
-
-## Adding a new harness
-
-1. Add a detection branch to `scripts/qs/harness.py::detect()`.
-2. Add `scripts/qs/launchers/<harness>.py` with at least a
-   `build_payload(work_dir, issue, title, next_cmd, ...) -> dict`
-   function returning `{tool, same_context, new_context, ...}`.
-3. Teach `scripts/qs/render_agents.py` to render the harness's agent
-   directory (e.g., `.codex/agents/`) — add its frontmatter block to each
-   template and a branch in `render_all`'s harness loop. Do not hand-copy
-   the bodies; they are rendered from the templates.
-4. Add the harness's slash-command equivalents if it has them.
-5. Update this table.
+  `grep -h '^model:' .claude/agents/*.md`.

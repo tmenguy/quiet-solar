@@ -4,12 +4,12 @@
 Usage::
 
     python scripts/qs/setup_task.py <issue_number> --title "..."
-        [--no-worktree] [--harness HARNESS] [--next-cmd "/create-plan"]
+        [--no-worktree] [--next-cmd "/create-plan"]
         [--despite-blockers]
 
-Output: JSON containing worktree path, branch, and a harness-specific
-launcher payload (``new_context`` is the shell command or instructions
-the agent should surface to the user), plus ``links_text`` /
+Output: JSON containing worktree path, branch, and the launcher payload
+(``new_context`` is the shell command the agent should surface to the
+user), plus ``links_text`` /
 ``links_warning`` (QS-470: the repair of the issue's text copy of its
 links).
 
@@ -34,12 +34,7 @@ import time
 
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
-from harness import canonicalize as canonicalize_harness  # type: ignore[import-not-found]
-from harness import detect as detect_harness
-from harness import harness_choices
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-from launchers import codex as codex_launcher  # type: ignore[import-not-found]
-from launchers import opencode as opencode_launcher  # type: ignore[import-not-found]
 from launchers.phases import UnknownPhaseError, resolve_agent_for_next_cmd  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
@@ -215,20 +210,6 @@ def check_links(issue: int, despite: bool) -> tuple[str, str]:
     return links_text, links_warning
 
 
-# Public mapping (review-fix #04 SF1) — promoted to match the
-# round-3 SF1 rename of next_step.LAUNCHERS. The two dispatch tables
-# are conceptually the same configuration; keeping the naming
-# convention aligned avoids drift and lets test code monkeypatch
-# either via the public attribute. Kept as a local copy (not imported
-# from ``next_step``) so ``setup_task`` stays independent of the
-# next-phase dispatcher.
-LAUNCHERS = {
-    "claude-code": claude_launcher,
-    "opencode": opencode_launcher,
-    "codex": codex_launcher,
-}
-
-
 def _fail_render(exc: Exception, work_dir: str, issue: int, title: str, next_cmd: str) -> None:
     """Emit the JSON render-failure error and exit 1 (QS-357).
 
@@ -256,16 +237,6 @@ def main() -> None:
     parser.add_argument("--title", default=None, help="Issue/story title for display")
     parser.add_argument("--no-worktree", action="store_true", help="Branch only — no worktree")
     parser.add_argument(
-        "--harness",
-        default=None,
-        # ``harness_choices()`` returns the canonical names PLUS the
-        # legacy aliases (review fix #01 N7 + N8) so a user typing
-        # ``--harness claude`` passes argparse and is canonicalized to
-        # ``claude-code`` before dispatch.
-        choices=harness_choices(),
-        help="Override the detected harness.",
-    )
-    parser.add_argument(
         "--next-cmd",
         default="/create-plan",
         help="Slash command to surface for the next phase.",
@@ -278,13 +249,12 @@ def main() -> None:
     parser.add_argument(
         "--despite-blockers",
         action="store_true",
-        help="Set the issue up even when a blocker is open or was closed as not planned (QS-470).",
+        help="Set the issue up even when a blocker is open or was closed as not planned.",
     )
     args = parser.parse_args()
 
-    # QS-473 (D8): an unknown phase is refused before any `gh` or git call,
-    # on every harness — it would otherwise cut a worktree for a launcher
-    # that cannot be built.
+    # An unknown phase is refused before any `gh` or git call — it would
+    # otherwise cut a worktree for a launcher that cannot be built.
     try:
         resolve_agent_for_next_cmd(args.next_cmd)
     except UnknownPhaseError as exc:
@@ -297,11 +267,11 @@ def main() -> None:
     issue = args.issue_number
     branch = f"QS_{issue}"
 
-    # QS-332 B2: an issue must be born in exactly one lane; refuse an
+    # An issue must be born in exactly one lane; refuse an
     # undeclared/inconsistent one before touching git. The labels also
     # feed the render and the launcher's lane — no extra `gh` call.
     labels = check_declaration(issue)
-    # QS-470: repair the text copy of the links, then stop on an open or
+    # Repair the text copy of the links, then stop on an open or
     # abandoned blocker (exit 3) — before any git command.
     links_text, links_warning = check_links(issue, args.despite_blockers)
 
@@ -333,7 +303,7 @@ def main() -> None:
 
     title = args.title or f"Issue #{issue}"
 
-    # QS-357: render the per-worktree harness agent files before building the
+    # Render the per-worktree agent files before building the
     # launcher payload, for BOTH the worktree and the --no-worktree branch.
     # The branch/worktree already exist here, so a render failure is fatal —
     # a session would otherwise open with no (or stale) agent definitions.
@@ -352,26 +322,14 @@ def main() -> None:
     except render_agents.RenderError as exc:
         _fail_render(exc, work_dir, issue, title, args.next_cmd)
 
-    # Apply the legacy-alias mapping (review fix #01 N8): argparse
-    # accepted aliases via ``choices=harness_choices()``; canonicalize
-    # collapses them to canonical names before dispatch so the
-    # ``LAUNCHERS[harness]`` lookup never KeyErrors on a legacy alias.
-    harness = canonicalize_harness(args.harness) if args.harness else detect_harness()
-    launcher = LAUNCHERS[harness]
-    # ``caller="setup_task"`` tells the OpenCode launcher that this is
-    # the Phase 1 → create-plan cross-workspace handoff (the new worktree
-    # is a different OpenCode workspace than the main checkout), so it
-    # should emit the CLI-form launcher instead of the HTTP-API
-    # ``spawn_session.py`` invocation. Other launchers accept and ignore
-    # the kwarg (QS-177 AC #8 / #9).
-    launcher_payload = launcher.build_payload(
+    launcher_payload = claude_launcher.build_payload(
         work_dir,
         issue,
         title,
         next_cmd=args.next_cmd,
         next_prompt=args.next_prompt,
         caller="setup_task",
-        # QS-358: the labels' lane feeds the Claude pin's effortLevel.
+        # The labels' lane feeds the pin's effortLevel.
         lane=targets.parse_axes(labels)["lane"] or None,
     )
 
@@ -380,7 +338,6 @@ def main() -> None:
         "branch": branch,
         "worktree_path": work_dir,
         "no_worktree": args.no_worktree,
-        "harness": harness,
         "links_text": links_text,
         "links_warning": links_warning,
         **launcher_payload,

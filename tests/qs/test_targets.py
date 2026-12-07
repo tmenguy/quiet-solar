@@ -35,7 +35,6 @@ def targets_fixture():
         ("tests/qs/test_context.py", "factory"),
         ("tests/qs/agents/test_lane_steps_parity.py", "factory"),
         (".claude/agents/qs-setup-task.md", "factory"),
-        (".opencode/agents/qs-setup-task.md", "factory"),
         (".github/workflows/pr-quality.yml", "factory"),
         ("legacy/old_pipeline.py", "factory"),
         ("docs/workflow/project-rules.md", "factory"),
@@ -44,7 +43,6 @@ def targets_fixture():
         ("tests/test_quality_gate.py", "factory"),
         # --- factory basenames (top-level only) ---
         ("CLAUDE.md", "factory"),
-        ("AGENTS.md", "factory"),
         (".gitignore", "factory"),
         ("pyproject.toml", "factory"),
         ("setup.cfg", "factory"),
@@ -61,7 +59,6 @@ def targets_fixture():
         # instead of a perpetual unknown-FYI) ---
         ("hacs.json", "product"),
         ("pytest.ini", "factory"),
-        ("opencode.json", "factory"),
         ("setenv.sh", "factory"),
         ("LICENSE", "neutral"),
         # --- enumerated neutral (silent) ---

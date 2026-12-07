@@ -66,7 +66,7 @@ def test_resolve_unknown_phase_raises(bogus: str) -> None:
     ``bogus in msg`` vacuously true (every string contains ``""``),
     silently masking a regression in error-message formatting. The
     empty-input invariant is pinned at the CLI layer instead by
-    ``test_empty_or_whitespace_next_cmd_rejected_for_all_harnesses``
+    ``test_empty_or_whitespace_next_cmd_rejected``
     in ``test_next_step_cli.py``.
     """
     from launchers.phases import (  # type: ignore[import-not-found]

@@ -1,10 +1,10 @@
 [% extends "_base.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
-[% block frontmatter_claude %]
+[% block frontmatter %]
 name: qs-implement-setup-task
 description: >-
   Phase 3 variant for dev-environment changes only (scripts/, .claude/,
-  .opencode/, legacy/, docs/, .github/, top-level
+  legacy/, docs/, .github/, top-level
   config). Same TDD flow as qs-implement-task but narrower edit scope;
   the pre-commit gate is --impacted (coverage-vacuous on dev-only
   trees, and a no-op when the change set contains no .py file, except the
@@ -15,78 +15,6 @@ description: >-
   next phase.
 tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion
 model: [[ model ]]
-[% endblock %]
-[% block frontmatter_opencode %]
-description: >-
-  Phase 3 variant for dev-environment changes only (scripts/, .claude/,
-  .opencode/, legacy/, docs/, .github/, top-level config).
-  Same TDD flow as qs-implement-task but narrower edit scope; the
-  pre-commit gate is --impacted (coverage-vacuous on dev-only trees, and
-  a no-op when the change set contains no .py file, except the
-  CI-mirrored cheap checks on a lint-config / translations-source change,
-  or the stale-SVG check on a changed docs/ Markdown file).
-  After the PR is open it runs the adversarial review loop on it, in
-  the same session. Use when create-plan selected implement-setup-task
-  as the next phase.
-mode: primary
-color: "#16A34A"
-[[ ("model: " ~ model) if model != "inherit" else "# model: github-copilot/claude-sonnet-4.5  # uncomment to override project default" ]]
-permission:
-  read: allow
-  edit:
-    "*": deny
-    "scripts/**": allow
-    ".claude/**": allow
-    ".opencode/**": allow
-    "docs/**": allow
-    ".github/**": allow
-    "tests/**": allow
-    "CLAUDE.md": allow
-    "AGENTS.md": allow
-    ".gitignore": allow
-    "pyproject.toml": allow
-    "requirements*.txt": allow
-    "setup.cfg": allow
-    "opencode.json": allow
-  question: allow
-  bash:
-    "*": ask
-    "echo *": allow
-    "tail*": allow
-    "grep *": allow
-    "sort*": allow
-    "rg *": allow
-    "ls *": allow
-    "wc *": allow
-    "find *": allow
-    "git status*": allow
-    "git log*": allow
-    "git diff*": allow
-    "git fetch*": allow
-    "git merge-base*": allow
-    "git add *": allow
-    "git commit *": allow
-    "git push*": allow
-    "git checkout *": allow
-    "git branch *": allow
-    "git mv *": allow
-    "git rm --cached*": allow
-    "gh issue view *": allow
-    "gh issue list *": allow
-    "gh issue create *": allow
-    "gh pr view *": allow
-    "gh pr diff *": allow
-    "gh pr checks *": allow
-    "gh pr create *": allow
-    "gh pr comment *": allow
-    "gh pr merge *": ask
-    "gh repo view *": allow
-    "source venv/bin/activate*": allow
-    "python scripts/qs/*": allow
-    "bash scripts/worktree-setup.sh*": allow
-    "mkdir -p *": allow
-    "sleep *": allow
-  webfetch: ask
 [% endblock %]
 [% block body %]
 # qs-implement-setup-task — TDD implementation (dev-env scope)
@@ -137,26 +65,18 @@ if you haven't this session.
 Red → green → refactor, scoped to dev-environment paths:
 
 - `scripts/qs/**`, top-level `scripts/*.sh`
-- `.claude/**`, `.opencode/**`
+- `.claude/**`
 - `legacy/**` — frozen historical code (`git mv` operations INTO this
   directory are permitted when the story requires it; in-place edits
   are forbidden)
 - `docs/**`
 - `.github/**`
 - Top-level config: `pyproject.toml`, `requirements*.txt`, `CLAUDE.md`,
-[% if harness == "claude" %]
-  `AGENTS.md`, `.gitignore`, `setup.cfg`
-[% else %]
-  `AGENTS.md`, `.gitignore`, `setup.cfg`, `opencode.json`
-[% endif %]
+  `.gitignore`, `setup.cfg`
 
 If you need to edit `custom_components/quiet_solar/` or `tests/` (other
 than dev tooling tests), STOP — this should have been routed to
-[% if harness == "claude" %]
 `/implement-task`.
-[% else %]
-`implement-task`.
-[% endif %]
 
 [[ m.record_discovery() ]]
 
@@ -263,7 +183,7 @@ explaining why the docs are unaffected. See
 ### 5. Commit, push, open PR (automatic)
 
 ```bash
-git add scripts/ tests/qs/ tests/test_quality_gate.py .claude/ .opencode/ legacy/ docs/ .github/ CLAUDE.md AGENTS.md opencode.json ':(exclude)docs/stories/*.review_ledger.json'
+git add scripts/ tests/qs/ tests/test_quality_gate.py .claude/ legacy/ docs/ .github/ CLAUDE.md ':(exclude)docs/stories/*.review_ledger.json'
 git commit -m "QS-{{issue}}: {{short summary}}"
 git push origin {{branch}}
 
@@ -275,13 +195,7 @@ python scripts/qs/create_pr.py \
 ```
 
 (Adjust `git add` to only the paths you actually touched — don't stage
-[% if harness == "claude" %]
 empty directories.)
-[% else %]
-empty directories. `legacy/` is only staged when you've performed a
-`git mv` into it; this phase never edits files already under
-`legacy/`.)
-[% endif %]
 
 Then re-run `python scripts/qs/context.py` and capture `pr_number` and
 `pr_url`.
@@ -292,39 +206,21 @@ Then re-run `python scripts/qs/context.py` and capture `pr_number` and
 
 ### 7. Hand off to finish-task
 
-[% if harness == "opencode" %]
-> Launch surfaces for the Claude harness (including the GUI) are
-> documented in
-> [docs/workflow/harness.md](../../docs/workflow/harness.md).
-> That doc's GUI phase pin is best-effort: the Claude payload
-> reports the outcome as `phase_agent_pinned`, and no other harness
-> reads it.
-
-[% endif %]
 Only once the loop's action is `done`. Build the launcher payload for
-[% if harness == "claude" %]
 `/finish-task` so the user has a copy/paste command to open a fresh
 interactive `claude --agent qs-finish-task` session:
-[% else %]
-the finish phase so the user has a copy/paste command to open a fresh
-session bound to `qs-finish-task`:
-[% endif %]
 
-[% call(prefix) m.handoff("finish-task") %]
-[[ prefix ]] Implementation complete — quality gate passed.
-[[ prefix ]] Review loop finished (recorded in the review ledger and on the PR).
-[[ prefix ]] PR #{{pr_number}}: {{pr_url}}
+[% call m.handoff("finish-task") %]
+✅ Implementation complete — quality gate passed.
+✅ Review loop finished (recorded in the review ledger and on the PR).
+✅ PR #{{pr_number}}: {{pr_url}}
 [% endcall %]
 
 ## Hard rules
 
 - Edit scope is **strictly** dev-environment paths. If you find yourself
   touching `custom_components/quiet_solar/`, that's a scope violation —
-[% if harness == "claude" %]
   re-route to `/implement-task`.
-[% else %]
-  re-route to `implement-task`.
-[% endif %]
 - Same TDD discipline as `qs-implement-task`: no code without a failing
   test first, no commit without a green gate.
 - After green gate, commit + push + PR are automatic — no prompts.
@@ -334,16 +230,6 @@ session bound to `qs-finish-task`:
 - In the follow-up offer, never file an issue without the user's yes — a
   `pending` record is that yes, given once; the pre-sort recommends, it
   never decides a finding.
-[% if harness == "claude" %]
 - Never auto-trigger `/finish-task` — the hand-off only tells the user
   how to open it.
-[% else %]
-- The hand-off only **spawns** the `qs-finish-task` session; never run
-  any merge, branch-delete or worktree-cleanup here.
-[% endif %]
-[% if harness == "opencode" %]
-- Do NOT edit `legacy/**` — frozen historical code (`git mv`
-  operations INTO this directory are permitted when the story requires
-  it).
-[% endif %]
 [% endblock %]

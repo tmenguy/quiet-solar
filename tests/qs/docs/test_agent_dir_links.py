@@ -1,14 +1,13 @@
-"""QS-357 AC12: no doc links to a rendered agent file.
+"""No doc links to a rendered agent file.
 
-The harness agent files under ``.claude/agents/`` and ``.opencode/agents/``
-are gitignored rendered outputs (QS-357) — a Markdown link to one would
-dangle on a fresh clone. The tracked source of truth is a template under
-``scripts/qs/agent_templates/``; docs must link there (or not at all).
+The agent files under ``.claude/agents/`` are gitignored rendered outputs —
+a Markdown link to one would dangle on a fresh clone. The tracked source of
+truth is a template under ``scripts/qs/agent_templates/``; docs must link
+there (or not at all).
 
 This scans ``docs/workflow/**``, ``docs/agents/**`` and ``CLAUDE.md`` for
-Markdown link targets pointing at ``.claude/agents/*.md`` /
-``.opencode/agents/*.md`` and fails on any hit — guarding the 40+ link
-repoints of this task against regression.
+Markdown link targets pointing at ``.claude/agents/*.md`` and fails on any
+hit.
 """
 
 from __future__ import annotations
@@ -22,7 +21,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 # Markdown link target that lands on a rendered agent file, at any depth
 # of ``../`` prefix.
-_AGENT_LINK_RE = re.compile(r"\]\([^)]*\.(?:claude|opencode)/agents/[^)]+\.md\)")
+_AGENT_LINK_RE = re.compile(r"\]\([^)]*\.claude/agents/[^)]+\.md\)")
 
 
 def _scanned_files() -> list[Path]:

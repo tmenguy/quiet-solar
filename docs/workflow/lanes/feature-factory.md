@@ -1,9 +1,8 @@
 # Phase protocols
 
 Each phase's agent is rendered per worktree from a Jinja template
-under `scripts/qs/agent_templates/` into `.claude/agents/` and
-`.opencode/agents/` (QS-357). Agents discover volatile task
-context at runtime via
+under `scripts/qs/agent_templates/` into `.claude/agents/`.
+Agents discover volatile task context at runtime via
 `python scripts/qs/context.py`. This document captures the contract for
 each phase — inputs, outputs, hand-off, hard rules.
 
@@ -28,7 +27,7 @@ the issue up even when a blocker is open or was closed as "not planned".
 **Side effects**: creates GitHub issue, creates branch `QS_<N>`, creates
 worktree at `<repo>-worktrees/QS_<N>/`; rewrites the issue's `qs-links`
 block when stale.
-**Output**: launcher command (`scripts/qs/launchers/<harness>.py`-generated)
+**Output**: launcher command (`scripts/qs/launchers/claude.py`-generated)
 the user runs to open a new session on the worktree — or, when the issue
 has an open blocker or one closed as "not planned", the exit-3 stop
 (QS-470): no branch, no worktree; the blockers and the exact command for
@@ -74,7 +73,7 @@ fresh interactive session), or `/implement-task` /
 TRIAGE / FINALIZE), not a linear pipeline. DISCUSS is the durable
 default; REVIEW is invoked on demand and repeatable; the story file is
 the living document. Questions are closed questions asked with the
-harness's question tool (QS-455 — see
+question tool (QS-455 — see
 [adversarial-review.md](adversarial-review.md) "The planner's three
 question moments"):
 
@@ -229,7 +228,7 @@ in one PR comment.
 - `qs-implement-task`: `custom_components/quiet_solar/**`, `tests/**`,
   plus the story file (for progress notes).
 - `qs-implement-setup-task`: `scripts/qs/**`, `.claude/**`,
-  `.opencode/**`, `legacy/**` (frozen — `git mv` INTO only),
+  `legacy/**` (frozen — `git mv` INTO only),
   `docs/**`, `.github/**`,
   top-level config files, plus the story file.
 - Both: the review ledger is written only through

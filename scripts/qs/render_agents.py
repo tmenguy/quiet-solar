@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Render the per-worktree harness agent files from Jinja templates (QS-357).
+"""Render the per-worktree agent files from Jinja templates.
 
 One tracked template per agent lives under
 ``scripts/qs/agent_templates/`` (``qs-<name>.md.j2``, plus the
 leading-underscore partials ``_base.md.j2`` / ``_macros.md.j2``). This
-module renders them into the gitignored harness output directories
-(``.claude/agents/`` and ``.opencode/agents/``) with the task facts and
-the lane protocol inlined into the lane-aware orchestrators.
+module renders them into the gitignored ``.claude/agents/`` with the
+task facts and the lane protocol inlined into the lane-aware
+orchestrators.
 
 Public API:
 
 - :func:`build_render_context` — resolve every render variable for a
   worktree (task-bound or task-agnostic); **always** returns every key.
-- :func:`render_all` — render every template for both harnesses,
-  writing atomically; returns the list of files written.
+- :func:`render_all` — render every template, writing atomically;
+  returns the list of files written.
 - :func:`main` — the ``python scripts/qs/render_agents.py`` CLI.
 
 Custom Jinja delimiters (``[[ ]]`` for variables, ``[% %]`` for blocks)
@@ -95,8 +95,7 @@ SUBAGENTS: frozenset[str] = frozenset(
     }
 )
 
-_HARNESSES = ("claude", "opencode")
-_HARNESS_DIR = {"claude": ".claude", "opencode": ".opencode"}
+_AGENTS_DIR = Path(".claude") / "agents"
 
 
 # ---------------------------------------------------------------------------
@@ -179,9 +178,8 @@ def build_render_context(
     resolves each agent's model from ``scripts/qs/models.py``. An explicit
     ``str`` / ``Mapping`` (stem → value) is an override: a value that is a
     model **class** (``build`` / ``deep`` / ``frontier`` / ``light`` /
-    ``fast``) is translated per harness; any other value (a full Claude ID, a
-    ``provider/model`` literal, ``"inherit"``, a bare alias) is emitted
-    verbatim on both harnesses — the caller owns its harness validity.
+    ``fast``) is translated to its model; any other value (a full Claude
+    ID, a bare alias) is emitted verbatim — the caller owns its validity.
 
     Raises:
         RenderError: if a resolvable lane file cannot be read.
@@ -275,22 +273,15 @@ def _discover_stems(templates_dir: Path) -> list[str]:
     return stems
 
 
-def _resolve_model(model: str | Mapping[str, str], stem: str) -> str:
-    if isinstance(model, Mapping):
-        return model.get(stem, "inherit")
-    return model
-
-
 def _guard_tracked(out_root: Path) -> None:
-    """Refuse to render over agent files still tracked in ``out_root``'s index.
+    """Refuse to render over agent files tracked in ``out_root``'s index.
 
-    This makes the commit-1 discipline mechanical (the tracked files must
-    not be rendered over) and retires itself after commit 2 untracks the
-    outputs. A non-git ``out_root`` has no guard.
+    The rendered agents are gitignored output; a tracked one would be
+    silently rewritten. A non-git ``out_root`` has no guard.
     """
     try:
         result = run_git(
-            ["-C", str(out_root), "ls-files", "--", ".claude/agents", ".opencode/agents"],
+            ["-C", str(out_root), "ls-files", "--", str(_AGENTS_DIR)],
             check=False,
         )
     except OSError:
@@ -300,7 +291,7 @@ def _guard_tracked(out_root: Path) -> None:
     if result.stdout.strip():
         raise RenderError(
             "refusing to overwrite tracked agent files; untrack them first "
-            "(git rm --cached .claude/agents/*.md .opencode/agents/*.md): "
+            "(git rm --cached .claude/agents/*.md): "
             + ", ".join(result.stdout.split())
         )
 
@@ -339,10 +330,10 @@ def render_all(
     out_root: str | os.PathLike[str] | None = None,
     templates_dir: str | os.PathLike[str] | None = None,
 ) -> list[Path]:
-    """Render every template for both harnesses; return the files written.
+    """Render every template; return the files written.
 
     ``context=None`` means ``build_render_context(work_dir)`` with
-    defaults — which now resolves the model per agent from ``models.py``.
+    defaults — which resolves the model per agent from ``models.py``.
     Writes nothing to stdout.
 
     Raises:
@@ -373,23 +364,25 @@ def render_all(
     if not stems:
         raise RenderError(f"no agent templates found in {templates_path}")
     # A missing key is the policy path, exactly like build_render_context's
-    # model=None default — never a silent "inherit" (review-fix #01 S1).
+    # model=None default.
     model_spec = context.get("model")
 
-    # Pre-pass (QS-358 D8): every stem gets its model spec — a class or a
-    # verbatim value — before anything is written, so a template with no
-    # policy row never leaves a half-rendered agent set behind.
+    # Pre-pass: every stem gets its model spec — a class or a verbatim
+    # value — before anything is written, so a template with no policy row
+    # never leaves a half-rendered agent set behind. A mapping override that
+    # does not name a stem leaves that stem on the policy.
     spec_for: dict[str, str] = {}
     for stem in stems:
-        if model_spec is None:
-            try:
-                spec_for[stem] = models.resolve(context.get("lane"), stem)
-            except models.ModelPolicyError as exc:
-                raise RenderError(
-                    f"no model policy row for agent {stem!r}; add it to scripts/qs/models.py"
-                ) from exc
-        else:
-            spec_for[stem] = _resolve_model(model_spec, stem)
+        override = model_spec.get(stem) if isinstance(model_spec, Mapping) else model_spec
+        if override is not None:
+            spec_for[stem] = override
+            continue
+        try:
+            spec_for[stem] = models.resolve(context.get("lane"), stem)
+        except models.ModelPolicyError as exc:
+            raise RenderError(
+                f"no model policy row for agent {stem!r}; add it to scripts/qs/models.py"
+            ) from exc
 
     # ``jinja2``'s loader raises NON-jinja2 exceptions on several load
     # failure modes — ``UnicodeDecodeError`` (⊂ ``ValueError``) on a
@@ -398,7 +391,7 @@ def render_all(
     # ``get_template`` (load) and ``render`` (which re-enters the loader to
     # resolve ``extends`` / ``include`` parents). All must funnel through
     # ``RenderError`` so the two hooks' ``(ImportError, RenderError)`` catch
-    # genuinely covers every render failure mode (review-fix #03 M1/S4/S5).
+    # genuinely covers every render failure mode.
     _load_errors = (jinja2.TemplateError, OSError, ValueError)
 
     written: list[Path] = []
@@ -409,32 +402,29 @@ def render_all(
             raise RenderError(f"failed to load template {stem}: {exc}") from exc
         value = spec_for[stem]
         cls = models.class_of(value)
-        effort = models.effort_for(cls) if cls else None
-        for harness in _HARNESSES:
-            render_ctx = {
-                **context,
-                "harness": harness,
-                "stem": stem,
-                "template": f"{stem}.md.j2",
-                "orchestrator": stem in ORCHESTRATORS,
-                "lane_aware": stem in LANE_AWARE,
-                "model": models.model_for(harness, cls) if cls else value,
-                "effort": effort,
-            }
-            try:
-                text = template.render(**render_ctx)
-            except _load_errors as exc:
-                raise RenderError(f"failed to render {stem} ({harness}): {exc}") from exc
-            text = text.rstrip("\n") + "\n"
-            out = out_path / _HARNESS_DIR[harness] / "agents" / f"{stem}.md"
-            _atomic_write(out, text)
-            written.append(out)
+        render_ctx = {
+            **context,
+            "stem": stem,
+            "template": f"{stem}.md.j2",
+            "orchestrator": stem in ORCHESTRATORS,
+            "lane_aware": stem in LANE_AWARE,
+            "model": models.model_for(cls) if cls else value,
+            "effort": models.effort_for(cls) if cls else None,
+        }
+        try:
+            text = template.render(**render_ctx)
+        except _load_errors as exc:
+            raise RenderError(f"failed to render {stem}: {exc}") from exc
+        text = text.rstrip("\n") + "\n"
+        out = out_path / _AGENTS_DIR / f"{stem}.md"
+        _atomic_write(out, text)
+        written.append(out)
     _prune_orphans(out_path, stems)
     return written
 
 
 def _prune_orphans(out_path: Path, stems: list[str]) -> None:
-    """Delete rendered ``qs-*.md`` agents that no longer have a template (QS-455 C-16).
+    """Delete rendered ``qs-*.md`` agents that no longer have a template.
 
     Called only once every template is rendered and written, so a render
     error deletes nothing: a removed phase must not stay launchable from a
@@ -443,12 +433,10 @@ def _prune_orphans(out_path: Path, stems: list[str]) -> None:
     itself succeeded.
     """
     keep = {f"{stem}.md" for stem in stems}
-    for harness in _HARNESSES:
-        agents_dir = out_path / _HARNESS_DIR[harness] / "agents"
-        for path in sorted(agents_dir.glob("qs-*.md")):
-            if path.name not in keep:
-                with contextlib.suppress(OSError):
-                    path.unlink()
+    for path in sorted((out_path / _AGENTS_DIR).glob("qs-*.md")):
+        if path.name not in keep:
+            with contextlib.suppress(OSError):
+                path.unlink()
 
 
 # ---------------------------------------------------------------------------
@@ -459,7 +447,7 @@ def _prune_orphans(out_path: Path, stems: list[str]) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="render_agents.py",
-        description="Render the per-worktree harness agent files from templates.",
+        description="Render the per-worktree agent files from templates.",
     )
     parser.add_argument(
         "--work-dir",

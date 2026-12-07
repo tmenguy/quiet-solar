@@ -1,8 +1,7 @@
-"""Tests for ``scripts/qs/models.py`` — the per-phase model policy (QS-358)."""
+"""Tests for ``scripts/qs/models.py`` — the per-phase model policy."""
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
@@ -47,17 +46,12 @@ _FLAT_TABLE = [
     ("qs-release", "fast"),
 ]
 
-_ROW_LITERALS = [
-    ("claude", "build", "claude-opus-5-5"),
-    ("claude", "deep", "claude-opus-5-5"),
-    ("claude", "frontier", "claude-fable-5-2"),  # QS-455 C-19
-    ("claude", "light", "claude-sonnet-5"),
-    ("claude", "fast", "claude-haiku-5-5"),
-    ("opencode", "build", "github-copilot/claude-opus-5.5"),
-    ("opencode", "deep", "github-copilot/claude-opus-5.5"),
-    ("opencode", "frontier", "github-copilot/gpt-6-astra"),
-    ("opencode", "light", "github-copilot/claude-sonnet-5"),
-    ("opencode", "fast", "github-copilot/claude-haiku-4.5"),
+_MODEL_LITERALS = [
+    ("build", "claude-opus-5-5"),
+    ("deep", "claude-opus-5-5"),
+    ("frontier", "claude-fable-5-2"),
+    ("light", "claude-sonnet-5"),
+    ("fast", "claude-haiku-5-5"),
 ]
 
 
@@ -72,7 +66,6 @@ def test_every_stem_resolves_to_a_class(lane: str | None) -> None:
 
 def test_classes_exact() -> None:
     assert {"build", "deep", "frontier", "light", "fast"} == models.CLASSES
-    assert "inherit" not in models.CLASSES
 
 
 def test_stems_match_registry_and_templates() -> None:
@@ -136,38 +129,32 @@ def test_lanes_match_the_review_ledger() -> None:
     )
 
 
-# --- harness rows ----------------------------------------------------------
+# --- class → model ---------------------------------------------------------
 
 
-def test_harness_rows_complete() -> None:
-    assert set(models.HARNESS_MODELS) == set(render_agents._HARNESSES)
-    for harness, row in models.HARNESS_MODELS.items():
-        assert set(row) == models.CLASSES, harness
+def test_every_class_has_a_model() -> None:
+    assert set(models.MODELS) == models.CLASSES
 
 
-@pytest.mark.parametrize(("harness", "cls", "literal"), _ROW_LITERALS)
-def test_row_literals(harness: str, cls: str, literal: str) -> None:
-    assert models.model_for(harness, cls) == literal
+@pytest.mark.parametrize(("cls", "literal"), _MODEL_LITERALS)
+def test_model_literals(cls: str, literal: str) -> None:
+    assert models.model_for(cls) == literal
 
 
-def test_claude_frontier_is_not_the_deep_model() -> None:
-    """QS-455 C-19 / QS-358 D2: the judgment agents and the hunters do not share a model."""
-    row = models.HARNESS_MODELS["claude"]
-    assert row["frontier"] == "claude-fable-5-2"
-    assert row["frontier"] != row["deep"]
-    assert models.CLAUDE_CLI_FLOOR == (2, 1, 280)  # unchanged by C-19
+def test_frontier_is_not_the_deep_model() -> None:
+    """The judgment agents and the hunters do not share a model."""
+    assert models.MODELS["frontier"] != models.MODELS["deep"]
+    assert models.CLAUDE_CLI_FLOOR == (2, 1, 280)
 
 
-def test_claude_row_has_no_bare_alias() -> None:
-    for value in models.HARNESS_MODELS["claude"].values():
+def test_models_have_no_bare_alias() -> None:
+    for value in models.MODELS.values():
         assert value not in _CLAUDE_ALIASES
 
 
-def test_model_for_rejects_unknowns() -> None:
+def test_model_for_rejects_an_unknown_class() -> None:
     with pytest.raises(KeyError):
-        models.model_for("claude", "inherit")
-    with pytest.raises(KeyError):
-        models.model_for("codex", "deep")
+        models.model_for("nope")
 
 
 # --- class_of ----------------------------------------------------------------
@@ -176,7 +163,7 @@ def test_model_for_rejects_unknowns() -> None:
 def test_class_of() -> None:
     for cls in models.CLASSES:
         assert models.class_of(cls) == cls
-    for value in ("opus", "claude-opus-4-8", "github-copilot/x", "inherit"):
+    for value in ("opus", "claude-opus-4-8", "inherit"):
         assert models.class_of(value) is None
 
 
@@ -207,14 +194,3 @@ def test_planning_classes_share_effort() -> None:
     # D16 tripwire: the day these diverge, the ``lane`` passed to the
     # launcher's pin writer becomes load-bearing — update knowingly.
     assert models.CLASS_EFFORT["deep"] == models.CLASS_EFFORT["frontier"]
-
-
-# --- lockstep (D13/D20) --------------------------------------------------------
-
-
-def test_opencode_json_follows_deep_row() -> None:
-    data = json.loads((REPO_ROOT / "opencode.json").read_text(encoding="utf-8"))
-    assert data["model"] == models.HARNESS_MODELS["opencode"]["deep"], (
-        "opencode.json 'model' must equal models.HARNESS_MODELS['opencode']['deep']"
-    )
-

@@ -1,9 +1,9 @@
 # Workflow overview — static-agent pipeline
 
-This document describes the development pipeline for Quiet Solar. It works
-identically across Claude Code, OpenCode, and Codex;
-harness-specific machinery (session spawning, launcher emission) is
-isolated in `scripts/qs/launchers/`.
+This document describes the development pipeline for Quiet Solar. It runs
+on Claude Code (CLI and desktop app); what is specific to Claude Code
+(launcher emission, the GUI pin) is isolated in
+`scripts/qs/launchers/claude.py`.
 
 ## The five phases
 
@@ -77,9 +77,8 @@ checkout: it only reads.
 
 There is exactly **one Jinja template per agent**, checked in to
 `scripts/qs/agent_templates/` (`qs-<name>.md.j2`). `scripts/qs/render_agents.py`
-renders them into the two harness directories `.claude/agents/` and
-`.opencode/agents/` — **gitignored outputs**, one faithful merge per agent
-(QS-357). The template is the tracked source of truth; never edit a rendered
+renders them into `.claude/agents/` — **gitignored outputs**.
+The template is the tracked source of truth; never edit a rendered
 file. Custom delimiters (`[[ ]]` for variables, `[% %]` for blocks) keep the
 prose's literal `{{...}}` placeholders inert.
 
@@ -90,9 +89,6 @@ runtime `python scripts/qs/context.py` lookup. Rendering happens
 automatically at worktree birth (`setup_task.py`), at every phase handoff
 (`next_step.py`), and post-merge on `main` (`qs-finish-task`); a fresh clone
 runs `python scripts/qs/render_agents.py` once.
-
-This restores the per-task rendering the retired OpenCode pipeline (now under
-`legacy/`) used, without its suffixed per-task filenames or hand cleanup.
 
 ## Adversarial review (parallel sub-agents)
 
@@ -199,15 +195,6 @@ flag involved. The gesture (**New session** → select directory → name
 it), the traps, and the `/desktop` hybrid are documented in
 [harness.md](harness.md) → "GUI launch surface (Claude Code Desktop)".
 
-The existing `pycharm_context` (clipboard / AppleScript)
-helpers in `scripts/qs/launchers/claude.py` remain the suggested
-bridge for IDE-embedded terminals: setup-task emits a `pycharm_context`
-shell command that copies
-the launcher invocation to the clipboard and opens PyCharm on the
-worktree — users then paste into PyCharm's embedded terminal to get
-the interactive path. This is honest about the remaining limitation, not
-an attempt to automate the GUI with brittle clipboard tricks.
-
 ## Phase routing
 
 `create-plan` chooses between two implement-phase variants by the task's **declared target** — the
@@ -218,7 +205,7 @@ the user to label the issue; a failed `context.py` / `gh` lookup STOPs
 first with its own message. The two variants:
 
 - **`implement-setup-task`** — `target:factory` (the dev pipeline
-  itself: `scripts/`, `.claude/`, `.opencode/`, `legacy/`, `docs/`,
+  itself: `scripts/`, `.claude/`, `legacy/`, `docs/`,
   `.github/`, top-level config). Narrower edit scope; the quality gate
   runs the dev-only fast path.
 - **`implement-task`** — `target:product` (production code under
@@ -241,25 +228,13 @@ The quality gate enforces the declaration (missing declaration fails)
 and surfaces cross-target diffs as a loud warning — purpose, not path,
 is the classifier, so a crossing never fails the gate.
 
-## Harness abstraction
-
-Everything harness-specific lives in `scripts/qs/launchers/*.py` and is
-selected by `scripts/qs/harness.py::detect()`. The agent bodies share
-an aligned core protocol across harnesses; the frontmatter (`tools:`
-for Claude Code, `permission:` for OpenCode)
-and the declared harness-specific sections differ — see
-[harness.md](harness.md).
-
-See [harness.md](harness.md) for how to add a new harness.
-See [project-rules.md](project-rules.md) § "Agent templates" for the cross-harness body-parity rule.
-
 ## Required reading
 
 - [project-rules.md](project-rules.md) — architecture constraints, commands, workflow routing
 - [project-context.md](project-context.md) — 42-rule code style set
 - [phase-protocols.md](phase-protocols.md) — what each phase does, in detail
 - [adversarial-review.md](adversarial-review.md) — the plan reviewers and the code-review loop
-- [harness.md](harness.md) — adding a new harness
+- [harness.md](harness.md) — the Claude Code launch surfaces and the model policy
 
 ## Quality gate
 

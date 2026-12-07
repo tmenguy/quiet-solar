@@ -29,8 +29,8 @@ _FLAG_RE = re.compile(r"(?<![\w-])--[a-z][a-z0-9-]*")
 
 
 def _prompts() -> dict[str, str]:
-    """Every rendered Claude agent and every slash command, by name."""
-    texts = {path.name: path.read_text(encoding="utf-8") for path in sorted(agents_dir("claude").glob("*.md"))}
+    """Every rendered agent and every slash command, by name."""
+    texts = {path.name: path.read_text(encoding="utf-8") for path in sorted(agents_dir().glob("*.md"))}
     for path in sorted((REPO_ROOT / ".claude" / "commands").glob("*.md")):
         texts[f"commands/{path.name}"] = path.read_text(encoding="utf-8")
     return texts
@@ -69,14 +69,13 @@ def test_implement_agents_name_every_action_of_the_review_loop(stem: str) -> Non
     """Whatever ``review_ledger.py next-round`` can answer, the agent that runs the loop knows."""
     actions = set(re.findall(r'return out\("([a-z-]+)"', inspect.getsource(review_ledger._next_action)))
     assert actions, "no action found: the scan is broken"
-    text = (agents_dir("claude") / f"{stem}.md").read_text(encoding="utf-8")
+    text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
     assert not {action for action in actions if f"`{action}`" not in text}
 
 
-@pytest.mark.parametrize("harness", ["claude", "opencode"])
-def test_verifier_example_is_accepted_by_the_ledger(harness: str) -> None:
+def test_verifier_example_is_accepted_by_the_ledger() -> None:
     """The JSON object the verifier is told to copy passes ``review_ledger.py add``'s validation."""
-    text = (agents_dir(harness) / f"{VERIFIER}.md").read_text(encoding="utf-8")
+    text = (agents_dir() / f"{VERIFIER}.md").read_text(encoding="utf-8")
     example = re.search(r"^```json\n(.*?)\n^```$", text, re.DOTALL | re.MULTILINE)
     assert example, "the verifier prompt has no JSON example"
     obj = json.loads(example.group(1))

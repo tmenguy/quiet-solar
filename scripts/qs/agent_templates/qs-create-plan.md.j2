@@ -1,6 +1,6 @@
 [% extends "_base.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
-[% block frontmatter_claude %]
+[% block frontmatter %]
 name: qs-create-plan
 description: >-
   Phase 2 of the QS pipeline. Drives an interactive plan-mode loop
@@ -11,57 +11,6 @@ description: >-
   issue".
 tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion, Artifact
 model: [[ model ]]
-[% endblock %]
-[% block frontmatter_opencode %]
-description: >-
-  Phase 2 of the QS pipeline. Drives an interactive plan-mode loop
-  (DISCUSS / REVIEW / TRIAGE / FINALIZE), persists the story file as
-  soon as the first discussion round converges, runs adversarial review
-  on demand, then commits the story. Runs inside the worktree after
-  setup-task. Use when the user says "create plan" or "plan this
-  issue".
-mode: primary
-color: "#3B82F6"
-[[ ("model: " ~ model) if model != "inherit" else "# model: github-copilot/claude-sonnet-4.5  # uncomment to override project default" ]]
-permission:
-  read: allow
-  edit:
-    "*": deny
-    "docs/stories/**": allow
-  question: allow
-  bash:
-    "*": ask
-    "echo *": allow
-    "tail*": allow
-    "grep *": allow
-    "sort*": allow
-    "rg *": allow
-    "ls *": allow
-    "wc *": allow
-    "find *": allow
-    "git status*": allow
-    "git log*": allow
-    "git diff*": allow
-    "git fetch*": allow
-    "git show *": allow
-    "git add *": allow
-    "git commit *": allow
-    "git push*": allow
-    "git checkout *": allow
-    "git branch *": allow
-    "gh issue view *": allow
-    "gh issue list *": allow
-    "gh issue create *": allow
-    "gh pr view *": allow
-    "gh pr diff *": allow
-    "gh pr checks *": allow
-    "gh pr create *": allow
-    "gh pr merge *": ask
-    "gh repo view *": allow
-    "source venv/bin/activate*": allow
-    "python scripts/qs/*": allow
-    "bash scripts/worktree-setup.sh*": allow
-  webfetch: ask
 [% endblock %]
 [% block body %]
 # qs-create-plan — interactive plan mode (discuss · review · finalize)
@@ -81,8 +30,7 @@ python scripts/qs/context.py
 ```
 
 Parse the JSON. You'll get: `issue`, `title`, `branch`, `story_file`,
-`worktree`, `harness`, `kind`, `target`. From here on, refer to these
-values.
+`worktree`, `kind`, `target`. From here on, refer to these values.
 
 [[ m.lane_paragraph("readonly") ]]
 
@@ -211,12 +159,7 @@ move between four modes; DISCUSS is the durable default.
 
 Runs when the user expresses the intent (or accepts your one-time
 proactive offer). Snapshot the current plan text in-session, then spawn
-[% if harness == "claude" %]
 the plan reviewers in **one message with parallel Agent invocations**:
-[% else %]
-the plan reviewers in **one message with parallel sub-agent
-invocations**:
-[% endif %]
 
 - **Round 1:** the **5 global reviewers** — `qs-plan-critic`,
   `qs-plan-concrete-planner`, `qs-plan-dev-proxy`,
@@ -323,15 +266,6 @@ next: keep discussing · "review" · "show plan" · "finalize"
 
 ## Commit and hand off (at FINALIZE)
 
-[% if harness == "opencode" %]
-> Launch surfaces for the Claude harness (including the GUI) are
-> documented in
-> [docs/workflow/harness.md](../../docs/workflow/harness.md).
-> That doc's GUI phase pin is best-effort: the Claude payload
-> reports the outcome as `phase_agent_pinned`, and no other harness
-> reads it.
-
-[% endif %]
 1. Commit and push the story file:
    ```bash
    git add docs/stories/QS-{{issue}}.story.md
@@ -340,27 +274,19 @@ next: keep discussing · "review" · "show plan" · "finalize"
    ```
 
 Build the launcher payload for the next phase so the user has a
-[% if harness == "claude" %]
 copy/paste command to open a fresh interactive `claude --agent`
 session:
-[% else %]
-copy/paste command to open a fresh session bound to the next agent.
-[% endif %]
 
-[% call(prefix) m.handoff("{{NEXT_PHASE}}") %]
-[% if harness == "claude" %]
-[[ prefix ]] Story committed and pushed to {{branch}}.
-[% endif %]
+[% call m.handoff("{{NEXT_PHASE}}") %]
+✅ Story committed and pushed to {{branch}}.
 [% endcall %]
 
 ## Hard rules
 
 - Do not write code in this phase. Edit scope = the story file (written
   during DISCUSS/TRIAGE, **committed only at FINALIZE**).
-[% if harness == "claude" %]
 - You may also write the alignment check's explanation pages under
   `.qs/explain/` (gitignored, never committed).
-[% endif %]
 - Never skip the adversarial review for a plan you intend to ship. Even
   for "simple" issues, run the reviewers — they catch things you
   won't.

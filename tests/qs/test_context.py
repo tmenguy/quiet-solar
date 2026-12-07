@@ -266,12 +266,6 @@ def _run_main(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> None:
     assert exc.value.code == 0
 
 
-@pytest.fixture(autouse=True)
-def _claude_code_harness(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Pin ``detect()`` to ``claude-code`` — it honours ``QS_HARNESS`` first."""
-    monkeypatch.setenv("QS_HARNESS", "claude-code")
-
-
 # ---------------------------------------------------------------------------
 # AC1 — stdout is byte-identical
 # ---------------------------------------------------------------------------
@@ -299,7 +293,6 @@ def test_stdout_is_byte_identical(
     _run_main(monkeypatch, [])
 
     expected = {
-        "harness": "claude-code",
         "branch": "QS_42",
         "issue": 42,
         "title": "Fake title",
@@ -346,7 +339,6 @@ def test_stdout_is_byte_identical_labelled_task(
     _run_main(monkeypatch, [])
 
     expected = {
-        "harness": "claude-code",
         "branch": "QS_42",
         "issue": 42,
         "title": "Fake title",

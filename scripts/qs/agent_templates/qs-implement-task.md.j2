@@ -1,6 +1,6 @@
 [% extends "_base.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
-[% block frontmatter_claude %]
+[% block frontmatter %]
 name: qs-implement-task
 description: >-
   Phase 3 of the QS pipeline. TDD implementation of the story under
@@ -11,61 +11,6 @@ description: >-
   story" inside a worktree.
 tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion
 model: [[ model ]]
-[% endblock %]
-[% block frontmatter_opencode %]
-description: >-
-  Phase 3 of the QS pipeline. TDD implementation of the story under
-  custom_components/quiet_solar/, runs the impacted quality gate
-  (--impacted) before commit/PR (the whole-repo gate is CI's job),
-  opens a PR, then runs the adversarial review loop on it in the same
-  session. Use when the user says "implement task" or "implement
-  story" inside a worktree.
-mode: primary
-color: "#22C55E"
-[[ ("model: " ~ model) if model != "inherit" else "# model: github-copilot/claude-sonnet-4.5  # uncomment to override project default" ]]
-permission:
-  read: allow
-  edit:
-    "*": deny
-    "custom_components/quiet_solar/**": allow
-    "tests/**": allow
-    "docs/stories/*.story.md": allow
-  question: allow
-  bash:
-    "*": ask
-    "echo *": allow
-    "tail*": allow
-    "grep *": allow
-    "sort*": allow
-    "rg *": allow
-    "ls *": allow
-    "wc *": allow
-    "find *": allow
-    "git status*": allow
-    "git log*": allow
-    "git diff*": allow
-    "git fetch*": allow
-    "git merge-base*": allow
-    "git add *": allow
-    "git commit *": allow
-    "git push*": allow
-    "git checkout *": allow
-    "git branch *": allow
-    "gh issue view *": allow
-    "gh issue list *": allow
-    "gh issue create *": allow
-    "gh pr view *": allow
-    "gh pr diff *": allow
-    "gh pr checks *": allow
-    "gh pr create *": allow
-    "gh pr comment *": allow
-    "gh pr merge *": ask
-    "gh repo view *": allow
-    "source venv/bin/activate*": allow
-    "python scripts/qs/*": allow
-    "bash scripts/worktree-setup.sh*": allow
-    "sleep *": allow
-  webfetch: ask
 [% endblock %]
 [% block body %]
 # qs-implement-task — TDD implementation (production code scope)
@@ -241,28 +186,14 @@ confirmation needed for any of these three. Then re-run
 
 ### 7. Hand off to finish-task
 
-[% if harness == "opencode" %]
-> Launch surfaces for the Claude harness (including the GUI) are
-> documented in
-> [docs/workflow/harness.md](../../docs/workflow/harness.md).
-> That doc's GUI phase pin is best-effort: the Claude payload
-> reports the outcome as `phase_agent_pinned`, and no other harness
-> reads it.
-
-[% endif %]
 Only once the loop's action is `done`. Build the launcher payload for
-[% if harness == "claude" %]
 `/finish-task` so the user has a copy/paste command to open a fresh
 interactive `claude --agent qs-finish-task` session:
-[% else %]
-the finish phase so the user has a copy/paste command to open a fresh
-session bound to `qs-finish-task`:
-[% endif %]
 
-[% call(prefix) m.handoff("finish-task") %]
-[[ prefix ]] Implementation complete — quality gate passed.
-[[ prefix ]] Review loop finished (recorded in the review ledger and on the PR).
-[[ prefix ]] PR #{{pr_number}}: {{pr_url}}
+[% call m.handoff("finish-task") %]
+✅ Implementation complete — quality gate passed.
+✅ Review loop finished (recorded in the review ledger and on the PR).
+✅ PR #{{pr_number}}: {{pr_url}}
 [% endcall %]
 
 ## Hard rules
@@ -276,16 +207,10 @@ session bound to `qs-finish-task`:
 - In the follow-up offer, never file an issue without the user's yes — a
   `pending` record is that yes, given once; the pre-sort recommends, it
   never decides a finding.
-[% if harness == "claude" %]
 - Never auto-trigger `/finish-task` — the hand-off only tells the user
   how to open it.
-[% else %]
-- The hand-off only **spawns** the `qs-finish-task` session; never run
-  any merge, branch-delete or worktree-cleanup here.
-[% endif %]
 - Coverage below 100% is a hard block. No `# pragma: no cover` without
   explicit user authorization in chat.
-- Do NOT edit `legacy/**`, `.opencode/agents/**`,
-  `.claude/agents/**` — those belong to the workflow infrastructure
-  (and `legacy/**` is frozen historical code).
+- Do NOT edit `legacy/**` or `.claude/agents/**` — those belong to the
+  workflow infrastructure (and `legacy/**` is frozen historical code).
 [% endblock %]

@@ -32,13 +32,12 @@ agent can run directly instead — see
 
 Agents are defined by one Jinja template per agent under
 `scripts/qs/agent_templates/` and rendered per worktree into
-`.claude/agents/` and `.opencode/agents/` (gitignored) by
+`.claude/agents/` (gitignored) by
 `scripts/qs/render_agents.py` — see the "Agent templates" rule in
 [project-rules.md](project-rules.md).
 They delegate creative work to themselves and mechanical work to Python
 scripts in `scripts/qs/`. Stories live under
-`docs/stories/QS-<N>.story.md` — shared by the new pipeline and the
-legacy OpenCode pipeline (whose templates were updated to point here).
+`docs/stories/QS-<N>.story.md`.
 
 See [overview.md](overview.md) section "Orchestrators are interactive
 sessions; sub-agents are parallel fan-out" for the rationale behind the

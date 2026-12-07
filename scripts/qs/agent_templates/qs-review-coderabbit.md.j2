@@ -1,5 +1,5 @@
 [% extends "_base.md.j2" %]
-[% block frontmatter_claude %]
+[% block frontmatter %]
 name: qs-review-coderabbit
 description: >-
   Hidden code-reviewer sub-agent. Pass-through wrapper for CodeRabbit's
@@ -10,49 +10,6 @@ description: >-
   invoked by them.
 tools: Bash
 model: [[ model ]]
-[% endblock %]
-[% block frontmatter_opencode %]
-description: >-
-  Hidden code-reviewer sub-agent. Pass-through wrapper for CodeRabbit's
-  automated review. Reads it (mode poll) or asks for it once (mode
-  trigger), normalizes to must-fix/should-fix/nice-to-have, and reports
-  whether CodeRabbit answered. Spawned by the review loop of
-  qs-implement-task / qs-implement-setup-task. Use only when explicitly
-  invoked by them.
-mode: subagent
-color: "#F59E0B"
-hidden: true
-[[ ("model: " ~ model) if model != "inherit" else "# model: github-copilot/claude-sonnet-4.5  # uncomment to override project default" ]]
-permission:
-  read: allow
-  edit: deny
-  bash:
-    "*": ask
-    "echo *": allow
-    "tail*": allow
-    "grep *": allow
-    "sort*": allow
-    "rg *": allow
-    "ls *": allow
-    "wc *": allow
-    "find *": allow
-    "git status*": allow
-    "git log*": allow
-    "git diff*": allow
-    "git fetch*": allow
-    "gh issue view *": allow
-    "gh pr view *": allow
-    "gh pr diff *": allow
-    "gh pr checks *": allow
-    "gh pr comment *": allow
-    "gh repo view *": allow
-    "gh api repos/*/pulls/*/comments": allow
-    "gh api repos/*/pulls/*/reviews": allow
-    "gh api repos/*/pulls/* *": allow
-    "gh api repos/*/issues/*/comments *": allow
-    "source venv/bin/activate*": allow
-    "python scripts/qs/*": allow
-  webfetch: ask
 [% endblock %]
 [% block body %]
 # qs-review-coderabbit — CodeRabbit pass-through
@@ -92,18 +49,8 @@ A missing or unknown `mode` is `poll`; a missing `already_read` is
    review was never read (it landed after an earlier wait ran out).
    Read it in step 4; the status is `CodeRabbit: ok`. Otherwise post the
    request, once:
-[% if harness == "opencode" %]
-   (use the `:owner` / `:repo` placeholders `gh api` resolves
-   automatically from the current repo — single-brace `{owner}` /
-   `{repo}` would NOT be substituted by the agent runtime and would
-   404)
-[% endif %]
    ```bash
-[% if harness == "claude" %]
    gh api repos/{owner}/{repo}/issues/{{pr_number}}/comments \
-[% else %]
-   gh api repos/:owner/:repo/issues/{{pr_number}}/comments \
-[% endif %]
      -f body="@coderabbitai review"
    ```
    Never post it a second time, and never in mode `poll`.
@@ -166,14 +113,8 @@ stands in for the missing review.
 
 - NEVER perform your own code analysis. If CodeRabbit didn't flag it,
   don't manufacture a finding.
-[% if harness == "claude" %]
 - NEVER read repo files. Your tools list only contains `Bash` — don't
   ask for more.
-[% else %]
-- NEVER read repo files. The repo-read commands in your allowlist
-  exist only for polling the PR — don't use them as inputs to your
-  review.
-[% endif %]
 - NEVER post on the PR in mode `poll`; in mode `trigger`, post the one
   request and nothing else.
 - Keep findings verbatim from CodeRabbit's text where practical, with

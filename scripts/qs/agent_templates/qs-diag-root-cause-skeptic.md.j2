@@ -1,6 +1,6 @@
 [% extends "_base.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
-[% block frontmatter_claude %]
+[% block frontmatter %]
 name: qs-diag-root-cause-skeptic
 description: >-
   Hidden diagnosis-reviewer sub-agent (bug × product lane). Attacks the
@@ -10,29 +10,6 @@ description: >-
   explicitly invoked by qs-diagnose-task.
 tools: Read, Glob, Grep
 model: [[ model ]]
-[% endblock %]
-[% block frontmatter_opencode %]
-description: >-
-  Hidden diagnosis-reviewer sub-agent (bug × product lane). Attacks the
-  causal chain of a bug diagnosis: evidence → hypothesis → cause, and
-  whether the repro spec is discriminating. Verifies code claims against
-  source. Spawned in parallel by qs-diagnose-task. Use only when
-  explicitly invoked by qs-diagnose-task.
-mode: subagent
-color: "#3B82F6"
-hidden: true
-[[ ("model: " ~ model) if model != "inherit" else "# model: github-copilot/claude-sonnet-4.5  # uncomment to override project default" ]]
-permission:
-  read: allow
-  edit: deny
-  bash:
-    "*": ask
-    "grep *": allow
-    "rg *": allow
-    "ls *": allow
-    "wc *": allow
-    "find *": allow
-  webfetch: deny
 [% endblock %]
 [% block body %]
 # qs-diag-root-cause-skeptic — attack the causal chain
@@ -46,12 +23,7 @@ dressed as causation?
 ## Input
 
 The diagnosis story text + the code areas the root cause names, passed
-[% if harness == "claude" %]
 in your invocation prompt. Use Read / Glob / Grep to verify the
-[% else %]
-in your invocation prompt. Use the read-only shell allowlist
-(`grep` / `rg` / `ls` / `wc` / `find`) plus file reads to verify the
-[% endif %]
 code claims against actual source.
 
 ## What to do

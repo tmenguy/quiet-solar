@@ -3,8 +3,8 @@
 The launcher writes the per-worktree GUI phase pin into
 `<worktree>/.claude/settings.local.json` (see
 `scripts/qs/launchers/claude.py::_write_phase_agent`). That file is
-per-developer and must never be committed. QS-357: the agent files
-(`.claude/agents/*.md`, `.opencode/agents/*.md`) are rendered per
+per-developer and must never be committed. The agent files
+(`.claude/agents/*.md`) are rendered per
 worktree and gitignored too — the templates under
 `scripts/qs/agent_templates/` are the tracked source of truth. What
 stays tracked is `.claude/commands/` and `.claude/settings.json`.
@@ -133,18 +133,9 @@ def test_gitignore_does_not_ignore_the_whole_claude_directory() -> None:
         )
 
 
-# QS-357: the harness agent files are rendered per worktree and gitignored.
-RENDERED_AGENT_GLOBS = (".claude/agents/*.md", ".opencode/agents/*.md")
-
-
-@pytest.mark.parametrize("glob", RENDERED_AGENT_GLOBS)
-def test_gitignore_ignores_rendered_agent_files(glob: str) -> None:
-    """Both rendered-agent globs appear verbatim in `.gitignore` (AC2)."""
-    patterns = _patterns()
-    assert glob in patterns, (
-        f"{glob!r} missing from .gitignore — the rendered agent files "
-        f"(QS-357) would be offered for commit. Patterns: {patterns}"
-    )
+def test_gitignore_ignores_rendered_agent_files() -> None:
+    """The agent files are rendered per worktree and never offered for commit."""
+    assert ".claude/agents/*.md" in _patterns()
 
 
 def test_gitignore_ignores_explain_pages() -> None:

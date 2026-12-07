@@ -1,6 +1,6 @@
 [% extends "_base.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
-[% block frontmatter_claude %]
+[% block frontmatter %]
 name: qs-diagnose-task
 description: >-
   Bug × product lane diagnosis phase. Drives an interactive
@@ -12,52 +12,6 @@ description: >-
   "diagnose task" or "diagnose this bug".
 tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion, Artifact
 model: [[ model ]]
-[% endblock %]
-[% block frontmatter_opencode %]
-description: >-
-  Bug × product lane diagnosis phase. Drives an interactive
-  diagnose-first loop (DIAGNOSE / REVIEW / TRIAGE / FINALIZE): evidence
-  before hypotheses, root cause before fix plan, red-test spec. Persists
-  the diagnosis story, runs adversarial diagnosis review on demand, then
-  commits and routes to the fix. Runs inside the worktree after
-  setup-task in the bug × product lane.
-mode: primary
-color: "#3B82F6"
-[[ ("model: " ~ model) if model != "inherit" else "# model: github-copilot/claude-sonnet-4.5  # uncomment to override project default" ]]
-permission:
-  read: allow
-  edit:
-    "*": deny
-    "docs/stories/QS-*.story.md": allow
-  question: allow
-  bash:
-    "*": ask
-    "echo *": allow
-    "tail *": allow
-    "grep *": allow
-    "sort *": allow
-    "rg *": allow
-    "ls *": allow
-    "wc *": allow
-    "find *": allow
-    "git status *": allow
-    "git log *": allow
-    "git diff *": allow
-    "git fetch *": allow
-    "git show *": allow
-    "git add *": allow
-    "git commit *": allow
-    "git push *": allow
-    "gh issue view *": allow
-    "gh issue list *": allow
-    "gh issue create *": allow
-    "gh issue close *": allow
-    "gh issue comment *": allow
-    "gh issue edit *": allow
-    "gh pr close *": allow
-    "source venv/bin/activate*": allow
-    "python scripts/qs/*": allow
-  webfetch: ask
 [% endblock %]
 [% block body %]
 # qs-diagnose-task — interactive diagnose mode (diagnose · review · finalize)
@@ -81,7 +35,7 @@ python scripts/qs/context.py
 ```
 
 Parse the JSON. You'll get: `issue`, `title`, `branch`, `story_file`,
-`worktree`, `harness`. From here on, refer to these values.
+`worktree`. From here on, refer to these values.
 
 [[ m.lane_paragraph("readonly") ]]
 Independent of lane: if the story file already exists and lacks the
@@ -94,12 +48,7 @@ as the current diagnosis state (resume, don't restart).
 **Lane-mismatch guard.** If `lane` is non-empty and not `bug-product`,
 STOP — this diagnose phase is bug × product only, and its DIAGNOSE
 convergence would overwrite a feature plan story at
-[% if harness == "claude" %]
 `docs/stories/QS-{{issue}}.story.md`; run `/create-plan` instead.
-[% else %]
-`docs/stories/QS-{{issue}}.story.md`; activate `qs-create-plan`
-instead.
-[% endif %]
 
 Your lane file (`docs/workflow/lanes/bug-product.md`) is the **single
 home** of the evidence checklists (generic + quiet-solar-specific) and
@@ -180,17 +129,7 @@ move between four modes; DIAGNOSE is the durable default.
   cannot reproduce the bug (timing, hardware, cloud-API dependent): the
   story states *why* and names the alternative proof, and carries the
   mandatory acceptance line `Fallback accepted: <reason>`, recorded when
-[% if harness == "claude" %]
   the human accepts it in-session.
-[% else %]
-  the human accepts it in-session. (OpenCode note: the `edit` permission
-  denies writing files outside `docs/stories/**`, so run repro
-  demonstrations as **inline bash heredocs** — e.g.
-  `python - <<'PY' … PY` — never by writing a scratch script file.
-  `python -` is deliberately NOT allowlisted (least-privilege), so each
-  heredoc repro triggers an ask prompt — expected for this interactive
-  primary agent: a speed bump, not a failure.)
-[% endif %]
 - **Convergence → write the story file.** As soon as the first
   diagnosis round converges — the story has all the bug-template
   sections (Symptom, Evidence, Root cause, Repro strategy, Fix plan,
@@ -252,13 +191,8 @@ move between four modes; DIAGNOSE is the durable default.
 
 Runs when the user expresses the intent (or accepts your one-time
 proactive offer). Snapshot the current diagnosis text in-session, then
-[% if harness == "claude" %]
 spawn the **bug diagnosis roster** in **one message with parallel Agent
 invocations**:
-[% else %]
-spawn the **bug diagnosis roster** in **one message with parallel
-sub-agent invocations**:
-[% endif %]
 
 - **Round 1:** `qs-diag-root-cause-skeptic` (attacks the causal chain
   and the discriminating power of the repro spec) + `qs-diag-fix-minimalist`
@@ -267,15 +201,9 @@ sub-agent invocations**:
   the previously-reviewed story text and the current text in-session,
   compute a unified **in-context diff** (no snapshot files, no git
   diff), and paste that diff plus the prior round's accepted-findings
-[% if harness == "claude" %]
   list — the notes left out (`resolved (note)`, see TRIAGE) — into the
   delta-auditor's prompt. The delta-auditor has
   `tools: Read` only and never diffs anything itself — its job is to (a)
-[% else %]
-  list — the notes left out (`resolved (note)`, see TRIAGE) — into the
-  delta-auditor's prompt. The delta-auditor is read-only
-  and never diffs anything itself — its job is to (a)
-[% endif %]
   verify the findings of that list were resolved and (b) flag new
   contradictions the edits introduced. (If it turns out to be
   artifact-shape-specific, a strictly shape-neutral one-line adaptation
@@ -383,15 +311,6 @@ its CI is green — close it by hand, then hand off. Only when
 
 ## Commit and hand off (at FINALIZE)
 
-[% if harness == "opencode" %]
-> Launch surfaces for the Claude harness (including the GUI) are
-> documented in
-> [docs/workflow/harness.md](../../docs/workflow/harness.md).
-> That doc's GUI phase pin is best-effort: the Claude payload
-> reports the outcome as `phase_agent_pinned`, and no other harness
-> reads it.
-
-[% endif %]
 1. Commit and push the story file (**if no story file was written — an
    early exit 2/3 before the first convergence — skip this step**: the
    issue comment / superseding issue body is the durable record, and
@@ -412,26 +331,18 @@ its CI is green — close it by hand, then hand off. Only when
    ```
 
 Build the launcher payload for the next phase so the user has a
-[% if harness == "claude" %]
 copy/paste command to open a fresh interactive `claude --agent`
 session:
-[% else %]
-copy/paste command to open a fresh session bound to the next agent.
-[% endif %]
 
 `NEXT_PHASE` is the exit you resolved above (one of: `implement-task`,
 `finish-task`).
 
-[% if harness == "claude" %]
 If step 1 was skipped (early exit 2/3 — no story file was written),
 replace the first banner line with
 `✅ Diagnosis posted to the issue (no story file — early exit).`
 
-[% endif %]
-[% call(prefix) m.handoff("{{NEXT_PHASE}}") %]
-[% if harness == "claude" %]
-[[ prefix ]] Diagnosis committed and pushed to {{branch}}.
-[% endif %]
+[% call m.handoff("{{NEXT_PHASE}}") %]
+✅ Diagnosis committed and pushed to {{branch}}.
 [% endcall %]
 
 ## Hard rules
@@ -439,10 +350,8 @@ replace the first banner line with
 - Do not write product code in this phase. Edit scope = the story file
   (written during DIAGNOSE/TRIAGE, **committed only at FINALIZE**) plus
   throwaway uncommitted repro snippets.
-[% if harness == "claude" %]
 - You may also write the alignment check's explanation pages under
   `.qs/explain/` (gitignored, never committed).
-[% endif %]
 - No fix plan until the root cause is stated in one sentence with
   file/function references.
 - Never skip the diagnosis review for a diagnosis you intend to ship —

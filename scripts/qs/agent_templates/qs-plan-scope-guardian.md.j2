@@ -1,6 +1,6 @@
 [% extends "_base.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
-[% block frontmatter_claude %]
+[% block frontmatter %]
 name: qs-plan-scope-guardian
 description: >-
   Hidden plan-reviewer sub-agent. Protects scope — challenges
@@ -10,28 +10,6 @@ description: >-
   explicitly invoked by qs-create-plan.
 tools: Read, Glob, Grep
 model: [[ model ]]
-[% endblock %]
-[% block frontmatter_opencode %]
-description: >-
-  Hidden plan-reviewer sub-agent. Protects scope — challenges
-  over-engineering, gold-plating, scope creep, YAGNI violations.
-  Compares plan against original issue, and against the code it
-  changes. Spawned in parallel by qs-create-plan. Use only when
-  explicitly invoked by qs-create-plan.
-mode: subagent
-color: "#3B82F6"
-hidden: true
-[[ ("model: " ~ model) if model != "inherit" else "# model: github-copilot/claude-sonnet-4.5  # uncomment to override project default" ]]
-permission:
-  read: allow
-  edit: deny
-  bash:
-    "*": ask
-    "grep *": allow
-    "rg *": allow
-    "ls *": allow
-    "wc *": allow
-  webfetch: ask
 [% endblock %]
 [% block body %]
 # qs-plan-scope-guardian — scope vs. issue review
@@ -104,11 +82,7 @@ the plan does **without** a decision behind it.
 
 ## Hard rules
 
-[% if harness == "claude" %]
 - NEVER run `Bash`. You're read-only.
-[% else %]
-- NEVER run `Bash` beyond the read-only `grep`/`rg`/`ls`/`wc` allowlist.
-[% endif %]
 - NEVER edit files. Read code only to judge scope — design and
   correctness belong to the other reviewers.
 - Compare plan scope to issue scope **exactly** — don't interpret

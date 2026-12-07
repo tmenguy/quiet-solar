@@ -1,5 +1,5 @@
 [% extends "_base.md.j2" %]
-[% block frontmatter_claude %]
+[% block frontmatter %]
 name: qs-review-edge-case-hunter
 description: >-
   Hidden code-reviewer sub-agent. Walks every branching path and
@@ -8,48 +8,6 @@ description: >-
   qs-implement-setup-task. Use only when explicitly invoked by them.
 tools: Bash, Read, Grep, Glob
 model: [[ model ]]
-[% endblock %]
-[% block frontmatter_opencode %]
-description: >-
-  Hidden code-reviewer sub-agent. Walks every branching path and
-  boundary in the PR. Flags ONLY unhandled edge cases. Spawned in
-  parallel by the review loop of qs-implement-task /
-  qs-implement-setup-task. Use only when explicitly invoked by them.
-mode: subagent
-color: "#F59E0B"
-hidden: true
-[[ ("model: " ~ model) if model != "inherit" else "# model: github-copilot/claude-sonnet-4.5  # uncomment to override project default" ]]
-permission:
-  read: allow
-  edit: deny
-  bash:
-    "*": ask
-    "echo *": allow
-    "tail*": allow
-    "grep *": allow
-    "sort*": allow
-    "rg *": allow
-    "ls *": allow
-    "wc *": allow
-    "find *": allow
-    "git status*": allow
-    "git log*": allow
-    "git diff*": allow
-    "git fetch*": allow
-    "git blame *": allow
-    "git show *": allow
-    "gh issue view *": allow
-    "gh pr view *": allow
-    "gh pr diff *": allow
-    "gh pr checks *": allow
-    "gh repo view *": allow
-    "gh api repos/*/pulls/*/comments": allow
-    "gh api repos/*/pulls/*/reviews": allow
-    "gh api repos/*/pulls/* *": allow
-    "gh api repos/*/issues/*/comments *": allow
-    "source venv/bin/activate*": allow
-    "python scripts/qs/*": allow
-  webfetch: ask
 [% endblock %]
 [% block body %]
 # qs-review-edge-case-hunter — exhaustive boundary review
@@ -101,11 +59,7 @@ For each new or modified function in the diff:
    - Cache miss / stale cache
 3. For each boundary, check if the diff handles it. If not → finding.
 
-[% if harness == "claude" %]
 You can `Read` the rest of the file to understand context, and `Grep`
-[% else %]
-You can read the rest of the file to understand context, and `grep`
-[% endif %]
 for related call sites.
 
 ## Output format
@@ -138,9 +92,5 @@ severity.
   approach than you'd prefer, that's not a finding.
 - For each finding, the "reproduces when" line is required — describe
   the concrete input or state that triggers it.
-[% if harness == "claude" %]
 - You may NOT `Edit` or `Write`. Read-only.
-[% else %]
-- Read-only — `edit: deny` enforces this at the tool layer.
-[% endif %]
 [% endblock %]

@@ -1,10 +1,10 @@
 """Session-cached rendering of the agent files for the agent tests.
 
-The harness agent files under ``.claude/agents/`` and ``.opencode/agents/``
-are gitignored, rendered outputs: on a fresh clone with no render they do
-not exist, so the tests must not read the working-tree copies. This helper
-renders the tracked templates once into a temp dir, with no task bound, and
-exposes the per-harness agents dir.
+The agent files under ``.claude/agents/`` are gitignored, rendered
+outputs: on a fresh clone with no render they do not exist, so the tests
+must not read the working-tree copies. This helper renders the tracked
+templates once into a temp dir, with no task bound, and exposes the agents
+dir.
 """
 
 from __future__ import annotations
@@ -40,7 +40,6 @@ def rendered_root() -> Path:
     return _cache[0]
 
 
-def agents_dir(harness: str = "claude") -> Path:
-    """Return the rendered ``<harness>/agents`` dir."""
-    sub = ".claude" if harness in ("claude", "claude-code") else ".opencode"
-    return rendered_root() / sub / "agents"
+def agents_dir() -> Path:
+    """Return the rendered ``.claude/agents`` dir."""
+    return rendered_root() / ".claude" / "agents"

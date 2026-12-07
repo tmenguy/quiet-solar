@@ -1,5 +1,5 @@
 [% extends "_base.md.j2" %]
-[% block frontmatter_claude %]
+[% block frontmatter %]
 name: qs-review-regression-proof
 description: >-
   Hidden code-reviewer sub-agent (bug × product lane). Audits the fix
@@ -9,43 +9,6 @@ description: >-
   (bug × product lane). Use only when explicitly invoked by it.
 tools: Bash, Read, Grep, Glob
 model: [[ model ]]
-[% endblock %]
-[% block frontmatter_opencode %]
-description: >-
-  Hidden code-reviewer sub-agent (bug × product lane). Audits the fix
-  PR: recorded red-test output present and failing for the diagnosed
-  reason, root-cause-vs-symptom, diff-vs-plan discipline, fallback-path
-  evidence. Spawned in parallel by the review loop of qs-implement-task
-  (bug × product lane). Use only when explicitly invoked by it.
-mode: subagent
-color: "#F59E0B"
-hidden: true
-[[ ("model: " ~ model) if model != "inherit" else "# model: github-copilot/claude-sonnet-4.5  # uncomment to override project default" ]]
-permission:
-  read: allow
-  edit: deny
-  bash:
-    "*": ask
-    "echo *": allow
-    "tail *": allow
-    "grep *": allow
-    "sort *": allow
-    "rg *": allow
-    "ls *": allow
-    "wc *": allow
-    "find *": allow
-    "git status *": allow
-    "git log *": allow
-    "git diff *": allow
-    "git fetch *": allow
-    "gh issue view *": allow
-    "gh pr view *": allow
-    "gh pr diff *": allow
-    "gh pr checks *": allow
-    "gh repo view *": allow
-    "source venv/bin/activate*": allow
-    "python scripts/qs/*": allow
-  webfetch: ask
 [% endblock %]
 [% block body %]
 # qs-review-regression-proof — the bug lane's red-test auditor
@@ -60,14 +23,7 @@ The PR number + the story file path + `explained` (a list of repo
 paths), passed in your invocation prompt. `explained` names the files a
 review fix touched after the first review round, plus the review ledger:
 the orchestrator computes it, you take it as given. Use `gh pr diff` / `gh pr view` to read the change set. You MAY run the
-[% if harness == "claude" %]
 new test on the **head branch** to confirm it passes. Do NOT run the
-[% else %]
-new test on the **head branch** to confirm it passes — invoke it as
-`source venv/bin/activate && pytest <file>::<test> -v` (covered by the
-allowlist; a bare `pytest …` falls to the `"*": ask` default and stalls
-this non-interactive sub-agent on an ask prompt). Do NOT run the
-[% endif %]
 merge-base — v1 audits the *recorded* red output (user ruling).
 
 ## What to do

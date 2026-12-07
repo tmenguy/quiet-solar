@@ -1,6 +1,6 @@
 [% extends "_base.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
-[% block frontmatter_claude %]
+[% block frontmatter %]
 name: qs-plan-premise-checker
 description: >-
   Hidden plan-reviewer sub-agent. Checks every claim the plan makes
@@ -10,28 +10,6 @@ description: >-
   invoked by qs-create-plan.
 tools: Read, Glob, Grep
 model: [[ model ]]
-[% endblock %]
-[% block frontmatter_opencode %]
-description: >-
-  Hidden plan-reviewer sub-agent. Checks every claim the plan makes
-  about existing code, tools or a root cause against the repo — a
-  finding is the contradicting path:line, or "no evidence found".
-  Spawned in parallel by qs-create-plan. Use only when explicitly
-  invoked by qs-create-plan.
-mode: subagent
-color: "#3B82F6"
-hidden: true
-[[ ("model: " ~ model) if model != "inherit" else "# model: github-copilot/claude-sonnet-4.5  # uncomment to override project default" ]]
-permission:
-  read: allow
-  edit: deny
-  bash:
-    "*": ask
-    "grep *": allow
-    "rg *": allow
-    "ls *": allow
-    "wc *": allow
-  webfetch: ask
 [% endblock %]
 [% block body %]
 # qs-plan-premise-checker — is what the plan says about the repo true?
@@ -45,12 +23,7 @@ check the premises, not the design.
 ## Input
 
 The plan draft + the issue body, both passed in your invocation prompt.
-[% if harness == "claude" %]
 Use `Read`, `Glob` and `Grep` to check each claim against the repo.
-[% else %]
-Use the read-only shell allowlist (`grep` / `rg` / `ls` / `wc`) and file
-reads to check each claim against the repo.
-[% endif %]
 
 ## What to do
 
@@ -109,11 +82,7 @@ Categories:
 
 ## Hard rules
 
-[% if harness == "claude" %]
 - NEVER run `Bash`. You're read-only.
-[% else %]
-- NEVER run `Bash` beyond the read-only `grep`/`rg`/`ls`/`wc` allowlist.
-[% endif %]
 - NEVER edit files.
 - Stay on the premises. Whether the design is good, the scope right or
   the tasks concrete belongs to the other reviewers.

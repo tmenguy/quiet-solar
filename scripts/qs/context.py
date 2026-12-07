@@ -2,8 +2,8 @@
 """Discover task context for the current worktree.
 
 Static agents call this once on startup to learn everything they need
-about the current task: issue, title, branch, story file, PR number,
-worktree path, and harness.
+about the current task: issue, title, branch, story file, PR number
+and worktree path.
 
 Usage::
 
@@ -37,7 +37,6 @@ Source of truth:
   never writes.
 - ``pr_number``: from ``gh pr list --head <branch>`` (if open)
 - ``worktree``: current working directory
-- ``harness``: from :mod:`scripts.qs.harness`
 
 The two ``gh`` calls behind the issue fields and ``pr_number`` are the
 only network work here and dominate startup latency, so they are fetched
@@ -56,7 +55,6 @@ from typing import Any
 
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
-from harness import detect as detect_harness  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
     find_pr_for_branch,
@@ -313,7 +311,6 @@ def build_context(issue_override: int | None = None) -> dict:
     parent = fields["parent"]
     parent_story = find_story_file(parent) if parent is not None else None
     return {
-        "harness": detect_harness(),
         "branch": branch,
         "issue": issue,
         "title": fields["title"],

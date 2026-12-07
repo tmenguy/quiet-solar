@@ -281,25 +281,23 @@ def test_setup_task_passes_labels_lane(
     labels = ["kind:bug", "target:product"]
     seen: dict = {}
 
-    class CapturingLauncher:
-        @staticmethod
-        def build_payload(*_args: Any, **kwargs: Any) -> dict:
-            seen.update(kwargs)
-            return {"tool": "fake"}
+    def build_payload(*_args: Any, **kwargs: Any) -> dict:
+        seen.update(kwargs)
+        return {"new_context": "fake"}
 
     monkeypatch.setattr(utils, "run", _fake_run_success(labels))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
-    monkeypatch.setitem(setup_task.LAUNCHERS, "claude-code", CapturingLauncher)
+    monkeypatch.setattr(setup_task.claude_launcher, "build_payload", build_payload)
     monkeypatch.setattr(
         "sys.argv",
-        ["setup_task.py", "42", "--no-worktree", "--title", "T", "--harness", "claude-code"],
+        ["setup_task.py", "42", "--no-worktree", "--title", "T"],
     )
 
     setup_task.main()
     assert seen["lane"] == targets.parse_axes(labels)["lane"] == "bug-product"
     out = json.loads(capsys.readouterr().out)
-    assert out["tool"] == "fake"
+    assert out["new_context"] == "fake"
     # QS-470 AC-12: the success JSON carries the two link keys (the fake
     # answers the GraphQL read with an empty stdout: links unread).
     assert out["links_text"] == "unread"
@@ -321,7 +319,7 @@ def test_two_label_declaration_is_enough(
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
     monkeypatch.setattr(
         "sys.argv",
-        ["setup_task.py", "42", "--no-worktree", "--title", "T", "--harness", "claude-code"],
+        ["setup_task.py", "42", "--no-worktree", "--title", "T"],
     )
     setup_task.main()
     out = json.loads(capsys.readouterr().out)
@@ -334,19 +332,17 @@ def test_two_label_declaration_is_enough(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("harness", ["claude-code", "opencode", "codex"])
 @pytest.mark.parametrize(
     "next_cmd", ["made-up-phase", "//create-plan"]
 )
 def test_unknown_phase_is_refused_before_any_call(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    harness: str,
     next_cmd: str,
 ) -> None:
-    """QS-473 (AC-6, C7): on the three harnesses, an unknown phase prints
-    the C7 JSON and exits 1 with no ``gh`` and no git call — both seams
-    (``utils.run`` and the ``worktree-setup.sh`` subprocess) raise."""
+    """An unknown phase prints the error JSON and exits 1 with no ``gh``
+    and no git call — both seams (``utils.run`` and the
+    ``worktree-setup.sh`` subprocess) raise."""
     import setup_task
     from launchers.phases import PHASE_TO_AGENT
 
@@ -361,7 +357,7 @@ def test_unknown_phase_is_refused_before_any_call(
         setup_task, "get_main_worktree", lambda: (_ for _ in ()).throw(AssertionError("git"))
     )
     monkeypatch.setattr(
-        "sys.argv", ["setup_task.py", "42", "--harness", harness, "--next-cmd", next_cmd]
+        "sys.argv", ["setup_task.py", "42", "--next-cmd", next_cmd]
     )
     with pytest.raises(SystemExit) as exc:
         setup_task.main()
@@ -460,7 +456,7 @@ def _run_setup(
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
     monkeypatch.setattr(
         "sys.argv",
-        ["setup_task.py", "42", "--no-worktree", "--title", "T", "--harness", "claude-code", *argv_extra],
+        ["setup_task.py", "42", "--no-worktree", "--title", "T", *argv_extra],
     )
     setup_task.main()
     return git_seen

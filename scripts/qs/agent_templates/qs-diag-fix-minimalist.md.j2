@@ -1,6 +1,6 @@
 [% extends "_base.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
-[% block frontmatter_claude %]
+[% block frontmatter %]
 name: qs-diag-fix-minimalist
 description: >-
   Hidden diagnosis-reviewer sub-agent (bug × product lane). Audits the
@@ -10,29 +10,6 @@ description: >-
   qs-diagnose-task.
 tools: Read, Glob, Grep
 model: [[ model ]]
-[% endblock %]
-[% block frontmatter_opencode %]
-description: >-
-  Hidden diagnosis-reviewer sub-agent (bug × product lane). Audits the
-  fix plan: does every planned change trace to the stated cause? Blast
-  radius, drive-by rework, iceberg-check honesty, concreteness. Spawned
-  in parallel by qs-diagnose-task. Use only when explicitly invoked by
-  qs-diagnose-task.
-mode: subagent
-color: "#3B82F6"
-hidden: true
-[[ ("model: " ~ model) if model != "inherit" else "# model: github-copilot/claude-sonnet-4.5  # uncomment to override project default" ]]
-permission:
-  read: allow
-  edit: deny
-  bash:
-    "*": ask
-    "grep *": allow
-    "rg *": allow
-    "ls *": allow
-    "wc *": allow
-    "find *": allow
-  webfetch: deny
 [% endblock %]
 [% block body %]
 # qs-diag-fix-minimalist — audit the fix plan
@@ -44,12 +21,7 @@ back to the stated root cause.
 ## Input
 
 The diagnosis story text + the issue body, passed in your invocation
-[% if harness == "claude" %]
 prompt. Use Read / Glob / Grep to check the file references.
-[% else %]
-prompt. Use the read-only shell allowlist (`grep` / `rg` / `ls` / `wc` /
-`find`) plus file reads to check the file references.
-[% endif %]
 
 ## What to do
 

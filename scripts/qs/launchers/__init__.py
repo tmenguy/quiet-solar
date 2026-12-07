@@ -1,9 +1,6 @@
-"""Harness-specific launcher emitters.
+"""Launching the next phase.
 
-Each launcher module exposes ``build_payload(work_dir, issue, title, *,
-next_cmd, next_prompt=None)`` returning a dict with at minimum the keys
-``tool``, ``same_context``, and ``new_context``.
-
-The dispatcher in :mod:`scripts.qs.next_step` selects the correct
-launcher based on :func:`scripts.qs.harness.detect`.
+:mod:`launchers.claude` holds everything specific to Claude Code (the
+``claude --agent`` command, the GUI pin, the CLI floor check);
+:mod:`launchers.phases` maps a phase name to its agent.
 """

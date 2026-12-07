@@ -38,28 +38,24 @@ _FACTORY_PREFIXES = (
     "scripts/",
     "tests/qs/",
     ".claude/",
-    ".opencode/",
     ".github/",
     "legacy/",
     "docs/workflow/",
 )
 
 # Copied from ``quality_gate._is_dev_only``'s basename list — see the
-# module docstring for why this is a copy, not an import — plus the
-# review-fix #01 additions: known repo-root factory files that would
-# otherwise earn a perpetual unknown-FYI (`pytest.ini`, the OpenCode
-# harness config, the dev-env shell setup).
+# module docstring for why this is a copy, not an import — plus known
+# repo-root factory files that would otherwise earn a perpetual
+# unknown-FYI (`pytest.ini`, the dev-env shell setup).
 _FACTORY_BASENAMES = frozenset(
     {
         "CLAUDE.md",
-        "AGENTS.md",
         ".gitignore",
         "pyproject.toml",
         "setup.cfg",
         "requirements.txt",
         "requirements_test.txt",
         "pytest.ini",
-        "opencode.json",
         "setenv.sh",
     }
 )

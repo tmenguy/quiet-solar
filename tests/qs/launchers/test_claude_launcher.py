@@ -35,7 +35,6 @@ def test_build_payload_emits_agent_flag_for_bare_phase() -> None:
         next_cmd="create-plan",
     )
 
-    assert payload["tool"] == "claude-code"
     assert payload["agent"] == "qs-create-plan"
     assert payload["same_context"] == "create-plan"
 
@@ -1361,7 +1360,7 @@ def test_fast_phase_without_prior_effort_level(tmp_path: Path) -> None:
 #
 # The GUI model picker decides the main session's model; neither frontmatter
 # nor a settings ``model`` key overrides it. So the payload emits
-# ``phase_model`` = ``models.model_for("claude", resolve(lane, agent))``
+# ``phase_model`` = ``models.model_for(resolve(lane, agent))``
 # unconditionally, and the handoff prose names it in each GUI block.
 # --------------------------------------------------------------------------- #
 
@@ -1408,8 +1407,8 @@ def test_payload_phase_model_follows_lane_class_even_when_rows_coincide(
     import models  # type: ignore[import-not-found]
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    row = {**models.HARNESS_MODELS["claude"], "frontier": "sentinel-frontier", "deep": "sentinel-deep"}
-    monkeypatch.setitem(models.HARNESS_MODELS, "claude", row)
+    monkeypatch.setitem(models.MODELS, "frontier", "sentinel-frontier")
+    monkeypatch.setitem(models.MODELS, "deep", "sentinel-deep")
     work_dir = _fake_worktree(tmp_path)
     payload = claude_launcher.build_payload(str(work_dir), 367, "Title", next_cmd="create-plan", lane=lane)
     assert payload["phase_model"] == f"sentinel-{cls}"
@@ -1485,7 +1484,7 @@ def test_check_cli_floor(version_text: str, below: bool) -> None:
         assert result is not None
         assert "2.1.280" in result
         # S4: the model name is interpolated from the policy, not hardcoded.
-        assert models.model_for("claude", "deep") in result
+        assert models.model_for("deep") in result
     else:
         assert result is None
 
@@ -1532,7 +1531,7 @@ def test_check_cli_floor_message_follows_deep_row(
     import models  # type: ignore[import-not-found]
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    monkeypatch.setitem(models.HARNESS_MODELS["claude"], "deep", "claude-opus-9-9")
+    monkeypatch.setitem(models.MODELS, "deep", "claude-opus-9-9")
     result = claude_launcher.check_cli_floor("2.1.279")
     assert result is not None
     assert "claude-opus-9-9" in result
@@ -1655,7 +1654,7 @@ def test_build_payload_warns_on_old_cli(
     err = capsys.readouterr().err
     assert "2.1.280" in err
     # S4: the warning names the ``deep`` model from the policy, not a literal.
-    assert models.model_for("claude", "deep") in err
+    assert models.model_for("deep") in err
     # N4: the guard closes stdin and decodes leniently — pin the kwargs so a
     # regression that drops them (re-inheriting the caller's stdin, or a
     # strict decode that could raise) is caught.

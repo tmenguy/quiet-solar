@@ -1,6 +1,6 @@
 [% extends "_base.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
-[% block frontmatter_claude %]
+[% block frontmatter %]
 name: qs-plan-slice-auditor
 description: >-
   Hidden plan-reviewer sub-agent. Audits the size of a task: whether it
@@ -12,30 +12,6 @@ description: >-
   explicitly invoked by them.
 tools: Read, Glob, Grep
 model: [[ model ]]
-[% endblock %]
-[% block frontmatter_opencode %]
-description: >-
-  Hidden plan-reviewer sub-agent. Audits the size of a task: whether it
-  should be split into slices that each ship alone, and — when the story
-  has a Split section — whether each slice is self-sufficient and the
-  chain follows the order the code imposes. Spawned in parallel by
-  qs-create-plan, and once by qs-implement-task or
-  qs-implement-setup-task when they split a story. Use only when
-  explicitly invoked by them.
-mode: subagent
-color: "#3B82F6"
-hidden: true
-[[ ("model: " ~ model) if model != "inherit" else "# model: github-copilot/claude-sonnet-4.5  # uncomment to override project default" ]]
-permission:
-  read: allow
-  edit: deny
-  bash:
-    "*": ask
-    "grep *": allow
-    "rg *": allow
-    "ls *": allow
-    "wc *": allow
-  webfetch: ask
 [% endblock %]
 [% block body %]
 # qs-plan-slice-auditor — one release, or several?
@@ -119,11 +95,7 @@ for the detail a planner will add when the slice starts.
 
 ## Hard rules
 
-[% if harness == "claude" %]
 - NEVER run `Bash`. You're read-only.
-[% else %]
-- NEVER run `Bash` beyond the read-only `grep`/`rg`/`ls`/`wc` allowlist.
-[% endif %]
 - NEVER edit files, and never file an issue: you audit the story.
 - A split is the user's decision. A missing split, or a different cut,
   is always a `discuss` finding — never `critical` or `redesign`.

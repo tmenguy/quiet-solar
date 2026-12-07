@@ -3,8 +3,8 @@
 ## Process authority
 
 All workflow rules, phase protocols, and code-style rules live under
-`docs/workflow/`. Harness-specific config (`.claude/`,
-`.opencode/`) references these docs; it never duplicates them.
+`docs/workflow/`. The Claude Code config (`.claude/`) references these
+docs; it never duplicates them.
 
 ## Project overview
 
@@ -256,24 +256,20 @@ scenario), **persona** (user archetype).
 
 Agent files are **rendered per worktree** from one Jinja template per
 agent under `scripts/qs/agent_templates/` (`qs-<name>.md.j2`), into the
-gitignored harness directories `.claude/agents/` and `.opencode/agents/`
-(QS-357). The template is the single tracked source of truth — harness
-sync is now a rendering concern, not a human discipline, so there is no
-`check_doc_drift.py` co-modification rule any more.
+gitignored `.claude/agents/`. The template is the single tracked source
+of truth.
 
 **When editing an agent, edit the template, never a rendered output.**
-Each template `[% extends "_base.md.j2" %]` and fills `frontmatter_claude`,
-`frontmatter_opencode` and `body`; harness-specific passages inside `body`
-are wrapped in `[% if harness == "claude" %] … [% else %] … [% endif %]`.
+Each template `[% extends "_base.md.j2" %]` and fills `frontmatter` and
+`body`.
 Re-render with `python scripts/qs/render_agents.py` (it also runs
 automatically at worktree birth, at every handoff, and post-merge on
 `main`).
 
 **The model is a policy concern, never hand-set in a template.** Each
-agent's model comes from `scripts/qs/models.py` (QS-358/QS-367: five classes,
-one exact-version row per harness) and is rendered into both harness
-frontmatters; its thinking effort is rendered into the Claude
-frontmatter only. A new template without a policy row fails the render
+agent's model comes from `scripts/qs/models.py` (five classes, one exact
+model each) and is rendered into the agent's frontmatter, with its
+thinking effort. A new template without a policy row fails the render
 loudly. See [harness.md](harness.md) → "Model
 policy".
 
@@ -324,8 +320,8 @@ lane; see [lanes/bug-product.md](lanes/bug-product.md).
 See [overview.md](overview.md) section "Orchestrators are interactive
 sessions; sub-agents are parallel fan-out" for the rationale.
 
-Each command delegates to a static agent under `.claude/agents/` (or
-`.opencode/agents/`) — except `/release`, which runs the `qs-release`
+Each command delegates to a static agent under `.claude/agents/` —
+except `/release`, which runs the `qs-release`
 protocol inline (QS-434). `/what-next` also runs inline: it is a
 read-only list, with no agent (QS-470). Agents discover task context at runtime from
 `git branch --show-current` — there is no per-task agent rendering.
