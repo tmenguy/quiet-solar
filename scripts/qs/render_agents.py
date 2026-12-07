@@ -5,8 +5,8 @@ One tracked template per agent lives under
 ``scripts/qs/agent_templates/`` (``qs-<name>.md.j2``, plus the
 leading-underscore partials ``_base.md.j2`` / ``_macros.md.j2``). This
 module renders them into the gitignored ``.claude/agents/`` with the
-task facts and the lane protocol inlined into the lane-aware
-orchestrators.
+task's fixed facts (issue, branch, worktree, story path, lane) printed
+into the orchestrators, so the model never substitutes them itself.
 
 Public API:
 
@@ -17,9 +17,15 @@ Public API:
 - :func:`main` — the ``python scripts/qs/render_agents.py`` CLI.
 
 Custom Jinja delimiters (``[[ ]]`` for variables, ``[% %]`` for blocks)
-keep the ~360 literal ``{{issue}}``-style placeholders in the agent
-prose inert with no ``{% raw %}`` pass — see the story's Delimiters
-decision. Comments keep Jinja's default ``{# #}``.
+keep the runtime placeholders of the agent prose (``{{pr_number}}``,
+``{{title}}``) inert with no ``{% raw %}`` pass. Comments keep Jinja's
+default ``{# #}``.
+
+The templates print a task value with ``[[ task_issue ]]``,
+``[[ task_branch ]]``, ``[[ task_worktree ]]`` and ``[[ task_story ]]``:
+the real value when a task is bound, a readable placeholder (``<N>``,
+``QS_<N>``, ``<worktree>``, ``docs/stories/QS-<N>.story.md``) otherwise.
+
 """
 
 from __future__ import annotations
@@ -42,18 +48,17 @@ from utils import get_issue_from_branch, run_git  # type: ignore[import-not-foun
 
 
 class RenderError(RuntimeError):
-    """Raised at the two API boundaries when rendering cannot proceed.
+    """Raised by :func:`render_all` when rendering cannot proceed.
 
-    :func:`build_render_context` wraps lane-file read failures;
-    :func:`render_all` wraps :class:`jinja2.TemplateError` and output
-    ``OSError``. A missing ``jinja2``
+    It wraps :class:`jinja2.TemplateError` and output ``OSError``. A
+    missing ``jinja2``
     surfaces as ``ImportError`` at import time — which is why the hooks
     import this module function-locally.
     """
 
 
 # ---------------------------------------------------------------------------
-# Registry (story §1)
+# Registry
 # ---------------------------------------------------------------------------
 
 # Orchestrators are exactly the agents a phase maps to (single source of
@@ -62,7 +67,7 @@ class RenderError(RuntimeError):
 ORCHESTRATORS: frozenset[str] = frozenset(PHASE_TO_AGENT.values())
 
 # The four orchestrators whose phase protocol varies by lane; they carry
-# the lane file inlined and the ``lane_paragraph`` macro.
+# the ``lane_paragraph`` macro.
 LANE_AWARE: frozenset[str] = frozenset(
     {
         "qs-create-plan",
@@ -73,7 +78,7 @@ LANE_AWARE: frozenset[str] = frozenset(
 )
 
 # The hidden reviewer / helper sub-agents. They get nothing extra —
-# no Task facts, no lane protocol, no Reference map — so their isolation
+# no Task facts, no Reference map — so their isolation
 # contracts ("plan text only", "diff only") hold.
 SUBAGENTS: frozenset[str] = frozenset(
     {
@@ -98,7 +103,7 @@ _AGENTS_DIR = Path(".claude") / "agents"
 
 
 # ---------------------------------------------------------------------------
-# Root resolution (story §2 "Roots")
+# Root resolution
 # ---------------------------------------------------------------------------
 
 
@@ -110,16 +115,8 @@ def _default_templates_dir(work_dir: str) -> Path:
     return Path(__file__).parent / "agent_templates"
 
 
-def _default_lanes_dir(work_dir: str) -> Path:
-    """``work_dir``-first lanes dir; fall back to this repo's copy."""
-    candidate = Path(work_dir) / "docs" / "workflow" / "lanes"
-    if candidate.is_dir():
-        return candidate
-    return Path(__file__).parents[2] / "docs" / "workflow" / "lanes"
-
-
 # ---------------------------------------------------------------------------
-# Render context (story §2)
+# Render context
 # ---------------------------------------------------------------------------
 
 
@@ -163,25 +160,23 @@ def build_render_context(
     labels: list[str] | None = None,
     fetch: bool = True,
     model: str | Mapping[str, str] | None = None,
-    lanes_dir: str | os.PathLike[str] | None = None,
 ) -> dict:
     """Resolve every render variable for ``work_dir``.
 
     Always returns every key (``None`` where unresolved). ``bound=None``
     derives task-boundness from the branch; ``bound=False`` forces the
-    task-agnostic render (needed by the fidelity check and by the test
-    fixture while on branch ``QS_357``); ``bound=True`` forces the
-    task-bound render.
+    task-agnostic render (the tests use it whatever branch they run on);
+    ``bound=True`` forces the task-bound render.
+
+    The ``task_*`` keys are what the templates print: the bound task's
+    value, or a readable placeholder when no task is bound.
 
     ``model=None`` (the default) means "the policy": :func:`render_all`
     resolves each agent's model from ``scripts/qs/models.py``. An explicit
     ``str`` / ``Mapping`` (stem → value) is an override: a value that is a
-    model **class** (``build`` / ``deep`` / ``frontier`` / ``light`` /
-    ``fast``) is translated to its model; any other value (a full Claude
+    model **class** (``deep`` / ``frontier`` / ``light`` / ``fast``) is
+    translated to its model; any other value (a full Claude
     ID, a bare alias) is emitted verbatim — the caller owns its validity.
-
-    Raises:
-        RenderError: if a resolvable lane file cannot be read.
     """
     work_dir = str(work_dir)
     branch = _current_branch(work_dir)
@@ -206,26 +201,9 @@ def build_render_context(
         if facts_state == "bound" and title is None:
             title = f"Issue #{issue}"
 
-    lane = targets.parse_axes(labels)["lane"] or None if labels is not None else None
-
-    lanes_path = Path(lanes_dir) if lanes_dir is not None else _default_lanes_dir(work_dir)
-    lane_protocol: str | None = None
-    lane_protocol_state = "no_lane"
-    if lane:
-        lane_file = lanes_path / f"{lane}.md"
-        if lane_file.is_file():
-            try:
-                lane_protocol = lane_file.read_text(encoding="utf-8")
-            except OSError as exc:
-                raise RenderError(f"could not read lane file {lane_file}: {exc}") from exc
-            lane_protocol_state = "inlined"
-        else:
-            lane_protocol_state = "file_missing"
-            print(
-                f"warning: lane file {lane_file} is missing; the lane protocol "
-                f"will not be inlined",
-                file=sys.stderr,
-            )
+    axes = targets.parse_axes(labels) if labels is not None else {}
+    lane = axes.get("lane") or None
+    worktree = str(Path(work_dir).resolve())
 
     return {
         "branch": branch,
@@ -233,17 +211,21 @@ def build_render_context(
         "title": title,
         "labels": labels,
         "lane": lane,
-        "worktree": str(Path(work_dir).resolve()),
+        "kind": axes.get("kind") or None,
+        "target": axes.get("target") or None,
+        "worktree": worktree,
         "story_file": f"docs/stories/QS-{issue}.story.md" if bound_task else None,
-        "lane_protocol": lane_protocol,
-        "lane_protocol_state": lane_protocol_state,
+        "task_issue": str(issue) if bound_task else "<N>",
+        "task_branch": f"QS_{issue}" if bound_task else "QS_<N>",
+        "task_worktree": worktree if bound_task else "<worktree>",
+        "task_story": f"docs/stories/QS-{issue}.story.md" if bound_task else "docs/stories/QS-<N>.story.md",
         "model": model,
         "facts_state": facts_state,
     }
 
 
 # ---------------------------------------------------------------------------
-# Rendering (story §1, §3)
+# Rendering
 # ---------------------------------------------------------------------------
 
 
@@ -278,8 +260,8 @@ def _atomic_write(path: Path, text: str) -> None:
     # ``os.replace`` raise ``OSError`` (unwritable or non-dir parent), and
     # the UTF-8 encode in ``handle.write`` raises ``UnicodeEncodeError``
     # (⊂ ``ValueError``) on a lone surrogate. All are wrapped so the two
-    # hooks' ``(ImportError, RenderError)`` catch holds (review-fix #04
-    # M2/S6). ``mkdir`` / ``mkstemp`` are INSIDE the ``try`` on purpose.
+    # hooks' ``(ImportError, RenderError)`` catch holds. ``mkdir`` /
+    # ``mkstemp`` are INSIDE the ``try`` on purpose.
     tmp: Path | None = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -291,8 +273,7 @@ def _atomic_write(path: Path, text: str) -> None:
     except (OSError, ValueError) as exc:
         raise RenderError(f"could not write {path}: {exc}") from exc
     finally:
-        # The cleanup must never mask the in-flight error (review-fix #04
-        # N12): ``missing_ok`` handles a vanished temp, ``suppress`` a dir
+        # The cleanup must never mask the in-flight error: ``missing_ok`` handles a vanished temp, ``suppress`` a dir
         # whose perms changed mid-call.
         if tmp is not None:
             with contextlib.suppress(OSError):
@@ -329,8 +310,7 @@ def render_all(
     # Wrap discovery too: the glob touches the filesystem, so an unreadable
     # templates dir raises OSError on some platforms (macOS silently yields
     # an empty list) — surface both as a RenderError degradation, never a
-    # silent no-op or an uncaught error that escapes the handoff (review-fix
-    # #03 N9).
+    # silent no-op or an uncaught error that escapes the handoff.
     try:
         stems = _discover_stems(templates_path)
     except OSError as exc:
@@ -414,7 +394,7 @@ def _prune_orphans(out_path: Path, stems: list[str]) -> None:
 
 
 # ---------------------------------------------------------------------------
-# CLI (story §3)
+# CLI
 # ---------------------------------------------------------------------------
 
 

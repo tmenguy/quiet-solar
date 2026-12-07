@@ -26,15 +26,15 @@ _CLAUDE_ALIASES = {"opus", "fable", "sonnet", "haiku"}
 _FLAT_TABLE = [
     ("qs-plan-critic", "deep"),
     ("qs-plan-concrete-planner", "deep"),
-    ("qs-plan-dev-proxy", "build"),
+    ("qs-plan-dev-proxy", "deep"),
     ("qs-plan-scope-guardian", "frontier"),
-    ("qs-plan-premise-checker", "deep"),  # QS-455 C-5: code-grounded, like the concrete planner
+    ("qs-plan-premise-checker", "deep"),
     ("qs-plan-delta-auditor", "light"),
-    ("qs-plan-slice-auditor", "deep"),  # QS-472 D9: reads code, runs in every create-plan round
+    ("qs-plan-slice-auditor", "deep"),
     ("qs-diag-root-cause-skeptic", "deep"),
     ("qs-diag-fix-minimalist", "frontier"),
-    ("qs-implement-task", "build"),
-    ("qs-implement-setup-task", "build"),
+    ("qs-implement-task", "deep"),
+    ("qs-implement-setup-task", "deep"),
     ("qs-review-blind-hunter", "deep"),
     ("qs-review-edge-case-hunter", "deep"),
     ("qs-review-acceptance-auditor", "frontier"),
@@ -44,15 +44,6 @@ _FLAT_TABLE = [
     ("qs-setup-task", "light"),
     ("qs-release", "fast"),
 ]
-
-_MODEL_LITERALS = [
-    ("build", "claude-opus-5-5"),
-    ("deep", "claude-opus-5-5"),
-    ("frontier", "claude-fable-5-2"),
-    ("light", "claude-sonnet-5"),
-    ("fast", "claude-haiku-5-5"),
-]
-
 
 # --- resolve() -------------------------------------------------------------
 
@@ -64,7 +55,7 @@ def test_every_stem_resolves_to_a_class(lane: str | None) -> None:
 
 
 def test_classes_exact() -> None:
-    assert {"build", "deep", "frontier", "light", "fast"} == models.CLASSES
+    assert {"deep", "frontier", "light", "fast"} == models.CLASSES
 
 
 def test_stems_match_registry_and_templates() -> None:
@@ -111,8 +102,10 @@ def test_unknown_stem_raises() -> None:
 def test_lanes_derivation_and_lane_files() -> None:
     expected = tuple(f"{k}-{t}" for k in targets.KINDS for t in targets.TARGETS)
     assert expected == models.LANES
+    # Only the lane that diverges from the default flow has its own file.
     lane_files = {p.stem for p in (REPO_ROOT / "docs" / "workflow" / "lanes").glob("*.md")}
-    assert set(models.LANES) == lane_files
+    assert lane_files == {"bug-product"}
+    assert lane_files <= set(models.LANES)
 
 
 # --- class → model ---------------------------------------------------------
@@ -120,11 +113,6 @@ def test_lanes_derivation_and_lane_files() -> None:
 
 def test_every_class_has_a_model() -> None:
     assert set(models.MODELS) == models.CLASSES
-
-
-@pytest.mark.parametrize(("cls", "literal"), _MODEL_LITERALS)
-def test_model_literals(cls: str, literal: str) -> None:
-    assert models.model_for(cls) == literal
 
 
 def test_frontier_is_not_the_deep_model() -> None:
@@ -153,7 +141,7 @@ def test_class_of() -> None:
         assert models.class_of(value) is None
 
 
-# --- effort (D19) -------------------------------------------------------------
+# --- effort -------------------------------------------------------------
 
 
 def test_class_effort_complete_and_valid() -> None:
@@ -164,7 +152,6 @@ def test_class_effort_complete_and_valid() -> None:
 
 def test_class_effort_literals() -> None:
     assert models.CLASS_EFFORT == {
-        "build": "high",
         "deep": "high",
         "frontier": "high",
         "light": "medium",
@@ -177,6 +164,6 @@ def test_class_effort_literals() -> None:
 
 
 def test_planning_classes_share_effort() -> None:
-    # D16 tripwire: the day these diverge, the ``lane`` passed to the
-    # launcher's pin writer becomes load-bearing — update knowingly.
+    # The day these diverge, the ``lane`` passed to the launcher's pin
+    # writer becomes load-bearing.
     assert models.CLASS_EFFORT["deep"] == models.CLASS_EFFORT["frontier"]

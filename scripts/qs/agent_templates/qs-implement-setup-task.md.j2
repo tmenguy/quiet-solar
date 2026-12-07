@@ -22,14 +22,15 @@ Narrower-scoped variant of `qs-implement-task`. Edits only dev-environment
 paths. The pre-commit gate is `--impacted` (coverage-vacuous on
 dev-only trees).
 
-## Discover the task context first
+## PR state
 
 ```bash
 python scripts/qs/context.py
 ```
 
-Capture `issue`, `title`, `branch`, `story_file`, `worktree`, `lane`,
-`kind`, `target`, `pr_number`, `pr_url`.
+From its JSON take `pr_number` and `pr_url`; the issue, branch,
+worktree, lane and story path are in the Task facts above. The story
+file is your spec.
 
 **Resume (QS-455).** If `pr_number` is not null, the PR is already open:
 skip the implementation steps and go straight to the review loop
@@ -49,7 +50,7 @@ if you haven't this session.
 
 ### 1. Load context
 
-- Read `{{story_file}}` completely.
+- Read `[[ task_story ]]` completely.
 - Confirm branch state.
 
 ### 2. TDD implementation (dev-env)
@@ -67,7 +68,10 @@ If you need to edit `custom_components/quiet_solar/` or `tests/` (other
 than dev tooling tests), STOP — this should have been routed to
 `/implement-task`.
 
-[[ m.record_discovery() ]]
+Work outside the story's scope that you find on the way is a
+*discovery*: record it as the review loop's fix step (step 6)
+describes under "Discoveries", in the commit of the code that
+revealed it.
 
 **Split before the PR (QS-472).** A story that turns out to hold more
 than one release can still be split while you implement it.
@@ -120,13 +124,13 @@ until the declaration exists.
 
 ```bash
 git add scripts/ tests/qs/ tests/test_quality_gate.py .claude/ docs/ .github/ CLAUDE.md ':(exclude)docs/stories/*.review_ledger.json'
-git commit -m "QS-{{issue}}: {{short summary}}"
-git push origin {{branch}}
+git commit -m "QS-[[ task_issue ]]: {{short summary}}"
+git push origin [[ task_branch ]]
 
 python scripts/qs/create_pr.py \
-    --title "QS-{{issue}}: {{title}}" \
+    --title "QS-[[ task_issue ]]: {{title}}" \
     --summary "{{1-3 bullet summary}}" \
-    --issue {{issue}} \
+    --issue [[ task_issue ]] \
     --risk LOW
 ```
 

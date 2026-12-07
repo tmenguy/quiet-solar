@@ -65,9 +65,6 @@ def test_no_labels_means_no_label_flag(
 # ---------------------------------------------------------------------------
 
 
-_BLOCK_PARENT = "- Born from: #467"
-
-
 def _run_linked(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -116,13 +113,11 @@ def test_parent_and_blocked_by_are_linked(monkeypatch: pytest.MonkeyPatch, capsy
     assert code == 0
     assert out["issue_number"] == 500
     assert _statuses(out) == [("parent", 467, "added"), ("blocked_by", 471, "added")]
-    assert out["text"] == "updated"
+    assert "text" not in out
+    # The links are GitHub's own: the body stays as filed.
     verbs = [cmd[3] for cmd in fake.calls if cmd[:3] == ["gh", "api", "-X"]]
-    assert verbs == ["POST", "POST", "PATCH"]
-    body = fake.issue(500).body
-    assert _BLOCK_PARENT in body
-    assert "- Blocked by: #471" in body
-    assert body.startswith("Follow-up of QS-467\n\n")
+    assert verbs == ["POST", "POST"]
+    assert fake.issue(500).body == "Follow-up of QS-467"
 
 
 def test_parent_alone_is_linked(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
@@ -131,9 +126,8 @@ def test_parent_alone_is_linked(monkeypatch: pytest.MonkeyPatch, capsys: pytest.
 
     assert code == 0
     assert _statuses(out) == [("parent", 467, "added")]
-    assert out["text"] == "updated"
     assert fake.parent_of(500) == 467
-    assert "Blocked by" not in fake.issue(500).body
+    assert fake.blockers_of(500) == []
 
 
 def test_blocked_by_alone_is_linked(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
@@ -142,10 +136,8 @@ def test_blocked_by_alone_is_linked(monkeypatch: pytest.MonkeyPatch, capsys: pyt
 
     assert code == 0
     assert _statuses(out) == [("blocked_by", 471, "added")]
-    assert out["text"] == "updated"
     assert fake.parent_of(500) is None
-    assert "- Blocked by: #471" in fake.issue(500).body
-    assert "Born from" not in fake.issue(500).body
+    assert fake.blockers_of(500) == [471]
 
 
 def test_link_failure_exits_3_with_the_issue_number(
@@ -158,8 +150,7 @@ def test_link_failure_exits_3_with_the_issue_number(
     assert code == 3
     assert out["issue_number"] == 500
     assert _statuses(out) == [("parent", 467, "added"), ("blocked_by", 471, "failed")]
-    assert out["text"] == "updated"
-    assert _BLOCK_PARENT in fake.issue(500).body
+    assert fake.parent_of(500) == 467
 
 
 @pytest.mark.parametrize("cause", ["link-error", "os-error"])
@@ -183,22 +174,7 @@ def test_linking_that_cannot_run_exits_3(
     assert out["issue_number"] == 500
     assert _statuses(out) == [("parent", 467, "failed"), ("blocked_by", 471, "failed")]
     assert all(link["detail"] for link in out["links"])
-    assert out["text"] == "failed"
-    assert fake.select("patch") == []
-
-
-@pytest.mark.parametrize("cause", ["refused-write", "unreadable-read"])
-def test_text_copy_failure_exits_3(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], cause: str
-) -> None:
-    fake = _fake()
-    fake.refuse = {"patch"} if cause == "refused-write" else {"read-again"}
-    code, out = _run_linked(monkeypatch, capsys, ["--title", "t", "--parent", "467"], fake)
-
-    assert code == 3
-    assert out["issue_number"] == 500
-    assert _statuses(out) == [("parent", 467, "added")]
-    assert out["text"] == "failed"
+    assert fake.select("post") == []
 
 
 @pytest.mark.parametrize(
@@ -246,15 +222,14 @@ def test_output_without_link_flags_is_byte_identical(
 def test_a_vanishing_gh_mid_linking_keeps_the_added_link(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Review round 1 F-005: the parent link that was added is not reported as failed."""
+    """The parent link that was added is not reported as failed."""
     fake = _fake()
     fake.explode = {"post-blocker:471"}
     code, out = _run_linked(monkeypatch, capsys, ["--title", "t", "--parent", "467", "--blocked-by", "471"], fake)
 
     assert code == 3
     assert _statuses(out) == [("parent", 467, "added"), ("blocked_by", 471, "failed")]
-    assert out["text"] == "updated"
-    assert "- Born from: #467" in fake.issue(500).body
+    assert fake.parent_of(500) == 467
 
 
 def test_repeated_blocked_by_flags_accumulate(
@@ -296,11 +271,10 @@ def test_create_linked_creates_labels_and_links(monkeypatch: pytest.MonkeyPatch)
     assert out["branch"] == "QS_500"
     assert out["title"] == "Slice two"
     assert _statuses(out) == [("parent", 467, "added"), ("blocked_by", 471, "added")]
-    assert out["text"] == "updated"
     [create] = fake.select("create")
     assert create[create.index("--label") + 1] == "kind:feature,target:factory"
     assert fake.issue(500).labels == ["kind:feature", "target:factory"]
-    assert fake.issue(500).body.startswith("Slice 2 of QS-467\n\n")
+    assert fake.issue(500).body == "Slice 2 of QS-467"
 
 
 def test_create_linked_without_labels_emits_no_label_flag(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -339,21 +313,6 @@ def test_create_linked_lets_a_vanishing_gh_propagate(monkeypatch: pytest.MonkeyP
 
     with pytest.raises(OSError, match="gh vanished during create"):
         create_issue.create_linked("t", "b", [], 467, [])
-
-
-def test_create_linked_keeps_the_text_copy_stderr_line(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    import create_issue
-
-    fake = _linked_fake(monkeypatch)
-    fake.refuse = {"read-again"}
-
-    out = create_issue.create_linked("t", "b", [], 467, [])
-
-    assert _statuses(out) == [("parent", 467, "added")]
-    assert out["text"] == "failed"
-    assert capsys.readouterr().err.startswith("issue #500: the text copy of its links could not be written: ")
 
 
 def test_main_error_output_and_exit_code_are_unchanged(

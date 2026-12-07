@@ -1,37 +1,15 @@
-# Phase protocols — bug × product lane
+# Bug × product lane — what differs from the default flow
 
-This lane **diverges** from
-[phase-protocols.md](../phase-protocols.md): fixing a bug is not
-building a feature. The flow is **diagnose-first**:
+This lane **diverges** from [phase-protocols.md](../phase-protocols.md),
+which holds every rule not stated here. Fixing a bug is not building a
+feature; the flow is **diagnose-first**:
 
 `setup → diagnose → fix (implement + review loop) → finish`
 
-`create-plan` does **not** run in this lane: it is replaced by
-`diagnose-task` (agent `qs-diagnose-task`). The fix is implemented by
-`implement-task`, whose review loop runs a **bug roster** (see "Review
-loop in the bug lane" below). Every other phase follows the shared
-contract; only the divergent details are spelled out below. Each phase has a
-static agent under `.claude/agents/`; agents discover task context at
-runtime via
-`python scripts/qs/context.py`.
-
-Each phase is invoked **as an interactive session** via
-`claude --agent qs-<phase>` (the launcher form — preferred). The
-slash-command form (`/<phase>`) is kept as a **degraded fallback**. See
-[overview.md](../overview.md) for the rationale.
-
----
-
-## `setup-task` (agent: `qs-setup-task`)
-
-**Runs on**: main checkout. Unchanged from the shared contract except
-routing: **next phase is `diagnose-task`**, not `create-plan`.
-**Side effects**: creates GitHub issue, branch `QS_<N>`, worktree.
-**Next phase**: `claude --agent qs-diagnose-task` in the worktree
-(preferred), or `/diagnose-task` as fallback.
-
-**Hard rules**: do NOT analyze or interpret user input — pass it
-through to the issue verbatim; diagnosis is `diagnose-task`'s job.
+`diagnose-task` (agent `qs-diagnose-task`) replaces `create-plan`:
+`setup-task` routes to it. The fix is implemented by `implement-task`,
+whose review loop runs a **bug roster** (see "Review loop in the bug
+lane" below).
 
 ---
 
@@ -225,28 +203,9 @@ as in every lane.
 
 ---
 
-## `finish-task` (agent: `qs-finish-task`)
+## `finish-task`
 
-Unchanged from the shared contract. Bug × product closes on merge; the
-diagnose-task iceberg / no-defect exits land as pure cleanup — Case A
-when no fix PR was ever opened, the CLOSED-unmerged cleanup branch when
-diagnose-task closed a superseded fix PR (either way finish-task does
-not touch the issue — the diagnose agent already did).
-
----
-
-## `release` (agent: `qs-release`)
-
-Unchanged from the shared contract. Runs on the main checkout,
-independent of any task.
-
----
-
-## Adversarial review
-
-See [adversarial-review.md](../adversarial-review.md). This lane runs
-**dedicated minimal rosters**: 2 diagnosis reviewers
-(`qs-diag-root-cause-skeptic`, `qs-diag-fix-minimalist`; round 2+ adds
-`qs-plan-delta-auditor`) at diagnose time, and the bug roster of the
-review loop (`qs-review-edge-case-hunter`, `qs-review-regression-proof`),
-followed by the `qs-review-finding-verifier` post-pass.
+The diagnose-task iceberg / no-defect exits land as pure cleanup — Case
+A when no fix PR was ever opened, the CLOSED-unmerged cleanup branch
+when diagnose-task closed a superseded fix PR; either way finish-task
+does not touch the issue, the diagnose agent already did.

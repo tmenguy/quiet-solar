@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What to start next: the open issues worth starting, and why (QS-470).
+"""What to start next: the open issues worth starting, and why.
 
 Usage::
 
@@ -31,9 +31,8 @@ merge, before GitHub closes the issue).
 
 Output: JSON ``{"unblocked", "roots", "still_blocked", "pick", "table",
 "warnings"}`` — or, with ``--text``, the ``table`` alone. Exit codes: 0 =
-done; 1 = the issues could not be read (an ``{"error", "detail"}``
-object); 2 = bad arguments (an ``{"error", "detail"}`` object). Errors
-are JSON whatever the flags.
+done; 2 = bad arguments, or the issues could not be read — both print an
+``{"error", "detail"}`` object, whatever the flags.
 """
 
 from __future__ import annotations
@@ -49,7 +48,7 @@ from typing import Any
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 
-from utils import output_json, run_git  # type: ignore[import-not-found]
+from utils import output_json, run_git, table_cell  # type: ignore[import-not-found]
 
 ROOTS_CAP = 5
 _READ_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
@@ -206,17 +205,12 @@ def rank(
     return {"unblocked": unblocked, "roots": kept, "still_blocked": still_blocked, "pick": pick, "warnings": warnings}
 
 
-def _cell(text: str) -> str:
-    """A table cell: ``\\`` escaped first, so that ``\\|`` never ends the cell (review F-002)."""
-    return text.replace("\\", "\\\\").replace("|", "\\|")
-
-
 def _row(entry: dict[str, Any]) -> str:
     kind = f"{entry['kind']} · {entry['target']}" if entry["lane"] else "?"
     parent = entry["parent"]
     parent_cell = f"#{parent['number']} {parent['title']}" if parent else "—"
     cells = [f"#{entry['number']}", entry["title"], kind, parent_cell, entry["why"]]
-    return "| " + " | ".join(_cell(cell) for cell in cells) + " |"
+    return "| " + " | ".join(table_cell(cell) for cell in cells) + " |"
 
 
 def _section(heading: str, entries: list[dict[str, Any]]) -> str:
@@ -263,7 +257,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         issues = issue_links.read_open_issues()
     except _READ_ERRORS as exc:
         output_json({"error": "the open issues could not be read", "detail": str(exc) or repr(exc)})
-        return 1
+        return 2
     in_progress, warning = in_progress_branches()
     result = rank(issues, in_progress, args.unblocked_by, _now())
     if warning:

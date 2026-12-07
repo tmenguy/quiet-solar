@@ -228,7 +228,7 @@ def test_render_warns_on_unbound_facts(
     import next_step
     import render_agents
 
-    ctx = {"facts_state": "unbound", "lane_protocol_state": "no_lane"}
+    ctx = {"facts_state": "unbound"}
     monkeypatch.setattr(render_agents, "build_render_context", lambda *a, **k: ctx)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
     monkeypatch.setattr(sys, "argv", _handoff_argv(str(tmp_path)))
@@ -239,27 +239,6 @@ def test_render_warns_on_unbound_facts(
     cap = capsys.readouterr()
     assert "task-agnostic" in cap.err
     assert json.loads(cap.out)["agent"] == "qs-create-plan"
-
-
-def test_render_degradation_warnings_are_independent(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-) -> None:
-    """QS-357 review-fix #01 N1: each render-degradation reason surfaces
-    independently — an ``elif`` chain would suppress the second."""
-    import next_step
-    import render_agents
-
-    ctx = {"facts_state": "lookup_failed", "lane_protocol_state": "file_missing"}
-    monkeypatch.setattr(render_agents, "build_render_context", lambda *a, **k: ctx)
-    monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
-    monkeypatch.setattr(sys, "argv", _handoff_argv(str(tmp_path)))
-
-    with pytest.raises(SystemExit) as exc:
-        next_step.main()
-    assert exc.value.code == 0
-    err = capsys.readouterr().err
-    assert "lookup_failed task facts" in err
-    assert "lane protocol" in err
 
 
 def test_handoff_survives_load_time_template_error(
@@ -332,7 +311,7 @@ def test_handoff_passes_render_context_lane(
     import next_step
     import render_agents
 
-    ctx = {"facts_state": "bound", "lane_protocol_state": "inlined", "lane": "bug-factory"}
+    ctx = {"facts_state": "bound", "lane": "bug-factory"}
     monkeypatch.setattr(render_agents, "build_render_context", lambda *a, **k: ctx)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
     seen: dict = {}

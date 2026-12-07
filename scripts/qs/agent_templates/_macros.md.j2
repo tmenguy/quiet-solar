@@ -1,23 +1,28 @@
 [%- macro lane_paragraph(tail) -%]
-[%- if lane_protocol -%]
-**Lane (QS-332).** This task's lane is `[[ lane ]]`; its phase protocol is rendered below under "Lane protocol" — do not re-read the lane file.
+[%- if lane == "bug-product" -%]
+**Lane.** `bug-product`: this lane diverges from the default flow of
+`docs/workflow/phase-protocols.md`; read
+`docs/workflow/lanes/bug-product.md`, which says only what differs.
+[%- elif lane -%]
+**Lane.** `[[ lane ]]`: the default flow of
+`docs/workflow/phase-protocols.md` applies.
 [%- else -%]
-**Lane (QS-332).** Also capture `lane` from the context JSON, then read
-`docs/workflow/lanes/<lane>.md` — that file is this task's phase
-protocol. If `lane` is empty (a pre-existing worktree / legacy
-in-flight task — every new task is labelled at birth), fall back to
-[docs/workflow/phase-protocols.md](../../docs/workflow/phase-protocols.md)
-and surface the backfill guidance: the issue still needs its axis
-labels (`gh issue edit <N> --add-label ...`). [[ "This phase is read-only\nwith respect to the gate, so it may proceed on the fallback." if tail == "readonly" else "In this implement\nphase the labels must be resolved **before the first commit** — the\nfirst `--impacted` run fails otherwise (the gate is the backstop, not\na parallel path)." ]]
+**Lane.** No lane was rendered. Run `python scripts/qs/context.py`: if
+its `lane` is set, the labels were added after the render — follow that
+lane (`bug-product` diverges, see `docs/workflow/lanes/bug-product.md`;
+any other lane follows `docs/workflow/phase-protocols.md`). If `lane` is
+empty, follow `docs/workflow/phase-protocols.md` and tell the user the
+issue still needs its axis labels
+(`gh issue edit [[ task_issue ]] --add-label ...`). [[ "This phase is read-only\nwith respect to the gate, so it may proceed on the fallback." if tail == "readonly" else "In this implement\nphase the labels must be resolved **before the first commit** — the\nfirst `--impacted` run fails otherwise (the gate is the backstop, not\na parallel path)." ]]
 [%- endif -%]
 [%- endmacro -%]
-{#- QS-372: the implement-variant rule, owned here once (the planners'
+{#- The implement-variant rule, owned here once (the planners'
     "Determine NEXT_PHASE"). `var` is `NEXT_PHASE`, always assigned the bare
     phase name. The STOP message's prefix is stable so an automated caller
     can detect it. -#}
 [%- macro implement_routing(var) -%]
-Route by the **declared target** (QS-321 — never inferred from the
-files you touch): re-run `python scripts/qs/context.py`. If `context.py`
+Route by the **declared target** (never inferred from the files you
+touch): re-run `python scripts/qs/context.py`. If `context.py`
 exits non-zero / prints no JSON, or returns empty `labels` **and**
 `title`, the `gh` lookup failed: **STOP** and print:
 
@@ -25,35 +30,31 @@ exits non-zero / prints no JSON, or returns empty `labels` **and**
 Cannot pick the implement variant: the context.py / gh lookup failed — retry, or tell me which variant to run.
 ```
 
-(If `issue` is null — the branch carries no `QS_<N>` issue number — say
-so instead of suggesting a retry.) Do **not** print the label message or
-commands below; then wait for the user as described in the last
-paragraph. Otherwise take
+Do **not** print the label message or commands below; then wait for
+the user as described in the last paragraph. Otherwise take
 `target`. `factory` → `[[ var ]] = implement-setup-task`; `product` →
 `[[ var ]] = implement-task`. For any other value (empty — no or
-ambiguous `target:*` label), **STOP** and print (substitute `{{issue}}`
-with the issue number from `context.py` in the messages and commands
-below):
+ambiguous `target:*` label), **STOP** and print:
 
 ```text
-Cannot pick the implement variant: issue #{{issue}} has no single target:* label. Label it with exactly one of target:factory or target:product (see the commands below), or tell me which variant to run.
+Cannot pick the implement variant: issue #[[ task_issue ]] has no single target:* label. Label it with exactly one of target:factory or target:product (see the commands below), or tell me which variant to run.
 ```
 
 Print the commands below to the user as well. **Do NOT run any of them
-yourself** — the target label is the user's declaration (QS-321). The
+yourself** — the target label is the user's declaration. The
 user runs exactly one:
 
 ```bash
-gh issue edit {{issue}} --add-label target:factory
+gh issue edit [[ task_issue ]] --add-label target:factory
 ```
 
 ```bash
-gh issue edit {{issue}} --add-label target:product
+gh issue edit [[ task_issue ]] --add-label target:product
 ```
 
 If `labels` already carries **both** target labels, tell the user to
-remove the wrong one — `gh issue edit {{issue}} --remove-label target:factory`
-or `gh issue edit {{issue}} --remove-label target:product` (the one that
+remove the wrong one — `gh issue edit [[ task_issue ]] --remove-label target:factory`
+or `gh issue edit [[ task_issue ]] --remove-label target:product` (the one that
 is wrong; concrete labels only).
 
 After printing (either STOP), wait for the user: if they say to retry or
@@ -68,14 +69,14 @@ leading `/`); any other answer → ask again.
     `handoff_text` (scripts/qs/launchers/claude.py), printed verbatim. -#}
 [% macro handoff(next_cmd) %]
 [% set banner = caller() | trim %]
-**Before running** — substitute `{{worktree}}`, `{{issue}}`, `{{title}}`
-with the values you captured earlier[[ (";\nsubstitute `" ~ next_cmd ~ "` with the value you resolved above") if next_cmd.startswith("{{") else "" ]].
+**Before running** — substitute `{{title}}` with the issue's current
+title[[ (";\nsubstitute `" ~ next_cmd ~ "` with the value you resolved above") if next_cmd.startswith("{{") else "" ]].
 
 ```bash
 python scripts/qs/next_step.py \
     --next-cmd "[[ next_cmd ]]" \
-    --work-dir "{{worktree}}" \
-    --issue {{issue}} \
+    --work-dir "[[ task_worktree ]]" \
+    --issue [[ task_issue ]] \
     --title "{{title}}"
 ```
 
@@ -284,7 +285,7 @@ options with diverging consequences — and whenever the user asks for it,
 at any point of the session, build a small self-contained interactive
 HTML page: a diagram of the parts, a step-through of the case, a toggle
 comparing the options; inline CSS and JS, no network. Always write it to
-`.qs/explain/QS-{{issue}}-<slug>.html` (gitignored) and give its path;
+`.qs/explain/QS-[[ task_issue ]]-<slug>.html` (gitignored) and give its path;
 when the session has an artifact tool, also publish it there.
 
 **When an answer differs from the [[ doc ]].** Ask before amending
@@ -313,24 +314,23 @@ A cause bigger than this bug stays the Iceberg check's business.
 
 **The issue offer.** One question (decision format) showing the exact
 title, the body and the lane labels (`kind:*`, `target:*`), with "not
-yet" as an option. The body opens with "Follow-up of QS-<N>".
+yet" as an option. The body opens with "Follow-up of QS-[[ task_issue ]]".
 
 **Its links (QS-467).** The follow-up is a sub-issue of this task, and
 the question shows its links next to the title, body and labels:
-"sub-issue of #{{issue}}", then "blocked by #<M>" with its one-line
+"sub-issue of #[[ task_issue ]]", then "blocked by #<M>" with its one-line
 reason, or "free". Propose a blocker only when the follow-up cannot
 start before that issue is closed — typically this task itself, when the
 follow-up builds on its unmerged change. The body is a brief understood
-without opening QS-<N>: after its first line, `## Why this exists` (what
-was found or decided, and where), `## Scope`, `## Done when`. Never
-write the links block yourself: the script appends it.
+without opening QS-[[ task_issue ]]: after its first line, `## Why this exists` (what
+was found or decided, and where), `## Scope`, `## Done when`.
 
 Only on the user's yes, file it. First — and again on any re-run — look
-for an open issue with that exact title whose body opens with "Follow-up of QS-<N>"
+for an open issue with that exact title whose body opens with "Follow-up of QS-[[ task_issue ]]"
 (`gh issue list --state open --search "\"<title>\" in:title" --json number,title,body`):
 when one exists, it is the one this task already filed — adopt its
 number instead of filing a second one, and link it —
-`python scripts/qs/issue_links.py add --issue <X> --parent {{issue}}`
+`python scripts/qs/issue_links.py add --issue <X> --parent [[ task_issue ]]`
 (plus `--blocked-by <M>` when it is blocked) — so that an issue filed by
 a run that died before linking is linked on the re-run. Any other match (closed, another
 title, another task) is ignored. File it with
@@ -339,7 +339,7 @@ inside it is written `'\''`) and the body in a single-quoted heredoc, so
 that backticks, `$` and quotes are expanded in neither:
 
 ```bash
-python scripts/qs/create_issue.py --title '<title>' --labels "<labels>" --parent {{issue}} --blocked-by <M> --body "$(cat <<'QS_BODY'
+python scripts/qs/create_issue.py --title '<title>' --labels "<labels>" --parent [[ task_issue ]] --blocked-by <M> --body "$(cat <<'QS_BODY'
 <body>
 QS_BODY
 )"
@@ -351,9 +351,6 @@ command prints, never its exit code alone:
 - `issue_links.py add` exits 1 with `failed` links → show them and their
   `detail` to the user and keep the issue's number: the script never
   re-parents an issue that already has a parent;
-- only `text` is `failed` (from `add`, or from `create_issue.py` with
-  exit 3) → the links are in place: say that the text copy of the
-  issue's links could not be written, and go on;
 - `create_issue.py` exits 3 with `failed` links → the issue exists:
   retry once with `issue_links.py add` on its `issue_number`, and tell
   the user what is still missing;
@@ -377,7 +374,7 @@ Architectural Decisions"); a domain principle →
 `docs/agents/principles/`. Then:
 
 [% if subject == "plan" %]
-- when `target` (from `context.py`) is empty or ambiguous: first ask the
+- when the target (Task facts) is empty or ambiguous: first ask the
   user for the variant (decision format: factory / product), and use
   the answer here and at NEXT_PHASE;
 - when it is `factory`: a task that updates that doc, and an acceptance
@@ -442,7 +439,7 @@ each ship alone.
 Preview the hand-over first — it reads GitHub and writes nothing:
 
 ```bash
-python scripts/qs/split_task.py --issue {{issue}} --handover
+python scripts/qs/split_task.py --issue [[ task_issue ]] --handover
 ```
 
 - `handed_over` — the open issues this task blocks that are not its
@@ -479,8 +476,8 @@ after `Task breakdown`:
   `Follow-ups handed over: #F, #G` with the user's pick (a second split
   asks again, and the new pick replaces the line);
 - one table, headed `| Slice | Issue | Delivers | Blocked by |`: the
-  row `| 1 — <title> | #{{issue}} | <one line> | — |`, then one row per
-  later slice — `| <k> — <title> | (to file) | <one line> | #{{issue}} |`
+  row `| 1 — <title> | #[[ task_issue ]] | <one line> | — |`, then one row per
+  later slice — `| <k> — <title> | (to file) | <one line> | #[[ task_issue ]] |`
   for the slice that follows slice 1, and `slice <j>` in the last cell
   of every other one. `<k>` is an id — an integer from 2, never reused
   — not a position: the `Blocked by` column gives the order, as one
@@ -490,14 +487,14 @@ after `Task breakdown`:
   `### Brief of slice <k> — <title>` (the title of its row), then a line
   `Labels:` with its comma list of labels, then exactly
   `#### Why this exists`, `#### Scope`, `#### Done when`. The script
-  files it as the issue's body, opened by `Slice <k> of QS-{{issue}}`.
+  files it as the issue's body, opened by `Slice <k> of QS-[[ task_issue ]]`.
 
 Move the later slices' acceptance criteria, contracts, decisions and
 tasks into their briefs, and add a `Decisions` row ("[[ row ]]").
 Remember that a brief is not a plan: a later slice is planned for real
 only when it starts, by someone who may never have seen this task. What
 moves into its brief is input to that plan, not a commitment — so write
-each brief to be understood without opening QS-{{issue}}.
+each brief to be understood without opening QS-[[ task_issue ]].
 [% if phase == "implement" %]
 For each piece of code that leaves slice 1, its brief names the commit S
 by SHA and subject, and the removed paths.
@@ -506,7 +503,7 @@ by SHA and subject, and the removed paths.
 Then check the section, and fix it until it exits 0:
 
 ```bash
-python scripts/qs/split_task.py --issue {{issue}} --check
+python scripts/qs/split_task.py --issue [[ task_issue ]] --check
 ```
 
 Until the filing run, nothing of this split exists on GitHub: the user
@@ -514,7 +511,7 @@ may drop it freely — a second split included.
 [%- endmacro -%]
 [%- macro split_filing(when) -%]
 ```bash
-python scripts/qs/split_task.py --issue {{issue}}
+python scripts/qs/split_task.py --issue [[ task_issue ]]
 ```
 
 It files the later slices along the chain — adopting the ones already
@@ -526,7 +523,7 @@ prints, never its exit code alone:
 
 - **On every exit code**, write into the `Issue` column the number of
   every slice listed in `slices`, and, when `retitle` is `updated` or
-  `unchanged`, set the story's H1 to `QS-{{issue}} — <slice 1 title>`.
+  `unchanged`, set the story's H1 to `QS-[[ task_issue ]] — <slice 1 title>`.
   A filed brief is frozen — a re-run never rewrites a filed issue — and
   a brief is not a plan: the slice is planned for real when it starts.
 - **0** → done.
@@ -563,7 +560,7 @@ GitHub. Use its `title` from then on — [[ "the PR title and the hand-off" if w
 [%- macro split_file(when) -%]
 [% if when == "implement" %]
 **When.** Only before the PR opens, only at a green point of the TDD
-cycle, and never on `kind:bug` (`kind` from `context.py`): there, wider
+cycle, and never on `kind:bug` (the kind is in the Task facts): there, wider
 work is an `Iceberg:` discovery. Once the PR is open there is no split:
 what is left becomes follow-ups (QS-471). The trigger is the criterion
 above, signal included — you propose, the user decides.
@@ -573,7 +570,7 @@ above, signal included — you propose, the user decides.
    `python scripts/qs/check_doc_drift.py` on the staged diff. Then make
    one local commit S of everything, with the implementation's `git add`
    line (step 5) and the message
-   `QS-{{issue}}: green point before split`. After it,
+   `QS-[[ task_issue ]]: green point before split`. After it,
    `git status --porcelain` must print nothing: S holds everything.
    No push.
 2. **Propose, and narrow the story.**
@@ -583,14 +580,14 @@ above, signal included — you propose, the user decides.
    discoveries (QS-471).
 3. **Audit**, before anything is filed. Spawn `qs-plan-slice-auditor`
    once. Its prompt carries the story, the issue body
-   (`gh issue view {{issue}} --json body`), `kind` and `target`, and
+   (`gh issue view [[ task_issue ]] --json body`), `kind` and `target`, and
    this sentence: "code kept in slice 1 because it ships alone is not a
    scope finding". Show its findings; the user then adjusts the split,
    goes on, or drops it. To drop it, restore every path changed since S
    — HEAD is still S:
 
    ```bash
-   git checkout HEAD -- "{{story_file}}" $(git diff --name-only HEAD)
+   git checkout HEAD -- "[[ task_story ]]" $(git diff --name-only HEAD)
    ```
 4. **Remove the code that leaves slice 1** — the paths its briefs name —
    then run the gate again.
@@ -599,7 +596,7 @@ above, signal included — you propose, the user decides.
    [[ split_filing("implement") | indent(3) ]]
 6. **Commit the story and the removal** locally, with the
    implementation's `git add` line and the message
-   `QS-{{issue}}: narrow to slice 1 (split)` — the gate and
+   `QS-[[ task_issue ]]: narrow to slice 1 (split)` — the gate and
    `check_doc_drift.py` run before each local commit. Then resume TDD on
    slice 1; the push comes at step 5 of this phase, as usual.
 [% else %]
