@@ -206,9 +206,12 @@ def _commit_ledger(ctx: _Ctx, message: str) -> bool:
 
 
 def _branch(ctx: _Ctx) -> str:
+    """The branch under review. The loop commits and pushes it, so it is never the default branch."""
     branch = _git(ctx.root, "branch", "--show-current").stdout.strip()
     if not branch:
         _fail("no current branch (detached HEAD)")
+    if branch in ("main", "master"):
+        _fail(f"the review loop runs on a task branch, not on `{branch}`")
     return branch
 
 

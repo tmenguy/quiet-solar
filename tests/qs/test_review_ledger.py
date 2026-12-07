@@ -71,7 +71,7 @@ def _repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     repo = tmp_path / "repo"
     repo.mkdir()
-    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "init", "-q", "-b", "QS_7")
     _git(repo, "config", "user.name", "QS Test")
     _git(repo, "config", "user.email", "qs@example.invalid")
     _commit(repo, "a.py", "one\n")
@@ -1247,7 +1247,7 @@ def test_start_round_base_not_ancestor_is_full(led: Ledger) -> None:
     first = _git(led.repo, "rev-list", "--max-parents=0", "HEAD")
     _git(led.repo, "checkout", "-q", "-b", "side", first)
     side = _commit(led.repo, "b.py", "side\n")
-    _git(led.repo, "checkout", "-q", "main")
+    _git(led.repo, "checkout", "-q", "QS_7")
     data = led.data()
     data["rounds"][-1]["head"] = side
     led.write(data)
@@ -1271,7 +1271,7 @@ def test_start_round_merge_commit_since_base_is_full(led: Ledger) -> None:
     _two_rounds(led)
     _git(led.repo, "checkout", "-q", "-b", "side")
     _commit(led.repo, "b.py", "side\n")
-    _git(led.repo, "checkout", "-q", "main")
+    _git(led.repo, "checkout", "-q", "QS_7")
     _commit(led.repo, "a.py", "three\n")
     _git(led.repo, "merge", "-q", "--no-ff", "-m", "merge side", "side")
     out = led.start()
@@ -1884,13 +1884,13 @@ def synced(led: Ledger, mod: ModuleType, tmp_path: Path) -> Ledger:
     origin = tmp_path / "origin.git"
     _git(tmp_path, "init", "-q", "--bare", str(origin))
     _git(led.repo, "remote", "add", "origin", str(origin))
-    _git(led.repo, "push", "-q", "origin", "main")
+    _git(led.repo, "push", "-q", "origin", "QS_7")
     led.monkeypatch.setattr(mod, "_sync", led.real["_sync"])
     return led
 
 
 def _origin_head(led: Ledger) -> str:
-    return _git(led.repo, "ls-remote", "origin", "refs/heads/main").split()[0]
+    return _git(led.repo, "ls-remote", "origin", "refs/heads/QS_7").split()[0]
 
 
 def test_start_round_pushes_a_local_branch_that_is_ahead(synced: Ledger) -> None:
@@ -1903,7 +1903,7 @@ def test_start_round_pushes_a_local_branch_that_is_ahead(synced: Ledger) -> None
 def test_start_round_refuses_a_local_branch_that_is_behind_or_diverged(synced: Ledger) -> None:
     first = _head(synced.repo)
     _commit(synced.repo, "a.py", "pushed from elsewhere\n")
-    _git(synced.repo, "push", "-q", "origin", "main")
+    _git(synced.repo, "push", "-q", "origin", "QS_7")
     _git(synced.repo, "reset", "-q", "--hard", first)
     assert "behind" in synced.fail("start-round")["error"]
     _commit(synced.repo, "b.py", "local only\n")
@@ -3372,7 +3372,7 @@ def test_start_round_check_mode_needs_a_linear_history(led: Ledger, flags: tuple
     _before_round(led, 3, accepted=True)
     _git(led.repo, "checkout", "-q", "-b", "side")
     _commit(led.repo, _DOC, "side\n")
-    _git(led.repo, "checkout", "-q", "main")
+    _git(led.repo, "checkout", "-q", "QS_7")
     _commit(led.repo, "docs/y.md", "main\n")
     _git(led.repo, "merge", "-q", "--no-ff", "-m", "merge side", "side")
     out = led.start(*flags)
@@ -3518,3 +3518,12 @@ def test_replay_qs471_ends_at_round_3(led: Ledger) -> None:
     assert late == ["F-014", "F-015", "F-020"]
     assert led.finding("F-018")["rejected_by"] == "user"  # asked in round 2, "skip" first (D15)
     assert [led.finding(fid)["state"] for fid in ("F-021", "F-022")] == ["rejected", "rejected"]  # never asked (D6)
+
+
+def test_the_loop_refuses_the_default_branch(led: Ledger, mod: ModuleType) -> None:
+    """The loop commits and pushes its branch: it never runs on `main`."""
+    _git(led.repo, "checkout", "-q", "-b", "main")
+    with pytest.raises(mod.LedgerError) as exc:
+        mod._branch(mod._Ctx(led.repo, ISSUE))
+    assert exc.value.code == 1
+    assert "main" in exc.value.payload["error"]
