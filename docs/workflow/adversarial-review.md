@@ -11,7 +11,8 @@ enumerate edge cases.
 - The **plan review** runs on demand inside the planner's mode loop:
   round 1 runs the five global plan reviewers, round 2+ adds the
   diff-aware `qs-plan-delta-auditor`; `qs-create-plan` also runs
-  `qs-plan-slice-auditor` in every round.
+  `qs-plan-slice-auditor` in round 1, and later only when the story's
+  `Split` section appeared or changed.
 - The **code review** is a loop the implement agent runs on its own PR,
   in the same session, right after opening it: a reviewer fan-out, one
   **finding verifier** over their consolidated output, the fixes, then
@@ -33,7 +34,8 @@ the one sequential step: it runs after the fan-out, on its output.
 
 ## Plan reviewers (spawned by `qs-create-plan`)
 
-Each gets the plan draft, plus what its row says, and returns findings
+Each gets the story's path, which it reads itself, plus what its row
+says (from round 2 on, the path of the review record too), and returns findings
 ranked most important first, in the categories `critical` / `redesign` /
 `improve` / `clarify` / `discuss`. There is no quota, and "No findings."
 is a valid answer. `discuss` is a decision for the user, not a defect; a
@@ -47,11 +49,14 @@ reviewer never asks the user itself.
 | `qs-plan-scope-guardian` | plan + issue body + repo | scope against the issue: over-engineering, gold-plating, silent expansion — and too little, as a `discuss`. It names each `Contracts` entry, criterion, task or extra section that no requirement and no `Decisions` row stands behind (a removal is `redesign`); a part that could leave as its own issue is `discuss` |
 | `qs-plan-premise-checker` | plan + issue body + repo | every claim about existing code, a tool or a root cause, checked against the repo: the contradicting `path:line`, or "no evidence found" |
 | `qs-plan-slice-auditor` | plan + issue body + the task's `kind` and `target` + repo | one release or several: a smaller self-sufficient perimeter (a feature without a `Split` section), each slice's scope and dependencies (a feature with one), whether a bug fix is minimal. A missing split or a different cut is always `discuss`. It also runs once when an implement agent splits a story before its PR |
-| `qs-plan-delta-auditor` (round 2+) | the diff between the previously reviewed plan and the current one, plus the prior round's accepted findings (those kept as notes left out) | whether the edits resolved each of those findings, and what they broke. It works on its prompt only, and answers "No delta to review." on an empty diff |
+| `qs-plan-delta-auditor` (round 2+) | the diff between the previously reviewed story and the current one, plus the review record, whose last round names the findings marked `resolved` | whether the edits resolved each of those findings, and what they broke. It reads nothing else, and answers "No delta to review." on an empty diff |
 
 Round 1 runs the first five, and the slice auditor in `qs-create-plan`.
-Round 2+ runs them again on the whole plan, plus the delta auditor,
-whose diff the orchestrator computes in context. A review runs on the
+Round 2+ runs the five again on the whole story, plus the delta auditor,
+whose diff the orchestrator writes from the two texts it holds (a new
+session that no longer holds the reviewed text skips it); the slice
+auditor runs again only when the `Split` section appeared or changed
+([split.md](split.md), "Review"). A review runs on the
 user's request — the planner offers it once per stable version — except
 round 2, which runs by itself, once, when round 1 accepted a `critical`
 finding.
@@ -68,19 +73,21 @@ rejected list, which the user may reopen.
 In round 1 every accepted finding is folded into the document. From
 round 2 on, only an accepted `critical` or `redesign` finding is: every
 accepted finding adds text, and the next round attacks that text. An
-accepted `improve` or `clarify` finding becomes one line under
-`### Notes for the implementer` in the story's
-`## Adversarial Review Notes`, marked `resolved (note)`, and is left out
-of the list given to the delta auditor. Three things are corrected in
+accepted `improve` or `clarify` finding becomes one line under the story's
+`Notes for the implementer`, marked `resolved (note)`; the delta
+auditor does not look for it in the diff. Three things are corrected in
 place instead, with no note line: a `clarify` finding on a `Contracts`
 entry or an acceptance criterion, one on a brief of the `Split` section
 (a brief is filed as it stands, as the body of an issue), and a sentence
 a reviewer shows false.
 
-Per-finding state — `open` / `resolved` / `rejected` — is kept in the
-story's "Adversarial Review Notes". Re-runs dedupe against it: a
-`rejected` finding does not resurface as new, and a `resolved` finding
-the delta auditor reports as still present goes back to `open`.
+Per-finding state — `open` / `resolved` / `resolved (note)` /
+`rejected` — is kept in the review record,
+`docs/stories/QS-<N>.plan-review.md` (one `## Round <n>` table per
+round), out of the story the implementer reads. Re-runs dedupe against
+it: a `rejected` finding does not resurface as new, and one the delta
+auditor reports `partial` or `not-addressed` is a finding of the new
+round.
 
 The planner asks the user at three moments, always as closed questions:
 at intake (only when the request is too vague to draft), the `discuss`

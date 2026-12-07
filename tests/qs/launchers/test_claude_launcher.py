@@ -1940,7 +1940,7 @@ def test_handoff_text_golden_pinned(tmp_path: Path) -> None:
 
     work_dir = _fake_worktree(tmp_path, agent="qs-finish-task")
     payload = claude_launcher.build_payload(
-        str(work_dir), 372, "Title", next_cmd="finish-task", caller="next_step",
+        str(work_dir), 372, "Title", next_cmd="finish-task",
     )
     assert payload["phase_agent_pinned"] is True
     fill = {
@@ -1961,7 +1961,7 @@ def test_handoff_text_golden_unpinned(tmp_path: Path) -> None:
 
     # No agent file / no linked-worktree marker → guard skips the pin.
     payload = claude_launcher.build_payload(
-        str(tmp_path), 372, "Title", next_cmd="finish-task", caller="next_step",
+        str(tmp_path), 372, "Title", next_cmd="finish-task",
     )
     assert payload["phase_agent_pinned"] is False
     fill = {"phase": "finish-task", "new_context": payload["new_context"]}
@@ -1984,14 +1984,3 @@ def test_handoff_text_has_no_trailing_whitespace() -> None:
     assert text.startswith("Next phase: implement-task.\n")
     for line in text.split("\n"):
         assert line == line.rstrip(), f"trailing whitespace: {line!r}"
-
-
-def test_handoff_text_absent_for_setup_task_caller(tmp_path: Path) -> None:
-    """D2: setup-task keeps its inline block, so its payload gains no unread key."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    work_dir = _fake_worktree(tmp_path, agent="qs-create-plan")
-    payload = claude_launcher.build_payload(
-        str(work_dir), 372, "Title", next_cmd="create-plan", caller="setup_task",
-    )
-    assert "handoff_text" not in payload

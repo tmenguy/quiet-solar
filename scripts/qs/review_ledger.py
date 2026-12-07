@@ -206,9 +206,12 @@ def _commit_ledger(ctx: _Ctx, message: str) -> bool:
 
 
 def _branch(ctx: _Ctx) -> str:
+    """The branch under review. The loop commits and pushes it, so it is never the default branch."""
     branch = _git(ctx.root, "branch", "--show-current").stdout.strip()
     if not branch:
         _fail("no current branch (detached HEAD)")
+    if branch in ("main", "master"):
+        _fail(f"the review loop runs on a task branch, not on `{branch}`")
     return branch
 
 
@@ -1519,29 +1522,14 @@ def cmd_followups(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
-def _filed_already(title: str, opening: str, parent: int) -> list[int]:
-    """The open issues an earlier run filed for this follow-up, lowest first.
-
-    The rule ``split_task`` adopts a slice by: the exact title, no other
-    parent than the task, and a body whose first line is ``opening``.
-    """
-    found = []
-    for other in issue_links.read_open_issues():
-        if other["number"] == parent or other["title"] != title:
-            continue
-        if other["parent"] is not None and other["parent"]["number"] != parent:
-            continue
-        body = issue_links.read_links(other["number"])["body"]
-        if body.split("\n", 1)[0].strip() == opening:
-            found.append(other["number"])
-    return sorted(found)
-
-
 def _file(issue: int, title: str, body: str, labels: list[str], blocked: bool) -> dict[str, Any]:
     """File the follow-up as a sub-issue of the task — or adopt the one already filed; exit 1 when nothing is filed."""
     blockers = [issue] if blocked else []
     try:
-        existing = _filed_already(title, body.split("\n", 1)[0], issue)
+        opening = body.split("\n", 1)[0].strip()
+        existing, failed = issue_links.filed_already(issue_links.read_open_issues(), title, opening, issue)
+        if failed:
+            raise failed[0][1]
         if existing:
             links = issue_links.add_links(existing[0], parent=issue, blocked_by=blockers)
             return {"issue": existing[0], "status": "adopted", "duplicates": existing[1:], "links": links}

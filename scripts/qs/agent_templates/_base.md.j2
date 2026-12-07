@@ -39,21 +39,26 @@ the task: the PR, whether the story exists, the issue links.
 
 ## Reference map
 
-Deterministic pointers (read on demand — not inlined, to keep this
-prompt tight):
+Read on demand, when the case comes up:
 
-- `docs/workflow/project-rules.md` — the pipeline's hard rules (TDD,
-  the quality gate, doc maintenance).
-- `docs/workflow/project-context.md` — what Quiet Solar is and how its
-  pieces fit together.
-- `docs/workflow/adversarial-review.md` — the plan reviewers, and the
-  code-review loop the implement phases run.
-- `docs/workflow/harness.md` — the Claude Code launch surfaces (CLI and
-  GUI) and the model policy.
-- `docs/workflow/phase-protocols.md` — every phase's contract; the
-  bug × product lane's differences are in
-  `docs/workflow/lanes/bug-product.md`.
-- `docs/agents/index.md` — the maintenance docs for the pipeline's own
-  code.
-- `docs/stories/` — the per-task story files (`QS-<N>.story.md`).
+- `docs/workflow/project-rules.md` — the shared rules: commands, gate,
+  doc maintenance, commits.
+- `docs/workflow/project-context.md` — what Quiet Solar is, and its code
+  rules.
+- `docs/workflow/phase-protocols.md` — another phase's contract.
+- `docs/workflow/lanes/bug-product.md` — the lane is `bug-product`.
+- `docs/workflow/adversarial-review.md` — how the plan reviewers and the
+  code-review loop work.
+- `docs/workflow/split.md` — a split is on the table.
+- `docs/workflow/planner-issues.md` — a planner files or closes an issue.
+- `docs/workflow/issue-links.md` — you file an issue, record a discovery
+  or need to know what blocks an issue.
+- `docs/workflow/quality-gate.md` — a gate run fails in a way its output
+  does not explain.
+- `docs/workflow/agent-templates.md` — you change an agent, its model or
+  the renderer.
+- `docs/workflow/harness.md` — the launch surfaces (CLI, GUI) and the
+  model policy.
+- `docs/agents/index.md` — the docs of the product's code, by source file.
+- `docs/stories/` — past stories, for precedent.
 [% endif %]

@@ -581,8 +581,6 @@ def _frontmatter(text: str) -> str:
     return "\n".join(lines[1:close])
 
 
-# The review macros still carry runtime placeholders; they are converted separately.
-_NOT_YET_CONVERTED = {"qs-implement-task", "qs-implement-setup-task"}
 _TASK_PLACEHOLDERS = ("{{issue}}", "{{branch}}", "{{worktree}}", "{{story_file}}")
 
 
@@ -597,12 +595,24 @@ def test_bound_render_prints_the_task_values(tmp_path: Path, labels: list[str]) 
         text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
         assert ("A title" in text) is (stem in r.ORCHESTRATORS), stem
         assert lane_marker not in text, stem
-        if stem in r.ORCHESTRATORS - _NOT_YET_CONVERTED:
+        if stem in r.ORCHESTRATORS:
             assert not [p for p in _TASK_PLACEHOLDERS if p in text], stem
     plan = (out / ".claude" / "agents" / "qs-create-plan.md").read_text()
     assert "git add docs/stories/QS-42.story.md" in plan
     assert "--work-dir \"" + str(tmp_path.resolve()) + "\"" in plan
     assert "--issue 42" in plan
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [["kind:feature", "target:product"], ["kind:bug", "target:product"], ["kind:feature", "target:factory"], []],
+)
+def test_implement_prompts_fit_their_line_budget(tmp_path: Path, labels: list[str]) -> None:
+    """An implement prompt is read whole at every session: 500 lines at most, whatever the lane."""
+    out = _render_real(tmp_path, bound=True, labels=labels)
+    for stem in ("qs-implement-task", "qs-implement-setup-task"):
+        count = len((out / ".claude" / "agents" / f"{stem}.md").read_text().splitlines())
+        assert count <= 500, f"{stem}: {count} lines"
 
 
 def test_unbound_render_prints_placeholders(tmp_path: Path) -> None:

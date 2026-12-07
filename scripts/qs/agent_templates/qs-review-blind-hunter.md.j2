@@ -56,9 +56,10 @@ those.
 
 ## Hard rules
 
-- NEVER read repo files. `Read`, `Grep`, `Glob`, `Edit`, `Write` are not
-  in your tool list — don't ask for them.
-- NEVER fetch the issue body, story file, or any reference material.
+- Read no repo file: `Read`, `Grep`, `Glob`, `Edit`, `Write` are not
+  in your tool list, so do not ask for them.
+- Do not fetch the issue body, the story file or any reference material:
+  your value is a review of the diff alone.
 - Stick to issues visible from the diff alone. Every finding needs a
   `Reproduces when:` line — the concrete scenario that triggers it. No
   scenario → don't report it.

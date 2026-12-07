@@ -35,7 +35,6 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Literal
 
 import models  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
@@ -48,9 +47,6 @@ from launchers.phases import (  # type: ignore[import-not-found]
 # "fixing" it. (``models`` is a sibling too, but isort sorts it into the
 # block above.)
 from utils import is_worktree  # type: ignore[import-not-found]
-
-# Which script is handing off: only ``next_step`` gets ``handoff_text``.
-Caller = Literal["setup_task", "next_step"]
 
 # Extra flags appended to ``claude`` invocations. Kept narrow on purpose.
 # No ``--model`` (QS-358 D9): the model comes from the policy in
@@ -542,7 +538,6 @@ def build_payload(
     title: str,
     *,
     next_cmd: str,
-    caller: Caller = "next_step",
     lane: str | None = None,
 ) -> dict:
     """Build the launcher payload for Claude Code.
@@ -571,10 +566,6 @@ def build_payload(
             (e.g. ``"/create-plan"``).  Surfaced as ``same_context`` so
             the agent can suggest the user run it in the current session
             if they prefer.
-        caller: Which script is handing off. ``"next_step"`` (a
-            mid-pipeline phase handoff) additionally gets ``handoff_text``;
-            ``"setup_task"`` keeps its own inline block in the setup-task
-            agent, so its payload gains no unread key.
         lane: The task's lane (e.g. ``"feature-factory"``) or ``None``;
             selects the planning orchestrators' class, hence the pinned
             ``effortLevel``.
@@ -582,9 +573,8 @@ def build_payload(
     Returns:
         A dict with ``agent``, ``phase_agent_pinned``,
         ``phase_model`` (the Claude model the GUI user must pick),
-        ``same_context``, ``new_context``, and for ``caller == "next_step"`` a
-        ``handoff_text`` (the ready-to-print user-facing handoff block —
-        see ``_handoff_text``).
+        ``same_context``, ``new_context`` and ``handoff_text`` (the
+        ready-to-print user-facing handoff block — see ``_handoff_text``).
         ``phase_agent_pinned`` is ``False`` whenever the GUI pin was
         skipped or failed — the orchestrator must not claim the pin as fact
         without consulting it. There is deliberately no key reporting a
@@ -628,14 +618,12 @@ def build_payload(
         "new_context": new_context,
     }
 
-    if caller == "next_step":
-        payload["handoff_text"] = _handoff_text(
-            agent=agent,
-            new_context=new_context,
-            work_dir=work_dir,
-            issue=issue,
-            phase_model=phase_model,
-            pinned=pinned,
-        )
-
+    payload["handoff_text"] = _handoff_text(
+        agent=agent,
+        new_context=new_context,
+        work_dir=work_dir,
+        issue=issue,
+        phase_model=phase_model,
+        pinned=pinned,
+    )
     return payload

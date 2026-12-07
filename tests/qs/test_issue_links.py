@@ -1045,3 +1045,31 @@ def test_strip_text_copy_github_failure_exits_2(
     assert rc == 2
     assert set(out) == {"error", "detail"}
     assert gh.issue(10).body == body
+
+
+def test_filed_already_adopts_by_title_parent_and_opening(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Same title, no other parent, the expected first line: lowest first; an unreadable body is returned."""
+    import issue_links  # type: ignore[import-not-found]
+
+    bodies = {5: "Slice 2 of QS-1\n\nbrief", 3: "Slice 2 of QS-1", 7: "Other opening", 9: "Slice 2 of QS-1"}
+
+    def read_links(number: int) -> dict[str, Any]:
+        if number == 11:
+            raise issue_links.LinkError("unreadable")
+        return {"body": bodies[number]}
+
+    monkeypatch.setattr(issue_links, "read_links", read_links)
+    open_issues = [
+        {"number": 5, "title": "T", "parent": None},
+        {"number": 3, "title": "T", "parent": {"number": 1}},
+        {"number": 7, "title": "T", "parent": None},
+        {"number": 9, "title": "T", "parent": {"number": 2}},
+        {"number": 4, "title": "Other", "parent": None},
+        {"number": 1, "title": "T", "parent": None},
+        {"number": 11, "title": "T", "parent": None},
+    ]
+
+    found, failed = issue_links.filed_already(open_issues, "T", "Slice 2 of QS-1", 1)
+
+    assert found == [3, 5]
+    assert [number for number, _exc in failed] == [11]
