@@ -366,6 +366,99 @@ async def test_launch_command_probe_already_set():
     assert load.current_command is not None
 
 
+def _qs491_load(cls=None):
+    mock_home = create_minimal_home_model()
+    mock_home.voltage = 230.0
+    mock_home.is_off_grid = MagicMock(return_value=False)
+    mock_home.dashboard_sections = None
+    return (cls or _CommandLoad)(name="Load", device_type="load", home=mock_home, power=1000)
+
+
+@pytest.mark.parametrize("recheck", [False, True])
+@pytest.mark.asyncio
+async def test_launch_command_recheck(recheck):
+    """QS-491 AC-8: `recheck=True` re-launches a command equal to the confirmed one."""
+    load = _qs491_load()
+    load.current_command = LoadCommand(command=CMD_CST_ON, power_consign=0.0)
+    load.execute_command = AsyncMock(return_value=False)
+
+    await load.launch_command(
+        datetime.now(pytz.UTC), LoadCommand(command=CMD_CST_ON, power_consign=0.0), recheck=recheck
+    )
+
+    if recheck:
+        load.execute_command.assert_awaited_once()
+        assert load.running_command == LoadCommand(command=CMD_CST_ON, power_consign=0.0)
+    else:
+        load.execute_command.assert_not_awaited()
+        assert load.running_command is None
+
+
+@pytest.mark.asyncio
+async def test_is_current_command_still_set():
+    """QS-491 D4: the re-check hook runs only on a confirmed command with an empty slot."""
+    time = datetime.now(pytz.UTC)
+    load = _qs491_load()
+    load.probe_if_current_command_still_set = AsyncMock(return_value=False)
+
+    # nothing confirmed: nothing to check
+    assert await load.is_current_command_still_set(time) is True
+    load.probe_if_current_command_still_set.assert_not_awaited()
+
+    load.current_command = LoadCommand(command=CMD_CST_ON, power_consign=0.0)
+    assert await load.is_current_command_still_set(time) is False
+    load.probe_if_current_command_still_set.assert_awaited_once_with(time, load.current_command)
+
+    for answer in (None, True):
+        load.probe_if_current_command_still_set = AsyncMock(return_value=answer)
+        assert await load.is_current_command_still_set(time) is True
+
+    load.probe_if_current_command_still_set = AsyncMock(return_value=False)
+    load.running_command = LoadCommand(command=CMD_CST_OFF, power_consign=0.0)
+    assert await load.is_current_command_still_set(time) is True
+    load.running_command = None
+    load._stacked_command = LoadCommand(command=CMD_CST_OFF, power_consign=0.0)
+    assert await load.is_current_command_still_set(time) is True
+    load._stacked_command = None
+    load._enabled = False
+    assert await load.is_current_command_still_set(time) is True
+    load.probe_if_current_command_still_set.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_is_current_command_still_set_hook_raises(caplog):
+    """QS-491 D4: a raising hook is logged and counts as "still set"."""
+    load = _qs491_load()
+    load.current_command = LoadCommand(command=CMD_CST_ON, power_consign=0.0)
+    load.probe_if_current_command_still_set = AsyncMock(side_effect=RuntimeError("boom"))
+
+    assert await load.is_current_command_still_set(datetime.now(pytz.UTC)) is True
+    assert "Error while re-checking command" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_probe_if_current_command_still_set_default():
+    """QS-491 D4: the default hook re-checks nothing."""
+    load = _qs491_load()
+    command = LoadCommand(command=CMD_CST_ON, power_consign=0.0)
+    assert await load.probe_if_current_command_still_set(datetime.now(pytz.UTC), command) is True
+
+
+def test_drop_running_command_public_wrapper():
+    """QS-491 D5: the public drop resets the rung and releases the lost-control clock."""
+    load = _qs491_load()
+    time = datetime.now(pytz.UTC)
+    load.running_command = LoadCommand(command=CMD_CST_ON, power_consign=0.0)
+    load.running_command_num_relaunch = 4
+    load.unresponsive_since = time
+
+    load.drop_running_command(reason="test")
+
+    assert load.running_command is None
+    assert load.running_command_num_relaunch == 0
+    assert load.unresponsive_since is None
+
+
 # =============================================================================
 # Test AbstractDevice
 # =============================================================================

@@ -277,6 +277,20 @@ Relaunch, escalation and supersession (`AbstractDevice`, QS-304):
   `_drop_running_command`, which additionally zeroes the rung and
   releases the clock: with nothing in flight, the rung describes a
   command that no longer exists and the clock has lost its subject.
+  `drop_running_command(reason)` is its public wrapper (QS-491 D5: the
+  home drops a battery's in-flight command before releasing it).
+- **Re-check of the confirmed command (QS-491 D4).**
+  `is_current_command_still_set(time)` answers `True` when there is
+  nothing to check — device disabled, a command in flight or stacked (the
+  pipeline owns the slot), or no `current_command` — when the device hook
+  raises (error logged), and whenever the hook does not answer `False`.
+  The hook, `probe_if_current_command_still_set(time, command)`, defaults
+  to `True` (nothing re-checked); only `QSBattery` overrides it. On a
+  `False`, the caller re-launches with
+  `launch_command(time, command, ctxt, recheck=True)`: `recheck` skips
+  **only** the "equal to `current_command`" early return, so the confirmed
+  command is installed, probed, executed and climbs the standard ladder
+  and escalation like any other.
 - **The supersede is an intent, committed late.** `launch_command`
   decides to supersede, then still has to pass the
   override-suppression and `current_command == command` gates. Both the

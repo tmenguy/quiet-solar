@@ -599,7 +599,7 @@ def _qs_battery(hass: HomeAssistant, with_number: bool):
 
 @pytest.mark.asyncio
 async def test_battery_grid_charge_switch(hass: HomeAssistant):
-    """AC-14: exists only with a number, ON by default, restore never writes, OFF writes 0 once."""
+    """AC-14 / QS-491 D7: exists only with a number, ON by default, restore never solves, a toggle only re-solves."""
     from custom_components.quiet_solar.const import SWITCH_BATTERY_GRID_CHARGE_OFF_PEAK
 
     assert create_ha_switch(_qs_battery(hass, with_number=False)) == []
@@ -613,7 +613,6 @@ async def test_battery_grid_charge_switch(hass: HomeAssistant):
     assert switch.entity_description.key == SWITCH_BATTERY_GRID_CHARGE_OFF_PEAK
     assert battery.qs_battery_grid_charge_off_peak is True
     switch.async_write_ha_state = MagicMock()
-    battery.request_grid_charge_stop = AsyncMock()
 
     # restore without stored data: default ON, nothing written, no forced solve
     switch.async_get_last_extra_data = AsyncMock(return_value=None)
@@ -625,18 +624,18 @@ async def test_battery_grid_charge_switch(hass: HomeAssistant):
     switch.async_get_last_extra_data = AsyncMock(return_value=QSExtraStoredData(False))
     await switch.async_added_to_hass()
     assert battery.qs_battery_grid_charge_off_peak is False
-    battery.request_grid_charge_stop.assert_not_awaited()
     battery.home.force_next_solve.assert_not_called()
 
-    # user turns it ON then OFF: forced solve each time, a single write of 0 on OFF
-    await switch.async_turn_on()
-    assert battery.charge_from_grid is True
-    battery.request_grid_charge_stop.assert_not_awaited()
-    await switch.async_turn_off()
-    battery.request_grid_charge_stop.assert_awaited_once_with()
+    # user turns it ON then OFF: forced solve each time, nothing written by the switch itself
+    with patch.object(battery, "set_grid_charge_power", AsyncMock()) as write:
+        await switch.async_turn_on()
+        assert battery.charge_from_grid is True
+        await switch.async_turn_off()
+        write.assert_not_awaited()
     assert battery.home.force_next_solve.call_count == 2
     assert battery.charge_from_grid is False
-    assert battery._command_to_values(battery_command_on())["grid_charge_power"] is None
+    # QS-491 D2: the stop rides on the commands — with the switch OFF every command asserts 0
+    assert battery._command_to_values(battery_command_on())["grid_charge_power"] == 0.0
 
 
 def battery_command_on():
@@ -661,7 +660,5 @@ async def test_battery_grid_charge_switch_without_home(hass: HomeAssistant):
 
     battery = _qs_battery(hass, with_number=True)
     battery.home = None
-    battery.request_grid_charge_stop = AsyncMock()
-    await _async_set_battery_grid_charge_off_peak(battery, True, False)
-    assert battery.qs_battery_grid_charge_off_peak is True
-    battery.request_grid_charge_stop.assert_not_awaited()
+    await _async_set_battery_grid_charge_off_peak(battery, False, False)
+    assert battery.qs_battery_grid_charge_off_peak is False

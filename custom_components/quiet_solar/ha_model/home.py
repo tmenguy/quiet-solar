@@ -19,7 +19,6 @@ from homeassistant.exceptions import HomeAssistantError, ServiceNotFound
 from homeassistant.helpers.event import EventStateChangedData, async_track_state_change_event
 
 from ..const import (
-    BATTERY_FORCE_CHARGE_REPROBE_GRACE_S,
     CONF_DASHBOARD_SECTION_ICON,
     CONF_DASHBOARD_SECTION_NAME,
     CONF_DASHBOARD_SECTIONS_USER_REMOVED,
@@ -360,8 +359,8 @@ class QSHome(QSDynamicGroup):
         self._period: timedelta = timedelta(seconds=FLOATING_PERIOD_S)
         self._commands: list[tuple[AbstractLoad, list[tuple[datetime, LoadCommand]]]] = []
         self._battery_commands: list[tuple[datetime, LoadCommand]] = []
-        # QS-457 D14: slot-0 battery command of the last SUCCESSFUL solve
-        self._battery_plan_slot0: LoadCommand | None = None
+        # QS-491 D5: QS has a battery command to undo in a home mode that does not drive the battery
+        self._battery_release_pending: bool = False
         self._solver_step_s: timedelta = timedelta(seconds=900)
         self._update_step_s: timedelta = timedelta(seconds=5)
 
@@ -2080,9 +2079,11 @@ class QSHome(QSDynamicGroup):
         device.home = self
 
         if isinstance(device, QSBattery):
+            # F-020 / QS-491 D8: no forced charge may outlive QS — but in a home mode that does
+            # not drive the battery, once released, a manual charge is the user's and survives
+            if self._drives_battery() or self._battery_release_pending:
+                device.schedule_grid_charge_release()
             self.physical_battery = None
-            # F-020: no forced charge may outlive QS's ownership of the number
-            device.schedule_grid_charge_release()
         elif isinstance(device, QSCar):
             for charger in self._chargers:
                 if charger.car is device:
@@ -2977,10 +2978,16 @@ class QSHome(QSDynamicGroup):
 
     async def update_loads(self, time: datetime):
 
-        if self.home_mode is None or self.home_mode in [
+        if self.home_mode is None:
+            return
+
+        if self.home_mode in [
             QSHomeMode.HOME_MODE_OFF.value,
             QSHomeMode.HOME_MODE_SENSORS_ONLY.value,
         ]:
+            # QS-491 D5: these modes do not drive the battery — undo what QS left running first.
+            # No `_switch_to_off_grid_launched` gate: these modes never reach `finish_off_grid_switch`.
+            await self._release_battery(time)
             return
 
         if await self.finish_setup(time) is False:
@@ -3066,19 +3073,19 @@ class QSHome(QSDynamicGroup):
             # computation based on forecasts
 
             self._commands, self._battery_commands = solver.solve(is_off_grid=self.is_off_grid())
-            # QS-457 D14: remember the plan's slot 0 before any pop
-            self._battery_plan_slot0 = self._battery_commands[0][1] if self._battery_commands else None
 
         # we should order commands by load that have key constraints ... and the launch command should forbid as a last ressort
         # any command that would go above amps budget (especially true in case of off grid mode)
 
         delta_amps: list[float | int] = [0, 0, 0]
 
-        if (
-            self.battery and self._battery_commands is not None and self._switch_to_off_grid_launched is None
-        ):  # _switch_to_off_grid_launched for re-entrance
-            # QS-457 D2c / D14: a positive accepted battery delta is carried to the loads
-            delta_amps = await self._launch_battery_command(time)
+        if self._switch_to_off_grid_launched is None:  # _switch_to_off_grid_launched for re-entrance
+            if self.battery is not None and self._battery_commands is not None:
+                # QS-457 D2c / QS-491 D4: a positive accepted battery delta is carried to the loads
+                delta_amps = await self._launch_battery_command(time)
+            elif self.battery is None:
+                # QS-491 D5: charger only / no solar no battery do not drive the battery
+                await self._release_battery(time)
 
         if self._switch_to_off_grid_launched is None:  # _switch_to_off_grid_launched for re-entrance
             for load, commands in self._commands:
@@ -3130,19 +3137,22 @@ class QSHome(QSDynamicGroup):
 
                 await load.do_probe_state_change(time)
 
-    # ---- QS-457: battery launch gate (D2c) and force-charge re-probe (D14) ----
+    # ---- QS-457 / QS-491: battery launch gate (D2c), re-check (D4) and release (D5) ----
 
     def _battery_command_power(self, command: LoadCommand) -> float:
         """Grid power a battery command asks for: the total consign of a force charge, else 0."""
         return float(command.power_consign) if command.is_like(CMD_FORCE_CHARGE) else 0.0
 
-    def _battery_gate(self, battery: QSBattery, command: LoadCommand, time: datetime) -> tuple[bool, list[float | int]]:
+    def _battery_gate(
+        self, battery: QSBattery, command: LoadCommand, time: datetime, warn: bool = True
+    ) -> tuple[bool, list[float | int]]:
         """Amps gate of a battery command, like a load (D2c).
 
         Delta = amps(new power) - amps(reference), the reference being the
         MEASURED grid-charge reading while the current command is a force
         charge (an ended device charge reads 0), else 0. A delta <= 0 on every
         phase skips the gate. Returns (accepted, positive delta to carry).
+        `warn=False` (QS-491 D4, the per-cycle re-check) logs a refusal at debug.
         """
         reference = 0.0
         current = battery.current_command
@@ -3157,17 +3167,21 @@ class QSHome(QSDynamicGroup):
         group = battery.father_device or self
         acceptable, _ = group.is_delta_current_acceptable(delta_amps=delta, time=time)
         if not acceptable:
-            _LOGGER.warning(
-                "update_loads: ---> FORBID battery command %s %s delta_amps %s", battery.name, command, delta
+            _LOGGER.log(
+                logging.WARNING if warn else logging.DEBUG,
+                "update_loads: ---> FORBID battery command %s %s delta_amps %s",
+                battery.name,
+                command,
+                delta,
             )
             return False, [0, 0, 0]
         return True, delta
 
     async def _launch_battery_command(self, time: datetime) -> list[float | int]:
-        """Launch the oldest due battery command through the amps gate, or re-probe a force charge."""
+        """Launch the oldest due battery command through the amps gate, or re-check the confirmed one (D4)."""
         battery = self.battery
-        # D11: a switch-OFF stop that could not land yet is retried every cycle
-        await battery.ensure_grid_charge_stopped(time)
+        # QS-491 D5: the plan owns the battery again
+        self._battery_release_pending = False
         if len(self._battery_commands) > 0 and self._battery_commands[0][0] < time + self._update_step_s:
             # only launch one at a time; a refused command is dropped, the next solve re-emits slot 0
             cmd_time, command = self._battery_commands.pop(0)
@@ -3175,31 +3189,62 @@ class QSHome(QSDynamicGroup):
             if accepted:
                 await battery.launch_command(time, command, ctxt=f"launch command battery true launch at {cmd_time}")
             return delta
-        return await self._reprobe_battery_force_charge(time)
 
-    async def _reprobe_battery_force_charge(self, time: datetime) -> list[float | int]:
-        """D14: re-write a running force charge whose short-lived device charge ended."""
-        battery = self.battery
-        command = battery.current_command
-        if battery.running_command is not None or command is None or not command.is_like(CMD_FORCE_CHARGE):
+        # QS-491 D4: no command due — the confirmed command must still hold on the device
+        if await battery.is_current_command_still_set(time):
             return [0, 0, 0]
-        if self._battery_plan_slot0 is None or command != self._battery_plan_slot0:
-            return [0, 0, 0]
-        for age in (battery.grid_charge_attempt_age_s(time), battery.grid_charge_write_age_s(time)):
-            if age is not None and age < BATTERY_FORCE_CHARGE_REPROBE_GRACE_S:
-                return [0, 0, 0]
-        if battery.is_value_full(battery.current_charge):
-            return [0, 0, 0]
-
-        battery.mark_grid_charge_attempt(time)
-        if await battery.probe_if_command_set(time, command) is not False:
-            return [0, 0, 0]
-        accepted, delta = self._battery_gate(battery, command, time)
-        if not accepted:
-            return [0, 0, 0]
-        _LOGGER.info("update_loads: re-writing the running force charge of %s: %s", battery.name, command)
-        await battery.execute_command(time, command)
+        current = battery.current_command
+        accepted, delta = self._battery_gate(battery, current, time, warn=False)
+        if accepted:
+            await battery.launch_command(time, current, ctxt="current command no longer set", recheck=True)
         return delta
+
+    def _drives_battery(self) -> bool:
+        """QS-491 D5 / D8: the home mode drives the battery (set, not off / sensors only, battery in use)."""
+        if self.home_mode is None or self.home_mode in [
+            QSHomeMode.HOME_MODE_OFF.value,
+            QSHomeMode.HOME_MODE_SENSORS_ONLY.value,
+        ]:
+            return False
+        return self.battery is not None
+
+    async def _release_battery(self, time: datetime) -> None:
+        """QS-491 D5: in a home mode that does not drive the battery, undo once what QS left running.
+
+        Only when QS has something to undo: a non-idle in-flight, stacked or
+        confirmed command — or, after an invalid-probe give-up left no confirmed
+        command, the last confirmed one. The in-flight command is dropped (its rung
+        and lost-control clock with it), `CMD_IDLE` is launched and checked until
+        confirmed; then QS touches nothing more. A battery QS never commanded is
+        never touched.
+        """
+        battery = self.physical_battery
+        if battery is None or battery.qs_enable_device is False:
+            return
+        try:
+            held = [battery.running_command, battery._stacked_command, battery.current_command]
+            if battery.current_command is None:
+                # after an invalid-probe give-up
+                held.append(battery.prev_command)
+            if any(c is not None and c != CMD_IDLE for c in held):
+                self._battery_release_pending = True
+            if not self._battery_release_pending:
+                return
+            if (
+                battery.running_command is None
+                and battery._stacked_command is None
+                and battery.current_command == CMD_IDLE
+            ):
+                self._battery_release_pending = False
+                return
+            if battery.running_command is not None and battery.running_command != CMD_IDLE:
+                battery.drop_running_command(reason="home mode does not drive the battery")
+            await battery.launch_command(
+                time, CMD_IDLE, ctxt="home mode does not drive the battery: release", recheck=True
+            )
+            await battery.check_and_relaunch_command(time)
+        except Exception as err:  # noqa: BLE001 - background cycle boundary
+            _LOGGER.error("Error releasing the battery %s: %s", battery.name, err, exc_info=True, stack_info=True)
 
     async def force_update_all(self, time: datetime = None):
         if time is None:

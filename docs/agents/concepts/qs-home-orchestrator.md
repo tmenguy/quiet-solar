@@ -40,24 +40,45 @@ Three cycles, three responsibilities:
 - **Forecast refresh (~30s)** — solar forecast provider polling
   (Solcast / OpenMeteo).
 
-**Launch gates (QS-457)**: after a successful solve the home keeps
-`_battery_plan_slot0` (the plan's first battery command). The battery
-command is popped (oldest due, one per cycle) and **amps-gated like a load**
-(`_battery_gate`): delta = amps(new power) − amps(reference), the power being
-the total consign of a `CMD_FORCE_CHARGE` (else 0) and the reference the
-**measured** grid-charge reading while the current command is a force charge.
-A delta ≤ 0 on every phase skips the gate; a refused command is dropped with
-a `FORBID` warning (the next solve re-emits slot 0). An accepted positive
-delta starts the load loop's `delta_amps`. Each cycle first retries a pending
-switch-OFF stop (`battery.ensure_grid_charge_stopped`). With no due battery command,
-`_reprobe_battery_force_charge` (D14) re-writes a running force charge whose
-device charge ended — only when it equals `_battery_plan_slot0`, no command
-is running, the battery is not full, and the last attempt and last write are
-both older than `BATTERY_FORCE_CHARGE_REPROBE_GRACE_S` (60 s); every attempt
-is stamped. The load loop's gate is now live (D13): the
+**Launch gates (QS-457)**: the battery command is popped (oldest due, one
+per cycle) and **amps-gated like a load** (`_battery_gate`): delta =
+amps(new power) − amps(reference), the power being the total consign of a
+`CMD_FORCE_CHARGE` (else 0) and the reference the **measured** grid-charge
+reading while the current command is a force charge. A delta ≤ 0 on every
+phase skips the gate; a refused command is dropped with a `FORBID` warning
+(the next solve re-emits slot 0). An accepted positive delta starts the load
+loop's `delta_amps`. The load loop's gate is live (D13): the
 `is_delta_current_acceptable` tuple is unpacked, a delta ≤ 0 (or a 0 W
 command) skips it, and a refused command is dropped without becoming the
 reference for the next due one.
+
+**Re-check (QS-491 D4)**, replacing QS-457's D14 re-probe: with no battery
+command due, `_launch_battery_command` asks
+`battery.is_current_command_still_set(time)` (the pipeline's re-check, see
+[load-base.md](load-base.md)); on `False` the confirmed command goes through
+the amps gate with `warn=False` (a refusal logs at debug, not a warning
+every cycle) and is re-launched with `launch_command(..., recheck=True)`,
+then climbs the standard ladder and escalation. No code outside
+`home_model/load.py` calls `probe_if_command_set` / `execute_command`.
+
+**Release in non-driving home modes (QS-491 D5)**: in `off` / `sensors only`
+`update_loads` runs `_release_battery` right before its early return (no
+off-grid gate: these modes never reach `finish_off_grid_switch`); in
+`charger only` / `no solar no battery` (`self.battery is None`) it runs at the
+battery block. `_release_battery` acts only when QS has something to undo:
+a non-idle in-flight, stacked or confirmed command of the physical battery
+— or, after an invalid-probe give-up, its `prev_command` — sets
+`_battery_release_pending`. While set, the in-flight non-idle command is
+dropped (`drop_running_command`: rung and lost-control clock go with it),
+`launch_command(CMD_IDLE, recheck=True)` is called (absorbed, stack cleared,
+when a `CMD_IDLE` is already in flight) and `check_and_relaunch_command`
+runs. The marker clears once `CMD_IDLE` is confirmed with nothing in flight
+or stacked — QS then touches nothing more — and whenever the battery block
+of a driving mode runs. A battery QS never commanded, a disabled battery
+and `home_mode is None` are never touched. Errors are logged, never raised.
+`_drives_battery()` (mode set, not `off` / `sensors only`, battery in use)
+and the marker also decide whether `remove_device` releases the grid-charge
+number on unload (D8).
 
 Each cycle is guarded by an `asyncio.Lock` to prevent re-entrance.
 The locks are independent (state polling and load management can

@@ -77,8 +77,11 @@ mode for maintenance windows. It does not auto-recover.
 
   Not to be confused with `HOME_MODE_OFF`: that is the *managing* mode
   switch, and QS-304 releases every device's lost-control state on its
-  `update_loads` early return. `OFF_GRID` is an island-power state in
-  which QS keeps managing loads, so nothing is released there.
+  `update_loads` early return. Since QS-491 (D5) that early return
+  first runs the battery release (`_release_battery`: a battery QS left
+  charging or floored is set back to `CMD_IDLE` once). `OFF_GRID` is an
+  island-power state in which QS keeps managing loads, so nothing is
+  released there.
 
 ## Lifecycle
 
