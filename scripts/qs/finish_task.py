@@ -1,0 +1,616 @@
+#!/usr/bin/env python3
+"""Finish a task: merge its PR once CI is green, then clean up.
+
+Usage::
+
+    python scripts/qs/finish_task.py [--work-dir PATH] [--wait SECONDS]
+        [--merge-anyway] [--discard-local-work] [--keep-worktree] [--cleanup-closed-pr]
+
+Run it from the task's worktree, and run it again until it says ``done``.
+Each run reads the branch, its PR and the worktree, does every step it can,
+and stops at the first point that needs a wait, the user's decision or a
+fix. Nothing is removed on a doubt: an unreadable GitHub, local work not in
+the PR, a path that is not provably this repository's worktree all stop the
+run with everything in place.
+
+What a run does, by the state it finds:
+
+- **an open PR** — waits for CI up to ``--wait`` seconds (``pr_ready.py``
+  is the wait and the verdict). ``ready``: merges exactly the validated
+  head (``gh pr merge --merge --match-head-commit``), then cleans up.
+  ``pending``: ``waiting``; after :data:`ASK_AFTER_S` of waiting on the
+  same head, and again at each multiple of it, a ``question`` instead.
+  A failed check, a draft, a conflict, local work: ``blocked``. When
+  GitHub refuses the merge, the PR is read once more: merged meanwhile is
+  the clean-up, a new commit is a new wait, anything else ``blocked``.
+- **a merged PR** — the clean-up: what the merge unblocked
+  (``what_next.py``), the main checkout fast-forwarded, its agents
+  rendered, its testmon baseline refreshed, the remote branch deleted, the
+  worktree removed.
+- **no PR, or a PR closed unmerged** — the task is abandoned: the remote
+  branch is deleted and the worktree removed, after a ``question`` when the
+  PR was closed or the worktree holds local work.
+
+The baseline of main after a merge: when main's tree is identical to the
+worktree's, the worktree's ``.testmondata`` describes main and is copied
+there (``quality_gate.py --adopt-testmon``, which checks that it is usable
+and that no seed is running). Otherwise, or when the copy is refused, a
+seed is started on main, detached (``--seed-testmon --detached``): it
+builds beside the current baseline and replaces it at the end, so nobody
+waits for it.
+
+The flags are the user's decisions, passed back on the next run:
+
+- ``--merge-anyway``: merge without waiting for green checks (with
+  ``--admin`` when they are not green). Never without the user's explicit
+  words. A draft, a conflict or local work still block.
+- ``--discard-local-work``: remove the worktree although it holds
+  uncommitted files or commits that are not on GitHub.
+- ``--keep-worktree``: after a merge, do everything but remove the worktree.
+- ``--cleanup-closed-pr``: clean up although the PR was closed unmerged.
+
+Output: one JSON object, every key always present. ``status`` is ``done``,
+``waiting`` (run ``run`` again), ``question`` (ask ``question``; each of
+``answers`` carries the command to ``run`` for it, or ``null`` to stop),
+``blocked`` (something to fix first) or ``error`` (GitHub or git could not
+be read, bad arguments, a clean-up step failed: nothing more was touched).
+``message`` is the text for the user; ``done`` lists what this run changed;
+``failed`` the failed checks (``name``, ``link``); ``pr`` and ``pr_url``
+the PR.
+
+Exit codes: 0 done · 1 blocked · 2 error · 3 question · 4 waiting.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shlex
+import subprocess
+import sys
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import cleanup_worktree  # type: ignore[import-not-found]
+import issue_links  # type: ignore[import-not-found]
+import pr_ready  # type: ignore[import-not-found]
+import what_next  # type: ignore[import-not-found]
+
+from utils import get_issue_from_branch, output_json, run, run_gh, run_git  # type: ignore[import-not-found]
+
+WAIT_S = 180
+ASK_AFTER_S = 1800
+EXIT_CODES = {"done": 0, "blocked": 1, "error": 2, "question": 3, "waiting": 4}
+PROTECTED_BRANCHES = ("main", "master")
+PRODUCT_PREFIX = "custom_components/quiet_solar/"
+
+_BLOCKER_ADVICE = {
+    "uncommitted": "commit and push the local files, or drop them",
+    "unpushed": "push the local commits, or drop them",
+    "draft": "mark the PR ready (gh pr ready {pr})",
+    "conflict": "merge main into the branch in the implement session, and push",
+}
+
+
+def _now() -> float:
+    return time.time()
+
+
+@dataclass
+class Task:
+    work_dir: Path
+    main_dir: Path
+    branch: str
+    issue: int
+
+
+class Stop(Exception):
+    """The run ends here with this status and message."""
+
+    def __init__(self, status: str, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+class _BadArguments(Exception):
+    pass
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> Any:  # type: ignore[override]
+        raise _BadArguments(message)
+
+
+def _non_negative(value: str) -> int:
+    number = int(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError(f"must be ≥ 0, got {value}")
+    return number
+
+
+def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return run_git(["-C", str(cwd), *args], check=False)
+
+
+def _last_line(result: subprocess.CompletedProcess[str]) -> str:
+    lines = ((result.stderr or "").strip() or (result.stdout or "").strip()).splitlines()
+    return lines[-1] if lines else f"exit {result.returncode}"
+
+
+def _result(
+    status: str,
+    message: str,
+    *,
+    pr: dict[str, Any] | None = None,
+    done: Sequence[str] = (),
+    run_again: str | None = None,
+    question: str | None = None,
+    answers: Sequence[dict[str, Any]] = (),
+    failed: Sequence[dict[str, Any]] = (),
+) -> dict[str, Any]:
+    return {
+        "status": status,
+        "message": message,
+        "done": list(done),
+        "run": run_again,
+        "question": question,
+        "answers": list(answers),
+        "failed": list(failed),
+        "pr": pr["number"] if pr else None,
+        "pr_url": pr["url"] if pr else None,
+    }
+
+
+def _command(task: Task, args: argparse.Namespace, *extra: str) -> str:
+    """The command of this run, plus ``extra`` flags, for the next one."""
+    flags = [
+        flag
+        for flag, given in (
+            ("--merge-anyway", args.merge_anyway),
+            ("--discard-local-work", args.discard_local_work),
+            ("--keep-worktree", args.keep_worktree),
+            ("--cleanup-closed-pr", args.cleanup_closed_pr),
+        )
+        if given or flag in extra
+    ]
+    wait = [] if args.wait == WAIT_S else ["--wait", str(args.wait)]
+    return shlex.join(["python", "scripts/qs/finish_task.py", "--work-dir", str(task.work_dir), *wait, *flags])
+
+
+# --------------------------------------------------------------------------- #
+# What the run works on
+# --------------------------------------------------------------------------- #
+
+
+def resolve_task(work_dir: str | None) -> Task:
+    """The worktree, its branch and the main checkout; refuse what is not a task's worktree."""
+    start = Path(work_dir or os.getcwd())
+    top = _git(start, "rev-parse", "--show-toplevel") if start.is_dir() else None
+    if top is None or top.returncode != 0 or not top.stdout.strip():
+        raise Stop("error", f"{start} is not a git work tree")
+    worktree = Path(top.stdout.strip())
+    listing = _git(worktree, "worktree", "list", "--porcelain")
+    mains = [line[len("worktree ") :] for line in listing.stdout.splitlines() if line.startswith("worktree ")]
+    if listing.returncode != 0 or not mains:
+        raise Stop("error", f"the main checkout of {worktree} could not be found: {_last_line(listing)}")
+    main_dir = Path(mains[0])
+    if worktree.resolve() == main_dir.resolve():
+        raise Stop("error", f"{worktree} is the main checkout: run finish-task in the task's worktree")
+    branch = _git(worktree, "branch", "--show-current").stdout.strip()
+    issue = get_issue_from_branch(branch) if branch else None
+    if branch in PROTECTED_BRANCHES or issue is None:
+        raise Stop("error", f"the worktree is on '{branch or 'a detached HEAD'}', not on a task branch QS_<N>")
+    return Task(work_dir=worktree, main_dir=main_dir, branch=branch, issue=issue)
+
+
+def find_pr(task: Task) -> dict[str, Any] | None:
+    """The branch's PR (``number``, ``url``): the open one, else the last merged, else the last closed.
+
+    A failed read stops the run: it must never be taken for "no PR", which
+    would abandon the task.
+    """
+    result = run_gh(
+        ["pr", "list", "--head", task.branch, "--state", "all", "--json", "number,url,state"],
+        check=False,
+        cwd=str(task.work_dir),
+    )
+    try:
+        prs = json.loads(result.stdout) if result.returncode == 0 else None
+    except json.JSONDecodeError, TypeError:
+        prs = None
+    if not isinstance(prs, list) or not all(isinstance(pr, dict) and "number" in pr for pr in prs):
+        raise Stop("error", f"the PR of {task.branch} could not be read from GitHub: {_last_line(result)}")
+    for state in ("OPEN", "MERGED", "CLOSED"):
+        for pr in prs:
+            if pr.get("state") == state:
+                return {"number": pr["number"], "url": pr.get("url")}
+    return None
+
+
+def _local_work(task: Task) -> dict[str, Any]:
+    """What only this worktree holds: uncommitted lines, and commits that are on no branch of origin."""
+    status = _git(task.work_dir, "status", "--porcelain")
+    count = _git(task.work_dir, "rev-list", "--count", "HEAD", "--not", "--remotes=origin")
+    if status.returncode != 0 or count.returncode != 0:
+        raise Stop(
+            "error", f"the worktree's state could not be read: {_last_line(status if status.returncode else count)}"
+        )
+    return {
+        "uncommitted": [line.strip() for line in status.stdout.splitlines() if line.strip()],
+        "unpushed": int(count.stdout.strip() or 0),
+    }
+
+
+def _shown(lines: list[str]) -> str:
+    return ", ".join(lines[:10]) + (", …" if len(lines) > 10 else "")
+
+
+def _describe_local(local: dict[str, Any]) -> str:
+    parts = []
+    if local["uncommitted"]:
+        parts.append(f"{len(local['uncommitted'])} uncommitted or untracked file(s) ({_shown(local['uncommitted'])})")
+    if local["unpushed"]:
+        parts.append(f"{local['unpushed']} commit(s) that are not on GitHub")
+    return " and ".join(parts)
+
+
+# --------------------------------------------------------------------------- #
+# The clean-up steps
+# --------------------------------------------------------------------------- #
+
+
+def _delete_remote_branch(task: Task, done: list[str]) -> None:
+    if task.branch in PROTECTED_BRANCHES:
+        raise Stop("error", f"refusing to delete the protected branch {task.branch}")
+    probe = _git(task.main_dir, "ls-remote", "--exit-code", "--heads", "origin", task.branch)
+    if probe.returncode == 2:
+        return
+    if probe.returncode != 0:
+        raise Stop("error", f"origin could not be read, so the remote branch was not deleted: {_last_line(probe)}")
+    push = _git(task.main_dir, "push", "origin", "--delete", task.branch)
+    if push.returncode != 0:
+        raise Stop("error", f"the remote branch {task.branch} could not be deleted: {_last_line(push)}")
+    done.append(f"Remote branch {task.branch} deleted.")
+
+
+def _remove_worktree(task: Task, done: list[str]) -> None:
+    # The process leaves the directory it is about to delete.
+    os.chdir(task.main_dir)
+    error = cleanup_worktree.remove_worktree(task.work_dir)
+    if task.work_dir.exists():
+        raise Stop("error", f"the worktree could not be removed: {error}")
+    if error:
+        _git(task.main_dir, "worktree", "prune")
+    done.append(f"Worktree removed: {task.work_dir}")
+
+
+def _unblocked(task: Task) -> str:
+    """What the merge of this task unblocked, as text; never stops the clean-up."""
+    try:
+        issues = issue_links.read_open_issues()
+        in_progress, warning = what_next.in_progress_branches()
+        result = what_next.rank(issues, in_progress, task.issue, what_next._now())
+        if warning:
+            result["warnings"].append(warning)
+        table = what_next.render_table(result, task.issue)
+    except Exception as exc:  # noqa: BLE001 — a report line, never worth stopping the clean-up
+        return f"What this merge unblocked could not be read: {str(exc) or repr(exc)}"
+    text = f"What this merge unblocked:\n\n{table}"
+    if result["unblocked"]:
+        text += "\n\nTo start one, from the main checkout: /setup-task --issue <N>"
+    return text
+
+
+def _main_python(task: Task) -> str:
+    venv_python = task.main_dir / "venv" / "bin" / "python"
+    return str(venv_python) if venv_python.exists() else sys.executable
+
+
+def _update_main(task: Task, done: list[str]) -> bool:
+    """Fast-forward the main checkout to ``origin/main``; False when it is not there afterwards."""
+    fetch = _git(task.main_dir, "fetch", "origin")
+    if fetch.returncode != 0:
+        done.append(f"Warning: origin could not be fetched in the main checkout ({_last_line(fetch)}).")
+        return False
+    branch = _git(task.main_dir, "branch", "--show-current").stdout.strip()
+    if branch != "main":
+        done.append(f"Warning: the main checkout is on '{branch}', not on main: it was left as it is.")
+        return False
+    merge = _git(task.main_dir, "merge", "--ff-only", "origin/main")
+    if merge.returncode != 0:
+        done.append(f"Warning: main could not be fast-forwarded ({_last_line(merge)}).")
+        return False
+    done.append("Main checkout fast-forwarded to origin/main.")
+    return True
+
+
+def _render_main(task: Task, done: list[str]) -> None:
+    """Render main's agents with main's own renderer: the merge may have brought newer templates."""
+    script = task.main_dir / "scripts" / "qs" / "render_agents.py"
+    if not script.is_file():
+        return
+    result = run(
+        [_main_python(task), str(script), "--work-dir", str(task.main_dir)], check=False, cwd=str(task.main_dir)
+    )
+    if result.returncode == 0:
+        done.append("Agents rendered on main.")
+    else:
+        done.append(
+            f"Warning: the agents could not be rendered on main ({_last_line(result)}); "
+            "run python scripts/qs/render_agents.py there."
+        )
+
+
+def _launch_detached(cmd: list[str], cwd: Path, log: Path) -> None:
+    """Start ``cmd`` in its own session, its output in ``log``; it outlives this process."""
+    with open(log, "w", encoding="utf-8") as out:
+        subprocess.Popen(
+            cmd, cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True
+        )
+
+
+def _tree(cwd: Path) -> str | None:
+    result = _git(cwd, "rev-parse", "HEAD^{tree}")
+    return result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else None
+
+
+def _refresh_baseline(task: Task, done: list[str]) -> None:
+    """Give main a testmon baseline for its new head: the worktree's when it fits, else a seed."""
+    gate = task.main_dir / "scripts" / "qs" / "quality_gate.py"
+    if not gate.is_file():
+        return
+    python = _main_python(task)
+    source = task.work_dir / ".testmondata"
+    main_tree = _tree(task.main_dir)
+    if main_tree is None or main_tree != _tree(task.work_dir):
+        why = "main's tree is not the worktree's (something else was merged, or the worktree is not at the PR head)"
+    elif not source.is_file():
+        why = "the worktree has no testmon baseline"
+    else:
+        adopt = run([python, str(gate), "--adopt-testmon", str(source)], check=False, cwd=str(task.main_dir))
+        if adopt.returncode == 0:
+            done.append("Testmon baseline of main: copied from the worktree (main's tree is the worktree's).")
+            return
+        why = f"the worktree's baseline was not copied ({_last_line(adopt)})"
+    log = task.main_dir / ".testmondata.seed.log"
+    try:
+        _launch_detached([python, str(gate), "--seed-testmon", "--detached"], task.main_dir, log)
+    except OSError as exc:
+        done.append(
+            f"Warning: the testmon baseline of main was not refreshed: {why}, and the seed did not start ({exc})."
+        )
+        return
+    done.append(
+        f"Testmon baseline of main: {why}; a seed rebuilds it in the background (log: {log}). "
+        "The current baseline serves until it ends."
+    )
+
+
+def _touches_product(task: Task, pr: dict[str, Any]) -> bool:
+    result = run_gh(["pr", "diff", str(pr["number"]), "--name-only"], check=False, cwd=str(task.main_dir))
+    return result.returncode == 0 and any(line.startswith(PRODUCT_PREFIX) for line in result.stdout.splitlines())
+
+
+# --------------------------------------------------------------------------- #
+# The paths
+# --------------------------------------------------------------------------- #
+
+
+def _stopped(stop: Stop, so_far: list[str], pr: dict[str, Any] | None, done: list[str]) -> dict[str, Any]:
+    """A clean-up step failed: say what was done before it, and that a rerun picks up from there."""
+    lines = [*so_far, f"Then it stopped: {stop.message}.", "Run finish-task again once this is fixed."]
+    return _result(stop.status, "\n".join(lines), pr=pr, done=done)
+
+
+def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None) -> dict[str, Any]:
+    """No PR, or a PR closed unmerged: delete the remote branch and remove the worktree."""
+    local = _local_work(task)
+    facts: list[str] = []
+    needed: list[str] = []
+    if pr is not None:
+        facts.append(f"PR #{pr['number']} was closed without being merged.")
+        if not args.cleanup_closed_pr:
+            needed.append("--cleanup-closed-pr")
+    else:
+        facts.append(f"{task.branch} has no PR.")
+    if local["uncommitted"] or local["unpushed"]:
+        facts.append(f"The worktree holds {_describe_local(local)}: removing it loses the uncommitted files.")
+        if not args.discard_local_work:
+            needed.append("--discard-local-work")
+    if needed:
+        question = " ".join(facts) + " Remove the worktree and the remote branch?"
+        answers = [{"answer": "yes", "run": _command(task, args, *needed)}, {"answer": "no", "run": None}]
+        return _result("question", question, pr=pr, question=question, answers=answers)
+    done: list[str] = []
+    try:
+        _delete_remote_branch(task, done)
+        _remove_worktree(task, done)
+    except Stop as stop:
+        return _stopped(stop, [facts[0], *done], pr, done)
+    return _result("done", "\n".join([facts[0], *done, f"The local branch {task.branch} is kept."]), pr=pr, done=done)
+
+
+def after_merge(
+    task: Task, args: argparse.Namespace, pr: dict[str, Any], local: dict[str, Any], done: list[str]
+) -> dict[str, Any]:
+    """The PR is merged: everything that follows, in the order that keeps a rerun possible."""
+    holds_work = bool(local["uncommitted"] or local["unpushed"])
+    if holds_work and not (args.discard_local_work or args.keep_worktree):
+        question = (
+            f"PR #{pr['number']} is merged, but the worktree holds {_describe_local(local)} that are not in it. "
+            "Remove the worktree and lose this work?"
+        )
+        answers = [
+            {"answer": "yes", "run": _command(task, args, "--discard-local-work")},
+            {"answer": "no, keep the worktree", "run": _command(task, args, "--keep-worktree")},
+        ]
+        return _result("question", question, pr=pr, done=done, question=question, answers=answers)
+
+    merged = f"PR #{pr['number']} is merged into main."
+    unblocked = _unblocked(task)
+    if _update_main(task, done):
+        _render_main(task, done)
+        _refresh_baseline(task, done)
+    release = _touches_product(task, pr)
+    try:
+        _delete_remote_branch(task, done)
+        if args.keep_worktree:
+            done.append(f"Worktree kept, with its local work: {task.work_dir}")
+        else:
+            _remove_worktree(task, done)
+    except Stop as stop:
+        return _stopped(stop, [merged, *done], pr, done)
+
+    parts = ["\n".join([merged, *done]), unblocked]
+    if release:
+        parts.append(
+            "Production code was merged: run /release from the main checkout "
+            "(or claude --agent qs-release there) when you want to ship it."
+        )
+    return _result("done", "\n\n".join(parts), pr=pr, done=done)
+
+
+def _wait_state_file(task: Task) -> Path | None:
+    """Where the waiting time is kept: the worktree's own git directory, which goes with the worktree."""
+    result = _git(task.work_dir, "rev-parse", "--absolute-git-dir")
+    return Path(result.stdout.strip()) / "qs-finish-wait.json" if result.returncode == 0 else None
+
+
+def waiting(task: Task, args: argparse.Namespace, pr: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:
+    """CI is not finished: say so, or ask once the wait on this head has lasted :data:`ASK_AFTER_S`.
+
+    The wait is counted across runs, from the first one that saw this head
+    pending; it starts again when nobody has run finish-task for
+    :data:`ASK_AFTER_S` (a session that was closed and reopened later).
+    """
+    path = _wait_state_file(task)
+    state: Any = None
+    if path is not None:
+        try:
+            state = json.loads(path.read_text(encoding="utf-8"))
+        except OSError, ValueError:
+            state = None
+    now = _now()
+    try:
+        same_wait = state["head_sha"] == verdict["head_sha"] and now - float(state["seen"]) < ASK_AFTER_S
+        since, asked = float(state["since"]), int(state["asked"])
+    except TypeError, KeyError, ValueError:
+        same_wait = False
+    if not same_wait:
+        since, asked = now, 0
+    elapsed = now - since
+    ask = elapsed >= (asked + 1) * ASK_AFTER_S
+    if ask:
+        asked = int(elapsed // ASK_AFTER_S)
+    if path is not None:
+        try:
+            state = {"head_sha": verdict["head_sha"], "since": since, "seen": now, "asked": asked}
+            path.write_text(json.dumps(state), encoding="utf-8")
+        except OSError:
+            pass
+    where = f"CI of PR #{pr['number']}: {verdict['detail']}"
+    if not ask:
+        message = f"{where} (waiting for {int(elapsed // 60)} min)."
+        return _result("waiting", message, pr=pr, run_again=_command(task, args))
+    question = f"{where}, after {int(elapsed // 60)} minutes of waiting. Keep waiting, stop, or merge anyway?"
+    answers = [
+        {"answer": "keep waiting", "run": _command(task, args)},
+        {"answer": "stop and leave everything as it is", "run": None},
+        {"answer": "merge anyway", "run": _command(task, args, "--merge-anyway")},
+    ]
+    return _result("question", question, pr=pr, question=question, answers=answers)
+
+
+def blocked(pr: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:
+    """An open PR that cannot be merged as it is: what blocks, and what to do."""
+    lines = [f"PR #{pr['number']} cannot be merged: {verdict['detail']}."]
+    lines += [f"- failed check {check['name']}: {check['link']}" for check in verdict["failed"]]
+    hard = [code for code in verdict["blockers"] if code in _BLOCKER_ADVICE]
+    lines += [f"- {code}: {_BLOCKER_ADVICE[code].format(pr=pr['number'])}" for code in hard]
+    if verdict["local"]["uncommitted"]:
+        lines.append("Uncommitted or untracked: " + _shown(verdict["local"]["uncommitted"]))
+    lines.append("Nothing was merged or removed. Run finish-task again once this is fixed.")
+    if hard:
+        lines.append('"merge anyway" does not get past a draft, a conflict or local work.')
+    else:
+        lines.append('Merging despite a failed check takes the user\'s explicit "merge anyway".')
+    return _result("blocked", "\n".join(lines), pr=pr, failed=verdict["failed"])
+
+
+def merge(task: Task, args: argparse.Namespace, pr: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:
+    """Merge exactly the head ``verdict`` validated, then clean up."""
+    number, head = str(pr["number"]), verdict["head_sha"]
+    admin = verdict["status"] != "ready"
+    cmd = ["pr", "merge", number, "--merge", "--match-head-commit", head, *(["--admin"] if admin else [])]
+    result = run_gh(cmd, check=False, cwd=str(task.work_dir))
+    if result.returncode == 0:
+        how = " without green checks, on the user's word" if admin else ""
+        return after_merge(task, args, pr, verdict["local"], [f"Merged{how}: head {head[:10]}."])
+    # What the refusal means is read from the PR, never from gh's error text.
+    after = pr_ready.evaluate(pr["number"], str(task.work_dir), 0)
+    if "merged" in after["blockers"]:
+        return after_merge(task, args, pr, after["local"], [])
+    moved = after["status"] == "pending" or (after["status"] == "ready" and after["head_sha"] != head)
+    if moved and not admin:
+        return waiting(task, args, pr, after)
+    message = f"GitHub refused to merge PR #{number}: {_last_line(result)}\nNothing was merged or removed."
+    return _result("blocked", message, pr=pr)
+
+
+def finish(args: argparse.Namespace) -> dict[str, Any]:
+    task = resolve_task(args.work_dir)
+    # The scripts used below read git and gh from the process's directory.
+    os.chdir(task.work_dir)
+    pr = find_pr(task)
+    if pr is None:
+        return abandon(task, args, None)
+
+    verdict = pr_ready.evaluate(pr["number"], str(task.work_dir), 0 if args.merge_anyway else args.wait)
+    status, blockers = verdict["status"], verdict["blockers"]
+    if status == "error":
+        raise Stop("error", f"PR #{pr['number']} could not be read: {verdict['detail']}. Nothing was touched.")
+    if "merged" in blockers:
+        return after_merge(task, args, pr, verdict["local"], [])
+    if "closed" in blockers:
+        return abandon(task, args, pr)
+    if any(code in _BLOCKER_ADVICE for code in blockers):
+        return blocked(pr, verdict)
+    if status == "ready" or args.merge_anyway:
+        return merge(task, args, pr, verdict)
+    if status == "pending":
+        return waiting(task, args, pr, verdict)
+    return blocked(pr, verdict)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = _Parser(description="Finish a task: merge its PR once CI is green, then clean up.")
+    parser.add_argument("--work-dir", default=None, help="The task's worktree (default: the current directory).")
+    parser.add_argument("--wait", type=_non_negative, default=WAIT_S, help="Seconds to wait for CI in this run.")
+    parser.add_argument("--merge-anyway", action="store_true", help="Merge without green checks.")
+    parser.add_argument("--discard-local-work", action="store_true", help="Remove a worktree that holds local work.")
+    parser.add_argument("--keep-worktree", action="store_true", help="After a merge, leave the worktree in place.")
+    parser.add_argument(
+        "--cleanup-closed-pr", action="store_true", help="Clean up although the PR was closed unmerged."
+    )
+    try:
+        args = parser.parse_args(argv)
+    except _BadArguments as exc:
+        output_json(_result("error", f"bad arguments: {exc}"))
+        return EXIT_CODES["error"]
+    try:
+        result = finish(args)
+    except Stop as stop:
+        result = _result(stop.status, stop.message)
+    except Exception as exc:  # noqa: BLE001 — every outcome is a JSON object
+        result = _result("error", f"unexpected error: {exc!r}. Run it again: every step can be repeated.")
+    output_json(result)
+    return EXIT_CODES[result["status"]]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

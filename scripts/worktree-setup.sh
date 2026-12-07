@@ -315,48 +315,38 @@ if [ -d "${MAIN_DIR}/custom_components" ]; then
     done
 fi
 
-# QS-276: seed cold-start caches from the main worktree so the first
-# inner-loop run is fast. COPY (never symlink) — both are written during
-# runs, and a shared symlink would corrupt across concurrent worktrees:
-#   - .mypy_cache kills the ~16s cold-mypy on a fresh worktree;
-#   - .testmondata gives `--impacted` a warm test-impact baseline.
-# Copy-if-present / warn-if-absent: a missing cache means main never ran
-# the gate / `--seed-testmon` yet, which only costs a slow first loop.
-#
-# SAFETY INVARIANT (review-fix SF3): copying `.testmondata` across
-# worktrees can NEVER under-select impacted tests. testmon keys on
-# rootdir-RELATIVE paths + file-content checksums (not absolute paths or
-# mtimes), so in the relocated worktree any file whose content differs
-# from the seeded baseline is reselected; an identical file selects zero
-# (the intended warm-baseline speedup). It "selects more, never fewer".
-# This is enforced, not asserted: see
-# tests/test_quality_gate.py::TestTestmonRelocationInvariant
-# (real testmon: relocate a seeded DB, change a covered file, prove the
-# covering test is reselected).
-# NH3 (review-fix #03): the loop handles BOTH a directory (.mypy_cache)
-# and a single file (.testmondata). `cp -R` is deliberately used for both
-# — for a regular file it behaves like a plain copy, so one code path
-# covers both kinds without a per-cache branch.
+# Copy the caches that make a fresh worktree's first gate fast. A copy, never
+# a symlink: both are written during runs, and concurrent worktrees would
+# corrupt a shared one.
+#   - .mypy_cache spares the first mypy run its cold start (about 16 s);
+#   - .testmondata gives `--impacted` a baseline to select tests against.
+# A copied baseline can select too many tests, never too few: testmon keys on
+# paths relative to the checkout and on content checksums, so a file whose
+# content differs from the baseline has its tests selected again
+# (tests/test_quality_gate.py::TestTestmonRelocationInvariant proves it with
+# real testmon). The same property lets finish-task copy a worktree's
+# baseline back to main after a merge. A seed on main never empties the
+# baseline: it builds the next one aside and replaces it at the end, so a
+# worktree created meanwhile gets the previous one.
+# A missing cache only makes the first run slower. `cp -R` serves both the
+# directory and the single file.
 for cache in .mypy_cache .testmondata; do
     src="${MAIN_DIR}/${cache}"
     dst="${WORKTREE_DIR}/${cache}"
-    # Cache-specific remediation (review-fix S4): each line is an actually
-    # runnable command, not a generic suggestion.
     case "$cache" in
         .testmondata) populate="python scripts/qs/quality_gate.py --seed-testmon" ;;
         *)            populate="python scripts/qs/quality_gate.py" ;;
     esac
     if [ -e "$src" ]; then
-        # review-fix S4: re-copy (don't silently skip) when $dst already
-        # exists — a re-run after an interrupted setup may have left a
-        # truncated DB. Remove it first so the copy is clean.
+        # A destination left by an interrupted setup may be truncated: start
+        # from a clean copy. For the baseline that includes its SQLite
+        # sidecars, which would otherwise be replayed over the new file.
         if [ -e "$dst" ]; then
             echo "Note: ${cache} already present in worktree — refreshing from main"
-            rm -rf "$dst"
         fi
-        # review-fix S4: guard the copy. A partial copy (disk full /
-        # permissions) can wedge .mypy_cache irrecoverably; on failure,
-        # remove the partial result and warn rather than leave it broken.
+        rm -rf "$dst" "${dst}-wal" "${dst}-shm"
+        # A partial copy (disk full, permissions) is removed: a broken cache
+        # is worse than none.
         if cp -R "$src" "$dst"; then
             echo "Seeded ${cache} from main worktree"
         else
@@ -369,7 +359,6 @@ for cache in .mypy_cache .testmondata; do
         echo "  (run '${populate}' in ${MAIN_DIR} to populate it)"
     fi
 done
-# QS-276 end: cache seeding
 
 # Verify the worktree's HEAD landed on the expected branch. A downstream
 # session (e.g. Claude Desktop auto-isolation) that creates its own

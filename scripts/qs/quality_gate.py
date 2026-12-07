@@ -7,8 +7,8 @@ Usage:
     python scripts/qs/quality_gate.py
     python scripts/qs/quality_gate.py --ci JOB [--shard N] [--artifacts DIR] [--branch B]
     python scripts/qs/quality_gate.py --lane-check [--branch B]
-    python scripts/qs/quality_gate.py --seed-testmon [--detached --seed-token T]
-    python scripts/qs/quality_gate.py --seed-testmon-follow --seed-token T
+    python scripts/qs/quality_gate.py --seed-testmon [--detached]
+    python scripts/qs/quality_gate.py --adopt-testmon PATH
 
 Modes:
     --impacted               The local pre-commit gate. Runs the tests testmon
@@ -30,11 +30,14 @@ Modes:
     --lane-check             The lane declaration of the task's issue against
                              the change set. --branch names the task branch on a
                              detached checkout (CI).
-    --seed-testmon           Rebuild .testmondata with `pytest --testmon` (no
-                             coverage, no verdict). finish-task runs it on main
-                             with --detached and --seed-token T.
-    --seed-testmon-follow    Read-only: stream the detached seed run's progress
-                             until it ends. Requires --seed-token T.
+    --seed-testmon           Build a new .testmondata with `pytest --testmon`
+                             (no coverage, no verdict) beside the current one,
+                             and replace it when the run succeeds. finish-task
+                             runs it on main with --detached.
+    --adopt-testmon PATH     Replace .testmondata with a copy of the baseline at
+                             PATH, when that one is usable and no seed runs
+                             here. finish-task runs it on main with the
+                             worktree's baseline.
 
 `--ci` and the no-argument run are a dumb path: fixed commands in a fixed
 order, each with its own output and exit code. They never look at the change
@@ -45,9 +48,7 @@ Exit codes:
     0 = pass
     1 = a check failed (the dumb path exits with the failing command's code)
     2 = argument error
-    3 = --impacted: testmon / diff-cover not importable
-    --seed-testmon-follow reuses 1, 3, 4 and 5 with its own meanings (see
-    `seed_testmon_follow`).
+    3 = --impacted, --seed-testmon: testmon / diff-cover not importable
 """
 
 from __future__ import annotations
@@ -56,7 +57,6 @@ import argparse
 import contextlib
 import fcntl
 import json
-import math
 import os
 import re
 import shlex
@@ -487,6 +487,7 @@ def _collect_test_count(targets: list[str]) -> int | None:
 def _stream_pytest(
     cmd: list[str],
     total_tests: int | None = None,
+    env: dict[str, str] | None = None,
 ) -> dict:
     """Run pytest with real-time progress reporting.
 
@@ -501,7 +502,7 @@ def _stream_pytest(
       tree. That is the seed path's (`seed_testmon`) semantics: it really
       does run everything.
     - `_LEARN_FROM_STREAM` → unknown; read it off the run's own `[N/M]`
-      progress suffix (S-5). `_run_impacted_pass` uses this because testmon's
+      progress suffix. `_run_impacted_pass` uses this because testmon's
       selection size is unknowable up front, and `check_pytest_files` uses it
       when its collect probe came back unknown.
     - any other `int` → the caller already knows the count; spawn NOTHING extra
@@ -509,16 +510,14 @@ def _stream_pytest(
       needed anyway for its worker decision. A genuine `0` is authoritative
       too — a stray `[N/M]` must not redefine it.
 
-    It replaced the old `collect_targets` parameter: with both present,
-    forwarding an unknown (`None`) count re-triggered a whole-tree collect
-    and spawned a third subprocess.
-
     Both subprocess invocations explicitly pass `encoding="utf-8"` and
     `errors="replace"` so decoding pytest output never crashes under
-    `LANG=C` / `LC_ALL=POSIX` (S5). The default `text=True` would fall
+    `LANG=C` / `LC_ALL=POSIX`. The default `text=True` would fall
     back to the system locale and raise `UnicodeDecodeError` mid-stream
     on non-ASCII content (Unicode ellipses, curly quotes in parametrize
     ids, non-ASCII assertion messages).
+
+    `env` is added to the pytest process's environment.
     """
     learn_from_stream = total_tests == _LEARN_FROM_STREAM
     if learn_from_stream:
@@ -535,7 +534,7 @@ def _stream_pytest(
         encoding="utf-8",
         errors="replace",
         cwd=str(REPO_ROOT),
-        env=_pytest_env(),
+        env={**_pytest_env(), **(env or {})},
     )
 
     stdout_lines: list[str] = []
@@ -560,13 +559,10 @@ def _stream_pytest(
         cleaned = _clean_pytest_line(line)
         is_progress_line = bool(cleaned) and all(c in _PROGRESS_CHARS for c in cleaned)
 
-        # QS-290 (S-5): learn the denominator from the run's OWN output. Under
+        # Learn the denominator from the run's own output. Under
         # `-o console_output_style=count` every progress line carries a
-        # `[current/total]` suffix whose total is the SELECTED count — exactly
-        # what a testmon pass cannot know up front, and previously the reason a
-        # whole-tree `--collect-only` subprocess was spawned to produce a
-        # denominator that was also WRONG for this path (it printed
-        # `done (0/6912)` for a 0-selected run). Only fill a denominator the
+        # `[current/total]` suffix whose total is the SELECTED count, which a
+        # testmon pass cannot know up front. Only fill a denominator the
         # caller declared UNKNOWN: a caller-supplied count already paid for a
         # real collection and stays authoritative — including a genuine 0.
         #
@@ -603,15 +599,11 @@ def _stream_pytest(
     stderr_text = "".join(stderr_lines)
 
     # Final count line uses the authoritative parser (summary line wins).
-    # S2: include skipped/xfailed/xpassed in the total so suites with xfail
-    # markers don't appear short. Suppress zero-count labels for readability.
-    # Emitted UNCONDITIONALLY. The previous
-    # `total_tests > 0 or final_total > 0` guard silently dropped this line on a
-    # 0-test run — which is the single most common inner-loop invocation, a `.py`
-    # edit testmon deselects to 0 tests — leaving nothing at all between
-    # `selecting impacted tests (testmon)…` and the verdict. The old
-    # `done (0/6912)` had the wrong denominator but did confirm the pass ran;
-    # `done (0/0)` is both honest and present.
+    # skipped/xfailed/xpassed count in the total, so suites with xfail markers
+    # don't appear short; zero-count labels are left out. The line is printed
+    # on a 0-test run too: that is the most common inner-loop run (a `.py`
+    # edit testmon deselects to 0 tests), and `done (0/0)` is what says the
+    # pass ran.
     counts = _parse_pytest_output(stdout_text)
     final_total = sum(counts[k] for k in _COUNT_KEYS)
     denom = total_tests if total_tests > 0 else final_total
@@ -640,10 +632,9 @@ def _stream_pytest(
     return {
         "name": "pytest",
         "passed": passed,
-        # QS-276 review-fix NH4 (#03): expose the raw pytest exit code so
-        # callers (e.g. seed_testmon) can distinguish a mere test failure
-        # (1, DB still updated) from a collection error / internal crash
-        # (>=2, .testmondata may be partial).
+        # The raw pytest exit code: `seed_testmon` tells a mere test failure
+        # (1, the baseline is still written) from a collection error or a
+        # crash (2 and above, the baseline may be partial).
         "returncode": proc.returncode,
         "coverage": coverage,
         "missing": missing_lines[:10],
@@ -866,22 +857,14 @@ def _output_results(results: list[dict], *, all_passed: bool) -> None:
 # per-run temp path.
 COVERAGE_XML = REPO_ROOT / "coverage.xml"
 TESTMON_DATA = REPO_ROOT / ".testmondata"
-# QS-286: sidecar completion marker for the detached `--seed-testmon` run.
-# REPO_ROOT is `__file__`-relative (cwd- and symlink-resolved), so the marker
-# always lands beside the main worktree's `.testmondata` regardless of the
-# detached process's cwd — a later `--seed-testmon-status` query from
-# $MAIN_DIR reads the same file.
+# Where `--seed-testmon` builds the next baseline before it replaces
+# `TESTMON_DATA`. testmon is pointed at it by name, not by absolute path: see
+# `seed_testmon`.
+SEED_SIDE = REPO_ROOT / ".testmondata.next"
+# The seed's marker: who is seeding this checkout, and how the last seed
+# ended. Beside the baseline, whatever the seeding process's cwd.
 SEED_STATUS = REPO_ROOT / ".testmondata.seed-status"
-# QS-299: the shared seed log the detached `--seed-testmon` run redirects its
-# stdout/stderr to (previously only a shell redirect target; now a first-class
-# constant the follower reads to synthesize its progress line). Anchored under
-# REPO_ROOT for the same cwd-independent relocation invariant as SEED_STATUS.
-SEED_LOG = REPO_ROOT / ".testmondata.seed.log"
-# QS-299 review-fix #02 (finding #6): named constants for the seed marker's
-# `state` field, shared by every producer (`seed_testmon`) and consumer
-# (`seed_testmon_status`, `seed_testmon_follow`, `_find_running_predecessor`) so
-# a typo can't silently fall through to "unreadable" and the states have one
-# definition.
+# The values of the marker's `state` field.
 _SEED_STATE_RUNNING = "running"
 _SEED_STATE_OK = "ok"
 _SEED_STATE_INCOMPLETE = "incomplete"
@@ -1873,16 +1856,11 @@ def _clean_orphan_cov_shards() -> None:
 
 
 def _rebuild_testmon_baseline() -> None:
-    """Purge `.testmondata` (+WAL/SHM) AND clear accumulated coverage so the
-    next `pytest --testmon` pass is a clean from-scratch select-all.
+    """Purge `.testmondata` (+WAL/SHM) and the accumulated coverage, for the self-heal of `--impacted`.
 
-    QS-283: the shared rebuild used by BOTH `seed_testmon` (A3) and the
-    `check_impacted` self-heal retry (A4). Spelling the rebuild — purge +
-    coverage reset + shard clear — once guarantees the two callers can never
-    diverge. `_reset_coverage_data()` already unlinks the combined `.coverage`
-    AND globs/unlinks its `.coverage.*` shards, so after this helper the next
-    select-all run `--cov-append`s onto an empty store: no orphan shard can
-    re-fold in, and a stale baseline cannot survive to under-select.
+    The next `pytest --testmon` pass then selects every test and appends its
+    coverage to an empty store: no stale baseline is left to under-select, no
+    orphan shard to fold back in.
     """
     _purge_testmon_db("rebuilding testmon baseline")
     _reset_coverage_data()
@@ -2017,8 +1995,8 @@ def _testmon_baseline_warm() -> bool:
       `_ensure_testmon_db_safe` does not purge it, and its orphan-sidecar branch
       only fires when the primary is ABSENT. A non-`.py` change against that DB
       ran **40 passed** (select-all) where a cleanly seeded one ran `no tests`;
-    - an IN-FLIGHT `--seed-testmon` / `_rebuild_testmon_baseline`, whose window
-      is minutes long on a 7 000-test suite.
+    - an IN-FLIGHT self-heal (`_rebuild_testmon_baseline` and the select-all
+      that follows), whose window is minutes long on a 7 000-test suite.
 
     In both, treating the baseline as warm would let the non-`.py` early exit
     return 0 where the pre-exit gate ran the suite. One `exists()` pair closes
@@ -2281,43 +2259,157 @@ def _check_impacted_tail(*, early_exit_paths: list[str] | None, was_incremental:
             "rebuilding testmon baseline and re-checking (changed lines <100% on an incremental run)",
         )
         _rebuild_testmon_baseline()
+        retry_started = time.monotonic()
         retry_verdict, _ = _run_impacted_pass(base)
+        _journal_self_heal(time.monotonic() - retry_started, retry_verdict)
         return 0 if retry_verdict == _IMPACTED_PASS else 1
     return 1
 
 
+def _gate_journal() -> Path | None:
+    """The gate's journal: one JSON object per line, under the common git directory.
+
+    That directory is shared by every worktree of the repository and
+    outlives them, and nothing in it is ever committed. None when git cannot
+    name it.
+    """
+    res = _run(["git", "rev-parse", "--git-common-dir"], timeout=_FETCH_TIMEOUT_SECONDS)
+    if res.returncode != 0 or not res.stdout.strip():
+        return None
+    return (REPO_ROOT / res.stdout.strip()).resolve() / "qs-gate-journal.jsonl"
+
+
+def _journal_self_heal(seconds: float, verdict: str) -> None:
+    """Record one self-heal: how long its second pass took, and what it found.
+
+    The self-heal cannot tell a baseline that disagrees with the coverage
+    data from a real coverage gap. A green second pass means the rebuild
+    repaired something; a red one, that a whole-suite run was spent to give
+    the same failure. The journal is there to count both. Writing it never
+    fails the gate.
+    """
+    try:
+        journal = _gate_journal()
+        if journal is None:
+            return
+        entry = {
+            "date": datetime.now(UTC).isoformat(timespec="seconds"),
+            "event": "self-heal",
+            "branch": _run(["git", "branch", "--show-current"], timeout=_FETCH_TIMEOUT_SECONDS).stdout.strip(),
+            "seconds": round(seconds, 1),
+            "verdict": verdict,
+        }
+        with open(journal, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry) + "\n")
+    except OSError as exc:
+        _emit("impacted", f"warning: the self-heal could not be journaled ({exc})")
+
+
+# ---------------------------------------------------------------------------
+# The testmon baseline: seeding it, adopting a copy
+# ---------------------------------------------------------------------------
+#
+# `.testmondata` is replaced, never rebuilt in place. A seed builds the next
+# baseline in `SEED_SIDE` and swaps it in once it is complete, so the previous
+# baseline stays usable the whole time (a worktree created meanwhile copies
+# it, and over-selects by one merge at worst) and a failed, killed or
+# preempted seed changes nothing.
+
+
+def _sidecars(db: Path) -> list[Path]:
+    """The SQLite write-ahead log and shared-memory files of `db`."""
+    return [db.with_name(db.name + suffix) for suffix in ("-wal", "-shm")]
+
+
+def _remove_db(db: Path) -> None:
+    """Delete a SQLite file and its sidecars."""
+    for path in (db, *_sidecars(db)):
+        path.unlink(missing_ok=True)
+
+
+def _fold_wal(db: Path) -> None:
+    """Write `db`'s write-ahead log into its main file: the file alone is then the whole database."""
+    conn = sqlite3.connect(str(db))
+    try:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    finally:
+        conn.close()
+
+
+def _baseline_problem(db: Path) -> str | None:
+    """Why `db` cannot serve as a testmon baseline, or None when it can.
+
+    A usable baseline is a readable SQLite file with the schema the installed
+    testmon expects and at least one recorded test, whose main file is the
+    whole database: a write-ahead log with content means a run was killed, or
+    is still writing. The file is read as it is, without a lock and without
+    creating a sidecar beside it.
+    """
+    if not db.is_file():
+        return f"{db} does not exist"
+    wal = _sidecars(db)[0]
+    try:
+        if wal.stat().st_size > 0:
+            return f"{wal.name} is not empty: a run was killed, or is still writing"
+    except OSError:
+        pass
+    try:
+        conn = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
+        try:
+            stored = int(conn.execute("PRAGMA user_version").fetchone()[0])
+            tests = int(conn.execute("SELECT count(*) FROM test_execution").fetchone()[0])
+        finally:
+            conn.close()
+    except (sqlite3.Error, TypeError, ValueError) as exc:
+        return f"{db.name} is not a readable testmon database ({exc})"
+    expected = _testmon_schema_version()
+    if expected is None:
+        return "testmon is not importable, so the schema it expects is unknown"
+    if stored != expected:
+        return f"{db.name} has schema version {stored}, testmon expects {expected}"
+    if tests == 0:
+        return f"{db.name} records no test"
+    return None
+
+
+def _install_baseline(new: Path) -> None:
+    """Make `new` the baseline. `.testmondata` exists at every instant: the swap is one rename.
+
+    The old baseline's sidecars go first, so that SQLite never replays the old
+    write-ahead log over the new file. The accumulated coverage data belonged
+    to the old baseline's runs and goes too.
+    """
+    for sidecar in _sidecars(TESTMON_DATA):
+        sidecar.unlink(missing_ok=True)
+    os.replace(new, TESTMON_DATA)
+    for sidecar in _sidecars(new):
+        sidecar.unlink(missing_ok=True)
+    _reset_coverage_data()
+
+
 def _write_seed_status(state: str, **fields: object) -> None:
-    """Write the `SEED_STATUS` marker atomically (temp sibling + os.replace),
-    best-effort (swallow any error so a write failure never aborts the
-    detached rebuild), cleaning up the temp file in a `finally`. No `fsync`.
+    """Write the `SEED_STATUS` marker atomically (temp sibling + `os.replace`).
+
+    Best-effort: a write failure is reported on stderr and never stops the
+    seed.
     """
     tmp = SEED_STATUS.with_suffix(SEED_STATUS.suffix + ".tmp")
     try:
         tmp.write_text(json.dumps({"state": state, **fields}), encoding="utf-8")
         os.replace(tmp, SEED_STATUS)
-    except Exception as exc:  # noqa: BLE001 — courtesy marker; never abort the rebuild
-        # Best-effort still emits one diagnostic line so a marker that never
-        # appears is traceable (review-fix #02) — contract unchanged: no raise.
+    except Exception as exc:  # noqa: BLE001 — the marker must never stop the seed
         _emit("seed-testmon", f"warning: could not write status marker ({state}): {exc}")
     finally:
         tmp.unlink(missing_ok=True)
 
 
 def _pid_alive(pid: int) -> bool:
-    """Return True if `pid` is a live process (QS-286).
+    """True when `pid` is a live process.
 
-    `os.kill(pid, 0)` sends no signal but validates the target:
-    `ProcessLookupError` → the pid is gone (dead); `PermissionError` → the
-    pid exists but is owned by another user (alive-but-not-ours → alive);
-    success → alive. Extracted as a patchable seam so the status reader's
-    `running` branches are coverable without spawning real processes.
-
-    Total by design (review-fix #04): the pid comes from an untrusted marker,
-    so an out-of-`pid_t`-range value (`10**19` → `OverflowError`) or any other
-    bad input (`ValueError`/`TypeError`) is treated as dead rather than
-    escaping and crashing the read-only status query. An out-of-range pid is
-    unambiguously not a live process, so "dead" (→ interrupted, exit 1) is the
-    correct verdict.
+    `os.kill(pid, 0)` sends no signal: `ProcessLookupError` means the pid is
+    gone, `PermissionError` that it exists under another user. The pid comes
+    from the marker file, so any value `os.kill` rejects (out of range, not
+    an int) reads as dead instead of raising.
     """
     try:
         os.kill(pid, 0)
@@ -2329,15 +2421,7 @@ def _pid_alive(pid: int) -> bool:
 
 
 def _read_seed_marker() -> dict | None:
-    """Parse the `SEED_STATUS` marker; return the dict, or None when it is
-    missing / unreadable / not a JSON object (QS-299).
-
-    A single tolerant reader shared by the follower, the preemptor, and
-    `seed_testmon_status` (which previously parsed the marker inline). Callers
-    that need to tell "missing" apart from "unreadable" (e.g.
-    `seed_testmon_status`'s two distinct messages) re-check `SEED_STATUS.exists()`
-    themselves — this helper deliberately collapses both to None.
-    """
+    """The `SEED_STATUS` marker, or None when it is missing, unreadable or not a JSON object."""
     try:
         marker = json.loads(SEED_STATUS.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -2348,27 +2432,24 @@ def _read_seed_marker() -> dict | None:
 
 
 def _seed_lock_path() -> Path:
-    """Sidecar advisory-lock file beside `SEED_STATUS` (QS-299).
-
-    Derived from `SEED_STATUS` at call time (not a frozen module constant) so a
-    test that repoints `SEED_STATUS` to a tmp path gets a matching lock path,
-    mirroring `_write_seed_status`'s temp-sibling convention.
-    """
+    """The advisory-lock file beside `SEED_STATUS`, derived at call time so that a test repointing the marker moves the lock too."""
     return SEED_STATUS.with_suffix(SEED_STATUS.suffix + ".lock")
+
+
+# How long `_seed_lock` waits for the lock. Its holders keep it for the time
+# of a claim, a copy or a swap: well under this.
+_SEED_LOCK_WAIT_S = 30.0
 
 
 @contextlib.contextmanager
 def _seed_lock() -> Iterator[bool]:
-    """Best-effort OS advisory lock (`fcntl.flock`, non-blocking) serializing the
-    seed marker read→claim→kill critical section (QS-299).
+    """An advisory lock (`fcntl.flock`) around what touches the marker and the baseline.
 
-    Yields True when the exclusive lock was acquired, False otherwise (lock busy,
-    or the lock file could not even be opened). A False yield tells the caller to
-    degrade to an unlocked best-effort claim WITHOUT preemption — never to race —
-    so a contended lock can only cost a duplicate seed (safe), never the C2
-    TOCTOU. The yield sits in a plain try/finally (no `except` around it) so an
-    exception raised inside the `with` body propagates cleanly and the lock is
-    still released.
+    A seed that ends, a seed that starts and a copy are serialized by it: a
+    starting seed must not clear the side file while the ending one swaps it
+    in. Yields True when the lock was acquired, False when it stayed held for
+    `_SEED_LOCK_WAIT_S` or its file cannot be opened: the caller then goes on
+    without preempting or replacing anything.
     """
     lock_fh = None
     acquired = False
@@ -2377,11 +2458,15 @@ def _seed_lock() -> Iterator[bool]:
     except OSError:
         lock_fh = None
     if lock_fh is not None:
-        try:
-            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            acquired = True
-        except OSError:
-            acquired = False
+        deadline = time.monotonic() + _SEED_LOCK_WAIT_S
+        while not acquired:
+            try:
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                acquired = True
+            except OSError:
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(0.1)
     try:
         yield acquired
     finally:
@@ -2395,23 +2480,17 @@ def _seed_lock() -> Iterator[bool]:
 
 
 def _detach_session() -> int | None:
-    """Detach the current process into its own session/process group (QS-299).
+    """Move this process into its own session and process group; return the group id.
 
-    Called ONLY when `--detached` is passed (finish-task's `nohup` launch); a
-    hand-run foreground `--seed-testmon` skips this so Ctrl-C / job control keep
-    working. `os.setsid()` may raise `EPERM` when we are *already* a group leader
-    (common in the `( … & )` subshell). Either way we then record `pgid` iff we
-    genuinely lead our own group (`os.getpgrp() == os.getpid()`) — covering both
-    the setsid-success and the setsid-`EPERM`-already-leader branches — so a
-    later preemptor can `killpg` the whole tree (controller + xdist workers).
-    Returns None when we are not a group leader, in which case preemption falls
-    back to a single-pid kill (rare, harmless: orphaned workers exit on their own).
+    Only for `--detached`: a seed run by hand keeps its terminal's job
+    control. `os.setsid()` fails when the process already leads a group,
+    which is as good. The group id lets a later seed kill this one together
+    with its xdist workers; None when this process leads no group, in which
+    case only the process itself can be killed.
     """
     try:
         os.setsid()
     except OSError:
-        # EPERM: already a session/group leader — harmless, we may still lead
-        # our own group (checked below).
         pass
     if os.getpgrp() == os.getpid():
         return os.getpgrp()
@@ -2419,12 +2498,9 @@ def _detach_session() -> int | None:
 
 
 def _terminate_process_group(pgid: int | None, pid: int) -> None:
-    """Best-effort SIGTERM a preempted predecessor seed (QS-299).
+    """SIGTERM a preempted seed: its whole process group when it recorded one, else its pid.
 
-    `os.killpg(pgid, SIGTERM)` when a `pgid` was recorded (kills the controller
-    AND its xdist workers), else a single-pid `os.kill(pid, SIGTERM)`. Fully
-    best-effort: a dead / foreign / out-of-`pid_t`-range target never raises out
-    of here (mirrors `_pid_alive`'s totality). Emits one diagnostic line.
+    Best-effort: a target that is gone, foreign or out of range is ignored.
     """
     target = f"pgid {pgid}" if pgid is not None else f"pid {pid}"
     _emit("seed-testmon", f"preempting previous baseline refresh ({target})")
@@ -2434,17 +2510,15 @@ def _terminate_process_group(pgid: int | None, pid: int) -> None:
         else:
             os.kill(pid, signal.SIGTERM)
     except (ProcessLookupError, PermissionError, OverflowError, ValueError, TypeError, OSError):
-        # Dead / foreign / out-of-range — nothing to preempt; stay best-effort.
         pass
 
 
 def _find_running_predecessor(my_token: str) -> tuple[int, int | None] | None:
-    """Return `(pid, pgid)` of a live predecessor seed to preempt, or None (QS-299).
+    """`(pid, pgid)` of another seed still running here, or None.
 
-    A predecessor qualifies only when the current marker is `running`, carries a
-    DIFFERENT token, and its `pid` is a live positive int. `pgid` is returned
-    when the marker recorded one (its own process group), else None (single-pid
-    kill fallback). Must be called under `_seed_lock()`.
+    It qualifies when the marker is `running`, carries a token other than
+    `my_token`, and its `pid` is a live positive int. `pgid` is None when the
+    marker recorded none. Call it under `_seed_lock()`.
     """
     marker = _read_seed_marker()
     if marker is None:
@@ -2463,7 +2537,7 @@ def _find_running_predecessor(my_token: str) -> tuple[int, int | None] | None:
 
 
 def _running_fields(token: str, pid: int, pgid: int | None, started: float) -> dict:
-    """Assemble the `running` marker fields, including `pgid` only when set (QS-299)."""
+    """The fields of a `running` marker; `pgid` only when there is one."""
     fields: dict = {"token": token, "pid": pid, "started": started}
     if pgid is not None:
         fields["pgid"] = pgid
@@ -2471,25 +2545,16 @@ def _running_fields(token: str, pid: int, pgid: int | None, started: float) -> d
 
 
 def _claim_and_preempt(token: str, pid: int, pgid: int | None, started: float) -> None:
-    """Under the seed lock: read the predecessor, CLAIM the marker (before the
-    kill), then SIGTERM the predecessor — all inside the same lock (QS-299).
+    """Under the seed lock: claim the marker, then kill the seed that held it.
 
-    Holding the lock across the kill (not just the claim) is what makes last-wins
-    hold for N≥3 concurrent starters: each claimant, serialized, sees exactly the
-    single immediately-previous claimant and terminates it before the next
-    claimant runs, so no middle run is orphaned. Claiming BEFORE the kill means
-    the marker never momentarily shows a foreign-token-dead state (no false
-    "interrupted"). On lock-acquire failure we skip preemption entirely and just
-    best-effort claim — a duplicate seed is safe; racing the kill is not.
+    Two seeds writing the same side baseline would corrupt it, so the last
+    one wins. The lock is held across the kill, so each new seed sees exactly
+    the one before it; the claim is written before the kill, so the marker
+    never names a dead seed. Without the lock the marker is claimed and
+    nothing is killed.
     """
     with _seed_lock() as locked:
         if not locked:
-            # review-fix #03 (finding #3): on lock contention two seeds run
-            # concurrently and both truncate/append the shared SEED_LOG, so the
-            # follower's parsed progress line may momentarily jitter (e.g. jump
-            # between the two runs' percentages). Purely cosmetic — outcome safety
-            # is preserved (a duplicate/stale baseline is safe), so we accept the
-            # jitter rather than add per-process log isolation.
             _emit("seed-testmon", "seed lock busy — skipping preemption (best-effort claim)")
             _write_seed_status(_SEED_STATE_RUNNING, **_running_fields(token, pid, pgid, started))
             return
@@ -2500,113 +2565,88 @@ def _claim_and_preempt(token: str, pid: int, pgid: int | None, started: float) -
             _terminate_process_group(pred_pgid, pred_pid)
 
 
-def _write_completion_if_owner(token: str, state: str, **fields: object) -> None:
-    """Write the `ok`/`incomplete` completion marker ONLY if the marker's token is
-    still ours (QS-299, round-1 finding S-I2).
+def _finish_seed(token: str, problem: str | None, **fields: object) -> bool:
+    """End the seed `token`: swap the side baseline in, or drop it; write the completion marker.
 
-    A preempted predecessor is SIGTERM'd and normally dies before completing, but
-    as belt-and-suspenders we re-acquire the lock, re-read, and refuse to stamp
-    our (old) token over a live winner's marker — which would make the winner's
-    own follower falsely report itself superseded. On a lock-acquire failure we
-    still re-read unlocked and apply the same token guard (best-effort).
+    `problem` is why the pytest run gave no baseline, or None. Under the seed
+    lock, and only while the marker still carries `token`: a seed that was
+    preempted touches nothing, since the marker and the side file belong to
+    the seed that replaced it. Returns True when the baseline was replaced.
     """
-    with _seed_lock():
+    with _seed_lock() as locked:
         marker = _read_seed_marker()
-        if marker is not None and marker.get("token") == token:
-            _write_seed_status(state, token=token, **fields)
+        if marker is None or marker.get("token") != token:
+            return False
+        if problem is None and not locked:
+            problem = "the seed lock is held"
+        if problem is None:
+            try:
+                if SEED_SIDE.is_file():
+                    _fold_wal(SEED_SIDE)
+                problem = _baseline_problem(SEED_SIDE)
+                if problem is None:
+                    _install_baseline(SEED_SIDE)
+            except (OSError, sqlite3.Error) as exc:
+                problem = f"the new baseline could not be installed: {exc}"
+        if problem is None:
+            _write_seed_status(_SEED_STATE_OK, token=token, **fields)
+            return True
+        _remove_db(SEED_SIDE)
+        _write_seed_status(_SEED_STATE_INCOMPLETE, token=token, problem=problem, **fields)
+        return False
 
 
-def seed_testmon(token: str | None = None, detached: bool = False) -> int:
-    """Refresh `.testmondata` via `pytest --testmon`; no coverage, no verdict.
+def seed_testmon(detached: bool = False) -> int:
+    """Build a fresh testmon baseline and swap it in; no coverage, no verdict.
 
-    Sanctioned non-gate subcommand (see the project-rules raw-`pytest`
-    carve-out) used by `finish-task` to rebuild the main-worktree
-    baseline after a merge. Returns 0 once the selection completes (a
-    failing test still updates the DB — there is no pass/fail verdict);
-    returns 3 when testmon is not importable.
+    The whole suite runs under `pytest --testmon`, writing `SEED_SIDE`;
+    `.testmondata` is replaced only when that run left a usable baseline. A
+    failing test still gives one (pytest exit 1); a collection error or a
+    crash (exit 2 and above) does not, and the previous baseline stays.
 
-    QS-286: writes the `SEED_STATUS` completion marker so the detached
-    run (launched by `finish-task`) has a pollable signal — see
-    `seed_testmon_status`.
+    testmon is pointed at the side file by `TESTMON_DATAFILE`, set to the
+    file's name and not to its absolute path. testmon resolves it against
+    pytest's root directory, and the tests that run a nested `pytest
+    --testmon` in a scratch directory inherit the variable: a name sends
+    their data to their own directory, an absolute path would send it into
+    the baseline being built.
 
-    QS-299: `token` (a per-run uuid4 hex — auto-generated when the caller omits
-    it, the required "every marker has a token" invariant) identifies THIS run
-    so the follower can detect supersession. `detached` gates `os.setsid()`
-    (finish-task's `nohup` launch passes it; a foreground manual run omits it to
-    keep job control). At start-up the run claims the marker and preempts any
-    still-running predecessor from an earlier task, all under an advisory lock;
-    the completion write is token-guarded so a preempted run never clobbers the
-    winner's marker.
+    A seed claims the marker and kills a seed still running here (`detached`
+    puts this one in its own process group, so that the next can do the
+    same).
+
+    Returns 0 when the baseline was replaced, 1 when it was left as it was,
+    3 when testmon is not importable.
     """
-    token = token or uuid.uuid4().hex
-    # QS-276 review-fix S2: probe ONLY testmon — seeding never invokes
-    # diff-cover, so a missing diff-cover must not block the refresh.
+    token = uuid.uuid4().hex
     if not _testmon_available():
         _emit("seed-testmon", "pytest-testmon not importable — skipping")
-        # QS-286: record the skip (no `running` marker on this path).
-        # QS-299: the skip marker still carries the token (invariant).
         _write_seed_status(_SEED_STATE_SKIPPED, token=token, reason="pytest-testmon not importable")
         return 3
-    # QS-299: detach into our own process group FIRST (only when --detached) so
-    # the pgid we record covers the pytest/xdist tree a later preemptor kills.
     pgid = _detach_session() if detached else None
-    # QS-283 A3: rebuild from scratch. The old code ran `pytest --testmon`
-    # against the EXISTING DB, so an already-advanced baseline yielded
-    # "0 changed" and the reseed did nothing — the QS_281 recovery dead end.
-    # Purging first (+ clearing accumulated coverage, since seeding
-    # establishes the baseline the NEXT `--impacted` accumulates onto) forces
-    # a true full re-fingerprint (select-all) and prevents a stale `.coverage`
-    # from re-introducing the desync A1 fixes.
-    # QS-286: mark the run as started (after the probe, before the pytest
-    # pass) so a status query mid-run reports "still running".
-    # QS-299: claim the marker and preempt any earlier still-running seed under
-    # the lock (read→claim→kill), then rebuild.
     started = time.time()
     _claim_and_preempt(token, os.getpid(), pgid, started)
-    _rebuild_testmon_baseline()
-    _emit("seed-testmon", "refreshing .testmondata (pytest --testmon)")
-    result = _stream_pytest(_build_seed_testmon_cmd())
-    # QS-276 review-fix NH4 (#03): a pytest exit code >= 2 means a
-    # collection error / internal crash (NOT a mere test failure, which is
-    # 1 and still updates the DB). Surface it as a warning so a partial /
-    # unwritten `.testmondata` is observable — but stay best-effort:
-    # finish-task runs this detached and a stale/absent baseline only
-    # over-selects, so we still return 0.
+    _remove_db(SEED_SIDE)  # what a killed seed left behind
+    _emit("seed-testmon", f"building the next baseline in {SEED_SIDE.name} (pytest --testmon)")
+    result = _stream_pytest(_build_seed_testmon_cmd(), env={"TESTMON_DATAFILE": SEED_SIDE.name})
     rc = result.get("returncode", 0)
-    if rc >= 2:
-        _emit("seed-testmon", f"warning: pytest exited {rc} (collection error/crash) — .testmondata may be incomplete")
-    # QS-286: overwrite the marker on completion. rc < 2 means testmon wrote
-    # `.testmondata` (0 = clean, 1 = failures but DB persisted — "ok" means
-    # "baseline written", NOT "tests passed"); rc >= 2 (usage/collection
-    # error, crash, or no-tests) means the baseline is suspect → "incomplete".
-    # No `pid` in the completion marker: the process is finishing, so the
-    # reader's liveness check only ever consumes the `running` marker's pid
-    # (review-fix #04).
-    # QS-299: token-guarded — a preempted predecessor must NOT stamp its old
-    # token over the live winner's marker.
-    _write_completion_if_owner(
-        token,
-        _SEED_STATE_OK if rc < 2 else _SEED_STATE_INCOMPLETE,
-        started=started,
-        finished=time.time(),
-        returncode=rc,
-    )
-    return 0
+    problem = f"pytest exited {rc} (collection error or crash)" if rc >= 2 else None
+    replaced = _finish_seed(token, problem, started=started, finished=time.time(), returncode=rc)
+    if replaced:
+        _emit("seed-testmon", f"{TESTMON_DATA.name} replaced")
+    else:
+        marker = _read_seed_marker() or {}
+        why = marker.get("problem") if marker.get("token") == token else "another seed took over"
+        _emit("seed-testmon", f"{TESTMON_DATA.name} left as it was: {why}")
+    return 0 if replaced else 1
 
 
 def _build_seed_testmon_cmd() -> list[str]:
-    """Build the `--seed-testmon` baseline-refresh pytest argv.
+    """The seed's pytest argv: the whole suite under `--testmon`, in parallel when xdist is there.
 
-    Runs the whole suite under `--testmon` to (re)build `.testmondata`;
-    no coverage, no verdict. Parallelized with xdist when it is available —
-    seeding the baseline is the heaviest testmon pass (a full select-all),
-    so it benefits the most from `-n auto`.
-
-    NH1 (review-fix #05): unlike the inner-loop `_build_testmon_cmd`, this
-    deliberately does NOT `--ignore tests/test_quality_gate.py`. Seeding is
-    the FULL baseline — the testmon self-tests must be fingerprinted too,
-    or a later change to the gate would force a select-all. Do not mirror
-    the inner-loop `--ignore` here (it would leave the baseline incomplete).
+    Unlike `_build_testmon_cmd` it does not ignore
+    `tests/test_quality_gate.py`: the baseline covers every test, or a later
+    change to the gate would select them all.
     """
     cmd = [VENV_PYTHON, "-m", "pytest", "--testmon", "-q"]
     workers = _pytest_workers()
@@ -2615,413 +2655,41 @@ def _build_seed_testmon_cmd() -> list[str]:
     return cmd
 
 
-def _fmt_seed_time(value: object) -> str:
-    """Render a marker epoch timestamp as a readable UTC ISO string (QS-286).
+def adopt_testmon(source: Path) -> int:
+    """Replace this checkout's baseline with a copy of `source` (`--adopt-testmon`).
 
-    `started`/`finished` are stored as raw `time.time()` floats; format them
-    for display only (the stored marker format is unchanged). A missing or
-    non-numeric value (torn/hand-edited marker) yields the readable
-    "an unknown time" placeholder rather than a bare float or `None`.
+    finish-task runs it on main after a merge that left main's tree identical
+    to the task branch's: the worktree's baseline then describes main, and the
+    copy replaces a seed. testmon selects on content checksums, so a copied
+    baseline can select too many tests, never too few.
 
-    Non-finite (`inf`/`-inf`/`NaN` — `json.loads` accepts these literals) and
-    out-of-range epochs are also placeholdered rather than crashing the
-    read-only query: `math.isfinite` rejects the former and the `try/except`
-    catches `datetime.fromtimestamp` overflow on a huge finite magnitude
-    (review-fix #03).
+    Returns 0 when the baseline was replaced; 1, the previous baseline
+    untouched, when `source` is not a usable baseline, or when a seed is
+    running here (its result would replace the copy).
     """
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        try:
-            # A huge int raises `OverflowError` in `math.isfinite` itself
-            # (caught below), so the finiteness check lives inside the
-            # try/except rather than as a short-circuit guard condition.
-            if math.isfinite(value):
-                return datetime.fromtimestamp(value, tz=UTC).isoformat(timespec="seconds")
-        except (OverflowError, ValueError, OSError):
-            pass
-    return "an unknown time"
-
-
-def seed_testmon_status() -> int:
-    """Report the detached `--seed-testmon` run's status (QS-286).
-
-    Read-only non-gate subcommand — invokes NO pytest, coverage, or testmon
-    import; it only stat/reads the `SEED_STATUS` marker and checks PID
-    liveness. Prints a human answer and returns a scriptable exit code on a
-    deliberately small 4-code contract: 0 = ok / safe to close; 4 = still
-    running / keep the terminal open; 1 = not trustworthy, rerun (interrupted,
-    incomplete, or skipped); 3 = no readable status (missing or unparseable).
-
-    The reader TRUSTS the marker (best-effort) — it does not cross-check that
-    `.testmondata` still exists for an `ok` verdict. It defends against a
-    malformed marker (review-fix #01): a non-`dict` payload, an unrecognized
-    `state`, or a `running` marker whose `pid` is missing/non-int all route to
-    the "unreadable → 3" path rather than crashing, and display-only fields
-    that are absent print a readable placeholder instead of `None`.
-    """
-    def _unreadable() -> int:
-        print("The baseline refresh status is unreadable.")
-        return 3
-
-    # QS-299: `_read_seed_marker()` collapses missing/unreadable/non-dict to
-    # None, so re-check `exists()` first to keep the two DISTINCT messages
-    # ("no baseline recorded" vs "unreadable") this command is contracted on.
-    if not SEED_STATUS.exists():
-        print("No baseline refresh has been recorded.")
-        return 3
-    marker = _read_seed_marker()
-    # Missing (raced away), unreadable JSON, or a parseable-but-non-object
-    # payload (`[1]`, `5`, `null`, `"x"`) all route to the unreadable path
-    # rather than letting `.get` raise.
-    if marker is None:
-        return _unreadable()
-
-    state = marker.get("state")
-    if state == _SEED_STATE_OK:
-        print(
-            f"Baseline written at {_fmt_seed_time(marker.get('finished'))} "
-            "(tests may have failed) — safe to close this terminal."
-        )
+    problem = _baseline_problem(source)
+    if problem is None:
+        with _seed_lock() as locked:
+            if not locked:
+                problem = "the seed lock is held"
+            elif _find_running_predecessor("") is not None:
+                problem = "a seed is running here"
+            else:
+                copy = SEED_SIDE.with_name(SEED_SIDE.name + ".copy")
+                try:
+                    shutil.copyfile(source, copy)
+                    problem = _baseline_problem(copy)
+                    if problem is None:
+                        _install_baseline(copy)
+                except OSError as exc:
+                    problem = f"the copy failed: {exc}"
+                finally:
+                    _remove_db(copy)
+    if problem is None:
+        _emit("adopt-testmon", f"{TESTMON_DATA.name} replaced by a copy of {source}")
         return 0
-    if state == _SEED_STATE_RUNNING:
-        pid = marker.get("pid")
-        # `_pid_alive` calls `os.kill(pid, 0)`; a `running` marker whose pid is
-        # not a positive, non-bool int is unreadable. Excluding bool (an int
-        # subclass) and pid <= 0 is deliberate: `os.kill(0, 0)` targets the
-        # caller's process group and `os.kill(-1, 0)` every signalable process
-        # — both would spuriously report "still running" (review-fix #02).
-        if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
-            return _unreadable()
-        if _pid_alive(pid):
-            print(
-                f"Still running (pid {pid}, started {_fmt_seed_time(marker.get('started'))}) "
-                "— keep this terminal open."
-            )
-            return 4
-        print(
-            f"Interrupted (pid {pid} no longer running) — `.testmondata` "
-            "may be partial; rerun the refresh."
-        )
-        return 1
-    if state == _SEED_STATE_INCOMPLETE:
-        print(
-            f"Finished with errors (exit {marker.get('returncode', 'unknown')}) — "
-            "`.testmondata` may be partial; rerun the refresh."
-        )
-        return 1
-    if state == _SEED_STATE_SKIPPED:
-        print(
-            f"Refresh was skipped ({marker.get('reason', 'unknown reason')}) — no baseline was "
-            "written; rerun if needed."
-        )
-        return 1
-    # Any other/absent state value is an unreadable status.
-    return _unreadable()
-
-
-# QS-299: inline follower constants (plain module constants — no env knobs).
-_SEED_FOLLOW_INTERVAL_S = 5
-# QS-299 review-fix #01 (findings #1/#7): the startup grace now also covers a
-# stale FOREIGN-token marker left by a previous task — the follower launches
-# right after the seed's `nohup`, but the seed only claims the marker after
-# interpreter start + `import quality_gate` + `_testmon_available()` +
-# `_detach_session()`. Until this follower has observed its OWN token claim the
-# marker at least once, a missing OR foreign-token marker means "my seed hasn't
-# claimed yet" — keep polling within this window rather than mis-reporting a
-# supersession. Widened to 12 polls (~60 s) so a slow interpreter cold-start
-# can't exhaust the grace.
-#
-# review-fix #05 (finding #5), record-only: this ~60 s is a DELIBERATE tuned
-# trade-off. A missing marker that persists the whole grace returns exit 3
-# ("unreadable"); under 3-4 saturating parallel seeds a detached interpreter
-# cold-start could in theory exceed 60 s and yield a mildly-misleading exit-3
-# advisory — but cleanup has already finished and the seed still completes
-# safely, so the consequence is cosmetic. Do NOT retune without re-measuring.
-_SEED_FOLLOW_MAX_WAIT_S = 2700  # 45 min
-_SEED_STARTUP_GRACE_POLLS = 12  # ~60 s at the 5 s poll interval
-# The progress line `_stream_pytest` synthesizes (verified live under `-n auto`):
-#   `  pytest: 21% (72/330) | passed=72 failed=0 errors=0`
-# Capture pct / current / total; deliberately does NOT match the sibling
-# `  pytest: done (…)` completion line.
-_SEED_PROGRESS_RE = re.compile(r"pytest:\s+(\d+)%\s+\((\d+)/(\d+)\)")
-# QS-299 review-fix #01 (finding #5): only the trailing slice of the (possibly
-# large, growing) seed log is scanned each poll — enough to hold the latest
-# `pytest: NN% (…)` milestone line, so the follower stays O(1)-per-poll instead
-# of O(filesize).
-_SEED_LOG_TAIL_BYTES = 8192
-
-
-def _read_seed_log_tail() -> str:
-    """Read the TAIL of the shared `SEED_LOG` (QS-299), best-effort — "" when
-    missing/unreadable.
-
-    Seeks to the last `_SEED_LOG_TAIL_BYTES` and decodes only that slice, so a
-    long full-suite refresh (a log that grows for up to 45 min) does not cost an
-    O(filesize) re-read + re-scan on every 5 s poll. `_parse_seed_progress` takes
-    the last match, and the newest milestone line is always well within the tail,
-    so the trailing window preserves the parse result. A preempting seed
-    truncates this shared log, but the follower only parses it AFTER confirming
-    the marker still carries its own token, so it never mis-reads a winner's log
-    tail. Patchable seam for tests.
-    """
-    try:
-        with open(SEED_LOG, "rb") as fh:
-            fh.seek(0, os.SEEK_END)
-            size = fh.tell()
-            fh.seek(max(0, size - _SEED_LOG_TAIL_BYTES))
-            data = fh.read()
-    except OSError:
-        return ""
-    return data.decode("utf-8", "replace")
-
-
-def _parse_seed_progress(log_text: str) -> tuple[int, int, int] | None:
-    """Return `(pct, current, total)` from the LAST `pytest: NN% (cur/total)` line
-    in `log_text`, or None when none match (QS-299).
-
-    Takes the last match so the freshest milestone wins; values are taken
-    directly (no `round()`).
-    """
-    matches = _SEED_PROGRESS_RE.findall(log_text)
-    if not matches:
-        return None
-    pct, current, total = matches[-1]
-    return int(pct), int(current), int(total)
-
-
-def _fmt_elapsed(seconds: float) -> str:
-    """Render a wall-clock elapsed span as `mm:ss` (QS-299)."""
-    total = max(0, int(seconds))
-    return f"{total // 60:02d}:{total % 60:02d}"
-
-
-def _marker_elapsed(marker: dict) -> float:
-    """Wall-clock age of the seed from its `started` epoch: `now - started`
-    (QS-299), so a later re-attach still shows the true age. 0.0 for a
-    missing / non-finite `started`."""
-    started = marker.get("started")
-    if isinstance(started, (int, float)) and not isinstance(started, bool):
-        try:
-            if math.isfinite(started):
-                return max(0.0, time.time() - float(started))
-        except (OverflowError, ValueError):
-            pass
-    return 0.0
-
-
-def _marker_pid(marker: dict) -> int | None:
-    """Positive, non-bool int `pid` from a marker, else None (QS-299)."""
-    pid = marker.get("pid")
-    if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0:
-        return pid
-    return None
-
-
-def _print_seed_progress(marker: dict) -> None:
-    """Print one progress line for a `running` poll (QS-299).
-
-    `refreshing baseline: N/M tests (pct%) - elapsed mm:ss` when the log tail is
-    parseable, degrading to `refreshing baseline: elapsed mm:ss` otherwise.
-
-    QS-299 review-fix #01 (finding #2): the line is plain ASCII (no `·`) so it
-    can never raise `UnicodeEncodeError` when the harness pipes the follower's
-    stdout under a non-UTF-8 locale (`LANG=C`).
-    """
-    elapsed = _fmt_elapsed(_marker_elapsed(marker))
-    prog = _parse_seed_progress(_read_seed_log_tail())
-    if prog is not None:
-        pct, current, total = prog
-        print(f"refreshing baseline: {current}/{total} tests ({pct}%) - elapsed {elapsed}")
-    else:
-        print(f"refreshing baseline: elapsed {elapsed}")
-
-
-# QS-299 follower verdict lines (plain ASCII — review-fix #01 finding #2 — so a
-# harness piping stdout under a non-UTF-8 locale never raises UnicodeEncodeError).
-_FOLLOW_MSG_OK = "[OK] baseline refresh complete - safe to close this terminal."
-_FOLLOW_MSG_PARTIAL = "`.testmondata` may be partial - rerun the refresh."
-_FOLLOW_MSG_UNREADABLE = "The baseline refresh status is unreadable."
-# QS-299 review-fix #03 (finding #1): once a foreign token owns the marker after
-# THIS run owned it, we genuinely cannot tell whether our run completed `ok(T)`
-# (then got overwritten by a parallel `running(U)`) or was preempted mid-run —
-# the token-guarded completion write means `ok(T)` is already gone by the time
-# the poll lands on `running(U)`, and the reverse is forbidden. So the verdict is
-# honest uncertainty, not a definite "this run was stopped".
-_FOLLOW_MSG_TAKEN_OVER = (
-    "Another baseline refresh now holds the marker; this run either completed or "
-    "was superseded - check `python scripts/qs/quality_gate.py --seed-testmon-status`. "
-    "Safe to close this terminal."
-)
-# QS-299 review-fix #02 (finding #3): a foreign marker that persists the whole
-# startup grace might just mean this run's seed was slow to claim (saturated
-# parallel cold-start), so the verdict is phrased as uncertainty, not a definite
-# supersession.
-_FOLLOW_MSG_UNCONFIRMED = (
-    "Could not confirm this baseline refresh started; another refresh holds the "
-    "marker - check `python scripts/qs/quality_gate.py --seed-testmon-status`. "
-    "Safe to close this terminal."
-)
-
-
-def _follow_own_terminal_verdict(marker: dict) -> int | None:
-    """Map a MY-token marker in a terminal state to its follower exit code,
-    printing the verdict line; return None for a non-terminal (`running`) or
-    unknown state (QS-299).
-    """
-    state = marker.get("state")
-    if state == _SEED_STATE_OK:
-        print(_FOLLOW_MSG_OK)
-        return 0
-    if state == _SEED_STATE_INCOMPLETE:
-        print(_FOLLOW_MSG_PARTIAL)
-        return 1
-    if state == _SEED_STATE_SKIPPED:
-        reason = marker.get("reason", "unknown reason")
-        print(
-            f"Refresh was skipped ({reason}) - no baseline was written; "
-            "safe to close this terminal, rerun if needed."
-        )
-        return 1
-    return None
-
-
-def seed_testmon_follow(token: str) -> int:
-    """Stream the detached `--seed-testmon` run's progress inline until it reaches
-    a terminal state, returning a completion exit code (QS-299).
-
-    Read-only — NO pytest / coverage / testmon import; it only reads the
-    `SEED_STATUS` marker (`_read_seed_marker`) and the `SEED_LOG` tail. All
-    printed lines are plain ASCII so piping under a non-UTF-8 locale can't raise.
-    The exit table (`token` = my `--seed-token`):
-
-      0  my token `ok`                          - refresh complete, safe to close
-      5  a foreign token owns the marker        - either (a) it owned it AFTER our
-         token did (this run completed or was superseded — indistinguishable, see
-         below), or (b) a foreign token held it for the whole startup grace
-         (unconfirmed start); BOTH cases are safe-to-close, exit 5
-      1  my token `incomplete` / `running`-dead / `skipped`
-      4  no terminal state within max wait      - keep terminal open / re-attach
-      3  marker missing/unreadable past the startup grace
-
-    Supersession vs startup (review-fix #01, finding #1): tokens are unordered
-    uuid4, so a foreign token is indistinguishable from a genuinely fresher one.
-    Until this follower has observed its OWN token own the marker at least once
-    (`own_token_seen`), a missing OR foreign-token marker just means "my seed
-    hasn't claimed yet" — poll within the startup grace instead of declaring
-    supersession.
-
-    Completed-vs-superseded is BEST-EFFORT (review-fix #03, finding #1): the
-    single shared marker is token-guarded, so the on-disk history is
-    `running(T) → ok(T) → running(U)` (a parallel task overwrites our completed
-    marker) or `running(T) → running(U)` (we were preempted mid-run). Either way
-    `ok(T)` is gone by the time a poll lands on `running(U)`, and the follower
-    cannot tell the two apart — so on the own-token→foreign path it reports honest
-    uncertainty (`_FOLLOW_MSG_TAKEN_OVER`, exit 5), never a false "this run was
-    stopped". The outcome is safe regardless: a valid baseline exists (ours or the
-    winner's, which is still rebuilding).
-
-    The `_SEED_FOLLOW_MAX_WAIT_S` deadline is enforced at the TOP of the loop
-    (review-fix #02, finding #4) so EVERY path — startup wait, no-marker re-poll,
-    running-alive — honors the same upper bound. Every heavy operation
-    (`time.sleep`/`time.monotonic`/`time.time`, `_read_seed_marker`,
-    `_pid_alive`, the log-tail read) is a patchable seam so the whole loop is
-    unit-testable without real processes or sleeps.
-    """
-
-    def _startup_wait() -> None:
-        """Emit the startup-wait line + sleep one interval (review-fix #02 #5:
-        one definition shared by the foreign- and missing-marker grace paths)."""
-        print("waiting for baseline refresh to start...")
-        time.sleep(_SEED_FOLLOW_INTERVAL_S)
-
-    deadline = time.monotonic() + _SEED_FOLLOW_MAX_WAIT_S
-    # review-fix #05 (finding #4): derive the human-readable wait from the
-    # constant so the exit-4 message can never drift if it is retuned.
-    max_wait_min = _SEED_FOLLOW_MAX_WAIT_S // 60
-    startup_polls = 0
-    own_token_seen = False
-    while True:
-        # Finding #4: universal upper bound — no path can loop past the deadline.
-        if time.monotonic() >= deadline:
-            print(
-                f"Still running after {max_wait_min}m - keep this terminal open, or re-attach: "
-                f"python scripts/qs/quality_gate.py --seed-testmon-follow --seed-token {token}"
-            )
-            return 4
-
-        marker = _read_seed_marker()
-
-        # --- The marker carries MY token: I own it now. ---
-        if marker is not None and marker.get("token") == token:
-            own_token_seen = True
-            verdict = _follow_own_terminal_verdict(marker)
-            if verdict is not None:
-                return verdict
-            if marker.get("state") == _SEED_STATE_RUNNING:
-                pid = _marker_pid(marker)
-                if pid is None or not _pid_alive(pid):
-                    # R1 re-poll (cosmetic polish): a preemptor claims BEFORE the
-                    # kill, so a `running`+dead observation is almost always a
-                    # transient sub-poll race. Sleep one interval and re-read once
-                    # before concluding "interrupted".
-                    time.sleep(_SEED_FOLLOW_INTERVAL_S)
-                    repoll = _read_seed_marker()
-                    if repoll is None or repoll.get("token") != token:
-                        # The marker flipped (superseded / completed / vanished) —
-                        # let the top of the loop re-classify it.
-                        continue
-                    if repoll.get("state") == _SEED_STATE_RUNNING:
-                        repoll_pid = _marker_pid(repoll)
-                        if repoll_pid is None or not _pid_alive(repoll_pid):
-                            print(_FOLLOW_MSG_PARTIAL)
-                            return 1
-                    # Still running+alive, or flipped to a terminal state under my
-                    # token — re-loop and let the top re-classify.
-                    continue
-                # NOTE (finding #8): `_pid_alive` is pid-based, so in the rare
-                # event the detached seed dies and the OS reuses its pid, this
-                # streams stale "progress" until the deadline, then exits 4
-                # advising re-attach. Benign (advisory only); a pid-generation
-                # guard would be over-engineering for this low-likelihood case.
-                _print_seed_progress(marker)
-                time.sleep(_SEED_FOLLOW_INTERVAL_S)
-                continue
-            # Any other/absent state under my token is an unreadable status.
-            print(_FOLLOW_MSG_UNREADABLE)
-            return 3
-
-        # --- Startup phase: our seed hasn't been observed owning the marker. ---
-        if not own_token_seen:
-            if startup_polls < _SEED_STARTUP_GRACE_POLLS:
-                startup_polls += 1
-                _startup_wait()
-                continue
-            # Grace elapsed without our claim.
-            if marker is not None:
-                # A foreign token held the marker the whole window: possibly a
-                # genuinely fresher run, possibly just our own slow cold-start.
-                # Report the uncertainty rather than a definite supersession.
-                print(_FOLLOW_MSG_UNCONFIRMED)
-                return 5
-            print(_FOLLOW_MSG_UNREADABLE)
-            return 3
-
-        # --- We owned the marker before; a foreign token now owns it. ---
-        if marker is not None:
-            # review-fix #03 (finding #1): the token-guarded single marker makes
-            # our completed `ok(T)` unrecoverable once `running(U)` is claimed
-            # (and the reverse write is forbidden), so we cannot distinguish
-            # "completed then overwritten" from "preempted mid-run". Report honest
-            # uncertainty (exit 5) rather than a false "this run was stopped".
-            # Both are safe-to-close: a valid baseline exists either way.
-            print(_FOLLOW_MSG_TAKEN_OVER)
-            return 5
-
-        # --- No readable marker after we owned it — re-read once, else exit 3. ---
-        time.sleep(_SEED_FOLLOW_INTERVAL_S)
-        if _read_seed_marker() is None:
-            print(_FOLLOW_MSG_UNREADABLE)
-            return 3
-        continue
+    _emit("adopt-testmon", f"{TESTMON_DATA.name} left as it was: {problem}")
+    return 1
 
 
 # ---------------------------------------------------------------------------
@@ -3309,49 +2977,26 @@ def main() -> None:
         "--seed-testmon",
         action="store_true",
         help=(
-            "Refresh .testmondata via `pytest --testmon` (no coverage, no verdict). "
-            "Mutex with --impacted/--quick."
-        ),
-    )
-    parser.add_argument(
-        "--seed-testmon-status",
-        action="store_true",
-        help=(
-            "Report the detached --seed-testmon run's completion status "
-            "(read-only; no pytest). Exit 0=ok/safe to close, 4=still running, "
-            "1=rerun, 3=no readable status. Mutex with the same modes as "
-            "--seed-testmon."
-        ),
-    )
-    parser.add_argument(
-        "--seed-testmon-follow",
-        action="store_true",
-        help=(
-            "QS-299: stream the detached --seed-testmon run's progress inline "
-            "until it reaches a terminal state (read-only; no pytest). Requires "
-            "--seed-token. Exit 0=ok/safe to close, 5=superseded, 1=rerun, "
-            "4=still running, 3=no readable status. Mutex with the same modes as "
-            "--seed-testmon."
-        ),
-    )
-    parser.add_argument(
-        "--seed-token",
-        default=None,
-        metavar="T",
-        help=(
-            "QS-299: per-run token (uuid4 hex) tying a --seed-testmon run to its "
-            "--seed-testmon-follow so supersession is detectable. Only valid with "
-            "--seed-testmon or --seed-testmon-follow."
+            "Build a new .testmondata via `pytest --testmon` (no coverage, no verdict) "
+            "beside the current one, and replace it when the run succeeds."
         ),
     )
     parser.add_argument(
         "--detached",
         action="store_true",
         help=(
-            "QS-299: detach --seed-testmon into its own session/process group "
-            "(os.setsid) so a later run can preempt the whole pytest tree. "
-            "finish-task passes this on the nohup launch; omit it for a "
-            "foreground manual run. Only valid with --seed-testmon."
+            "Run --seed-testmon in its own session and process group, so that a later "
+            "seed can stop the whole pytest tree. finish-task passes it; omit it for "
+            "a run by hand. Only valid with --seed-testmon."
+        ),
+    )
+    parser.add_argument(
+        "--adopt-testmon",
+        default=None,
+        metavar="PATH",
+        help=(
+            "Replace .testmondata with a copy of the baseline at PATH, when that one "
+            "is usable and no seed is running here."
         ),
     )
     args = parser.parse_args()
@@ -3362,25 +3007,13 @@ def main() -> None:
         parser.error("you cannot combine --impacted with --quick")
 
     # --lane-check is a self-contained read-only subcommand, incompatible
-    # with every other execution mode (including the seed trio below).
+    # with every other execution mode (including the baseline subcommands).
     if args.lane_check and (args.impacted or args.quick):
         parser.error("you cannot combine --lane-check with --impacted or --quick")
-    if args.lane_check and (
-        args.seed_testmon or args.seed_testmon_status or args.seed_testmon_follow
-    ):
-        parser.error(
-            "you cannot combine --lane-check with --seed-testmon, "
-            "--seed-testmon-status, or --seed-testmon-follow"
-        )
+    if args.lane_check and (args.seed_testmon or args.adopt_testmon):
+        parser.error("you cannot combine --lane-check with --seed-testmon or --adopt-testmon")
     # --ci runs one fixed job; it combines with no other mode.
-    if args.ci and (
-        args.impacted
-        or args.quick
-        or args.lane_check
-        or args.seed_testmon
-        or args.seed_testmon_status
-        or args.seed_testmon_follow
-    ):
+    if args.ci and (args.impacted or args.quick or args.lane_check or args.seed_testmon or args.adopt_testmon):
         parser.error("you cannot combine --ci with another mode")
     if args.ci == "shard":
         if args.shard is None or not 1 <= args.shard <= CI_SPLITS:
@@ -3394,50 +3027,13 @@ def main() -> None:
     if args.branch is not None and not (args.lane_check or args.ci == "doc-drift"):
         parser.error("--branch is only valid with --lane-check or --ci doc-drift")
 
-    # QS-299 review-fix #02 (finding #2): the three seed subcommands are pairwise
-    # mutually exclusive. ONE centralized, symmetric check (order-independent)
-    # rather than relying on each mode's list happening to name the others — so a
-    # future refactor of any single list can't let one silently win via main()'s
-    # dispatch ordering.
-    if sum((args.seed_testmon, args.seed_testmon_status, args.seed_testmon_follow)) > 1:
-        parser.error(
-            "--seed-testmon, --seed-testmon-status, and --seed-testmon-follow are "
-            "mutually exclusive"
-        )
-
-    # The seed subcommands are not gate modes: combining one with an
-    # execution mode would silently drop it (main()'s dispatch order), so the
-    # conflict is a usage error. (Cross-seed pairs are handled above.)
-    for flag, given in (
-        ("--seed-testmon", args.seed_testmon),
-        ("--seed-testmon-status", args.seed_testmon_status),
-        ("--seed-testmon-follow", args.seed_testmon_follow),
-    ):
+    # The baseline subcommands are not gate modes: combined with one, or with
+    # each other, main()'s dispatch order would silently drop one of the two.
+    if args.seed_testmon and args.adopt_testmon:
+        parser.error("you cannot combine --seed-testmon with --adopt-testmon")
+    for flag, given in (("--seed-testmon", args.seed_testmon), ("--adopt-testmon", args.adopt_testmon)):
         if given and (args.impacted or args.quick):
             parser.error(f"you cannot combine {flag} with --impacted or --quick")
-
-    # QS-299: --seed-token is meaningful only with --seed-testmon (identifies the
-    # run) or --seed-testmon-follow (identifies the run to track); elsewhere it is
-    # a usage error. --seed-testmon-follow REQUIRES it (it cannot detect
-    # supersession without knowing its own token). --detached is valid only with
-    # --seed-testmon (it gates the setsid detach of the seeding process).
-    if args.seed_token is not None and not (args.seed_testmon or args.seed_testmon_follow):
-        parser.error("--seed-token is only valid with --seed-testmon or --seed-testmon-follow")
-    # QS-299 review-fix #01 (finding #3): reject an empty / whitespace-only token
-    # for BOTH subcommands. `seed_testmon("")` would treat it as absent (fresh
-    # uuid), while `seed_testmon_follow("")` could never match a real uuid marker
-    # — an inconsistency a follower launched with a blank token can never recover
-    # from. Fail loudly at the CLI instead of silently mismatching.
-    if args.seed_token is not None and not args.seed_token.strip():
-        parser.error("--seed-token must not be empty or whitespace")
-    # QS-299 review-fix #04 (finding #4): normalize the token by trimming
-    # surrounding whitespace so the seed and its follower compare strictly
-    # identical values (harmless today — both read the same shell var — but keeps
-    # the marker token clean and the equality robust).
-    if args.seed_token is not None:
-        args.seed_token = args.seed_token.strip()
-    if args.seed_testmon_follow and args.seed_token is None:
-        parser.error("--seed-testmon-follow requires --seed-token")
     if args.detached and not args.seed_testmon:
         parser.error("--detached is only valid with --seed-testmon")
 
@@ -3482,15 +3078,11 @@ def main() -> None:
     if args.impacted:
         sys.exit(check_impacted())
 
-    # `--seed-token` is guaranteed present by the usage-error check above.
-    if args.seed_testmon_follow:
-        sys.exit(seed_testmon_follow(args.seed_token))
-
     if args.seed_testmon:
-        sys.exit(seed_testmon(token=args.seed_token, detached=args.detached))
+        sys.exit(seed_testmon(detached=args.detached))
 
-    if args.seed_testmon_status:
-        sys.exit(seed_testmon_status())
+    if args.adopt_testmon:
+        sys.exit(adopt_testmon(Path(args.adopt_testmon)))
 
     if args.ci:
         artifacts = Path(args.artifacts).resolve() if args.artifacts else REPO_ROOT

@@ -581,9 +581,8 @@ def _frontmatter(text: str) -> str:
     return "\n".join(lines[1:close])
 
 
-# Off-limits review macros and finish-task still carry runtime placeholders;
-# they are converted separately.
-_NOT_YET_CONVERTED = {"qs-finish-task", "qs-implement-task", "qs-implement-setup-task"}
+# The review macros still carry runtime placeholders; they are converted separately.
+_NOT_YET_CONVERTED = {"qs-implement-task", "qs-implement-setup-task"}
 _TASK_PLACEHOLDERS = ("{{issue}}", "{{branch}}", "{{worktree}}", "{{story_file}}")
 
 

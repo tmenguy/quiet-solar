@@ -51,6 +51,9 @@ coverage.xml
 .testmondata
 .testmondata-wal
 .testmondata-shm
+# The baseline a --seed-testmon run builds beside .testmondata before it
+# replaces it, with its SQLite sidecars, and the copy --adopt-testmon makes.
+.testmondata.next*
 # QS-286: sidecar completion marker for the detached --seed-testmon refresh.
 # (.testmondata.seed.log is already covered by the *.log rule below.)
 .testmondata.seed-status

@@ -12,8 +12,10 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -80,6 +82,28 @@ def _cheap_checks_isolated():
         patch.object(quality_gate, "_impacted_cheap_checks", return_value=[]),
         patch.object(quality_gate, "_impacted_doc_drift", return_value=[]),
         patch.object(quality_gate, "_impacted_extra_tests", return_value=[]),
+    ):
+        yield
+
+
+_REAL_GATE_JOURNAL = quality_gate._gate_journal
+
+
+@pytest.fixture(autouse=True)
+def _baseline_isolated(tmp_path_factory: pytest.TempPathFactory):
+    """No test reaches the checkout's own baseline, seed marker, coverage data or gate journal.
+
+    These tests also run inside a real seed and inside coverage runs: a
+    mocked seed or self-heal working on the real paths would delete or
+    replace the files of the very run it is part of.
+    """
+    root = tmp_path_factory.mktemp("baseline")
+    with (
+        patch.object(quality_gate, "TESTMON_DATA", root / ".testmondata"),
+        patch.object(quality_gate, "SEED_SIDE", root / ".testmondata.next"),
+        patch.object(quality_gate, "SEED_STATUS", root / ".testmondata.seed-status"),
+        patch.object(quality_gate, "COVERAGE_DATA", root / ".coverage"),
+        patch.object(quality_gate, "_gate_journal", return_value=root / "qs-gate-journal.jsonl"),
     ):
         yield
 
@@ -1230,8 +1254,6 @@ class TestStreamPytestLearnsDenominator:
             quality_gate._stream_pytest(["pytest"], total_tests=quality_gate._LEARN_FROM_STREAM)
         assert len(fake.calls) == 1, f"no collect-only may be spawned: {fake.calls!r}"
         err = capsys.readouterr().err
-        # The emitted line keeps TODAY's format — QS-299's --seed-testmon-follow
-        # parses this exact shape.
         assert "  pytest: 10% (2/20) | passed=2 failed=0 errors=0" in err, err
         assert "  pytest: done (4/20) | passed=4 failed=0 errors=0" in err, err
 
@@ -1278,22 +1300,9 @@ class TestStreamPytestLearnsDenominator:
             quality_gate._stream_pytest(["pytest"], total_tests=2)
         assert "  pytest: done (2/2) |" in capsys.readouterr().err
 
-    def test_emitted_progress_line_round_trips_through_parse_seed_progress(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """AC5/AC6 (QS-299 guard): a progress line captured from a REAL
-        `_stream_pytest` emission — fake pytest stdout through the real
-        formatter — still parses via `_parse_seed_progress`."""
-        stream = "..                 [ 2/20]\n..                 [ 4/20]\n4 passed in 0.2s\n"
-        fake = _fake_popen(run_stdout=stream)
-        with patch.object(quality_gate.subprocess, "Popen", fake):
-            quality_gate._stream_pytest(["pytest"], total_tests=quality_gate._LEARN_FROM_STREAM)
-        assert quality_gate._parse_seed_progress(capsys.readouterr().err) == (20, 4, 20)
-
 
 class TestImpactedPassNoCollectOnly:
-    """QS-290 (S-5, AC4/AC5): the impacted pass spawns no collect-only probe;
-    the seed path keeps its whole-tree denominator."""
+    """The impacted pass spawns no collect-only probe."""
 
     def test_run_impacted_pass_learns_its_denominator(self, tmp_path: Path) -> None:
         xml = tmp_path / "coverage.xml"
@@ -1316,26 +1325,6 @@ class TestImpactedPassNoCollectOnly:
             quality_gate._run_impacted_pass("origin/main")
         assert captured["total_tests"] == quality_gate._LEARN_FROM_STREAM, (
             "the impacted pass must not ask _stream_pytest to collect a denominator"
-        )
-
-    def test_seed_testmon_keeps_its_collect_only_denominator(self) -> None:
-        """AC5: unchanged path — its 3–5 s is noise inside a ~20-minute select-all."""
-        captured: dict = {}
-
-        def fake_stream(cmd: list[str], total_tests: int | None = None) -> dict:
-            captured["total_tests"] = total_tests
-            return {"name": "pytest", "passed": True, "returncode": 0}
-
-        with (
-            patch.object(quality_gate, "_testmon_available", return_value=True),
-            patch.object(quality_gate, "_claim_and_preempt"),
-            patch.object(quality_gate, "_rebuild_testmon_baseline"),
-            patch.object(quality_gate, "_write_completion_if_owner"),
-            patch.object(quality_gate, "_stream_pytest", side_effect=fake_stream),
-        ):
-            assert quality_gate.seed_testmon(token="T") == 0
-        assert captured["total_tests"] is None, (
-            "seed_testmon must keep the whole-tree collect-only denominator"
         )
 
 
@@ -3870,6 +3859,84 @@ class TestCheckImpactedSelfHeal:
         assert "FAIL (selected tests failed)" in err
 
 
+class TestSelfHealJournal:
+    """Each self-heal leaves one line in the gate's journal: how long the second pass took, what it found."""
+
+    CHANGED = quality_gate._IMPACTED_CHANGED_LINES_UNCOVERED
+    PASS = quality_gate._IMPACTED_PASS
+
+    def _impacted(self, tmp_path: Path, verdicts: list[str], *, warm: bool = True) -> tuple[int, list[dict]]:
+        db = tmp_path / ".testmondata"
+        if warm:
+            db.write_bytes(b"warm-baseline")
+        journal = tmp_path / "git" / "qs-gate-journal.jsonl"
+        journal.parent.mkdir()
+        with (
+            patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
+            _patch_early_exit(),
+            patch.object(quality_gate, "_resolve_diff_base", return_value="origin/main"),
+            patch.object(quality_gate, "TESTMON_DATA", db),
+            patch.object(quality_gate, "_clean_orphan_cov_shards"),
+            patch.object(quality_gate, "_ensure_testmon_db_safe"),
+            patch.object(quality_gate, "_rebuild_testmon_baseline"),
+            patch.object(quality_gate, "_run_impacted_pass", side_effect=[(v, False) for v in verdicts]),
+            patch.object(quality_gate, "_gate_journal", return_value=journal),
+        ):
+            rc = quality_gate.check_impacted()
+        lines = journal.read_text().splitlines() if journal.exists() else []
+        return rc, [json.loads(line) for line in lines]
+
+    @pytest.mark.parametrize(("second", "rc"), [(PASS, 0), (CHANGED, 1)], ids=["healed", "real-gap"])
+    def test_a_self_heal_is_journaled_with_its_verdict(self, tmp_path: Path, second: str, rc: int) -> None:
+        got, entries = self._impacted(tmp_path, [self.CHANGED, second])
+        assert got == rc
+        assert len(entries) == 1
+        entry = entries[0]
+        assert entry["event"] == "self-heal" and entry["verdict"] == second
+        assert isinstance(entry["seconds"], float) and entry["seconds"] >= 0
+        assert isinstance(entry["branch"], str)
+        assert datetime.fromisoformat(entry["date"]).tzinfo is not None
+
+    def test_entries_accumulate(self, tmp_path: Path) -> None:
+        self._impacted(tmp_path, [self.CHANGED, self.PASS])
+        journal = tmp_path / "git" / "qs-gate-journal.jsonl"
+        with patch.object(quality_gate, "_gate_journal", return_value=journal):
+            quality_gate._journal_self_heal(12.34, self.CHANGED)
+        entries = [json.loads(line) for line in journal.read_text().splitlines()]
+        assert [e["verdict"] for e in entries] == [self.PASS, self.CHANGED]
+        assert entries[1]["seconds"] == 12.3
+
+    @pytest.mark.parametrize(
+        ("verdicts", "warm"),
+        [([PASS], True), ([CHANGED], False), ([quality_gate._IMPACTED_TESTS_FAILED], True)],
+        ids=["first-pass-green", "cold-baseline", "tests-failed"],
+    )
+    def test_no_self_heal_no_entry(self, tmp_path: Path, verdicts: list[str], warm: bool) -> None:
+        _rc, entries = self._impacted(tmp_path, verdicts, warm=warm)
+        assert entries == []
+
+    def test_an_unwritable_journal_never_fails_the_gate(self, tmp_path: Path) -> None:
+        with patch.object(quality_gate, "_gate_journal", return_value=tmp_path / "no-such-dir" / "j.jsonl"):
+            quality_gate._journal_self_heal(1.0, self.PASS)
+        with patch.object(quality_gate, "_gate_journal", return_value=None):
+            quality_gate._journal_self_heal(1.0, self.PASS)
+
+    def test_the_journal_lives_under_the_common_git_directory(self) -> None:
+        """Shared by every worktree, and it outlives them."""
+        common = subprocess.run(
+            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            cwd=str(quality_gate.REPO_ROOT),
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        assert _REAL_GATE_JOURNAL() == Path(common).resolve() / "qs-gate-journal.jsonl"
+
+    def test_no_journal_when_git_cannot_name_the_directory(self) -> None:
+        with patch.object(quality_gate, "_run", return_value=_cp(128, stderr="not a git repository")):
+            assert _REAL_GATE_JOURNAL() is None
+
+
 class TestTestmonAvailable:
     """review-fix S2: `_testmon_available` probes ONLY testmon, never diff-cover."""
 
@@ -3887,149 +3954,240 @@ class TestTestmonAvailable:
         assert "diff_cover" not in cmd[-1]  # narrower than _impacted_tooling_available
 
 
+def _testmon_db(path: Path, *, tests: int = 3, version: int = 14, note: str = "") -> Path:
+    """A small SQLite file that passes for a testmon baseline; `note` tells two of them apart."""
+    conn = sqlite3.connect(str(path))
+    conn.execute("CREATE TABLE test_execution (id INTEGER PRIMARY KEY, note TEXT)")
+    conn.executemany("INSERT INTO test_execution (note) VALUES (?)", [(note,)] * tests)
+    conn.execute(f"PRAGMA user_version = {version}")
+    conn.commit()
+    conn.close()
+    return path
+
+
+def _db_note(path: Path) -> str:
+    conn = sqlite3.connect(str(path))
+    try:
+        return conn.execute("SELECT note FROM test_execution LIMIT 1").fetchone()[0]
+    finally:
+        conn.close()
+
+
+@pytest.fixture
+def baseline_dir(tmp_path: Path) -> Iterator[Path]:
+    """A checkout's baseline files under `tmp_path`, with testmon expecting schema 14."""
+    with (
+        patch.object(quality_gate, "TESTMON_DATA", tmp_path / ".testmondata"),
+        patch.object(quality_gate, "SEED_SIDE", tmp_path / ".testmondata.next"),
+        patch.object(quality_gate, "SEED_STATUS", tmp_path / ".testmondata.seed-status"),
+        patch.object(quality_gate, "COVERAGE_DATA", tmp_path / ".coverage"),
+        patch.object(quality_gate, "_testmon_schema_version", return_value=14),
+    ):
+        yield tmp_path
+
+
+class TestBaselineProblem:
+    """`_baseline_problem`: what makes a file usable as a baseline."""
+
+    def test_a_healthy_baseline_has_no_problem_and_gains_no_sidecar(self, baseline_dir: Path) -> None:
+        db = _testmon_db(baseline_dir / "db")
+        assert quality_gate._baseline_problem(db) is None
+        assert sorted(p.name for p in baseline_dir.iterdir()) == ["db"]
+
+    def test_missing_file(self, baseline_dir: Path) -> None:
+        assert "does not exist" in quality_gate._baseline_problem(baseline_dir / "db")
+
+    def test_not_sqlite(self, baseline_dir: Path) -> None:
+        db = baseline_dir / "db"
+        db.write_bytes(b"not a sqlite database, but long enough to be read as one" * 100)
+        assert "not a readable testmon database" in quality_gate._baseline_problem(db)
+
+    def test_wrong_schema(self, baseline_dir: Path) -> None:
+        assert "schema version 13" in quality_gate._baseline_problem(_testmon_db(baseline_dir / "db", version=13))
+
+    def test_no_test_recorded(self, baseline_dir: Path) -> None:
+        assert "records no test" in quality_gate._baseline_problem(_testmon_db(baseline_dir / "db", tests=0))
+
+    def test_pending_write_ahead_log(self, baseline_dir: Path) -> None:
+        db = _testmon_db(baseline_dir / "db")
+        (baseline_dir / "db-wal").write_bytes(b"frames a killed run never checkpointed")
+        assert "db-wal is not empty" in quality_gate._baseline_problem(db)
+
+    def test_an_empty_write_ahead_log_is_fine(self, baseline_dir: Path) -> None:
+        db = _testmon_db(baseline_dir / "db")
+        (baseline_dir / "db-wal").write_bytes(b"")
+        assert quality_gate._baseline_problem(db) is None
+
+    def test_unknown_expected_schema(self, baseline_dir: Path) -> None:
+        db = _testmon_db(baseline_dir / "db")
+        with patch.object(quality_gate, "_testmon_schema_version", return_value=None):
+            assert "not importable" in quality_gate._baseline_problem(db)
+
+
 class TestSeedTestmon:
-    """`seed_testmon` refreshes the DB with no pass/fail verdict."""
+    """`seed_testmon` builds the next baseline aside and swaps it in on success."""
 
     @pytest.fixture(autouse=True)
-    def _stub_rebuild(self, tmp_path: Path):
-        """QS-283 A3: `seed_testmon` now calls `_rebuild_testmon_baseline`,
-        which purges the real `.testmondata` and `.coverage`. Stub it by
-        default so these mocked-seam tests never touch the real FS; the
-        dedicated ordering test re-patches it with its own spy.
-
-        QS-286: also redirect `SEED_STATUS` to a tmp sibling so the marker
-        writes never pollute the repo root, and tests can read it back."""
+    def _checkout(self, baseline_dir: Path) -> Iterator[None]:
+        self.root = baseline_dir
+        self.current = _testmon_db(baseline_dir / ".testmondata", note="old")
         with (
-            patch.object(quality_gate, "_rebuild_testmon_baseline"),
-            patch.object(quality_gate, "SEED_STATUS", tmp_path / ".testmondata.seed-status"),
+            patch.object(quality_gate, "_testmon_available", return_value=True),
+            patch.object(quality_gate, "_build_seed_testmon_cmd", return_value=["SEED_CMD"]),
         ):
             yield
 
     def _marker(self) -> dict:
         return json.loads(quality_gate.SEED_STATUS.read_text())
 
-    def test_running_marker_written_after_probe_before_pytest(self) -> None:
-        """AC#1: a `running` marker (with pid + started) exists by the time
-        the pytest pass runs — captured here from inside `_stream_pytest`."""
-        seen: dict = {}
-        with (
-            patch.object(quality_gate, "_testmon_available", return_value=True),
-            patch.object(quality_gate, "_build_seed_testmon_cmd", return_value=["SEED_CMD"]),
-            patch.object(
-                quality_gate,
-                "_stream_pytest",
-                side_effect=lambda *_a, **_k: (seen.update(self._marker()), {"returncode": 0})[1],
-            ),
-        ):
-            assert quality_gate.seed_testmon() == 0
-        assert seen["state"] == "running"
-        assert seen["pid"] == os.getpid()
-        assert "started" in seen
+    def _pytest_writes_side(self, rc: int = 0, seen: dict | None = None):
+        """A `_stream_pytest` that leaves a new baseline in the side file, as testmon would."""
+
+        def fake(cmd: list[str], total_tests: int | None = None, env: dict[str, str] | None = None) -> dict:
+            if seen is not None:
+                seen.update(cmd=cmd, total_tests=total_tests, env=env, marker=self._marker())
+                seen["current_during_run"] = _db_note(self.current)
+            _testmon_db(quality_gate.SEED_SIDE, note="new")
+            return {"returncode": rc}
+
+        return fake
 
     @pytest.mark.parametrize("rc", [0, 1], ids=["clean", "test-failures"])
-    def test_ok_marker_on_rc_lt_2(self, rc: int) -> None:
-        """AC#1: rc < 2 (DB written) → final marker state=ok with returncode/finished."""
-        with (
-            patch.object(quality_gate, "_testmon_available", return_value=True),
-            patch.object(quality_gate, "_build_seed_testmon_cmd", return_value=["SEED_CMD"]),
-            patch.object(quality_gate, "_stream_pytest", return_value={"returncode": rc}),
-        ):
+    def test_a_completed_run_replaces_the_baseline(self, rc: int) -> None:
+        (self.root / ".testmondata-wal").write_bytes(b"the old baseline's log")
+        (self.root / ".coverage").write_text("accumulated on the old baseline")
+        with patch.object(quality_gate, "_stream_pytest", side_effect=self._pytest_writes_side(rc)):
             assert quality_gate.seed_testmon() == 0
+        assert _db_note(self.current) == "new"
+        # Nothing of the old baseline, of the side file or of the old coverage is left.
+        assert sorted(p.name for p in self.root.glob(".testmondata*")) == [
+            ".testmondata",
+            ".testmondata.seed-status",
+            ".testmondata.seed-status.lock",
+        ]
+        assert not (self.root / ".coverage").exists()
         marker = self._marker()
-        assert marker["state"] == "ok"
-        assert marker["returncode"] == rc
-        assert "finished" in marker and "started" in marker
-        assert "pid" not in marker  # review-fix #04: dropped from completion marker
+        assert (marker["state"], marker["returncode"]) == ("ok", rc)
+        assert "finished" in marker and "started" in marker and "pid" not in marker
 
-    def test_incomplete_marker_on_rc_ge_2(self) -> None:
-        """AC#1: rc >= 2 (suspect DB) → final marker state=incomplete."""
-        with (
-            patch.object(quality_gate, "_testmon_available", return_value=True),
-            patch.object(quality_gate, "_build_seed_testmon_cmd", return_value=["SEED_CMD"]),
-            patch.object(quality_gate, "_stream_pytest", return_value={"returncode": 2}),
-        ):
+    def test_the_previous_baseline_serves_during_the_run(self) -> None:
+        """The run writes the side file, named by a relative `TESTMON_DATAFILE`; the baseline is untouched meanwhile."""
+        seen: dict = {}
+        with patch.object(quality_gate, "_stream_pytest", side_effect=self._pytest_writes_side(seen=seen)):
+            quality_gate.seed_testmon()
+        assert seen["cmd"] == ["SEED_CMD"]
+        assert seen["current_during_run"] == "old"
+        # A name, not a path: a nested `pytest --testmon` run by a test in a scratch
+        # directory inherits it, and must write there, never into the side baseline.
+        assert seen["env"] == {"TESTMON_DATAFILE": ".testmondata.next"}
+        assert seen["marker"]["state"] == "running" and seen["marker"]["pid"] == os.getpid()
+        assert seen["total_tests"] is None  # the whole tree: `_stream_pytest` counts it
+
+    def test_a_crashed_run_leaves_the_previous_baseline(self, capsys: pytest.CaptureFixture[str]) -> None:
+        with patch.object(quality_gate, "_stream_pytest", side_effect=self._pytest_writes_side(rc=2)):
+            assert quality_gate.seed_testmon() == 1
+        assert _db_note(self.current) == "old"
+        assert not quality_gate.SEED_SIDE.exists()
+        marker = self._marker()
+        assert marker["state"] == "incomplete" and marker["returncode"] == 2
+        assert "pytest exited 2" in marker["problem"]
+        assert "left as it was" in capsys.readouterr().err
+
+    def test_an_unusable_side_baseline_is_not_installed(self) -> None:
+        def empty_side(*_a: object, **_k: object) -> dict:
+            _testmon_db(quality_gate.SEED_SIDE, tests=0)
+            return {"returncode": 0}
+
+        with patch.object(quality_gate, "_stream_pytest", side_effect=empty_side):
+            assert quality_gate.seed_testmon() == 1
+        assert _db_note(self.current) == "old"
+        assert not quality_gate.SEED_SIDE.exists()
+        assert "records no test" in self._marker()["problem"]
+
+    def test_a_run_that_wrote_nothing_is_not_installed(self) -> None:
+        with patch.object(quality_gate, "_stream_pytest", return_value={"returncode": 0}):
+            assert quality_gate.seed_testmon() == 1
+        assert _db_note(self.current) == "old"
+        assert self._marker()["state"] == "incomplete"
+
+    def test_what_a_killed_seed_left_is_removed_first(self) -> None:
+        seen: dict = {}
+        for name in (".testmondata.next", ".testmondata.next-wal", ".testmondata.next-shm"):
+            (self.root / name).write_bytes(b"left by a killed seed")
+
+        def fake(*_a: object, **_k: object) -> dict:
+            seen["leftovers"] = sorted(p.name for p in self.root.glob(".testmondata.next*"))
+            _testmon_db(quality_gate.SEED_SIDE, note="new")
+            return {"returncode": 0}
+
+        with patch.object(quality_gate, "_stream_pytest", side_effect=fake):
             assert quality_gate.seed_testmon() == 0
-        marker = self._marker()
-        assert marker["state"] == "incomplete"
-        assert marker["returncode"] == 2
-        assert "pid" not in marker  # review-fix #04: dropped from completion marker
+        assert seen["leftovers"] == []
+        assert _db_note(self.current) == "new"
 
-    def test_skipped_marker_and_no_running_when_tooling_missing(self) -> None:
-        """AC#2: not-importable writes a `skipped` marker (with reason) and
-        returns 3; NO `running` marker is written on that path."""
-        with patch.object(quality_gate, "_testmon_available", return_value=False):
-            assert quality_gate.seed_testmon() == 3
-        marker = self._marker()
-        assert marker["state"] == "skipped"
-        assert "not importable" in marker["reason"]
-        assert "pid" not in marker  # never reached the `running` write
+    def test_a_preempted_seed_touches_nothing(self) -> None:
+        """Another seed claimed the marker during the run: the baseline, the side file and the marker are its own."""
 
-    def test_tooling_missing_returns_3(self) -> None:
-        # review-fix S2: gated on the testmon-only probe, NOT the full impacted set.
-        with patch.object(quality_gate, "_testmon_available", return_value=False):
+        def taken_over(*_a: object, **_k: object) -> dict:
+            _testmon_db(quality_gate.SEED_SIDE, note="the winner's")
+            quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "winner"}))
+            return {"returncode": 0}
+
+        with patch.object(quality_gate, "_stream_pytest", side_effect=taken_over):
+            assert quality_gate.seed_testmon() == 1
+        assert _db_note(self.current) == "old"
+        assert _db_note(quality_gate.SEED_SIDE) == "the winner's"
+        assert self._marker() == {"state": "running", "token": "winner"}
+
+    def test_tooling_missing_skips_and_returns_3(self) -> None:
+        with (
+            patch.object(quality_gate, "_testmon_available", return_value=False),
+            patch.object(quality_gate, "_stream_pytest") as mock_stream,
+        ):
             assert quality_gate.seed_testmon() == 3
+        mock_stream.assert_not_called()
+        marker = self._marker()
+        assert marker["state"] == "skipped" and "not importable" in marker["reason"]
+        assert "pid" not in marker and len(marker["token"]) == 32
+        assert _db_note(self.current) == "old"
 
     def test_seed_not_blocked_when_only_diff_cover_missing(self) -> None:
-        """review-fix S2: seeding never calls diff-cover, so a missing diff-cover must not block it.
-
-        review-fix MF1 (#04): stub `_build_seed_testmon_cmd` so this unit test
-        never reaches the real `VENV_PYTHON` xdist probe (absent on CI).
-        """
         with (
-            patch.object(quality_gate, "_testmon_available", return_value=True),
             patch.object(quality_gate, "_impacted_tooling_available", return_value=False) as mock_full,
-            patch.object(quality_gate, "_build_seed_testmon_cmd", return_value=["SEED_CMD"]),
-            patch.object(quality_gate, "_stream_pytest", return_value={"passed": True, "returncode": 0}),
+            patch.object(quality_gate, "_stream_pytest", side_effect=self._pytest_writes_side()),
         ):
             assert quality_gate.seed_testmon() == 0
-        mock_full.assert_not_called()  # the full (diff-cover-inclusive) probe is never consulted
+        mock_full.assert_not_called()
 
-    def test_seed_rebuilds_baseline_before_select_all(self) -> None:
-        """QS-283 A3 (AC#3): `seed_testmon` calls `_rebuild_testmon_baseline`
-        (purge + coverage reset + shard clear) BEFORE the select-all pytest
-        pass, so a reseed against an advanced baseline still fully
-        re-fingerprints (no "0 changed" dead end)."""
-        order: list[str] = []
+    def test_detached_records_the_process_group(self) -> None:
+        seen: dict = {}
         with (
-            patch.object(quality_gate, "_testmon_available", return_value=True),
-            patch.object(
-                quality_gate, "_rebuild_testmon_baseline", side_effect=lambda: order.append("rebuild")
-            ) as mock_rebuild,
-            patch.object(quality_gate, "_build_seed_testmon_cmd", return_value=["SEED_CMD"]),
-            patch.object(
-                quality_gate,
-                "_stream_pytest",
-                side_effect=lambda *_a, **_k: (order.append("pytest"), {"passed": True, "returncode": 0})[1],
-            ),
+            patch.object(quality_gate, "_detach_session", return_value=555) as mock_detach,
+            patch.object(quality_gate, "_stream_pytest", side_effect=self._pytest_writes_side(seen=seen)),
+        ):
+            assert quality_gate.seed_testmon(detached=True) == 0
+        mock_detach.assert_called_once_with()
+        assert seen["marker"]["pgid"] == 555
+
+    def test_not_detached_keeps_the_session(self) -> None:
+        with (
+            patch.object(quality_gate, "_detach_session") as mock_detach,
+            patch.object(quality_gate, "_stream_pytest", side_effect=self._pytest_writes_side()),
         ):
             assert quality_gate.seed_testmon() == 0
-        mock_rebuild.assert_called_once()
-        assert order == ["rebuild", "pytest"], "rebuild must run before the select-all pass"
+        mock_detach.assert_not_called()
 
-    def test_success_returns_0_regardless_of_test_outcome(self) -> None:
-        # A failing test (rc=1) still updates the DB → seed returns 0, no warning.
+    def test_preempts_a_seed_still_running(self) -> None:
         with (
-            patch.object(quality_gate, "_testmon_available", return_value=True),
-            patch.object(quality_gate, "_build_seed_testmon_cmd", return_value=["SEED_CMD"]),
-            patch.object(
-                quality_gate, "_stream_pytest", return_value={"passed": False, "returncode": 1}
-            ) as mock_stream,
+            patch.object(quality_gate, "_find_running_predecessor", return_value=(42, 40)),
+            patch.object(quality_gate, "_terminate_process_group") as mock_kill,
+            patch.object(quality_gate, "_stream_pytest", side_effect=self._pytest_writes_side()),
         ):
             assert quality_gate.seed_testmon() == 0
-        assert mock_stream.call_args.args[0] == ["SEED_CMD"]
+        mock_kill.assert_called_once_with(40, 42)
 
-    def test_collection_crash_warns_but_stays_best_effort(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """review-fix NH4 (#03): a pytest exit >=2 (collection error/crash) warns but still returns 0."""
-        with (
-            patch.object(quality_gate, "_testmon_available", return_value=True),
-            patch.object(quality_gate, "_build_seed_testmon_cmd", return_value=["SEED_CMD"]),
-            patch.object(quality_gate, "_stream_pytest", return_value={"passed": False, "returncode": 2}),
-        ):
-            assert quality_gate.seed_testmon() == 0  # best-effort: never fatal
-        err = capsys.readouterr().err
-        assert "exited 2" in err
-        assert ".testmondata may be incomplete" in err
 
+class TestSeedTestmonCmd:
     def test_seed_cmd_parallelizes_with_xdist(self) -> None:
         """Seeding is the heaviest testmon pass, so it runs under -n auto."""
         with patch.object(quality_gate, "_pytest_workers", return_value="auto"):
@@ -4041,6 +4199,78 @@ class TestSeedTestmon:
         with patch.object(quality_gate, "_pytest_workers", return_value=None):
             cmd = quality_gate._build_seed_testmon_cmd()
         assert cmd == [quality_gate.VENV_PYTHON, "-m", "pytest", "--testmon", "-q"]
+
+    def test_stream_pytest_adds_the_given_environment(self) -> None:
+        seen: dict = {}
+
+        class Recording(_fake_popen(run_stdout="1 passed in 0.1s\n")):  # type: ignore[misc]
+            def __init__(self, cmd, **kwargs):  # type: ignore[no-untyped-def]
+                seen.update(kwargs)
+                super().__init__(cmd, **kwargs)
+
+        with patch.object(quality_gate.subprocess, "Popen", Recording):
+            quality_gate._stream_pytest(["pytest"], total_tests=1, env={"TESTMON_DATAFILE": ".testmondata.next"})
+        assert seen["env"]["TESTMON_DATAFILE"] == ".testmondata.next"
+        assert seen["env"]["COVERAGE_CORE"] == "sysmon"
+
+
+class TestAdoptTestmon:
+    """`adopt_testmon`: the worktree's baseline copied over the checkout's."""
+
+    @pytest.fixture(autouse=True)
+    def _checkout(self, baseline_dir: Path) -> None:
+        self.root = baseline_dir
+        self.current = _testmon_db(baseline_dir / ".testmondata", note="old")
+        (baseline_dir / "worktree").mkdir()
+        self.source = _testmon_db(baseline_dir / "worktree" / ".testmondata", note="worktree")
+
+    def test_a_healthy_baseline_is_copied(self) -> None:
+        (self.root / ".testmondata-wal").write_bytes(b"the old baseline's log")
+        (self.root / ".coverage").write_text("accumulated on the old baseline")
+        assert quality_gate.adopt_testmon(self.source) == 0
+        assert _db_note(self.current) == "worktree"
+        assert _db_note(self.source) == "worktree"  # a copy: the source stays
+        assert sorted(p.name for p in self.root.glob(".testmondata*")) == [
+            ".testmondata",
+            ".testmondata.seed-status.lock",
+        ]
+        assert not (self.root / ".coverage").exists()
+        assert sorted(p.name for p in (self.root / "worktree").iterdir()) == [".testmondata"]
+
+    @pytest.mark.parametrize("damage", ["missing", "empty", "schema", "wal"])
+    def test_an_unusable_source_is_refused(self, damage: str, capsys: pytest.CaptureFixture[str]) -> None:
+        if damage == "missing":
+            self.source.unlink()
+        elif damage == "wal":
+            self.source.with_name(".testmondata-wal").write_bytes(b"pending frames")
+        else:
+            self.source.unlink()
+            _testmon_db(self.source, tests=0 if damage == "empty" else 3, version=14 if damage == "empty" else 9)
+        assert quality_gate.adopt_testmon(self.source) == 1
+        assert _db_note(self.current) == "old"
+        assert "left as it was" in capsys.readouterr().err
+
+    def test_refused_while_a_seed_runs_here(self) -> None:
+        quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "t", "pid": os.getpid()}))
+        assert quality_gate.adopt_testmon(self.source) == 1
+        assert _db_note(self.current) == "old"
+
+    def test_a_dead_seed_does_not_block_the_copy(self) -> None:
+        quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "t", "pid": 42}))
+        with patch.object(quality_gate, "_pid_alive", return_value=False):
+            assert quality_gate.adopt_testmon(self.source) == 0
+        assert _db_note(self.current) == "worktree"
+
+    def test_refused_when_the_seed_lock_is_held(self) -> None:
+        with patch.object(quality_gate, "_seed_lock", _fake_lock_factory(False)):
+            assert quality_gate.adopt_testmon(self.source) == 1
+        assert _db_note(self.current) == "old"
+
+    def test_a_failed_copy_leaves_the_baseline(self) -> None:
+        with patch.object(quality_gate.shutil, "copyfile", side_effect=OSError("disk full")):
+            assert quality_gate.adopt_testmon(self.source) == 1
+        assert _db_note(self.current) == "old"
+        assert sorted(p.name for p in self.root.glob(".testmondata.next*")) == []
 
 
 class TestWriteSeedStatus:
@@ -4111,213 +4341,7 @@ class TestPidAlive:
         assert quality_gate._pid_alive(10**19) is False
 
 
-class TestFmtSeedTime:
-    """QS-286 review-fix #02: epoch marker fields render as readable UTC ISO."""
-
-    def test_numeric_renders_utc_iso(self) -> None:
-        # 1_700_000_000 == 2023-11-14T22:13:20+00:00 (UTC, seconds precision).
-        assert quality_gate._fmt_seed_time(1_700_000_000) == "2023-11-14T22:13:20+00:00"
-
-    def test_float_renders_seconds_precision(self) -> None:
-        out = quality_gate._fmt_seed_time(1_700_000_000.987654)
-        assert out == "2023-11-14T22:13:20+00:00"  # sub-second truncated
-
-    @pytest.mark.parametrize("value", [None, "x", True], ids=["none", "str", "bool"])
-    def test_non_numeric_is_placeholder(self, value: object) -> None:
-        assert quality_gate._fmt_seed_time(value) == "an unknown time"
-
-    # review-fix #03: non-finite / out-of-range epochs must not raise
-    # (json.loads accepts Infinity/-Infinity/NaN); they placeholder instead.
-    @pytest.mark.parametrize(
-        "value",
-        [float("inf"), float("-inf"), float("nan"), 1e400, 10**400, -(10**400)],
-        ids=["inf", "-inf", "nan", "1e400", "huge-int", "huge-neg-int"],
-    )
-    def test_non_finite_or_out_of_range_is_placeholder(self, value: object) -> None:
-        assert quality_gate._fmt_seed_time(value) == "an unknown time"
-
-
-class TestSeedTestmonStatus:
-    """QS-286 AC#4: `seed_testmon_status` — distinct message + 4-code exit
-    for every originating marker condition. Read-only."""
-
-    @pytest.fixture(autouse=True)
-    def _redirect(self, tmp_path: Path):
-        with patch.object(quality_gate, "SEED_STATUS", tmp_path / ".testmondata.seed-status"):
-            yield
-
-    def _write(self, marker: object) -> None:
-        quality_gate.SEED_STATUS.write_text(json.dumps(marker))
-
-    def test_ok_exits_0(self, capsys: pytest.CaptureFixture[str]) -> None:
-        self._write({"state": "ok", "finished": 100.0})
-        assert quality_gate.seed_testmon_status() == 0
-        out = capsys.readouterr().out
-        assert "safe to close" in out.lower()
-        # review-fix #02: epoch is rendered as a readable UTC ISO string, not
-        # the raw float.
-        assert "100.0" not in out
-        assert quality_gate._fmt_seed_time(100.0) in out
-
-    def test_running_alive_exits_4(self, capsys: pytest.CaptureFixture[str]) -> None:
-        self._write({"state": "running", "pid": 42, "started": 1.0})
-        with patch.object(quality_gate, "_pid_alive", return_value=True):
-            assert quality_gate.seed_testmon_status() == 4
-        out = capsys.readouterr().out
-        assert "still running" in out.lower()
-        assert quality_gate._fmt_seed_time(1.0) in out  # started rendered readably
-
-    def test_running_dead_exits_1_interrupted(self, capsys: pytest.CaptureFixture[str]) -> None:
-        self._write({"state": "running", "pid": 42, "started": 1.0})
-        with patch.object(quality_gate, "_pid_alive", return_value=False):
-            assert quality_gate.seed_testmon_status() == 1
-        assert "interrupted" in capsys.readouterr().out.lower()
-
-    def test_incomplete_exits_1(self, capsys: pytest.CaptureFixture[str]) -> None:
-        self._write({"state": "incomplete", "returncode": 2})
-        assert quality_gate.seed_testmon_status() == 1
-        assert "finished with errors" in capsys.readouterr().out.lower()
-
-    def test_skipped_exits_1(self, capsys: pytest.CaptureFixture[str]) -> None:
-        self._write({"state": "skipped", "reason": "pytest-testmon not importable"})
-        assert quality_gate.seed_testmon_status() == 1
-        out = capsys.readouterr().out.lower()
-        assert "skipped" in out and "no baseline was written" in out
-
-    def test_missing_marker_exits_3(self, capsys: pytest.CaptureFixture[str]) -> None:
-        assert not quality_gate.SEED_STATUS.exists()
-        assert quality_gate.seed_testmon_status() == 3
-        assert "no baseline refresh" in capsys.readouterr().out.lower()
-
-    def test_unparseable_marker_exits_3(self, capsys: pytest.CaptureFixture[str]) -> None:
-        quality_gate.SEED_STATUS.write_text("{not json")
-        assert quality_gate.seed_testmon_status() == 3
-        assert "unreadable" in capsys.readouterr().out.lower()
-
-    def test_unknown_state_exits_3(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """A parseable marker with an unexpected state is treated as unreadable."""
-        self._write({"state": "bogus"})
-        assert quality_gate.seed_testmon_status() == 3
-        assert "unreadable" in capsys.readouterr().out.lower()
-
-    # review-fix #01 must-fix: malformed-but-parseable markers must route to
-    # the unreadable→3 path, never crash the read-only status command.
-    @pytest.mark.parametrize(
-        "payload",
-        [5, "x", None, [1], 3.14],
-        ids=["int", "str", "null", "array", "float"],
-    )
-    def test_non_dict_payload_exits_3(self, payload: object, capsys: pytest.CaptureFixture[str]) -> None:
-        self._write(payload)
-        assert quality_gate.seed_testmon_status() == 3  # no AttributeError
-        assert "unreadable" in capsys.readouterr().out.lower()
-
-    # review-fix #01 must-fix + #02 should-fix: a `running` marker whose pid is
-    # not a positive, non-bool int is unreadable → 3, and must never reach the
-    # `os.kill` seam. Covers missing/null/str/float pids (would TypeError) AND
-    # pid 0 / -1 / bool (would target the process group / all processes and
-    # spuriously report "still running").
-    @pytest.mark.parametrize(
-        "marker",
-        [
-            {"state": "running"},
-            {"state": "running", "pid": None},
-            {"state": "running", "pid": "x"},
-            {"state": "running", "pid": 1.5},
-            {"state": "running", "pid": 0},
-            {"state": "running", "pid": -1},
-            {"state": "running", "pid": True},
-        ],
-        ids=["no-pid", "pid-null", "pid-str", "pid-float", "pid-zero", "pid-neg", "pid-bool"],
-    )
-    def test_running_with_bad_pid_exits_3(self, marker: dict, capsys: pytest.CaptureFixture[str]) -> None:
-        """A `running` marker without a positive, non-bool int pid is
-        unreadable — never reaches `_pid_alive`/`os.kill`."""
-        self._write(marker)
-        with (
-            patch.object(quality_gate, "_pid_alive") as mock_alive,
-            patch.object(quality_gate.os, "kill") as mock_kill,
-        ):
-            assert quality_gate.seed_testmon_status() == 3  # no TypeError, no false "running"
-        mock_alive.assert_not_called()  # bad pid never hits the syscall seam
-        mock_kill.assert_not_called()
-        assert "unreadable" in capsys.readouterr().out.lower()
-
-    def test_running_out_of_range_pid_interrupted_no_crash(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """review-fix #04 must-fix: a positive pid beyond pid_t (10**19) passes
-        the positivity guard, reaches the real os.kill (→ OverflowError), and is
-        treated as dead → interrupted (exit 1), never crashing the query."""
-        self._write({"state": "running", "pid": 10**19, "started": 1.0})
-        assert quality_gate.seed_testmon_status() == 1  # no OverflowError
-        assert "interrupted" in capsys.readouterr().out.lower()
-
-    # review-fix #01 nice-to-have: a marker missing a display-only field prints
-    # a readable placeholder, not literal "None" — and keeps its exit code.
-    def test_ok_missing_finished_prints_placeholder(self, capsys: pytest.CaptureFixture[str]) -> None:
-        self._write({"state": "ok"})
-        assert quality_gate.seed_testmon_status() == 0
-        out = capsys.readouterr().out
-        assert "None" not in out
-        assert "an unknown time" in out
-
-    # review-fix #03 must-fix: a non-finite / out-of-range epoch in a marker
-    # must not crash the read-only status query — it placeholders and keeps
-    # its exit code. json.dumps emits Infinity/-Infinity/NaN literals that
-    # json.loads accepts, mirroring a torn / hand-edited marker.
-    @pytest.mark.parametrize(
-        "finished",
-        [float("inf"), float("-inf"), float("nan"), 10**400],
-        ids=["inf", "-inf", "nan", "huge-int"],
-    )
-    def test_ok_with_bad_epoch_placeholders_no_crash(
-        self, finished: object, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        self._write({"state": "ok", "finished": finished})
-        assert quality_gate.seed_testmon_status() == 0  # no OverflowError/ValueError
-        out = capsys.readouterr().out
-        assert "safe to close" in out.lower()
-        assert "an unknown time" in out
-
-    @pytest.mark.parametrize(
-        "started",
-        [float("inf"), float("-inf"), float("nan"), 10**400],
-        ids=["inf", "-inf", "nan", "huge-int"],
-    )
-    def test_running_with_bad_epoch_placeholders_no_crash(
-        self, started: object, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        self._write({"state": "running", "pid": 42, "started": started})
-        with patch.object(quality_gate, "_pid_alive", return_value=True):
-            assert quality_gate.seed_testmon_status() == 4  # no crash before exit 4
-        out = capsys.readouterr().out
-        assert "still running" in out.lower()
-        assert "an unknown time" in out
-
-    def test_incomplete_missing_returncode_prints_placeholder(self, capsys: pytest.CaptureFixture[str]) -> None:
-        self._write({"state": "incomplete"})
-        assert quality_gate.seed_testmon_status() == 1
-        out = capsys.readouterr().out
-        assert "None" not in out
-        assert "exit unknown" in out
-
-    def test_reader_is_read_only(self) -> None:
-        """AC#4: no pytest / coverage / testmon import — the reader touches
-        none of the heavy seams."""
-        self._write({"state": "ok", "finished": 1.0})
-        with (
-            patch.object(quality_gate, "_stream_pytest") as mock_stream,
-            patch.object(quality_gate, "_testmon_available") as mock_probe,
-            patch.object(quality_gate, "_rebuild_testmon_baseline") as mock_rebuild,
-        ):
-            quality_gate.seed_testmon_status()
-        mock_stream.assert_not_called()
-        mock_probe.assert_not_called()
-        mock_rebuild.assert_not_called()
-
-
-# ---------------------------------------------------------------------------
-# QS-299 — inline follower + last-wins preemption
-# ---------------------------------------------------------------------------
+# --- The seed's marker, lock and preemption ---
 
 
 import contextlib as _contextlib  # noqa: E402 — local alias for the fake-lock helper
@@ -4358,14 +4382,6 @@ class TestReadSeedMarker:
         quality_gate.SEED_STATUS.write_text(json.dumps({"state": "ok", "token": "t"}))
         assert quality_gate._read_seed_marker() == {"state": "ok", "token": "t"}
 
-    def test_status_keeps_distinct_missing_vs_unreadable(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """AC#7: the extraction must NOT collapse the two distinct messages."""
-        assert quality_gate.seed_testmon_status() == 3
-        assert "no baseline refresh" in capsys.readouterr().out.lower()
-        quality_gate.SEED_STATUS.write_text("{not json")
-        assert quality_gate.seed_testmon_status() == 3
-        assert "unreadable" in capsys.readouterr().out.lower()
-
 
 class TestSeedLock:
     """QS-299: `_seed_lock` — best-effort advisory lock (yields acquired flag)."""
@@ -4384,12 +4400,35 @@ class TestSeedLock:
         with quality_gate._seed_lock() as locked:
             assert locked is True
 
-    def test_yields_false_when_flock_busy(self) -> None:
+    def test_yields_false_when_the_lock_stays_held(self) -> None:
         with (
+            patch.object(quality_gate, "_SEED_LOCK_WAIT_S", 0.0),
             patch.object(quality_gate.fcntl, "flock", side_effect=OSError("busy")),
             quality_gate._seed_lock() as locked,
         ):
             assert locked is False
+
+    def test_waits_for_a_lock_that_is_released(self) -> None:
+        """A seed that starts while another one swaps its baseline in waits for the swap."""
+        holder = open(quality_gate._seed_lock_path(), "a", encoding="utf-8")  # noqa: SIM115
+        quality_gate.fcntl.flock(holder.fileno(), quality_gate.fcntl.LOCK_EX)
+        released: list[float] = []
+
+        def release() -> None:
+            time.sleep(0.3)
+            released.append(time.monotonic())
+            quality_gate.fcntl.flock(holder.fileno(), quality_gate.fcntl.LOCK_UN)
+
+        thread = threading.Thread(target=release)
+        thread.start()
+        try:
+            with quality_gate._seed_lock() as locked:
+                acquired_at = time.monotonic()
+                assert locked is True
+        finally:
+            thread.join()
+            holder.close()
+        assert released and acquired_at >= released[0]
 
     def test_yields_false_when_lockfile_unopenable(self, tmp_path: Path) -> None:
         bad = tmp_path / "nonexistent-dir" / "x.seed-status"
@@ -4582,675 +4621,112 @@ class TestClaimAndPreempt:
         assert "skipping preemption" in capsys.readouterr().err
 
 
-class TestWriteCompletionIfOwner:
-    """QS-299 AC#5: token-guarded completion write."""
+class TestFinishSeed:
+    """`_finish_seed`: only the seed that still owns the marker installs and writes it."""
 
-    @pytest.fixture(autouse=True)
-    def _redirect(self, tmp_path: Path):
-        with patch.object(quality_gate, "SEED_STATUS", tmp_path / ".testmondata.seed-status"):
-            yield
-
-    def test_writes_when_token_matches(self) -> None:
+    def test_owner_installs_and_marks_ok(self, baseline_dir: Path) -> None:
+        current = _testmon_db(baseline_dir / ".testmondata", note="old")
+        _testmon_db(quality_gate.SEED_SIDE, note="new")
         quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "me"}))
-        with patch.object(quality_gate, "_seed_lock", _fake_lock_factory(True)):
-            quality_gate._write_completion_if_owner("me", "ok", returncode=0)
+        assert quality_gate._finish_seed("me", None, returncode=0) is True
+        assert _db_note(current) == "new"
+        assert json.loads(quality_gate.SEED_STATUS.read_text()) == {"state": "ok", "token": "me", "returncode": 0}
+
+    def test_owner_with_a_problem_drops_the_side_file(self, baseline_dir: Path) -> None:
+        current = _testmon_db(baseline_dir / ".testmondata", note="old")
+        _testmon_db(quality_gate.SEED_SIDE, note="new")
+        quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "me"}))
+        assert quality_gate._finish_seed("me", "pytest exited 3", returncode=3) is False
+        assert _db_note(current) == "old"
+        assert not quality_gate.SEED_SIDE.exists()
         marker = json.loads(quality_gate.SEED_STATUS.read_text())
-        assert marker == {"state": "ok", "token": "me", "returncode": 0}
+        assert marker == {"state": "incomplete", "token": "me", "problem": "pytest exited 3", "returncode": 3}
 
-    def test_skips_when_token_differs(self) -> None:
-        quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "winner"}))
-        with patch.object(quality_gate, "_seed_lock", _fake_lock_factory(True)):
-            quality_gate._write_completion_if_owner("me", "ok", returncode=0)
-        # Winner's marker untouched.
-        assert json.loads(quality_gate.SEED_STATUS.read_text())["token"] == "winner"
+    @pytest.mark.parametrize("marker", [{"state": "running", "token": "winner"}, None], ids=["foreign", "missing"])
+    def test_non_owner_touches_nothing(self, baseline_dir: Path, marker: dict | None) -> None:
+        current = _testmon_db(baseline_dir / ".testmondata", note="old")
+        _testmon_db(quality_gate.SEED_SIDE, note="the winner's")
+        if marker is not None:
+            quality_gate.SEED_STATUS.write_text(json.dumps(marker))
+        assert quality_gate._finish_seed("me", None, returncode=0) is False
+        assert _db_note(current) == "old"
+        assert _db_note(quality_gate.SEED_SIDE) == "the winner's"
+        assert (json.loads(quality_gate.SEED_STATUS.read_text()) if marker else None) == marker
 
-    def test_skips_when_marker_missing(self) -> None:
-        with patch.object(quality_gate, "_seed_lock", _fake_lock_factory(True)):
-            quality_gate._write_completion_if_owner("me", "ok", returncode=0)
-        assert not quality_gate.SEED_STATUS.exists()
+    def test_without_the_lock_nothing_is_installed(self, baseline_dir: Path) -> None:
+        current = _testmon_db(baseline_dir / ".testmondata", note="old")
+        _testmon_db(quality_gate.SEED_SIDE, note="new")
+        quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "me"}))
+        with patch.object(quality_gate, "_seed_lock", _fake_lock_factory(False)):
+            assert quality_gate._finish_seed("me", None) is False
+        assert _db_note(current) == "old"
+        assert json.loads(quality_gate.SEED_STATUS.read_text())["problem"] == "the seed lock is held"
+
+    def test_a_failed_swap_is_a_problem(self, baseline_dir: Path) -> None:
+        current = _testmon_db(baseline_dir / ".testmondata", note="old")
+        _testmon_db(quality_gate.SEED_SIDE, note="new")
+        quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "me"}))
+        with patch.object(quality_gate, "_install_baseline", side_effect=OSError("read-only file system")):
+            assert quality_gate._finish_seed("me", None) is False
+        assert _db_note(current) == "old"
+        assert "read-only file system" in json.loads(quality_gate.SEED_STATUS.read_text())["problem"]
 
 
-class TestSeedTestmonTokenPreemption:
-    """QS-299: `seed_testmon(token, detached)` wiring — token invariant,
-    detach gating, preemption, token-guarded completion."""
+class TestBaselineCli:
+    """`main()` wiring of --seed-testmon, --detached and --adopt-testmon."""
 
-    @pytest.fixture(autouse=True)
-    def _stub(self, tmp_path: Path):
+    @pytest.mark.parametrize("detached", [False, True])
+    def test_seed_testmon_passes_detached(self, detached: bool) -> None:
+        argv = ["quality_gate.py", "--seed-testmon", *(["--detached"] if detached else [])]
         with (
-            patch.object(quality_gate, "_rebuild_testmon_baseline"),
-            patch.object(quality_gate, "SEED_STATUS", tmp_path / ".testmondata.seed-status"),
-            patch.object(quality_gate, "_seed_lock", _fake_lock_factory(True)),
-        ):
-            yield
-
-    def _marker(self) -> dict:
-        return json.loads(quality_gate.SEED_STATUS.read_text())
-
-    def test_uses_given_token_end_to_end(self) -> None:
-        with (
-            patch.object(quality_gate, "_testmon_available", return_value=True),
-            patch.object(quality_gate, "_build_seed_testmon_cmd", return_value=["S"]),
-            patch.object(quality_gate, "_find_running_predecessor", return_value=None),
-            patch.object(quality_gate, "_stream_pytest", return_value={"returncode": 0}),
-        ):
-            assert quality_gate.seed_testmon(token="tok123") == 0
-        assert self._marker()["token"] == "tok123"
-
-    def test_generates_token_when_absent(self) -> None:
-        with (
-            patch.object(quality_gate, "_testmon_available", return_value=True),
-            patch.object(quality_gate, "_build_seed_testmon_cmd", return_value=["S"]),
-            patch.object(quality_gate, "_find_running_predecessor", return_value=None),
-            patch.object(quality_gate, "_stream_pytest", return_value={"returncode": 0}),
-        ):
-            assert quality_gate.seed_testmon() == 0
-        token = self._marker()["token"]
-        assert isinstance(token, str) and len(token) == 32  # uuid4().hex
-
-    def test_skipped_marker_carries_token(self) -> None:
-        with patch.object(quality_gate, "_testmon_available", return_value=False):
-            assert quality_gate.seed_testmon(token="tokX") == 3
-        marker = self._marker()
-        assert marker["state"] == "skipped" and marker["token"] == "tokX"
-
-    def test_detached_true_calls_setsid_and_records_pgid(self) -> None:
-        with (
-            patch.object(quality_gate, "_testmon_available", return_value=True),
-            patch.object(quality_gate, "_build_seed_testmon_cmd", return_value=["S"]),
-            patch.object(quality_gate, "_find_running_predecessor", return_value=None),
-            patch.object(quality_gate, "_detach_session", return_value=555) as mock_detach,
-            patch.object(quality_gate, "_stream_pytest", return_value={"returncode": 0}),
-        ):
-            # capture the running marker mid-pass (completion marker drops pgid).
-            seen: dict = {}
-            with patch.object(
-                quality_gate,
-                "_stream_pytest",
-                side_effect=lambda *a, **k: (seen.update(self._marker()), {"returncode": 0})[1],
-            ):
-                assert quality_gate.seed_testmon(token="t", detached=True) == 0
-        mock_detach.assert_called_once_with()
-        assert seen["pgid"] == 555
-
-    def test_detached_false_skips_setsid(self) -> None:
-        with (
-            patch.object(quality_gate, "_testmon_available", return_value=True),
-            patch.object(quality_gate, "_build_seed_testmon_cmd", return_value=["S"]),
-            patch.object(quality_gate, "_find_running_predecessor", return_value=None),
-            patch.object(quality_gate, "_detach_session") as mock_detach,
-            patch.object(quality_gate, "_stream_pytest", return_value={"returncode": 0}),
-        ):
-            assert quality_gate.seed_testmon(token="t", detached=False) == 0
-        mock_detach.assert_not_called()
-
-    def test_preempts_live_predecessor(self) -> None:
-        with (
-            patch.object(quality_gate, "_testmon_available", return_value=True),
-            patch.object(quality_gate, "_build_seed_testmon_cmd", return_value=["S"]),
-            patch.object(quality_gate, "_find_running_predecessor", return_value=(42, 40)),
-            patch.object(quality_gate, "_terminate_process_group") as mock_kill,
-            patch.object(quality_gate, "_stream_pytest", return_value={"returncode": 0}),
-        ):
-            assert quality_gate.seed_testmon(token="t2") == 0
-        mock_kill.assert_called_once_with(40, 42)
-
-    def test_completion_write_is_token_guarded(self) -> None:
-        """AC#5: a preempted run (marker flipped to a foreign token during the
-        pass) must NOT clobber the winner's marker on completion."""
-        with (
-            patch.object(quality_gate, "_testmon_available", return_value=True),
-            patch.object(quality_gate, "_build_seed_testmon_cmd", return_value=["S"]),
-            patch.object(quality_gate, "_find_running_predecessor", return_value=None),
-            patch.object(
-                quality_gate,
-                "_stream_pytest",
-                # a fresher seed claims the marker while we run.
-                side_effect=lambda *a, **k: (
-                    quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "winner"})),
-                    {"returncode": 0},
-                )[1],
-            ),
-        ):
-            assert quality_gate.seed_testmon(token="loser") == 0
-        assert json.loads(quality_gate.SEED_STATUS.read_text())["token"] == "winner"
-
-
-class TestParseSeedProgress:
-    """QS-299 AC#2: last-match parse of the live `_stream_pytest` progress format."""
-
-    def test_parses_live_captured_format(self) -> None:
-        # The exact line _stream_pytest synthesizes under -n auto (captured live).
-        line = "  pytest: 21% (72/330) | passed=72 failed=0 errors=0\n"
-        assert quality_gate._parse_seed_progress(line) == (21, 72, 330)
-
-    def test_takes_last_match(self) -> None:
-        log = (
-            "  pytest: 21% (72/330) | passed=72 failed=0 errors=0\n"
-            "  pytest: 65% (216/330) | passed=216 failed=0 errors=0\n"
-        )
-        assert quality_gate._parse_seed_progress(log) == (65, 216, 330)
-
-    def test_does_not_match_done_line(self) -> None:
-        assert quality_gate._parse_seed_progress("  pytest: done (330/330) | passed=329\n") is None
-
-    def test_none_when_empty(self) -> None:
-        assert quality_gate._parse_seed_progress("") is None
-
-    def test_production_format_still_parses(self) -> None:
-        """Regression tripwire: if `_stream_pytest`'s format drifts, this breaks."""
-        # Reconstruct the exact production f-string.
-        pct, current, total, lp, lf, le = 43, 144, 330, 144, 0, 0
-        line = f"  pytest: {pct}% ({current}/{total}) | passed={lp} failed={lf} errors={le}\n"
-        assert quality_gate._parse_seed_progress(line) == (43, 144, 330)
-
-
-class TestFmtElapsed:
-    """QS-299: `_fmt_elapsed` renders mm:ss."""
-
-    @pytest.mark.parametrize(
-        ("seconds", "expected"),
-        [(0, "00:00"), (5, "00:05"), (65, "01:05"), (3661, "61:01"), (-3, "00:00")],
-    )
-    def test_formats(self, seconds: float, expected: str) -> None:
-        assert quality_gate._fmt_elapsed(seconds) == expected
-
-
-class TestMarkerElapsed:
-    """QS-299 AC#2: wall-clock elapsed from `started`."""
-
-    def test_now_minus_started(self) -> None:
-        with patch.object(quality_gate.time, "time", return_value=100.0):
-            assert quality_gate._marker_elapsed({"started": 40.0}) == 60.0
-
-    @pytest.mark.parametrize(
-        "started",
-        [None, "x", True, float("inf"), float("nan"), 10**400],
-        ids=["none", "str", "bool", "inf", "nan", "huge"],
-    )
-    def test_bad_started_is_zero(self, started: object) -> None:
-        with patch.object(quality_gate.time, "time", return_value=100.0):
-            assert quality_gate._marker_elapsed({"started": started}) == 0.0
-
-    def test_never_negative(self) -> None:
-        with patch.object(quality_gate.time, "time", return_value=10.0):
-            assert quality_gate._marker_elapsed({"started": 40.0}) == 0.0
-
-
-class TestPrintSeedProgress:
-    """QS-299 AC#2: progress line format + degraded fallback."""
-
-    def test_full_format(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with (
-            patch.object(quality_gate, "_read_seed_log_tail", return_value="  pytest: 21% (72/330) | x\n"),
-            patch.object(quality_gate, "_marker_elapsed", return_value=65.0),
-        ):
-            quality_gate._print_seed_progress({"started": 1.0})
-        out = capsys.readouterr().out
-        # QS-299 review-fix #01 (finding #2): plain-ASCII separator (no `·`).
-        assert "refreshing baseline: 72/330 tests (21%) - elapsed 01:05" in out
-        assert "·" not in out
-
-    def test_degraded_when_unparseable(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with (
-            patch.object(quality_gate, "_read_seed_log_tail", return_value="no progress here"),
-            patch.object(quality_gate, "_marker_elapsed", return_value=5.0),
-        ):
-            quality_gate._print_seed_progress({"started": 1.0})
-        out = capsys.readouterr().out
-        assert "refreshing baseline: elapsed 00:05" in out
-        assert "tests" not in out
-
-
-class TestReadSeedLogTail:
-    """QS-299: `_read_seed_log_tail` — best-effort TAIL read (review-fix #01 #5)."""
-
-    def test_reads_content(self, tmp_path: Path) -> None:
-        log = tmp_path / "seed.log"
-        log.write_text("hello")
-        with patch.object(quality_gate, "SEED_LOG", log):
-            assert quality_gate._read_seed_log_tail() == "hello"
-
-    def test_missing_returns_empty(self, tmp_path: Path) -> None:
-        with patch.object(quality_gate, "SEED_LOG", tmp_path / "nope.log"):
-            assert quality_gate._read_seed_log_tail() == ""
-
-    def test_reads_only_the_tail(self, tmp_path: Path) -> None:
-        """A large log is not read whole: only ~`_SEED_LOG_TAIL_BYTES` come back,
-        and the freshest progress line (at the end) survives + parses."""
-        log = tmp_path / "seed.log"
-        head = "OLD 0% (0/330)\n" * 5000  # far bigger than the tail window
-        tail_line = "  pytest: 99% (327/330) | passed=327 failed=0 errors=0\n"
-        log.write_text(head + tail_line)
-        with patch.object(quality_gate, "SEED_LOG", log):
-            out = quality_gate._read_seed_log_tail()
-        assert len(out) <= quality_gate._SEED_LOG_TAIL_BYTES
-        assert len(out) < len(head)  # NOT the whole file
-        assert quality_gate._parse_seed_progress(out) == (99, 327, 330)
-
-    def test_tail_smaller_than_window_returns_all(self, tmp_path: Path) -> None:
-        log = tmp_path / "seed.log"
-        log.write_text("short content")
-        with patch.object(quality_gate, "SEED_LOG", log):
-            assert quality_gate._read_seed_log_tail() == "short content"
-
-
-class TestSeedTestmonFollow:
-    """QS-299 AC#1/#2: the inline follower's exit table + progress line."""
-
-    @pytest.fixture(autouse=True)
-    def _seams(self, tmp_path: Path):
-        """Redirect SEED_STATUS + neutralize sleep; each test drives the clock
-        and marker reads via its own patches."""
-        with (
-            patch.object(quality_gate, "SEED_STATUS", tmp_path / ".testmondata.seed-status"),
-            patch.object(quality_gate.time, "sleep"),
-            patch.object(quality_gate.time, "monotonic", return_value=0.0),
-        ):
-            yield
-
-    def test_ok_exits_0(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with patch.object(quality_gate, "_read_seed_marker", return_value={"token": "t", "state": "ok"}):
-            assert quality_gate.seed_testmon_follow("t") == 0
-        out = capsys.readouterr().out.lower()
-        assert "safe to close" in out
-        assert out.isascii()  # review-fix #01 (#2): no non-ASCII glyphs
-
-    def test_output_is_ascii_only(self) -> None:
-        """review-fix #01 (finding #2): every verdict/progress line is plain
-        ASCII, so piping under a non-UTF-8 locale can never raise."""
-        markers = [
-            {"token": "t", "state": "ok"},
-            {"token": "t", "state": "incomplete"},
-            {"token": "t", "state": "skipped", "reason": "x"},
-            {"token": "other", "state": "running"},
-        ]
-        for m in markers:
-            with patch.object(quality_gate, "_read_seed_marker", return_value=m):
-                buf = io.StringIO()
-                with patch("sys.stdout", buf):
-                    quality_gate.seed_testmon_follow("t")
-                assert buf.getvalue().isascii(), m
-
-    def test_foreign_marker_past_grace_exits_5_unconfirmed(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """review-fix #01/#02 (findings #1/#3): a foreign token that persists the
-        whole startup grace (our seed never claims) → exit 5 with the SOFTENED
-        "could not confirm" message (it may just be a slow cold-start), not a
-        definite supersession."""
-        with patch.object(quality_gate, "_read_seed_marker", return_value={"token": "other", "state": "running"}):
-            assert quality_gate.seed_testmon_follow("t") == 5
-        out = capsys.readouterr().out.lower()
-        assert "waiting for baseline refresh" in out  # grace polled first
-        assert "could not confirm" in out and "--seed-testmon-status" in out
-        assert "safe to close" in out
-        assert out.isascii()
-
-    def test_stale_foreign_marker_then_own_claim_streams_progress(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """review-fix #01 (finding #1) MUST-FIX: a stale foreign marker present at
-        startup must NOT trigger a spurious exit 5 — once our own seed claims the
-        marker within the grace window we stream our own progress to completion."""
-        stale = {"token": "prev-task", "state": "running", "pid": 7}
-        mine_running = {"token": "t", "state": "running", "pid": 42, "started": 1.0}
-        mine_ok = {"token": "t", "state": "ok"}
-        with (
-            patch.object(
-                quality_gate,
-                "_read_seed_marker",
-                side_effect=[stale, stale, mine_running, mine_ok],
-            ),
-            patch.object(quality_gate, "_pid_alive", return_value=True),
-            patch.object(quality_gate, "_print_seed_progress") as mock_prog,
-        ):
-            assert quality_gate.seed_testmon_follow("t") == 0
-        out = capsys.readouterr().out.lower()
-        assert "waiting for baseline refresh" in out  # tolerated the stale marker
-        assert "fresher baseline" not in out  # no spurious supersession
-        mock_prog.assert_called_once()  # streamed our own progress
-        assert "safe to close" in out
-
-    def test_own_token_then_foreign_reports_taken_over(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """review-fix #03 (finding #1): our token owned the marker (`running(T)`),
-        then a foreign token owns it (`running(U)`) — the reachable production
-        ordering `running(T) → ok(T) → running(U)` OR `running(T) → running(U)`.
-        The token-guarded single marker means `ok(T)` is unrecoverable, so the
-        follower reports HONEST uncertainty (exit 5), never a false "was
-        stopped"/"fresher" claim, and never a fabricated completion."""
-        mine = {"token": "t", "state": "running", "pid": 42, "started": 1.0}
-        foreign = {"token": "U", "state": "running", "pid": 99}
-        with (
-            # only 2 reads now — the dead recovery re-read was removed.
-            patch.object(quality_gate, "_read_seed_marker", side_effect=[mine, foreign]),
-            patch.object(quality_gate, "_pid_alive", return_value=True),
-            patch.object(quality_gate, "_print_seed_progress"),
-        ):
-            assert quality_gate.seed_testmon_follow("t") == 5
-        out = capsys.readouterr().out.lower()
-        assert "another baseline refresh now holds the marker" in out
-        assert "either completed or was superseded" in out
-        assert "--seed-testmon-status" in out and "safe to close" in out
-        # honest — neither a false "stopped" nor a fabricated completion:
-        assert "was stopped" not in out
-        assert "[ok]" not in out
-        assert out.isascii()
-
-    def test_incomplete_exits_1(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with patch.object(quality_gate, "_read_seed_marker", return_value={"token": "t", "state": "incomplete"}):
-            assert quality_gate.seed_testmon_follow("t") == 1
-        assert "may be partial" in capsys.readouterr().out.lower()
-
-    def test_skipped_exits_1_benign(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with patch.object(
-            quality_gate,
-            "_read_seed_marker",
-            return_value={"token": "t", "state": "skipped", "reason": "no testmon"},
-        ):
-            assert quality_gate.seed_testmon_follow("t") == 1
-        out = capsys.readouterr().out.lower()
-        assert "skipped" in out and "no baseline was written" in out and "safe to close" in out
-
-    def test_unknown_state_exits_3(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with patch.object(quality_gate, "_read_seed_marker", return_value={"token": "t", "state": "bogus"}):
-            assert quality_gate.seed_testmon_follow("t") == 3
-        assert "unreadable" in capsys.readouterr().out.lower()
-
-    def test_running_alive_prints_progress_then_completes(self, capsys: pytest.CaptureFixture[str]) -> None:
-        markers = [
-            {"token": "t", "state": "running", "pid": 42, "started": 1.0},
-            {"token": "t", "state": "ok"},
-        ]
-        with (
-            patch.object(quality_gate, "_read_seed_marker", side_effect=markers),
-            patch.object(quality_gate, "_pid_alive", return_value=True),
-            patch.object(quality_gate, "_print_seed_progress") as mock_prog,
-        ):
-            assert quality_gate.seed_testmon_follow("t") == 0
-        mock_prog.assert_called_once()
-        assert "safe to close" in capsys.readouterr().out.lower()
-
-    def test_running_past_max_wait_exits_4(self, capsys: pytest.CaptureFixture[str]) -> None:
-        # deadline = monotonic()[0] + MAX_WAIT; make the in-loop check exceed it.
-        with (
-            patch.object(
-                quality_gate.time,
-                "monotonic",
-                side_effect=[0.0, quality_gate._SEED_FOLLOW_MAX_WAIT_S + 1],
-            ),
-            patch.object(
-                quality_gate,
-                "_read_seed_marker",
-                return_value={"token": "t", "state": "running", "pid": 42, "started": 1.0},
-            ),
-            patch.object(quality_gate, "_pid_alive", return_value=True),
-            patch.object(quality_gate, "_print_seed_progress"),
-        ):
-            assert quality_gate.seed_testmon_follow("t") == 4
-        out = capsys.readouterr().out.lower()
-        # review-fix #05 (finding #4): the minutes are derived from the constant.
-        mins = quality_gate._SEED_FOLLOW_MAX_WAIT_S // 60
-        assert f"still running after {mins}m" in out and "--seed-token t" in out
-
-    def test_running_dead_confirmed_exits_1(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """R1 re-poll: dead pid confirmed on re-read → interrupted."""
-        dead = {"token": "t", "state": "running", "pid": 42, "started": 1.0}
-        with (
-            patch.object(quality_gate, "_read_seed_marker", side_effect=[dead, dead]),
-            patch.object(quality_gate, "_pid_alive", return_value=False),
-        ):
-            assert quality_gate.seed_testmon_follow("t") == 1
-        assert "may be partial" in capsys.readouterr().out.lower()
-
-    def test_running_dead_then_ok_recovers(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """R1 re-poll: marker flips to ok before we conclude interrupted (the
-        re-poll re-read + the top-of-loop re-classify both read the marker)."""
-        dead = {"token": "t", "state": "running", "pid": 42, "started": 1.0}
-        ok = {"token": "t", "state": "ok"}
-        with (
-            patch.object(quality_gate, "_read_seed_marker", side_effect=[dead, ok, ok]),
-            patch.object(quality_gate, "_pid_alive", return_value=False),
-        ):
-            assert quality_gate.seed_testmon_follow("t") == 0
-        assert "safe to close" in capsys.readouterr().out.lower()
-
-    def test_running_dead_then_superseded(self) -> None:
-        """R1 re-poll: token flips (superseded) → exit 5. Reads: initial dead,
-        R1 re-read (new), loop-top (new) → own-token→foreign taken-over verdict."""
-        dead = {"token": "t", "state": "running", "pid": 42, "started": 1.0}
-        new = {"token": "new", "state": "running"}
-        with (
-            patch.object(quality_gate, "_read_seed_marker", side_effect=[dead, new, new]),
-            patch.object(quality_gate, "_pid_alive", return_value=False),
-        ):
-            assert quality_gate.seed_testmon_follow("t") == 5
-
-    def test_running_missing_pid_treated_dead(self, capsys: pytest.CaptureFixture[str]) -> None:
-        no_pid = {"token": "t", "state": "running", "started": 1.0}
-        with (
-            patch.object(quality_gate, "_read_seed_marker", side_effect=[no_pid, no_pid]),
-            patch.object(quality_gate, "_pid_alive") as mock_alive,
-        ):
-            assert quality_gate.seed_testmon_follow("t") == 1
-        # a missing pid never reaches the syscall seam in the first observation.
-        mock_alive.assert_not_called()
-
-    def test_repoll_running_alive_loops_then_completes(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """review-fix #02 (finding #9): the R1 re-poll branch where the re-read is
-        running + my token + pid ALIVE falls through to `continue`; the follower
-        loops once more and then exits 0 on a terminal `ok`."""
-        running = {"token": "t", "state": "running", "pid": 42, "started": 1.0}
-        ok = {"token": "t", "state": "ok"}
-        with (
-            patch.object(quality_gate, "_read_seed_marker", side_effect=[running, running, ok]),
-            # initial observation dead → R1 re-poll; re-read alive → continue.
-            patch.object(quality_gate, "_pid_alive", side_effect=[False, True]),
-            patch.object(quality_gate, "_print_seed_progress"),
-        ):
-            assert quality_gate.seed_testmon_follow("t") == 0
-        assert "safe to close" in capsys.readouterr().out.lower()
-
-    def test_deadline_enforced_on_all_paths_exits_4(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """review-fix #02 (finding #4): the max-wait deadline is checked at the TOP
-        of the loop, so even a flapping marker (None <-> running) that never
-        reaches a terminal state eventually returns exit 4."""
-        running = {"token": "t", "state": "running", "pid": 42, "started": 1.0}
-        big = quality_gate._SEED_FOLLOW_MAX_WAIT_S + 1
-        with (
-            # deadline calc(0), iter1 top(0), iter2 top(0), iter3 top(big)->exit 4
-            patch.object(quality_gate.time, "monotonic", side_effect=[0.0, 0.0, 0.0, big]),
-            # iter1: running(alive) → progress; iter2: None(owned) → re-read running → continue
-            patch.object(quality_gate, "_read_seed_marker", side_effect=[running, None, running]),
-            patch.object(quality_gate, "_pid_alive", return_value=True),
-            patch.object(quality_gate, "_print_seed_progress"),
-        ):
-            assert quality_gate.seed_testmon_follow("t") == 4
-        mins = quality_gate._SEED_FOLLOW_MAX_WAIT_S // 60
-        assert f"still running after {mins}m" in capsys.readouterr().out.lower()
-
-    def test_startup_grace_then_exit_3(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with patch.object(quality_gate, "_read_seed_marker", return_value=None):
-            # SEED_STATUS never created → missing → grace exhausts → exit 3.
-            assert quality_gate.seed_testmon_follow("t") == 3
-        out = capsys.readouterr().out.lower()
-        assert "waiting for baseline refresh" in out and "unreadable" in out
-
-    def test_startup_grace_then_marker_appears(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with patch.object(quality_gate, "_read_seed_marker", side_effect=[None, {"token": "t", "state": "ok"}]):
-            assert quality_gate.seed_testmon_follow("t") == 0
-        out = capsys.readouterr().out.lower()
-        assert "waiting for baseline refresh" in out and "safe to close" in out
-
-    def test_present_but_unreadable_reread_exits_3(self, capsys: pytest.CaptureFixture[str]) -> None:
-        # marker file exists (so not startup grace) but reads as None twice.
-        quality_gate.SEED_STATUS.write_text("{not json")
-        with patch.object(quality_gate, "_read_seed_marker", return_value=None):
-            assert quality_gate.seed_testmon_follow("t") == 3
-        assert "unreadable" in capsys.readouterr().out.lower()
-
-    def test_present_but_unreadable_then_recovers(self) -> None:
-        quality_gate.SEED_STATUS.write_text("{not json")
-        ok = {"token": "t", "state": "ok"}
-        # None (present→re-read), non-None on re-read, then re-classify at loop top.
-        with patch.object(quality_gate, "_read_seed_marker", side_effect=[None, ok, ok]):
-            assert quality_gate.seed_testmon_follow("t") == 0
-
-    def test_is_read_only(self) -> None:
-        """AC#1: no pytest/coverage/testmon seam is touched."""
-        with (
-            patch.object(quality_gate, "_read_seed_marker", return_value={"token": "t", "state": "ok"}),
-            patch.object(quality_gate, "_stream_pytest") as mock_stream,
-            patch.object(quality_gate, "_testmon_available") as mock_probe,
-            patch.object(quality_gate, "_rebuild_testmon_baseline") as mock_rebuild,
-        ):
-            quality_gate.seed_testmon_follow("t")
-        mock_stream.assert_not_called()
-        mock_probe.assert_not_called()
-        mock_rebuild.assert_not_called()
-
-
-class TestSeedFollowCli:
-    """QS-299 AC#6: CLI wiring for --seed-testmon-follow/--seed-token/--detached."""
-
-    def test_follow_passthrough(self) -> None:
-        with (
-            patch("sys.argv", ["quality_gate.py", "--seed-testmon-follow", "--seed-token", "T"]),
-            patch.object(quality_gate, "seed_testmon_follow", return_value=5) as mock_follow,
-            patch.object(quality_gate, "full_run") as mock_scope,
-            pytest.raises(SystemExit) as exc,
-        ):
-            quality_gate.main()
-        assert exc.value.code == 5
-        mock_follow.assert_called_once_with("T")
-        mock_scope.assert_not_called()
-
-    def test_seed_testmon_threads_token_and_detached(self) -> None:
-        with (
-            patch("sys.argv", ["quality_gate.py", "--seed-testmon", "--detached", "--seed-token", "T"]),
+            patch("sys.argv", argv),
             patch.object(quality_gate, "seed_testmon", return_value=0) as mock_seed,
             pytest.raises(SystemExit),
         ):
             quality_gate.main()
-        mock_seed.assert_called_once_with(token="T", detached=True)
+        mock_seed.assert_called_once_with(detached=detached)
 
-    def test_padded_token_is_trimmed_seed(self) -> None:
-        """review-fix #04 (finding #4): a token with surrounding whitespace is
-        accepted and normalized (trimmed) before dispatch."""
+    @pytest.mark.parametrize("code", [0, 1])
+    def test_adopt_testmon_passthrough(self, code: int, tmp_path: Path) -> None:
+        source = tmp_path / ".testmondata"
         with (
-            patch("sys.argv", ["quality_gate.py", "--seed-testmon", "--seed-token", "  abc  "]),
-            patch.object(quality_gate, "seed_testmon", return_value=0) as mock_seed,
-            pytest.raises(SystemExit),
-        ):
-            quality_gate.main()
-        mock_seed.assert_called_once_with(token="abc", detached=False)
-
-    def test_padded_token_is_trimmed_follow(self) -> None:
-        """review-fix #04 (finding #4): the follower receives the trimmed token so
-        it compares strictly identical to the seed's."""
-        with (
-            patch("sys.argv", ["quality_gate.py", "--seed-testmon-follow", "--seed-token", "\tabc\n"]),
-            patch.object(quality_gate, "seed_testmon_follow", return_value=0) as mock_follow,
-            pytest.raises(SystemExit),
-        ):
-            quality_gate.main()
-        mock_follow.assert_called_once_with("abc")
-
-    def test_follow_requires_token(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with (
-            patch("sys.argv", ["quality_gate.py", "--seed-testmon-follow"]),
+            patch("sys.argv", ["quality_gate.py", "--adopt-testmon", str(source)]),
+            patch.object(quality_gate, "adopt_testmon", return_value=code) as mock_adopt,
+            patch.object(quality_gate, "full_run") as mock_full,
             pytest.raises(SystemExit) as exc,
         ):
             quality_gate.main()
-        assert exc.value.code == 2
-        assert "--seed-testmon-follow requires --seed-token" in capsys.readouterr().err
-
-    @pytest.mark.parametrize("blank", ["", "   ", "\t"], ids=["empty", "spaces", "tab"])
-    @pytest.mark.parametrize(
-        "mode",
-        [["--seed-testmon", "--detached"], ["--seed-testmon-follow"]],
-        ids=["seed", "follow"],
-    )
-    def test_empty_or_whitespace_token_exits_2(
-        self, blank: str, mode: list[str], capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """review-fix #01 (finding #3): a blank --seed-token is rejected for BOTH
-        subcommands (never silently treated as absent vs literal)."""
-        with (
-            patch("sys.argv", ["quality_gate.py", *mode, "--seed-token", blank]),
-            patch.object(quality_gate, "seed_testmon") as mock_seed,
-            patch.object(quality_gate, "seed_testmon_follow") as mock_follow,
-            pytest.raises(SystemExit) as exc,
-        ):
-            quality_gate.main()
-        assert exc.value.code == 2
-        assert "--seed-token must not be empty or whitespace" in capsys.readouterr().err
-        mock_seed.assert_not_called()
-        mock_follow.assert_not_called()
+        assert exc.value.code == code
+        mock_adopt.assert_called_once_with(source)
+        mock_full.assert_not_called()
 
     @pytest.mark.parametrize(
         "argv",
         [
-            ["--seed-token", "T"],
-            ["--seed-token", "T", "--impacted"],
             ["--detached"],
-            ["--detached", "--seed-testmon-follow", "--seed-token", "T"],
+            ["--detached", "--impacted"],
+            ["--detached", "--adopt-testmon", "x"],
+            ["--seed-testmon", "--adopt-testmon", "x"],
+            ["--adopt-testmon", "x", "--impacted"],
+            ["--adopt-testmon", "x", "--quick", "tests/test_x.py"],
+            ["--adopt-testmon", "x", "--ci", "lint"],
+            ["--adopt-testmon"],
         ],
-        ids=["stray-token", "token-with-impacted", "stray-detached", "detached-with-follow"],
     )
-    def test_stray_token_or_detached_exits_2(self, argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    def test_usage_errors(self, argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
         with (
             patch("sys.argv", ["quality_gate.py", *argv]),
-            pytest.raises(SystemExit) as exc,
-        ):
-            quality_gate.main()
-        assert exc.value.code == 2
-        err = capsys.readouterr().err
-        assert "only valid with" in err
-
-    @pytest.mark.parametrize(
-        "conflict",
-        [["--impacted"], ["--quick", "tests/test_x.py"]],
-        ids=["impacted", "quick"],
-    )
-    def test_follow_mutex_exits_2(self, conflict: list[str], capsys: pytest.CaptureFixture[str]) -> None:
-        """--seed-testmon-follow vs an execution mode (seed-mode pairs are covered
-        by test_seed_modes_pairwise_mutex_exits_2)."""
-        with (
-            patch("sys.argv", ["quality_gate.py", "--seed-testmon-follow", "--seed-token", "T", *conflict]),
-            patch.object(quality_gate, "seed_testmon_follow") as mock_follow,
-            pytest.raises(SystemExit) as exc,
-        ):
-            quality_gate.main()
-        assert exc.value.code == 2
-        assert "you cannot combine --seed-testmon-follow with" in capsys.readouterr().err
-        mock_follow.assert_not_called()
-
-    @pytest.mark.parametrize(
-        "pair",
-        [
-            ["--seed-testmon", "--seed-testmon-status"],
-            ["--seed-testmon", "--seed-testmon-follow", "--seed-token", "T"],
-            ["--seed-testmon-status", "--seed-testmon-follow", "--seed-token", "T"],
-            # reversed order — the centralized check is order-independent.
-            ["--seed-testmon-status", "--seed-testmon"],
-            ["--seed-testmon-follow", "--seed-token", "T", "--seed-testmon"],
-            ["--seed-testmon-follow", "--seed-token", "T", "--seed-testmon-status"],
-        ],
-        ids=["seed+status", "seed+follow", "status+follow", "status+seed", "follow+seed", "follow+status"],
-    )
-    def test_seed_modes_pairwise_mutex_exits_2(self, pair: list[str], capsys: pytest.CaptureFixture[str]) -> None:
-        """review-fix #02 (finding #2): the three seed subcommands are pairwise
-        mutually exclusive via ONE centralized, order-independent check — neither
-        the seed side nor the follow side silently wins."""
-        with (
-            patch("sys.argv", ["quality_gate.py", *pair]),
             patch.object(quality_gate, "seed_testmon") as mock_seed,
-            patch.object(quality_gate, "seed_testmon_status") as mock_status,
-            patch.object(quality_gate, "seed_testmon_follow") as mock_follow,
+            patch.object(quality_gate, "adopt_testmon") as mock_adopt,
+            patch.object(quality_gate, "check_impacted") as mock_impacted,
             pytest.raises(SystemExit) as exc,
         ):
             quality_gate.main()
         assert exc.value.code == 2
-        assert "mutually exclusive" in capsys.readouterr().err
+        capsys.readouterr()
         mock_seed.assert_not_called()
-        mock_status.assert_not_called()
-        mock_follow.assert_not_called()
+        mock_adopt.assert_not_called()
+        mock_impacted.assert_not_called()
 
 
 class TestImpactedCli:
@@ -5311,44 +4787,9 @@ class TestImpactedCli:
         ):
             quality_gate.main()
         assert exc.value.code == seed_code
-        # QS-299: token + detached are threaded from the CLI (defaults here).
-        mock_seed.assert_called_once_with(token=None, detached=False)
+        mock_seed.assert_called_once_with(detached=False)
         mock_scope.assert_not_called()
 
-    @pytest.mark.parametrize(
-        "conflict",
-        [["--impacted"], ["--quick", "tests/test_x.py"]],
-        ids=["impacted", "quick"],
-    )
-    def test_seed_testmon_status_mutex_exits_2(self, conflict: list[str], capsys: pytest.CaptureFixture[str]) -> None:
-        """AC#5: --seed-testmon-status combined with an execution mode is a usage
-        error (seed-mode pairs → test_seed_modes_pairwise_mutex_exits_2)."""
-        with (
-            patch("sys.argv", ["quality_gate.py", "--seed-testmon-status", *conflict]),
-            patch.object(quality_gate, "seed_testmon_status") as mock_status,
-            patch.object(quality_gate, "seed_testmon") as mock_seed,
-            pytest.raises(SystemExit) as exc,
-        ):
-            quality_gate.main()
-        assert exc.value.code == 2
-        assert "you cannot combine --seed-testmon-status with" in capsys.readouterr().err
-        mock_status.assert_not_called()
-        mock_seed.assert_not_called()
-
-    @pytest.mark.parametrize("status_code", [0, 1, 3, 4], ids=["ok", "rerun", "no-status", "running"])
-    def test_seed_testmon_status_cli_passthrough(self, status_code: int) -> None:
-        """AC#4: --seed-testmon-status short-circuits before scope, returning
-        the reader's exit code verbatim."""
-        with (
-            patch("sys.argv", ["quality_gate.py", "--seed-testmon-status"]),
-            patch.object(quality_gate, "seed_testmon_status", return_value=status_code) as mock_status,
-            patch.object(quality_gate, "full_run") as mock_scope,
-            pytest.raises(SystemExit) as exc,
-        ):
-            quality_gate.main()
-        assert exc.value.code == status_code
-        mock_status.assert_called_once_with()
-        mock_scope.assert_not_called()
 
 
 class TestImpactedDeps:
@@ -5369,16 +4810,12 @@ class TestImpactedDeps:
         gi = (Path(__file__).resolve().parent.parent / ".gitignore").read_text()
         assert any(line.strip() == ".testmondata.seed-status" for line in gi.splitlines())
 
-    def test_seed_status_path_is_repo_root_relative(self) -> None:
-        """QS-286 AC#6 (review-fix #04): the marker constant is anchored under
-        REPO_ROOT (`__file__`-relative, cwd-independent), mirroring TESTMON_DATA
-        — so the detached run and a later status query resolve the same file."""
-        assert quality_gate.SEED_STATUS == quality_gate.REPO_ROOT / ".testmondata.seed-status"
-        assert quality_gate.SEED_STATUS.parent == quality_gate.REPO_ROOT
-        assert quality_gate.SEED_STATUS.is_absolute()
-        # Shares the main worktree's .testmondata directory (same relocation
-        # invariant as the testmon DB).
-        assert quality_gate.SEED_STATUS.parent == quality_gate.TESTMON_DATA.parent
+    @pytest.mark.parametrize("name", [".testmondata.next", ".testmondata.next-wal", ".testmondata.next.copy"])
+    def test_side_baseline_gitignored(self, name: str) -> None:
+        """A seed in flight must not make the checkout look dirty: a release and finish-task refuse a dirty tree."""
+        root = Path(__file__).resolve().parent.parent
+        result = subprocess.run(["git", "check-ignore", "-q", name], cwd=str(root), check=False)
+        assert result.returncode == 0
 
 
 def _run_testmon(repo: Path, *, cov: bool = False, xml: Path | None = None) -> subprocess.CompletedProcess[str]:
@@ -5390,6 +4827,9 @@ def _run_testmon(repo: Path, *, cov: bool = False, xml: Path | None = None) -> s
     cacheprovider is a pytest builtin and stays loaded.
     """
     env = {**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+    # Inside a seed run, `TESTMON_DATAFILE` names the side baseline: these
+    # tests are about `<repo>/.testmondata`.
+    env.pop("TESTMON_DATAFILE", None)
     cmd = [quality_gate.VENV_PYTHON, "-m", "pytest", "--testmon", "-q", "-p", "testmon.pytest_testmon"]
     if cov:
         assert xml is not None
@@ -5522,6 +4962,67 @@ class TestImpactedIntegrationRealTestmon:
         assert not db.exists()
         # With the corrupt DB gone, testmon rebuilds and selects all tests.
         assert _selected_count(_run_testmon(repo)) == 1
+
+
+@pytest.mark.integration
+class TestSeedIntegrationRealTestmon:
+    """A real `--seed-testmon` in a throwaway checkout: real pytest, real testmon, xdist workers."""
+
+    def test_the_seed_builds_aside_then_replaces(self, tmp_path: Path) -> None:
+        if not quality_gate._testmon_available() or not quality_gate._has_xdist():
+            pytest.skip("pytest-testmon / pytest-xdist not importable")
+        repo = tmp_path / "repo"
+        (repo / "scripts" / "qs").mkdir(parents=True)
+        for name in ("quality_gate.py", "targets.py"):
+            shutil.copy2(SCRIPTS_DIR / name, repo / "scripts" / "qs" / name)
+        (repo / "pkg").mkdir()
+        (repo / "tests").mkdir()
+        (repo / "pkg" / "__init__.py").write_text("")
+        (repo / "pkg" / "calc.py").write_text("def add(a, b):\n    return a + b\n")
+        (repo / "tests" / "test_calc.py").write_text(
+            "from pkg.calc import add\n\n\ndef test_add():\n    assert add(1, 2) == 3\n"
+        )
+        # A test that writes down what a test sees while the seed runs.
+        (repo / "tests" / "test_probe.py").write_text(
+            "import os\nimport pathlib\n\n\n"
+            "def test_probe():\n"
+            "    root = pathlib.Path(__file__).parent.parent\n"
+            "    datafile = os.environ.get('TESTMON_DATAFILE')\n"
+            "    current = (root / '.testmondata').read_text()\n"
+            "    (root / 'seen.txt').write_text(f'{datafile}|{current}')\n"
+        )
+        baseline = repo / ".testmondata"
+        baseline.write_text("the previous baseline")
+        env = {
+            **os.environ,
+            "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+            "PYTEST_ADDOPTS": "-p testmon.pytest_testmon -p xdist.plugin",
+        }
+        env.pop("TESTMON_DATAFILE", None)
+        seed = subprocess.run(
+            [sys.executable, str(repo / "scripts" / "qs" / "quality_gate.py"), "--seed-testmon"],
+            cwd=str(tmp_path),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert seed.returncode == 0, seed.stdout + seed.stderr
+        # During the run the tests wrote the side file, and the previous baseline was still there.
+        assert (repo / "seen.txt").read_text() == ".testmondata.next|the previous baseline"
+        # After it, the baseline is the new one, alone.
+        conn = sqlite3.connect(str(baseline))
+        try:
+            assert conn.execute("SELECT count(*) FROM test_execution").fetchone()[0] == 2
+        finally:
+            conn.close()
+        assert sorted(p.name for p in repo.glob(".testmondata*")) == [
+            ".testmondata",
+            ".testmondata.seed-status",
+            ".testmondata.seed-status.lock",
+        ]
+        assert json.loads((repo / ".testmondata.seed-status").read_text())["state"] == "ok"
+        assert _selected_count(_run_testmon(repo)) == 0
 
 
 @pytest.mark.integration
@@ -6146,11 +5647,11 @@ class TestLaneCheckSubcommand:
 
     @pytest.mark.parametrize(
         "conflict",
-        ["--impacted", "--quick", "--seed-testmon", "--seed-testmon-status", "--seed-testmon-follow"],
+        ["--impacted", "--quick", "--seed-testmon", "--adopt-testmon"],
     )
     def test_mutex_ladder_membership(self, conflict: str) -> None:
         argv = ["quality_gate.py", "--lane-check", conflict]
-        if conflict == "--quick":
+        if conflict in ("--quick", "--adopt-testmon"):
             argv.append("tests/qs")
         with patch("sys.argv", argv), pytest.raises(SystemExit) as exc_info:
             quality_gate.main()
