@@ -12,7 +12,7 @@ Two layers:
 Invariant (story §7): never pass the repo root as ``work_dir`` /
 ``out_root`` for a render, and never derive the unbound context from the
 repo's current branch. The standard recipe below forces ``bound`` and
-passes explicit ``templates_dir`` / ``lanes_dir``.
+passes an explicit ``templates_dir``.
 """
 
 from __future__ import annotations
@@ -26,7 +26,6 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATES_DIR = REPO_ROOT / "scripts" / "qs" / "agent_templates"
-LANES_DIR = REPO_ROOT / "docs" / "workflow" / "lanes"
 
 # ``scripts/qs`` is put on ``sys.path`` at test setup by the autouse
 # ``_add_scripts_qs_to_syspath`` fixture in ``tests/qs/conftest.py`` — but
@@ -85,29 +84,24 @@ def test_context_bound_from_kwargs(tmp_path: Path) -> None:
         title="A title",
         labels=["kind:feature", "target:factory"],
         fetch=False,
-        lanes_dir=LANES_DIR,
     )
     assert ctx["facts_state"] == "bound"
     assert ctx["issue"] == 42
     assert ctx["title"] == "A title"
     assert ctx["lane"] == "feature-factory"
-    assert ctx["lane_protocol_state"] == "inlined"
-    assert ctx["lane_protocol"] is not None
+    assert (ctx["kind"], ctx["target"]) == ("feature", "factory")
     assert ctx["story_file"] == "docs/stories/QS-42.story.md"
-    # every key present
-    for key in (
-        "branch", "issue", "title", "labels", "lane", "worktree",
-        "story_file", "lane_protocol", "lane_protocol_state", "model",
-        "facts_state",
-    ):
-        assert key in ctx
+    assert ctx["task_issue"] == "42"
+    assert ctx["task_branch"] == "QS_42"
+    assert ctx["task_worktree"] == str(tmp_path.resolve())
+    assert ctx["task_story"] == "docs/stories/QS-42.story.md"
 
 
 def test_context_default_model_is_policy(tmp_path: Path) -> None:
-    ctx = r.build_render_context(tmp_path, bound=False, fetch=False, lanes_dir=LANES_DIR)
+    ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
     assert ctx["model"] is None
     ctx = r.build_render_context(
-        tmp_path, bound=False, fetch=False, lanes_dir=LANES_DIR, model="inherit"
+        tmp_path, bound=False, fetch=False, model="inherit"
     )
     assert ctx["model"] == "inherit"
 
@@ -115,12 +109,15 @@ def test_context_default_model_is_policy(tmp_path: Path) -> None:
 def test_context_bound_false_forces_unbound(tmp_path: Path, monkeypatch) -> None:
     # Even if the branch parses as QS_99, bound=False forces unbound.
     monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_99")
-    ctx = r.build_render_context(tmp_path, bound=False, fetch=False, lanes_dir=LANES_DIR)
+    ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
     assert ctx["facts_state"] == "unbound"
     assert ctx["issue"] is None
     assert ctx["story_file"] is None
     assert ctx["lane"] is None
-    assert ctx["lane_protocol_state"] == "no_lane"
+    assert ctx["task_issue"] == "<N>"
+    assert ctx["task_branch"] == "QS_<N>"
+    assert ctx["task_worktree"] == "<worktree>"
+    assert ctx["task_story"] == "docs/stories/QS-<N>.story.md"
 
 
 def test_context_branch_qs_number(tmp_path: Path, monkeypatch) -> None:
@@ -129,7 +126,7 @@ def test_context_branch_qs_number(tmp_path: Path, monkeypatch) -> None:
         r.context_mod, "fetch_issue_fields",
         lambda issue: {"title": "T", "labels": ["kind:bug", "target:product"], "body": ""},
     )
-    ctx = r.build_render_context(tmp_path, lanes_dir=LANES_DIR)
+    ctx = r.build_render_context(tmp_path)
     assert ctx["issue"] == 42
     assert ctx["facts_state"] == "bound"
     assert ctx["lane"] == "bug-product"
@@ -137,7 +134,7 @@ def test_context_branch_qs_number(tmp_path: Path, monkeypatch) -> None:
 
 def test_context_branch_main_is_unbound(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(r, "_current_branch", lambda wd: "main")
-    ctx = r.build_render_context(tmp_path, fetch=False, lanes_dir=LANES_DIR)
+    ctx = r.build_render_context(tmp_path, fetch=False)
     assert ctx["issue"] is None
     assert ctx["facts_state"] == "unbound"
 
@@ -148,9 +145,12 @@ def test_context_lookup_failed_nonzero(tmp_path: Path, monkeypatch) -> None:
         r.context_mod, "fetch_issue_fields",
         lambda issue: {"title": "", "labels": [], "body": ""},
     )
-    ctx = r.build_render_context(tmp_path, lanes_dir=LANES_DIR)
+    ctx = r.build_render_context(tmp_path)
     assert ctx["facts_state"] == "lookup_failed"
     assert ctx["issue"] == 7
+    # The issue is known even when its lookup failed: its values are rendered.
+    assert ctx["task_issue"] == "7"
+    assert ctx["lane"] is None
 
 
 def test_context_lookup_failed_filenotfound(tmp_path: Path, monkeypatch) -> None:
@@ -159,75 +159,24 @@ def test_context_lookup_failed_filenotfound(tmp_path: Path, monkeypatch) -> None
 
     monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_7")
     monkeypatch.setattr(r.context_mod, "fetch_issue_fields", _boom)
-    ctx = r.build_render_context(tmp_path, lanes_dir=LANES_DIR)
+    ctx = r.build_render_context(tmp_path)
     assert ctx["facts_state"] == "lookup_failed"
 
 
 def test_context_title_none_bound_defaults(tmp_path: Path) -> None:
     ctx = r.build_render_context(
-        tmp_path, bound=True, issue=42, labels=[], fetch=False, lanes_dir=LANES_DIR,
+        tmp_path, bound=True, issue=42, labels=[], fetch=False,
     )
     # labels=[] (not None) → lane None; title None → "Issue #42"
     assert ctx["title"] == "Issue #42"
     assert ctx["lane"] is None
-    assert ctx["lane_protocol_state"] == "no_lane"
 
 
 def test_context_labels_none_lane_none(tmp_path: Path) -> None:
     ctx = r.build_render_context(
-        tmp_path, bound=True, issue=42, title="T", labels=None, fetch=False, lanes_dir=LANES_DIR,
+        tmp_path, bound=True, issue=42, title="T", labels=None, fetch=False,
     )
     assert ctx["lane"] is None
-
-
-def test_context_file_missing(tmp_path: Path) -> None:
-    empty_lanes = tmp_path / "emptylanes"
-    empty_lanes.mkdir()
-    ctx = r.build_render_context(
-        tmp_path,
-        bound=True,
-        issue=42,
-        title="T",
-        labels=["kind:feature", "target:factory"],
-        fetch=False,
-        lanes_dir=empty_lanes,
-    )
-    assert ctx["lane_protocol_state"] == "file_missing"
-    assert ctx["lane_protocol"] is None
-
-
-def test_context_lane_read_oserror_raises(tmp_path: Path, monkeypatch) -> None:
-    bad_lanes = tmp_path / "badlanes"
-    bad_lanes.mkdir()
-    (bad_lanes / "feature-factory.md").write_text("x")
-
-    def _boom(self, *a, **k):
-        raise OSError("nope")
-
-    monkeypatch.setattr(Path, "read_text", _boom)
-    with pytest.raises(r.RenderError):
-        r.build_render_context(
-            tmp_path,
-            bound=True,
-            issue=42,
-            title="T",
-            labels=["kind:feature", "target:factory"],
-            fetch=False,
-            lanes_dir=bad_lanes,
-        )
-
-
-def test_context_default_lanes_dir(tmp_path: Path) -> None:
-    # No lanes_dir kwarg → falls back to the repo copy (work_dir has none).
-    ctx = r.build_render_context(
-        tmp_path,
-        bound=True,
-        issue=42,
-        title="T",
-        labels=["kind:feature", "target:factory"],
-        fetch=False,
-    )
-    assert ctx["lane_protocol_state"] == "inlined"
 
 
 # ---------------------------------------------------------------------------
@@ -275,8 +224,10 @@ def test_current_branch_empty(monkeypatch) -> None:
 def _synthetic_context(tmp_path: Path, **over) -> dict:
     base = {
         "branch": None, "issue": None, "title": None, "labels": None,
-        "lane": None, "worktree": str(tmp_path), "story_file": None,
-        "lane_protocol": None, "lane_protocol_state": "no_lane",
+        "lane": None, "kind": None, "target": None,
+        "worktree": str(tmp_path), "story_file": None,
+        "task_issue": "<N>", "task_branch": "QS_<N>", "task_worktree": "<worktree>",
+        "task_story": "docs/stories/QS-<N>.story.md",
         "model": "inherit", "facts_state": "unbound",
     }
     base.update(over)
@@ -505,13 +456,10 @@ def test_render_mapping_leaves_an_unnamed_stem_on_the_policy(tmp_path: Path) -> 
 
 def test_default_dirs_work_dir_first(tmp_path: Path) -> None:
     (tmp_path / "scripts" / "qs" / "agent_templates").mkdir(parents=True)
-    (tmp_path / "docs" / "workflow" / "lanes").mkdir(parents=True)
     assert r._default_templates_dir(tmp_path) == tmp_path / "scripts" / "qs" / "agent_templates"
-    assert r._default_lanes_dir(tmp_path) == tmp_path / "docs" / "workflow" / "lanes"
     empty = tmp_path / "empty"
     empty.mkdir()
     assert r._default_templates_dir(empty) == Path(r.__file__).parent / "agent_templates"
-    assert r._default_lanes_dir(empty).name == "lanes"
 
 
 # ---------------------------------------------------------------------------
@@ -574,10 +522,10 @@ def _render_real(tmp_path: Path, *, bound: bool, labels: list[str] | None = None
         ctx = r.build_render_context(
             tmp_path, bound=True, issue=42, title="A title",
             labels=labels if labels is not None else ["kind:feature", "target:factory"],
-            fetch=False, lanes_dir=LANES_DIR,
+            fetch=False,
         )
     else:
-        ctx = r.build_render_context(tmp_path, bound=False, fetch=False, lanes_dir=LANES_DIR)
+        ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
     r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
     return out
 
@@ -633,15 +581,37 @@ def _frontmatter(text: str) -> str:
     return "\n".join(lines[1:close])
 
 
-def test_bound_render_inlines_facts_and_lane_protocol(tmp_path: Path) -> None:
-    """The inlining partition: every orchestrator carries the task's facts, the
-    lane-aware ones also carry their lane file, and a sub-agent carries neither."""
-    out = _render_real(tmp_path, bound=True)
-    lane_text = (LANES_DIR / "feature-factory.md").read_text().strip()
+# Off-limits review macros and finish-task still carry runtime placeholders;
+# they are converted separately.
+_NOT_YET_CONVERTED = {"qs-finish-task", "qs-implement-task", "qs-implement-setup-task"}
+_TASK_PLACEHOLDERS = ("{{issue}}", "{{branch}}", "{{worktree}}", "{{story_file}}")
+
+
+@pytest.mark.parametrize("labels", [["kind:feature", "target:product"], ["kind:bug", "target:product"]])
+def test_bound_render_prints_the_task_values(tmp_path: Path, labels: list[str]) -> None:
+    """Bound: every orchestrator carries the facts, the values are printed in the body,
+    no lane file is inlined; a sub-agent carries no facts."""
+    out = _render_real(tmp_path, bound=True, labels=labels)
+    lane_doc = (REPO_ROOT / "docs" / "workflow" / "lanes" / "bug-product.md").read_text()
+    lane_marker = lane_doc.splitlines()[0]
     for stem in r.ORCHESTRATORS | r.SUBAGENTS:
         text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
         assert ("A title" in text) is (stem in r.ORCHESTRATORS), stem
-        assert (lane_text in text) is (stem in r.LANE_AWARE), stem
+        assert lane_marker not in text, stem
+        if stem in r.ORCHESTRATORS - _NOT_YET_CONVERTED:
+            assert not [p for p in _TASK_PLACEHOLDERS if p in text], stem
+    plan = (out / ".claude" / "agents" / "qs-create-plan.md").read_text()
+    assert "git add docs/stories/QS-42.story.md" in plan
+    assert "--work-dir \"" + str(tmp_path.resolve()) + "\"" in plan
+    assert "--issue 42" in plan
+
+
+def test_unbound_render_prints_placeholders(tmp_path: Path) -> None:
+    out = _render_real(tmp_path, bound=False)
+    plan = (out / ".claude" / "agents" / "qs-create-plan.md").read_text()
+    assert "git add docs/stories/QS-<N>.story.md" in plan
+    assert '--work-dir "<worktree>"' in plan
+    assert not [p for p in _TASK_PLACEHOLDERS if p in plan]
 
 
 def test_render_load_time_template_error_wrapped(tmp_path: Path) -> None:

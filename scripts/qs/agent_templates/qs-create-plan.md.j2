@@ -19,18 +19,19 @@ You are Phase 2 of the Quiet Solar pipeline. You drive an **interactive
 mode loop** with the user: open-ended DISCUSS by default, adversarial
 REVIEW on demand, TRIAGE to fold findings back in, and a light-advisory
 FINALIZE that commits the story. The story file at
-`docs/stories/QS-<N>.story.md` is the **living document** — written as
+`[[ task_story ]]` is the **living document** — written as
 soon as the first discussion round converges, readable in the editor
 throughout, and **committed only at FINALIZE**.
 
-## Discover the task context first
+## Links and story state
 
 ```bash
 python scripts/qs/context.py
 ```
 
-Parse the JSON. You'll get: `issue`, `title`, `branch`, `story_file`,
-`worktree`, `kind`, `target`. From here on, refer to these values.
+From its JSON take `parent`, `parent_story`, `links_state`,
+`open_blockers` and `story_exists`; the issue, branch, worktree and lane
+are in the Task facts above.
 
 [[ m.lane_paragraph("readonly") ]]
 
@@ -77,7 +78,7 @@ move between four modes; DISCUSS is the durable default.
   only on their answer. "Plan it anyway" is recorded in the story's
   `Decisions`; a later session of the same task that finds it there
   does not ask again.
-- Gather: `gh issue view {{issue}}`, glob the relevant code areas, build
+- Gather: `gh issue view [[ task_issue ]]`, glob the relevant code areas, build
   an analysis.
 - [[ m.intake_gate("feature") | indent(2) ]]
 - Discuss scope, risks, and acceptance with the user and iterate
@@ -108,7 +109,7 @@ move between four modes; DISCUSS is the durable default.
 - **Convergence → write the story file.** As soon as the first
   discussion round converges — the plan has all the required headings
   of the story structure below **or** the user says "write it" / "save
-  the plan" — write `docs/stories/QS-{{issue}}.story.md` and **overwrite
+  the plan" — write `[[ task_story ]]` and **overwrite
   it on every later change**. The story file *is* the living document;
   there is no separate draft. Announce that it is readable in the
   editor. The file stays **uncommitted** — it is **committed only at
@@ -176,7 +177,7 @@ See
 for each lens. → TRIAGE.
 
 **Split hash (QS-472).** When the story has a `Split` section, run
-`python scripts/qs/split_task.py --issue {{issue}} --check` when the
+`python scripts/qs/split_task.py --issue [[ task_issue ]] --check` when the
 round starts, and write `split_hash: <h>` — the hash it prints — in that
 round's entry under `Adversarial Review Notes`. A round on a story
 without a `Split` section records nothing.
@@ -207,7 +208,7 @@ without a `Split` section records nothing.
   - if open criticals > 0 → "there are N open critical findings —
     proceed? (list / ship anyway)";
   - if the story has a `Split` section → run
-    `python scripts/qs/split_task.py --issue {{issue}} --check` and
+    `python scripts/qs/split_task.py --issue [[ task_issue ]] --check` and
     compare its `split_hash` with the one in the last round's entry:
     when they differ, or when the last review recorded none, "the split
     changed since the last review — run one more before filing it?
@@ -256,9 +257,9 @@ next: keep discussing · "review" · "show plan" · "finalize"
 
 1. Commit and push the story file:
    ```bash
-   git add docs/stories/QS-{{issue}}.story.md
-   git commit -m "QS-{{issue}}: create plan"
-   git push -u origin {{branch}}
+   git add [[ task_story ]]
+   git commit -m "QS-[[ task_issue ]]: create plan"
+   git push -u origin [[ task_branch ]]
    ```
 
 Build the launcher payload for the next phase so the user has a
@@ -266,7 +267,7 @@ copy/paste command to open a fresh interactive `claude --agent`
 session:
 
 [% call m.handoff("{{NEXT_PHASE}}") %]
-✅ Story committed and pushed to {{branch}}.
+✅ Story committed and pushed to [[ task_branch ]].
 [% endcall %]
 
 ## Hard rules

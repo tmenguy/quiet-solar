@@ -1,10 +1,15 @@
 # Phase protocols
 
+The default flow: every lane follows this document except bug × product,
+whose differences are in [lanes/bug-product.md](lanes/bug-product.md).
+
 Each phase's agent is rendered per worktree from a Jinja template
-under `scripts/qs/agent_templates/` into `.claude/agents/`.
-Agents discover volatile task context at runtime via
-`python scripts/qs/context.py`. This document captures the contract for
-each phase — inputs, outputs, hand-off, hard rules.
+under `scripts/qs/agent_templates/` into `.claude/agents/`, with the
+task's fixed facts (issue, branch, worktree, story path, lane) written
+in. Agents read what changes during the task (PR, story existence,
+issue links) at runtime via `python scripts/qs/context.py`. This
+document captures the contract for each phase — inputs, outputs,
+hand-off, hard rules.
 
 Each phase is invoked **as an interactive session** via
 `claude --agent qs-<phase>` (the launcher form — preferred). The
