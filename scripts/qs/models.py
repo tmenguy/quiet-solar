@@ -8,7 +8,7 @@ the Claude launcher's GUI pin writes the phase's ``effortLevel`` from
 here. This module imports nothing from the renderer (one-way
 dependency).
 
-The policy speaks five **classes**; ``MODELS`` maps each class to an
+The policy speaks four **classes**; ``MODELS`` maps each class to an
 exact Claude model id — no alias floats anywhere in the policy.
 
 The rendered frontmatter is the visible resolved table::
@@ -21,12 +21,11 @@ from __future__ import annotations
 import targets  # type: ignore[import-not-found]
 
 # --- classes: the policy's own vocabulary -----------------------------------
-# build    — runs the implementer's model: contained, small-footprint code changes (QS-367 E1)
-# deep     — the best code-grounded analyst: critique, concrete planning, hunting, root cause
+# deep     — the best code-grounded model: implementation, critique, concrete planning, hunting, root cause
 # frontier — the best general reasoner: planning conversation, consolidation, judgment
 # light    — checklists: delta-auditor, setup-task
 # fast     — mechanical: finish, release
-CLASSES: frozenset[str] = frozenset({"build", "deep", "frontier", "light", "fast"})
+CLASSES: frozenset[str] = frozenset({"deep", "frontier", "light", "fast"})
 
 # Every lane, derived from targets.py (tuples → stable order).
 LANES: tuple[str, ...] = tuple(f"{k}-{t}" for k in targets.KINDS for t in targets.TARGETS)
@@ -37,10 +36,9 @@ LANES: tuple[str, ...] = tuple(f"{k}-{t}" for k in targets.KINDS for t in target
 # settings ``env`` pin is not applied). ``claude-opus-5-5`` requires Claude
 # Code ≥ 2.1.280.
 MODELS: dict[str, str] = {
-    "build": "claude-opus-5-5",
-    "deep": "claude-opus-5-5",  # analysis/review
+    "deep": "claude-opus-5-5",
     "frontier": "claude-fable-5-2",  # model diversity across reviewers
-    "light": "claude-sonnet-5",
+    "light": "claude-sonnet-5-5",
     "fast": "claude-haiku-5-5",
 }
 
@@ -55,7 +53,6 @@ CLAUDE_CLI_FLOOR: tuple[int, int, int] = (2, 1, 280)
 # Claude Code frontmatter ``effort`` / settings ``effortLevel`` vocabulary
 # (low | medium | high | xhigh | max). None = do not set.
 CLASS_EFFORT: dict[str, str | None] = {
-    "build": "high",
     "deep": "high",
     "frontier": "high",
     "light": "medium",
@@ -63,27 +60,27 @@ CLASS_EFFORT: dict[str, str | None] = {
 }
 
 # --- the table -------------------------------------------------------------
-# The planning orchestrators are the only lane-dependent rows (D1).
+# The planning orchestrators are the only lane-dependent rows.
 _PLANNING: frozenset[str] = frozenset({"qs-create-plan", "qs-diagnose-task"})
 
-# Lane-invariant rows (D2: reviewers deliberately mixed across classes).
+# Lane-invariant rows; reviewers are deliberately mixed across classes.
 _FLAT: dict[str, str] = {
     "qs-plan-critic": "deep",
     "qs-plan-concrete-planner": "deep",
-    "qs-plan-dev-proxy": "build",
+    "qs-plan-dev-proxy": "deep",
     "qs-plan-scope-guardian": "frontier",
-    "qs-plan-premise-checker": "deep",  # QS-455 C-5: code-grounded, like the concrete planner
+    "qs-plan-premise-checker": "deep",
     "qs-plan-delta-auditor": "light",
-    "qs-plan-slice-auditor": "deep",  # QS-472 D9: reads code, runs in every create-plan round
+    "qs-plan-slice-auditor": "deep",
     "qs-diag-root-cause-skeptic": "deep",
     "qs-diag-fix-minimalist": "frontier",
-    "qs-implement-task": "build",
-    "qs-implement-setup-task": "build",
+    "qs-implement-task": "deep",
+    "qs-implement-setup-task": "deep",
     "qs-review-blind-hunter": "deep",
     "qs-review-edge-case-hunter": "deep",
     "qs-review-acceptance-auditor": "frontier",
     "qs-review-regression-proof": "frontier",
-    "qs-review-finding-verifier": "deep",  # QS-453: sequential post-pass, code-grounded
+    "qs-review-finding-verifier": "deep",
     "qs-finish-task": "fast",
     "qs-setup-task": "light",
     "qs-release": "fast",
