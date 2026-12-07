@@ -1,27 +1,35 @@
 #!/usr/bin/env python3
-"""Create a branch + worktree for a task and emit the launcher.
+"""Set a task up: issue, branch, worktree, agents, launcher.
 
 Usage::
 
-    python scripts/qs/setup_task.py <issue_number> --title "..."
-        [--no-worktree] [--next-cmd "/create-plan"]
-        [--despite-blockers]
+    python scripts/qs/setup_task.py <issue_number> [--title "..."]
+    python scripts/qs/setup_task.py --new --title "..." --body-file F --labels kind:K,target:T
+    python scripts/qs/setup_task.py --auto
+        [--no-worktree] [--next-cmd "/create-plan"] [--despite-blockers]
 
-Output: JSON containing worktree path, branch, and the launcher payload
-(``new_context`` is the shell command the agent should surface to the
-user), plus ``links_warning`` (``""``, or why the issue's links could
-not be read — no blocker was checked then).
+The issue is an existing one, a new one (``--new``: the body is read
+from ``--body-file``, the labels must declare the lane), or the one
+``what_next.py`` picks (``--auto``). The next phase follows the lane:
+``diagnose-task`` for ``bug-product``, ``create-plan`` for every other
+lane, unless ``--next-cmd`` names one.
 
 An unknown ``--next-cmd`` is refused before any ``gh`` or git call.
 Before any branch or worktree, the issue's blockers are checked: an open
 blocker, or one closed as "not planned", stops the setup for the user's
-decision — unless ``--despite-blockers``.
+decision, unless ``--despite-blockers``.
 
-Exit codes (they predate the convention of :mod:`utils`, and the
-setup-task prompt reads them): 0 = done; 1 = a failure (a JSON
-``error``, an unknown phase included); 3 = stopped for the user's
-decision (a JSON ``{"stop": "open_blockers" | "abandoned_blockers",
-"issue", "blockers"}``).
+Output: JSON. Every outcome but a failure carries ``message``, the text
+to show the user as it is. On success it also carries the worktree path,
+the branch, ``links_warning`` (``""``, or why the issue's links could
+not be read: no blocker was checked) and the launcher payload.
+
+Exit codes: 0 = done; 1 = a failure (a JSON ``error``, an incomplete
+lane declaration included, with its ``missing`` axes); 2 = bad
+arguments; 3 = stopped for the user's decision (a JSON ``{"stop",
+"message", ...}``: ``open_blockers`` and ``abandoned_blockers`` carry
+``issue`` and ``blockers``; ``nothing_to_start`` is an ``--auto`` with
+no pick).
 """
 
 from __future__ import annotations
@@ -29,9 +37,12 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+from pathlib import Path
 
+import create_issue  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
+import what_next  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     UnknownPhaseError,
@@ -48,46 +59,82 @@ from utils import (  # type: ignore[import-not-found]
     run_git,
 )
 
+_LINK_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
 
-def check_declaration(issue: int) -> list[str]:
+
+def check_declaration(issue: int) -> tuple[list[str], str]:
     """Refuse to proceed unless ``issue`` carries a complete lane declaration.
 
-    Returns the issue's label names so the caller can render the agents
-    and pick the launcher's lane without a second ``gh`` call.
-
-    Runs before any branch or worktree work. The validity rule lives in
-    :func:`targets.validate_declaration`; the refusal message carries the
-    exact ``gh issue edit`` backfill commands.
+    Returns the issue's label names and title, so the caller renders the
+    agents and picks the lane without a second ``gh`` call. The validity
+    rule lives in :func:`targets.validate_declaration`; the refusal's
+    ``detail`` carries the exact ``gh issue edit`` commands.
     """
     try:
-        labels = read_issue(issue)["labels"]
+        data = read_issue(issue, "labels,title")
     except IssueReadError as exc:
         output_json({"error": exc.error, "detail": exc.detail})
         sys.exit(1)
 
+    labels = data["labels"]
     ok, missing, message = targets.validate_declaration(labels)
     if not ok:
-        output_json({
-            "error": f"issue #{issue} has no complete lane declaration — refusing to proceed",
-            "missing": missing,
-            "detail": message.replace("<N>", str(issue)),
-        })
+        output_json(
+            {
+                "error": f"issue #{issue} has no complete lane declaration — refusing to proceed",
+                "missing": missing,
+                "detail": message.replace("<N>", str(issue)),
+            }
+        )
         sys.exit(1)
-    return labels
+    return labels, data["title"]
 
 
-_LINK_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
+def next_phase(lane: str | None) -> str:
+    """The phase after setup: the bug × product lane diagnoses first."""
+    return "/diagnose-task" if lane == "bug-product" else "/create-plan"
+
+
+def blocker_message(kind: str, issue: int, blockers: list[dict]) -> str:
+    """What to tell the user on a blocker stop: the blockers and each way forward."""
+    abandoned = [ref for ref in blockers if ref["state_reason"] == "not_planned"]
+    lines = []
+    for ref in blockers:
+        if ref in abandoned:
+            closed = (ref["closed_at"] or "")[:10] or "an unknown date"
+            lines.append(f"#{ref['number']} — {ref['title']} — closed as not planned on {closed}")
+        else:
+            lines.append(f"#{ref['number']} — {ref['title']} — open")
+    lines.append("")
+    for ref in abandoned:
+        lines.append(
+            f"#{issue} was written to come after #{ref['number']}, which was closed without being done (not planned)."
+        )
+    if kind == "open_blockers":
+        waiting = ", ".join(f"#{ref['number']}" for ref in blockers if ref not in abandoned)
+        lines.append(f"- wait for {waiting} to be done")
+    if abandoned:
+        lines.append(f'- close this task: gh issue close {issue} --reason "not planned"')
+    lines.append(f"- set it up anyway: /setup-task --issue {issue} --despite-blockers")
+    for ref in abandoned:
+        number = ref["number"]
+        lines.append(
+            f"- reopen #{number} and set it up first: gh issue reopen {number}, then /setup-task --issue {number}"
+        )
+    return "\n".join(lines)
 
 
 def _stop(kind: str, issue: int, blockers: list[dict]) -> None:
-    output_json({
-        "stop": kind,
-        "issue": issue,
-        "blockers": [
-            {key: ref[key] for key in ("number", "title", "state", "state_reason", "closed_at")}
-            for ref in blockers
-        ],
-    })
+    output_json(
+        {
+            "stop": kind,
+            "issue": issue,
+            "blockers": [
+                {key: ref[key] for key in ("number", "title", "state", "state_reason", "closed_at")} for ref in blockers
+            ],
+            "message": blocker_message(kind, issue, blockers),
+        }
+    )
     sys.exit(3)
 
 
@@ -115,36 +162,88 @@ def check_links(issue: int, despite: bool) -> str:
     return ""
 
 
+def pick_auto() -> tuple[int, str]:
+    """The issue ``what_next.py`` picks, and why; exit 3 when there is none."""
+    try:
+        issues = issue_links.read_open_issues()
+    except _LINK_ERRORS as exc:
+        output_json({"error": "the open issues could not be read", "detail": str(exc) or repr(exc)})
+        sys.exit(1)
+    in_progress, warning = what_next.in_progress_branches()
+    result = what_next.rank(issues, in_progress, None, what_next._now())
+    if warning:
+        result["warnings"].append(warning)
+    pick = result["pick"]
+    if pick is None:
+        table = what_next.render_table(result, None)
+        output_json({"stop": "nothing_to_start", "message": f"{table}\n\nNothing unblocked to start automatically."})
+        sys.exit(3)
+    why = next(entry["why"] for entry in result["unblocked"] if entry["number"] == pick)
+    return pick, why
+
+
+def create_new(title: str, body_file: str, labels: list[str]) -> int:
+    """File the new issue; an incomplete lane is refused before any ``gh`` call."""
+    ok, missing, message = targets.validate_declaration(labels)
+    if not ok:
+        output_json({"error": "--labels does not declare one lane", "missing": missing, "detail": message})
+        sys.exit(2)
+    try:
+        body = Path(body_file).read_text(encoding="utf-8")
+    except OSError as exc:
+        output_json({"error": "the body file could not be read", "detail": str(exc)})
+        sys.exit(2)
+    out = create_issue.create_linked(title, body, labels, None, [])
+    if "error" in out:
+        output_json(out)
+        sys.exit(1)
+    return out["issue_number"]
+
+
 def _fail_render(exc: Exception, work_dir: str, issue: int, title: str, next_cmd: str) -> None:
     """Emit the JSON render-failure error and exit 1.
 
     The branch/worktree already exist, so the remedy is to render by hand
-    and then rebuild the launcher payload from the existing worktree — the
-    ``detail`` names both commands verbatim, with the real next phase.
+    and then rebuild the launcher payload from the existing worktree; the
+    ``detail`` names both commands, with the real next phase.
     """
     phase = phase_name(next_cmd)
-    output_json({
-        "error": "agent render failed",
-        "detail": (
-            f"{exc}. Remedy: python scripts/qs/render_agents.py --work-dir "
-            f"{work_dir}, then python scripts/qs/next_step.py --next-cmd "
-            f"{phase} --work-dir {work_dir} --issue {issue} --title "
-            f"{title!r} for the launcher"
-        ),
-    })
+    output_json(
+        {
+            "error": "agent render failed",
+            "detail": (
+                f"{exc}. Remedy: python scripts/qs/render_agents.py --work-dir "
+                f"{work_dir}, then python scripts/qs/next_step.py --next-cmd "
+                f"{phase} --work-dir {work_dir} --issue {issue} --title "
+                f"{title!r} for the launcher"
+            ),
+        }
+    )
     sys.exit(1)
 
 
+def _usage_error(args: argparse.Namespace) -> str | None:
+    if sum([args.issue_number is not None, args.new, args.auto]) != 1:
+        return "give exactly one of: an issue number, --new, --auto"
+    if args.new and not (args.title and args.body_file and args.labels):
+        return "--new needs --title, --body-file and --labels"
+    if args.auto and args.no_worktree:
+        return "--auto with --no-worktree: a branch-only setup is not pushed, so a later --auto would pick it again"
+    if args.despite_blockers and args.issue_number is None:
+        return "--despite-blockers needs an issue number"
+    return None
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Create branch + worktree for a task")
-    parser.add_argument("issue_number", type=int, help="GitHub issue number")
-    parser.add_argument("--title", default=None, help="Issue/story title for display")
-    parser.add_argument("--no-worktree", action="store_true", help="Branch only — no worktree")
-    parser.add_argument(
-        "--next-cmd",
-        default="/create-plan",
-        help="Slash command to surface for the next phase.",
-    )
+    parser = argparse.ArgumentParser(description="Set a task up: issue, branch, worktree, launcher")
+    parser.add_argument("issue_number", type=int, nargs="?", default=None, help="An existing GitHub issue")
+    parser.add_argument("--new", action="store_true", help="File a new issue first")
+    parser.add_argument("--auto", action="store_true", help="Set up the issue what_next.py picks")
+    parser.add_argument("--title", default=None, help="Issue title")
+    parser.add_argument("--body-file", default=None, help="With --new: the issue body")
+    parser.add_argument("--labels", default="", help="With --new: comma-separated labels, the lane included")
+    parser.add_argument("--no-worktree", action="store_true", help="Branch only, no worktree")
+    parser.add_argument("--next-cmd", default=None, help="The next phase; by default it follows the lane")
     parser.add_argument(
         "--despite-blockers",
         action="store_true",
@@ -152,29 +251,40 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    # An unknown phase is refused before any `gh` or git call — it would
-    # otherwise cut a worktree for a launcher that cannot be built.
-    try:
-        resolve_agent_for_next_cmd(args.next_cmd)
-    except UnknownPhaseError as exc:
-        output_json({
-            "error": f"unknown phase '{exc.value}' — refusing to set up",
-            "detail": "known phases: " + ", ".join(sorted(exc.known)),
-        })
-        sys.exit(1)
+    problem = _usage_error(args)
+    if problem:
+        output_json({"error": "bad arguments", "detail": problem})
+        sys.exit(2)
 
-    issue = args.issue_number
+    # An unknown phase would cut a worktree for a launcher that cannot be built.
+    if args.next_cmd is not None:
+        try:
+            resolve_agent_for_next_cmd(args.next_cmd)
+        except UnknownPhaseError as exc:
+            output_json(
+                {
+                    "error": f"unknown phase '{exc.value}' — refusing to set up",
+                    "detail": "known phases: " + ", ".join(sorted(exc.known)),
+                }
+            )
+            sys.exit(1)
+
+    header: list[str] = []
+    if args.auto:
+        issue, why = pick_auto()
+        header.append(f"Auto-picked #{issue} — {why}")
+    elif args.new:
+        issue = create_new(args.title, args.body_file, args.labels.split(","))
+    else:
+        issue = args.issue_number
     branch = f"QS_{issue}"
 
-    # An issue must be born in exactly one lane; refuse an
-    # undeclared/inconsistent one before touching git. The labels also
-    # feed the render and the launcher's lane — no extra `gh` call.
-    labels = check_declaration(issue)
-    # Stop on an open or abandoned blocker (exit 3) — before any git command.
+    labels, issue_title = check_declaration(issue)
     links_warning = check_links(issue, args.despite_blockers)
+    lane = targets.parse_axes(labels)["lane"] or None
+    next_cmd = args.next_cmd or next_phase(lane)
 
     main_dir = get_main_worktree()
-
     run_git(["fetch", "origin"], cwd=str(main_dir))
 
     if args.no_worktree:
@@ -192,52 +302,62 @@ def main() -> None:
             cwd=str(main_dir),
         )
         if result.returncode != 0:
-            output_json({
-                "error": "Worktree setup failed",
-                "detail": result.stderr.strip() or result.stdout.strip(),
-            })
+            output_json(
+                {
+                    "error": "Worktree setup failed",
+                    "detail": result.stderr.strip() or result.stdout.strip(),
+                }
+            )
             sys.exit(1)
         work_dir = str(get_worktree_dir(issue))
 
-    title = args.title or f"Issue #{issue}"
+    title = args.title or issue_title or f"Issue #{issue}"
 
-    # Render the per-worktree agent files before building the
-    # launcher payload, for BOTH the worktree and the --no-worktree branch.
-    # The branch/worktree already exist here, so a render failure is fatal —
-    # a session would otherwise open with no (or stale) agent definitions.
-    # ``fetch=False``: title + labels are already in hand (no second `gh`
-    # call). The import is function-local so a missing ``jinja2`` surfaces as
-    # ``ImportError`` inside this guard rather than at module import.
+    # The branch and worktree exist now, so a render failure is fatal: a
+    # session would open with no or stale agents. The import is local so a
+    # missing jinja2 is caught here.
     try:
-        import render_agents  # noqa: PLC0415 — local so a missing jinja2 is caught here
+        import render_agents  # noqa: PLC0415
 
         render_context = render_agents.build_render_context(
-            work_dir, issue=issue, title=title, labels=labels, fetch=False,
+            work_dir,
+            issue=issue,
+            title=title,
+            labels=labels,
+            fetch=False,
         )
         render_agents.render_all(work_dir, context=render_context)
     except ImportError as exc:
-        _fail_render(exc, work_dir, issue, title, args.next_cmd)
+        _fail_render(exc, work_dir, issue, title, next_cmd)
     except render_agents.RenderError as exc:
-        _fail_render(exc, work_dir, issue, title, args.next_cmd)
+        _fail_render(exc, work_dir, issue, title, next_cmd)
 
-    launcher_payload = claude_launcher.build_payload(
-        work_dir,
-        issue,
-        title,
-        next_cmd=args.next_cmd,
-        caller="setup_task",
-        # The labels' lane feeds the pin's effortLevel.
-        lane=targets.parse_axes(labels)["lane"] or None,
+    # The lane feeds the pin's effortLevel; ``handoff_text`` is the
+    # launcher text the user reads.
+    launcher_payload = claude_launcher.build_payload(work_dir, issue, title, next_cmd=next_cmd, lane=lane)
+
+    header += [
+        f"Task #{issue} set up.",
+        f"  Worktree:  {work_dir}",
+        f"  Branch:    {branch}" + ("" if args.no_worktree else "  (HEAD already checked out)"),
+    ]
+    if links_warning:
+        header.append(f"  Warning:   {links_warning}")
+    message = "\n".join(header)
+    if launcher_payload.get("handoff_text"):
+        message += "\n\n" + launcher_payload["handoff_text"]
+
+    output_json(
+        {
+            "issue_number": issue,
+            "branch": branch,
+            "worktree_path": work_dir,
+            "no_worktree": args.no_worktree,
+            "links_warning": links_warning,
+            **launcher_payload,
+            "message": message,
+        }
     )
-
-    output_json({
-        "issue_number": issue,
-        "branch": branch,
-        "worktree_path": work_dir,
-        "no_worktree": args.no_worktree,
-        "links_warning": links_warning,
-        **launcher_payload,
-    })
 
 
 if __name__ == "__main__":

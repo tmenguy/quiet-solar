@@ -1,10 +1,8 @@
-"""Tests for ``scripts/qs/setup_task.py`` — declaration validation (QS-332 B2).
+"""Tests for ``scripts/qs/setup_task.py``.
 
-The truth table lives in ``test_targets.py``; these pin only the wiring:
-``setup_task`` refuses an undeclared/inconsistent issue BEFORE any
-branch/worktree work, with the backfill command carrying the real issue
-number — and refuses an unknown ``--next-cmd`` before any ``gh`` or git
-call (QS-473).
+The declaration truth table lives in ``test_targets.py``; these pin the
+wiring: refusals come before any branch or worktree work, the next phase
+follows the lane, and the script prints the text the user reads.
 """
 
 from __future__ import annotations
@@ -57,7 +55,7 @@ def test_check_declaration_returns_the_labels(monkeypatch: pytest.MonkeyPatch) -
 
     fake_run, seen = _make_fake_run(["kind:feature", "target:factory"])
     monkeypatch.setattr(utils, "run", fake_run)
-    labels = setup_task.check_declaration(332)
+    labels, _title = setup_task.check_declaration(332)
     assert labels == ["kind:feature", "target:factory"]
     assert len([c for c in seen if c[:3] == ["gh", "issue", "view"]]) == 1
 
@@ -184,7 +182,7 @@ def test_main_refuses_before_any_git_work(
 
 
 # ---------------------------------------------------------------------------
-# QS-357: the render hook fails loudly at worktree birth
+# The render hook fails loudly at worktree birth
 # ---------------------------------------------------------------------------
 
 
@@ -249,7 +247,7 @@ def test_render_render_error_fails_loudly(
 
 
 # ---------------------------------------------------------------------------
-# QS-358: setup_task forwards the labels' lane to the launcher
+# setup_task forwards the labels' lane to the launcher
 # ---------------------------------------------------------------------------
 
 
@@ -311,7 +309,7 @@ def test_two_label_declaration_is_enough(
 
 
 # ---------------------------------------------------------------------------
-# QS-473 (D8): an unknown `--next-cmd` is refused before any gh or git call
+# An unknown `--next-cmd` is refused before any gh or git call
 # ---------------------------------------------------------------------------
 
 
@@ -463,7 +461,9 @@ def test_open_blocker_stops_before_git(
         _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
 
     assert exc.value.code == 3
-    assert json.loads(capsys.readouterr().out) == {
+    out = json.loads(capsys.readouterr().out)
+    assert out.pop("message").startswith("#41 — First slice — open")
+    assert out == {
         "stop": "open_blockers",
         "issue": 42,
         "blockers": [{"number": 41, "title": "First slice", "state": "open", "state_reason": "", "closed_at": None}],
@@ -510,7 +510,9 @@ def test_abandoned_blocker_stops(
         _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
 
     assert exc.value.code == 3
-    assert json.loads(capsys.readouterr().out) == {
+    out = json.loads(capsys.readouterr().out)
+    assert "gh issue reopen 40, then /setup-task --issue 40" in out.pop("message")
+    assert out == {
         "stop": "abandoned_blockers",
         "issue": 42,
         "blockers": [
@@ -595,3 +597,146 @@ def test_links_unread(
     out = json.loads(capsys.readouterr().out)
     assert "no blocker was checked" in out["links_warning"]
     assert git_seen
+
+
+# ---------------------------------------------------------------------------
+# The next phase, the user's text, the issue sources (--new, --auto)
+# ---------------------------------------------------------------------------
+
+
+def _fake_world(gh: Any, labels: list[str]):
+    """``gh issue view`` answers ``labels``; other gh calls and ``git ls-remote``
+    go to the fake GitHub; any other git command succeeds."""
+
+    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:3] == ["gh", "issue", "view"]:
+            return subprocess.CompletedProcess(cmd, 0, _gh_labels_response(labels), "")
+        if cmd[0] == "gh" or cmd[:2] == ["git", "ls-remote"]:
+            return gh(cmd, **kwargs)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    return fake_run
+
+
+def _main(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any, gh: Any, labels: list[str], argv: list[str]
+) -> dict:
+    """Run ``main`` on a branch-only setup; return the ``build_payload`` kwargs."""
+    import render_agents
+    import setup_task
+
+    import utils
+
+    seen: dict = {}
+
+    def build_payload(*args: Any, **kwargs: Any) -> dict:
+        seen.update(kwargs, issue=args[1])
+        return {"new_context": "fake", "handoff_text": "HANDOFF"}
+
+    monkeypatch.setattr(utils, "run", _fake_world(gh, labels))
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
+    monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
+    monkeypatch.setattr(setup_task.claude_launcher, "build_payload", build_payload)
+    monkeypatch.setattr("sys.argv", ["setup_task.py", *argv])
+    setup_task.main()
+    return seen
+
+
+@pytest.mark.parametrize(
+    ("labels", "expected"),
+    [(["kind:bug", "target:product"], "/diagnose-task"), (["kind:bug", "target:factory"], "/create-plan")],
+)
+def test_next_phase_follows_the_lane(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    labels: list[str],
+    expected: str,
+) -> None:
+    github.add(42)
+    seen = _main(monkeypatch, tmp_path, github, labels, ["42", "--no-worktree"])
+    assert seen["next_cmd"] == expected
+    out = json.loads(capsys.readouterr().out)
+    assert out["message"].startswith("Task #42 set up.")
+    assert out["message"].endswith("\n\nHANDOFF")
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        [],
+        ["42", "--auto"],
+        ["--auto", "--no-worktree"],
+        ["--auto", "--despite-blockers"],
+        ["--new", "--title", "T"],
+    ],
+)
+def test_usage_errors_exit_2_before_any_call(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], argv: list[str]
+) -> None:
+    import setup_task
+
+    import utils
+
+    def no_call(cmd: list[str], **_kwargs: Any) -> Any:
+        raise AssertionError(f"a command ran: {cmd}")
+
+    monkeypatch.setattr(utils, "run", no_call)
+    monkeypatch.setattr("sys.argv", ["setup_task.py", *argv])
+    with pytest.raises(SystemExit) as exc:
+        setup_task.main()
+    assert exc.value.code == 2
+    assert json.loads(capsys.readouterr().out)["error"] == "bad arguments"
+
+
+def test_new_refuses_an_incomplete_lane_before_gh(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    body = tmp_path / "body.md"
+    body.write_text("text", encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        _main(monkeypatch, tmp_path, github, [], ["--new", "--title", "T", "--body-file", str(body), "--labels", "kind:bug"])
+    assert exc.value.code == 2
+    assert json.loads(capsys.readouterr().out)["missing"] == ["target"]
+    assert github.select("create") == []
+
+
+def test_new_files_the_issue_then_sets_it_up(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    body = tmp_path / "body.md"
+    body.write_text("the user's text\nverbatim", encoding="utf-8")
+    labels = ["kind:feature", "target:factory"]
+    seen = _main(
+        monkeypatch, tmp_path, github, labels,
+        ["--new", "--title", "T", "--body-file", str(body), "--labels", ",".join(labels), "--no-worktree"],
+    )
+    created = github.issue(seen["issue"])
+    assert (created.title, created.body, created.labels) == ("T", "the user's text\nverbatim", labels)
+    assert json.loads(capsys.readouterr().out)["branch"] == f"QS_{seen['issue']}"
+
+
+def test_auto_with_nothing_to_start_stops(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    with pytest.raises(SystemExit) as exc:
+        _main(monkeypatch, tmp_path, github, [], ["--auto"])
+    assert exc.value.code == 3
+    out = json.loads(capsys.readouterr().out)
+    assert out["stop"] == "nothing_to_start"
+    assert out["message"]
+
+
+def test_auto_sets_up_the_pick(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    github.add(41, state="CLOSED", closed_at="2026-12-01T00:00:00Z")
+    github.add(42, title="Next", labels=_TASK, blocked_by=[41])
+    import setup_task
+
+    monkeypatch.setattr(setup_task.subprocess, "run", lambda cmd, **_k: subprocess.CompletedProcess(cmd, 0, "", ""))
+    monkeypatch.setattr(setup_task, "get_worktree_dir", lambda n: tmp_path / f"QS_{n}")
+    seen = _main(monkeypatch, tmp_path, github, _TASK, ["--auto"])
+    assert seen["issue"] == 42
+    assert json.loads(capsys.readouterr().out)["message"].startswith("Auto-picked #42 — unblocked by #41")
