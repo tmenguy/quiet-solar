@@ -43,11 +43,15 @@ commits nothing and never switches the main checkout's branch.
 **Input**: the issue (from the task facts).
 **Writes**: the story, `docs/stories/QS-<N>.story.md` — written as soon as
 the first discussion converges, rewritten on every change, committed at
-FINALIZE. May write explanation pages under `.qs/explain/` (gitignored).
-On the user's yes: follow-up issues, and a split (`docs/workflow/split.md`).
+FINALIZE; the review record, `docs/stories/QS-<N>.plan-review.md`,
+when a review ran (findings, their state, the alignment answers). May
+write explanation pages under `.qs/explain/` (gitignored). On the user's
+yes: follow-up issues, and a split ([split.md](split.md)).
 **Output**: a story with `Problem`, `Goal`, `Decisions`, `Contracts`,
 `Design`, `Acceptance criteria` (each `AC-<n>` with a `Verified by:`),
-`Task breakdown`, and the review notes.
+`Task breakdown`, and `Notes for the implementer` when a review left
+any. Each `docs/agents/` doc the plan makes stale gets an acceptance
+criterion to update it or a `Doc-OK: <doc> — <reason>` line.
 **Next phase**: from the declared target — `implement-task` for
 `target:product`, `implement-setup-task` for `target:factory`.
 
@@ -57,15 +61,17 @@ The planner drives a loop the user steers:
   questions only when something is missing (no identifiable code area,
   no definition of done, a design fork); discuss scope, risks and
   acceptance; write the story once it converges. Check the size when the
-  plan's shape is known and whenever the scope grows (`split.md`). Stop
-  and ask first when the task has an open blocker or unknown links.
+  plan's shape is known and whenever the scope grows; the split, its
+  review and its filing are in [split.md](split.md). Stop and ask first
+  when the task has an open blocker or unknown links.
 - **REVIEW** (on demand, offered once per stable version) — the plan
   reviewers in parallel; see [adversarial-review.md](adversarial-review.md).
   Round 2 runs by itself, once, when round 1 accepted a `critical`
   finding.
 - **TRIAGE** — the planner accepts, rejects (with a reason) or defers
   each finding itself; only `discuss` findings go to the user, in one
-  batch. Then back to DISCUSS.
+  batch; the findings and their state go to the review record. Then
+  back to DISCUSS.
 - **FINALIZE** (on the user's go) — the alignment check (closed
   questions: the principle first, then the durable decisions and what the
   plan does in concrete cases); if the plan changed since the last review
@@ -73,8 +79,8 @@ The planner drives a loop the user steers:
   whether to review again; file the split, if any; commit and push the
   story; hand off.
 
-The planner writes no code. Its edit scope is the story and
-`.qs/explain/`.
+The planner writes no code. Its edit scope is the story, its review
+record and `.qs/explain/`.
 
 ---
 
@@ -83,7 +89,7 @@ The planner writes no code. Its edit scope is the story and
 **Runs on**: the worktree.
 **Input**: the story.
 **Edit scope**: `implement-task` — `custom_components/quiet_solar/`,
-`tests/` and the story; `implement-setup-task` — `scripts/`, `.claude/`,
+`tests/`, `docs/agents/` and the story; `implement-setup-task` — `scripts/`, `.claude/`,
 `docs/`, `.github/`, the harness tests (`tests/qs/`,
 `tests/test_quality_gate.py`), top-level config and the story. The
 review ledger is written only by `review_ledger.py`.
@@ -95,10 +101,12 @@ review.
 1. Read the story. When the branch already has an open PR, go straight
    to the review loop (step 5): it resumes from the ledger.
 2. TDD, task by task: a failing test, the minimum code, refactor. Record
-   discoveries in the story ([issue-links.md](issue-links.md)). A story
-   that turns out to hold several releases may still be split before the
-   PR opens, on the user's yes (`split.md`); after that, what is left
-   becomes follow-ups.
+   discoveries in the story ([issue-links.md](issue-links.md)). When the
+   gate reports a stale `docs/agents/` doc the plan did not foresee,
+   update the doc or add a `Doc-OK` line to the story. A story that
+   turns out to hold several releases may still be split before the PR
+   opens, on the user's yes ([split.md](split.md), "During
+   implementation"); after that, what is left becomes discoveries.
 3. `python scripts/qs/quality_gate.py --impacted` until green (see
    [project-rules.md](project-rules.md) "The quality gate").
 4. Commit, push, open the PR with `scripts/qs/create_pr.py`, without
