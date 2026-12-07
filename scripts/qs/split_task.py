@@ -521,23 +521,13 @@ def _resolve(run: _Run, open_issues: list[dict[str, Any]]) -> tuple[dict[int, in
             else:
                 numbers[k] = entry["issue"]
             continue
-        qualifying: list[int] = []
-        for other in open_issues:
-            if other["number"] == issue or other["title"] != entry["title"]:
-                continue
-            if other["parent"] is not None and not _child_of(other, issue):
-                continue
-            try:
-                links = issue_links.read_links(other["number"])
-            except _ERRORS as exc:
-                run.fail("read", _detail(exc), k=k, issue=other["number"])
-                complete = False
-                continue
-            if _opening(links["body"])[0].rstrip() == f"Slice {k} of QS-{issue}":
-                qualifying.append(other["number"])
+        qualifying, failed = issue_links.filed_already(open_issues, entry["title"], f"Slice {k} of QS-{issue}", issue)
+        for number, exc in failed:
+            run.fail("read", _detail(exc), k=k, issue=number)
+            complete = False
         if qualifying:
-            numbers[k] = min(qualifying)
-            duplicates[k] = sorted(qualifying)[1:]
+            numbers[k] = qualifying[0]
+            duplicates[k] = qualifying[1:]
             run.found = True
     run.scanned = complete
     return numbers, duplicates

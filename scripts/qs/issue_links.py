@@ -291,6 +291,34 @@ def read_open_issues() -> list[dict[str, Any]]:
             raise LinkError(f"unexpected answer shape: {exc!r}") from exc
 
 
+def filed_already(
+    open_issues: list[dict[str, Any]], title: str, opening: str, parent: int
+) -> tuple[list[int], list[tuple[int, Exception]]]:
+    """The open issues an earlier run filed as ``title`` under ``parent``, lowest first.
+
+    The adoption rule of every script that files a linked issue: the exact
+    title, no other parent than ``parent``, and a body whose first line is
+    ``opening``. The caller adopts the lowest number and reports the others
+    as duplicates. A body that cannot be read is returned in the second
+    list with its error, so the caller decides whether that stops it.
+    """
+    found: list[int] = []
+    failed: list[tuple[int, Exception]] = []
+    for other in open_issues:
+        if other["number"] == parent or other["title"] != title:
+            continue
+        if other["parent"] is not None and other["parent"]["number"] != parent:
+            continue
+        try:
+            body = read_links(other["number"])["body"]
+        except (LinkError, *_RUN_ERRORS) as exc:
+            failed.append((other["number"], exc))
+            continue
+        if body.split("\n", 1)[0].strip() == opening:
+            found.append(other["number"])
+    return sorted(found), failed
+
+
 # ---------------------------------------------------------------------------
 # Writing the links
 # ---------------------------------------------------------------------------
