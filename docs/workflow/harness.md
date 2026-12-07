@@ -292,7 +292,7 @@ hand-sets a model.
   concrete planning, the hunters, root-cause), `frontier` (the best
   general reasoner — planning conversation, review consolidation,
   judgment reviewers), `light` (checklists — delta-auditor, setup-task),
-  `fast` (mechanical — finish, the CodeRabbit wrapper, release). `_FLAT`
+  `fast` (mechanical — finish, release). `_FLAT`
   maps each agent to a class; only the two planning orchestrators depend
   on the lane (`bug-*` → `deep`, other lanes → `frontier`, no lane →
   `deep`). Reviewers are deliberately spread across classes so one

@@ -207,14 +207,13 @@ The loop is the shared one (see
 [adversarial-review.md](../adversarial-review.md) "The code-review
 loop"): `implement-task` runs it on its own PR, in the same session,
 and `scripts/qs/review_ledger.py` decides every step. Only the
-**roster** differs — `review_ledger.py start-round --lane bug-product`
+**roster** differs — `review_ledger.py start-round --bug-product`
 returns it:
 
 - **full round**: `qs-review-edge-case-hunter` (regression is the
   dominant risk) + `qs-review-regression-proof` (the recorded red
   output, root cause vs symptom, diff-vs-plan discipline);
-- **delta round**: `qs-review-edge-case-hunter` alone;
-- plus `qs-review-coderabbit` when CodeRabbit is due (read in round 1).
+- **delta round**: `qs-review-edge-case-hunter` alone.
 
 `qs-review-blind-hunter` and `qs-review-acceptance-auditor` do **not**
 run in this lane — for a bug, acceptance *is* the red test, which
@@ -249,6 +248,5 @@ See [adversarial-review.md](../adversarial-review.md). This lane runs
 **dedicated minimal rosters**: 2 diagnosis reviewers
 (`qs-diag-root-cause-skeptic`, `qs-diag-fix-minimalist`; round 2+ adds
 `qs-plan-delta-auditor`) at diagnose time, and the bug roster of the
-review loop (`qs-review-edge-case-hunter`, `qs-review-regression-proof`,
-plus `qs-review-coderabbit` when due), followed by the
-`qs-review-finding-verifier` post-pass.
+review loop (`qs-review-edge-case-hunter`, `qs-review-regression-proof`),
+followed by the `qs-review-finding-verifier` post-pass.

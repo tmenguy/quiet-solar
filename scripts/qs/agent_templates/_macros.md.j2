@@ -610,7 +610,7 @@ above, signal included — you propose, the user decides.
     the implement session: `review_loop` (below) is the one entry point,
     included by both implement templates (DEC-12), and it calls the
     step macros here. Every rule of the loop — next action, roster,
-    CodeRabbit mode, triage defaults — is computed by
+    triage defaults — is computed by
     `scripts/qs/review_ledger.py` (DEC-4); these macros only say which
     command to run and what to do with its JSON. -#}
 [%- macro review_ledger_intro() -%]
@@ -694,14 +694,14 @@ gh pr view {{pr_number}}
 gh pr diff {{pr_number}}
 ```
 
-Then open the round on that head (`<head>` below). `--lane` is always
-passed[[ "" if lane else " — `{{lane}}` is the `lane` of `context.py`; if it is empty, re-run
-`context.py` once, and STOP if it is still empty (the roster depends on
-it)" ]]; `[[ flags ]]` stands for the extra flags this action named
-(none, `--force-full`, `--coderabbit` or `--fixed-no-commit`):
+Then open the round on that head (`<head>` below). `[[ flags ]]` stands
+for the extra flags this action named (none, `--force-full` or
+`--fixed-no-commit`)[[ "" if lane else "; add `--bug-product` when the `lane` of `context.py` is
+`bug-product` (that lane has its own reviewers) — if `lane` is empty,
+re-run `context.py` once, and STOP if it is still empty" ]]:
 
 ```bash
-python scripts/qs/review_ledger.py start-round --issue {{issue}} --head <head> --lane [[ lane if lane else "{{lane}}" ]] [[ flags ]]
+python scripts/qs/review_ledger.py start-round --issue {{issue}} --head <head>[[ " --bug-product" if lane == "bug-product" else "" ]] [[ flags ]]
 ```
 
 Read the JSON:
@@ -719,8 +719,8 @@ Read the JSON:
   yet" → the round the user asked for cannot run before the fix: go back
   to `next-round` (it answers `fix-then-review`), and serve the request
   after the fix is pushed.
-- otherwise keep `round` (`<R>` below), `mode`, `base`, `roster` and
-  `coderabbit`. If the ledger already has findings, show it:
+- otherwise keep `round` (`<R>` below), `mode`, `base` and `roster`. If
+  the ledger already has findings, show it:
 
 ```bash
 python scripts/qs/review_ledger.py show --issue {{issue}} --format md
@@ -753,8 +753,6 @@ reviewer prefixed with `[discuss]` keeps that prefix in its title.
   the verifier judges, not you.
 - The one exception: a finding whose `where` is the review ledger is
   **invalid** (review bookkeeping, not code) and is left out.
-- The CodeRabbit wrapper's first line (`CodeRabbit: ok` /
-  `CodeRabbit: unavailable (…)`) is a status, never a finding.
 [%- endmacro -%]
 [%- macro review_verify() -%]
 Spawn `qs-review-finding-verifier` **once**, after the fan-out and the
@@ -783,9 +781,8 @@ python scripts/qs/review_ledger.py show --issue {{issue}} --format json --head <
 ```
 
 In a `check` round there was no fan-out: the verifier gets the delta
-diff (the change since `base` — empty after a fix with no commit), the
-ledger, and the consolidated findings if any — CodeRabbit's alone —
-with the wrapper's raw output.
+diff (the change since `base` — empty after a fix with no commit) and
+the ledger, and no finding.
 
 It answers with exactly one fenced `json` block holding one object
 (`"mode": "verified"`): per finding a verdict, `reproduces_when`, the
@@ -807,16 +804,10 @@ accepted ledger findings stay `accepted` (unchecked this round).
 Paste the block's **inner** JSON (without the fence) into `add`, and
 pass every consolidated key with `--keys` — `add` rejects an object that
 drops or invents a finding. With no consolidated findings, pass
-`--keys ""` (the round still records its checks). Pass `--coderabbit`
-exactly when `start-round` returned a non-null `coderabbit` — and never
-otherwise: `ok` when the wrapper's first line is `CodeRabbit: ok`,
-`unavailable` otherwise (also when the wrapper itself was lost). Add
-`--coderabbit-wait <N>` only with `unavailable`, and only when that line
-ends with `; retry in <N> min`. Both flags are optional in the command
-below:
+`--keys ""` (the round still records its checks):
 
 ```bash
-python scripts/qs/review_ledger.py add --issue {{issue}} --keys <C-1,C-2,…> [--coderabbit <ok|unavailable>] [--coderabbit-wait <N>] <<'QS_LEDGER'
+python scripts/qs/review_ledger.py add --issue {{issue}} --keys <C-1,C-2,…> <<'QS_LEDGER'
 <the JSON object>
 QS_LEDGER
 ```
@@ -828,8 +819,6 @@ QS_LEDGER
 - exit 1 `"consolidation dropped findings"` → consolidate again with the
   listed `dropped` items under their own keys, re-run the verifier, and
   `add` once more; a second such refusal → STOP and show it.
-- exit 1 whose error names a `--coderabbit` flag → the object is not in
-  cause: fix the flags and run `add` again.
 - any other exit 1 on the verifier's object → show the error and re-ask
   the verifier once with it; a second exit 1 → use the fallback above.
 - exit 1 on the fallback object, or a lifecycle error → HALT with the
@@ -847,8 +836,8 @@ QS_LEDGER
 [%- endmacro -%]
 {#- QS-455 D2: the review loop, run by the implement agent on its own PR.
     One macro for both implement templates (DEC-12). It holds no rule:
-    `next-round` picks the action, `start-round` the roster and the
-    CodeRabbit mode, `triage` the default decisions. Two prose rules
+    `next-round` picks the action, `start-round` the roster,
+    `triage` the default decisions. Two prose rules
     only (DEC-4): re-spawn a failed reviewer once, and STOP on anything
     unnamed. -#}
 [%- macro review_loop() -%]
@@ -875,33 +864,25 @@ again — until `done` or an answer that ends the session. Each action is
 
 `next-round` also returns `round` (the last round), `max` (the round
 cap), `fix` (accepted this round — to fix), `unchecked` (accepted
-earlier, not checked since: the verifier did not run), `open`, `reason`,
-`coderabbit_wait`, `recommended` (the answer to recommend at the round
-cap, else `null`) and `tally` (per round: the findings it reported, and
-how many of them are `must-fix`).
+earlier, not checked since: the verifier did not run), `open`, `reason`
+and `tally` (per round: the findings it reported, and how many of them
+are `must-fix`).
 
 #### Action `review`
 
-1. **CodeRabbit wait.** When `next-round` itself answered `review` with a
-   `coderabbit_wait` that is not `null`: wait that many seconds first
-   (`sleep <coderabbit_wait>` — in the background, or with the harness's
-   own wait, when a long foreground sleep is blocked), and the extra
-   flag of this round is `--coderabbit`. A `review` you run on the
-   user's answer or request never waits.
-2. **Open the round.**
+1. **Open the round.**
 
    [[ review_open_round("<flags>") | indent(3) ]]
 
-3. **Spawn the reviewers.** Spawn **exactly** the agents listed in
+2. **Spawn the reviewers.** Spawn **exactly** the agents listed in
    `roster`, in **one message** (parallel
    `Agent` invocations), with the inputs of the table
    below. Tell every reviewer to ignore
    `docs/stories/QS-{{issue}}.review_ledger.json` (review bookkeeping,
-   not code). A `coderabbit` round has the CodeRabbit wrapper alone. So
-   does a `check` round, at most: `start-round` opened it because the
-   fix of the last round changed no code, so it has no reviewer — an
-   empty `roster` means nothing to spawn and nothing to consolidate, and
-   the verifier's checks are the round.
+   not code). A `check` round has no reviewer: `start-round` opened it
+   because the fix of the last round changed no code — an empty `roster`
+   means nothing to spawn and nothing to consolidate, and the verifier's
+   checks are the round.
 
    | Agent | Full round | Delta round |
    |---|---|---|
@@ -909,7 +890,6 @@ how many of them are `must-fix`).
    | `qs-review-edge-case-hunter` | PR number + worktree | + `base` + the ledger exclude pathspec |
    | `qs-review-acceptance-auditor` | PR number + story path | — |
    | `qs-review-regression-proof` | PR number + story path + `explained` | — |
-   | `qs-review-coderabbit` | PR number + `mode` (the round's `coderabbit`: `poll` or `trigger`) + `already_read` (`yes` / `no`: the round's `coderabbit_read`) | the same |
 
    `explained` is the list of files a review fix touched: the ledger
    path plus `git diff --name-only <rounds[0].head>..<head>`
@@ -920,10 +900,9 @@ how many of them are `must-fix`).
 
    A reviewer that errors, or returns an empty or malformed output
    ("No findings." is a valid output), is re-spawned **once**; on a
-   second failure ask the user: continue without it (a lost CodeRabbit
-   wrapper is recorded `--coderabbit unavailable`) or stop.
+   second failure ask the user: continue without it or stop.
 
-4. **Consolidate.**
+3. **Consolidate.**
 
    [[ review_consolidate() | indent(3) ]]
 
@@ -936,14 +915,14 @@ how many of them are `must-fix`).
    docs-tracked source without updating `docs/agents/` or providing a
    `## Doc maintenance` justification." Fetch the PR's changed paths
    via `gh pr diff {{pr_number}} --name-only` (uncapped — the
-   `gh pr view --json files` form truncates at 100 files). A
-   `coderabbit` round and a `check` round skip this audit.
+   `gh pr view --json files` form truncates at 100 files). A `check`
+   round skips this audit.
 
-5. **Verify.**
+4. **Verify.**
 
    [[ review_verify() | indent(3) ]]
 
-6. **Record.**
+5. **Record.**
 
    [[ review_record() | indent(3) ]]
 
@@ -1164,8 +1143,8 @@ The loop is over.
    4. Once every `pending` record is done: if `git status --porcelain` lists the ledger,
       commit it alone again; then `git push origin {{branch}}` when steps
       2–3 committed anything.
-4. Post **one** PR comment — a summary line, the CodeRabbit status, the
-   follow-ups and the ledger table — unless the PR already carries it. A
+4. Post **one** PR comment — a summary line, the follow-ups and the
+   ledger table — unless the PR already carries it. A
    resumed session may run `done` a second time: look first, and skip
    the comment when one of the PR's comments starts with
    `Review loop: <R> round(s)` for this same `<R>`:
@@ -1175,15 +1154,13 @@ gh pr view {{pr_number}} --json comments --jq '.comments[].body' | grep -c "^Rev
 python scripts/qs/review_ledger.py show --issue {{issue}} --format md
 gh pr comment {{pr_number}} --body-file - <<'QS_COMMENT'
 Review loop: <R> round(s), <N> finding(s) — <A> fixed, <B> skipped.
-CodeRabbit: <ok | unavailable (<reason>) | not run>.
 Follow-ups: <keys → #X, … | none>; not filed: <keys (not yet | dropped: <reason> | failed: <reason>), … | none>.
 
 <the table printed by show --format md>
 QS_COMMENT
 ```
 
-   The CodeRabbit status is the last non-null `coderabbit` of the rounds
-   (`show --format json`). The follow-ups line comes from the records of
+   The follow-ups line comes from the records of
    `followups` (`recorded`): a group is written `F-017+D-1 → #X`. After
    a `cap --decision finish`, add the stop note (`closed` of
    `followups`).
@@ -1194,26 +1171,14 @@ QS_COMMENT
 `git push origin {{branch}}` first, then ask (decision format) by
 `reason`, and record the answer:
 
-- `cap` — round `round` reached the cap `max` with findings still to
-  fix. Show the `tally` first, one line per round. When `recommended` is
-  `extend`: "fix and run one more round (recommended)" →
-  `cap --decision extend`; "finish" → `cap --decision finish --note
-  "<the user's reason>"`. When it is `finish` — `cap` refuses `extend`:
-  "finish (recommended)" → `cap --decision finish --note "<the user's
-  reason>"`; "stop here" → record nothing and stop here: the next
-  session gets the same question.
+- `cap` — round `round` reached the cap `max` with a `must-fix` still
+  to fix. Show the `tally` first, one line per round. "fix and run one
+  more round (recommended)" → `cap --decision extend`; "finish" →
+  `cap --decision finish --note "<the user's reason>"`.
 - `unverified` — the verifier did not run in the last round, so
   `unchecked` findings were never checked. "re-run the round"
   (recommended) → the action `review` with `--force-full`; "finish" →
   `cap --decision finish --note "<the user's reason>"`.
-- `coderabbit` — CodeRabbit gave no review and nothing else is left to
-  fix. Show the remaining delay when `coderabbit_wait` is not `null`.
-  "finish without CodeRabbit" (recommended) →
-  `cap --decision finish --note "CodeRabbit unavailable"`; "launch it
-  now" → the action `review` with `--coderabbit`, without waiting (it
-  may come back rate-limited); "come back later" →
-  record nothing and stop here: the next `next-round` answers from the
-  clock.
 
 ```bash
 python scripts/qs/review_ledger.py cap --issue {{issue}} --decision <finish|extend> --note "<text>"
@@ -1224,5 +1189,4 @@ After `cap`, run `next-round` again.
 #### On the user's request
 
 - "Review again" → the action `review` with `--force-full`.
-- "CodeRabbit again" → the action `review` with `--coderabbit`.
 [%- endmacro -%]

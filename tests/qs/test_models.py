@@ -39,7 +39,6 @@ _FLAT_TABLE = [
     ("qs-review-edge-case-hunter", "deep"),
     ("qs-review-acceptance-auditor", "frontier"),
     ("qs-review-regression-proof", "frontier"),
-    ("qs-review-coderabbit", "fast"),
     ("qs-review-finding-verifier", "deep"),
     ("qs-finish-task", "fast"),
     ("qs-setup-task", "light"),
@@ -114,19 +113,6 @@ def test_lanes_derivation_and_lane_files() -> None:
     assert expected == models.LANES
     lane_files = {p.stem for p in (REPO_ROOT / "docs" / "workflow" / "lanes").glob("*.md")}
     assert set(models.LANES) == lane_files
-
-
-def test_lanes_match_the_review_ledger() -> None:
-    """QS-473 (AC-8, C9): the policy's lanes and the review ledger's are the
-    same four, in the same order."""
-    import review_ledger  # type: ignore[import-not-found]
-
-    assert models.LANES == review_ledger.LANES == (
-        "bug-product",
-        "bug-factory",
-        "feature-product",
-        "feature-factory",
-    )
 
 
 # --- class → model ---------------------------------------------------------

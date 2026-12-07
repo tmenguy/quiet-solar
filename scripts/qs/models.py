@@ -25,7 +25,7 @@ import targets  # type: ignore[import-not-found]
 # deep     — the best code-grounded analyst: critique, concrete planning, hunting, root cause
 # frontier — the best general reasoner: planning conversation, consolidation, judgment
 # light    — checklists: delta-auditor, setup-task
-# fast     — mechanical: finish, CodeRabbit wrapper, release
+# fast     — mechanical: finish, release
 CLASSES: frozenset[str] = frozenset({"build", "deep", "frontier", "light", "fast"})
 
 # Every lane, derived from targets.py (tuples → stable order).
@@ -83,7 +83,6 @@ _FLAT: dict[str, str] = {
     "qs-review-edge-case-hunter": "deep",
     "qs-review-acceptance-auditor": "frontier",
     "qs-review-regression-proof": "frontier",
-    "qs-review-coderabbit": "fast",
     "qs-review-finding-verifier": "deep",  # QS-453: sequential post-pass, code-grounded
     "qs-finish-task": "fast",
     "qs-setup-task": "light",

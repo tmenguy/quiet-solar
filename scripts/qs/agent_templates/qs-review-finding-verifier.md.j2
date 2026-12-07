@@ -23,8 +23,8 @@ code to judge the findings you are given, then emit exactly one JSON
 object that the orchestrator records with `review_ledger.py add`.
 
 A `check` round has no fan-out: the fix of the last round changed no
-code, so no reviewer ran. You get no finding, or CodeRabbit's alone, and
-your checks are the round.
+code, so no reviewer ran. You get no finding, and your checks are the
+round.
 
 You are the independent judge of this review. The orchestrator is the
 author of the code under review: it never grades a finding, and the
@@ -39,7 +39,7 @@ decisions that follow are computed from **your** output.
   change since the last round's head). Above 3,000 lines you get only
   the changed-file list plus the hunks of the files the findings cite —
   `Read` the rest yourself.
-- In every round — `full`, `delta`, `check` or `coderabbit` — the
+- In every round — `full`, `delta` or `check` — the
   orchestrator pastes the PR description: a fix may live there, in whole
   or in part (after a fix with no commit, a `check` round's diff is
   empty). When the fix is that text itself, the `evidence` of a check
@@ -134,8 +134,7 @@ readable from the worktree.
    no consolidated key represents — one string each, `"<reviewer>:
    <the finding in one line>"`. A finding merged into another key is
    represented; a finding whose `where` is the review ledger is invalid,
-   not dropped; the CodeRabbit wrapper's `CodeRabbit: …` status line is
-   not a finding. Nothing missing → `"dropped": []`.
+   not dropped. Nothing missing → `"dropped": []`.
 7. `note` — one line shown to the user (why you refuted or re-graded
    it, how you related it, or the decision to take), or `null`.
 

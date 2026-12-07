@@ -296,15 +296,6 @@ the PR does what the story says.
 fix touched, and the review ledger). See
 [lanes/bug-product.md](lanes/bug-product.md). May tag `[discuss]`.
 
-### `qs-review-coderabbit`
-**Lens**: external auto-review. **Input**: PR number + a `mode`.
-**Looks for**: whatever CodeRabbit flags, normalized to must-fix /
-should-fix / nice-to-have — parsing only comments **authored by
-CodeRabbit** (never the orchestrator's own PR comment). Its first output
-line is a status, `CodeRabbit: ok` or `CodeRabbit: unavailable
-(<reason>)`. **Hard rule**: never do your own analysis; if CodeRabbit
-didn't flag it, don't manufacture a finding.
-
 ## The code-review loop (QS-455)
 
 The implement agent runs the review of its own PR in its own session.
@@ -322,7 +313,7 @@ repeat:  review_ledger.py next-round   →   do its `action`
 | `triage` | `triage` applies the default decisions; the user is asked only what is theirs; `check-round`; commit the ledger alone — no push yet |
 | `fix-then-review` | fix exactly the accepted findings (TDD, the same gates), commit, push **once** |
 | `done` | commit the ledger, push, the follow-up offer (file the follow-ups worth it as linked issues, only on the user's yes), post one PR comment, hand off to `finish-task` |
-| `ask-user` | a closed question: the round cap, an unverified round, or CodeRabbit |
+| `ask-user` | a closed question: the round cap, or an unverified round |
 
 A fresh implement session on a branch that already has a PR resumes the
 loop from the ledger — `next-round` says where it stands.
@@ -341,8 +332,8 @@ loop from the ledger — `next-round` says where it stands.
   the fix left no commit at all (a PR-body edit). The tests that pin
   that text (`tests/qs/agents/`, `tests/qs/docs/`) are code: a fix that
   carries its test is read by reviewers. No reviewer runs: the
-  finding verifier alone checks the accepted findings, with CodeRabbit
-  when it is due. It is a round like any other — it counts toward the
+  finding verifier alone checks the accepted findings. It is a round
+  like any other — it counts toward the
   cap, and a fix that did not land reopens its finding. It needs a fix
   to check: a text-only change after a round that accepted nothing is
   new text, and reviewers read it (a delta round).
@@ -356,20 +347,18 @@ loop from the ledger — `next-round` says where it stands.
   about. A confirmed should-fix found that late is skipped and offered
   as a linked issue at the end of the loop, with its question when it
   carries one; a nice-to-have is skipped without asking. A round 3 or
-  later that yields no must-fix therefore ends the loop — unless
-  CodeRabbit still owes its review or the verifier did not run: those
-  two questions are not about findings, and they stay.
+  later that yields no must-fix therefore ends the loop — unless the
+  verifier did not run: that question is not about findings, and it
+  stays.
 - **The cap is 4 rounds.** At the cap the user is asked *before* any
-  further fix, with the per-round tally of findings. The cap is
-  extended, one round at a time, only while a `must-fix` is waiting for
-  its fix: the question is then "fix and run one more round" or
-  "finish". Otherwise `cap --decision extend` is refused and there is no
-  override: the question is "finish" or "stop here", and one more round
-  is had by finishing and asking "Review again".
+  further fix, with the per-round tally of findings: "fix and run one
+  more round" or "finish". The cap is reached only while a `must-fix`
+  is waiting for its fix, and it is extended one round at a time.
 
 ### Rosters
 
-`start-round` returns the roster of the round, from the task's lane:
+`start-round` returns the roster of the round (`--bug-product` selects
+the `bug-product` column):
 
 | Round | Roster | `bug-product` |
 |---|---|---|
@@ -377,25 +366,9 @@ loop from the ledger — `next-round` says where it stands.
 | delta | edge-case-hunter, blind-hunter | edge-case-hunter |
 | check | no reviewer | no reviewer |
 
-plus `qs-review-coderabbit` when CodeRabbit is due (below). In the
-`bug-product` lane the edge-case hunter is the only reviewer of a delta
-round, and it skips agent text there: a text change in such a round is
-read by no reviewer.
-
-### CodeRabbit reviews once per PR
-
-CodeRabbit's free plan has an hourly limit, and its re-review on every
-push is switched off (`.coderabbit.yaml`). Its wrapper **reads** the
-automatic review in round 1 (`mode: poll` — it never posts). When round
-1 got none, it **asks** for one once (`mode: trigger`), in the first
-later round that starts at or after CodeRabbit's stated retry time
-(round 2 when it stated none) — and if a review landed on the PR in the
-meantime, it reads that one instead of asking again. Otherwise it runs
-only on the user's request ("CodeRabbit again"). When nothing is left to
-fix and that retry is still owed: a remaining delay of 10 minutes or
-less → the loop waits, then runs one CodeRabbit-only round; a longer or
-unknown delay → the user is asked. One retry; still unavailable → the
-loop ends and the PR comment says so.
+In the `bug-product` lane the edge-case hunter is the only reviewer of
+a delta round, and it skips agent text there: a text change in such a
+round is read by no reviewer.
 
 ### The finding verifier grades
 
@@ -477,8 +450,8 @@ left unfixed when the user stopped the loop and the session's
 discoveries, pre-sorted by the agent and filed as sub-issues of the task
 only on the user's yes; `review_ledger.py followups` lists them and
 `followup` records each outcome in the ledger's `followups` list — then
-**one PR comment**: a summary line, the CodeRabbit status, the filed and
-unfiled follow-ups, and the ledger table.
+**one PR comment**: a summary line, the filed and unfiled follow-ups,
+and the ledger table.
 
 ## Don't confuse the patterns
 

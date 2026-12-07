@@ -97,7 +97,7 @@ def check(name: str, bucket: str) -> dict[str, str]:
     return {"name": name, "state": state.get(bucket, "WHATEVER"), "bucket": bucket, "link": f"https://ci/{name}"}
 
 
-GREEN = [check("Tests (100% Coverage)", "pass"), check("Ruff Lint & Format", "pass"), check("CodeRabbit", "skipping")]
+GREEN = [check("Tests (100% Coverage)", "pass"), check("Ruff Lint & Format", "pass"), check("Optional check", "skipping")]
 
 
 class FakeGh:

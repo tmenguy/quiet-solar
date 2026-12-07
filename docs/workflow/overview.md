@@ -108,8 +108,7 @@ input through a different lens:
   only decisions come back to the user.
 - **implement-task** reviews its own PR in a loop. A full round spawns
   `qs-review-blind-hunter`, `qs-review-edge-case-hunter` and
-  `qs-review-acceptance-auditor` (plus `qs-review-coderabbit` when
-  CodeRabbit is due); a delta round spawns the two hunters — then one
+  `qs-review-acceptance-auditor`; a delta round spawns the two hunters — then one
   `qs-review-finding-verifier` post-pass grades their consolidated
   findings, recorded in the per-PR review ledger. Which reviewers run,
   and what happens next, is computed by `scripts/qs/review_ledger.py`.

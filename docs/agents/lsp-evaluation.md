@@ -128,7 +128,6 @@ forbids reading the codebase / the repo) and the merge/release agents
 | `qs-plan-critic` | ❌ | **Blind** — reviews plan text only |
 | `qs-plan-scope-guardian` | ❌ | Reads code only to judge scope (`Read`, `Glob`, `Grep`) — no navigation needed |
 | `qs-review-blind-hunter` | ❌ | **Blind** — diff only |
-| `qs-review-coderabbit` | ❌ | Pass-through wrapper; no code navigation |
 | `qs-finish-task` | ❌ | Merge / cleanup only |
 | `qs-release` | ❌ | Version bump / tag only |
 

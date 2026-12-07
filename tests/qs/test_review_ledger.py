@@ -1,7 +1,7 @@
-"""Tests for ``scripts/qs/review_ledger.py`` (QS-453 D2, QS-455 D1).
+"""Tests for ``scripts/qs/review_ledger.py``.
 
 The ledger is the review loop's durable record of findings, decisions
-and state history, and the place every loop rule lives (QS-455 DEC-4).
+and state history, and the place every loop rule lives.
 These tests are its coverage contract: the gate does not measure
 ``scripts/`` coverage, so every transition-table row, every forbidden
 class, every validation and reconciliation rule, every ``start-round``
@@ -22,7 +22,6 @@ import runpy
 import subprocess
 import sys
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -33,9 +32,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "qs" / "review_ledger.py"
 ISSUE = 7
 LEDGER_REL = f"docs/stories/QS-{ISSUE}.review_ledger.json"
-LANE = "feature-factory"
-NOW = datetime(2026, 12, 1, 12, 0, 0, tzinfo=UTC)
-LEGACY_LEDGER = REPO_ROOT / "docs" / "stories" / "QS-453.review_ledger.json"
 
 
 # ---------------------------------------------------------------------------
@@ -156,7 +152,6 @@ class Ledger:
         self.capsys = capsys
         self.monkeypatch = monkeypatch
         self.path = repo / LEDGER_REL
-        self.auto_coderabbit = True  # False: pass ``add`` exactly the flags the test gives
 
     def __call__(self, cmd: str, *args: str, stdin: Any = None) -> tuple[int, Any]:
         if stdin is not None:
@@ -164,9 +159,6 @@ class Ledger:
             self.monkeypatch.setattr(sys, "stdin", io.StringIO(text))
         if cmd == "add" and not any(a.startswith("--keys") for a in args):
             args = (*args, f"--keys={','.join(_keys_of(stdin))}")
-        auto = self.auto_coderabbit and not any(a.startswith("--coderabbit") for a in args)
-        if cmd == "add" and auto and self._expects_coderabbit():
-            args = (*args, "--coderabbit=ok")  # what the loop passes when the wrapper answered
         self.capsys.readouterr()
         code = self.mod.main([cmd, "--issue", str(ISSUE), "--root", str(self.repo), *args])
         out = self.capsys.readouterr().out
@@ -186,17 +178,10 @@ class Ledger:
         assert isinstance(out, dict) and "error" in out, out
         return out
 
-    def _expects_coderabbit(self) -> bool:
-        try:
-            return self.data()["rounds"][-1].get("coderabbit_expected") is not None
-        except OSError, ValueError, LookupError, AttributeError, TypeError:
-            return False
-
     # -- round plumbing ------------------------------------------------------
 
     def start(self, *extra: str) -> dict[str, Any]:
-        lane = () if any(a.startswith("--lane") for a in extra) else ("--lane", LANE)
-        return self.ok("start-round", "--head", _head(self.repo), *lane, *extra)
+        return self.ok("start-round", "--head", _head(self.repo), *extra)
 
     def next(self) -> dict[str, Any]:
         return self.ok("next-round")
@@ -690,58 +675,6 @@ def test_add_rejects_dropped(led: Ledger) -> None:
     led.add({**_obj([_finding()]), "dropped": []})  # an empty list is the normal case
 
 
-def test_add_coderabbit_flag_required_when_expected(led: Ledger) -> None:
-    led.start()  # round 1 polls CodeRabbit
-    led.auto_coderabbit = False
-    err = led.fail("add", "--keys=", stdin=_obj())
-    assert "--coderabbit is required" in err["error"]
-    assert led.data()["rounds"][-1]["added"] is False
-    led.ok("add", "--coderabbit", "unavailable", stdin=_obj())
-    assert led.data()["rounds"][-1]["coderabbit"] == "unavailable"
-
-
-def test_add_coderabbit_flag_refused_when_not_expected(led: Ledger) -> None:
-    led.round(_obj())
-    _commit(led.repo, "a.py", "two\n")
-    assert led.start()["coderabbit"] is None  # round 1 got a result: no retry
-    err = led.fail("add", "--coderabbit", "ok", stdin=_obj())
-    assert "--coderabbit is not allowed" in err["error"]
-    led.add(_obj())
-    assert led.data()["rounds"][-1]["coderabbit"] is None
-
-
-@pytest.mark.parametrize("args", [("--coderabbit", "ok", "--coderabbit-wait", "5"), ("--coderabbit-wait", "5")])
-def test_add_coderabbit_flag_wait_needs_unavailable(led: Ledger, args: tuple[str, ...]) -> None:
-    led.start()
-    led.fail("add", *args, stdin=_obj())
-    assert led.data()["rounds"][-1]["added"] is False
-
-
-def test_add_coderabbit_flag_wait_rejects_negative_and_non_integer(led: Ledger) -> None:
-    led.start()
-    led.fail("add", "--coderabbit", "unavailable", "--coderabbit-wait=-1", stdin=_obj())
-    assert led.fail("add", "--coderabbit", "unavailable", "--coderabbit-wait", "soon", stdin=_obj())[
-        "error"
-    ].startswith("usage:")
-
-
-def test_add_coderabbit_flag_wait_out_of_range_is_a_json_error(led: Ledger) -> None:
-    """Review fix F-012: a garbled delay never surfaces as a traceback."""
-    led.start()
-    err = led.fail("add", "--coderabbit", "unavailable", "--coderabbit-wait", "99999999999", stdin=_obj())
-    assert "--coderabbit-wait" in err["error"]
-    assert led.data()["rounds"][-1]["added"] is False
-
-
-def test_add_coderabbit_flag_wait_stores_retry_time(led: Ledger, mod: ModuleType) -> None:
-    led.monkeypatch.setattr(mod, "_now", lambda: NOW)
-    led.start()
-    led.ok("add", "--coderabbit", "unavailable", "--coderabbit-wait", "46", stdin=_obj())
-    rnd = led.data()["rounds"][-1]
-    assert rnd["coderabbit_retry_at"] == (NOW + timedelta(minutes=46)).isoformat(timespec="seconds")
-    assert datetime.fromisoformat(rnd["coderabbit_retry_at"]).utcoffset() == timedelta(0)
-
-
 def test_add_stores_mode_and_effects(led: Ledger) -> None:
     """C-8: the round keeps the verify mode and one effect per finding it touched."""
     led.round(
@@ -754,7 +687,7 @@ def test_add_stores_mode_and_effects(led: Ledger) -> None:
         },
     )
     rnd1 = led.data()["rounds"][0]
-    assert (rnd1["verify_mode"], rnd1["coderabbit"], rnd1["coderabbit_retry_at"]) == ("verified", "ok", None)
+    assert rnd1["verify_mode"] == "verified"
     assert rnd1["effects"] == {"F-001": "new", "F-002": "new", "F-003": "new", "F-004": "new"}
     _commit(led.repo, "a.py", "two\n")
     led.start()
@@ -1043,18 +976,13 @@ def test_start_round_first_round_is_full(led: Ledger) -> None:
             "qs-review-blind-hunter",
             "qs-review-edge-case-hunter",
             "qs-review-acceptance-auditor",
-            "qs-review-coderabbit",
         ],
-        "coderabbit": "poll",
-        "coderabbit_read": False,
     }
-    assert led.data()["rounds"] == [
-        {"n": 1, "head": _head(led.repo), "added": False, "mode": "full", "coderabbit_expected": "poll", "flags": []}
-    ]
+    assert led.data()["rounds"] == [{"n": 1, "head": _head(led.repo), "added": False, "mode": "full", "flags": []}]
 
 
 def test_start_round_unknown_head_fails(led: Ledger) -> None:
-    assert led.fail("start-round", "--head", "nope-not-a-sha", "--lane", LANE)["head"] == "nope-not-a-sha"
+    assert led.fail("start-round", "--head", "nope-not-a-sha")["head"] == "nope-not-a-sha"
 
 
 def test_start_round_discards_untracked_ledger(led: Ledger) -> None:
@@ -1082,7 +1010,7 @@ def test_start_round_committed_unfinished_fails(led: Ledger) -> None:
     led.add(_obj([_finding()]))
     led.commit_ledger()  # committed with F-001 still open
     _commit(led.repo, "a.py", "two\n")
-    out = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE)
+    out = led.fail("start-round", "--head", _head(led.repo))
     assert out["error"] == "round 1 committed unfinished"
     assert out["open"] == ["F-001"]
 
@@ -1098,8 +1026,6 @@ def test_start_round_no_change_same_head(led: Ledger) -> None:
         "base": None,
         "reason": None,
         "roster": [],
-        "coderabbit": None,
-        "coderabbit_read": True,
     }
     assert len(led.data()["rounds"]) == 1
 
@@ -1207,18 +1133,11 @@ def test_check_round_open_fails(led: Ledger) -> None:
 
 
 def test_check_round_clean_and_empty(led: Ledger) -> None:
-    assert led.ok("check-round") == {"accepted_unchecked": []}
+    assert led.ok("check-round") == {"round": 0}
     led.start()
     led.add(_obj([_finding()]))
     led.set("F-001", "accepted")
-    assert led.ok("check-round") == {"accepted_unchecked": []}  # decided this round → not "unchecked"
-
-
-def test_check_round_reports_accepted_unchecked(led: Ledger) -> None:
-    _accepted_round1(led)
-    led.start()
-    led.add(_obj([], mode="fallback"))
-    assert led.ok("check-round") == {"accepted_unchecked": ["F-001"]}
+    assert led.ok("check-round") == {"round": 1}
 
 
 # ---------------------------------------------------------------------------
@@ -1348,7 +1267,7 @@ def test_root_defaults_to_cwd_repo_and_is_normalised(
     sub = _repo / "docs"
     sub.mkdir()
     monkeypatch.chdir(sub)
-    assert mod.main(["start-round", "--issue", str(ISSUE), "--head", "HEAD", "--lane", LANE]) == 0
+    assert mod.main(["start-round", "--issue", str(ISSUE), "--head", "HEAD"]) == 0
     assert (_repo / LEDGER_REL).exists()
     capsys.readouterr()
     assert mod.main(["show", "--issue", str(ISSUE), "--root", str(sub)]) == 0
@@ -1368,10 +1287,10 @@ def test_script_main_entry(_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None
 # ---------------------------------------------------------------------------
 
 
-def test_scenario_1_accept_then_resolved_plus_coderabbit_repeat(led: Ledger) -> None:
+def test_scenario_1_accept_then_resolved_plus_a_repeat(led: Ledger) -> None:
     _accepted_round1(led)
     out = led.round(
-        _obj([_finding(source="qs-review-coderabbit", kind="DUPLICATE", ref="F-001")], [_check("F-001", "RESOLVED")])
+        _obj([_finding(source="qs-review-blind-hunter", kind="DUPLICATE", ref="F-001")], [_check("F-001", "RESOLVED")])
     )
     assert out == {"findings": {"C-1": {"id": "F-001", "effect": "duplicate"}}, "checks": {"F-001": "resolved"}}
     assert led.finding("F-001")["state"] == "resolved"
@@ -1424,7 +1343,7 @@ def test_scenario_4_crash_after_add_is_finished_by_triage_not_redone(led: Ledger
     led.add(_obj([_finding()]))  # crash: never decided nor committed
     _commit(led.repo, "a.py", "pushed\n")
     assert led.next()["action"] == "triage"
-    err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE)
+    err = led.fail("start-round", "--head", _head(led.repo))
     assert err["error"] == "round 1 is recorded but not committed"
     assert led.ok("triage")["applied"] == [{"id": "F-001", "bucket": "Blocking", "to": "accepted", "by": "auto"}]
     led.ok("check-round")
@@ -1439,7 +1358,7 @@ def test_scenario_5_fallback_round_then_verified_checks_it(led: Ledger) -> None:
     led.start()
     led.add(_obj([_unverified()], mode="fallback"))
     led.set("F-002", "accepted")
-    assert led.ok("check-round") == {"accepted_unchecked": ["F-001"]}
+    led.ok("check-round")
     led.commit_ledger()
     _commit(led.repo, "a.py", "three\n")
     led.start()
@@ -1477,7 +1396,7 @@ def test_fix01_f001_accepting_flipflop_supersedes_open_ref_in_either_order(led: 
         led.set("F-001", "accepted")
         assert led.set("F-002", "accepted")["superseded"] == "F-001"
     assert led.finding("F-001")["state"] == "superseded"
-    assert led.ok("check-round") == {"accepted_unchecked": []}
+    led.ok("check-round")
 
 
 def test_fix01_f002_redirect_follows_supersede_chain(led: Ledger) -> None:
@@ -1534,12 +1453,12 @@ def test_fix01_f003_set_recovers_committed_unfinished_round(led: Ledger) -> None
     led.set("F-001", "accepted")
     led.commit_ledger()  # committed outside the protocol: F-002 still open
     _commit(led.repo, "a.py", "two\n")
-    err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE)
+    err = led.fail("start-round", "--head", _head(led.repo))
     assert err["open"] == ["F-002"]
     assert "next-round" in err["hint"]
     led.fail("add", stdin=_obj())  # still no second add
     led.set("F-002", "rejected", "user")
-    assert led.ok("check-round") == {"accepted_unchecked": []}
+    led.ok("check-round")
     led.commit_ledger()
     assert led.start()["round"] == 2
 
@@ -1558,7 +1477,7 @@ def test_fix01_f004_discard_failure_exits_1(led: Ledger, tracked: bool) -> None:
     lock = led.repo / ".git" / "index.lock"
     lock.write_text("")
     try:
-        err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE)
+        err = led.fail("start-round", "--head", _head(led.repo))
     finally:
         lock.unlink()
     assert err["error"] == "could not discard the unfinished round"
@@ -1613,7 +1532,7 @@ def test_fix02_f029_start_round_keeps_uncommitted_recovery_decisions(led: Ledger
     led.add(_obj([_finding(), _finding("C-2")]))
     led.commit_ledger()  # committed unfinished: F-001 and F-002 open
     led.set("F-001", "accepted")  # recovery decision, not committed yet
-    err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE)
+    err = led.fail("start-round", "--head", _head(led.repo))
     assert err["open"] == ["F-002"]
     assert err["discarded"] is False
     assert led.finding("F-001")["state"] == "accepted"  # kept
@@ -1658,7 +1577,7 @@ def test_fix03_f035_f036_unusable_working_copy_is_restored_not_kept(led: Ledger,
         led.write({"version": 1, "rounds": [], "findings": []})
     else:
         led.path.write_text("{truncated", encoding="utf-8")
-    err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE)
+    err = led.fail("start-round", "--head", _head(led.repo))
     assert err["error"] == "round 1 committed unfinished"  # the committed state, restored
     assert err["discarded"] is True
     assert err["open"] == ["F-001", "F-002"]
@@ -1676,7 +1595,7 @@ def test_fix04_f043_committed_unfinished_error_carries_round(led: Ledger, recove
         led.set("F-001", "accepted")  # uncommitted recovery decision
     else:
         _commit(led.repo, "a.py", "two\n")
-    assert led.fail("start-round", "--head", _head(led.repo), "--lane", LANE)["round"] == 1
+    assert led.fail("start-round", "--head", _head(led.repo))["round"] == 1
 
 
 # ---------------------------------------------------------------------------
@@ -1694,7 +1613,7 @@ def test_fix06_f050_committed_unfinished_reports_changed_since_round(
         _commit(led.repo, "a.py", "new code\n")
     if recovering:
         led.set("F-001", "accepted")
-    err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE)
+    err = led.fail("start-round", "--head", _head(led.repo))
     assert err["changed_since_round"] is new_code
     assert "start-round again" not in err["hint"]
 
@@ -1712,149 +1631,26 @@ def test_fix08_f059_recovery_hint_points_to_next_round_without_restating_routing
 
 
 # ---------------------------------------------------------------------------
-# QS-455 — start-round: lane, roster, CodeRabbit (C-4, AC-6)
+# start-round: the roster
 # ---------------------------------------------------------------------------
 
 _BLIND, _EDGE, _ACCEPT = "qs-review-blind-hunter", "qs-review-edge-case-hunter", "qs-review-acceptance-auditor"
-_REGRESSION, _RABBIT = "qs-review-regression-proof", "qs-review-coderabbit"
-_ALL_LANES = ("bug-product", "bug-factory", "feature-product", "feature-factory")
+_REGRESSION = "qs-review-regression-proof"
 
 
-@pytest.mark.parametrize("lane", _ALL_LANES)
-def test_start_round_roster(led: Ledger, mod: ModuleType, lane: str) -> None:
-    """Every lane x mode of C-4; CodeRabbit joins the roster only when it is expected."""
-    assert mod.LANES == _ALL_LANES
-    bug = lane == "bug-product"
+@pytest.mark.parametrize("bug", [False, True])
+def test_start_round_roster(led: Ledger, mod: ModuleType, bug: bool) -> None:
+    """The reviewers of a full and of a delta round, with and without ``--bug-product``."""
+    flag = ("--bug-product",) if bug else ()
     full = [_EDGE, _REGRESSION] if bug else [_BLIND, _EDGE, _ACCEPT]
     delta = [_EDGE] if bug else [_EDGE, _BLIND]
-    out1 = led.start("--lane", lane)
-    assert (out1["mode"], out1["roster"]) == ("full", [*full, _RABBIT])
-    led.add(_obj())
-    led.commit_ledger()
-    _commit(led.repo, "a.py", "two\n")
-    out2 = led.start("--lane", lane)
-    assert (out2["mode"], out2["roster"]) == ("full", full)
-    led.add(_obj())
-    led.commit_ledger()
-    _commit(led.repo, "a.py", "three\n")
-    out3 = led.start("--lane", lane)
-    assert (out3["mode"], out3["roster"]) == ("delta", delta)
-    led.add(_obj())
-    led.commit_ledger()
-    out4 = led.start("--lane", lane, "--coderabbit")
-    assert (out4["mode"], out4["roster"]) == ("coderabbit", [_RABBIT])
-    assert mod._roster(lane, "check") == []  # QS-479 C1: a check round has no reviewer, in any lane
-
-
-def test_start_round_refuses_an_unknown_lane(led: Ledger) -> None:
-    """The refusal names the four lanes."""
-    out = led.fail("start-round", "--head", _head(led.repo), "--lane", "not-a-lane")
-    assert "one of the four lanes" in out["error"]
-    assert out["lanes"] == ["bug-product", "bug-factory", "feature-product", "feature-factory"]
-
-
-def _round1(led: Ledger, coderabbit: str) -> None:
-    led.start()
-    led.ok("add", "--coderabbit", coderabbit, stdin=_obj())
-    led.commit_ledger()
-
-
-@pytest.mark.parametrize(
-    ("case", "expected", "mode"),
-    [
-        ("round-1", "poll", "full"),
-        ("round-1-flag", "poll", "full"),  # review fix F-010: nothing to ask again before the first read
-        ("round-2-after-ok", None, "full"),
-        ("round-2-after-unavailable", "trigger", "full"),
-        ("round-2-flag", "trigger", "full"),
-        ("round-3-after-unavailable", None, "delta"),
-        ("round-3-flag", "trigger", "delta"),
-        ("forced-full-round-3-after-unavailable", None, "full"),
-        ("unchanged-flag", "trigger", "coderabbit"),
-        ("unchanged-flag-forced", "trigger", "full"),
-    ],
-)
-def test_start_round_coderabbit(led: Ledger, case: str, expected: str | None, mode: str) -> None:
-    """C-4 / DEC-13: poll in round 1, one retry in a full round 2, then only on request."""
-    extra: tuple[str, ...] = ("--coderabbit",) if "flag" in case else ()
-    if "forced" in case:
-        extra = (*extra, "--force-full")
-    if not case.startswith("round-1"):
-        _round1(led, "ok" if case == "round-2-after-ok" else "unavailable")
-        if not case.startswith("unchanged"):
-            _commit(led.repo, "a.py", "two\n")
-    if "round-3" in case:
-        led.round(_obj())  # round 2 retried CodeRabbit; the helper records its answer
-        _commit(led.repo, "a.py", "three\n")
-    out = led.start(*extra)
-    assert (out["status"], out["coderabbit"], out["mode"]) == ("new", expected, mode)
-    assert (_RABBIT in out["roster"]) is (expected is not None)
-    rnd = led.data()["rounds"][-1]
-    assert (rnd["coderabbit_expected"], rnd["mode"]) == (expected, mode)
-
-
-def test_start_round_coderabbit_only_round_on_unchanged_head(led: Ledger) -> None:
-    """``--coderabbit`` replaces the ``no-change`` answer by a CodeRabbit-only round."""
-    _round1(led, "unavailable")
-    assert led.start()["status"] == "no-change"
-    out = led.start("--coderabbit")
-    assert out == {
-        "status": "new",
-        "discarded": False,
-        "round": 2,
-        "mode": "coderabbit",
-        "base": None,
-        "reason": "coderabbit only",
-        "roster": [_RABBIT],
-        "coderabbit": "trigger",
-        "coderabbit_read": False,
-    }
-    led.auto_coderabbit = False
-    led.fail("add", "--keys=", stdin=_obj())  # the result is required
-    led.ok("add", "--coderabbit", "ok", stdin=_obj([_finding(source=_RABBIT)]))
-    assert led.data()["rounds"][-1]["coderabbit"] == "ok"
-
-
-def test_start_round_coderabbit_waits_for_the_stated_retry_time(led: Ledger, mod: ModuleType) -> None:
-    """Review fix F-002: the one retry is not spent before CodeRabbit's stated retry time.
-
-    Round 1 is unavailable for 30 minutes and has a fix. Round 2 starts 10 minutes later: no
-    CodeRabbit. Round 3 starts after the retry time: the retry happens there, in a delta round.
-    """
-    led.monkeypatch.setattr(mod, "_now", lambda: NOW)
-    led.start()
-    led.ok("add", "--coderabbit", "unavailable", "--coderabbit-wait", "30", stdin=_obj([_finding()]))
-    led.set("F-001", "accepted")
-    led.commit_ledger()
-    _commit(led.repo, "a.py", "fix 1\n")
-
-    led.monkeypatch.setattr(mod, "_now", lambda: NOW + timedelta(minutes=10))
-    out2 = led.start()
-    assert (out2["round"], out2["coderabbit"], out2["coderabbit_read"]) == (2, None, False)
-    assert _RABBIT not in out2["roster"]
-    led.add(_obj([_finding()], [_check("F-001")]))
-    led.set("F-002", "accepted")
-    led.commit_ledger()
-    _commit(led.repo, "a.py", "fix 2\n")
-
-    led.monkeypatch.setattr(mod, "_now", lambda: NOW + timedelta(minutes=30))
-    out3 = led.start()
-    assert (out3["round"], out3["mode"], out3["coderabbit"]) == (3, "delta", "trigger")
-    assert out3["roster"] == [_EDGE, _BLIND, _RABBIT]
-    led.ok("add", "--coderabbit", "ok", stdin=_obj([], [_check("F-002")]))
-    led.commit_ledger()
-    _commit(led.repo, "a.py", "later\n")
-    out4 = led.start()  # the retry is spent, and a review was read
-    assert (out4["coderabbit"], out4["coderabbit_read"]) == (None, True)
-
-
-@pytest.mark.parametrize(("first", "expected"), [("ok", True), ("unavailable", False)])
-def test_start_round_reports_whether_a_coderabbit_review_was_read(led: Ledger, first: str, expected: bool) -> None:
-    """Review fix F-005: the wrapper is told whether a CodeRabbit review was already read."""
-    assert led.start()["coderabbit_read"] is False
-    led.ok("add", "--coderabbit", first, stdin=_obj())
-    led.commit_ledger()
-    assert led.start("--coderabbit")["coderabbit_read"] is expected
+    for text, mode, roster in (("one", "full", full), ("two", "full", full), ("three", "delta", delta)):
+        _commit(led.repo, "a.py", f"{text}, again\n")
+        out = led.start(*flag)
+        assert (out["mode"], out["roster"]) == (mode, roster)
+        led.add(_obj())
+        led.commit_ledger()
+    assert mod._roster(bug, "check") == []  # a check round has no reviewer
 
 
 @pytest.mark.parametrize("new_code", [False, True])
@@ -1868,69 +1664,22 @@ def test_start_round_committed_unadded_round_fails(led: Ledger, new_code: bool) 
         _commit(led.repo, "a.py", "two\n")
     before = led.path.read_bytes()
     assert led.next()["action"] == "review"
-    err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE)
+    err = led.fail("start-round", "--head", _head(led.repo))
     assert err["error"] == "round 1 was committed before its findings were recorded"
     assert err["round"] == 1 and "hint" in err
     assert led.path.read_bytes() == before
     assert len(led.data()["rounds"]) == 1
 
 
-@pytest.mark.parametrize("lane", [None, "feature", "review-task"])
-def test_start_round_requires_lane(led: Ledger, lane: str | None) -> None:
-    args = () if lane is None else ("--lane", lane)
-    err = led.fail("start-round", "--head", _head(led.repo), *args)
-    assert "--lane is required" in err["error"]
-    assert err["discarded"] is False
-    assert not led.path.exists()
-
-
-def test_start_round_lane_error_says_a_round_was_discarded(led: Ledger) -> None:
-    """Review fix F-020: the dirty unfinished round is reset before the lane check — say so."""
-    led.start()
-    err = led.fail("start-round", "--head", _head(led.repo))
-    assert "--lane is required" in err["error"]
-    assert err["discarded"] is True
-
-
-def test_start_round_requires_lane_after_the_existing_checks(led: Ledger) -> None:
-    """C-4: a missing lane never masks the head and lifecycle errors."""
-    assert led.fail("start-round", "--head", "nope-not-a-sha")["error"] == "unknown commit"
-    led.start()
-    led.add(_obj([_finding()]))
-    led.commit_ledger()  # committed unfinished
-    assert led.fail("start-round", "--head", _head(led.repo))["error"] == "round 1 committed unfinished"
-
-
 def test_start_round_committed_unfinished_error_keys(led: Ledger) -> None:
     led.start()
     led.add(_obj([_finding()]))
     led.commit_ledger()
-    err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE)
+    err = led.fail("start-round", "--head", _head(led.repo))
     assert set(err) == {"error", "round", "open", "changed_since_round", "hint", "discarded"}
 
 
-# ---------------------------------------------------------------------------
-# QS-455 — set --by auto (C-10, AC-5)
-# ---------------------------------------------------------------------------
-
-
-def test_set_by_auto_records_the_label(led: Ledger) -> None:
-    led.start()
-    led.add(_obj([_finding()]))
-    assert led.set("F-001", "accepted", "auto") == {"id": "F-001", "state": "accepted", "superseded": None}
-    f = led.finding("F-001")
-    assert (f["state"], f["rejected_by"], f["decided_round"]) == ("accepted", None, 1)
-    assert f["history"][-1] == {"round": 1, "from": "open", "to": "accepted", "note": "auto: fix"}
-
-
-def test_set_by_auto_with_rejected_fails(led: Ledger) -> None:
-    led.start()
-    led.add(_obj([_finding()]))
-    assert "--by auto" in led.fail("set", "--id", "F-001", "--to", "rejected", "--by", "auto")["error"]
-    assert led.finding("F-001")["state"] == "open"
-
-
-def test_set_by_auto_keeps_the_chosen_option_in_the_note(led: Ledger) -> None:
+def test_set_keeps_the_chosen_option_in_the_note(led: Ledger) -> None:
     led.start()
     led.add(_obj([_finding()]))
     led.set("F-001", "accepted", note="option B: keep the flag")
@@ -2257,13 +2006,6 @@ def test_triage_accepted_flip_flop_default_cannot_happen_but_supersede_is_shared
     assert led.set("F-002", "accepted")["superseded"] == "F-001"
 
 
-def test_bucket_reads_defaults_from_a_legacy_round(mod: ModuleType) -> None:
-    """A round written before QS-455 has no ``effects`` / ``verify_mode``; a finding has no ``needs_user``."""
-    finding = {"id": "F-001", "severity": "must-fix", "verdict": "CONFIRMED"}
-    assert mod._bucket(finding, {"n": 9, "head": "x", "added": True}) == "Blocking"
-    assert mod._bucket({**finding, "severity": "should-fix"}, {"n": 9}) == "Late should-fix"
-
-
 # ---------------------------------------------------------------------------
 # QS-455 — next-round (C-1, AC-1)
 # ---------------------------------------------------------------------------
@@ -2299,30 +2041,6 @@ def _n_decided_uncommitted(led: Ledger) -> None:
 
 def _n_clean_round_1(led: Ledger) -> None:
     led.round(_obj())
-
-
-def _n_coderabbit(wait: int | None) -> Callable[[Ledger], None]:
-    def build(led: Ledger) -> None:
-        led.start()
-        args = ("--coderabbit-wait", str(wait)) if wait is not None else ()
-        led.ok("add", "--coderabbit", "unavailable", *args, stdin=_obj())
-        led.commit_ledger()
-
-    return build
-
-
-def _n_coderabbit_round_2(led: Ledger) -> None:
-    _round1(led, "unavailable")
-    led.start("--coderabbit")
-    led.ok("add", "--coderabbit", "unavailable", "--coderabbit-wait", "5", stdin=_obj())
-    led.commit_ledger()
-
-
-def _n_coderabbit_unavailable_with_a_fix(led: Ledger) -> None:
-    led.start()
-    led.ok("add", "--coderabbit", "unavailable", "--coderabbit-wait", "5", stdin=_obj([_finding()]))
-    led.set("F-001", "accepted")
-    led.commit_ledger()
 
 
 def _n_unchecked(led: Ledger) -> None:
@@ -2399,41 +2117,12 @@ def _n_code_after_resolved_round_2(led: Ledger) -> None:
     _commit(led.repo, "a.py", "landed after the review\n")
 
 
-def _n_code_after_coderabbit_unavailable(led: Ledger) -> None:
-    _n_coderabbit(5)(led)
-    _commit(led.repo, "a.py", "landed after the review\n")
-
-
 def _n_unknown_head_after_clean_round(led: Ledger) -> None:
     led.round(_obj())
     data = led.data()
     data["rounds"][-1]["head"] = "0" * 40  # not a commit of this repo: nothing provable
     led.write(data)
     led.commit_ledger()
-
-
-def _n_coderabbit_owed_after_round_2(wait: int) -> Callable[[Ledger], None]:
-    """Round 1: CodeRabbit unavailable for ``wait`` minutes, and one fix. Round 2 starts at
-    once (before the retry time, so without CodeRabbit) and resolves it."""
-
-    def build(led: Ledger) -> None:
-        led.start()
-        led.ok("add", "--coderabbit", "unavailable", "--coderabbit-wait", str(wait), stdin=_obj([_finding()]))
-        led.set("F-001", "accepted")
-        led.commit_ledger()
-        _commit(led.repo, "a.py", "fix\n")
-        assert led.start()["coderabbit"] is None
-        led.add(_obj([], [_check("F-001")]))
-        led.commit_ledger()
-
-    return build
-
-
-def _n_at_cap_without_must_fix(led: Ledger) -> None:
-    """Round 4 accepts a ``should-fix`` — by ``set``, as a ledger written under the old rules holds one."""
-    _accepting_rounds(led, 3)
-    _commit(led.repo, "a.py", "fix 3\n")
-    led.round(_obj([_finding(severity="should-fix")], [_check("F-003")]), {"F-004": ("accepted", None)})
 
 
 def _tally(*must_fix: int) -> list[dict[str, int]]:
@@ -2443,7 +2132,7 @@ def _tally(*must_fix: int) -> list[dict[str, int]]:
 
 # case → (builder, action, reason or None, fields)
 _NEXT_CASES: dict[str, tuple[Callable[[Ledger], None], str, str | None, dict[str, Any]]] = {
-    "r1-no-ledger": (_n_no_ledger, "review", None, {"round": 0, "max": 4, "recommended": None, "tally": []}),
+    "r1-no-ledger": (_n_no_ledger, "review", None, {"round": 0, "max": 4, "tally": []}),
     "r2-closed-uncommitted": (_n_closed_uncommitted, "done", None, {"round": 4, "fix": ["F-004"]}),
     "r2-closed-committed": (_n_closed_committed, "done", None, {"round": 4}),
     "r3-started-not-added": (_n_started_not_added, "review", None, {"round": 1}),
@@ -2451,75 +2140,37 @@ _NEXT_CASES: dict[str, tuple[Callable[[Ledger], None], str, str | None, dict[str
     "r4-open": (_n_open, "triage", None, {"open": ["F-001"], "fix": []}),
     "r4-decided-uncommitted": (_n_decided_uncommitted, "triage", None, {"open": [], "fix": ["F-001"]}),
     "r4-extend-uncommitted": (_n_extended_uncommitted, "triage", None, {"max": 5}),
-    # Review fix F-014: a clean loop does not hand unreviewed code to finish-task.
-    "r4b-code-after-clean-round": (_n_code_after_clean_round, "review", None, {"round": 1, "coderabbit_wait": None}),
-    "r4b-code-after-resolved-round-2": (_n_code_after_resolved_round_2, "review", None, {"round": 2}),
-    "r4b-code-outranks-coderabbit": (_n_code_after_coderabbit_unavailable, "review", None, {"coderabbit_wait": None}),
+    # A clean loop does not hand unreviewed code to finish-task.
+    "r5-code-after-clean-round": (_n_code_after_clean_round, "review", None, {"round": 1}),
+    "r5-code-after-resolved-round-2": (_n_code_after_resolved_round_2, "review", None, {"round": 2}),
     "r6-unknown-head-is-not-a-change": (_n_unknown_head_after_clean_round, "done", None, {"round": 1}),
-    # Review fix F-002: the retry is still owed after a round that started before the retry time.
-    "r5-owed-after-round-2-in-5-min": (
-        _n_coderabbit_owed_after_round_2(5),
-        "review",
-        None,
-        {"round": 2, "coderabbit_wait": 300},
-    ),
-    "r5-owed-after-round-2-in-46-min": (
-        _n_coderabbit_owed_after_round_2(46),
-        "ask-user",
-        "coderabbit",
-        {"round": 2, "coderabbit_wait": 2760},
-    ),
-    "r5-retry-in-5-min": (_n_coderabbit(5), "review", None, {"coderabbit_wait": 300, "round": 1}),
-    "r5-retry-in-10-min": (_n_coderabbit(10), "review", None, {"coderabbit_wait": 600}),
-    "r5-retry-time-passed": (_n_coderabbit(0), "review", None, {"coderabbit_wait": 0}),
-    "r5-retry-in-46-min": (_n_coderabbit(46), "ask-user", "coderabbit", {"coderabbit_wait": 2760}),
-    "r5-retry-unknown": (_n_coderabbit(None), "ask-user", "coderabbit", {"coderabbit_wait": None}),
-    "r6-coderabbit-unavailable-in-round-2": (
-        _n_coderabbit_round_2,
-        "done",
-        None,
-        {"round": 2, "coderabbit_wait": None},
-    ),
-    "r6-clean-round-1": (_n_clean_round_1, "done", None, {"round": 1, "coderabbit_wait": None}),
+    "r6-clean-round-1": (_n_clean_round_1, "done", None, {"round": 1}),
     "r6-resolved-in-round-2": (
         _n_resolved_round_2,
         "done",
         None,
-        {"round": 2, "fix": [], "unchecked": [], "recommended": None, "tally": _tally(1, 0)},
+        {"round": 2, "fix": [], "unchecked": [], "tally": _tally(1, 0)},
     ),
     "r7-fallback-unchecked": (_n_unchecked, "ask-user", "unverified", {"fix": [], "unchecked": ["F-001"]}),
     "r8-at-cap": (
         _n_rounds(4),
         "ask-user",
         "cap",
-        {"round": 4, "max": 4, "fix": ["F-004"], "recommended": "extend", "tally": _tally(1, 1, 1, 1)},
+        {"round": 4, "max": 4, "fix": ["F-004"], "tally": _tally(1, 1, 1, 1)},
     ),
     "r8-at-cap-fix-committed": (
         _n_at_cap_fix_committed,
         "ask-user",
         "cap",
-        {"round": 4, "recommended": "extend", "tally": _tally(1, 1, 1, 1)},
+        {"round": 4, "tally": _tally(1, 1, 1, 1)},
     ),
     "r8-extended-round-5": (
         _n_extended_round_5,
         "ask-user",
         "cap",
-        {"round": 5, "max": 5, "recommended": "extend", "tally": _tally(1, 1, 1, 1, 1)},
+        {"round": 5, "max": 5, "tally": _tally(1, 1, 1, 1, 1)},
     ),
-    # QS-479 C3: nothing accepted in the last round is a must-fix — the answer is "finish".
-    "r8-at-cap-without-must-fix": (
-        _n_at_cap_without_must_fix,
-        "ask-user",
-        "cap",
-        {
-            "round": 4,
-            "max": 4,
-            "fix": ["F-004"],
-            "recommended": "finish",
-            "tally": [*_tally(1, 1, 1), {"round": 4, "findings": 1, "must_fix": 0}],
-        },
-    ),
-    "r9-fix-committed": (_n_fix_committed, "review", None, {"fix": ["F-001"], "coderabbit_wait": None}),
+    "r9-fix-committed": (_n_fix_committed, "review", None, {"fix": ["F-001"]}),
     "r10-fix-pending": (_n_fix_pending, "fix-then-review", None, {"round": 1, "fix": ["F-001"], "unchecked": []}),
     "r10-below-cap": (_n_rounds(3), "fix-then-review", None, {"round": 3, "max": 4, "fix": ["F-003"]}),
     "r10-extended": (_n_extended, "fix-then-review", None, {"round": 4, "max": 5, "fix": ["F-004"]}),
@@ -2529,37 +2180,17 @@ _NEXT_CASES: dict[str, tuple[Callable[[Ledger], None], str, str | None, dict[str
         None,
         {"fix": ["F-002"], "unchecked": ["F-001"]},
     ),
-    "r10-coderabbit-unavailable-with-a-fix": (
-        _n_coderabbit_unavailable_with_a_fix,
-        "fix-then-review",
-        None,
-        {"coderabbit_wait": None},
-    ),
 }
 
 
 @pytest.mark.parametrize("case", sorted(_NEXT_CASES))
-def test_next_round_rule_table(led: Ledger, mod: ModuleType, case: str) -> None:
-    """C-1, first match: every row, and the boundaries AC-1 names."""
-    led.monkeypatch.setattr(mod, "_now", lambda: NOW)
+def test_next_round_rule_table(led: Ledger, case: str) -> None:
+    """First match: every row of the rule table, and its boundaries."""
     build, action, reason, fields = _NEXT_CASES[case]
     build(led)
     out = led.next()
-    assert set(out) == {
-        "action",
-        "round",
-        "max",
-        "fix",
-        "unchecked",
-        "open",
-        "reason",
-        "coderabbit_wait",
-        "recommended",
-        "tally",
-    }
+    assert set(out) == {"action", "round", "max", "fix", "unchecked", "open", "reason", "tally"}
     assert out["action"] == action, out
-    # QS-479 C3: ``recommended`` answers the cap question only; ``tally`` has one row per round.
-    assert (out["recommended"] is not None) is (out["reason"] == "cap")
     assert [row["round"] for row in out["tally"]] == [
         r["n"] for r in (led.data()["rounds"] if led.path.exists() else [])
     ]
@@ -2568,31 +2199,8 @@ def test_next_round_rule_table(led: Ledger, mod: ModuleType, case: str) -> None:
     if reason is not None:
         assert out["reason"] == reason
     else:
-        assert out["reason"] not in ("cap", "unverified", "coderabbit")
+        assert out["reason"] not in ("cap", "unverified")
     assert {k: out[k] for k in fields} == fields
-
-
-def test_next_round_coderabbit_wait_follows_the_clock(led: Ledger, mod: ModuleType) -> None:
-    """Rule 5 reads the clock: the same ledger answers ``ask-user`` then ``review`` as time passes."""
-    led.monkeypatch.setattr(mod, "_now", lambda: NOW)
-    _n_coderabbit(46)(led)
-    assert led.next()["action"] == "ask-user"
-    led.monkeypatch.setattr(mod, "_now", lambda: NOW + timedelta(minutes=36, seconds=1))
-    out = led.next()
-    assert (out["action"], out["coderabbit_wait"]) == ("review", 599)
-    led.monkeypatch.setattr(mod, "_now", lambda: NOW + timedelta(hours=2))
-    assert led.next()["coderabbit_wait"] == 0
-
-
-@pytest.mark.parametrize("retry_at", ["not a date", 12, "2026-12-01T12:05:00"])
-def test_next_round_unreadable_retry_time(mod: ModuleType, retry_at: Any) -> None:
-    """A retry time that is not ISO 8601 reads as unknown; a naive one is UTC."""
-    rnd = {"n": 1, "head": "x", "added": True, "coderabbit": "unavailable", "coderabbit_retry_at": retry_at}
-    out = mod._next_action({"version": 1, "rounds": [rnd], "findings": []}, False, False, NOW)
-    if retry_at == "2026-12-01T12:05:00":
-        assert (out["action"], out["coderabbit_wait"]) == ("review", 300)
-    else:
-        assert (out["action"], out["reason"], out["coderabbit_wait"]) == ("ask-user", "coderabbit", None)
 
 
 def test_next_round_corrupt_ledger_exits_2(led: Ledger) -> None:
@@ -2602,8 +2210,7 @@ def test_next_round_corrupt_ledger_exits_2(led: Ledger) -> None:
 
 
 @pytest.mark.parametrize("case", sorted(_NEXT_CASES))
-def test_next_round_is_read_only(led: Ledger, mod: ModuleType, case: str) -> None:
-    led.monkeypatch.setattr(mod, "_now", lambda: NOW)
+def test_next_round_is_read_only(led: Ledger, case: str) -> None:
     _NEXT_CASES[case][0](led)
     before = led.path.read_bytes() if led.path.exists() else None
     status = _git(led.repo, "status", "--porcelain", "--untracked-files=all")
@@ -2640,13 +2247,6 @@ def test_cap_extend_raises_the_cap_by_one_round(led: Ledger) -> None:
     assert "closed" not in led.data()
 
 
-def test_cap_finish_answers_every_ask_user_reason(led: Ledger, mod: ModuleType) -> None:
-    led.monkeypatch.setattr(mod, "_now", lambda: NOW)
-    _n_coderabbit(46)(led)
-    assert led.ok("cap", "--decision", "finish", "--note", "without CodeRabbit")["closed"]["round"] == 1
-    assert led.next()["action"] == "done"
-
-
 @pytest.mark.parametrize("decision", ["finish", "extend"])
 @pytest.mark.parametrize("state", ["no-ledger", "fix-pending", "done", "triage"])
 def test_cap_requires_ask_user(led: Ledger, decision: str, state: str) -> None:
@@ -2658,12 +2258,10 @@ def test_cap_requires_ask_user(led: Ledger, decision: str, state: str) -> None:
     assert (led.path.read_bytes() if led.path.exists() else None) == before
 
 
-@pytest.mark.parametrize("reason", ["unverified", "coderabbit"])
-def test_cap_extend_only_answers_the_cap(led: Ledger, mod: ModuleType, reason: str) -> None:
-    led.monkeypatch.setattr(mod, "_now", lambda: NOW)
-    (_n_unchecked if reason == "unverified" else _n_coderabbit(None))(led)
+def test_cap_extend_only_answers_the_cap(led: Ledger) -> None:
+    _n_unchecked(led)
     before = led.path.read_bytes()
-    assert led.fail("cap", "--decision", "extend")["reason"] == reason
+    assert led.fail("cap", "--decision", "extend")["reason"] == "unverified"
     assert led.path.read_bytes() == before
 
 
@@ -2672,92 +2270,23 @@ def test_cap_bad_decision_is_a_usage_error(led: Ledger) -> None:
 
 
 # ---------------------------------------------------------------------------
-# QS-455 — ledgers written before this change (C-8, AC-7)
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-def legacy(led: Ledger) -> Ledger:
-    """A committed copy of the QS-453 ledger (9 rounds, 61 findings, none of the C-8 keys)."""
-    led.path.parent.mkdir(parents=True, exist_ok=True)
-    led.path.write_bytes(LEGACY_LEDGER.read_bytes())
-    led.commit_ledger()
-    return led
-
-
-def test_legacy_ledger(legacy: Ledger) -> None:
-    raw = json.loads(LEGACY_LEDGER.read_text(encoding="utf-8"))
-    states = [f["state"] for f in raw["findings"]]
-    assert (len(states), states.count("resolved"), states.count("rejected")) == (61, 37, 24)
-    assert all("needs_user" not in f for f in raw["findings"])
-    assert all(set(r) == {"n", "head", "added"} for r in raw["rounds"])
-
-    shown = legacy.ok("show", "--format", "json")
-    assert set(shown) == {"version", "rounds", "findings"}
-    assert all(f["needs_user"] is False for f in shown["findings"])
-    for rnd, old in zip(shown["rounds"], raw["rounds"], strict=True):
-        assert rnd == {
-            **old,
-            "mode": None,
-            "coderabbit_expected": None,
-            "verify_mode": None,
-            "effects": {},
-            "coderabbit": None,
-            "coderabbit_retry_at": None,
-            "flags": [],
-        }
-    assert [{k: v for k, v in f.items() if k != "needs_user"} for f in shown["findings"]] == raw["findings"]
-
-    out = legacy.next()
-    assert (out["action"], out["round"], out["max"], out["fix"], out["open"]) == ("done", 9, 4, [], [])
-    assert legacy.ok("check-round") == {"accepted_unchecked": []}
-    table = legacy.ok("show", "--format", "md")
-    assert table.startswith("| ID | Round |") and "| F-061 |" in table
-    assert legacy.path.read_bytes() == LEGACY_LEDGER.read_bytes()  # loaded, never rewritten
-    assert _git(legacy.repo, "status", "--porcelain") == ""
-
-
-def test_legacy_finding_reopens(legacy: Ledger) -> None:
-    """A record without ``needs_user`` re-targets cleanly, then triages by its severity."""
-    assert "needs_user" not in legacy.finding("F-001")
-    out = legacy.start("--force-full")
-    assert (out["round"], out["mode"], out["coderabbit"]) == (10, "full", None)
-    res = legacy.add(_obj([_finding(kind="REOPENS", ref="F-001", needs_user=True)]))
-    assert res["findings"]["C-1"] == {"id": "F-001", "effect": "reopened"}
-    f = legacy.finding("F-001")
-    assert (f["state"], f["needs_user"]) == ("open", True)
-    assert '"needs_user": false' in f["history"][-1]["note"]  # the default, read from a record without the key
-    assert legacy.ok("triage")["user"][0]["bucket"] == "Discuss"
-    legacy.set("F-001", "accepted")
-    legacy.ok("check-round")
-    legacy.commit_ledger()
-    assert legacy.next()["action"] == "ask-user"  # round 10 is past the cap of 4
-
-
-# ---------------------------------------------------------------------------
 # QS-455 PR 456, review round 2 — requested rounds (F-017, F-018, F-019)
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("flag", "mode", "coderabbit"),
-    [("--force-full", "full", None), ("--coderabbit", "coderabbit", "trigger")],
-)
-def test_start_round_redoes_a_discarded_requested_round(
-    led: Ledger, flag: str, mode: str, coderabbit: str | None
-) -> None:
-    """F-017: a round the user asked for ("Review again" / "CodeRabbit again") and that was
-    interrupted before ``add`` is redone as it was opened, not answered ``no-change``."""
+def test_start_round_redoes_a_discarded_requested_round(led: Ledger) -> None:
+    """A round the user asked for ("Review again") and that was interrupted before ``add`` is
+    redone as it was opened, not answered ``no-change``."""
     led.round(_obj())
-    first = led.start(flag)
-    assert (first["round"], first["mode"], first["coderabbit"]) == (2, mode, coderabbit)
-    assert led.data()["rounds"][-1]["flags"] == [flag.removeprefix("--")]
+    first = led.start("--force-full")
+    assert (first["round"], first["mode"]) == (2, "full")
+    assert led.data()["rounds"][-1]["flags"] == ["force-full"]
     assert led.next()["action"] == "review"  # rule 3: started, never recorded
     redo = led.start()  # the resumed session passes no flag
     assert (redo["status"], redo["discarded"]) == ("new", True)
-    assert (redo["round"], redo["mode"], redo["coderabbit"]) == (2, mode, coderabbit)
+    assert (redo["round"], redo["mode"]) == (2, "full")
     assert redo["roster"] == first["roster"]
-    assert led.data()["rounds"][-1]["flags"] == [flag.removeprefix("--")]
+    assert led.data()["rounds"][-1]["flags"] == ["force-full"]
 
 
 def test_start_round_redo_of_a_plain_round_is_unchanged(led: Ledger) -> None:
@@ -2769,13 +2298,13 @@ def test_start_round_redo_of_a_plain_round_is_unchanged(led: Ledger) -> None:
     assert led.data()["rounds"][-1]["flags"] == []
 
 
-@pytest.mark.parametrize("flag", ["--force-full", "--coderabbit"])
-def test_start_round_refuses_a_requested_round_before_the_fix(led: Ledger, flag: str) -> None:
-    """F-018: a round requested while the last round's accepted findings are not fixed would
+def test_start_round_refuses_a_requested_round_before_the_fix(led: Ledger) -> None:
+    """A round requested while the last round's accepted findings are not fixed would
     reopen them as STILL-PRESENT one round later — and skip a should-fix as "late"."""
+    flag = "--force-full"
     led.round(_obj([_finding(severity="should-fix")]), {"F-001": ("accepted", None)})
     before = led.path.read_bytes()
-    err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE, flag)
+    err = led.fail("start-round", "--head", _head(led.repo), flag)
     assert err["error"] == "round 1 has accepted findings that are not fixed yet"
     assert (err["round"], err["fix"], err["discarded"]) == (1, ["F-001"], False)
     assert "--fixed-no-commit" in err["hint"]
@@ -2813,7 +2342,7 @@ def test_start_round_refuses_to_discard_a_recorded_round(led: Ledger, decided: b
     if decided:
         led.set("F-001", "accepted", note="option B")
     before = led.path.read_bytes()
-    err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE, "--force-full")
+    err = led.fail("start-round", "--head", _head(led.repo), "--force-full")
     assert err["error"] == "round 1 is recorded but not committed"
     assert (err["round"], err["discarded"]) == (1, False)
     assert "next-round" in err["hint"]
@@ -2824,7 +2353,7 @@ def test_start_round_refuses_to_discard_a_recorded_round(led: Ledger, decided: b
 def test_start_round_refuses_to_discard_an_uncommitted_cap_answer(led: Ledger) -> None:
     _accepting_rounds(led, 4)
     led.ok("cap", "--decision", "extend")
-    err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE, "--force-full")
+    err = led.fail("start-round", "--head", _head(led.repo), "--force-full")
     assert err["error"] == "round 4 is recorded but not committed"
     assert led.data()["max_review_rounds"] == 5
 
@@ -2834,26 +2363,22 @@ def test_start_round_refuses_to_discard_an_uncommitted_cap_answer(led: Ledger) -
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("extra", ["--coderabbit", "--force-full"])
-def test_start_round_fixed_no_commit_passes_the_refusal_with_another_flag(led: Ledger, extra: str) -> None:
-    """F-021: a fix declared without a commit is not "not fixed yet", whatever else is asked."""
+def test_start_round_fixed_no_commit_passes_the_refusal_with_force_full(led: Ledger) -> None:
+    """A fix declared without a commit is not "not fixed yet", whatever else is asked."""
     led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
-    out = led.start("--fixed-no-commit", extra)
+    out = led.start("--fixed-no-commit", "--force-full")
     assert (out["status"], out["round"], out["mode"], out["reason"]) == ("new", 2, "full", "fixed without a commit")
-    assert out["coderabbit"] == ("trigger" if extra == "--coderabbit" else None)
-    assert led.data()["rounds"][-1]["flags"] == sorted(
-        {"fixed-no-commit", extra.removeprefix("--")}, key=["force-full", "coderabbit", "fixed-no-commit"].index
-    )
+    assert led.data()["rounds"][-1]["flags"] == ["force-full", "fixed-no-commit"]
 
 
-def test_start_round_redo_of_a_fixed_no_commit_round_accepts_coderabbit(led: Ledger) -> None:
-    """F-021: the flags of an interrupted --fixed-no-commit round are merged, not refused."""
+def test_start_round_redo_of_a_fixed_no_commit_round_accepts_force_full(led: Ledger) -> None:
+    """The flags of an interrupted --fixed-no-commit round are merged, not refused."""
     led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
     led.start("--fixed-no-commit")  # interrupted before add
-    redo = led.start("--coderabbit")  # "CodeRabbit again" in the resumed session
+    redo = led.start("--force-full")  # "Review again" in the resumed session
     assert (redo["status"], redo["discarded"], redo["round"]) == ("new", True, 2)
-    assert (redo["reason"], redo["coderabbit"]) == ("fixed without a commit", "trigger")
-    assert led.data()["rounds"][-1]["flags"] == ["coderabbit", "fixed-no-commit"]
+    assert redo["reason"] == "fixed without a commit"
+    assert led.data()["rounds"][-1]["flags"] == ["force-full", "fixed-no-commit"]
 
 
 # ---------------------------------------------------------------------------
@@ -3370,7 +2895,7 @@ def test_followups_dirty_ledger_after_stop_is_done(led: Ledger) -> None:
 def test_followups_dirty_ledger_start_round_refuses_and_keeps(led: Ledger) -> None:
     _late(led)
     _record(led, "F-001", "not-yet")
-    err = led.fail("start-round", "--head", _head(led.repo), "--lane", LANE, "--force-full")
+    err = led.fail("start-round", "--head", _head(led.repo), "--force-full")
     assert err["error"] == "round 3 is recorded but not committed"
     assert led.data()["followups"][0]["key"] == "F-001"
 
@@ -3499,18 +3024,9 @@ _CHECK_CASES: dict[str, tuple[int, bool, tuple[str, ...], tuple[str, ...], str, 
     "nothing-accepted": (3, False, (_DOC,), (), "delta", None),
     "round-2": (2, True, (_DOC,), (), "full", None),
     "force-full": (3, True, (_DOC,), ("--force-full",), "full", "forced"),
-    "coderabbit": (3, True, (_DOC,), ("--coderabbit",), "check", "text-only change"),
     "round-4": (4, True, (_DOC,), (), "check", "text-only change"),
     "fixed-no-commit": (3, True, (), ("--fixed-no-commit",), "check", "fixed without a commit"),
     "fixed-no-commit-text": (3, True, (_DOC,), ("--fixed-no-commit",), "check", "fixed without a commit"),
-    "fixed-no-commit-coderabbit": (
-        3,
-        True,
-        (),
-        ("--fixed-no-commit", "--coderabbit"),
-        "check",
-        "fixed without a commit",
-    ),
     "fixed-no-commit-round-2": (2, True, (), ("--fixed-no-commit",), "full", "fixed without a commit"),
     "fixed-no-commit-code": (3, True, ("a.py",), ("--fixed-no-commit",), "full", "fixed without a commit"),
     "fixed-no-commit-force-full": (
@@ -3538,8 +3054,7 @@ def test_start_round_check_mode(led: Ledger, case: str) -> None:
     assert out["base"] == (None if mode == "full" else last_head)
     assert led.data()["rounds"][-1]["mode"] == mode  # a new value of the existing key (C1)
     if mode == "check":
-        assert out["roster"] == ([_RABBIT] if "--coderabbit" in flags else [])
-        assert out["coderabbit"] == ("trigger" if "--coderabbit" in flags else None)
+        assert out["roster"] == []
 
 
 def test_start_round_check_mode_redoes_an_interrupted_round(led: Ledger) -> None:
@@ -3605,24 +3120,6 @@ def test_check_round_reopens_a_fix_that_did_not_land(led: Ledger) -> None:
     led.add(_obj([], [_check("F-001")]))
     led.commit_ledger()
     assert led.next()["action"] == "done"
-
-
-def test_cap_extend_needs_an_open_must_fix(led: Ledger) -> None:
-    """AC-4 / C4, D7: without a ``must-fix`` waiting for its fix the cap is not extended."""
-    _n_at_cap_without_must_fix(led)
-    nxt = led.next()
-    assert (nxt["action"], nxt["reason"], nxt["recommended"]) == ("ask-user", "cap", "finish")
-    before = led.path.read_bytes()
-    err = led.fail("cap", "--decision", "extend")
-    assert err == {"error": "extend needs an open must-fix", "recommended": "finish", "fix": ["F-004"]}
-    assert led.path.read_bytes() == before
-    assert led.ok("cap", "--decision", "finish", "--note", "no must-fix")["closed"]["round"] == 4
-
-
-def test_cap_extend_is_accepted_with_an_open_must_fix(led: Ledger) -> None:
-    _accepting_rounds(led, 4)
-    assert led.next()["recommended"] == "extend"
-    assert led.ok("cap", "--decision", "extend") == {"decision": "extend", "max_review_rounds": 5}
 
 
 @pytest.mark.parametrize("verified", [True, False])

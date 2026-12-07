@@ -201,7 +201,7 @@ in one PR comment.
    - `review` — open a round (`start-round`), spawn **in parallel**
      exactly the reviewers it returns — none in a `check` round, opened
      when the last fix touched no code — consolidate, run the
-     doc-maintenance audit (not in a `coderabbit` or a `check` round),
+     doc-maintenance audit (not in a `check` round),
      spawn `qs-review-finding-verifier` once — a sequential post-pass
      that grades every finding — and record the round (`add`);
    - `triage` — `triage` applies the default decisions; the user is
@@ -212,14 +212,14 @@ in one PR comment.
      same gates), commit, push once (the ledger commit and the fix
      together);
    - `ask-user` — the round cap (4, extended only while a `must-fix`
-     is waiting for its fix), an unverified round, or CodeRabbit
-     unavailable: the user chooses, `cap` records it;
+     is waiting for its fix) or an unverified round: the user chooses,
+     `cap` records it;
    - `done` — commit the ledger, push, the follow-up offer (the late
      should-fix findings, the findings left unfixed at a stop and the
      story's `### Found during implementation` discoveries, pre-sorted,
      in one question; filed as sub-issues of the task only on the user's
-     yes), then post one PR comment (summary, CodeRabbit status, the
-     filed and unfiled follow-ups, the ledger table).
+     yes), then post one PR comment (summary, the filed and unfiled
+     follow-ups, the ledger table).
 7. Hand off: emit the launcher payload (preferred,
    `claude --agent qs-finish-task`) plus the slash-command fallback
    (`/finish-task`).

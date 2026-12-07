@@ -112,15 +112,3 @@ def test_other_pr_quality_jobs_keep_read_only_tokens() -> None:
             f"job {name} must not hold an issues-scoped token"
         )
         assert "--lane-check" not in str(job)
-
-
-# ---------------------------------------------------------------------------
-# QS-455 C-17 — CodeRabbit reviews a PR once
-# ---------------------------------------------------------------------------
-
-
-def test_coderabbit_no_incremental_review() -> None:
-    """``.coderabbit.yaml`` switches the re-review on every push off, and keeps QS-302's check."""
-    config = yaml.safe_load((REPO_ROOT / ".coderabbit.yaml").read_text(encoding="utf-8"))
-    assert config["reviews"]["auto_review"]["auto_incremental_review"] is False
-    assert config["reviews"]["pre_merge_checks"] == {"docstrings": {"mode": "off"}}

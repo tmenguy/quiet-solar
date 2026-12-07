@@ -652,7 +652,7 @@ def test_claude_frontmatter_contract(tmp_path: Path) -> None:
         assert data["model"] == models.model_for(cls)
         # Effort present for deep/frontier/light, absent for fast.
         assert data.get("effort") == models.effort_for(cls)
-    for stem in ("qs-finish-task", "qs-review-coderabbit", "qs-release"):
+    for stem in ("qs-finish-task", "qs-release"):
         data = yaml.safe_load(_frontmatter((out / ".claude" / "agents" / f"{stem}.md").read_text()))
         assert "effort" not in data
 

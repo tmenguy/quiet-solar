@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic review-finding ledger (QS-453 D2, QS-455).
+"""Deterministic review-finding ledger.
 
 The implement agents (``qs-implement-task``, ``qs-implement-setup-task``)
 run the review loop on their own PR and record every finding, decision
@@ -9,11 +9,11 @@ single writer. Subcommands: ``next-round``, ``start-round``, ``add``,
 ``triage``, ``set``, ``check-round``, ``cap``, ``show``, ``followups``,
 ``followup`` (all take ``--issue N [--root PATH]``).
 
-Every rule of the loop lives here, not in prompt prose (QS-455 DEC-4):
-``next-round`` says what to do next, ``start-round`` names the roster
-and the CodeRabbit mode, ``triage`` applies the default decisions.
+Every rule of the loop lives here, not in prompt prose: ``next-round``
+says what to do next, ``start-round`` names the roster, ``triage``
+applies the default decisions.
 
-Convergence (QS-479): from round 3 on only a ``must-fix`` is fixed or
+Convergence: from round 3 on only a ``must-fix`` is fixed or
 asked about; a fix that touches no code opens a ``check`` round — the
 verifier alone, no reviewer; and the round cap is extended only while a
 ``must-fix`` is waiting for its fix.
@@ -39,12 +39,10 @@ from __future__ import annotations
 import argparse
 import copy
 import json
-import math
 import re
 import subprocess
 import sys
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -60,11 +58,7 @@ CHECK_STATUSES = ("RESOLVED", "STILL-PRESENT")
 MODES = ("verified", "fallback")
 REJECTED_BY = ("user", "default-skip", "verifier")
 AUTO = "auto"
-LANES = ("bug-product", "bug-factory", "feature-product", "feature-factory")
 MAX_REVIEW_ROUNDS = 4
-CODERABBIT_STATUSES = ("ok", "unavailable")
-CODERABBIT_AGENT = "qs-review-coderabbit"
-CODERABBIT_AUTO_WAIT_S = 600
 DOC_MAINTENANCE = "orchestrator:doc-maintenance"
 SCENARIO_EXEMPT = frozenset({"qs-review-acceptance-auditor", "qs-review-regression-proof", DOC_MAINTENANCE})
 _TOP_KEYS = frozenset({"mode", "checks", "findings"})
@@ -97,18 +91,9 @@ _RETARGET = (
     "note",
     "needs_user",
 )
-_ROUND_DEFAULTS: dict[str, Any] = {
-    "mode": None,
-    "coderabbit_expected": None,
-    "verify_mode": None,
-    "effects": {},
-    "coderabbit": None,
-    "coderabbit_retry_at": None,
-    "flags": [],
-}
 # The flags a round can be opened with; stored on the round so an interrupted
-# round is redone as it was asked for (QS-455 review fix F-017).
-ROUND_FLAGS = ("force-full", "coderabbit", "fixed-no-commit")
+# round is redone as it was asked for.
+ROUND_FLAGS = ("force-full", "fixed-no-commit")
 _WHERE_RE = re.compile(r"^(?P<path>[^\s:]+)(:\d+(-\d+)?)?$")
 _LIVE = ("accepted", "resolved")
 
@@ -212,10 +197,6 @@ def _note(fid_round: int, state: str | None, to: str, note: str) -> dict[str, An
     return {"round": fid_round, "from": state, "to": to, "note": note}
 
 
-def _now() -> datetime:
-    return datetime.now(UTC)
-
-
 # --- start-round --------------------------------------------------------------
 
 
@@ -274,44 +255,17 @@ def _not_a_delta_base(ctx: _Ctx, base: str, head: str) -> str | None:
 _RECOVERY_HINT = "run `review_ledger.py next-round` and do the action it returns"
 
 
-def _roster(lane: str, mode: str) -> list[str]:
-    """The reviewers of a round, CodeRabbit excluded (C-4)."""
-    bug = lane == "bug-product"
-    if mode in ("coderabbit", "check"):
+def _roster(bug_product: bool, mode: str) -> list[str]:
+    """The reviewers of a round; the bug × product lane has its own."""
+    if mode == "check":
         return []
     if mode == "delta":
-        return ["qs-review-edge-case-hunter"] if bug else ["qs-review-edge-case-hunter", "qs-review-blind-hunter"]
-    if bug:
+        if bug_product:
+            return ["qs-review-edge-case-hunter"]
+        return ["qs-review-edge-case-hunter", "qs-review-blind-hunter"]
+    if bug_product:
         return ["qs-review-edge-case-hunter", "qs-review-regression-proof"]
     return ["qs-review-blind-hunter", "qs-review-edge-case-hunter", "qs-review-acceptance-auditor"]
-
-
-def _coderabbit_owed(rounds: list[dict[str, Any]]) -> bool:
-    """Round 1 got no CodeRabbit review and it was not asked again since (DEC-13: one retry)."""
-    return (
-        bool(rounds)
-        and rounds[0].get("coderabbit") == "unavailable"
-        and not any(r.get("coderabbit_expected") for r in rounds[1:])
-    )
-
-
-def _coderabbit(rounds: list[dict[str, Any]], n: int, mode: str, flag: bool, now: datetime) -> str | None:
-    """What the CodeRabbit wrapper does in round ``n``: ``poll``, ``trigger`` or nothing (C-4, DEC-13).
-
-    ``rounds`` are the rounds before ``n``. CodeRabbit reviews once per PR:
-    read in round 1 (``poll`` wins there — nothing was read yet, so there
-    is nothing to ask again); retried once when round 1 got no result, in
-    the first later round that starts at or after its stated retry time
-    (round 2 when no time was stated); otherwise only on the user's
-    explicit request (``flag``).
-    """
-    if n == 1:
-        return "poll"
-    if flag or mode == "coderabbit":
-        return "trigger"
-    if _coderabbit_owed(rounds) and not _coderabbit_wait(rounds[0], now):
-        return "trigger"
-    return None
 
 
 def _recovery_copy(ctx: _Ctx) -> dict[str, Any] | None:
@@ -358,11 +312,7 @@ def _working_copy(ctx: _Ctx) -> dict[str, Any] | None:
 def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     head = _commit_sha(ctx, args.head)
     discarded = False
-    flags = {
-        name
-        for name, given in zip(ROUND_FLAGS, (args.force_full, args.coderabbit, args.fixed_no_commit), strict=True)
-        if given
-    }
+    flags = {name for name, given in zip(ROUND_FLAGS, (args.force_full, args.fixed_no_commit), strict=True) if given}
     working = _recovery_copy(ctx) if _dirty(ctx) else None
     if working is not None:
         _fail(
@@ -380,14 +330,14 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             if unfinished.get("added"):
                 # Recorded (and maybe decided, or capped) but not committed: never reset it —
                 # ``triage`` finishes that round (next-round rule 4). Only a round that was
-                # started and never recorded is redone (review fix F-019).
+                # started and never recorded is redone.
                 _fail(
                     f"round {unfinished['n']} is recorded but not committed",
                     round=unfinished["n"],
                     hint=_RECOVERY_HINT,
                     discarded=False,
                 )
-            # Redo the interrupted round as it was asked for (review fix F-017).
+            # Redo the interrupted round as it was asked for.
             flags |= {name for name in unfinished.get("flags") or [] if name in ROUND_FLAGS}
         if _git(ctx.root, "cat-file", "-e", f"HEAD:{ctx.rel}").returncode == 0:
             restore = _git(ctx.root, "checkout", "HEAD", "--", ctx.rel)
@@ -422,18 +372,14 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
                 hint=_RECOVERY_HINT,
                 **common,
             )
-    # After the head and lifecycle checks, so their error outputs are unchanged (C-4).
-    if args.lane not in LANES:
-        _fail("--lane is required (one of the four lanes)", lane=args.lane, lanes=list(LANES), **common)
-    forced = bool(flags & {"force-full", "fixed-no-commit"})
+    forced = bool(flags)
     closed = data.get("closed")
     left_as_is = isinstance(closed, dict) and bool(rounds) and closed.get("round") == rounds[-1]["n"]
-    if rounds and flags & {"force-full", "coderabbit"} and "fixed-no-commit" not in flags and not left_as_is:
+    if rounds and flags == {"force-full"} and not left_as_is:
         # A round asked for while the last round's accepted findings are not fixed would only
-        # reopen them one round later (review fix F-018). A fix that left no commit is declared
-        # with --fixed-no-commit (DEC-24), which lifts the refusal whatever else is asked
-        # (F-021). After a ``cap --decision finish`` the user chose to leave them: a later
-        # "Review again" is served.
+        # reopen them one round later. A fix that left no commit is declared with
+        # --fixed-no-commit, which lifts the refusal. After a ``cap --decision finish`` the
+        # user chose to leave them: a later "Review again" is served.
         unfixed = [
             f["id"] for f in data["findings"] if f["state"] == "accepted" and f["decided_round"] == rounds[-1]["n"]
         ]
@@ -447,20 +393,13 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
                 **common,
             )
 
-    # Whether a CodeRabbit review was already read: the wrapper then knows that a review
-    # sitting on the PR is an old one (``trigger`` asks for a new one) or an unread one.
-    read = any(r.get("coderabbit") == "ok" for r in rounds)
-
     def new_round(n: int, mode: str, base: str | None, reason: str | None) -> dict[str, Any]:
-        expected = _coderabbit(rounds, n, mode, "coderabbit" in flags, _now())
-        roster = _roster(args.lane, mode) + ([CODERABBIT_AGENT] if expected else [])
         rounds.append(
             {
                 "n": n,
                 "head": head,
                 "added": False,
                 "mode": mode,
-                "coderabbit_expected": expected,
                 "flags": [name for name in ROUND_FLAGS if name in flags],
             }
         )
@@ -472,9 +411,7 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             "mode": mode,
             "base": base,
             "reason": reason,
-            "roster": roster,
-            "coderabbit": expected,
-            "coderabbit_read": read,
+            "roster": _roster(args.bug_product, mode),
         }
 
     if not rounds:
@@ -483,8 +420,6 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     changed = _changed_since(ctx, last["head"], head)
     n = last["n"] + 1
     if not changed and not forced:
-        if "coderabbit" in flags:
-            return new_round(n, "coderabbit", None, "coderabbit only")
         return {
             "status": "no-change",
             **common,
@@ -493,10 +428,8 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             "base": None,
             "reason": None,
             "roster": [],
-            "coderabbit": None,
-            "coderabbit_read": read,
         }
-    # A ``check`` round (QS-479 C1) has no reviewer: the verifier alone checks the fix of the
+    # A ``check`` round has no reviewer: the verifier alone checks the fix of the
     # last round. It needs a fix to check — a text-only change after a round that accepted
     # nothing is new text, and reviewers read it (a ``delta`` round).
     to_check = any(f["state"] == "accepted" and f["decided_round"] == last["n"] for f in data["findings"])
@@ -510,7 +443,7 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             and _not_a_delta_base(ctx, last["head"], head) is None
             and _text_only(ctx, last["head"], head, empty=True)
         ):
-            mode, base = "check", last["head"]  # C8: no code changed, so no reviewer is started
+            mode, base = "check", last["head"]  # no code changed, so no reviewer is started
     elif forced:
         reason = "forced"
     elif n >= 3:
@@ -737,8 +670,7 @@ def _resolve(el: dict[str, Any], snapshot: dict[str, dict[str, Any]]) -> tuple[A
 
 
 def _retarget(live: dict[str, Any], el: dict[str, Any]) -> str:
-    # ``needs_user`` is absent from records written before QS-455 (C-8).
-    previous = {k: (live.get(k, False) if k == "needs_user" else live[k]) for k in _RETARGET}
+    previous = {k: live[k] for k in _RETARGET}
     live.update(
         {
             "reported_severity": el["severity"],
@@ -857,30 +789,9 @@ def _effects(result: dict[str, Any]) -> dict[str, str]:
     return effects
 
 
-def _coderabbit_result(rnd: dict[str, Any], args: argparse.Namespace) -> tuple[str | None, str | None]:
-    """``(coderabbit, coderabbit_retry_at)`` of the round, from ``add``'s flags (C-9)."""
-    expected = rnd.get("coderabbit_expected")
-    if expected is not None and args.coderabbit is None:
-        _fail("--coderabbit is required: this round expects a CodeRabbit result", expected=expected)
-    if expected is None and args.coderabbit is not None:
-        _fail("--coderabbit is not allowed: this round does not run CodeRabbit")
-    if args.coderabbit_wait is None:
-        return args.coderabbit, None
-    if args.coderabbit != "unavailable":
-        _fail("--coderabbit-wait is only valid with --coderabbit unavailable")
-    if args.coderabbit_wait < 0:
-        _fail("--coderabbit-wait must be >= 0", value=args.coderabbit_wait)
-    try:
-        retry_at = _now() + timedelta(minutes=args.coderabbit_wait)
-    except OverflowError:
-        _fail("--coderabbit-wait is out of range", value=args.coderabbit_wait)
-    return args.coderabbit, retry_at.isoformat(timespec="seconds")
-
-
 def cmd_add(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     data = load(ctx.path)
     rnd = _require_started(ctx, data, added=False)
-    coderabbit, retry_at = _coderabbit_result(rnd, args)
     try:
         obj = json.loads(sys.stdin.read(), object_pairs_hook=_pairs)
     except ValueError as exc:
@@ -891,15 +802,7 @@ def cmd_add(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         _fail("--keys lists a key twice", key="keys")
     _validate(obj, snapshot, keys)
     result = _reconcile(data, obj, snapshot, rnd["n"])
-    rnd.update(
-        {
-            "added": True,
-            "verify_mode": obj["mode"],
-            "effects": _effects(result),
-            "coderabbit": coderabbit,
-            "coderabbit_retry_at": retry_at,
-        }
-    )
+    rnd.update({"added": True, "verify_mode": obj["mode"], "effects": _effects(result)})
     save(ctx.path, data)
     return result
 
@@ -913,8 +816,9 @@ def _decide(
     """Decide the open finding ``f``; returns the ID it superseded, if any.
 
     ``by`` is the history label: ``None`` (the user accepts), ``auto`` (the
-    default accepts) or one of ``REJECTED_BY``. ``rejected_by`` is only
-    ever a ``REJECTED_BY`` value — it stays ``None`` on an accepted finding.
+    triage default accepts) or one of ``REJECTED_BY``. ``rejected_by`` is
+    only ever a ``REJECTED_BY`` value — it stays ``None`` on an accepted
+    finding.
     """
     label = by or "user"
     text = note or ("fix" if to == "accepted" else "skip")
@@ -923,8 +827,8 @@ def _decide(
     rel = f.get("relation")
     if to == "accepted" and rel and rel["kind"] == "FLIP-FLOP":
         fx = live.get(rel["ref"])
-        # ``open`` too (QS-453 fix #01 F-001): F-x reopened this round must not
-        # stay decidable once its undo is accepted — order-independent.
+        # ``open`` too: a finding reopened this round must not stay decidable
+        # once its undo is accepted — order-independent.
         if fx is not None and fx["state"] in (*_LIVE, "open"):
             fx["history"].append(_note(n, fx["state"], "superseded", f"superseded by {f['id']}"))
             fx["state"] = "superseded"
@@ -943,10 +847,8 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         _fail(f"{args.id} is {f['state']}; only open findings can be decided", id=args.id)
     if args.to == "rejected" and args.by is None:
         _fail("--by is required for --to rejected", id=args.id)
-    if args.to == "rejected" and args.by == AUTO:
-        _fail("--by auto is only valid with --to accepted", id=args.id)
-    if args.to == "accepted" and args.by not in (None, AUTO):
-        _fail("--by is not allowed for --to accepted (except --by auto)", id=args.id)
+    if args.to == "accepted" and args.by is not None:
+        _fail("--by is not allowed for --to accepted", id=args.id)
     superseded = _decide(live, f, args.to, args.by, args.note, rnd["n"])
     save(ctx.path, data)
     return {"id": args.id, "state": args.to, "superseded": superseded}
@@ -966,12 +868,12 @@ LATE_ROUND = 3
 
 
 def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
-    """The triage bucket of an open ``finding`` in its round ``rnd`` (C-12, first match).
+    """The triage bucket of an open ``finding`` in its round ``rnd`` (first match).
 
     A reopened finding has no bucket of its own: it follows its severity.
 
     The three buckets the user decides are for the findings that can still
-    be fixed in this round (QS-479 C5) — ``asks``: a ``must-fix``, or a
+    be fixed in this round — ``asks``: a ``must-fix``, or a
     ``should-fix`` before ``LATE_ROUND``. A question (``needs_user``) is
     also asked before ``LATE_ROUND`` whatever the severity. Anything else
     falls through to the default of its severity: from ``LATE_ROUND`` on,
@@ -981,11 +883,11 @@ def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
     severity = finding["severity"]
     early = rnd["n"] < LATE_ROUND
     asks = severity == "must-fix" or (severity == "should-fix" and early)
-    if finding.get("needs_user", False) and (asks or early):
+    if finding["needs_user"] and (asks or early):
         return "Discuss"
-    if asks and (rnd.get("effects") or {}).get(finding["id"]) in _FLIP_EFFECTS:
+    if asks and rnd["effects"].get(finding["id"]) in _FLIP_EFFECTS:
         return "FLIP-FLOP"
-    if asks and rnd.get("verify_mode") == "fallback":
+    if asks and rnd["verify_mode"] == "fallback":
         return "Unverified"
     if finding["verdict"] == "REFUTED":
         return "Dropped by verifier"
@@ -1015,7 +917,7 @@ def _recommended(bucket: str, severity: str, effect: str | None) -> str:
 
 
 def cmd_triage(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
-    """Bucket every open finding of the last round and apply the automatic defaults (C-2)."""
+    """Bucket every open finding of the last round and apply the automatic defaults."""
     data = load(ctx.path)
     if not data["rounds"] or not data["rounds"][-1].get("added"):
         _fail("no recorded round to triage (run start-round and add first)")
@@ -1036,7 +938,7 @@ def cmd_triage(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
                     "severity": f["severity"],
                     "title": f["title"],
                     "note": f["note"],
-                    "recommended": _recommended(bucket, f["severity"], (rnd.get("effects") or {}).get(f["id"])),
+                    "recommended": _recommended(bucket, f["severity"], rnd["effects"].get(f["id"])),
                 }
             )
             continue
@@ -1055,37 +957,19 @@ def cmd_check_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     open_ids = [f["id"] for f in data["findings"] if f["state"] == "open"]
     if open_ids:
         _fail("open findings remain", open=open_ids)
-    n = data["rounds"][-1]["n"] if data["rounds"] else 0
-    unchecked = [f["id"] for f in data["findings"] if f["state"] == "accepted" and (f["decided_round"] or 0) < n]
-    return {"accepted_unchecked": unchecked}
+    return {"round": data["rounds"][-1]["n"] if data["rounds"] else 0}
 
 
 # --- next-round / cap ---------------------------------------------------------
 
 
-def _coderabbit_wait(rnd: dict[str, Any], now: datetime) -> int | None:
-    """Seconds until CodeRabbit's stated retry time (0 when passed); ``None`` when unknown."""
-    raw = rnd.get("coderabbit_retry_at")
-    if not isinstance(raw, str):
-        return None
-    try:
-        retry_at = datetime.fromisoformat(raw)
-    except ValueError:
-        return None
-    if retry_at.tzinfo is None:
-        retry_at = retry_at.replace(tzinfo=UTC)
-    return max(0, math.ceil((retry_at - now).total_seconds()))
-
-
-def _next_action(
-    data: dict[str, Any], dirty: bool, changed: bool, now: datetime, *, moved: bool = False
-) -> dict[str, Any]:
-    """What the review loop does next — the rule table of C-1, first match.
+def _next_action(data: dict[str, Any], dirty: bool, changed: bool, *, moved: bool = False) -> dict[str, Any]:
+    """What the review loop does next — a rule table, first match.
 
     ``dirty``: the ledger file differs from ``HEAD``. ``changed``: code
     differs between the last round's head and ``HEAD``, or git could not
-    tell. ``moved``: it provably differs (rule 4b never starts a round on
-    a head git cannot diff). ``now``: the clock rule 5 reads.
+    tell. ``moved``: it provably differs (rule 5 never starts a round on
+    a head git cannot diff).
     """
     rounds = data["rounds"]
     limit = data.get("max_review_rounds", MAX_REVIEW_ROUNDS)
@@ -1095,14 +979,12 @@ def _next_action(
     fix = [f["id"] for f in accepted if f["decided_round"] == n]
     unchecked = [f["id"] for f in accepted if f["decided_round"] != n]
     open_ids = [f["id"] for f in data["findings"] if f["state"] == "open"]
-    # QS-479 C3 — the cap is extended only while a must-fix is waiting for its fix.
-    extend = any(f["severity"] == "must-fix" for f in accepted if f["decided_round"] == n)
     tally = []
     for rnd in rounds:
         reported = [f["severity"] for f in data["findings"] if f["round"] == rnd["n"]]
         tally.append({"round": rnd["n"], "findings": len(reported), "must_fix": reported.count("must-fix")})
 
-    def out(action: str, reason: str, wait: int | None = None) -> dict[str, Any]:
+    def out(action: str, reason: str) -> dict[str, Any]:
         return {
             "action": action,
             "round": n,
@@ -1111,8 +993,6 @@ def _next_action(
             "unchecked": unchecked,
             "open": open_ids,
             "reason": reason,
-            "coderabbit_wait": wait,
-            "recommended": ("extend" if extend else "finish") if reason == "cap" else None,
             "tally": tally,
         }
 
@@ -1127,12 +1007,7 @@ def _next_action(
         return out("triage", "open findings" if open_ids else "the ledger has uncommitted changes")  # rule 4
     if not fix and not unchecked:
         if moved:
-            return out("review", "code changed since the last reviewed head")  # rule 4b
-        if _coderabbit_owed(rounds):
-            wait = _coderabbit_wait(rounds[0], now)
-            if wait is not None and wait <= CODERABBIT_AUTO_WAIT_S:
-                return out("review", "CodeRabbit was unavailable: wait, then one CodeRabbit-only round", wait)  # rule 5
-            return out("ask-user", "coderabbit", wait)  # rule 5
+            return out("review", "code changed since the last reviewed head")  # rule 5
         return out("done", "nothing left to fix")  # rule 6
     if not fix:
         return out("ask-user", "unverified")  # rule 7
@@ -1145,16 +1020,16 @@ def _next_action(
 
 def _next(ctx: _Ctx, data: dict[str, Any]) -> dict[str, Any]:
     rc = _diff_rc(ctx, data["rounds"][-1]["head"], "HEAD") if data["rounds"] else 0
-    return _next_action(data, _dirty(ctx), rc != 0, _now(), moved=rc == 1)
+    return _next_action(data, _dirty(ctx), rc != 0, moved=rc == 1)
 
 
 def cmd_next_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
-    """Read-only: the next action of the review loop (C-1)."""
+    """Read-only: the next action of the review loop."""
     return _next(ctx, load(ctx.path))
 
 
 def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
-    """Record the user's answer to an ``ask-user`` (C-3)."""
+    """Record the user's answer to an ``ask-user``."""
     data = load(ctx.path)
     nxt = _next(ctx, data)
     if nxt["action"] != "ask-user":
@@ -1166,9 +1041,6 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         return {"decision": "finish", "closed": data["closed"]}
     if nxt["reason"] != "cap":
         _fail("extend only answers the round cap", reason=nxt["reason"])
-    if nxt["recommended"] != "extend":
-        # No override (QS-479 C4, D7): to get one more round, finish and ask "Review again".
-        _fail("extend needs an open must-fix", recommended=nxt["recommended"], fix=nxt["fix"])
     data["max_review_rounds"] = n + 1
     save(ctx.path, data)
     return {"decision": "extend", "max_review_rounds": n + 1}
@@ -1511,12 +1383,6 @@ def cmd_show(ctx: _Ctx, args: argparse.Namespace) -> Any:
     data = load(ctx.path)
     if args.format == "md":
         return _md(data)
-    # Records written before QS-455 lack the C-8 keys: fill the defaults in.
-    for rnd in data["rounds"]:
-        for key, default in _ROUND_DEFAULTS.items():
-            rnd.setdefault(key, copy.deepcopy(default))
-    for f in data["findings"]:
-        f.setdefault("needs_user", False)
     if args.head:
         head = _commit_sha(ctx, args.head)
         heads = {r["n"]: r["head"] for r in data["rounds"]}
@@ -1538,7 +1404,7 @@ class _Parser(argparse.ArgumentParser):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = _Parser(prog="review_ledger.py", description="QS review-finding ledger (QS-453, QS-455)")
+    parser = _Parser(prog="review_ledger.py", description="QS review-finding ledger")
     sub = parser.add_subparsers(dest="cmd", required=True, parser_class=_Parser)
 
     def common(name: str) -> argparse.ArgumentParser:
@@ -1550,8 +1416,7 @@ def build_parser() -> argparse.ArgumentParser:
     sr = common("start-round")
     sr.add_argument("--head", required=True)
     sr.add_argument("--force-full", action="store_true")
-    sr.add_argument("--lane", help="the task's lane (required; checked after the head and lifecycle checks)")
-    sr.add_argument("--coderabbit", action="store_true", help="the user's explicit request for a CodeRabbit review")
+    sr.add_argument("--bug-product", action="store_true", help="the bug × product lane: its own reviewers")
     sr.add_argument(
         "--fixed-no-commit",
         action="store_true",
@@ -1561,13 +1426,11 @@ def build_parser() -> argparse.ArgumentParser:
     common("next-round")
     ad = common("add")
     ad.add_argument("--keys", required=True, help="comma-separated consolidated finding keys (C-1,C-2,…)")
-    ad.add_argument("--coderabbit", choices=CODERABBIT_STATUSES)
-    ad.add_argument("--coderabbit-wait", type=int, metavar="MINUTES")
     common("triage")
     st = common("set")
     st.add_argument("--id", required=True)
     st.add_argument("--to", required=True, choices=("accepted", "rejected"))
-    st.add_argument("--by", choices=(*REJECTED_BY, AUTO))
+    st.add_argument("--by", choices=REJECTED_BY)
     st.add_argument("--note")
     common("check-round")
     cp = common("cap")
