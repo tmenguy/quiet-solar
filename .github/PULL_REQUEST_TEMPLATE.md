@@ -1,19 +1,16 @@
 ## Summary
 
-<!-- Brief description of what this PR does and why -->
+<!-- What this PR does and why. "Fixes #<N>" for the task's issue. -->
 
 ## Checklist
 
-- [ ] Tests pass locally (`pytest tests/`)
-- [ ] 100% coverage maintained
-- [ ] Ruff format + check pass
-- [ ] MyPy passes
-- [ ] No new `# type: ignore` or `noqa` without justification
-- [ ] HACS manifest.json updated if version changed
+- [ ] `python scripts/qs/quality_gate.py --impacted` passes
+- [ ] No new `# type: ignore` or `noqa` without a reason
+- [ ] `manifest.json` updated if the version changed
 
-## Risk Assessment
+## Risk assessment
 
-<!-- Which row in the risk-weighted table does this PR touch? Check all that apply. -->
+<!-- Check every area this PR touches. -->
 
 - [ ] **CRITICAL** — solver, constraints, charger budgeting
 - [ ] **HIGH** — load base, constants, orchestration
@@ -22,4 +19,4 @@
 
 ## Testing
 
-<!-- Describe how you tested these changes -->
+<!-- How you tested these changes. -->

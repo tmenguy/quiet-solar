@@ -1,352 +1,131 @@
 # Harness: Claude Code
 
-The pipeline runs on one runtime, Claude Code (CLI and desktop app).
-Agents live in `.claude/agents/` (rendered, gitignored), slash commands
-in `.claude/commands/`, and each agent's tool allowlist is the `tools:`
-line of its frontmatter. The two planners (`qs-create-plan`,
-`qs-diagnose-task`) also hold the `Artifact` tool, to publish the
-alignment check's explanation page.
+The pipeline runs on Claude Code, CLI and desktop app. Read this when you
+hand off to the next phase, when a session started as the wrong agent, or
+when you touch the launcher or the model policy.
 
-Independence from Claude Code rests on three rules: what is deterministic
-lives in a Python script with JSON output; what is specific to Claude
-lives in one module, `scripts/qs/launchers/claude.py`; prompts keep only
-judgment.
+- Agents are in `.claude/agents/` (rendered, see
+  [agent-templates.md](agent-templates.md)), slash commands in
+  `.claude/commands/`. An agent's tools are the `tools:` line of its
+  frontmatter.
+- What is deterministic is a Python script with JSON output; what is
+  specific to Claude Code is in one module,
+  `scripts/qs/launchers/claude.py`; prompts keep only judgment.
 
-## Launcher — `scripts/qs/launchers/claude.py`
+## The handoff
 
-When a phase finishes and the user is about to start the next phase
-(typically in a fresh interactive session), the agent calls
-`python scripts/qs/next_step.py --next-cmd <phase> --work-dir <wd>
---issue <N> --title <t>`. The `--next-cmd` arg accepts either the bare
-phase name (`create-plan`) or the slash form (`/create-plan`); an unknown
-phase produces a JSON error payload (no silent fallback). The
-phase-name → agent-name mapping lives in `scripts/qs/launchers/phases.py`
-as a static dict — no filesystem scan, so this works from any CWD.
+At the end of a phase the agent runs
 
-`next_step.py` calls `launchers/claude.py`, which emits a
-`sh /tmp/qs_launch_<N>.sh` one-liner whose generated script runs
-`claude --agent qs-<phase>` in the worktree. The `--agent` flag is what
-makes the new session interactive — Claude Code loads the agent body as
-the system prompt and the user can converse with the phase persona
-mid-flight.
+```bash
+python scripts/qs/next_step.py --next-cmd <phase> --work-dir <worktree> --issue <N> --title "<title>"
+```
 
-The payload carries:
+It re-renders the worktree's agents, pins the next phase for the desktop
+app (below) and prints a JSON payload:
 
-- `agent` (the resolved `qs-<phase>` name)
-- `same_context` (string, slash-form fallback command)
-- `new_context` (string, shell command to spawn a fresh session)
-- `phase_agent_pinned` and `phase_model` (see the GUI launch surface below)
-- `handoff_text` (mid-pipeline handoffs: the ready-to-print handoff block)
+- `new_context` — `sh /tmp/qs_launch_<N>.sh`, a script that opens
+  `claude --agent qs-<phase>` in the worktree. `--agent` makes the
+  session run as the phase's agent, interactively. The launcher passes
+  `--dangerously-skip-permissions` and no `--model`.
+- `same_context` — the slash form, `/<phase>`.
+- `agent`, `phase_model` (the model the desktop user must pick),
+  `phase_agent_pinned` (whether the pin was written).
+- `handoff_text` — the block to print to the user as it is: the
+  preferred line, the slash fallback, and the desktop steps or, when the
+  pin was not written, the advice to use the preferred line.
 
-The launcher also has one **filesystem side effect**: it pins the
-resolved phase agent into the worktree's local settings, for the benefit
-of the GUI launch surface documented next.
+`setup_task.py` returns the same payload (without `handoff_text`) for the
+first phase. An unknown phase is a JSON error, never a fallback. The phase
+→ agent table is `scripts/qs/launchers/phases.py`.
+
+## Three ways to start a phase
+
+1. **CLI, preferred** — run `new_context` in a fresh terminal. One phase,
+   one session: an agent's system prompt cannot change mid-session.
+2. **Slash command** — `/<phase>` in any session spawns the phase agent
+   through the `Agent` tool: it runs to the end without the user being
+   able to answer its questions, so the interactive loops (plan, review)
+   lose their point. Two commands run inline instead, in the main
+   session: `/release`, because the push needs the user's approval in the
+   session that runs it, and `/what-next`, a read-only list with no agent.
+3. **Desktop app, through the pin** — "GUI launch surface" below.
 
 ## GUI launch surface (Claude Code Desktop)
 
-Claude Code has **two launch surfaces**: the CLI
-(`claude --agent qs-<phase>` — what the launcher emits) and the **Claude
-Code GUI** (`Claude.app`). The GUI shares `.claude/` wholesale, so it has
-no agent directory of its own, and no launcher output is conditional on
-the surface — a GUI user reads the same payload a CLI user does, plus the
-`[Claude Code GUI]` block each orchestrator prints at handoff.
+The desktop app has no `--agent` flag, but a session started without
+`--agent` in a directory whose `.claude/settings.local.json` carries an
+`agent` key runs as that agent. At every handoff the launcher writes into
+the worktree's `.claude/settings.local.json`:
 
-### The mechanism — the `agent` settings key
+- `agent` — the next phase's agent;
+- `effortLevel` — the phase's thinking effort, removed for a phase with
+  none.
 
-The GUI exposes no `--agent` flag and no way to launch a session
-programmatically (no URL scheme creates a session on a directory, and
-`open -a "Claude" <dir>` ignores the folder). What it does honour is an
-`agent` key in the settings file:
+Every other key in the file is kept: Claude Code stores the user's
+permissions, `model` and `env` there. The pin is written only when the
+agent file exists in the worktree and the directory is a linked git
+worktree, so the main checkout is never pinned. The file is gitignored.
 
-```json
-{ "agent": "qs-implement-task" }
-```
+What the user does, once per phase:
 
-A session started **without** `--agent` in a directory whose
-`.claude/settings.local.json` carries that key runs its main thread as
-the named agent. This is documented upstream
-(<https://code.claude.com/docs/en/settings.md> — "Run the main thread as
-a named subagent…", scopes User / Project / Local).
-
-`launchers/claude.py::_write_phase_agent` writes the `agent` and
-`effortLevel` keys at **every** handoff (see "Model policy" below for
-`effortLevel`), so the worktree is always pinned to the phase the pipeline just
-handed off to, and reports the outcome as the payload's
-`phase_agent_pinned` — the handoff blocks say "should now be pinned"
-because two guards, a race, and any `OSError` can each skip the write.
-
-Two guards keep it narrow:
-
-1. the destination must already contain `.claude/agents/<agent>.md`
-   (a pin naming an absent agent silently falls back to the default one);
-2. the destination must be a **linked worktree** — its `.git` is a
-   *file* holding a `gitdir:` pointer. Note that `utils.is_worktree`
-   alone does **not** establish this: it is a single inequality against
-   `get_main_worktree()`, i.e. "is not the main checkout", and it answers
-   `True` for a throwaway directory, a second clone, or even this repo's
-   main checkout when the launcher runs from a cwd inside another repo.
-   The `.git`-is-a-file check is what makes the two guards independent.
-
-The file is **local and never committed** — `.gitignore` carries
-`.claude/settings.local.json*` (that path plus the writer's temp sibling;
-the rest of `.claude/` is tracked).
-
-It is **not** purely machine-written: Claude Code persists the user's own
-`permissions` decisions, `model`, and `env` there. The writer is therefore
-deliberately timid — it will decline to pin rather than touch bytes it does
-not fully understand:
-
-- **A file it can parse as a JSON object** is shallow-merged. The writer
-  owns exactly **two** keys (QS-358): `agent` is replaced, and
-  `effortLevel` is set to the phase's class effort — or **removed** for a
-  `fast` phase, so it never inherits the previous phase's level. Every
-  other top-level key is kept. It does **not** pin `model`: the settings
-  pin fixes the **agent**, not the model. Frontmatter decides the model on
-  the CLI (`--agent`) surface and for sub-agents, and beats a user-level
-  settings `model` there (QS-358 spike Run 2); the GUI main session's model
-  comes from the desktop **picker** (QS-367 E7), which is why the handoff
-  names `phase_model` for the user to pick. A `model` already in this file
-  is the user's and is left alone. Frontmatter `effort:` reaches sub-agents
-  but **not** the main session, which is why the pin carries `effortLevel`.
-- **Anything else is left exactly as it is, and the pin is skipped** — an
-  unreadable file, one that does not parse, or one that parses to something
-  other than an object (`null`, `[1, 2]`, `"x"`, empty, NUL-filled). Always
-  with a warning on stderr. There is **no backup and no rebuild**: earlier
-  revisions rebuilt the file and kept a `.bak`, and that safety net produced
-  three consecutive must-fix findings of its own, so the destructive path
-  was removed rather than patched again.
-- **A symlink is refused**, not followed — at the settings file, at
-  `.claude` itself, *or* at the temp sibling. Following any of them would
-  move the write outside the worktree: into `~/.claude/settings.json` (user
-  scope, affecting every project), or into the main checkout this section
-  promises is never pinned. All three are needed. A symlinked `.claude`
-  leaves the file itself looking perfectly ordinary; and a symlink at the
-  temp name — reachable via a temp a `SIGKILL` left behind plus a reused PID
-  — would send the merged content outside the worktree and then rename the
-  link onto the pin file, after which that worktree can never be pinned
-  again.
-- **Permissions**: a fresh pin file is created `0o600`, and an existing
-  file's mode is preserved so your `chmod` survives — **unless the mode call
-  itself fails**, in which case the pin is published at the default
-  `0o666 & ~umask` rather than skipped, with a warning on stderr. Refusing to
-  pin forever on a chmod-hostile mount (exFAT, CIFS `noperm`, some Docker
-  volumes) would be worse than publishing at a looser mode, so that trade is
-  deliberate — but it does mean a mode you set can be silently widened once,
-  and later handoffs then carry the widened mode forward. Two further limits
-  worth knowing: the temp sibling is written *before* it is given that mode,
-  so while populated it exists at the default; and only `st_mode` is carried,
-  so ACLs and xattrs are not.
-
-The write is atomic (temp sibling + `os.replace`) and best-effort: it never
-breaks a handoff, and every skip above reports `phase_agent_pinned: false`.
-
-**A CLI session that passes `--agent` is unaffected: the flag overrides
-the key.** A launcher one-liner always lands on the agent it names,
-whatever the pin says. A CLI session that does *not* pass the flag —
-a bare `claude`, `claude -p …`, an SDK run — is pinned like any other
-(see Traps).
-*(Evidence: scratch-directory test, two agents, the flag won — QS-311
-finding F2, verified 2026-07-30 on `claude` 2.1.220. Marked because this
-claim is load-bearing for every "use the Preferred line above" recovery
-instruction, and it was previously the only unmarked claim in the
-section.)*
-
-### The GUI loop
-
-One GUI session per phase, exactly as on the CLI:
-
-1. **New session** — this is mandatory, not stylistic. The GUI reopens
-   the previous session by default, and a restored session keeps the
-   agent it was created with (the key is read at *session* start).
-2. Select the worktree directory.
-3. Name it something like `QS_<N> implement-task`.
-4. **Pick the model the handoff names** (the payload's `phase_model`) in
-   the model picker — the picker, not the frontmatter, decides the main
-   session's model (QS-367 E7). If the picker does not offer it, use the
-   Preferred `--agent` line (the handoff's Preferred block; its frontmatter
-   pins the model).
-5. Work the phase; at the handoff, repeat from step 1 for the next one.
-
-`/setup-task` seeds the loop: it creates the worktree, pins
-`qs-create-plan` into it (unless `--no-worktree`, see Traps), and prints
-the directory to open.
+1. **New session** — not a restored one: a restored session keeps the
+   agent it started with.
+2. Select the worktree directory; name the session `QS_<N> <phase>`.
+3. Pick the model the handoff names (`phase_model`) in the model picker.
+   If the picker does not offer it, use the CLI line instead.
+4. Work the phase; at the next handoff, start again from step 1.
 
 ### Traps
 
-- **A bad pin fails silently.** An unknown agent name falls back to the
-  default agent with no error, and the GUI displays the active agent
-  *nowhere* (the CLI header does show it). That is why the writer
-  refuses to pin an agent whose file is absent from the destination.
-- **Stale pins.** The pin reflects the *last handoff*, not necessarily
-  the phase you intend to work. Combined with session restore and the
-  invisible agent name, a reopened GUI session can silently be the wrong
-  orchestrator — and orchestrators commit and push. Confirm the phase
-  before working in a reopened GUI session; when in doubt, re-run the
-  previous handoff to refresh the pin, or use the CLI *passing*
-  `--agent`, which always wins.
-- **The main-checkout gap.** `setup-task` and `release` run on the main
-  checkout, which is never pinned (by design — guard 2). Reach them in
-  the GUI via the slash form `/setup-task` / `/release`, which is what
-  the slash commands are still for. Same for `setup-task --no-worktree`:
-  the work dir *is* the main checkout, so that run reports
-  `phase_agent_pinned: false` and there is no GUI pin to open.
-  `/release` runs inline in the main session, not through a subagent,
-  because auto mode's public-surface rule only accepts the user's direct
-  consent (QS-434). `/what-next` also runs inline, for another reason:
-  it is a read-only list of the issues worth starting, so it needs no
-  agent (QS-470) — not QS-434's consent rule.
-- **GUI self-isolation drops the pin.** The pin file is gitignored *by
-  design*, so it does not exist in a git worktree the GUI creates for
-  itself when isolation is enabled: the tracked `.claude/agents/*.md`
-  come along with `HEAD`, the untracked pin does not, and the sub-tree
-  boots as the default agent — invisibly, like every other bad-pin case.
-  The good news is that the sub-tree *does* inherit `HEAD`, so you still
-  land on `QS_<N>` with your work in place; it is only the persona that is
-  lost. Either disable isolation for pipeline worktrees, or work the phase
-  from the CLI, passing `--agent`.
-- **Headless and bare CLI runs are pinned too.** The mechanism is "a
-  session started *without* `--agent` runs its main thread as the named
-  agent" — and nothing about that is GUI-specific. `claude -p …`, an
-  Agent-SDK run, or any script whose `cwd` is inside a pinned worktree
-  inherits the pin, with no interactive header to reveal it. Worst case:
-  after the implement → finish-task handoff, a bare invocation in that
-  worktree boots as the orchestrator that waits for CI, merges the PR
-  without asking once it is green, and removes the worktree (QS-485:
-  launching `finish-task` is the merge authorization).
-  **Pass `--agent` explicitly in any automation.**
-- **A corrupt or symlinked pin file produces no pin — and stays that way.**
-  Those are the states the writer refuses (above), and like every other
-  bad-pin case the GUI shows you nothing. The signals are
-  `phase_agent_pinned: false` in the handoff payload — the launcher's
-  `handoff_text` (`launchers/claude.py`; mid-pipeline handoffs —
-  setup-task's inline block applies the same rule) then drops the GUI
-  bullets and points to the Preferred `--agent` line instead — and a
-  stderr warning naming the file. **The skip is terminal, not
-  transient:** nothing repairs the file, so every later handoff in that
-  worktree refuses it too.
-  The remedy is `rm .claude/settings.local.json` — the next handoff
-  recreates it at `0600` — or, for a symlink, remove the link. `--agent`
-  works regardless and needs no repair.
-- **A failed write leaves the *previous* phase's pin in place.** The
-  writer is best-effort, so an `OSError` on the publish means the worktree
-  stays pinned to the phase before this one — strictly worse than being
-  unpinned, because it looks intentional. `phase_agent_pinned: false`
-  cannot distinguish "no pin" from "stale pin"; when you see it, check the
-  file or just pass `--agent`.
-- **The pin races the app.** The writer does a read-modify-write on a
-  file Claude Code also owns, with no lock. A handoff normally runs from
-  *inside* a live session on that same worktree, so a permission the user
-  approves at just the wrong moment can be dropped — or can drop the
-  `agent` key, un-pinning the worktree the handoff text just described.
-  A re-read immediately before the publish shrinks the window; it does
-  not close it. Harmless in practice (re-run the handoff, or use the
-  CLI), recorded because the failure is silent.
+- **The app shows the active agent nowhere.** A pin naming a missing
+  agent silently falls back to the default one. A reopened session can
+  be the previous phase, and orchestrators commit and push: confirm the
+  phase before working. When in doubt, use the CLI line: `--agent` always
+  overrides the pin.
+- **Any session started in a pinned worktree without `--agent` is
+  pinned**: `claude -p …`, an SDK run, a script. After the implement →
+  finish-task handoff, such a session would merge the PR once CI is
+  green. Pass `--agent` in any automation.
+- **The main checkout is never pinned.** Reach `setup-task` and
+  `release` there with `/setup-task` and `/release`. `setup-task
+  --no-worktree` has no pin either.
+- **A worktree the app creates for its own isolation has no pin**: the
+  file is gitignored, so it does not follow `HEAD`. Turn isolation off
+  for pipeline worktrees, or use the CLI.
+- **`phase_agent_pinned: false`** means the worktree may still carry the
+  previous phase's pin. The writer refuses, with a warning on stderr, a
+  file it cannot read or parse as a JSON object, and a symlink at
+  `.claude`, at the file or at its temporary sibling (the write would
+  leave the worktree). That refusal repeats at every handoff until you
+  fix it: `rm .claude/settings.local.json` (the next handoff recreates it,
+  mode `0600`) or remove the link. A write that loses a race with the app
+  (both write the file, without a lock) is rare; re-run the handoff.
 
-### Hybrid: `/desktop`
+### From the CLI to the app: `/desktop`
 
-From a running CLI session, `/desktop` (alias `/app`) transfers the
-session to the GUI on the same directory and branch, and the agent
-persona survives the transfer — the smoothest route into the GUI when
-you are already on the CLI. Caveats:
+In a running CLI session, `/desktop` (alias `/app`) moves the session to
+the desktop app on the same directory, agent included, and ends the CLI
+session. It fails on a session with no exchange yet. It is undocumented
+and may disappear; nothing in the pipeline depends on it.
 
-- It **fails on an empty session** with `transcript_missing`, which
-  reads like data loss but only means "complete one exchange first".
-- It **terminates the originating CLI session**, so there is no
-  dual-agent hazard.
-- It is **undocumented upstream and feature-flagged**, so it may vanish;
-  the loop above does not depend on it.
-- Persona survival was **observed once (n=1)** under controlled
-  conditions — treat it as evidence, not as an established contract.
+## Model policy
 
-Verified 2026-07-31 against `claude` 2.1.220 and `Claude.app`
-(`com.anthropic.claudefordesktop`) 1.24012.9.
+`scripts/qs/models.py` is the only place that names model ids: four
+classes, each with one exact id and one effort, and each agent's class
+(see [agent-templates.md](agent-templates.md) "Models"). The renderer
+writes the model and the effort into every agent's frontmatter. That
+frontmatter decides the model of every sub-agent and of every CLI session
+started with `--agent`; `claude --model <id>` overrides it for one
+session. In the desktop app the model picker decides the main session's
+model, whatever the frontmatter or a settings `model` key say: that is
+why the handoff names `phase_model` for the user to pick. The main
+session's effort comes from the pin's `effortLevel`, since frontmatter
+`effort:` only reaches sub-agents.
 
-## Agent files are rendered
-
-One Jinja template per agent under `scripts/qs/agent_templates/` is the
-tracked source of truth, and `scripts/qs/render_agents.py` renders it
-into the gitignored `.claude/agents/`. Edit the template, never a
-rendered output. See the "Agent templates" rule in
-[project-rules.md](project-rules.md).
-
-Rendering runs automatically at worktree birth (`setup_task.py`, fatal on
-failure), at every phase handoff (`next_step.py`, warn-and-continue), and
-post-merge on `main` (`qs-finish-task`, best-effort — the one automatic
-render before any agent session on `main`). A **fresh clone** (or an
-in-flight worktree rebased onto the untracking) has no agent files until
-`python scripts/qs/render_agents.py` runs once.
-Claude Code re-reads `.claude/agents/` within seconds for directories
-present at session start (always true — every session is opened by a
-handoff that rendered first).
-
-### Model policy
-
-Which model — and how much thinking effort — each agent runs on is
-decided by **one policy**, `scripts/qs/models.py` (QS-358), and rendered
-into every agent's frontmatter. Nothing in a template
-hand-sets a model.
-
-- **Five classes:** `build` (the implementer's model —
-  the implementers and their plan dev-proxy, contained small-footprint
-  code changes), `deep` (the best code-grounded analyst — critique,
-  concrete planning, the hunters, root-cause), `frontier` (the best
-  general reasoner — planning conversation, review consolidation,
-  judgment reviewers), `light` (checklists — delta-auditor, setup-task),
-  `fast` (mechanical — finish, release). `_FLAT`
-  maps each agent to a class; only the two planning orchestrators depend
-  on the lane (`bug-*` → `deep`, other lanes → `frontier`, no lane →
-  `deep`). Reviewers are deliberately spread across classes so one
-  fan-out does not share one set of blind spots.
-- **One model per class** in `MODELS`, **in exact versions**:
-
-  | class | model (frontmatter, full ID) | effort |
-  |---|---|---|
-  | `build` | `claude-opus-5-5` | `high` |
-  | `deep` | `claude-opus-5-5` | `high` |
-  | `frontier` | `claude-fable-5-2` | `high` |
-  | `light` | `claude-sonnet-5` | `medium` |
-  | `fast` | `claude-haiku-5-5` | — |
-
-  `deep` → Opus 5.5 for analysis/review; `build` → Opus 5.5 too since
-  2026-10-04 (maintainer; it kept Opus 4.8 for implementer footprint
-  under QS-367); the plan dev-proxy runs the implementer's model —
-  see QS-367.
-- **Fable and Opus.** The `frontier` class runs Fable
-  (`claude-fable-5-2`, QS-455) and `deep`
-  runs Opus 5.5, so the planning / judgment agents and the hunters do
-  not share a model; Fable needs usage credits, and a credit shortage
-  fails the `frontier` agents — falling back to Opus is a one-cell edit
-  of that table. **Effort:**
-  sub-agents get frontmatter `effort:`, the main session gets
-  the pin's `effortLevel`; `fast` (`claude-haiku-5-5`) sets none.
-- **Why full IDs, and no repo-wide alias pin.** The documented settings
-  `env` pins (`ANTHROPIC_DEFAULT_OPUS_MODEL`, …) are **not applied** to
-  the process (observed on 2.1.278), so aliases float to the provider
-  default, while full IDs
-  in frontmatter work for **sub-agents and `--agent` CLI sessions**.
-  `claude-opus-5-5` needs Claude Code **≥ 2.1.280** (QS-367 E8; earlier
-  builds 400 on it). The Claude launcher checks this floor best-effort at
-  handoff time by running the `claude` on PATH (`claude --version`) and
-  prints a stderr warning when that CLI is older — it never blocks or
-  alters the payload (QS-367 S4). A Desktop-bundled CLI off PATH is not
-  what it inspects.
-  Consequence: a hand-typed `/model opus` or
-  `--model opus` means the provider default (Opus 5 today); the
-  pipeline's agents are pinned by their frontmatter, not by the repo (CLI
-  and sub-agents; the GUI main session follows the picker). A
-  test keeps the dead `env` keys out of `.claude/settings.json`. (An
-  `ANTHROPIC_MODEL` exported in your shell would beat every settings
-  `model` — not set by the pipeline.)
-- **Overrides, per surface.** Claude CLI: `claude --model <id>` beats
-  the frontmatter (the launcher passes no `--model`). Claude GUI: **the
-  model picker decides the main session's model** — neither frontmatter
-  nor a settings `model` key overrides it (observed 2026-09-23), so the
-  handoff names the model to pick (the payload's `phase_model`, QS-367
-  E7); the pin's `effortLevel` *is* honoured, and sub-agents follow
-  their frontmatter. `render_all`'s explicit `model=` override takes a
-  **class** (translated to its model) or a full model ID (emitted
-  verbatim — never pass a bare alias).
-- **Changing things.** Retier an agent: edit its `_FLAT` row. Bump a
-  version: edit the `MODELS` cell. Retune effort: edit
-  `CLASS_EFFORT`. See the resolved table with
-  `grep -h '^model:' .claude/agents/*.md`.
+Full ids, never aliases: the settings `env` pins
+(`ANTHROPIC_DEFAULT_OPUS_MODEL`, …) are not applied, so an alias such as
+`opus` floats to the provider's default. Some ids need a minimum Claude
+Code version, `CLAUDE_CLI_FLOOR` in `models.py`; each handoff runs
+`claude --version` and warns on stderr when the CLI on `PATH` is older.
+An `ANTHROPIC_MODEL` exported in the shell beats every settings `model`;
+the pipeline never sets it.
