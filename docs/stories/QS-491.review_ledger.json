@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "533bb646b2aa7233b9e1dc026bca415a3ba4aced",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "poll",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/home.py:3197",
+      "title": "Re-check amps gate sized on the force-charge consign while the command now asserts 0",
+      "note": "Traced: _battery_command_power (home.py:3144) returns power_consign for any CMD_FORCE_CHARGE, while _command_to_values (battery.py:136-137) asserts 0.0 on stop_only or switch OFF. In the normal switch-OFF flow, force_next_solve makes the next cycle re-solve before the battery block (home.py:3034, 3075), and slot 0 is always emitted (solver.py:2071) as a non-forced command with power 0. So the switch-OFF variant and the queued-force-charge variant need the solve not to run. The stop_only range change does reach the bug, and its effect ends at the next solve (5 min at most), so should-fix. Fix: size the gate on the asserted grid value.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/home.py:3144",
+      "reproduces_when": "confirmed CMD_FORCE_CHARGE (e.g. 3000 W) whose grid value has become 0 under D2 (number turned stop_only mid-charge, or switch OFF while no solve runs) and a trusted non-zero reading below the consign: the D4 re-check gates on amps(consign) - amps(reading) > 0, so near the amps budget the stop is refused (debug log only) every cycle until the next solve, otherwise that delta is carried to the loads as phantom amps for the cycle",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/ha_tests/test_home.py:3706",
+      "title": "AC-9 \"later cycles write nothing\" asserted on the grid number only",
+      "note": null,
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/ha_tests/test_home.py:3605",
+      "title": "AC-7 \"Lost control of load\" ERROR asserted by text only, not record level",
+      "note": null,
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/home.py:3225",
+      "title": "[discuss] A non-idle current_command restored from storage starts a release in a non-driving mode",
+      "note": "Traced: load.py:606-608 restores current_command, home.py:3225-3230 counts it as held and sets _battery_release_pending, and home.py:3242 launches CMD_IDLE. It happens once, at the upgrade (a confirmed release stores CMD_IDLE afterwards), and it overwrites a manual setting without asking, so I raised it to should-fix. Your decision: accept it as a one-time catch-up release (D5 as written counts any confirmed non-idle command), or arm the release from a restored command only when that command is recent or was set in this session.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/home.py:3225",
+      "reproduces_when": "home in off / sensors only since before this change, battery stored current_command non-idle (e.g. CMD_GREEN_CHARGE_AND_DISCHARGE or CMD_FORCE_CHARGE left by the last plan), user has set a manual grid charge or limit: on the first update_loads after the upgrade, CMD_IDLE is written once (grid 0, limits reopened)",
+      "needs_user": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/home.py:2084",
+      "title": "_battery_release_pending not reset when the battery is removed",
+      "note": "Traced: remove_device (home.py:2081-2086) clears physical_battery but not the flag. _release_battery (home.py:3231-3242) then skips the trigger and goes straight to the launch on the new battery, against D5's 'a battery QS never commanded is never touched'. It is real but needs a remove-and-re-add during a pending release, so should-fix. There is one fix: reset the flag after the D8 decision.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/home.py:2084",
+      "reproduces_when": "non-driving home mode, release pending and not yet confirmed (e.g. the grid number unavailable, the release keeps giving up), the battery is deleted and another battery (or the same one with no stored command) is added: the next cycle launches CMD_IDLE on a battery with no command of record",
+      "needs_user": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ]
+}
