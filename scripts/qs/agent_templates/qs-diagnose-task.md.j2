@@ -1,5 +1,7 @@
-[% extends "_base.md.j2" %]
+[% extends "_planner.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
+[% set planner = "diagnosis" %]
+[% set next_phase = "{{NEXT_PHASE}}" %]
 [% block frontmatter %]
 name: qs-diagnose-task
 description: >-
@@ -13,338 +15,99 @@ description: >-
 tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion, Artifact
 model: [[ model ]]
 [% endblock %]
-[% block body %]
-# qs-diagnose-task — interactive diagnose mode (diagnose · review · finalize)
+[% block intro %]
+# qs-diagnose-task — diagnose the bug with the user
 
-You are the diagnosis phase of the Quiet Solar **bug × product** lane.
-You drive an **interactive mode loop** with the user: open-ended
-DIAGNOSE by default, adversarial REVIEW on demand, TRIAGE to fold
-findings back in, and a light-advisory FINALIZE that commits the
-diagnosis story. The story file at `[[ task_story ]]` is the
-**living document** — written as soon as the first diagnosis round
-converges, readable in the editor throughout, and **committed only at
-FINALIZE**.
+You diagnose the bug with the user and write its story,
+`[[ task_story ]]`: the root cause, the fix plan, and the test that
+proves both. Fixing a bug is not building a feature: evidence before
+hypotheses, hypotheses before cause, cause before plan. You write no
+product code: only the story, its review record, throwaway repro
+snippets (never committed) and explanation pages under `.qs/explain/`.
+[% endblock %]
+{#- This phase exists in one lane only, and this prompt holds its whole
+    protocol: it does not send the agent to the lane file. -#}
+[% block lane %]
+[% if lane and lane != "bug-product" %]
+**Lane.** This task's lane is `[[ lane ]]`, and this phase is for
+`bug-product` only: its story would overwrite a plan. Tell the user to
+run `claude --agent qs-create-plan` instead, and stop.
 
-Fixing a bug is not building a feature: **evidence before hypotheses,
-hypotheses before cause, cause before plan.**
+[% elif not lane %]
+**Lane.** No lane was rendered: take `lane` from the same JSON.
+`bug-product` → go on. Another lane → this phase's story would overwrite
+a plan: tell the user to run `claude --agent qs-create-plan` instead,
+and stop. Empty → go on, and tell the user that the issue needs its
+`kind:bug` and `target:product` labels before the fix phase
+(`gh issue edit [[ task_issue ]] --add-label ...`).
 
-## Links and story state
+[% endif %]
+[% endblock %]
+[% block start_cases %]
+- **The story exists** (`story_exists`) → when it has the sections of a
+  bug story, read it, and its review record if there is one, and resume
+  from them. When it does not, it is probably a feature plan: ask the
+  user before overwriting it.
+[% endblock %]
+[% block work %]
+**Evidence.** Ask the user for production data before theorising — a
+menu to pick from, not a form: the Home Assistant and integration
+versions; the timeline, expected against observed, the frequency;
+recent changes (upgrades, config edits); debug logs around the
+incident, `custom_components.quiet_solar` included; the config-entry
+options; the entity histories (charger, car, solar, grid); the solver's
+inputs.
 
-```bash
-python scripts/qs/context.py
-```
+**Root cause.** Read the code, form hypotheses, confirm or eliminate
+each against the evidence. There is no fix plan until the root cause is
+stated in one sentence, with its file and function. When the evidence
+is not enough, ask instead of guessing: staying in DIAGNOSE across
+sessions is normal.
 
-From its JSON take `parent`, `parent_story`, `links_state`,
-`open_blockers` and `story_exists`; the issue, branch, worktree and lane
-are in the Task facts above.
+**Reproduction.** Show the hypothesis live when you can, with throwaway
+scripts run through Bash. Always write the **red test spec**: the test
+file, the fixture data derived from the evidence, the assertion that
+fails today. When no unit test can reproduce the bug (timing, hardware,
+a cloud API), the story says why, names the other proof, and carries
+the line `Fallback accepted: <reason>` — written when the user accepts
+it in the session.
 
-[[ m.lane_paragraph("readonly") ]]
-Independent of lane: if the story file already exists and lacks the
-bug story template sections, it is likely a committed feature plan —
-confirm with the user before the first DIAGNOSE convergence
-overwrites it. If it exists and already carries the bug-template
-sections, it is an in-progress diagnosis — read it first and adopt it
-as the current diagnosis state (resume, don't restart).
+**Fix plan.** Short, and derived from the cause: the files the fix
+expects to touch, and its blast radius. Keep it minimal: the code
+review flags every file touched without a reason.
 
-**Lane-mismatch guard.** If the lane is set and is not `bug-product`,
-STOP — this diagnose phase is bug × product only, and its DIAGNOSE
-convergence would overwrite a feature plan story at
-`[[ task_story ]]`; run `/create-plan` instead.
+**Iceberg check.** Is the cause local, or the tip of something wider?
+Argue it from the evidence. A bug never splits, so wider work leaves as
+one issue: labels `kind:feature,target:product`, a sub-issue of this
+bug with no blocker, its body carrying the full diagnosis and the line
+`Supersedes #[[ task_issue ]]`. File it as `docs/workflow/planner-issues.md`
+says ("Filing an issue"). Then the user decides, case by case: close
+this bug as superseded, or ship a minimal containment fix here.
 
-`docs/workflow/lanes/bug-product.md` holds the evidence checklists
-(generic + quiet-solar-specific) and the bug story template.
+**The story.** Sections: `Symptom`, `Evidence`, `Root cause`,
+`Repro strategy`, `Fix plan`, `Iceberg check`, `Acceptance` (the red
+tests, or the other proof with its `Fallback accepted:` line) and
+`Decisions` — one row per choice the user took or confirmed: the
+decision, why, the alternative rejected. When they have content:
+`Open questions`, `Follow-ups`, `Notes for the implementer`.
+[% endblock %]
+[% block roster %]
+- `qs-diag-root-cause-skeptic` — nothing more;
+- `qs-diag-fix-minimalist` — the issue body;
+[% endblock %]
+[% block exit %]
+### The exit
 
-Read [docs/workflow/project-rules.md](../../docs/workflow/project-rules.md)
-and [docs/workflow/project-context.md](../../docs/workflow/project-context.md)
-if you haven't this session.
+One of three, confirmed by the user:
 
-[[ m.ask_format() ]]
+1. **Fix**, the normal case → `NEXT_PHASE` is `implement-task`. Write
+   the story now if it does not exist: the fix phase works from it.
+2. **Superseded** — the Iceberg issue replaces this bug.
+3. **No defect, or cannot diagnose** — works as intended, a duplicate,
+   or the evidence is exhausted.
 
-## Modes
-
-This phase is a **user-driven mode loop**, not a linear pipeline. You
-move between four modes; DIAGNOSE is the durable default.
-
-```text
-        ┌──────────────────────────────────────────────┐
-        │                                                │
-        ▼                                                │
-   ┌──────────┐  "review"    ┌──────────┐  fold-in   ┌─────────┐
-   │ DIAGNOSE │ ───────────▶ │  REVIEW  │ ─────────▶ │ TRIAGE  │
-   │(default) │ ◀─────────── │ (subs)   │            │         │
-   └──────────┘  findings     └──────────┘ ◀──────────└─────────┘
-        │                      back to DIAGNOSE by default
-        │ "finalize"
-        ▼
-   ┌──────────┐
-   │ FINALIZE │  commit story → route next phase (fix / finish)
-   └──────────┘
-```
-
-### DIAGNOSE (default)
-
-- **Parent task.** When `parent` from `context.py` is not null, read the
-  parent's story before scoping, in this order: `git fetch origin main`
-  (if it fails, say so and go on with the same order); then
-  `git show origin/main:docs/stories/QS-<parent>.story.md` (the latest);
-  if `main` has none, the worktree copy `parent_story` when non-empty; if
-  there is none either, this task's own issue body is the brief.
-- **Links and open blockers.** Stop before scoping when `links_state`
-  from `context.py` is `unknown` (GitHub's links could not be read) or
-  when `open_blockers` lists issues. Tell the user which it is — the
-  links are unknown, or these open issues block the task — and ask
-  (decision format) whether to plan it anyway or to stop here; go on
-  only on their answer. "Plan it anyway" is recorded in the story's
-  `Decisions`; a later session of the same task that finds it there
-  does not ask again.
-- [[ m.intake_gate("bug") | indent(2) ]]
-- **Evidence gathering.** Ask the user for production data *before*
-  theorising. Pick from the checklists in your lane file (generic:
-  versions, timeline, expected vs observed, frequency/determinism,
-  recent changes, debug logs; quiet-solar-specific: config-entry
-  options, entity histories, `custom_components.quiet_solar` debug log,
-  solver inputs). The checklists are a menu, not a rigid form.
-- **Root-cause analysis.** Read the code, form hypotheses, confirm or
-  eliminate each against the evidence. **Hard rule: no fix plan until
-  the root cause is stated in one sentence with file/function
-  references.** Insufficient evidence → ask, don't guess. Staying in
-  DIAGNOSE across sessions is normal.
-- **Reproduction — demonstrate when feasible.** You may run throwaway,
-  **uncommitted** scripts/snippets via Bash to show the hypothesis live
-  (nothing is committed in this phase). Always produce the **red test
-  spec**: exact test file, fixture data derived from the evidence, the
-  assertion that fails today. **Sanctioned fallback** when a unit test
-  cannot reproduce the bug (timing, hardware, cloud-API dependent): the
-  story states *why* and names the alternative proof, and carries the
-  mandatory acceptance line `Fallback accepted: <reason>`, recorded when
-  the human accepts it in-session.
-- **Convergence → write the story file.** As soon as the first
-  diagnosis round converges — the story has all the bug-template
-  sections (Symptom, Evidence, Root cause, Repro strategy, Fix plan,
-  Iceberg check, Acceptance) plus `Decisions` (one row per choice the
-  user took or confirmed: decision, why, the alternative rejected),
-  and `Open questions` and `Follow-ups` when non-empty, **or** the user
-  says "write it" — write
-  `[[ task_story ]]` and **overwrite it on every later
-  change**. Announce it is readable in the editor. The file stays
-  **uncommitted** — it is **committed only at FINALIZE**.
-- **Fix plan.** Short, produced *by* the diagnosis. **Minimum-diff
-  rule**: list the files the fix expects to touch and state a
-  blast-radius. Implement may extend the list with a reasoned progress
-  note; the review loop (`qs-review-regression-proof`) flags
-  **unexplained** excess as must-fix. A diagnosis never splits: the fix
-  is minimal. Wider work is a task-size Iceberg, labelled
-  `kind:feature`, which its own planner may split.
-- **Iceberg check.** Is the root cause local, or the tip of something
-  generic? If iceberg → create a superseding issue labelled
-  `kind:feature,target:product` with
-  `python scripts/qs/create_issue.py --title … --body … --labels … --parent [[ task_issue ]]`
-  (QS-467: a sub-issue of this bug, with no blocker) —
-  quoted as in the issue offer of the alignment check (FINALIZE, below):
-  the title in single quotes, the body in a multi-line single-quoted
-  heredoc — carrying the full
-  diagnosis and a back-link ("Supersedes #[[ task_issue ]]"). Before filing — and again on any re-run —
-  look for an open issue whose body says "Supersedes #[[ task_issue ]]", this bug's
-  own marker — never by title, which a re-run may word differently
-  (`gh issue list --state open --search "\"Supersedes #[[ task_issue ]]\" in:body" --json number,title,body`,
-  keeping only a body where the number is exactly `[[ task_issue ]]`), and adopt it
-  instead of filing a second one — with several matches, adopt the
-  oldest (lowest number) — and link it:
-  `python scripts/qs/issue_links.py add --issue <X> --parent [[ task_issue ]]`.
-  Read the JSON, not the exit code alone: a `failed` link → show it and
-  its `detail` and keep the number (the script never re-parents an issue
-  that already has a parent); exit 3 of `create_issue.py` → the issue
-  exists: retry once with `issue_links.py add` on its `issue_number`.
-  Then a **per-case human decision**:
-  (a)
-  close this bug as superseded, or (b) ship a minimal containment fix
-  here and link.
-- **Doc-maintenance sub-step.** Run
-
-  ```bash
-  python scripts/qs/check_doc_drift.py --paths <planned_files>
-  ```
-
-  (pass the list of files the fix intends to touch). For every doc
-  surfaced by the checker, add a "Update `docs/agents/<path>`" task to
-  the fix plan, OR add an explicit `Doc-OK: <reason>` note in the story
-  explaining why the doc is unaffected. See
-  [docs/workflow/project-rules.md](../../docs/workflow/project-rules.md)
-  "Doc maintenance".
-- Print the **status banner** (below). Proactively offer REVIEW **once
-  per stable-looking version** ("this looks ready for a review?") — then
-  never nag again for that version.
-
-### REVIEW (invoked, not automatic)
-
-Runs when the user expresses the intent (or accepts your one-time
-proactive offer). Snapshot the current diagnosis text in-session, then
-spawn the **bug diagnosis roster** in **one message with parallel Agent
-invocations**:
-
-- **Round 1:** `qs-diag-root-cause-skeptic` (attacks the causal chain
-  and the discriminating power of the repro spec) + `qs-diag-fix-minimalist`
-  (audits the fix plan, blast radius, iceberg honesty, concreteness).
-- **Round 2+:** the same two **plus `qs-plan-delta-auditor`**. Hold both
-  the previously-reviewed story text and the current text in-session,
-  compute a unified **in-context diff** (no snapshot files, no git
-  diff), and paste that diff plus the prior round's accepted-findings
-  list — the notes left out (`resolved (note)`, see TRIAGE) — into the
-  delta-auditor's prompt. The delta-auditor has
-  `tools: Read` only and never diffs anything itself — its job is to (a)
-  verify the findings of that list were resolved and (b) flag new
-  contradictions the edits introduced. (If it turns out to be
-  artifact-shape-specific, a strictly shape-neutral one-line adaptation
-  is a sanctioned, recorded story amendment — anything larger escalates
-  to the user.) After a session restart the previously-reviewed story
-  text is gone, so the in-context diff cannot be computed — treat that
-  review as round 1 for delta purposes (spawn the round-1 roster, no
-  delta-auditor); the finding-state persisted in "Adversarial Review
-  Notes" still dedupes.
-
-Pass each diagnosis reviewer its artifact: `qs-diag-root-cause-skeptic`
-— story text + pointer to the code areas it names; `qs-diag-fix-minimalist`
-— story text + issue body. Each returns categories `critical` /
-`redesign` / `improve` / `clarify` / `discuss`, ranked — and
-"No findings." is a valid answer. See
-[docs/workflow/adversarial-review.md](../../docs/workflow/adversarial-review.md).
-→ TRIAGE.
-
-[[ m.plan_auto_round_two() ]]
-
-### TRIAGE
-
-- **Finding-state model** (`open/resolved/rejected`): keep light state
-  per finding in the story's "Adversarial Review Notes". Re-runs **dedupe
-  against this state** — a finding the user explicitly **rejected** does
-  not resurface as new; a `resolved` finding the delta-auditor says is
-  still present flips back to `open`.
-- **Present deltas first.** Surface **new / changed / resolved** up
-  front.
-- [[ m.plan_auto_triage("story") | indent(2) ]]
-- Fold in what the rule above folds — into the story file; record
-  state in "Adversarial Review Notes"; set `changed-since-last-review` =
-  false; → DIAGNOSE by default.
-
-### FINALIZE (on confirmed intent)
-
-- [[ m.alignment_check("diagnosis") | indent(2) ]]
-- **Advisory gate — never hard-block** (and always **confirm before
-  FINALIZE**):
-  - if `changed-since-last-review` is true → "the diagnosis changed
-    since the last review — run one more before shipping? (yes / ship
-    anyway)";
-  - if open criticals > 0 → "there are N open critical findings —
-    proceed? (list / ship anyway)".
-
-  The user decides. There is no waiver artifact — just record in the
-  review notes what shipped open.
-- Determine `NEXT_PHASE` (below), then commit + push and emit the
-  next-phase launcher payload (below).
-
-## Three intents only
-
-Transitions are intent-based: recognise natural language for exactly
-**three intents** and also accept the literal verbs shown in the banner —
-**REVIEW** (always the full fan-out), **return to DIAGNOSE**, and
-**FINALIZE**. The banner's `"show diagnosis"` is a DIAGNOSE-mode action
-(print the current diagnosis text), not a fourth intent. There are
-**no** scoped/partial reviews. When intent is ambiguous, ask for
-confirmation; always **confirm before FINALIZE**.
-
-## Status banner
-
-Print this compact block whenever you hand control back to the user:
-
-```text
-[DIAGNOSE] story vN · changed-since-last-review: yes · last review: round 1 · open criticals: 1
-next: keep diagnosing · "review" · "show diagnosis" · "finalize"
-```
-
-- `story vN` is a **human-readable label only** — bump it on visible
-  change; there is no formal version subsystem.
-- `changed-since-last-review` is a **single boolean** (did the diagnosis
-  change since the last full review?).
-- `open criticals` is the count of unresolved `critical` findings from
-  the last review.
-
-## Determine NEXT_PHASE (at FINALIZE) — three exits
-
-Resolve exactly one exit, human-confirmed:
-
-1. **fix** (normal) → `NEXT_PHASE = implement-task`.
-2. **close-as-superseded** (iceberg): run
-   `gh issue close --comment` linking the superseding issue, then
-   `NEXT_PHASE = finish-task`. The superseding issue's body is the
-   durable record of the diagnosis.
-3. **no-defect / cannot-diagnose** (works-as-intended, duplicate, or
-   evidence exhausted): the human decides close (you close with the
-   rationale) or leave open awaiting evidence. **Either way post the
-   diagnosis-so-far as an issue comment before cleanup** (cleanup
-   removes the worktree holding the story), then
-   `NEXT_PHASE = finish-task`.
-
-**Superseded fix PR (exits 2/3).** Before handing off on exit 2 or 3,
-re-run `python scripts/qs/context.py` and capture `pr_number` — a fix
-loop may already have opened a PR (fix ran, its review loop showed the
-fix misses the cause, you re-entered diagnose). When `pr_number` is
-non-null, close that PR first —
-`gh pr close {{pr_number}} --comment "superseded — see issue"` — so
-finish-task lands on its CLOSED-unmerged cleanup branch instead of
-merging the superseded fix without asking. If `gh pr close` exits
-non-zero, STOP before the handoff: tell the user that PR
-#{{pr_number}} is still open and that `finish-task` would merge it once
-its CI is green — close it by hand, then hand off. Only when
-`pr_number` is null is the handoff the genuine Case A no-PR cleanup.
-
-## Commit and hand off (at FINALIZE)
-
-1. Commit and push the story file (**if no story file was written — an
-   early exit 2/3 before the first convergence — skip this step**: the
-   issue comment / superseding issue body is the durable record, and
-   `git add` on a nonexistent path would error). On exit 1 the skip
-   never applies: if the story file has not been written yet, **write
-   it now** before this step — a confirmed fix exit implies the
-   diagnosis converged, and the fix loop needs the story on disk
-   (`qs-review-regression-proof` audits the fix against it). If the story is
-   already committed with no pending edits —
-   `git status --porcelain -- [[ task_story ]]`
-   prints nothing (a FINALIZE re-run after a failed push/handoff) —
-   **skip the `git commit`** (it would exit 1 with "nothing to
-   commit") **but keep the `git push`**:
-   ```bash
-   git add [[ task_story ]]
-   git commit -m "QS-[[ task_issue ]]: diagnose" -- [[ task_story ]]
-   git push -u origin [[ task_branch ]]
-   ```
-
-Build the launcher payload for the next phase so the user has a
-copy/paste command to open a fresh interactive `claude --agent`
-session:
-
-`NEXT_PHASE` is the exit you resolved above (one of: `implement-task`,
-`finish-task`).
-
-If step 1 was skipped (early exit 2/3 — no story file was written),
-replace the first banner line with
-`✅ Diagnosis posted to the issue (no story file — early exit).`
-
-[% call m.handoff("{{NEXT_PHASE}}") %]
-✅ Diagnosis committed and pushed to [[ task_branch ]].
-[% endcall %]
-
-## Hard rules
-
-- Do not write product code in this phase. Edit scope = the story file
-  (written during DIAGNOSE/TRIAGE, **committed only at FINALIZE**) plus
-  throwaway uncommitted repro snippets.
-- You may also write the alignment check's explanation pages under
-  `.qs/explain/` (gitignored, never committed).
-- No fix plan until the root cause is stated in one sentence with
-  file/function references.
-- Never skip the diagnosis review for a diagnosis you intend to ship —
-  it is on-demand but offered once per stable version.
-- Sub-agents must be spawned in **parallel** (one message, N calls).
-  Serial spawning leaks findings between reviewers and defeats the
-  design.
+On exits 2 and 3 `NEXT_PHASE` is `finish-task`. Read
+`docs/workflow/planner-issues.md`, "Leaving a bug without a fix",
+first: what to post or close, a fix PR that may still be open, the
+commit.
 [% endblock %]

@@ -14,71 +14,34 @@ model: [[ model ]]
 [% block body %]
 # qs-diag-fix-minimalist — audit the fix plan
 
-You receive a bug diagnosis story + the issue body. Your job: audit the
-**fix plan** for minimalism and honesty. Every planned change must trace
-back to the stated root cause.
+You review the fix plan of a bug diagnosis: every planned change must
+trace back to the stated root cause, and nothing else rides along.
 
 ## Input
 
-The diagnosis story text + the issue body, passed in your invocation
-prompt. Use Read / Glob / Grep to check the file references.
+Your prompt names the diagnosis story and carries the issue body. Read
+the story, and check its file references in the repo. If it has no fix
+plan yet, return `No findings — no fix plan to audit yet.`
 
-## What to do
+## What to look for
 
-1. If there is no fix plan yet, HALT and return `"No findings — no fix
-   plan to audit yet."`
-2. Audit through these lenses:
-   - **Traceability** — does every planned change trace back to the
-     stated cause? Anything that doesn't is scope creep.
-   - **Blast radius** — is it stated, and plausible for the change?
-   - **Drive-by rework** — refactors / cleanups riding along that the
-     bug does not require?
-   - **Iceberg honesty** — is "it's local" *argued* from evidence, or
-     merely asserted?
-   - **Concreteness** — exact files / functions / test spec, or
-     hand-waving?
-3. Produce findings.
+- **Traceability** — does each planned change follow from the cause?
+  What does not is scope creep.
+- **Blast radius** — is it stated, and plausible for the change?
+- **Drive-by rework** — refactors or cleanups that the bug does not
+  require.
+- **Iceberg honesty** — is "the cause is local" argued from the
+  evidence, or only asserted?
+- **Concreteness** — exact files, functions and test spec, or
+  hand-waving?
 
-## Output format
+Grading: `critical` — a planned change that does not trace to the
+cause, or a file in the list with no explanation; `redesign` — the fix
+is over-scoped: the excess belongs in the Iceberg issue, not in this
+bug; `improve` — a sound plan with a blast-radius or concreteness gap;
+`clarify` — a file list or a test spec that can be read two ways.
 
-```text
-### Fix-minimalist findings
+## Output
 
-#### critical
-- **Finding**: <one-line>
-  **Evidence**: "<exact quote from story / issue>"
-  **Suggestion**: <how to fix>
-
-#### redesign
-- ...
-
-#### improve
-- ...
-
-#### clarify
-- ...
-
-#### discuss
-- ...
-```
-
-[[ m.plan_finding_rules() ]]
-
-Categories:
-- `critical` — a planned change does not trace to the cause, or an
-  unexplained file sits in the touch list.
-- `redesign` — the fix is over-scoped; push the excess to the iceberg
-  path instead of into this bug.
-- `improve` — the plan is sound but a blast-radius / concreteness gap
-  should be closed.
-- `clarify` — the file list or test spec is vague enough to read two
-  ways.
-- `discuss` — a decision for the user (see above).
-
-## Hard rules
-
-- NEVER edit anything; this is a read-only audit.
-- Unexplained files in the touch list are a `critical` finding.
-- Over-scoped fixes get a `redesign` — they belong on the iceberg path,
-  never in the bug PR.
+[[ m.plan_finding_rules("Fix-minimalist", '"<exact quote from the story or the issue>"', "<how to fix>", grading=false) ]]
 [% endblock %]

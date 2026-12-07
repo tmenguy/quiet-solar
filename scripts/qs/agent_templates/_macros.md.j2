@@ -16,54 +16,6 @@ issue still needs its axis labels
 (`gh issue edit [[ task_issue ]] --add-label ...`). [[ "This phase is read-only\nwith respect to the gate, so it may proceed on the fallback." if tail == "readonly" else "In this implement\nphase the labels must be resolved **before the first commit** — the\nfirst `--impacted` run fails otherwise (the gate is the backstop, not\na parallel path)." ]]
 [%- endif -%]
 [%- endmacro -%]
-{#- The implement-variant rule, owned here once (the planners'
-    "Determine NEXT_PHASE"). `var` is `NEXT_PHASE`, always assigned the bare
-    phase name. The STOP message's prefix is stable so an automated caller
-    can detect it. -#}
-[%- macro implement_routing(var) -%]
-Route by the **declared target** (never inferred from the files you
-touch): re-run `python scripts/qs/context.py`. If `context.py`
-exits non-zero / prints no JSON, or returns empty `labels` **and**
-`title`, the `gh` lookup failed: **STOP** and print:
-
-```text
-Cannot pick the implement variant: the context.py / gh lookup failed — retry, or tell me which variant to run.
-```
-
-Do **not** print the label message or commands below; then wait for
-the user as described in the last paragraph. Otherwise take
-`target`. `factory` → `[[ var ]] = implement-setup-task`; `product` →
-`[[ var ]] = implement-task`. For any other value (empty — no or
-ambiguous `target:*` label), **STOP** and print:
-
-```text
-Cannot pick the implement variant: issue #[[ task_issue ]] has no single target:* label. Label it with exactly one of target:factory or target:product (see the commands below), or tell me which variant to run.
-```
-
-Print the commands below to the user as well. **Do NOT run any of them
-yourself** — the target label is the user's declaration. The
-user runs exactly one:
-
-```bash
-gh issue edit [[ task_issue ]] --add-label target:factory
-```
-
-```bash
-gh issue edit [[ task_issue ]] --add-label target:product
-```
-
-If `labels` already carries **both** target labels, tell the user to
-remove the wrong one — `gh issue edit [[ task_issue ]] --remove-label target:factory`
-or `gh issue edit [[ task_issue ]] --remove-label target:product` (the one that
-is wrong; concrete labels only).
-
-After printing (either STOP), wait for the user: if they say to retry or
-report adding a label, re-run `context.py` and route again; if they name
-`implement-task` / `implement-setup-task` (with or without a leading
-`/`), or `factory` / `product` (map `factory` → `implement-setup-task`,
-`product` → `implement-task`), use it (assign the bare name — drop any
-leading `/`); any other answer → ask again.
-[%- endmacro -%]
 {#- The phase handoff. Call it as `[% call m.handoff("<next_cmd>") %]` with
     the banner lines as the body. The user-facing block is the launcher's
     `handoff_text` (scripts/qs/launchers/claude.py), printed verbatim. -#}
@@ -94,319 +46,70 @@ replacing `<handoff_text>` with the payload's `handoff_text` **verbatim**
 <handoff_text>
 ```
 [% endmacro %]
-{#- How an interactive agent asks the user. One channel (the question
-    tool), two formats. Used by the review loop and by
-    the two planners. -#}
+{#- How an interactive agent asks the user: one channel, the question
+    tool. Used by the review loop and by the two planners. -#}
 [%- macro ask_format() -%]
-**Asking the user (QS-455).** Ask through the question tool,
-`AskUserQuestion`, which shows selectable options
-and always offers a free answer. One call holds at most 4 questions with
-2–4 options each — a limit of the tool, not a target; more questions →
-consecutive calls. In a session that
-has no question tool, fall back to text: numbered questions with
-lettered options, answered `1A 2B …`. Sub-agents never ask the user —
-they return `discuss` findings.
+**Asking the user.** Ask through the question tool, `AskUserQuestion`:
+selectable options, and a free answer it always offers. One call holds
+at most 4 questions of 2–4 options each — a limit of the tool, not a
+target; more questions go in consecutive calls. In a session without the
+tool, ask in text: numbered questions with lettered options, answered
+`1A 2B …`. Sub-agents never ask the user: they return `discuss`
+findings. Do not ask what the issue, the repo or a command answers.
 
-- **Decision format** — 2–4 mutually exclusive options, the recommended
-  one first and labelled "(recommended)", each with a one-line
-  consequence. A batch of 3 or more decisions starts with a
-  one-line-per-decision summary and a single question: "apply every
-  recommended option" (the "trust you" shortcut) / "decide one by one".
-- **Alignment format** — options in an order that does not depend on
-  which one the document chose, no recommended label, no shortcut.
-
-Never ask what the issue, the repo or a command answers.
+The **decision format** is 2–4 mutually exclusive options, the
+recommended one first and labelled "(recommended)", each with its
+consequence in one line. A batch of 3 decisions or more starts with one
+line per decision and one question: "apply every recommended option" /
+"decide one by one".
 [%- endmacro -%]
-{#- QS-455 D6: the planners' three question moments, shared by
-    qs-create-plan and qs-diagnose-task (DEC-17).
-    `intake_gate` — before drafting; `plan_auto_triage` — after a review;
-    `alignment_check` — the first step of FINALIZE (QS-458: three goals,
-    what to ask, two-level questions, divergence, follow-ups, durable
-    decisions). Never write the advisory gate's name in bold inside
-    `alignment_check`: the tests end its block at that bold marker. -#}
-[%- macro intake_gate(flavour) -%]
-**Intake questions (QS-455).** Before you draft anything — after reading
-the issue and a quick look at the code — check three things, and ask
-(decision format, one batch) only about those that fail:
+{#- What every plan and diagnosis reviewer returns, and how it reads the
+    earlier rounds. `grading` is false for a reviewer that states its own
+    grading; `record` is false for the delta auditor, which has its own
+    use of the review record. -#}
+[%- macro plan_finding_rules(title, evidence, suggestion, grading=true, record=true) -%]
+```text
+### [[ title ]] findings
 
-- **no code area** is identifiable: nothing in the issue or the repo
-  says where the change lands;
-- nothing says **what "done" looks like**;
-- the request sits on a **design fork** — two approaches that lead to
-  different [[ "plans" if flavour == "feature" else "diagnoses or fixes" ]].
+#### critical
+- **Finding**: <one line>
+  **Evidence**: [[ evidence ]]
+  **Suggestion**: [[ suggestion ]]
 
-[% if flavour == "bug" %]
-For a bug, the usual gaps are the **symptom** (what exactly goes wrong),
-**expected vs actual**, and the **evidence at hand** (logs, entity
-history, a config) — ask for what is missing before theorising.
-[% else %]
-For a feature, the usual gaps are the **scope** (what is in, what is
-out) and the **acceptance** (how the user will tell it works).
-[% endif %]
-
-Nothing fails → ask nothing, and start. Never ask what the issue, the
-repo or a command already answers.
-[%- endmacro -%]
-{#- QS-479 C7: from round 2 on a plan review changes the document only for
-    `critical` and `redesign` findings — every accepted finding adds text,
-    and the next round attacks that text. The rule is one paragraph after
-    the macro's last list item: the tests read "reopen" inside a
-    1500-character window from the macro's first words. QS-472 D16:
-    `briefs` adds the briefs of a `Split` section to the exceptions —
-    true for qs-create-plan only, the one planner that can split. -#}
-[%- macro plan_auto_triage(document, briefs=false) -%]
-[% set notes = "`### Notes for the implementer` under `## Adversarial Review Notes`" %]
-**You triage the findings yourself (QS-455).** The user is not asked to
-sort technical findings. For each one, decide:
-
-- **accept** — fold it into the [[ document ]] (from round 2 on: only
-  what the rule below folds);
-- **reject** — with a one-line reason;
-- **defer** — move it to `Open questions`, with the assumption you used
-  meanwhile.
-
-A `discuss` finding is never yours to decide: it is a decision for the
-user. Batch them all into one set of questions (decision format).
-
-Your message after a review holds only:
-
-1. the `discuss` questions;
-2. the debatable decisions you took, each with the alternative you
-   turned down;
-3. one line of counts (accepted / rejected / deferred);
-4. the rejected list, by ID with its reason — the user may reopen any
-   of them.
-
-**From round 2 on, only an accepted `critical` or `redesign` finding is
-folded into the [[ document ]] (QS-479).** An accepted `improve` or
-`clarify` finding is one line under
-[[ notes ]],
-marked `resolved (note)` — a mark on the `resolved` state, not a new
-state. The rest of the [[ document ]] is not changed for it, and it is
-left out of the list given to the delta-auditor. [[ "Three" if briefs else "Two" ]] exceptions are
-corrected in place, with no note line, and stay in that list:
-
-- a `clarify` finding on a `Contracts` entry or an acceptance criterion
-  corrects that entry — binding text stays unambiguous;
-- a sentence that a reviewer shows false is replaced by the true one,
-  with nothing added — what is missing stays a note[[ ";" if briefs else "." ]]
-[% if briefs %]
-- a `clarify` finding on a brief of the `Split` section corrects that
-  brief (QS-472) — a brief is filed as it stands, as the body of an
-  issue whose reader never sees these notes.
-[% endif %]
-
-A `defer`, a `reject` and a `discuss` finding are handled as in round 1.
-[%- endmacro -%]
-[%- macro plan_auto_round_two() -%]
-**Automatic round 2 (once).** When the triage of round 1 accepted at
-least one `critical` finding, run round 2 right after folding the
-findings in — without asking, and only once. Every later round is on the
-user's request.
-[%- endmacro -%]
-[%- macro alignment_check(subject) -%]
-[% set doc = "story" %]
-**Alignment check (QS-455)** — the last exchange before you ship, and
-the first step of FINALIZE: before the advisory gate, before anything is
-committed. The [[ doc ]] is what the user commits to; the issue was only a
-starting point. The check has three goals (QS-458):
-
-- **Shared understanding** — the user reads the [[ doc ]] the way it is
-  written;
-- **Course correction** — an answer may legitimately reopen a decision;
-- **Knowledge capture** — an answer may bring context that is written
-  nowhere yet.
-
-It always runs: a clear issue, a discussion that settled everything or a
-"looks good" does not skip it. The user's explicit "skip alignment" skips
-the questions, or ends them at any point; the durable decisions are still
-marked and routed (below), and no follow-up issue is filed.
-
-**What to ask.** Ask at least one question — there is no fixed number.
-First the general principle: the approach the [[ doc ]] takes, and why it
-beats the alternatives a reasonable person could expect. Then every
-durable decision (below), each with its own question. Then questions
-about what the [[ subject ]] **does** in concrete situations, for the
-decisions that matter only.
-[% if subject == "diagnosis" %]
-Cover the root cause, the fix plan and the red test.
-[% else %]
-Pick the situations where a different reading would change the code.
-[% endif %]
-A decision matters when it brings:
-
-- a new dependency between modules or layers, including one that writes
-  into another's data or files;
-- a change in how the product or the pipeline runs: a flow, a sequence,
-  a loop rule;
-- a departure from a written rule or convention;
-- keeping a known limitation rather than reworking it;
-- a scope or rollout choice: lanes, harnesses, in-flight worktrees,
-  existing installations;
-- a policy that changes behaviour for the Home Assistant user or for the
-  developer, whatever its size: a cap, a retry count, a timeout, a
-  default, a notification.
-
-Group related points into one question. A question and its options never
-turn on code details: file names, paths, symbols or wording.
-Nor do they turn on the order of the [[ doc ]]'s own tasks.
-Drop a question whose wrong answer would not reveal a real
-misunderstanding. The check is over when every question is answered,
-moved to `Open questions`, or settled after a divergence.
-
-**Level 1 — the question** (alignment format). State the decision and,
-in one sentence, why it matters. 2–4 options: one matching the
-[[ doc ]], the others what a reasonable person could expect; each
-description is the concrete consequence in one line, including what can
-go wrong and for whom. Describe every option with the same care and the
-same level of detail, the [[ doc ]]'s own choice included. Order the
-options by a rule that does not depend on which one the [[ doc ]] chose,
-such as increasing scope or reversibility, and vary where the
-[[ doc ]]'s option lands from one question to the next: pick the rule
-per question so that it moves. When the two pull apart, the moving
-position wins. On a complex
-question (a flow, an effect across modules, a rule change), give 2–3
-options plus **Explain first** last — "Show me what this decision is
-about before I choose". A durable decision starts with
-**[Durable decision]**.
-
-**Level 2 — the explanation.** When the user picks "Explain first", or
-writes a doubt or a question as a free answer, explain before anything
-else — never send the same options again. Cover where the decision sits
-in the [[ doc ]], one concrete case walked step by step (input → what
-happens → result), and what each option changes in that case. The
-explanation uses the real names from the code: the ban on code details
-applies to the questions only. Add a small text diagram. Then ask that
-single question again, without "Explain first". In a batch, settle the
-clear answers first, then explain the deferred questions one at a time.
-
-For several moving parts — a flow across modules or phases, timing,
-options with diverging consequences — and whenever the user asks for it,
-at any point of the session, build a small self-contained interactive
-HTML page: a diagram of the parts, a step-through of the case, a toggle
-comparing the options; inline CSS and JS, no network. Always write it to
-`.qs/explain/QS-[[ task_issue ]]-<slug>.html` (gitignored) and give its path;
-when the session has an artifact tool, also publish it there.
-
-**When an answer differs from the [[ doc ]].** Ask before amending
-anything — a diverging answer is a signal to understand, not yet a
-decision:
-
-- an inattention error → restate the concrete case and ask whether that
-  is what they meant;
-- a comprehension gap → explain another way (level 2) and ask again;
-- a real disagreement → ask exactly what, and why: the reason may be
-  knowledge the [[ doc ]] lacked.
-
-Once the user confirms their answer, either **integrate** it (update the
-[[ doc ]], record it in `Decisions` — the reason, unwritten context
-included, goes in its "why" — and say what it adds to the scope) or
-**challenge** it (a concrete case showing the problem it opens; the user
-chooses). A point once settled is never asked again. "Not sure yet" →
-`Open questions`, with the provisional answer. The advisory gate that
-follows offers a review when the [[ doc ]] changed.
-
-**Growth kept out** of this task is a follow-up: an entry under
-`Follow-ups` in the story, then the issue offer below.
-[% if subject == "diagnosis" %]
-A cause bigger than this bug stays the Iceberg check's business.
-[% endif %]
-
-**The issue offer.** One question (decision format) showing the exact
-title, the body and the lane labels (`kind:*`, `target:*`), with "not
-yet" as an option. The body opens with "Follow-up of QS-[[ task_issue ]]".
-
-**Its links (QS-467).** The follow-up is a sub-issue of this task, and
-the question shows its links next to the title, body and labels:
-"sub-issue of #[[ task_issue ]]", then "blocked by #<M>" with its one-line
-reason, or "free". Propose a blocker only when the follow-up cannot
-start before that issue is closed — typically this task itself, when the
-follow-up builds on its unmerged change. The body is a brief understood
-without opening QS-[[ task_issue ]]: after its first line, `## Why this exists` (what
-was found or decided, and where), `## Scope`, `## Done when`.
-
-Only on the user's yes, file it. First — and again on any re-run — look
-for an open issue with that exact title whose body opens with "Follow-up of QS-[[ task_issue ]]"
-(`gh issue list --state open --search "\"<title>\" in:title" --json number,title,body`):
-when one exists, it is the one this task already filed — adopt its
-number instead of filing a second one, and link it —
-`python scripts/qs/issue_links.py add --issue <X> --parent [[ task_issue ]]`
-(plus `--blocked-by <M>` when it is blocked) — so that an issue filed by
-a run that died before linking is linked on the re-run. Any other match (closed, another
-title, another task) is ignored. File it with
-the title in single quotes (a `'`
-inside it is written `'\''`) and the body in a single-quoted heredoc, so
-that backticks, `$` and quotes are expanded in neither:
-
-```bash
-python scripts/qs/create_issue.py --title '<title>' --labels "<labels>" --parent [[ task_issue ]] --blocked-by <M> --body "$(cat <<'QS_BODY'
-<body>
-QS_BODY
-)"
+#### redesign
+#### improve
+#### clarify
+#### discuss
 ```
 
-Drop `--blocked-by <M>` when the follow-up is free. Read the JSON a
-command prints, never its exit code alone:
+Every category takes entries of that shape; leave out an empty one.
+Inside a category, the most important finding comes first. There is no
+minimum and no maximum: report what you found, and "No findings." is a
+complete answer.
+[% if grading %]
 
-- `issue_links.py add` exits 1 with `failed` links → show them and their
-  `detail` to the user and keep the issue's number: the script never
-  re-parents an issue that already has a parent;
-- `create_issue.py` exits 3 with `failed` links → the issue exists:
-  retry once with `issue_links.py add` on its `issue_number`, and tell
-  the user what is still missing;
-- an error object, with no `links` → nothing was linked: say so;
-- `create_issue.py` exits 1 → nothing was filed: say so and keep the
-  `Follow-ups` entry without a number.
-
-Then write the issue number next to the entry.
-
-**Durable decisions.** A decision is durable when it adds, changes or
-departs from a rule, a convention or an architectural decision that a
-repo doc states or should state, and none of the doc updates already
-planned in the [[ doc ]] records it — judged against the [[ doc ]] as it
-stood when the check began. Every durable decision gets a question; one
-that only appears during the check, from an integrated answer, is marked
-and routed without being asked again. Mark its entry in `Decisions`
-`(durable → <doc path>)`. The doc is the one that already states the
-rule; when none does: a pipeline rule → `docs/workflow/project-rules.md`;
-an architectural direction → `docs/product/architecture.md` ("Core
-Architectural Decisions"); a domain principle →
-`docs/agents/principles/`. Then:
-
-[% if subject == "plan" %]
-- when the target (Task facts) is empty or ambiguous: first ask the
-  user for the variant (decision format: factory / product), and use
-  the answer here and at NEXT_PHASE;
-- when it is `factory`: a task that updates that doc, and an acceptance
-  criterion that the doc states the decision;
-- otherwise: a follow-up (above), labelled `kind:feature,target:factory`.
-[% else %]
-- a follow-up (above), labelled `kind:feature,target:factory`.
+`critical` — the plan cannot ship as it is. `redesign` — the approach
+has a fundamental flaw. `improve` — a useful addition to a plan that is
+not broken. `clarify` — vague enough to be read two ways.
 [% endif %]
-[%- endmacro -%]
-{#- QS-455 C-13: the output rules shared by every plan and diagnosis
-    reviewer — ranked findings, no quota in either direction (DEC-8), and
-    the `discuss` category (a decision for the user). -#}
-[%- macro plan_finding_rules() -%]
-**Ranking, and no quota.** Inside each category, list the most important
-finding first. There is no minimum and no maximum: report what you
-found — `"No findings."` is a valid, complete answer.
 
-**`discuss`** is the fifth category: a decision for the user, not a
-defect — the plan chose between defensible options without saying so, or
-the issue leaves the choice open. Name the options and what each costs.
-You never ask the user yourself: the planner batches `discuss` findings
-into its own questions.
+`discuss` is not a defect but a decision for the user: the plan chose
+between defensible options without saying so, or the issue leaves the
+choice open. Name the options and what each costs. You never ask the
+user yourself: the planner does.
+[% if record %]
+
+From round 2 on, your prompt also names the review record
+(`docs/stories/QS-<N>.plan-review.md`). Read it: a finding it marks
+`rejected` or `resolved (note)` is settled — raise it again only with
+evidence the record does not have.
+[% endif %]
 [%- endmacro -%]
 {#- QS-472 C5: the split of an oversized task. `split_criterion` is the one
     statement of when a task is split (D1, D13) and of the bug rule (D7): it
-    holds no timing and names no question tool, and renders identically in
-    qs-create-plan, both implement templates and the slice auditor.
-    `split_write` says how the agent proposes the split and writes the
-    story's `Split` section; `split_file` says how it is filed (`when` is
-    "finalize" for qs-create-plan, "implement" for the implement agents,
-    where it holds the whole sequence). None of them renders a column-0 `#`
-    heading, even inside a fence: the tests slice the templates at headings. -#}
+    holds no timing and names no question tool. `split_file` says how the
+    split is filed during implementation. The planner and the slice
+    auditor read `docs/workflow/split.md` instead, which holds all of it. -#}
 [%- macro split_criterion() -%]
 **The split criterion (QS-472).** A split peels a task into slices that
 each ship alone.
@@ -433,81 +136,6 @@ each ship alone.
   leaves as **one Iceberg issue** — labelled `kind:feature` and the
   bug's own `target`, and filed as a sub-issue of the bug — which its
   own planner may split.
-[%- endmacro -%]
-[%- macro split_write(phase) -%]
-[% set row = "split during implementation, the user's yes" if phase == "implement" else "split into <M> slices, the user's yes" %]
-Preview the hand-over first — it reads GitHub and writes nothing:
-
-```bash
-python scripts/qs/split_task.py --issue [[ task_issue ]] --handover
-```
-
-- `handed_over` — the open issues this task blocks that are not its
-  sub-issues: they always wait for the chain's last slice;
-- `follow_ups` — this task's own open follow-ups that it blocks: the
-  user picks which of them wait for the last slice (one that needs only
-  slice 1 is left alone).
-
-Then ask **one** question (decision format) that shows:
-
-- slice 1 — its perimeter, and what it delivers alone;
-- each later slice, in chain order — its title, one line, and its
-  labels (`kind:feature`, and the task's own `target` unless that slice
-  lands in the other one);
-[% if phase == "implement" %]
-- where the new slices go when the story is already split — right after
-  slice 1: the first new slice is blocked by the task, and the first
-  slice already filed becomes blocked by the last new one;
-- the code already written — what stays in slice 1 because it ships
-  alone, with its ACs and contracts, and what is removed;
-[% endif %]
-- the hand-over — the issues always handed over, and the blocked
-  follow-ups to pick from;
-- the options: "split as proposed" (recommended) / "keep as one task" /
-  "adjust the cut".
-
-On the yes, narrow the story to slice 1 and write its `Split` section,
-after `Task breakdown`:
-
-- its prose says why the task is split and holds the sentence
-  `The issue was opened as "<original title>".` — written once, at the
-  first split, and kept as it is by a second one;
-- the line `Follow-ups handed over: none`, or
-  `Follow-ups handed over: #F, #G` with the user's pick (a second split
-  asks again, and the new pick replaces the line);
-- one table, headed `| Slice | Issue | Delivers | Blocked by |`: the
-  row `| 1 — <title> | #[[ task_issue ]] | <one line> | — |`, then one row per
-  later slice — `| <k> — <title> | (to file) | <one line> | #[[ task_issue ]] |`
-  for the slice that follows slice 1, and `slice <j>` in the last cell
-  of every other one. `<k>` is an id — an integer from 2, never reused
-  — not a position: the `Blocked by` column gives the order, as one
-  single chain. A slice already filed keeps its row, its `#<X>` and its
-  id;
-- one brief per later slice: the heading
-  `### Brief of slice <k> — <title>` (the title of its row), then a line
-  `Labels:` with its comma list of labels, then exactly
-  `#### Why this exists`, `#### Scope`, `#### Done when`. The script
-  files it as the issue's body, opened by `Slice <k> of QS-[[ task_issue ]]`.
-
-Move the later slices' acceptance criteria, contracts, decisions and
-tasks into their briefs, and add a `Decisions` row ("[[ row ]]").
-Remember that a brief is not a plan: a later slice is planned for real
-only when it starts, by someone who may never have seen this task. What
-moves into its brief is input to that plan, not a commitment — so write
-each brief to be understood without opening QS-[[ task_issue ]].
-[% if phase == "implement" %]
-For each piece of code that leaves slice 1, its brief names the commit S
-by SHA and subject, and the removed paths.
-[% endif %]
-
-Then check the section, and fix it until it exits 0:
-
-```bash
-python scripts/qs/split_task.py --issue [[ task_issue ]] --check
-```
-
-Until the filing run, nothing of this split exists on GitHub: the user
-may drop it freely — a second split included.
 [%- endmacro -%]
 [%- macro split_filing(when) -%]
 ```bash
@@ -573,8 +201,9 @@ above, signal included — you propose, the user decides.
    `QS-[[ task_issue ]]: green point before split`. After it,
    `git status --porcelain` must print nothing: S holds everything.
    No push.
-2. **Propose, and narrow the story.**
-   [[ split_write("implement") | indent(3) ]]
+2. **Propose, and narrow the story**, as `docs/workflow/split.md`
+   says ("Propose", "Write the `Split` section", and step 2 of "During
+   implementation").
 
    On the no, carry on: pieces outside the story's scope stay
    discoveries (QS-471).
