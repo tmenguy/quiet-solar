@@ -22,37 +22,13 @@ parity pin. Cursor users get the Claude agents for free.
 Each agent's **core protocol** (phase steps, quality-gate rules, hard
 rules) MUST stay aligned across harnesses. The **frontmatter** and the
 **declared harness-specific sections** legitimately differ, per
-[project-rules.md](project-rules.md) § "Harness sync": handoff /
+[project-rules.md](project-rules.md) § "Agent templates": handoff /
 session-spawn blocks (Claude prints launchers for the user; OpenCode
-runs `spawn_session.py` in-band), the per-harness "Code intelligence
-(LSP)" sections, slash-form vs bare phase references, tool-guard
-prose matching each harness's permission model, and the level-2
+runs `spawn_session.py` in-band), slash-form vs bare phase references,
+tool-guard prose matching each harness's permission model, and the level-2
 explanation of the planners' alignment check (an interactive HTML page
 under `.qs/explain/` on Claude, text on OpenCode — QS-458). The mechanical handoff
 logic itself is isolated in Python (`scripts/qs/launchers/`).
-
-## Code intelligence (LSP)
-
-The Claude harness wires a native Python language server. The built-in
-`LSP` tool (backed by the official `pyright-lsp` plugin, enabled in
-`.claude/settings.json`) gives agents pyright **diagnostics** — type
-errors and missing imports surfaced in-turn, before the quality gate —
-**and** code **navigation** (definitions, references, hover types,
-symbols). Because the qs `tools:` allowlists are closed, `LSP` is granted
-only to the 8 code-navigating agents; the blind reviewers and
-merge/release agents deliberately omit it. The plugin shells out to the
-`pyright-langserver` binary, a per-machine prerequisite installed with
-`npm install -g pyright` (machine-level, **not** in the venv or
-`requirements*.txt` — the product type-checker stays mypy); it degrades
-gracefully to grep when the binary is absent.
-
-This is **Claude-only** for now. Per the multi-harness contract, the
-other harnesses provide their own code intelligence rather than a shared
-layer: OpenCode bundles pyright but surfaces it as diagnostics-only
-(no navigation), so it is intentionally not enabled there. Full rationale,
-the per-harness capability matrix, and the rebuttal of the old
-jedi-via-MCP plan live in
-[../agents/lsp-evaluation.md](../agents/lsp-evaluation.md).
 
 ## Detection — `scripts/qs/harness.py`
 

@@ -86,7 +86,7 @@ def test_verifier_registered_as_deep_subagent() -> None:
 
 def test_verifier_claude_tools_are_read_only() -> None:
     fm = _frontmatter(_body("claude", f"{_VERIFIER}.md"))
-    assert {t.strip() for t in fm["tools"].split(",")} == {"Read", "Grep", "Glob", "LSP"}
+    assert {t.strip() for t in fm["tools"].split(",")} == {"Read", "Grep", "Glob"}
 
 
 def test_verifier_opencode_permissions_deny_edit_and_bash() -> None:

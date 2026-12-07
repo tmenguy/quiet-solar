@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "8cac3ec834b944680a469ffde49e223932411e02",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "poll",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-486.story.md:244",
+      "title": "[discuss] AC-3's rendered-agent grep prints the bound-header lines; the AC text was not amended",
+      "note": "Confirmed but harmless: the only hits are this issue's own title in the gitignored task-facts header that is rendered for each worktree (e.g. .claude/agents/qs-create-plan.md:17; its tools: line at :10 no longer has LSP). Implementation notes at story:362-368 record the exception and give a filtered grep. Decision for the user: accept the documented exception as it stands, or reword AC-3 (story:251) to leave out the bound `- Issue: #486` line.",
+      "verdict": "CONFIRMED",
+      "evidence": ".claude/agents/qs-create-plan.md:17",
+      "reproduces_when": "running AC-3's `grep -rn LSP .claude/agents .opencode/agents` in the QS_486 worktree after re-render: every bound agent's header line `- Issue: #486 — Retire the unused LSP tool from the harness` matches",
+      "needs_user": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-486.story.md:59",
+      "title": "[discuss] The implementation commit changed the Contracts (D8: 14→13 tools lines, 10→9 OpenCode sections) without a user decision; Design § Docs still says 14",
+      "note": "Confirmed but harmless: QS-473 deleted qs-decompose-epic on main, so the Contracts change has no alternative, and the shipped docs correctly say 13 (14 until QS-473). Only the story's two Design lines (201, 210) are stale. Decision for the user: confirm the D8 Contracts change made during implementation. Optionally align story lines 201 and 210 to 13.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/QS-486.story.md:59",
+      "reproduces_when": "reading the story: D8 (story:59) is marked 'Found at implementation', the Contracts row at story:73 now says the template was deleted by QS-473, and Design § Docs at story:201 and story:210 still says 14 agents, while docs/agents/lsp-evaluation.md:33-34,48 says 13",
+      "needs_user": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    }
+  ],
+  "closed": {
+    "round": 1,
+    "note": "CodeRabbit unavailable"
+  }
+}

@@ -2,12 +2,52 @@
 title: LSP evaluation
 slug: lsp-evaluation
 kind: principle
-last_verified: 2026-06-01
+last_verified: 2026-12-07
 ---
 
 # LSP evaluation — should agents pair with a Python language server?
 
-## Decision (2026-06-01): adopt native pyright in the Claude harness
+## Decision (2026-12-07): retired (QS-486)
+
+**Retired.** No agent carries the `LSP` tool any more, and the project
+no longer enables the `pyright-lsp` plugin. The QS-248 adoption record
+is kept below as history.
+
+Usage measured in this project's local Claude Code transcripts (2,686
+transcripts, 2026-08-01 → 2026-12-07, sub-agents included):
+
+| Tool | Calls |
+| --- | --- |
+| `Read` | 19,488 |
+| `Grep` | 13,227 |
+| `LSP` | **0** |
+
+No pyright post-edit diagnostics were found in those transcripts either.
+That search used a few markers only, so it is less certain than the call
+count.
+
+Why it was retired:
+
+- The token benchmark the adoption deferred was never run, so the saving
+  that justified it was never shown — and the tool was never called.
+- It was not free: the `LSP` tool definition sat in the prompt of 13
+  Claude agents (14 until QS-473 retired `qs-decompose-epic`), and a pin
+  test covering every agent made each story that added or changed an
+  agent settle whether it should carry `LSP`.
+
+Bringing it back starts with the benchmark QS-248 deferred: measure the
+saving on real sessions first.
+
+OpenCode: `opencode.json` never declared `lsp`, and OpenCode's own
+defaults are untouched.
+
+## History — the QS-248 adoption (2026-06-01)
+
+What follows is the adoption record as it stood on 2026-06-01. Its
+wiring and instructions no longer apply, and its agent counts are those
+of that date (13 agents carried `LSP` at retirement).
+
+### Decision (2026-06-01): adopt native pyright in the Claude harness
 
 **Enabled for Claude.** The Claude Code agents now use the built-in
 `LSP` tool backed by the official `pyright-lsp` plugin. This supersedes
@@ -23,7 +63,7 @@ the previous "defer + build a jedi-via-MCP server" recommendation
   (`"lsp": true` in `opencode.json`) but exposes LSP to the agent only
   as diagnostics — no navigation. Not worth wiring now.
 
-## Problem statement
+### Problem statement
 
 When a plan, implement, or review agent needs symbol-level information
 about the codebase — "find all callers of `Battery.charge`", "what's
@@ -39,7 +79,7 @@ cheaper for the dynamic queries grep is worst at.
 This document records what native LSP brings to the harness, why it now
 beats the prior build-it-ourselves plan, and how the wiring works.
 
-## Per-harness capability matrix
+### Per-harness capability matrix
 
 | Harness | LSP backend | Diagnostics (type errors, missing imports) | Navigation (defs, refs, hover, symbols, impls, call hierarchy) | Status here |
 |---|---|---|---|---|
@@ -52,7 +92,7 @@ mistakes before the quality gate runs) and **code navigation**
 (definitions, find-references, hover types, document/workspace symbols,
 implementations, call hierarchies).
 
-## The `tools:` allowlist gate
+### The `tools:` allowlist gate
 
 Every qs Claude agent declares a **closed** `tools:` allowlist (e.g.
 `tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch`).
@@ -64,7 +104,7 @@ appear on an agent's `tools:` line for that agent to use it. Because the
 auto post-edit diagnostics are a behavior *of the same `LSP` tool*, they
 also stay dormant until `LSP` is on the list.
 
-### Which agents get `LSP`
+#### Which agents get `LSP`
 
 Principle: grant `LSP` to agents whose toolset already includes
 code-reading tools **and** whose role navigates the real codebase.
@@ -105,7 +145,7 @@ the include set and the exclude set (and that they partition every agent
 on disk), so granting `LSP` to a blind reviewer — or adding a new agent
 that escapes the split — can't slip in silently.
 
-## Prerequisite: install pyright (manual, per-machine)
+### Prerequisite: install pyright (manual, per-machine)
 
 The `pyright-lsp` plugin shells out to the `pyright-langserver` binary.
 Install it machine-level with npm:
@@ -122,14 +162,14 @@ here is purely agent ergonomics and must not leak into
 from its own login-shell PATH, so an npm-global binary is reliably
 visible; a venv `bin/` (only on PATH when activated) is not.
 
-### Graceful degradation
+#### Graceful degradation
 
 The committed wiring degrades gracefully when `pyright-langserver` is
 absent: the `LSP` tool simply stays inactive and agents fall back to
 grep/glob. This is a documented Claude-side runtime expectation, not
 something this repo's tests assert.
 
-### How to disable
+#### How to disable
 
 - **One agent:** remove `LSP` from that agent's `tools:` line.
 - **Whole harness:** remove the
@@ -138,7 +178,7 @@ something this repo's tests assert.
 - **Per machine:** uninstall the binary (`npm uninstall -g pyright`) —
   the tool then degrades silently as above.
 
-## Why native pyright now beats the old jedi + MCP plan
+### Why native pyright now beats the old jedi + MCP plan
 
 The previous version of this doc recommended **defer**, and — if ever
 adopted — building a **jedi-language-server** wrapped in a custom **MCP
@@ -169,7 +209,7 @@ ahead for **dynamic** queries (call sites, type inference on arbitrary
 expressions) and for **post-edit diagnostics**, which docs can't
 provide.
 
-## The issue's three questions, answered
+### The issue's three questions, answered
 
 The originating issue (#248) asked three things:
 
@@ -191,7 +231,7 @@ The originating issue (#248) asked three things:
    small fixed per-session cost (the language server handshake), but it
    is dominated by the savings on even a handful of navigation queries.
 
-### Token benchmark — consciously deferred (not dropped)
+#### Token benchmark — consciously deferred (not dropped)
 
 A *precise* token benchmark (controlled before/after on real sessions)
 is **deliberately deferred**, not abandoned. Rationale: the adoption
@@ -205,7 +245,7 @@ practice.
 
 ## See also
 
-- [index.md](index.md) — the doc hierarchy LSP augments, not replaces.
+- [index.md](index.md) — the doc hierarchy agents navigate with `Read`
+  and `Grep`.
 - [../workflow/harness.md](../workflow/harness.md) — multi-harness
-  abstraction (Claude / OpenCode / Codex) and the "Code
-  intelligence (LSP)" subsection.
+  abstraction (Claude / OpenCode / Codex).

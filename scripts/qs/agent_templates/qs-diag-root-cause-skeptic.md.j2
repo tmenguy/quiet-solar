@@ -8,7 +8,7 @@ description: >-
   whether the repro spec is discriminating. Verifies code claims against
   source. Spawned in parallel by qs-diagnose-task. Use only when
   explicitly invoked by qs-diagnose-task.
-tools: Read, Glob, Grep, LSP
+tools: Read, Glob, Grep
 model: [[ model ]]
 [% endblock %]
 [% block frontmatter_opencode %]
@@ -47,7 +47,7 @@ dressed as causation?
 
 The diagnosis story text + the code areas the root cause names, passed
 [% if harness == "claude" %]
-in your invocation prompt. Use Read / Glob / Grep / LSP to verify the
+in your invocation prompt. Use Read / Glob / Grep to verify the
 [% else %]
 in your invocation prompt. Use the read-only shell allowlist
 (`grep` / `rg` / `ls` / `wc` / `find`) plus file reads to verify the

@@ -36,7 +36,7 @@ HARNESS_DIRS: tuple[Path, ...] = (
 # Each entry is a literal substring that the mode-loop rewrite must
 # contain. They are byte-aligned across harnesses (the core protocol
 # body differs only in frontmatter + the harness-specific spawn/handoff
-# and LSP sections — see project-rules.md "Harness sync").
+# sections — see project-rules.md "Agent templates").
 CREATE_PLAN_REQUIRED_MARKERS: tuple[str, ...] = (
     # AC1 — mode loop present.
     "## Modes",
@@ -305,11 +305,11 @@ PREMISE_CHECKER = "qs-plan-premise-checker"
 
 # The reviewers that read the repo: read-only on both harnesses.
 _READ_ONLY_CLAUDE_TOOLS = {
-    "qs-plan-premise-checker": {"Read", "Glob", "Grep", "LSP"},
-    "qs-plan-dev-proxy": {"Read", "Glob", "Grep", "LSP"},
+    "qs-plan-premise-checker": {"Read", "Glob", "Grep"},
+    "qs-plan-dev-proxy": {"Read", "Glob", "Grep"},
     "qs-plan-scope-guardian": {"Read", "Glob", "Grep"},
-    "qs-plan-concrete-planner": {"Read", "Glob", "Grep", "LSP"},
-    "qs-plan-slice-auditor": {"Read", "Glob", "Grep", "LSP"},
+    "qs-plan-concrete-planner": {"Read", "Glob", "Grep"},
+    "qs-plan-slice-auditor": {"Read", "Glob", "Grep"},
 }
 _READ_ONLY_BASH = {"*": "ask", "grep *": "allow", "rg *": "allow", "ls *": "allow", "wc *": "allow"}
 
