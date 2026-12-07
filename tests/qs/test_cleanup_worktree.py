@@ -5,8 +5,7 @@ touches its branch. Ownership is proven against the main worktree's
 registration before anything is removed: the main checkout, a
 subdirectory, an unrelated clone or an unprovable path is refused. The
 main worktree is resolved with a fallback, since the process cwd (often
-the worktree itself) may be gone. QS-473 removed ``--delete-branch``,
-the epic lane's option, with the code only it reached.
+the worktree itself) may be gone.
 """
 
 from __future__ import annotations
@@ -58,23 +57,8 @@ def _run_main(monkeypatch: pytest.MonkeyPatch, capsys, argv: list[str]) -> dict:
     return json.loads(capsys.readouterr().out)
 
 
-def test_delete_branch_option_is_gone(main_and_worktree) -> None:
-    """QS-473 (AC-7, C8): ``--delete-branch`` is an unknown argument — exit 2,
-    nothing touched."""
-    main, work = main_and_worktree
-    result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--work-dir", str(work), "--issue", "77",
-         "--force", "--delete-branch"],
-        cwd=main, capture_output=True, text=True,
-    )
-    assert result.returncode == 2
-    assert "--delete-branch" in result.stderr
-    assert work.exists() and "QS_77" in _branches(main)
-
-
-def test_without_the_flag_the_branch_is_kept(main_and_worktree, monkeypatch, capsys) -> None:
-    """QS-473 (AC-7, C8): the plain removal path's JSON is unchanged — the
-    same key set, ``branch_deleted`` false included — and the branch stays."""
+def test_removal_keeps_the_branch(main_and_worktree, monkeypatch, capsys) -> None:
+    """The removal's JSON, key for key; the branch stays."""
     main, work = main_and_worktree
     monkeypatch.chdir(main)
     out = _run_main(monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force"])
@@ -105,8 +89,7 @@ def test_launched_from_inside_the_worktree_still_removes_it(main_and_worktree) -
     assert "QS_77" in _branches(main)
 
 
-def test_dry_run_has_no_branch_key(main_and_worktree, monkeypatch, capsys) -> None:
-    """QS-473 (AC-7, C8): the dry-run JSON loses ``would_delete_branch``."""
+def test_dry_run_reports_and_touches_nothing(main_and_worktree, monkeypatch, capsys) -> None:
     main, work = main_and_worktree
     monkeypatch.chdir(main)
     out = _run_main(monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--dry-run"])

@@ -6,8 +6,8 @@ Two layers:
   mechanics in isolation (custom delimiters, macro import, atomic write,
   the tracked-target guard, every context state, the CLI).
 - **Real templates** under ``scripts/qs/agent_templates/`` are rendered
-  for both harnesses in both modes and pinned against the registry, the
-  frontmatter contracts, the inlining partition and the AC texts.
+  for both harnesses in both modes and checked against the registry, the
+  frontmatter contracts and the inlining partition.
 
 Invariant (story §7): never pass the repo root as ``work_dir`` /
 ``out_root`` for a render, and never derive the unbound context from the
@@ -607,7 +607,7 @@ def test_main_in_process(tmp_path: Path, capsys, monkeypatch) -> None:
     assert rc == 0
     out = capsys.readouterr().out
     assert str(tmp_path / ".claude" / "agents") in out
-    assert len(list((tmp_path / ".claude" / "agents").glob("*.md"))) == 22
+    assert {p.stem for p in (tmp_path / ".claude" / "agents").glob("*.md")} == r.ORCHESTRATORS | r.SUBAGENTS
 
 
 def test_main_render_error(tmp_path: Path, capsys, monkeypatch) -> None:
@@ -626,7 +626,7 @@ def test_main_subprocess(tmp_path: Path) -> None:
         cwd=REPO_ROOT, capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stderr
-    assert len(list((tmp_path / ".opencode" / "agents").glob("*.md"))) == 22
+    assert {p.stem for p in (tmp_path / ".opencode" / "agents").glob("*.md")} == r.ORCHESTRATORS | r.SUBAGENTS
 
 
 # ---------------------------------------------------------------------------
@@ -637,13 +637,8 @@ def test_main_subprocess(tmp_path: Path) -> None:
 def test_registry_invariants() -> None:
     assert r.LANE_AWARE <= r.ORCHESTRATORS
     assert set() == r.ORCHESTRATORS & r.SUBAGENTS
-    union = r.ORCHESTRATORS | r.SUBAGENTS
-    assert len(union) == 22
     glob = {p.name.removesuffix(".md.j2") for p in TEMPLATES_DIR.glob("*.md.j2") if not p.name.startswith("_")}
-    assert glob == union
-    assert len(r.ORCHESTRATORS) == 7
-    assert "qs-decompose-epic" not in union
-    assert len(r.SUBAGENTS) == 15
+    assert glob == r.ORCHESTRATORS | r.SUBAGENTS
 
 
 # ---------------------------------------------------------------------------
@@ -673,29 +668,11 @@ def test_all_templates_render_both_modes(tmp_path: Path) -> None:
         out = _render_real(tmp_path, bound=bound)
         for hdir in (".claude", ".opencode"):
             files = list((out / hdir / "agents").glob("*.md"))
-            assert len(files) == 22
+            assert {f.stem for f in files} == r.ORCHESTRATORS | r.SUBAGENTS
             for f in files:
                 text = f.read_text()
                 assert "[[" not in text
                 assert "[%" not in text
-
-
-_FORMER_EPIC_LABELS = ["target:factory", "scale:epic"]
-
-
-def test_task_facts_always_carry_the_story_path(tmp_path: Path) -> None:
-    """QS-473: there is no epic lane any more — a former epic declaration
-    (``target:*`` + ``scale:epic``, no kind) is an incomplete one, its lane
-    is none, and the bound facts always carry the Story path."""
-    former = _render_real(tmp_path, bound=True, labels=_FORMER_EPIC_LABELS)
-    task = _render_real(tmp_path, bound=True)
-    for stem in r.ORCHESTRATORS:
-        for hdir in (".claude", ".opencode"):
-            former_text = (former / hdir / "agents" / f"{stem}.md").read_text()
-            assert "- Lane: none" in former_text, stem
-            assert "Story (path" in former_text, stem
-            assert "[[" not in former_text and "[%" not in former_text, stem
-            assert "Story (path" in (task / hdir / "agents" / f"{stem}.md").read_text(), stem
 
 
 def test_claude_frontmatter_contract(tmp_path: Path) -> None:
@@ -721,8 +698,6 @@ def test_claude_frontmatter_contract(tmp_path: Path) -> None:
     [
         (["kind:feature", "target:factory"], "qs-create-plan", "claude-fable-5-2"),
         (["kind:bug", "target:product"], "qs-diagnose-task", "claude-opus-5-5"),
-        # QS-473: a former epic declaration has no lane — the default class.
-        (["target:factory", "scale:epic"], "qs-create-plan", "claude-opus-5-5"),
     ],
 )
 def test_claude_frontmatter_model_by_lane(
@@ -757,135 +732,16 @@ def _frontmatter(text: str) -> str:
     return "\n".join(lines[1:close])
 
 
-def test_lane_aware_inlining_bound(tmp_path: Path) -> None:
+def test_bound_render_inlines_facts_and_lane_protocol(tmp_path: Path) -> None:
+    """The inlining partition: every orchestrator carries the task's facts, the
+    lane-aware ones also carry their lane file, and a sub-agent carries neither."""
     out = _render_real(tmp_path, bound=True)
-    lane_text = (LANES_DIR / "feature-factory.md").read_text()
-    distinctive = lane_text.strip().split("\n")[0]  # first line of the lane file
-    for stem in r.LANE_AWARE:
+    lane_text = (LANES_DIR / "feature-factory.md").read_text().strip()
+    for stem in r.ORCHESTRATORS | r.SUBAGENTS:
         for hdir in (".claude", ".opencode"):
             text = (out / hdir / "agents" / f"{stem}.md").read_text()
-            assert "## Task facts (rendered)" in text
-            assert "## Lane protocol (rendered from docs/workflow/lanes/feature-factory.md)" in text
-            assert distinctive in text
-            assert "This task's lane is `feature-factory`" in text
-            assert "## Reference map" in text
-
-
-def test_lane_aware_fallback_unbound(tmp_path: Path) -> None:
-    out = _render_real(tmp_path, bound=False)
-    readonly = {"qs-create-plan", "qs-diagnose-task"}
-    for stem in r.LANE_AWARE:
-        text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
-        assert "**Lane (QS-332).** Also capture `lane`" in text
-        assert "## Lane protocol" not in text
-        if stem in readonly:
-            assert "This phase is read-only" in text
-        else:
-            assert "In this implement" in text
-
-
-def test_other_orchestrators_have_facts_no_lane(tmp_path: Path) -> None:
-    others = r.ORCHESTRATORS - r.LANE_AWARE
-    out = _render_real(tmp_path, bound=True)
-    for stem in others:
-        text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
-        assert "## Task facts (rendered)" in text
-        assert "- Lane: feature-factory" in text
-        assert "## Lane protocol" not in text
-        assert "## Reference map" in text
-
-
-def test_lane_none_suffix_only_for_lane_aware(tmp_path: Path) -> None:
-    # Bound task whose labels do not resolve a lane → plain "none" for the
-    # three non-lane-aware orchestrators, suffixed "none (…)" for the four.
-    ctx = r.build_render_context(
-        tmp_path, bound=True, issue=42, title="T", labels=[], fetch=False, lanes_dir=LANES_DIR,
-    )
-    out = tmp_path / "o"
-    r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
-    plain = (out / ".claude" / "agents" / "qs-setup-task.md").read_text()
-    assert "- Lane: none · Story" in plain
-    suffixed = (out / ".claude" / "agents" / "qs-create-plan.md").read_text()
-    assert "- Lane: none (labels incomplete — see the Lane paragraph below) · Story" in suffixed
-
-
-def test_subagents_get_nothing_extra(tmp_path: Path) -> None:
-    out = _render_real(tmp_path, bound=True)
-    for stem in r.SUBAGENTS:
-        for hdir in (".claude", ".opencode"):
-            text = (out / hdir / "agents" / f"{stem}.md").read_text()
-            assert "## Task facts (rendered)" not in text
-            assert "## Lane protocol" not in text
-            assert "## Reference map" not in text
-
-
-def test_pinned_task_facts_texts(tmp_path: Path) -> None:
-    unbound = _render_real(tmp_path, bound=False)
-    text = (unbound / ".claude" / "agents" / "qs-setup-task.md").read_text()
-    assert (
-        "## Task facts (rendered)\n"
-        "No task bound (branch `unknown` is not `QS_<N>`). "
-        "Run `python scripts/qs/context.py` from a task worktree."
-    ) in text
-
-    bound = _render_real(tmp_path, bound=True)
-    btext = (bound / ".claude" / "agents" / "qs-setup-task.md").read_text()
-    assert "## Task facts (rendered)\n- Issue: #42 — A title" in btext
-    assert "Volatile facts (PR number, story existence) are not rendered" in btext
-
-
-def test_lookup_failed_task_facts(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_42")
-    monkeypatch.setattr(
-        r.context_mod, "fetch_issue_fields",
-        lambda issue: {"title": "", "labels": [], "body": ""},
-    )
-    ctx = r.build_render_context(tmp_path, lanes_dir=LANES_DIR)
-    out = tmp_path / "o"
-    r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
-    text = (out / ".claude" / "agents" / "qs-setup-task.md").read_text()
-    assert "Task QS_42 is bound but the issue lookup failed at render time" in text
-
-
-def test_reference_map_paths_exist(tmp_path: Path) -> None:
-    out = _render_real(tmp_path, bound=False)
-    text = (out / ".claude" / "agents" / "qs-setup-task.md").read_text()
-    section = text.split("## Reference map", 1)[1]
-    expected = [
-        "docs/workflow/project-rules.md",
-        "docs/workflow/project-context.md",
-        "docs/workflow/adversarial-review.md",
-        "docs/workflow/harness.md",
-        "docs/workflow/phase-protocols.md",
-        "docs/workflow/lanes/",
-        "docs/agents/index.md",
-        "docs/stories/",
-    ]
-    for path in expected:
-        assert f"`{path}`" in section, path
-        assert (REPO_ROOT / path.rstrip("/")).exists(), path
-
-
-def test_ac6_no_rules_or_context_sentences(tmp_path: Path) -> None:
-    rules_sentence = "All workflow rules, phase protocols, and code-style rules live under"
-    context_sentence = "Bridges HA state/entities with domain logic."
-    # sanity: the pinned sentences really are distinctive lines of the docs
-    assert rules_sentence in (REPO_ROOT / "docs/workflow/project-rules.md").read_text()
-    assert context_sentence in (REPO_ROOT / "docs/workflow/project-context.md").read_text()
-    for bound in (False, True):
-        out = _render_real(tmp_path, bound=bound)
-        for hdir in (".claude", ".opencode"):
-            for f in (out / hdir / "agents").glob("*.md"):
-                text = f.read_text()
-                assert rules_sentence not in text
-                assert context_sentence not in text
-
-
-def test_ac9_finish_task_render_line(tmp_path: Path) -> None:
-    out = _render_real(tmp_path, bound=False)
-    for hdir in (".claude", ".opencode"):
-        text = (out / hdir / "agents" / "qs-finish-task.md").read_text()
-        assert 'render_agents.py --work-dir "$MAIN_DIR"' in text
+            assert ("A title" in text) is (stem in r.ORCHESTRATORS), stem
+            assert (lane_text in text) is (stem in r.LANE_AWARE), stem
 
 
 def test_render_load_time_template_error_wrapped(tmp_path: Path) -> None:

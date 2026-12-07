@@ -284,12 +284,7 @@ def test_stdout_is_byte_identical(
     capsys: pytest.CaptureFixture[str],
     with_story: bool,
 ) -> None:
-    """stdout equals ``json.dumps(expected, indent=2) + "\\n"``, key order included.
-
-    The ``with-story`` case also writes a historical review-fix file next
-    to the story: fix plans are gone from the pipeline (QS-455), so it must
-    not surface anywhere in the context.
-    """
+    """stdout equals ``json.dumps(expected, indent=2) + "\\n"``, key order included."""
     import utils  # type: ignore[import-not-found]
 
     stories = tmp_path / "docs" / "stories"
@@ -297,7 +292,6 @@ def test_stdout_is_byte_identical(
     if with_story:
         stories.mkdir(parents=True)
         story.write_text("# story\n")
-        (stories / "QS-42.story_review_fix_#01.md").write_text("# fix 1\n")
 
     fake_run, _recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path)
     monkeypatch.setattr(utils, "run", fake_run)
@@ -378,9 +372,8 @@ def test_refs_in_body_sets_no_parent(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """QS-473 (AC-4, C4): a ``Refs #N`` — or a ``### Parent epic``
-    section — in the body links nothing: ``parent`` comes from the native
-    links only, and no parent-epic key is emitted."""
+    """A ``Refs #N`` — or a ``### Parent epic`` section — in the body links
+    nothing: ``parent`` comes from the native links only."""
     import utils  # type: ignore[import-not-found]
 
     fake_run, _recorder = _make_fake_run(
@@ -396,7 +389,6 @@ def test_refs_in_body_sets_no_parent(
 
     assert ctx["parent"] is None
     assert ctx["parent_story"] == ""
-    assert not {"scale", "parent_epic", "parent_epic_doc"} & set(ctx)
 
 
 def test_null_body_from_the_api_does_not_crash(

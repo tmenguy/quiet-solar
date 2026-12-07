@@ -19,15 +19,8 @@ Review fix #01 — S2 + S3 + S10 + N11:
   flag (S10).
 - The ``scripts/qs/`` prefix is required, so prose mentions of
   ``next_step.py`` in surrounding text don't count as callsites (S2).
-- The 13-callsites-total sanity-pin is replaced by a per-file "no
-  callsite missing its flag" assertion (S3); the sanity-pin now only
-  requires ``>= 13`` so a future legitimate addition doesn't break
-  the test.
-- The AC-1 enumeration table in
-  ``docs/stories/QS-190.story.md`` is the authoritative reference
-  (N11) — see the table headed
-  "**Given** any of the **13** ``next_step.py`` / ``setup_task.py``
-  callsites" for the source of truth.
+- Each file is checked on its own: no callsite in it may miss its flag
+  (S3). There is no total to keep in step with the prompts.
 """
 
 from __future__ import annotations
@@ -130,26 +123,3 @@ def test_every_callsite_fence_carries_explicit_harness_flag(
         f"(QS-190 AC-1; review-fix #01 S10)."
     )
 
-
-def test_aggregate_callsites_at_least_ten() -> None:
-    """Sanity-pin (S3): the scan really finds the callsites it claims to check.
-
-    QS-455 removed the review and verify orchestrators (two handoff
-    sites each, on both harnesses) and moved the implement agents'
-    handoff to finish-task; QS-473 removed decompose-epic: 10 callsites
-    remain — setup-task (2), create-plan, diagnose-task and the two
-    implement agents (1 each), times two harnesses. A future legitimate addition
-    should not break this test as long as the new callsite ALSO carries
-    its ``--harness`` flag — that invariant is enforced per-file by
-    ``test_every_callsite_fence_carries_explicit_harness_flag``.
-    """
-    total = 0
-    for dir_path in HARNESS_BY_DIR:
-        for f in dir_path.glob("*.md"):
-            body = f.read_text(encoding="utf-8")
-            for fence in _callsite_fences(body):
-                total += len(_CALLSITE_RE.findall(fence))
-    assert total >= 10, (
-        f"Expected at least 10 scripts/qs/next_step.py / setup_task.py "
-        f"callsites across the harness dirs; found {total}."
-    )

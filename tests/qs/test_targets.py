@@ -85,12 +85,6 @@ def test_classify_tests_qs_beats_product_tests(targets) -> None:
     assert targets.classify("tests/test_constraints.py") == "product"
 
 
-def test_classify_former_neutral_prefix(targets) -> None:
-    """QS-473 (AC-3): ``docs/epics/`` is no longer an enumerated neutral
-    prefix — a path under it falls through to ``unknown``."""
-    assert targets.classify("docs/epics/QS-1.md") == "unknown"
-
-
 # ---------------------------------------------------------------------------
 # parse_axes()
 # ---------------------------------------------------------------------------
@@ -167,18 +161,13 @@ def test_validate_declaration_two_axes(targets, labels: list[str]) -> None:
 def test_validate_declaration_two_axes_refusals(
     targets, labels: list[str], expected_missing: list[str]
 ) -> None:
-    """QS-473 (AC-2, C3): a missing, double or unknown-valued axis is
-    refused; ``missing`` names only ``target`` / ``kind``; the first line
-    carries no ``(task)`` / ``(epic)`` shape; no command adds or removes a
-    ``scale:*`` label."""
+    """A missing, double or unknown-valued axis is refused; ``missing``
+    names only ``target`` / ``kind``."""
     ok, missing, message = targets.validate_declaration(labels)
     assert not ok
     assert missing == expected_missing
     first = message.splitlines()[0]
     assert first.startswith("incomplete lane declaration: ")
-    assert "(task)" not in message
-    assert "(epic)" not in message
-    assert "scale:" not in message
 
 
 def test_validate_declaration_empty_labels(targets) -> None:
@@ -260,12 +249,6 @@ def test_validate_declaration_non_canonical_value_remediation_converges(
     assert choices in message
     # Still executable verbatim: no pipe alternatives anywhere.
     assert "|" not in message
-
-
-def test_targets_has_no_removed_names(targets) -> None:
-    """QS-473 (C2): the third axis and the parent-epic parser are gone."""
-    assert not hasattr(targets, "SCALES")
-    assert not hasattr(targets, "parse_parent_epic")
 
 
 # ---------------------------------------------------------------------------

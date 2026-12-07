@@ -1,16 +1,10 @@
-"""Session-cached rendering of the agent files for the contract tests (QS-357).
+"""Session-cached rendering of the agent files for the agent tests.
 
 The harness agent files under ``.claude/agents/`` and ``.opencode/agents/``
-are gitignored, rendered outputs (QS-357). The contract tests therefore
-must not read the working-tree copies — on a fresh clone with no render
-they do not exist. This helper renders the tracked templates into a
-session-scoped temp dir and exposes the per-harness agents dir, so every
-agent test reads rendered output and the full gate is green on a fresh
-clone (AC11).
-
-Content pins run on the **unbound** render (story §7): the bound render
-adds a header comment and inlines a lane file with its own H1, which a
-body-shape pin would trip on.
+are gitignored, rendered outputs: on a fresh clone with no render they do
+not exist, so the tests must not read the working-tree copies. This helper
+renders the tracked templates once into a temp dir, with no task bound, and
+exposes the per-harness agents dir.
 """
 
 from __future__ import annotations
@@ -32,28 +26,21 @@ sys.path.insert(0, str(REPO_ROOT / "scripts" / "qs"))
 
 import render_agents as _r  # type: ignore[import-not-found]  # noqa: E402
 
-_cache: dict[str, Path] = {}
+_cache: list[Path] = []
 
 
-def rendered_root(mode: str = "unbound") -> Path:
-    """Render all templates once per ``mode`` into a cached temp dir."""
-    if mode not in _cache:
-        tmp = Path(tempfile.mkdtemp(prefix=f"qs_rendered_{mode}_"))
+def rendered_root() -> Path:
+    """Render all templates once into a cached temp dir."""
+    if not _cache:
+        tmp = Path(tempfile.mkdtemp(prefix="qs_rendered_"))
         atexit.register(shutil.rmtree, tmp, ignore_errors=True)
-        if mode == "bound":
-            ctx = _r.build_render_context(
-                tmp, bound=True, issue=42, title="A title",
-                labels=["kind:feature", "target:factory"],
-                fetch=False, lanes_dir=_LANES,
-            )
-        else:
-            ctx = _r.build_render_context(tmp, bound=False, fetch=False, lanes_dir=_LANES)
+        ctx = _r.build_render_context(tmp, bound=False, fetch=False, lanes_dir=_LANES)
         _r.render_all(tmp, context=ctx, out_root=tmp, templates_dir=_TEMPLATES)
-        _cache[mode] = tmp
-    return _cache[mode]
+        _cache.append(tmp)
+    return _cache[0]
 
 
-def agents_dir(harness: str = "claude", mode: str = "unbound") -> Path:
-    """Return the rendered ``<harness>/agents`` dir for ``mode``."""
+def agents_dir(harness: str = "claude") -> Path:
+    """Return the rendered ``<harness>/agents`` dir."""
     sub = ".claude" if harness in ("claude", "claude-code") else ".opencode"
-    return rendered_root(mode) / sub / "agents"
+    return rendered_root() / sub / "agents"

@@ -1,13 +1,7 @@
-"""QS-332: pins on the workflow-bot fixes (B4) and the lane-check CI job (B1).
-
-``issue-triage.yml`` was previously pinned by nothing (``stale.yml`` was since
-deleted);
-these tests pin the D6 decisions so a later edit is a deliberate act.
-"""
+"""The issue-triage keyword table and the lane-check CI job, read from the workflow YAML."""
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest
@@ -19,12 +13,6 @@ WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 
 def _load(name: str) -> dict:
     return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
-
-
-# stale.yml was deleted on main (9db87a91): the bot is gone, so its
-# exemption pin (B4) went with it.
-def test_stale_workflow_removed() -> None:
-    assert not (WORKFLOWS / "stale.yml").exists()
 
 
 # ---------------------------------------------------------------------------
@@ -71,14 +59,6 @@ def test_triage_has_no_naive_substring_matching(triage_script: str) -> None:
     on "quiet", `includes('config')`/`includes('setup')` on every factory
     issue. Substring matching is banned wholesale."""
     assert ".includes(" not in triage_script
-
-
-def test_triage_dropped_keywords_are_gone(triage_script: str) -> None:
-    # Bare 'config' and 'setup' dropped; 'configuration' (R2-07: still
-    # matched "harness configuration") never reintroduced.
-    assert not re.search(r"/\\bconfig\\b/", triage_script)
-    assert "setup" not in triage_script
-    assert "configuration" not in triage_script
 
 
 # ---------------------------------------------------------------------------

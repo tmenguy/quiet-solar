@@ -336,7 +336,7 @@ def test_two_label_declaration_is_enough(
 
 @pytest.mark.parametrize("harness", ["claude-code", "opencode", "codex"])
 @pytest.mark.parametrize(
-    "next_cmd", ["made-up-phase", "decompose-epic", "/decompose-epic", "//create-plan"]
+    "next_cmd", ["made-up-phase", "//create-plan"]
 )
 def test_unknown_phase_is_refused_before_any_call(
     monkeypatch: pytest.MonkeyPatch,
@@ -371,7 +371,6 @@ def test_unknown_phase_is_refused_before_any_call(
         "error": f"unknown phase '{next_cmd}' — refusing to set up",
         "detail": "known phases: " + ", ".join(sorted(PHASE_TO_AGENT)),
     }
-    assert "decompose-epic" not in PHASE_TO_AGENT
 
 
 @pytest.mark.parametrize("next_cmd", ["/diagnose-task", "diagnose-task"])

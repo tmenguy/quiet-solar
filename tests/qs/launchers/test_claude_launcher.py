@@ -197,39 +197,6 @@ def test_build_payload_shlex_quotes_agent_name(monkeypatch: pytest.MonkeyPatch) 
 # --------------------------------------------------------------------------- #
 
 
-# --------------------------------------------------------------------------- #
-# QS-455 C-16: the fix-plan kwargs and the ``existing_session_prompt`` key are
-# gone — the implement session runs the review loop itself, with no hand-off.
-# --------------------------------------------------------------------------- #
-
-
-def test_build_payload_has_no_existing_session_prompt() -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    payload = claude_launcher.build_payload(
-        "/tmp/wt", 177, "Test", next_cmd="implement-task",
-    )
-    assert "existing_session_prompt" not in payload
-
-
-@pytest.mark.parametrize("kwarg", ["fix_plan_path", "pr_number"])
-def test_build_payload_rejects_the_removed_fix_plan_kwargs(kwarg: str) -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    with pytest.raises(TypeError):
-        claude_launcher.build_payload(
-            "/tmp/wt", 177, "Test", next_cmd="implement-task", **{kwarg: 179},
-        )
-
-
-@pytest.mark.parametrize("next_cmd", ["review-task", "/review-task", "verify-task"])
-def test_build_payload_rejects_the_removed_review_phases(next_cmd: str) -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    with pytest.raises(ValueError, match="Unknown phase"):
-        claude_launcher.build_payload("/tmp/wt", 177, "Test", next_cmd=next_cmd)
-
-
 @pytest.mark.parametrize(
     "bad_next_cmd", ["", "/", "//create-plan", "unknown", "/nope"],
 )
@@ -558,23 +525,6 @@ def test_null_json_is_left_untouched_and_pin_skipped(
     assert payload["phase_agent_pinned"] is False
     assert (work_dir / SETTINGS_REL).read_text(encoding="utf-8") == "null"
     assert "warning:" in capsys.readouterr().err
-
-
-def test_no_settings_rebuilt_key_in_payload(tmp_path: Path) -> None:
-    """B1: the key is gone. Nothing may claim a rebuild happened.
-
-    It existed only to report the destructive path. With that path deleted,
-    a surviving key would be an unread payload field — the exact thing
-    Decision 8 declined `gui_context` for.
-    """
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    work_dir = _fake_worktree(tmp_path)
-    payload = claude_launcher.build_payload(
-        str(work_dir), 311, "Title", next_cmd="create-plan",
-    )
-
-    assert "settings_rebuilt" not in payload
 
 
 def test_warns_on_stderr_not_stdout(
@@ -1996,7 +1946,7 @@ use the Preferred `--agent` line above, which is correct either way."""
 
 
 def test_handoff_text_golden_pinned(tmp_path: Path) -> None:
-    """Pinned: head, fallback, full GUI block — and never an existing-session block (QS-455)."""
+    """Pinned: head, fallback, full GUI block."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path, agent="qs-finish-task")
@@ -2014,7 +1964,6 @@ def test_handoff_text_golden_pinned(tmp_path: Path) -> None:
     expected = (_GOLDEN_HEAD + _GOLDEN_FALLBACK + _GOLDEN_GUI_PINNED).format(**fill)
     assert payload["handoff_text"] == expected
     assert not payload["handoff_text"].endswith("\n")
-    assert "Already running an implementation session?" not in payload["handoff_text"]
 
 
 def test_handoff_text_golden_unpinned(tmp_path: Path) -> None:

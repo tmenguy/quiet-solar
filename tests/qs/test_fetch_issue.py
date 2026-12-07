@@ -2,7 +2,7 @@
 
 The declaration truth table itself is pinned in ``test_targets.py``;
 these cover only the wiring: axes + ``declaration_complete`` in the
-JSON, and ``story_type`` deleted.
+JSON.
 """
 
 from __future__ import annotations
@@ -137,18 +137,6 @@ def test_output_keys(
     ]
     assert out["lane"] == "bug-product"
     assert out["declaration_complete"] is True
-
-
-def test_story_type_is_gone(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """``story_type`` had zero consumers and a no-op branch — deleted."""
-    out = _run_main(
-        monkeypatch,
-        capsys,
-        {"number": 1, "title": "t", "body": "", "labels": [], "state": "OPEN"},
-    )
-    assert "story_type" not in out
 
 
 @pytest.mark.parametrize(

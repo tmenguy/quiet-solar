@@ -1746,11 +1746,9 @@ def test_start_round_roster(led: Ledger, mod: ModuleType, lane: str) -> None:
     assert mod._roster(lane, "check") == []  # QS-479 C1: a check round has no reviewer, in any lane
 
 
-@pytest.mark.parametrize("lane", ["epic-factory", "epic-product"])
-def test_start_round_refuses_a_removed_lane(led: Ledger, lane: str) -> None:
-    """QS-473 (AC-8, C9): a removed lane is refused like any unknown lane,
-    and the refusal says "one of the four lanes"."""
-    out = led.fail("start-round", "--head", _head(led.repo), "--lane", lane)
+def test_start_round_refuses_an_unknown_lane(led: Ledger) -> None:
+    """The refusal names the four lanes."""
+    out = led.fail("start-round", "--head", _head(led.repo), "--lane", "not-a-lane")
     assert "one of the four lanes" in out["error"]
     assert out["lanes"] == ["bug-product", "bug-factory", "feature-product", "feature-factory"]
 
@@ -1903,7 +1901,7 @@ def test_start_round_requires_lane_after_the_existing_checks(led: Ledger) -> Non
     assert led.fail("start-round", "--head", _head(led.repo))["error"] == "round 1 committed unfinished"
 
 
-def test_start_round_committed_unfinished_no_longer_lists_fix_plans(led: Ledger) -> None:
+def test_start_round_committed_unfinished_error_keys(led: Ledger) -> None:
     led.start()
     led.add(_obj([_finding()]))
     led.commit_ledger()

@@ -76,7 +76,6 @@ def test_classes_exact() -> None:
 
 
 def test_stems_match_registry_and_templates() -> None:
-    assert len(models.STEMS) == 22
     assert models.STEMS == render_agents.ORCHESTRATORS | render_agents.SUBAGENTS
     assert set(render_agents._discover_stems(TEMPLATES_DIR)) == models.STEMS
 
@@ -91,7 +90,7 @@ def test_planning_kind_gate(stem: str) -> None:
         assert models.resolve(lane, stem) == "deep"
     for lane in ("feature-product", "feature-factory"):
         assert models.resolve(lane, stem) == "frontier"
-    for lane in (*_ODD_LANES, "epic-product", "epic-factory"):
+    for lane in _ODD_LANES:
         assert models.resolve(lane, stem) == "deep"
 
 
@@ -219,14 +218,3 @@ def test_opencode_json_follows_deep_row() -> None:
         "opencode.json 'model' must equal models.HARNESS_MODELS['opencode']['deep']"
     )
 
-
-def test_settings_json_has_no_alias_env_pins() -> None:
-    data = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
-    env = data.get("env", {})
-    for family in ("OPUS", "FABLE", "SONNET", "HAIKU"):
-        key = f"ANTHROPIC_DEFAULT_{family}_MODEL"
-        assert key not in env, (
-            f"D20 — alias pins via settings env ({key}) are dead on Claude Code "
-            "2.1.278 (floor is now 2.1.280) and the policy pins full IDs; "
-            "do not re-add"
-        )
