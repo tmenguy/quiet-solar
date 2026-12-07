@@ -10,7 +10,7 @@ description: >-
   commits and routes to the fix. Runs inside the worktree after
   /setup-task in the bug × product lane. Use when the user says
   "diagnose task" or "diagnose this bug".
-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, LSP, AskUserQuestion, Artifact
+tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion, Artifact
 model: [[ model ]]
 [% endblock %]
 [% block frontmatter_opencode %]
@@ -430,19 +430,6 @@ replace the first banner line with
 [[ prefix ]] Diagnosis committed and pushed to {{branch}}.
 [% endif %]
 [% endcall %]
-[% if harness == "opencode" %]
-
-## Code intelligence (LSP)
-
-OpenCode defaults to pyright (`"lsp": true` in `opencode.json`) but, per
-opencode.ai/docs/lsp, exposes LSP to the agent **only as diagnostics** —
-no go-to-definition / find-references navigation. Because navigation is
-the larger ergonomics win and the diagnostics-only mode is not worth
-dedicated wiring, LSP is intentionally **not** enabled for this agent;
-use grep/glob for code navigation here. The Claude twin carries an
-explicit `LSP` tool (diagnostics + navigation). See
-[docs/agents/lsp-evaluation.md](../../docs/agents/lsp-evaluation.md).
-[% endif %]
 
 ## Hard rules
 

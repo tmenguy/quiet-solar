@@ -267,7 +267,7 @@ def test_slice_auditor_frontmatter(harness: str) -> None:
     for caller in ("qs-create-plan", "qs-implement-task", "qs-implement-setup-task"):
         assert caller in front["description"], caller
     if harness == "claude":
-        assert {tool.strip() for tool in front["tools"].split(",")} == {"Read", "Glob", "Grep", "LSP"}
+        assert {tool.strip() for tool in front["tools"].split(",")} == {"Read", "Glob", "Grep"}
     else:
         assert front["mode"] == "subagent" and front["hidden"] is True
         assert front["permission"]["edit"] == "deny"

@@ -6,7 +6,7 @@ description: >-
   boundary in the PR. Flags ONLY unhandled edge cases. Spawned in
   parallel by the review loop of qs-implement-task /
   qs-implement-setup-task. Use only when explicitly invoked by them.
-tools: Bash, Read, Grep, Glob, LSP
+tools: Bash, Read, Grep, Glob
 model: [[ model ]]
 [% endblock %]
 [% block frontmatter_opencode %]
@@ -130,19 +130,6 @@ is not stated anywhere, or two reasonable fixes behave differently. Keep
 it in its severity section — the finding verifier grades the final
 severity.
 
-[% if harness == "opencode" %]
-## Code intelligence (LSP)
-
-OpenCode defaults to pyright (`"lsp": true` in `opencode.json`) but, per
-opencode.ai/docs/lsp, exposes LSP to the agent **only as diagnostics** —
-no go-to-definition / find-references navigation. Because navigation is
-the larger ergonomics win and the diagnostics-only mode is not worth
-dedicated wiring, LSP is intentionally **not** enabled for this agent;
-use grep/glob for code navigation here. The Claude twin carries an
-explicit `LSP` tool (diagnostics + navigation). See
-[docs/agents/lsp-evaluation.md](../../docs/agents/lsp-evaluation.md).
-
-[% endif %]
 ## Hard rules
 
 - NEVER duplicate findings that belong to `qs-review-blind-hunter`

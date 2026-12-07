@@ -233,15 +233,6 @@ def test_opencode_banner_lines_are_indented_inside_the_report(filename: str) -> 
             assert line.startswith("  [OK]"), line
 
 
-@pytest.mark.parametrize("filename", sorted(_SITES))
-def test_opencode_lsp_section_survives(filename: str) -> None:
-    """The OpenCode LSP section is present once, outside any handoff section."""
-    body = _body("opencode", filename)
-    assert body.count("## Code intelligence (LSP)") == 1
-    last_end = body.rindex(_SECTION_END)
-    assert body.index("## Code intelligence (LSP)") > last_end
-
-
 # --------------------------------------------------------------------------- #
 # AC4
 # --------------------------------------------------------------------------- #
