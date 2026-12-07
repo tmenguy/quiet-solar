@@ -54,8 +54,8 @@ Every real-run output carries ``started``: ``true`` when the split exists
 on GitHub (a ``#X`` in a later row of the story, a slice found or created
 by this run, or the marker on the task), ``false`` only when all of those
 were checked and are absent, ``null`` when unknown. A regretted split may
-be dropped freely only on ``false``; see ``docs/workflow/project-rules.md``
-→ "Issue links" for the manual cleanup procedure.
+be dropped freely only on ``false``; see ``docs/workflow/split.md``,
+"Dropping a split", for the manual cleanup procedure.
 """
 
 from __future__ import annotations

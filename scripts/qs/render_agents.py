@@ -3,7 +3,8 @@
 
 One tracked template per agent lives under
 ``scripts/qs/agent_templates/`` (``qs-<name>.md.j2``, plus the
-leading-underscore partials ``_base.md.j2`` / ``_macros.md.j2``). This
+leading-underscore partials ``_base``, ``_macros``, ``_planner`` and
+``_implement``, ``.md.j2`` each). This
 module renders them into the gitignored ``.claude/agents/`` with the
 task's fixed facts (issue, branch, worktree, story path, lane) printed
 into the orchestrators, so the model never substitutes them itself.

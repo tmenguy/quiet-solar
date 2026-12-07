@@ -112,7 +112,6 @@ def main() -> None:
             args.issue,
             args.title,
             next_cmd=args.next_cmd,
-            caller="next_step",
             lane=lane,
         )
     except UnknownPhaseError as exc:
