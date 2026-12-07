@@ -101,9 +101,9 @@ HARNESS_SCRIPTS = "scripts/qs/"
 LINT_TARGETS = (PRODUCT_PACKAGE, HARNESS_SCRIPTS)
 
 
-def _venv_tool(name: str) -> str:
-    """Return the absolute path to a tool inside the venv."""
-    return str(VENV_BIN / name)
+# diff-cover runs through the interpreter, like ruff and mypy: a CI runner
+# has no `venv/bin`, only the interpreter the tools were installed into.
+_DIFF_COVER_CMD = [VENV_PYTHON, "-m", "diff_cover.diff_cover_tool"]
 
 
 def _ruff_cmd(*args: str) -> list[str]:
@@ -1922,7 +1922,7 @@ def _build_diff_cover_cmd(base: str) -> list[str]:
     locally).
     """
     return [
-        _venv_tool("diff-cover"),
+        *_DIFF_COVER_CMD,
         str(COVERAGE_XML),
         f"--compare-branch={base}",
         "--include-untracked",

@@ -2141,7 +2141,7 @@ class TestBuildImpactedCmds:
     def test_diff_cover_cmd(self) -> None:
         cmd = quality_gate._build_diff_cover_cmd("origin/main")
         assert cmd == [
-            quality_gate._venv_tool("diff-cover"),
+            *quality_gate._DIFF_COVER_CMD,
             str(quality_gate.COVERAGE_XML),
             "--compare-branch=origin/main",
             # review-fix SF-A (#04): untracked new files must count as changes.
@@ -2291,7 +2291,7 @@ class TestCheckImpacted:
             assert quality_gate.check_impacted() == 0
         mock_safe.assert_called_once()
         dc_cmd = mock_run.call_args.args[0]
-        assert dc_cmd[2] == "--compare-branch=origin/main"
+        assert "--compare-branch=origin/main" in dc_cmd
         # review-fix NH1: the diff-cover subprocess is bounded by a timeout.
         assert mock_run.call_args.kwargs.get("timeout") == quality_gate._DIFF_COVER_TIMEOUT_SECONDS
 
@@ -4910,7 +4910,7 @@ class TestImpactedIntegrationRealTestmon:
         _run_testmon(repo, cov=True, xml=xml)
         assert xml.exists()
         dc = subprocess.run(
-            [quality_gate._venv_tool("diff-cover"), str(xml), f"--compare-branch={base}", "--fail-under=100"],
+            [*quality_gate._DIFF_COVER_CMD, str(xml), f"--compare-branch={base}", "--fail-under=100"],
             cwd=str(repo),
             capture_output=True,
             text=True,
@@ -4936,7 +4936,7 @@ class TestImpactedIntegrationRealTestmon:
         def _dc(*extra: str) -> subprocess.CompletedProcess[str]:
             return subprocess.run(
                 [
-                    quality_gate._venv_tool("diff-cover"),
+                    *quality_gate._DIFF_COVER_CMD,
                     str(xml),
                     f"--compare-branch={base}",
                     *extra,
@@ -5079,7 +5079,7 @@ class TestImpactedSelfHealIntegration:
     def _diff_cover(repo: Path, xml: Path, base: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [
-                quality_gate._venv_tool("diff-cover"),
+                *quality_gate._DIFF_COVER_CMD,
                 str(xml),
                 f"--compare-branch={base}",
                 "--include-untracked",
@@ -5615,6 +5615,7 @@ class TestLaneCheckImpactedCallSite:
             _patch_lane_issue(),
             _patch_lane_labels(_LANE_FACTORY_TASK),
             patch.object(quality_gate, "_resolve_diff_base", return_value=None),
+            patch.object(quality_gate, "_is_ci", return_value=False),
         ):
             assert quality_gate.check_impacted() == 0
         assert "lane check" in capsys.readouterr().err
