@@ -88,7 +88,7 @@ def test_context_bound_from_kwargs(tmp_path: Path) -> None:
         bound=True,
         issue=42,
         title="A title",
-        labels=["kind:feature", "target:factory", "scale:task"],
+        labels=["kind:feature", "target:factory"],
         fetch=False,
         lanes_dir=LANES_DIR,
     )
@@ -132,7 +132,7 @@ def test_context_branch_qs_number(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_42")
     monkeypatch.setattr(
         r.context_mod, "fetch_issue_fields",
-        lambda issue: {"title": "T", "labels": ["kind:bug", "target:product", "scale:task"], "body": ""},
+        lambda issue: {"title": "T", "labels": ["kind:bug", "target:product"], "body": ""},
     )
     ctx = r.build_render_context(tmp_path, lanes_dir=LANES_DIR)
     assert ctx["issue"] == 42
@@ -193,7 +193,7 @@ def test_context_file_missing(tmp_path: Path) -> None:
         bound=True,
         issue=42,
         title="T",
-        labels=["kind:feature", "target:factory", "scale:task"],
+        labels=["kind:feature", "target:factory"],
         fetch=False,
         lanes_dir=empty_lanes,
     )
@@ -216,7 +216,7 @@ def test_context_lane_read_oserror_raises(tmp_path: Path, monkeypatch) -> None:
             bound=True,
             issue=42,
             title="T",
-            labels=["kind:feature", "target:factory", "scale:task"],
+            labels=["kind:feature", "target:factory"],
             fetch=False,
             lanes_dir=bad_lanes,
         )
@@ -229,7 +229,7 @@ def test_context_default_lanes_dir(tmp_path: Path) -> None:
         bound=True,
         issue=42,
         title="T",
-        labels=["kind:feature", "target:factory", "scale:task"],
+        labels=["kind:feature", "target:factory"],
         fetch=False,
     )
     assert ctx["lane_protocol_state"] == "inlined"
@@ -607,7 +607,7 @@ def test_main_in_process(tmp_path: Path, capsys, monkeypatch) -> None:
     assert rc == 0
     out = capsys.readouterr().out
     assert str(tmp_path / ".claude" / "agents") in out
-    assert len(list((tmp_path / ".claude" / "agents").glob("*.md"))) == 23
+    assert len(list((tmp_path / ".claude" / "agents").glob("*.md"))) == 22
 
 
 def test_main_render_error(tmp_path: Path, capsys, monkeypatch) -> None:
@@ -626,7 +626,7 @@ def test_main_subprocess(tmp_path: Path) -> None:
         cwd=REPO_ROOT, capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stderr
-    assert len(list((tmp_path / ".opencode" / "agents").glob("*.md"))) == 23
+    assert len(list((tmp_path / ".opencode" / "agents").glob("*.md"))) == 22
 
 
 # ---------------------------------------------------------------------------
@@ -638,10 +638,11 @@ def test_registry_invariants() -> None:
     assert r.LANE_AWARE <= r.ORCHESTRATORS
     assert set() == r.ORCHESTRATORS & r.SUBAGENTS
     union = r.ORCHESTRATORS | r.SUBAGENTS
-    assert len(union) == 23
+    assert len(union) == 22
     glob = {p.name.removesuffix(".md.j2") for p in TEMPLATES_DIR.glob("*.md.j2") if not p.name.startswith("_")}
     assert glob == union
-    assert len(r.ORCHESTRATORS) == 8
+    assert len(r.ORCHESTRATORS) == 7
+    assert "qs-decompose-epic" not in union
     assert len(r.SUBAGENTS) == 15
 
 
@@ -658,7 +659,7 @@ def _render_real(tmp_path: Path, *, bound: bool, labels: list[str] | None = None
     if bound:
         ctx = r.build_render_context(
             tmp_path, bound=True, issue=42, title="A title",
-            labels=labels if labels is not None else ["kind:feature", "target:factory", "scale:task"],
+            labels=labels if labels is not None else ["kind:feature", "target:factory"],
             fetch=False, lanes_dir=LANES_DIR,
         )
     else:
@@ -672,41 +673,28 @@ def test_all_templates_render_both_modes(tmp_path: Path) -> None:
         out = _render_real(tmp_path, bound=bound)
         for hdir in (".claude", ".opencode"):
             files = list((out / hdir / "agents").glob("*.md"))
-            assert len(files) == 23
+            assert len(files) == 22
             for f in files:
                 text = f.read_text()
                 assert "[[" not in text
                 assert "[%" not in text
 
 
-_EPIC_FACTORY_LABELS = ["target:factory", "scale:epic"]
+_FORMER_EPIC_LABELS = ["target:factory", "scale:epic"]
 
 
-def test_all_templates_render_bound_to_an_epic_factory_context(tmp_path: Path) -> None:
-    """QS-340: an epic × factory worktree is a real task worktree now —
-    every template must render bound to it, for both harnesses."""
-    out = _render_real(tmp_path, bound=True, labels=_EPIC_FACTORY_LABELS)
-    for hdir in (".claude", ".opencode"):
-        files = list((out / hdir / "agents").glob("*.md"))
-        assert len(files) == 23
-        for f in files:
-            text = f.read_text()
-            assert "[[" not in text
-            assert "[%" not in text
-        decompose = (out / hdir / "agents" / "qs-decompose-epic.md").read_text()
-        assert "## Lane protocol (rendered from docs/workflow/lanes/epic-factory.md)" in decompose
-
-
-def test_epic_lane_task_facts_carry_no_story_path(tmp_path: Path) -> None:
-    """An epic writes no story file: the bound facts drop the Story path
-    for ``epic-*`` lanes (and keep it for every task lane)."""
-    epic = _render_real(tmp_path, bound=True, labels=_EPIC_FACTORY_LABELS)
+def test_task_facts_always_carry_the_story_path(tmp_path: Path) -> None:
+    """QS-473: there is no epic lane any more — a former epic declaration
+    (``target:*`` + ``scale:epic``, no kind) is an incomplete one, its lane
+    is none, and the bound facts always carry the Story path."""
+    former = _render_real(tmp_path, bound=True, labels=_FORMER_EPIC_LABELS)
     task = _render_real(tmp_path, bound=True)
     for stem in r.ORCHESTRATORS:
         for hdir in (".claude", ".opencode"):
-            epic_text = (epic / hdir / "agents" / f"{stem}.md").read_text()
-            assert "- Lane: epic-factory\n" in epic_text, stem
-            assert "Story (path" not in epic_text, stem
+            former_text = (former / hdir / "agents" / f"{stem}.md").read_text()
+            assert "- Lane: none" in former_text, stem
+            assert "Story (path" in former_text, stem
+            assert "[[" not in former_text and "[%" not in former_text, stem
             assert "Story (path" in (task / hdir / "agents" / f"{stem}.md").read_text(), stem
 
 
@@ -731,9 +719,10 @@ def test_claude_frontmatter_contract(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("labels", "stem", "expected"),
     [
-        (["kind:feature", "target:factory", "scale:task"], "qs-create-plan", "claude-fable-5-2"),
-        (["kind:bug", "target:product", "scale:task"], "qs-diagnose-task", "claude-opus-5-5"),
-        (["target:factory", "scale:epic"], "qs-create-plan", "claude-fable-5-2"),
+        (["kind:feature", "target:factory"], "qs-create-plan", "claude-fable-5-2"),
+        (["kind:bug", "target:product"], "qs-diagnose-task", "claude-opus-5-5"),
+        # QS-473: a former epic declaration has no lane — the default class.
+        (["target:factory", "scale:epic"], "qs-create-plan", "claude-opus-5-5"),
     ],
 )
 def test_claude_frontmatter_model_by_lane(
@@ -784,7 +773,7 @@ def test_lane_aware_inlining_bound(tmp_path: Path) -> None:
 
 def test_lane_aware_fallback_unbound(tmp_path: Path) -> None:
     out = _render_real(tmp_path, bound=False)
-    readonly = {"qs-create-plan", "qs-decompose-epic", "qs-diagnose-task"}
+    readonly = {"qs-create-plan", "qs-diagnose-task"}
     for stem in r.LANE_AWARE:
         text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
         assert "**Lane (QS-332).** Also capture `lane`" in text
@@ -808,7 +797,7 @@ def test_other_orchestrators_have_facts_no_lane(tmp_path: Path) -> None:
 
 def test_lane_none_suffix_only_for_lane_aware(tmp_path: Path) -> None:
     # Bound task whose labels do not resolve a lane → plain "none" for the
-    # three non-lane-aware orchestrators, suffixed "none (…)" for the six.
+    # three non-lane-aware orchestrators, suffixed "none (…)" for the four.
     ctx = r.build_render_context(
         tmp_path, bound=True, issue=42, title="T", labels=[], fetch=False, lanes_dir=LANES_DIR,
     )

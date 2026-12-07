@@ -131,14 +131,14 @@ def test_every_callsite_fence_carries_explicit_harness_flag(
     )
 
 
-def test_aggregate_callsites_at_least_twelve() -> None:
+def test_aggregate_callsites_at_least_ten() -> None:
     """Sanity-pin (S3): the scan really finds the callsites it claims to check.
 
     QS-455 removed the review and verify orchestrators (two handoff
     sites each, on both harnesses) and moved the implement agents'
-    handoff to finish-task: 12 callsites remain — setup-task (2),
-    create-plan, diagnose-task, decompose-epic and the two implement
-    agents (1 each), times two harnesses. A future legitimate addition
+    handoff to finish-task; QS-473 removed decompose-epic: 10 callsites
+    remain — setup-task (2), create-plan, diagnose-task and the two
+    implement agents (1 each), times two harnesses. A future legitimate addition
     should not break this test as long as the new callsite ALSO carries
     its ``--harness`` flag — that invariant is enforced per-file by
     ``test_every_callsite_fence_carries_explicit_harness_flag``.
@@ -149,7 +149,7 @@ def test_aggregate_callsites_at_least_twelve() -> None:
             body = f.read_text(encoding="utf-8")
             for fence in _callsite_fences(body):
                 total += len(_CALLSITE_RE.findall(fence))
-    assert total >= 12, (
-        f"Expected at least 12 scripts/qs/next_step.py / setup_task.py "
+    assert total >= 10, (
+        f"Expected at least 10 scripts/qs/next_step.py / setup_task.py "
         f"callsites across the harness dirs; found {total}."
     )

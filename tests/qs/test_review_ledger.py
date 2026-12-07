@@ -1717,7 +1717,7 @@ def test_fix08_f059_recovery_hint_points_to_next_round_without_restating_routing
 
 _BLIND, _EDGE, _ACCEPT = "qs-review-blind-hunter", "qs-review-edge-case-hunter", "qs-review-acceptance-auditor"
 _REGRESSION, _RABBIT = "qs-review-regression-proof", "qs-review-coderabbit"
-_ALL_LANES = ("bug-product", "bug-factory", "feature-product", "feature-factory", "epic-product", "epic-factory")
+_ALL_LANES = ("bug-product", "bug-factory", "feature-product", "feature-factory")
 
 
 @pytest.mark.parametrize("lane", _ALL_LANES)
@@ -1744,6 +1744,15 @@ def test_start_round_roster(led: Ledger, mod: ModuleType, lane: str) -> None:
     out4 = led.start("--lane", lane, "--coderabbit")
     assert (out4["mode"], out4["roster"]) == ("coderabbit", [_RABBIT])
     assert mod._roster(lane, "check") == []  # QS-479 C1: a check round has no reviewer, in any lane
+
+
+@pytest.mark.parametrize("lane", ["epic-factory", "epic-product"])
+def test_start_round_refuses_a_removed_lane(led: Ledger, lane: str) -> None:
+    """QS-473 (AC-8, C9): a removed lane is refused like any unknown lane,
+    and the refusal says "one of the four lanes"."""
+    out = led.fail("start-round", "--head", _head(led.repo), "--lane", lane)
+    assert "one of the four lanes" in out["error"]
+    assert out["lanes"] == ["bug-product", "bug-factory", "feature-product", "feature-factory"]
 
 
 def _round1(led: Ledger, coderabbit: str) -> None:
@@ -2898,7 +2907,7 @@ def _record(led: Ledger, key: str, outcome: str, *extra: str) -> dict[str, Any]:
 
 
 def _pending(led: Ledger, key: str, title: str, *extra: str) -> dict[str, Any]:
-    return _record(led, key, "pending", "--title", title, "--labels", "kind:bug,target:factory,scale:task", *extra)
+    return _record(led, key, "pending", "--title", title, "--labels", "kind:bug,target:factory", *extra)
 
 
 def test_followups_lists_late_should_fix(led: Ledger) -> None:
@@ -3226,7 +3235,7 @@ def test_followup_omitted_title_keeps_the_record_s(led: Ledger) -> None:
     rec = _record(led, "F-001", "failed", "--reason", "rate limit")
     assert (rec["title"], rec["labels"], rec["reason"]) == (
         "Exact title",
-        "kind:bug,target:factory,scale:task",
+        "kind:bug,target:factory",
         "rate limit",
     )
     _story(led, _D1)

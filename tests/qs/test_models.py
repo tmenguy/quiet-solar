@@ -45,7 +45,6 @@ _FLAT_TABLE = [
     ("qs-finish-task", "fast"),
     ("qs-setup-task", "light"),
     ("qs-release", "fast"),
-    ("qs-decompose-epic", "frontier"),
 ]
 
 _ROW_LITERALS = [
@@ -77,7 +76,7 @@ def test_classes_exact() -> None:
 
 
 def test_stems_match_registry_and_templates() -> None:
-    assert len(models.STEMS) == 23
+    assert len(models.STEMS) == 22
     assert models.STEMS == render_agents.ORCHESTRATORS | render_agents.SUBAGENTS
     assert set(render_agents._discover_stems(TEMPLATES_DIR)) == models.STEMS
 
@@ -90,9 +89,9 @@ def test_phase_agents_have_policy_rows() -> None:
 def test_planning_kind_gate(stem: str) -> None:
     for lane in ("bug-product", "bug-factory"):
         assert models.resolve(lane, stem) == "deep"
-    for lane in ("feature-product", "feature-factory", "epic-product", "epic-factory"):
+    for lane in ("feature-product", "feature-factory"):
         assert models.resolve(lane, stem) == "frontier"
-    for lane in _ODD_LANES:
+    for lane in (*_ODD_LANES, "epic-product", "epic-factory"):
         assert models.resolve(lane, stem) == "deep"
 
 
@@ -119,12 +118,23 @@ def test_unknown_stem_raises() -> None:
 
 
 def test_lanes_derivation_and_lane_files() -> None:
-    expected = tuple(f"{k}-{t}" for k in targets.KINDS for t in targets.TARGETS) + tuple(
-        f"epic-{t}" for t in targets.TARGETS
-    )
+    expected = tuple(f"{k}-{t}" for k in targets.KINDS for t in targets.TARGETS)
     assert expected == models.LANES
     lane_files = {p.stem for p in (REPO_ROOT / "docs" / "workflow" / "lanes").glob("*.md")}
     assert set(models.LANES) == lane_files
+
+
+def test_lanes_match_the_review_ledger() -> None:
+    """QS-473 (AC-8, C9): the policy's lanes and the review ledger's are the
+    same four, in the same order."""
+    import review_ledger  # type: ignore[import-not-found]
+
+    assert models.LANES == review_ledger.LANES == (
+        "bug-product",
+        "bug-factory",
+        "feature-product",
+        "feature-factory",
+    )
 
 
 # --- harness rows ----------------------------------------------------------

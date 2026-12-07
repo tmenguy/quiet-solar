@@ -637,12 +637,13 @@ def test_fix_f004_f005_coderabbit_trigger_reads_before_it_posts(harness: str) ->
 
 @pytest.mark.parametrize("harness", _HARNESSES)
 def test_fix_f008_completeness_walk_follows_the_document_template(harness: str) -> None:
-    """F-008: on an epic document or a diagnosis story the walk does not report sections
-    their template does not define."""
+    """F-008: on a diagnosis story the walk does not report sections its template does
+    not define (QS-473: there is no epic document any more)."""
     flat = _norm(_body(harness, "qs-plan-concrete-planner.md"))
     walk = flat[flat.index("**Completeness**") :]
     assert "only when the document has" in walk
-    assert "epic document" in walk and "not a finding" in walk
+    assert "diagnosis story" in walk and "not a finding" in walk
+    assert "epic" not in walk
 
 
 # --------------------------------------------------------------------------- #
@@ -752,13 +753,14 @@ def test_done_offers_followups(harness: str, filename: str, mode: str) -> None:
         "`## Why this exists`",
         "`## Scope`",
         "`## Done when`",
-        "Never write `Refs #<N>`",
-        "`scale:task`",
+        "Never write the links block",
         "`target`",
         "`context.py`",
         "`kind:bug`",
     ):
         assert token in offer, token
+    # QS-473: no `Refs` ban and no `scale:*` label any more.
+    assert "Refs #" not in offer and "scale:" not in offer
     assert '"file the <k> (recommended)" / "not yet"' in offer
     assert '"confirm the drops (recommended)" / "not yet"' in offer
     assert "**one** question" in offer

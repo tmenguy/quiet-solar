@@ -29,30 +29,23 @@ flowchart TB
         diag["diagnose-task<br/>root cause · red-test spec<br/>✋ evidence · decisions · alignment check"]
     end
 
-    subgraph EPIC["epic × factory · no implement, no PR"]
-        dec["decompose-epic<br/>epic doc · children filed · landed on main<br/>✋ decomposition · alignment check"]
-    end
-
     impl["implement-task / implement-setup-task<br/>TDD · --impacted gate · PR · review loop<br/>✋ review decisions · round cap · follow-up offer"]
     fin["finish-task<br/>CI checks · merge (if a PR is open) · worktree cleanup<br/>what this merge unblocked<br/>✋ merge authorization"]
     rel["release · main checkout<br/>✋ confirm the dry run"]
 
     setup --> plan
     setup --> diag
-    setup --> dec
     plan -->|"story committed"| impl
     diag -->|"diagnosis committed"| impl
     impl -->|"review loop"| impl
     impl -->|"review loop done"| fin
     diag -->|"superseded / no defect"| fin
-    dec -->|"epic doc landed"| fin
     fin -.->|"separate decision"| rel
 
     classDef phase fill:#EDF2FF,stroke:#3B5BDB,color:#212529
-    class setup,plan,diag,dec,impl,fin,rel phase
+    class setup,plan,diag,impl,fin,rel phase
     style STD fill:#F8F9FA,stroke:#868E96,color:#212529
     style BUG fill:#F8F9FA,stroke:#868E96,color:#212529
-    style EPIC fill:#F8F9FA,stroke:#868E96,color:#212529
 ```
 
 There is no separate review phase (QS-455): the implement phase reviews
@@ -67,19 +60,11 @@ The **bug × product** lane (QS-335) diverges into a diagnose-first flow:
 review loop runs a bug roster. See
 [lanes/bug-product.md](lanes/bug-product.md).
 
-The **epic × factory** lane (QS-340) has no implement phase and no PR:
-`setup → decompose → finish`. `decompose-epic` drafts and reviews the
-rationale document `docs/epics/QS-<N>.md`, files the children whose turn
-has come, lands the document on `main` by direct commit and syncs the
-epic issue; `finish-task` discards the short-lived docs-only worktree.
-See [lanes/epic-factory.md](lanes/epic-factory.md).
-
 | Phase            | Where it runs        | What it produces                            |
 | ---------------- | -------------------- | ------------------------------------------- |
 | `setup-task`     | main checkout        | issue, branch `QS_<N>`, worktree            |
 | `create-plan`    | worktree             | story file at `docs/stories/QS-<N>.story.md` via an interactive discuss/review/finalize loop, committed at finalize |
 | `diagnose-task`  | worktree             | bug × product lane only — replaces `create-plan`: diagnosis story (root cause, red-test spec) via an interactive diagnose/review/finalize loop |
-| `decompose-epic` | worktree             | epic × factory lane only — replaces `create-plan` and `implement-task`: epic document on `main` (direct commit), children filed just in time, epic issue synced |
 | `implement-task` | worktree             | TDD code, green quality gate, PR opened — then the review loop on that PR (parallel reviewers, finding verifier, fixes, re-review), recorded in the review ledger |
 | `finish-task`    | worktree             | PR merged, worktree removed                 |
 | `release`        | main checkout        | tag, manifest bump, GitHub Release          |
@@ -146,10 +131,9 @@ The pipeline runs two fundamentally different kinds of agent, and the
 launcher distinction matters.
 
 **Phase orchestrators** (`qs-setup-task`, `qs-create-plan`,
-`qs-decompose-epic`, `qs-diagnose-task`, `qs-implement-task`,
-`qs-implement-setup-task`, `qs-finish-task`, `qs-release`;
-`qs-diagnose-task` runs only in the bug × product lane,
-`qs-decompose-epic` only in the epic × factory lane) are meant to run as
+`qs-diagnose-task`, `qs-implement-task`, `qs-implement-setup-task`,
+`qs-finish-task`, `qs-release`; `qs-diagnose-task` runs only in the
+bug × product lane) are meant to run as
 **interactive
 `claude --agent qs-<phase>` sessions**. Claude Code launches a fresh
 session whose system prompt IS the agent body, and the user converses
@@ -241,26 +225,18 @@ first with its own message. The two variants:
   `custom_components/quiet_solar/`). Full quality gate
   (pytest 100% + ruff + mypy + translations).
 
-**Lanes (QS-332).** Every task is born in exactly one of 6 lanes —
-{bug, feature, epic} × {product, factory} — declared at setup as GitHub
-labels (`kind:*`, `target:*`, `scale:*`) and exposed by
+**Lanes (QS-332).** Every task is born in exactly one of 4 lanes —
+{bug, feature} × {product, factory} — declared at setup as GitHub
+labels (`kind:*`, `target:*`) and exposed by
 `python scripts/qs/context.py` as the `lane` field. Each lane has a
 protocol file `docs/workflow/lanes/<lane>.md`; orchestrator agents read
 their lane file early in the session (falling back to
 [phase-protocols.md](phase-protocols.md) when the lane is undeclared —
 pre-existing worktrees only). The lane files start as byte-identical
 copies of `phase-protocols.md` (enforced by
-`tests/qs/docs/test_lanes.py`) and diverge one PR per lane (#335–#340);
-`bug-product.md` and `epic-factory.md` have diverged, the rest are still
-copies. An **epic** (`scale:epic`, no kind) is an umbrella, not a task:
-in the epic × factory lane it runs `setup → decompose → finish` in a
-short-lived docs-only worktree, never opens a PR, and its issue stays
-open for its lifetime; the children are filed just in time, each as its
-own task lane declaring the parent with a `### Parent epic` section, and
-a child worktree's `context.py` exposes the parent's document as
-`parent_epic_doc`. The document reaches `main` only through
-`python scripts/qs/epic_doc.py land` (see project-rules.md → "Epic
-documents").
+`tests/qs/docs/test_lanes.py`) and diverge one PR per lane;
+`bug-product.md` has diverged, the rest are still copies. Why two
+targets and two kinds: [lane-model.md](lane-model.md).
 The quality gate enforces the declaration (missing declaration fails)
 and surfaces cross-target diffs as a loud warning — purpose, not path,
 is the classifier, so a crossing never fails the gate.

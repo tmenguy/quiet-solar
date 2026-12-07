@@ -13,14 +13,15 @@ the agent should surface to the user), plus ``links_text`` /
 ``links_warning`` (QS-470: the repair of the issue's text copy of its
 links).
 
-Before any branch or worktree (QS-470), the issue's text copy of its
-links is brought back in line, then its blockers are checked: an open
-(or unknown) blocker, or one closed as "not planned", stops the setup
-for the user's decision — unless ``--despite-blockers``.
+An unknown ``--next-cmd`` is refused before any ``gh`` or git call
+(QS-473). Before any branch or worktree (QS-470), the issue's text copy
+of its links is brought back in line, then its blockers are checked: an
+open (or unknown) blocker, or one closed as "not planned", stops the
+setup for the user's decision — unless ``--despite-blockers``.
 
-Exit codes: 0 = done; 1 = a failure (a JSON ``error``); 3 = stopped for
-the user's decision (a JSON ``{"stop": "open_blockers" |
-"abandoned_blockers", "issue", "blockers"}``).
+Exit codes: 0 = done; 1 = a failure (a JSON ``error``, an unknown phase
+included); 3 = stopped for the user's decision (a JSON ``{"stop":
+"open_blockers" | "abandoned_blockers", "issue", "blockers"}``).
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ from harness import harness_choices
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 from launchers import codex as codex_launcher  # type: ignore[import-not-found]
 from launchers import opencode as opencode_launcher  # type: ignore[import-not-found]
+from launchers.phases import UnknownPhaseError, resolve_agent_for_next_cmd  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
     get_main_worktree,
@@ -53,11 +55,9 @@ def _phase(next_cmd: str) -> str:
     """Normalise a next-command to its phase name (N7).
 
     Exactly one leading ``/`` is stripped — so ``/create-plan`` and
-    ``create-plan`` both give ``create-plan`` while ``//decompose-epic`` stays
-    ``/decompose-epic`` (still refused). One shared helper for the three call
-    sites (:func:`refuse_if_epic`, :func:`refuse_decompose_epic_for_wrong_lane`,
-    :func:`_fail_render`) that previously each inlined the same slice, matching
-    ``launchers.phases.resolve_agent_for_next_cmd``.
+    ``create-plan`` both give ``create-plan`` while ``//create-plan`` stays
+    ``/create-plan`` (an unknown phase). Used by :func:`_fail_render`,
+    matching ``launchers.phases.resolve_agent_for_next_cmd``.
     """
     return next_cmd[1:] if next_cmd.startswith("/") else next_cmd
 
@@ -65,16 +65,15 @@ def _phase(next_cmd: str) -> str:
 def check_declaration(issue: int) -> list[str]:
     """Refuse to proceed unless ``issue`` carries a complete lane declaration.
 
-    Returns the issue's label names so the caller can enforce
-    scale-specific invariants without a second ``gh`` call
-    (:func:`refuse_if_epic`).
+    Returns the issue's label names so the caller can render the agents
+    and pick the launcher's lane without a second ``gh`` call.
 
     QS-332 B2 — enforcement by construction: this runs BEFORE any
     branch/worktree work. One ``gh issue view --json labels`` call
     (``check=False`` with an explicit JSON-error path, like its peers);
     the validity rule itself lives in :func:`targets.validate_declaration`
     (one truth table, three consumers). The refusal message carries the
-    exact shape-aware ``gh issue edit --add-label`` backfill command.
+    exact ``gh issue edit`` backfill commands.
     """
     result = run_gh(["issue", "view", str(issue), "--json", "labels"], check=False)
     if result.returncode != 0:
@@ -105,90 +104,6 @@ def check_declaration(issue: int) -> list[str]:
         })
         sys.exit(1)
     return labels
-
-
-def refuse_if_epic(
-    issue: int,
-    labels: list[str],
-    next_cmd: str = "/create-plan",
-    *,
-    no_worktree: bool = False,
-) -> None:
-    """Refuse to cut a branch/worktree for a ``scale:epic`` issue — except
-    the epic × factory lane's short-lived docs-only worktree (QS-340).
-
-    QS-332 review-fix #04 (must-fix): an epic has **no implement phase and
-    no PR** — its output is a rationale document on ``main`` plus child
-    issues. QS-340 codifies the epic × factory lane
-    (``docs/workflow/lanes/epic-factory.md``): its ``decompose-epic``
-    session runs in a short-lived worktree that is discarded once the
-    document is on ``main``. So ``scale:epic`` is allowed **only** when the
-    next phase is ``decompose-epic``, the target is ``factory`` and a
-    worktree is cut (``--no-worktree`` would run the session on the main
-    checkout). Everything else is refused as before — epic × product waits
-    for #339.
-
-    ``next_cmd`` is normalised exactly like
-    ``launchers.phases.resolve_agent_for_next_cmd`` (one leading ``/``
-    stripped, so ``//decompose-epic`` stays refused). Consumes
-    ``check_declaration``'s labels — no extra ``gh`` call.
-    """
-    axes = targets.parse_axes(labels)
-    if axes["scale"] != "epic":
-        return
-    phase = _phase(next_cmd)
-    if phase == "decompose-epic" and axes["target"] == "factory" and not no_worktree:
-        return
-    output_json({
-        "error": (
-            f"issue #{issue} is scale:epic — refusing to create a branch or worktree"
-        ),
-        "scale": "epic",
-        "detail": (
-            "An epic has no implement phase and no PR. Its output is a "
-            "rationale document on `main` plus child issues. For an epic × "
-            "factory issue, run setup-task with `--next-cmd decompose-epic` "
-            "and a worktree (no `--no-worktree`): the decompose-epic session "
-            "files each child as its own task lane, declaring the parent with "
-            "a `### Parent epic` section. The epic × product lane is not "
-            "codified yet (#339)."
-        ),
-    })
-    sys.exit(1)
-
-
-def refuse_decompose_epic_for_wrong_lane(
-    issue: int, labels: list[str], next_cmd: str = "/create-plan"
-) -> None:
-    """S6: ``--next-cmd decompose-epic`` is valid only for the epic × factory lane.
-
-    ``refuse_if_epic`` returns early for a non-epic issue, so without this a
-    feature or bug task routed to ``decompose-epic`` would still get a branch
-    and worktree cut for an agent that refuses at once. Refuse up front. The
-    phase is normalised exactly like :func:`refuse_if_epic` (one leading
-    ``/`` stripped). Consumes ``check_declaration``'s labels — no extra
-    ``gh`` call.
-    """
-    phase = _phase(next_cmd)
-    if phase != "decompose-epic":
-        return
-    axes = targets.parse_axes(labels)
-    if axes["lane"] == "epic-factory":
-        return
-    output_json({
-        "error": (
-            f"issue #{issue} is not an epic × factory issue — refusing "
-            "`--next-cmd decompose-epic`"
-        ),
-        "lane": axes["lane"],
-        "detail": (
-            "`decompose-epic` runs only in the epic × factory lane "
-            "(scale:epic × target:factory). This issue's lane is "
-            f"{axes['lane'] or 'undeclared'!r}; route it to its own phase "
-            "(e.g. `--next-cmd create-plan` for a task)."
-        ),
-    })
-    sys.exit(1)
 
 
 _LINK_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
@@ -367,17 +282,25 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    # QS-473 (D8): an unknown phase is refused before any `gh` or git call,
+    # on every harness — it would otherwise cut a worktree for a launcher
+    # that cannot be built.
+    try:
+        resolve_agent_for_next_cmd(args.next_cmd)
+    except UnknownPhaseError as exc:
+        output_json({
+            "error": f"unknown phase '{exc.value}' — refusing to set up",
+            "detail": "known phases: " + ", ".join(sorted(exc.known)),
+        })
+        sys.exit(1)
+
     issue = args.issue_number
     branch = f"QS_{issue}"
 
     # QS-332 B2: an issue must be born in exactly one lane; refuse an
-    # undeclared/inconsistent one before touching git. Review-fix #04:
-    # and refuse an EPIC — except the epic × factory decompose-epic
-    # worktree (QS-340). The labels come from the same fetch, so this
-    # costs no extra `gh` call.
+    # undeclared/inconsistent one before touching git. The labels also
+    # feed the render and the launcher's lane — no extra `gh` call.
     labels = check_declaration(issue)
-    refuse_if_epic(issue, labels, args.next_cmd, no_worktree=args.no_worktree)
-    refuse_decompose_epic_for_wrong_lane(issue, labels, args.next_cmd)
     # QS-470: repair the text copy of the links, then stop on an open or
     # abandoned blocker (exit 3) — before any git command.
     links_text, links_warning = check_links(issue, args.despite_blockers)

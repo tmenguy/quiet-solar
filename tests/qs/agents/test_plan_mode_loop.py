@@ -118,9 +118,8 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
         # QS-458: the enriched alignment check.
         "Explain first",
         "[Durable decision]",
-        # Review round 2 F-025: DEC-28, DEC-29, DEC-30 have a written home.
-        "the waves of the existing rows",
-        "the wave after the last planned one",
+        # Review round 2 F-025: DEC-30 has a written home (DEC-28 and DEC-29
+        # left with the decomposition planner, QS-473).
         "empty or ambiguous",
         # QS-467: a story planner's follow-up is a sub-issue of its task.
         "--parent",
@@ -157,21 +156,7 @@ DOC_AC8_MARKERS: dict[str, tuple[str, ...]] = {
         "split_task.py",
         "Split before the PR",
     ),
-    # QS-458: the two diverged lane files say what a planner may now write.
-    # Review round 1 (F-004, F-005, F-013): `Open questions` in both templates,
-    # RESUME offers the issues that declare the epic, the held-back mark.
-    "docs/workflow/lanes/epic-factory.md": (
-        ".qs/explain/",
-        "## Open questions",
-        "(held back)",
-        "declare this epic",
-        # Review round 2: F-017 (the parse_parent_epic forms), F-019 (a held-back-only
-        # wave does not stall), F-025 (DEC-28 / DEC-29).
-        "first non-empty line",
-        "that is not `(held back)`",
-        "the waves of the existing rows",
-        "the wave after the last planned one",
-    ),
+    # QS-458: the diverged lane file says what a planner may now write.
     "docs/workflow/lanes/bug-product.md": (
         ".qs/explain/",
         "create_issue.py",
@@ -209,7 +194,6 @@ DOC_FORBIDDEN_MARKERS: dict[str, tuple[str, ...]] = {
         "Fold accepted findings into the story",
         "consolidate (plus the doc-maintenance audit)",
     ),
-    "docs/workflow/lanes/epic-factory.md": (),
     "docs/workflow/lanes/bug-product.md": ("gh issue create",),
 }
 
@@ -314,7 +298,7 @@ PLAN_REVIEWERS: tuple[str, ...] = (
     "qs-plan-delta-auditor",
 )
 # QS-472: the slice auditor runs in every create-plan round, next to the global
-# five — it is not one of them, and `qs-decompose-epic` does not get it.
+# five — it is not one of them.
 SLICE_AUDITOR = "qs-plan-slice-auditor"
 DIAGNOSIS_REVIEWERS: tuple[str, ...] = ("qs-diag-root-cause-skeptic", "qs-diag-fix-minimalist")
 PREMISE_CHECKER = "qs-plan-premise-checker"
@@ -460,7 +444,6 @@ def test_delta_auditor_names_the_global_five(harness_dir: Path) -> None:
 PLANNERS: dict[str, tuple[str, str]] = {
     "qs-create-plan": ("plan", 'git commit -m "QS-{{issue}}: create plan"'),
     "qs-diagnose-task": ("diagnosis", 'git commit -m "QS-{{issue}}: diagnose"'),
-    "qs-decompose-epic": ("decomposition", "`epic_doc.py land … --dry-run` preflight"),
 }
 IMPLEMENT_AGENTS: tuple[str, ...] = ("qs-implement-task", "qs-implement-setup-task")
 INTERACTIVE_AGENTS: tuple[str, ...] = (*PLANNERS, *IMPLEMENT_AGENTS)
@@ -533,9 +516,8 @@ def test_planners_render_round_two_rule(harness_dir: Path, name: str) -> None:
     start = flat.index("From round 2 on, only an accepted `critical` or `redesign` finding")
     assert flat.index("**You triage the findings yourself (QS-455).**") < start
     rule = flat[start:][:1300]
-    notes, other = (_EPIC_NOTES, _STORY_NOTES) if name == "qs-decompose-epic" else (_STORY_NOTES, _EPIC_NOTES)
-    assert notes in rule
-    assert other not in flat
+    assert _STORY_NOTES in rule
+    assert _EPIC_NOTES not in flat
     for token in (
         "`resolved (note)`",
         "left out of the list given to the delta-auditor",
@@ -581,7 +563,7 @@ def test_diagnose_story_adds_decisions(harness_dir: Path) -> None:
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
-@pytest.mark.parametrize("name", ["qs-create-plan", "qs-decompose-epic"])
+@pytest.mark.parametrize("name", ["qs-create-plan"])
 def test_plan_roster_is_five_global_plus_delta(harness_dir: Path, name: str) -> None:
     """DEC-7: round 1 = the 5 global lenses; round 2+ = the same 5 + the delta auditor."""
     flat = _flat(harness_dir / f"{name}.md")
@@ -594,7 +576,7 @@ def test_plan_roster_is_five_global_plus_delta(harness_dir: Path, name: str) -> 
 
 
 def test_question_tool_on_interactive_agents() -> None:
-    """C-6 / DEC-23: the three planners and the two implement agents hold the question
+    """C-6 / DEC-23: the two planners and the two implement agents hold the question
     tool on both harnesses; no other agent does — sub-agents never ask."""
     import render_agents  # type: ignore[import-not-found]
 
@@ -639,11 +621,9 @@ ALIGNMENT_TOKENS: tuple[str, ...] = (
     # C-6 — the durable decision.
     "**[Durable decision]**",
     "(durable →",
-    # Review round 1: F-008 (what a skip still does), F-012 (any letter case),
-    # F-011 (an epic carries no kind), F-003 (the title is single-quoted).
+    # Review round 1: F-008 (what a skip still does), F-003 (the title is
+    # single-quoted).
     "no follow-up issue is filed",
-    "in any letter case",
-    "no `kind:*`",
     "--title '<title>'",
     # Review round 2: F-020 (no duplicate issue), F-023 (the moving position wins).
     "gh issue list --state open",
@@ -662,6 +642,9 @@ def test_alignment_block_tokens(harness_dir: Path, name: str) -> None:
         assert token in block, f"{name}: {token!r}"
     for stale in ("3–6", "3-6", "nothing is filed", '--title "<title>"'):
         assert stale not in block, f"{name}: {stale!r}"
+    # QS-473: no epic branch, no `Refs` ban, no `scale:*` label.
+    for stale in ("epic", "decomposition", "Refs #", "scale:", "parent_epic"):
+        assert stale not in block, f"{name}: {stale!r}"
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
@@ -669,21 +652,12 @@ def test_alignment_block_tokens(harness_dir: Path, name: str) -> None:
 def test_alignment_follow_up_destination(harness_dir: Path, name: str) -> None:
     """AC-3 (C-7, C-15): a follow-up is offered as an issue; where it is recorded."""
     block = _alignment_block(_flat(harness_dir / f"{name}.md"))
-    for token in ("python scripts/qs/create_issue.py", '"not yet"', "`Refs #<N>`", "### Parent epic"):
+    for token in ("python scripts/qs/create_issue.py", '"not yet"', "`Follow-ups`"):
         assert token in block, f"{name}: {token!r}"
-    if name in STORY_PLANNERS:
-        assert "`Follow-ups`" in block, name
-        # Review round 1 F-006 / F-005: attach only to a real epic; RESUME offers it.
-        assert "`parent_epic_doc`" in block, name
-        assert "offers to add it" in block, name
-    else:
-        assert "not filed" in block, name
-        # Review round 1 F-013 / F-007 / F-008.
-        assert "(held back)" in block, name
-        assert "the waves of the existing rows" in block, name
-        assert "the wave after the last planned one" in block, name
-        # Review round 2 F-018: a skip on a document with no `wave` column.
-        assert "appended without a wave" in block, name
+    # QS-473: the labels are `kind:*` + `target:*`; no parent epic to attach.
+    assert "(`kind:*`, `target:*`)" in block, name
+    assert "Parent epic" not in block, name
+    assert "offers to add it" not in block, name
 
 
 @pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
@@ -691,19 +665,6 @@ def test_plan_durable_routing_asks_an_unclear_target(harness_dir: Path) -> None:
     """Review round 1 F-009: an empty or ambiguous target is asked before routing."""
     block = _alignment_block(_flat(harness_dir / "qs-create-plan.md"))
     assert "empty or ambiguous" in block
-
-
-@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
-def test_epic_resume_offers_issues_that_declare_the_epic(harness_dir: Path) -> None:
-    """Review round 1 F-005: RESUME lists open issues declaring the epic, missing from the table."""
-    flat = _flat(harness_dir / "qs-decompose-epic.md")
-    resume = flat[flat.index("### RESUME (re-entry") : flat.index("### FINALIZE (on confirmed intent)")]
-    assert "gh issue list" in resume
-    assert "### Parent epic" in resume
-    assert "(held back)" in resume
-    # Review round 2 F-017: the forms `targets.parse_parent_epic` reads.
-    assert "first non-empty line" in resume
-    assert "QS-#<N>" in resume
 
 
 @pytest.mark.parametrize("name", sorted(PLANNERS))
@@ -720,7 +681,7 @@ def test_level_two_explanation_per_harness(name: str) -> None:
 
 
 def test_artifact_tool_on_claude_planners_only() -> None:
-    """AC-5 (C-8): the three planners hold `Artifact` on Claude; no other agent does,
+    """AC-5 (C-8): the two planners hold `Artifact` on Claude; no other agent does,
     and no OpenCode permission names it."""
     import render_agents  # type: ignore[import-not-found]
 
@@ -766,8 +727,11 @@ def test_iceberg_check_files_through_create_issue(harness_dir: Path) -> None:
     iceberg = flat[flat.index("**Iceberg check.**") : flat.index("**Doc-maintenance sub-step.**")]
     assert "python scripts/qs/create_issue.py" in iceberg
     assert "gh issue create" not in iceberg
-    # Review round 2 F-022: the back-link is never read as a parent epic.
-    assert "never `Refs #<N>`" in iceberg
+    # QS-473: the superseding issue is `kind:feature,target:product`; nothing
+    # reads a `Refs #N` any more, so no ban is needed.
+    assert "`kind:feature,target:product`" in iceberg
+    assert "Refs #" not in iceberg
+    assert "scale:" not in iceberg
     # Review round 3 F-030: a re-run adopts the superseding issue it already filed.
     assert "gh issue list --state open" in iceberg
     assert "adopt" in iceberg
@@ -791,7 +755,7 @@ def test_story_planners_may_list_issues_on_opencode(name: str) -> None:
     assert bash.get("gh issue list *") == "allow", name
 
 
-# QS-467: the search tokens the issue offer keeps for all three planners.
+# QS-467: the search tokens the issue offer keeps for both story planners.
 _SEARCH_TOKENS = ("gh issue list --state open", 'whose body opens with "Follow-up of QS-<N>"', "--title '<title>'")
 
 
@@ -812,16 +776,6 @@ def test_follow_up_is_filed_as_a_sub_issue(harness_dir: Path, name: str) -> None
         *_SEARCH_TOKENS,
     ):
         assert token in block, f"{name}: {token!r}"
-
-
-@pytest.mark.parametrize("harness_dir", HARNESS_DIRS, ids=_harness_id)
-def test_epic_issue_offer_gets_no_parent(harness_dir: Path) -> None:
-    """QS-467 AC-8: the epic agent's issue offer is left as it was until the last slice."""
-    block = _alignment_block(_flat(harness_dir / "qs-decompose-epic.md"))
-    for absent in ("--parent", "issue_links.py", "## Why this exists"):
-        assert absent not in block, absent
-    for token in _SEARCH_TOKENS:
-        assert token in block, token
 
 
 @pytest.mark.parametrize("name", STORY_PLANNERS)

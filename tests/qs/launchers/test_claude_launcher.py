@@ -1421,10 +1421,11 @@ def test_fast_phase_without_prior_effort_level(tmp_path: Path) -> None:
     [
         ("implement-setup-task", None, "claude-opus-5-5"),
         # QS-367 N4: the second ``build`` phase (implement-task) was
-        # uncovered, and no row exercised an ``epic-*`` lane.
+        # uncovered. QS-473: a removed ``epic-*`` lane is an unknown one.
         ("implement-task", None, "claude-opus-5-5"),
         ("create-plan", "feature-factory", "claude-fable-5-2"),
-        ("create-plan", "epic-factory", "claude-fable-5-2"),
+        ("create-plan", "feature-product", "claude-fable-5-2"),
+        ("create-plan", "epic-factory", "claude-opus-5-5"),
         ("create-plan", "bug-product", "claude-opus-5-5"),
         ("create-plan", None, "claude-opus-5-5"),
         ("finish-task", None, "claude-haiku-5-5"),
@@ -1445,7 +1446,7 @@ def test_payload_names_phase_model(
 
 @pytest.mark.parametrize(
     ("lane", "cls"),
-    [("feature-factory", "frontier"), ("epic-factory", "frontier"), ("bug-product", "deep"), (None, "deep")],
+    [("feature-factory", "frontier"), ("feature-product", "frontier"), ("bug-product", "deep"), (None, "deep")],
 )
 def test_payload_phase_model_follows_lane_class_even_when_rows_coincide(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lane: str | None, cls: str,

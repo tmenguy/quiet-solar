@@ -30,7 +30,7 @@ The section (story QS-472, contract C2)::
 
     ### Brief of slice 2 — <title>
 
-    Labels: `kind:feature,target:factory,scale:task`
+    Labels: `kind:feature,target:factory`
 
     #### Why this exists
     #### Scope
@@ -283,8 +283,8 @@ def _brief(lines: list[str], flags: list[bool], k: int, issue: int) -> tuple[lis
     ok, _missing, message = targets.validate_declaration(labels)
     if not ok:
         raise SplitError(f"{where}: {message.splitlines()[0]}")
-    if "kind:feature" not in labels or "scale:task" not in labels:
-        raise SplitError(f"{where}: its labels must hold `kind:feature` and `scale:task`")
+    if "kind:feature" not in labels:
+        raise SplitError(f"{where}: its labels must hold `kind:feature`")
     index += 1
     while index < len(lines) and not lines[index].strip():
         index += 1
@@ -298,8 +298,6 @@ def _brief(lines: list[str], flags: list[bool], k: int, issue: int) -> tuple[lis
         line[2:] if not flags[i] and line.startswith("#### ") else line for i, line in enumerate(lines) if i >= index
     )
     body = f"Slice {k} of QS-{issue}\n\n{text.strip()}"
-    if targets.parse_parent_epic(body) is not None:
-        raise SplitError(f"{where}: it declares a parent epic (`Refs #…` or a `Parent epic` section); remove it")
     return labels, body
 
 

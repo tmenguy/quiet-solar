@@ -60,7 +60,7 @@ CHECK_STATUSES = ("RESOLVED", "STILL-PRESENT")
 MODES = ("verified", "fallback")
 REJECTED_BY = ("user", "default-skip", "verifier")
 AUTO = "auto"
-LANES = ("bug-product", "bug-factory", "feature-product", "feature-factory", "epic-product", "epic-factory")
+LANES = ("bug-product", "bug-factory", "feature-product", "feature-factory")
 MAX_REVIEW_ROUNDS = 4
 CODERABBIT_STATUSES = ("ok", "unavailable")
 CODERABBIT_AGENT = "qs-review-coderabbit"
@@ -424,7 +424,7 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             )
     # After the head and lifecycle checks, so their error outputs are unchanged (C-4).
     if args.lane not in LANES:
-        _fail("--lane is required (one of the six lanes)", lane=args.lane, lanes=list(LANES), **common)
+        _fail("--lane is required (one of the four lanes)", lane=args.lane, lanes=list(LANES), **common)
     forced = bool(flags & {"force-full", "fixed-no-commit"})
     closed = data.get("closed")
     left_as_is = isinstance(closed, dict) and bool(rounds) and closed.get("round") == rounds[-1]["n"]
