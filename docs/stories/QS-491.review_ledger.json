@@ -560,5 +560,27 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "key": "F-013",
+      "also": [],
+      "title": "[discuss] Disable then re-enable in a non-driving mode: QS no longer releases a force charge it started itself",
+      "labels": null,
+      "outcome": "dropped",
+      "issue": null,
+      "reason": "consistent with the user D8 decision: a disabled battery is left alone, a device charge ends on its own",
+      "blocked": true
+    },
+    {
+      "key": "F-014",
+      "also": [],
+      "title": "Removal while a battery coroutine is suspended at an await",
+      "labels": null,
+      "outcome": "dropped",
+      "issue": null,
+      "reason": "user: no ticket (rare pre-existing unload race, one stray write)",
+      "blocked": true
+    }
   ]
 }
