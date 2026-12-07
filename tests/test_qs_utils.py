@@ -13,7 +13,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts" / "qs"
 
 from utils import (
     auto_commit_and_push,
-    check_ci_status,
     close_issue_if_open,
     ensure_issue_link,
     find_pr_for_branch,
@@ -179,90 +178,6 @@ def test_find_pr_for_branch_gh_error(monkeypatch):
     monkeypatch.setattr(subprocess, "run", fake_run)
     result = find_pr_for_branch("QS_51")
     assert result is None
-
-
-# --- check_ci_status tests ---
-
-
-def test_check_ci_status_all_pass(monkeypatch):
-    """Reports all checks passed."""
-    checks = [
-        {"name": "build", "state": "SUCCESS", "bucket": "pass"},
-        {"name": "lint", "state": "SUCCESS", "bucket": "pass"},
-    ]
-
-    def fake_run(cmd, **kwargs):
-        result = MagicMock(returncode=0, stderr="")
-        result.stdout = json.dumps(checks)
-        return result
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    result = check_ci_status(42)
-    assert result["all_passed"] is True
-    assert result["failed"] == []
-    assert result["pending"] == []
-
-
-def test_check_ci_status_some_fail(monkeypatch):
-    """Reports failed checks."""
-    checks = [
-        {"name": "build", "state": "SUCCESS", "bucket": "pass"},
-        {"name": "lint", "state": "FAILURE", "bucket": "fail"},
-    ]
-
-    def fake_run(cmd, **kwargs):
-        result = MagicMock(returncode=0, stderr="")
-        result.stdout = json.dumps(checks)
-        return result
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    result = check_ci_status(42)
-    assert result["all_passed"] is False
-    assert "lint" in result["failed"]
-
-
-def test_check_ci_status_pending(monkeypatch):
-    """Reports pending checks."""
-    checks = [
-        {"name": "build", "state": "IN_PROGRESS", "bucket": "pending"},
-    ]
-
-    def fake_run(cmd, **kwargs):
-        result = MagicMock(returncode=0, stderr="")
-        result.stdout = json.dumps(checks)
-        return result
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    result = check_ci_status(42)
-    assert result["all_passed"] is False
-    assert "build" in result["pending"]
-
-
-def test_check_ci_status_no_checks(monkeypatch):
-    """Handles no CI checks gracefully."""
-
-    def fake_run(cmd, **kwargs):
-        result = MagicMock(returncode=0, stderr="")
-        result.stdout = "[]"
-        return result
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    result = check_ci_status(42)
-    assert result["all_passed"] is True
-    assert result["checks"] == []
-
-
-def test_check_ci_status_gh_error(monkeypatch):
-    """Handles gh CLI error."""
-
-    def fake_run(cmd, **kwargs):
-        result = MagicMock(returncode=1, stdout="", stderr="error")
-        return result
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    result = check_ci_status(42)
-    assert result["all_passed"] is False
-    assert "error" in result.get("detail", "")
 
 
 # --- ensure_issue_link tests ---

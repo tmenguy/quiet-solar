@@ -84,7 +84,7 @@ def test_exactly_the_four_lane_files_exist() -> None:
 
 def test_phase_protocols_still_exists() -> None:
     """The source stays in place and stays authoritative until lanes
-    diverge (its removal would break the step-5 string pin in
+    diverge (its removal would break the baseline-step string pin in
     ``tests/test_quality_gate.py``)."""
     assert PHASE_PROTOCOLS.is_file()
 

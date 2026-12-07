@@ -30,7 +30,7 @@ flowchart TB
     end
 
     impl["implement-task / implement-setup-task<br/>TDD · --impacted gate · PR · review loop<br/>✋ review decisions · round cap · follow-up offer"]
-    fin["finish-task<br/>CI checks · merge (if a PR is open) · worktree cleanup<br/>what this merge unblocked<br/>✋ merge authorization"]
+    fin["finish-task<br/>waits for CI · merges when green (if a PR is open) · worktree cleanup<br/>what this merge unblocked<br/>✋ launching it authorizes the merge"]
     rel["release · main checkout<br/>✋ confirm the dry run"]
 
     setup --> plan

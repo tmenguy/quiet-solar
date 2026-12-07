@@ -257,7 +257,8 @@ in one PR comment.
 **Inputs**: PR number if one exists — `pr_number` may be null (the
 no-PR abandon/cleanup path, Case A in the agent), in which case merge
 logic is skipped entirely.
-**Side effects**: merges PR, deletes branch on origin, removes worktree.
+**Side effects**: merges the PR as soon as its CI is green, without
+asking; deletes branch on origin, removes worktree.
 **Output**: confirmation, with what this merge unblocked (QS-470) when
 the PR is merged; user is directed to `/release` if appropriate.
 **Next phase**: `/release` from the main checkout (independent), or
@@ -271,11 +272,21 @@ as alternatives (see QS-175 OUT OF SCOPE).
 
 **Phase protocol**:
 1. Show PR summary.
-2. Verify CI status: `gh pr checks <PR>`. If pending, advise wait. If
-   failed, STOP.
-3. Ask user for explicit merge authorization.
-4. Merge PR: `gh pr merge --merge`.
-5. Refresh the `--impacted` baseline (QS-276): capture `MAIN_DIR` (via
+2. Wait for CI and check the PR is ready (QS-485):
+   `python scripts/qs/pr_ready.py --pr <PR> --work-dir <wd> --wait 180`,
+   in the foreground, run again while it answers `pending` — at most 10
+   runs (about 30 minutes), then ask the user: keep waiting, stop, or
+   merge anyway (`--admin`, on the user's explicit words only). Every
+   check must pass or be skipped, and the PR must be open, not a draft,
+   free of conflicts, with the worktree holding nothing that is not in
+   the PR. A red CI, a PR that cannot be merged, local work or GitHub
+   unreadable → STOP, nothing touched. On the merged paths (already
+   merged, or merged meanwhile) the same script looks for local work
+   the forced cleanup would destroy, and the agent asks first.
+3. Merge on a `ready` verdict, without asking — launching `finish-task`
+   is the authorization: `gh pr merge --merge --match-head-commit
+   <head_sha>`, the commit the script validated.
+4. Refresh the `--impacted` baseline (QS-276): capture `MAIN_DIR` (via
    `git worktree list --porcelain | head -1`) **before** cleanup,
    update the main checkout (`fetch` + `checkout main` + `pull
    --ff-only`), then refresh the testmon DB via
@@ -286,17 +297,20 @@ as alternatives (see QS-175 OUT OF SCOPE).
    `.testmondata.seed-status` marker when done; poll it from the main
    checkout with `quality_gate.py --seed-testmon-status` (0 = safe to
    close, 4 = still running, 1 = rerun, 3 = no readable status).
-6. Delete remote branch (safety check: refuse if branch is
+5. Delete remote branch (safety check: refuse if branch is
    `main` / `master`).
-7. Run `python scripts/qs/cleanup_worktree.py --work-dir <wd>
+6. Run `python scripts/qs/cleanup_worktree.py --work-dir <wd>
    --issue <N> --force` (force because code is safely on main).
-8. Report. If merged, show what this merge unblocked
+7. Report. If merged, show what this merge unblocked
    (`python scripts/qs/what_next.py --unblocked-by <N>`, run before
    cleanup) and the command to start one — start nothing. If merged and
    production code touched, tell the user to run `/release` from main.
 
 **Hard rules**:
-- No merge without explicit user authorization.
+- Launching `finish-task` on an open PR is the merge authorization:
+  merge only on a `ready` verdict of `pr_ready.py`, with
+  `--match-head-commit` — or with `--admin` on the user's explicit words
+  in this session, after a fresh local check.
 - Never auto-chain to `/release` — it's a separate decision.
 
 ---

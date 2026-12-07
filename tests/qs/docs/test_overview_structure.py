@@ -541,7 +541,7 @@ PIPELINE_DIAGRAM_MUTATIONS: dict[str, Callable[[str], str]] = {
         "    end\n", "    impl ~~~ plan\n    end\n", 1
     ),
     "hand-not-on-own-line": lambda b: b.replace(
-        "<br/>✋ merge authorization", " ✋ merge authorization"
+        "<br/>✋ launching it authorizes the merge", " ✋ launching it authorizes the merge"
     ),
     "std-title-drift": lambda b: re.sub(
         r'subgraph STD\["[^"]*"\]', 'subgraph STD["default lanes"]', b

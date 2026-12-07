@@ -1,0 +1,330 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "89c1133bddec2e0a7374fac030c7086c2e3627b9",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "poll",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/pr_ready.py:213",
+      "title": "`_read_local` counts every untracked file as `uncommitted`, so the review ledger blocks the merge",
+      "note": "Refuted: the review loop's `done` action commits the ledger alone and pushes it before the handoff (_macros.md.j2:1084-1087; follow-ups commit and push it again at :1180/:1221). The ledger is untracked now only because this is the middle of round 1. Untracked files blocking is the user's own decision (story C-15, user Q6), pinned by test_untracked_file_blocks.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:1084",
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/pr_ready.py:86",
+      "title": "`BLOCKED` is always explained as a missing required check",
+      "note": "The wording is real (pr_ready.py:84, used at :270). But the story accepts a permanent BLOCKED waiting out the budget (R8; plan finding C-8 rejected: this repo requires no review). The user is asked at the 10-run question, nothing is merged and nothing is lost, so it is harmless and only the detail text is misleading.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/pr_ready.py:84",
+      "reproduces_when": "base branch protection requires an approving review, all checks green, PR not approved",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/pr_ready.py:79",
+      "title": "a check that will never finish (`STARTUP_FAILURE`, `STALE`) is treated as `pending`",
+      "note": "Only `bucket` is read (:262, :293), never `state`. gh's bucket mapping (unknown states go to pending) is not checkable here. Harmless: D6 bounds the wait and the user is asked before anything is merged.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/pr_ready.py:262",
+      "reproduces_when": "a workflow run on the PR head ends with conclusion STARTUP_FAILURE or a check goes STALE, and gh files it in bucket pending",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-finish-task.md.j2:290",
+      "title": "[discuss] merge exit ≠ 0 then `ready` with the same `head_sha` → STOP, even on a transient GitHub refusal",
+      "note": "Decision: the template stops on 'ready, same head_sha' (:302), as implementer note C2-13 asks. Option (a): retry the merge once on 'ready, same head' (safe with --match-head-commit). Option (b): keep the STOP and add one report line saying a relaunch is safe. Harmless either way: nothing is merged or removed.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/qs-finish-task.md.j2:302",
+      "reproduces_when": "another PR merges into main between the `ready` reading and `gh pr merge`, and GitHub answers 405 'Base branch was modified'",
+      "needs_user": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/pr_ready.py:337",
+      "title": "`--work-dir \"\"` is accepted and quietly checks the current directory",
+      "note": "Path('').is_dir() is True and `git -C \"\"` keeps the cwd (:336-338). In normal use {{worktree}} comes from context.py and finish-task runs in the worktree, so there is no concrete harmful scenario.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/pr_ready.py:336",
+      "reproduces_when": "python scripts/qs/pr_ready.py --pr 490 --work-dir \"\" --wait 0 run from any checkout",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-diagnose-task.md.j2:378",
+      "title": "the diagnose \"`gh pr close` exits non-zero → STOP\" message can be wrong",
+      "note": "The stop message assumes the PR is open (:379-381). Not a normal-use path, and the agent stops with nothing touched, so only the wording is wrong.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/qs-diagnose-task.md.j2:379",
+      "reproduces_when": "the superseded fix PR was merged outside the pipeline before diagnose re-entered at exit 2/3",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_pr_ready.py:307",
+      "title": "\"keeps reading every `POLL_S`\" is not asserted for the non-check pending causes (AC-3)",
+      "note": "A test-strength gap: the tests at :307, :321 and :331 assert only the final verdict. Polling goes through the shared evaluate() loop, which is pinned at :263/:274.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/agents/test_finish_task_auto_merge.py:98",
+      "title": "one contract removal has no test pin",
+      "note": "The contract is met: 'merged externally' now appears only in the story (story.md:219), never in the template. Only the test pin is missing (:107-110).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-finish-task.md.j2:209",
+      "title": "[discuss] answering `no` on the merged-path force-delete question does not STOP as the Design flow says",
+      "note": "Decision: the story contradicts itself. Design flow story.md:250 says 'no → STOP'; implementer note C2-3 (story.md:718) says keep the worktree but still run post-merge and delete the remote branch, and the template follows C2-3. Option (a): keep the C2-3 behaviour and correct the Design flow line. Option (b): STOP on `no`. Harmless either way: the worktree and its local work are kept.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/qs-finish-task.md.j2:209",
+      "reproduces_when": "PR already merged, worktree holds uncommitted or unpushed work, user answers `no` to the force-delete question",
+      "needs_user": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    }
+  ],
+  "closed": {
+    "round": 1,
+    "note": "CodeRabbit unavailable"
+  }
+}

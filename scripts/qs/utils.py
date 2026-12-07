@@ -309,50 +309,6 @@ def find_pr_for_branch(branch: str, *, stdin: int | None = None) -> dict | None:
     return {"pr_number": prs[0]["number"], "url": prs[0]["url"]}
 
 
-def check_ci_status(pr_number: int) -> dict:
-    """Return CI check status for a PR."""
-    result = run_gh(
-        ["pr", "checks", str(pr_number), "--json", "name,state,bucket"],
-        check=False,
-    )
-    if result.returncode != 0:
-        return {
-            "checks": [],
-            "all_passed": False,
-            "pending": [],
-            "failed": [],
-            "detail": result.stderr.strip(),
-        }
-    try:
-        checks = json.loads(result.stdout)
-    except (json.JSONDecodeError, TypeError):
-        return {
-            "checks": [],
-            "all_passed": False,
-            "pending": [],
-            "failed": [],
-            "detail": "invalid JSON",
-        }
-
-    failed: list[str] = []
-    pending: list[str] = []
-    for c in checks:
-        state = c.get("state", "")
-        if state == "SUCCESS":
-            continue
-        if state in ("IN_PROGRESS", "QUEUED", "PENDING", "REQUESTED", "WAITING"):
-            pending.append(c["name"])
-        else:
-            failed.append(c["name"])
-
-    return {
-        "checks": checks,
-        "all_passed": not failed and not pending,
-        "pending": pending,
-        "failed": failed,
-    }
-
-
 def ensure_issue_link(pr_number: int, issue_number: int) -> dict:
     """Ensure PR body has a ``Fixes #<N>`` link; add it if missing."""
     result = run_gh(["pr", "view", str(pr_number), "--json", "body"], check=False)
