@@ -1061,6 +1061,15 @@ class AbstractDevice:
         # must not end a lost-control episode (QS-307).
         self._clear_unresponsive(reason, contact=ContactEvidence.UNKNOWN)
 
+    def drop_running_command(self, reason: str) -> None:
+        """Public `_drop_running_command`: abandon the in-flight command, rung and clock with it.
+
+        QS-491 D5: the home releases a battery it no longer drives — the in-flight
+        command is dropped before the release is launched, so the release does not
+        inherit its rung or its lost-control clock.
+        """
+        self._drop_running_command(reason)
+
     def _install_running_command(self, command: LoadCommand, time: datetime) -> int:
         """Install a dispatch in the command slot and return its generation tag.
 
@@ -1128,7 +1137,13 @@ class AbstractDevice:
         )
         return False
 
-    async def launch_command(self, time: datetime, command: LoadCommand, ctxt="NO CTXT"):
+    async def launch_command(self, time: datetime, command: LoadCommand, ctxt="NO CTXT", *, recheck: bool = False):
+        """Launch a command through the probe / execute / ack pipeline.
+
+        `recheck=True` (QS-491 D4) skips only the "equal to `current_command`"
+        early return: the confirmed command is launched again because the device
+        no longer holds it. Everything else is unchanged.
+        """
         if self.qs_enable_device is False:
             return
 
@@ -1192,7 +1207,7 @@ class AbstractDevice:
                 self._drop_running_command("suppressed by user override")
             return
 
-        if self.current_command is not None and self.current_command == command:
+        if not recheck and self.current_command is not None and self.current_command == command:
             # We kill the stacked one and keep the current one like the choice above
             self.current_command = command  # needed as command == may have been overcharged to not test everything
             if supersede_stale_command:
@@ -1679,6 +1694,44 @@ class AbstractDevice:
                 # The nested call takes its own local and tag, so it re-establishes
                 # ownership rather than inheriting ours.
                 await self.check_commands(time)
+
+    async def is_current_command_still_set(self, time: datetime) -> bool:
+        """QS-491 D4: does the device still hold the confirmed command?
+
+        `True` when there is nothing to check — the device is disabled, a command
+        is in flight or stacked (the pipeline owns the slot), or nothing is
+        confirmed — when the hook raises (logged), and whenever the hook does not
+        answer `False`. A `False` is the caller's cue to re-launch the confirmed
+        command with `launch_command(..., recheck=True)`.
+        """
+        command = self.current_command
+        if (
+            self.qs_enable_device is False
+            or self.running_command is not None
+            or self._stacked_command is not None
+            or command is None
+        ):
+            return True
+        try:
+            still_set = await self.probe_if_current_command_still_set(time, command)
+        except Exception as err:  # noqa: BLE001 - a raising hook must not break the caller's cycle
+            _LOGGER.error(
+                "Error while re-checking command %s for load %s : %s",
+                command.command,
+                self.name,
+                err,
+                exc_info=True,
+                stack_info=True,
+            )
+            return True
+        return still_set is not False
+
+    async def probe_if_current_command_still_set(self, time: datetime, command: LoadCommand) -> bool | None:
+        """Device hook of `is_current_command_still_set`: `False` = the confirmed command is gone.
+
+        Default: nothing is re-checked.
+        """
+        return True
 
     async def execute_command(self, time: datetime, command: LoadCommand) -> bool | None:
         _LOGGER.info("Executing command unimplemented %s", command)

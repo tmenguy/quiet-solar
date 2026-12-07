@@ -1080,7 +1080,7 @@ async def test_home_update_loads_solver_path(
     # QS-457: the battery launch is amps-gated — real commands and a tuple-returning father
     battery.current_command = None
     battery.running_command = None
-    battery.ensure_grid_charge_stopped = AsyncMock()
+    battery.commanded_grid_charge_power = MagicMock(return_value=0.0)
     battery.get_phase_amps_from_power_for_budgeting = lambda p: [p / 230.0, 0.0, 0.0]
     battery.father_device = MagicMock()
     battery.father_device.is_delta_current_acceptable = MagicMock(return_value=(True, [0.0, 0.0, 0.0]))
@@ -3229,7 +3229,7 @@ async def test_home_allocation_rejects_unauthorized_hungarian_assignment(
 
 
 # ---------------------------------------------------------------------------
-# QS-457 — battery launch gate (D2c), force-charge re-probe (D14), load gate (D13)
+# QS-457 — battery launch gate (D2c), load gate (D13); QS-491 — re-check (D4), release (D5)
 # ---------------------------------------------------------------------------
 
 _QS457_T0 = datetime(2026, 1, 15, 22, 0, tzinfo=pytz.UTC)
@@ -3350,68 +3350,6 @@ async def test_force_charge_delta_carried_to_loads(hass: HomeAssistant, home_con
     load.launch_command.assert_awaited()
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        "rewrite",
-        "never_written",
-        "attempt_grace",
-        "write_grace",
-        "refused_twice",
-        "full",
-        "running",
-        "no_plan",
-        "plan_differs",
-        "confirmed",
-        "not_forced",
-    ],
-)
-async def test_force_charge_reprobed_each_cycle(
-    hass: HomeAssistant, home_config_entry: ConfigEntry, caplog, case: str
-) -> None:
-    """AC-16 / D14: a running force charge whose device charge ended is re-written, bounded."""
-    reading = "3000" if case == "confirmed" else "0"
-    home, battery = await _qs457_home_with_battery(hass, home_config_entry, grid_reading=reading)
-    command = _force(3000.0)
-    battery.current_command = copy_command(command)
-    home._battery_plan_slot0 = copy_command(command)
-    home._battery_commands = []
-    home.is_delta_current_acceptable = MagicMock(return_value=(case != "refused_twice", [0.0, 0.0, 0.0]))
-    battery.is_value_full = MagicMock(return_value=case == "full")
-    if case != "never_written":
-        battery._grid_charge_last_write_time = _QS457_T0 - timedelta(seconds=600)
-    if case == "attempt_grace":
-        battery.mark_grid_charge_attempt(_QS457_T0 - timedelta(seconds=30))
-    elif case == "write_grace":
-        battery._grid_charge_last_write_time = _QS457_T0 - timedelta(seconds=30)
-    elif case == "running":
-        battery.running_command = copy_command(command)
-    elif case == "no_plan":
-        home._battery_plan_slot0 = None
-    elif case == "plan_differs":
-        home._battery_plan_slot0 = _force(2000.0)
-    elif case == "not_forced":
-        battery.current_command = copy_command(CMD_IDLE)
-
-    delta = await home._launch_battery_command(_QS457_T0)
-
-    if case in ("rewrite", "never_written"):
-        battery.execute_command.assert_awaited_once_with(_QS457_T0, command)
-        assert delta[0] == pytest.approx(3000.0 / home.voltage)
-        assert battery.grid_charge_attempt_age_s(_QS457_T0) == 0.0
-        return
-
-    battery.execute_command.assert_not_awaited()
-    assert delta == [0, 0, 0]
-    if case == "refused_twice":
-        assert caplog.text.count("FORBID battery command") == 1
-        caplog.clear()
-        delta = await home._launch_battery_command(_QS457_T0 + timedelta(seconds=10))
-        assert delta == [0, 0, 0]
-        assert "FORBID battery command" not in caplog.text
-        battery.execute_command.assert_not_awaited()
-
-
 async def _qs457_load_home(hass: HomeAssistant, home_config_entry: ConfigEntry, current_power: float | None):
     await hass.config_entries.async_setup(home_config_entry.entry_id)
     await hass.async_block_till_done()
@@ -3478,81 +3416,397 @@ async def test_load_reduction_launches_when_over_limit(
     assert any(c.args[1] == command for c in load.launch_command.call_args_list)
 
 
-@pytest.mark.parametrize("solve_raises", [False, True])
-async def test_battery_plan_slot0_captured_from_solve(
-    hass: HomeAssistant, home_config_entry: ConfigEntry, solve_raises: bool
+# ---------------------------------------------------------------------------
+# QS-491 — the battery through the real command pipeline: re-check (D4), release (D5), unload (D8)
+# ---------------------------------------------------------------------------
+
+_QS491_MAX_DISCHARGE = "number.qs491_max_discharge"
+_QS491_MAX_CHARGE = "number.qs491_max_charge"
+_QS491_W = {"unit_of_measurement": "W"}
+_QS491_GRID_ATTRS = {"unit_of_measurement": "W", "min": 0, "step": 1}
+
+
+@pytest.fixture
+def qs491_service_calls():
+    """Record number.set_value calls as (entity_id, value)."""
+    from homeassistant.core import ServiceRegistry
+
+    recorded: list[tuple[str, float]] = []
+
+    async def record_only(self, domain, service, service_data=None, **kwargs):
+        data = service_data or {}
+        if service == "set_value":
+            recorded.append((data.get("entity_id"), data.get("value")))
+
+    with patch.object(ServiceRegistry, "async_call", record_only):
+        yield recorded
+
+
+def _qs491_grid_writes(calls: list[tuple[str, float]]) -> list[float]:
+    return [v for e, v in calls if e == _GRID_NUMBER]
+
+
+def _qs491_t(seconds: float) -> datetime:
+    return _QS457_T0 + timedelta(seconds=seconds)
+
+
+async def _qs491_home_with_real_battery(
+    hass: HomeAssistant, home_config_entry: ConfigEntry, *, grid_reading: str = "0", with_limit_numbers: bool = False
+):
+    """A home with a QSBattery that keeps the real launch / probe / execute pipeline."""
+    from homeassistant.const import CONF_NAME
+
+    from custom_components.quiet_solar.const import (
+        CONF_BATTERY_CAPACITY,
+        CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER,
+        CONF_BATTERY_MAX_CHARGE_POWER_NUMBER,
+        CONF_BATTERY_MAX_CHARGE_POWER_VALUE,
+        CONF_BATTERY_MAX_DISCHARGE_POWER_NUMBER,
+        CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE,
+        CONF_IS_3P,
+        CONF_MONO_PHASE,
+    )
+    from custom_components.quiet_solar.ha_model.battery import QSBattery
+
+    await hass.config_entries.async_setup(home_config_entry.entry_id)
+    await hass.async_block_till_done()
+    home = hass.data[DOMAIN][DATA_HANDLER].home
+    home.home_mode = QSHomeMode.HOME_MODE_ON.value
+
+    conf = {
+        CONF_NAME: "Real Battery",
+        CONF_BATTERY_CAPACITY: 10000,
+        CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 6000,
+        CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 5000,
+        CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER: _GRID_NUMBER,
+        CONF_IS_3P: False,
+        CONF_MONO_PHASE: 1,
+    }
+    if with_limit_numbers:
+        conf[CONF_BATTERY_MAX_DISCHARGE_POWER_NUMBER] = _QS491_MAX_DISCHARGE
+        conf[CONF_BATTERY_MAX_CHARGE_POWER_NUMBER] = _QS491_MAX_CHARGE
+        hass.states.async_set(_QS491_MAX_DISCHARGE, "0", _QS491_W)
+        hass.states.async_set(_QS491_MAX_CHARGE, "6000", _QS491_W)
+    entry = MockConfigEntry(domain=DOMAIN, data={}, entry_id="qs491_battery", title="battery: real")
+    battery = QSBattery(hass=hass, config_entry=entry, home=home, **conf)
+    hass.states.async_set(_GRID_NUMBER, grid_reading, _QS491_GRID_ATTRS)
+    battery.father_device = home
+    home.physical_battery = battery
+    home._battery_commands = []
+    home.is_delta_current_acceptable = MagicMock(return_value=(True, [0.0, 0.0, 0.0]))
+    return home, battery
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "charge_ended",
+        "hand_set",
+        "stop_on_full_battery",
+        "in_flight",
+        "stacked",
+        "untrusted",
+        "full",
+        "gate_refused",
+        "hook_raises",
+        "limit_number_only",
+    ],
+)
+async def test_battery_recheck_current_command(
+    hass: HomeAssistant, home_config_entry: ConfigEntry, qs491_service_calls, caplog, case: str
 ) -> None:
-    """AC-16 / D14: update_loads keeps the plan's slot 0 before the pop; a failed solve leaves it None."""
-    home, battery = await _qs457_home_with_battery(hass, home_config_entry)
+    """QS-491 AC-7 (D4): with no command due, the confirmed command is re-launched when the number lost it."""
+    import logging
+
+    from custom_components.quiet_solar.home_model.commands import CMD_GREEN_CHARGE_AND_DISCHARGE
+
+    reading = {"hand_set": "1500", "stop_on_full_battery": "8000", "limit_number_only": "3000"}.get(case, "0")
+    home, battery = await _qs491_home_with_real_battery(
+        hass, home_config_entry, grid_reading=reading, with_limit_numbers=case == "limit_number_only"
+    )
+    green = copy_command(CMD_GREEN_CHARGE_AND_DISCHARGE)
+    battery.current_command = green if case == "hand_set" else _force(3000.0)
+    battery.is_value_full = MagicMock(return_value=case in ("stop_on_full_battery", "full"))
+    if case == "stop_on_full_battery":
+        battery.qs_battery_grid_charge_off_peak = False
+    elif case == "in_flight":
+        battery.running_command = _force(2000.0)
+        battery.running_command_last_launch = _QS457_T0
+    elif case == "stacked":
+        battery._stacked_command = _force(2000.0)
+    elif case == "untrusted":
+        battery._grid_charge_last_write_time = _qs491_t(-10)
+    elif case == "gate_refused":
+        home.is_delta_current_acceptable = MagicMock(return_value=(False, [1.0, 0.0, 0.0]))
+    elif case == "hook_raises":
+        battery.probe_if_current_command_still_set = AsyncMock(side_effect=RuntimeError("boom"))
+    elif case == "limit_number_only":
+        # the force-charge floor is off on the discharge number: never re-checked
+        hass.states.async_set(_QS491_MAX_DISCHARGE, "5000", _QS491_W)
+    home._battery_release_pending = True
+
+    with caplog.at_level(logging.DEBUG):
+        delta = await home._launch_battery_command(_QS457_T0)
+
+    assert home._battery_release_pending is False
+    expected = {"charge_ended": [3000], "hand_set": [0], "stop_on_full_battery": [0]}.get(case, [])
+    assert _qs491_grid_writes(qs491_service_calls) == expected
+    if case == "charge_ended":
+        assert battery.running_command == _force(3000.0)
+        assert delta[0] == pytest.approx(3000.0 / home.voltage)
+        return
+    if expected:
+        assert battery.running_command == battery.current_command
+        assert delta == [0, 0, 0]
+        return
+    assert delta == [0, 0, 0]
+    assert battery.running_command == (_force(2000.0) if case == "in_flight" else None)
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING and "FORBID" in r.getMessage()]
+    if case == "gate_refused":
+        assert "FORBID battery command" in caplog.text
+    if case == "hook_raises":
+        assert "Error while re-checking command" in caplog.text
+
+
+@pytest.mark.parametrize("why_zero", ["switch_off", "stop_only"])
+async def test_battery_recheck_stop_gated_on_asserted_value(
+    hass: HomeAssistant, home_config_entry: ConfigEntry, qs491_service_calls, why_zero: str
+) -> None:
+    """QS-491 F-001: a confirmed force charge that now asserts 0 is a reduction — never refused, no phantom delta."""
+    home, battery = await _qs491_home_with_real_battery(hass, home_config_entry, grid_reading="1000")
+    if why_zero == "switch_off":
+        battery.qs_battery_grid_charge_off_peak = False
+    else:
+        hass.states.async_set(_GRID_NUMBER, "1000", {"unit_of_measurement": "W", "min": 0, "max": 20})
+    battery.current_command = _force(3000.0)
+    battery.is_value_full = MagicMock(return_value=False)
+    home.is_delta_current_acceptable = MagicMock(return_value=(False, [9.0, 0.0, 0.0]))
+
+    delta = await home._launch_battery_command(_QS457_T0)
+
+    home.is_delta_current_acceptable.assert_not_called()
+    assert delta == [0, 0, 0]
+    assert _qs491_grid_writes(qs491_service_calls) == [0]
+
+
+async def test_battery_recheck_escalates(
+    hass: HomeAssistant, home_config_entry: ConfigEntry, qs491_service_calls, caplog
+) -> None:
+    """QS-491 AC-7: a number that never complies climbs the standard ladder to the lost-control clock."""
+    home, battery = await _qs491_home_with_real_battery(hass, home_config_entry, grid_reading="0")
+    battery.current_command = _force(3000.0)
+    battery.is_value_full = MagicMock(return_value=False)
+
+    await home._launch_battery_command(_QS457_T0)
+    assert _qs491_grid_writes(qs491_service_calls) == [3000]
+
+    elapsed = 0.0
+    for rung in range(1, 7):
+        assert battery.unresponsive_since is None
+        elapsed += 50 * rung + 1
+        await battery.check_and_relaunch_command(_qs491_t(elapsed))
+        assert battery.running_command_num_relaunch == rung
+
+    assert battery.unresponsive_since == _qs491_t(elapsed)
+    assert "Lost control of load" in caplog.text
+    # every relaunch re-wrote the consign the device refuses
+    assert _qs491_grid_writes(qs491_service_calls) == [3000] * 7
+
+
+def _qs491_release_start(battery, state: str) -> None:
+    from custom_components.quiet_solar.home_model.commands import CMD_IDLE as IDLE
+
+    if state == "confirmed":
+        battery.current_command = _force(3000.0)
+    elif state == "in_flight":
+        battery.running_command = _force(3000.0)
+    elif state == "in_flight_over_idle":
+        battery.current_command = copy_command(IDLE)
+        battery.running_command = _force(3000.0)
+    elif state in ("idle_in_flight_over_force", "idle_in_flight_force_stacked"):
+        battery.running_command = copy_command(IDLE)
+        if state == "idle_in_flight_over_force":
+            battery.current_command = _force(3000.0)
+        else:
+            battery.current_command = copy_command(IDLE)
+            battery._stacked_command = _force(3000.0)
+    elif state == "given_up":
+        battery.prev_command = _force(3000.0)
+    if battery.running_command is not None:
+        battery.running_command_first_launch = _qs491_t(-60)
+        battery.running_command_last_launch = _qs491_t(-60)
+        if not battery.running_command.is_off_or_idle():
+            # a force charge already climbing the ladder, its lost-control clock running
+            battery.running_command_num_relaunch = 3
+            battery.unresponsive_since = _qs491_t(-600)
+
+
+def _qs491_stub_solve_path(home) -> None:
     home.finish_setup = AsyncMock(return_value=True)
     home.update_loads_constraints = AsyncMock()
-    home.compute_non_controlled_forecast = AsyncMock(return_value=[])
-    home.get_solar_from_current_forecast = MagicMock(return_value=[])
-    home.is_delta_current_acceptable = MagicMock(return_value=(True, [0.0, 0.0, 0.0]))
+    home.check_loads_commands = AsyncMock(return_value=True)
+    home._last_solve_done = _QS457_T0
     home._chargers = []
-    home._last_solve_done = None
-    plan = [(_QS457_T0, _force(3000.0)), (_QS457_T0 + timedelta(minutes=15), copy_command(CMD_IDLE))]
-
-    class DummySolver:
-        def __init__(self, **kwargs):
-            pass
-
-        def solve(self, is_off_grid: bool):
-            if solve_raises:
-                raise RuntimeError("solver failure")
-            return [], [(t, copy_command(c)) for t, c in plan]
-
-    with patch("custom_components.quiet_solar.ha_model.home.PeriodSolver", DummySolver):
-        if solve_raises:
-            with pytest.raises(RuntimeError):
-                await home.update_loads(_QS457_T0)
-        else:
-            await home.update_loads(_QS457_T0)
-
-    if solve_raises:
-        assert home._battery_plan_slot0 is None
-        battery.launch_command.assert_not_awaited()
-    else:
-        assert home._battery_plan_slot0 == _force(3000.0)
-        # slot 0 was popped and launched after being captured
-        assert [c for _t, c in home._battery_commands] == [copy_command(CMD_IDLE)]
-        assert battery.launch_command.await_args.args[1] == _force(3000.0)
 
 
-async def test_pending_grid_charge_stop_retried_each_cycle(hass: HomeAssistant, home_config_entry: ConfigEntry) -> None:
-    """D11 (F-011): the battery block retries a switch-OFF stop that could not land."""
-    home, battery = await _qs457_home_with_battery(hass, home_config_entry, grid_reading="3000")
-    battery.qs_battery_grid_charge_off_peak = False
-    battery._grid_charge_stop_pending = True
-    battery.set_grid_charge_power = AsyncMock()
-    home._battery_commands = []
+@pytest.mark.parametrize(
+    "state",
+    [
+        "confirmed",
+        "in_flight",
+        "in_flight_over_idle",
+        "idle_in_flight_over_force",
+        "idle_in_flight_force_stacked",
+        "given_up",
+    ],
+)
+@pytest.mark.parametrize(
+    "mode",
+    [
+        QSHomeMode.HOME_MODE_OFF.value,
+        QSHomeMode.HOME_MODE_SENSORS_ONLY.value,
+        QSHomeMode.HOME_MODE_CHARGER_ONLY.value,
+        QSHomeMode.HOME_MODE_NO_SOLAR_NO_BATTERY.value,
+    ],
+)
+async def test_home_mode_release_battery(
+    hass: HomeAssistant, home_config_entry: ConfigEntry, qs491_service_calls, mode: str, state: str
+) -> None:
+    """QS-491 AC-9 (D5): a home mode that does not drive the battery releases it once, then leaves it alone."""
+    home, battery = await _qs491_home_with_real_battery(
+        hass, home_config_entry, grid_reading="3000", with_limit_numbers=True
+    )
+    _qs491_stub_solve_path(home)
+    _qs491_release_start(battery, state)
+    home.home_mode = mode
 
-    await home._launch_battery_command(_QS457_T0)
+    await home.update_loads(_QS457_T0)
 
-    battery.set_grid_charge_power.assert_awaited_once_with(0, _QS457_T0)
+    assert home._battery_release_pending is True
+    # the in-flight force charge is dropped: no rung, no lost-control clock inherited
+    assert battery.running_command == CMD_IDLE
+    # a release already in flight was relaunched once this cycle; a fresh one starts at rung 0
+    assert battery.running_command_num_relaunch == (1 if state.startswith("idle_in_flight") else 0)
+    assert battery.unresponsive_since is None
+    assert battery._stacked_command is None
+    assert _qs491_grid_writes(qs491_service_calls) == [0]
+    assert (_QS491_MAX_DISCHARGE, 5000) in qs491_service_calls
+
+    # the device echoes the grid number and the max charge, the discharge limit one cycle late
+    hass.states.async_set(_GRID_NUMBER, "0", _QS491_GRID_ATTRS)
+    await home.update_loads(_qs491_t(31))
+    assert battery.running_command == CMD_IDLE
+    hass.states.async_set(_QS491_MAX_DISCHARGE, "5000", _QS491_W)
+    await home.update_loads(_qs491_t(40))
+    assert battery.current_command == CMD_IDLE
+    assert battery.running_command is None
+
+    await home.update_loads(_qs491_t(45))
+    assert home._battery_release_pending is False
+
+    # later cycles write nothing: a manual value is left alone
+    hass.states.async_set(_GRID_NUMBER, "1500", _QS491_GRID_ATTRS)
+    await home.update_loads(_qs491_t(400))
+    await home.update_loads(_qs491_t(900))
+    assert _qs491_grid_writes(qs491_service_calls) == [0]
+    assert all(v != 3000 for _e, v in qs491_service_calls)
 
 
-async def test_remove_battery_releases_grid_charge(hass: HomeAssistant, home_config_entry: ConfigEntry) -> None:
-    """F-020: removing / unloading the battery releases the grid-charge number."""
-    home, battery = await _qs457_home_with_battery(hass, home_config_entry, grid_reading="3000")
-    battery.schedule_grid_charge_release = MagicMock()
+async def test_home_mode_release_relaunched_after_give_up(
+    hass: HomeAssistant, home_config_entry: ConfigEntry, qs491_service_calls
+) -> None:
+    """QS-491 AC-9 (D5): after an invalid-probe give-up of the release, it is launched again."""
+    from homeassistant.const import STATE_UNAVAILABLE
+
+    home, battery = await _qs491_home_with_real_battery(hass, home_config_entry, grid_reading="3000")
+    battery.current_command = _force(3000.0)
+    home.home_mode = QSHomeMode.HOME_MODE_OFF.value
+
+    hass.states.async_set(_GRID_NUMBER, STATE_UNAVAILABLE)
+    for k in range(10):
+        await home.update_loads(_qs491_t(4 * k))
+    # the tenth invalid probe gave the release up: nothing in flight, nothing confirmed
+    assert battery.running_command is None
+    assert battery.current_command is None
+    assert home._battery_release_pending is True
+
+    hass.states.async_set(_GRID_NUMBER, "3000", _QS491_GRID_ATTRS)
+    await home.update_loads(_qs491_t(60))
+    assert battery.running_command == CMD_IDLE
+    assert _qs491_grid_writes(qs491_service_calls) == [0]
+
+
+@pytest.mark.parametrize("case", ["never_commanded", "confirmed_idle", "home_mode_none", "disabled"])
+async def test_home_mode_release_skips_never_commanded_battery(
+    hass: HomeAssistant, home_config_entry: ConfigEntry, qs491_service_calls, case: str
+) -> None:
+    """QS-491 AC-9 (D5): a battery with no command of record is never written; nothing runs without a mode."""
+    home, battery = await _qs491_home_with_real_battery(hass, home_config_entry, grid_reading="3000")
+    home.home_mode = None if case == "home_mode_none" else QSHomeMode.HOME_MODE_SENSORS_ONLY.value
+    if case == "confirmed_idle":
+        battery.current_command = copy_command(CMD_IDLE)
+        battery.prev_command = _force(3000.0)
+    elif case in ("home_mode_none", "disabled"):
+        battery.current_command = _force(3000.0)
+    if case == "disabled":
+        battery._enabled = False
+
+    await home.update_loads(_QS457_T0)
+    await home.update_loads(_qs491_t(400))
+
+    assert qs491_service_calls == []
+    assert home._battery_release_pending is False
+    assert battery.running_command is None
+
+
+async def test_home_mode_release_error_is_logged(
+    hass: HomeAssistant, home_config_entry: ConfigEntry, caplog
+) -> None:
+    """QS-491 D5: a release that raises is logged, never propagated out of the cycle."""
+    home, battery = await _qs491_home_with_real_battery(hass, home_config_entry, grid_reading="3000")
+    battery.current_command = _force(3000.0)
+    battery.launch_command = AsyncMock(side_effect=RuntimeError("boom"))
+    home.home_mode = QSHomeMode.HOME_MODE_OFF.value
+
+    await home.update_loads(_QS457_T0)
+
+    assert "Error releasing the battery" in caplog.text
+
+
+async def test_release_marker_cleared_when_home_drives_battery(
+    hass: HomeAssistant, home_config_entry: ConfigEntry, qs491_service_calls
+) -> None:
+    """QS-491 D5: the battery block of a driving mode clears the release marker (the plan owns it again)."""
+    home, battery = await _qs491_home_with_real_battery(hass, home_config_entry, grid_reading="3000")
+    battery.current_command = _force(3000.0)
+    home.home_mode = QSHomeMode.HOME_MODE_SENSORS_ONLY.value
+    await home.update_loads(_QS457_T0)
+    assert home._battery_release_pending is True
+
+    _qs491_stub_solve_path(home)
+    home.home_mode = QSHomeMode.HOME_MODE_ON.value
+    await home.update_loads(_qs491_t(10))
+    assert home._battery_release_pending is False
+
+
+@pytest.mark.parametrize("pending", [False, True])
+@pytest.mark.parametrize(
+    "mode",
+    [QSHomeMode.HOME_MODE_ON.value, QSHomeMode.HOME_MODE_OFF.value, QSHomeMode.HOME_MODE_CHARGER_ONLY.value, None],
+)
+async def test_remove_battery_writes_nothing(
+    hass: HomeAssistant, home_config_entry: ConfigEntry, qs491_service_calls, mode, pending: bool
+) -> None:
+    """QS-491 D8 (F-011): a removed or disabled battery gets nothing written, whatever the mode."""
+    home, battery = await _qs491_home_with_real_battery(hass, home_config_entry, grid_reading="3000")
+    battery.current_command = _force(3000.0)
+    home.home_mode = mode
+    home._battery_release_pending = pending
 
     home.remove_device(battery)
+    await hass.async_block_till_done()
 
-    battery.schedule_grid_charge_release.assert_called_once_with()
+    assert qs491_service_calls == []
     assert home.physical_battery is None
-
-
-async def test_stop_only_number_stopped_by_battery_block(hass: HomeAssistant, home_config_entry: ConfigEntry) -> None:
-    """F-037: the home battery block stops a running force charge once the number cannot run one any more."""
-    home, battery = await _qs457_home_with_battery(hass, home_config_entry, grid_reading="3000")
-    hass.states.async_set(_GRID_NUMBER, "3000", {"unit_of_measurement": "W", "min": 0, "max": 20})
-    battery.current_command = _force(3000.0)
-    battery.set_grid_charge_power = AsyncMock()
-    home._battery_plan_slot0 = _force(3000.0)
-    home._battery_commands = [(_QS457_T0, _force(3000.0))]
-    home.is_delta_current_acceptable = MagicMock(return_value=(True, [0.0, 0.0, 0.0]))
-
-    await home._launch_battery_command(_QS457_T0)
-
-    battery.set_grid_charge_power.assert_any_await(0, _QS457_T0)
+    # QS-491 F-005: a pending release belongs to the removed battery, never to the next one
+    assert home._battery_release_pending is False

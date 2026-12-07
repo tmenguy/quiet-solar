@@ -567,4 +567,4 @@ LONG_ON_OFF_SWITCH_S = max(6 * CHANGE_ON_OFF_STATE_HYSTERESIS_S, max(4 * SOLVER_
 BATTERY_DEFAULT_EFFICIENCY_PERCENT = 95.0  # one-way charge / discharge efficiency
 BATTERY_GRID_CHARGE_POWER_QUANTUM_W = 50.0  # grid-charge power granularity
 BATTERY_HYBRID_PV_MARGIN = 0.1  # DC hybrid: forced power >= PV x (1 + margin), never curtail
-BATTERY_FORCE_CHARGE_REPROBE_GRACE_S = 60  # min delay between two re-writes of a running force charge
+BATTERY_GRID_CHARGE_READBACK_GRACE_S = 30  # QS-491 D3: a grid-charge reading younger than this after a write is stale

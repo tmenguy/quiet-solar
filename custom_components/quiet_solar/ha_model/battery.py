@@ -12,8 +12,8 @@ from homeassistant.const import (
 )
 
 from ..const import (
-    BATTERY_FORCE_CHARGE_REPROBE_GRACE_S,
     BATTERY_GRID_CHARGE_POWER_QUANTUM_W,
+    BATTERY_GRID_CHARGE_READBACK_GRACE_S,
     CONF_BATTERY_CHARGE_DISCHARGE_SENSOR,
     CONF_BATTERY_CHARGE_FROM_GRID_POWER_NUMBER,
     CONF_BATTERY_CHARGE_FROM_GRID_SWITCH,
@@ -37,11 +37,11 @@ from ..home_model.commands import (
 
 _LOGGER = logging.getLogger(__name__)
 
-# QS-457 D16: grid-charge number status (evaluated lazily, logs latched per status)
+# QS-457 D16 / QS-491 D6: grid-charge number status (evaluated lazily, logs latched per status)
 GRID_CHARGE_NUMBER_MISSING = "missing"
 GRID_CHARGE_NUMBER_INVALID = "invalid"  # min > 0: cannot even stop a charge, never written
-GRID_CHARGE_NUMBER_STOP_ONLY = "stop_only"  # max below one quantum: cannot run a charge, may still stop one
-GRID_CHARGE_NUMBER_UNUSABLE = "unusable"
+GRID_CHARGE_NUMBER_STOP_ONLY = "stop_only"  # max below one quantum: never runs a charge, only takes 0
+GRID_CHARGE_NUMBER_UNUSABLE = "unusable"  # unknown / unavailable: asserted, probed None, never written
 GRID_CHARGE_NUMBER_OK = "ok"
 
 
@@ -73,14 +73,9 @@ class QSBattery(HADeviceMixin, Battery):
 
         # QS switch "grid charge in off-peak hours" (D6), ON by default
         self.qs_battery_grid_charge_off_peak = True
+        # QS-491 D3: a reading younger than the grace after this write is stale
         self._grid_charge_last_write_time: datetime | None = None
-        self._grid_charge_last_attempt_time: datetime | None = None
         self._grid_charge_number_logged_status: str | None = None
-        # D11: a stop (switch OFF, or a command while the number was unusable) is
-        # retried until the number reads 0; `_stop_from` is the value being stopped
-        self._grid_charge_stop_pending = False
-        self._grid_charge_stop_from: int | None = None
-        self._grid_charge_last_forced_w: int | None = None
 
         self.attach_power_to_probe(self.charge_discharge_sensor)
 
@@ -133,9 +128,13 @@ class QSBattery(HADeviceMixin, Battery):
         else:
             raise ValueError("Invalid command")
 
-        # D11 / D16: switch OFF or number missing / invalid / unusable -> QS does not own the number
-        if not self.charge_from_grid:
+        # QS-491 D1 / D2: QS owns the grid-charge number whenever it is configured and
+        # not invalid — every command asserts a value on it, whatever the switch says
+        status = self._grid_charge_number_status()
+        if status in (GRID_CHARGE_NUMBER_MISSING, GRID_CHARGE_NUMBER_INVALID):
             ret["grid_charge_power"] = None
+        elif status == GRID_CHARGE_NUMBER_STOP_ONLY or not self.qs_battery_grid_charge_off_peak:
+            ret["grid_charge_power"] = 0.0
 
         if self.max_discharge_number is None:
             ret["max_discharging_power"] = None
@@ -145,6 +144,11 @@ class QSBattery(HADeviceMixin, Battery):
 
         return ret
 
+    def commanded_grid_charge_power(self, command: LoadCommand) -> float:
+        """Grid-charge power (W) the command really asserts on the number (QS-491 D2); 0 when none."""
+        grid = self._command_to_values(command)["grid_charge_power"]
+        return float(grid) if grid is not None else 0.0
+
     async def execute_command(self, time: datetime, command: LoadCommand) -> bool | None:
 
         if command.is_like(CMD_GREEN_CHARGE_ONLY):
@@ -152,24 +156,15 @@ class QSBattery(HADeviceMixin, Battery):
 
         cmd_to_vals = self._command_to_values(command)
         grid_charge_power = cmd_to_vals["grid_charge_power"]
-        is_forced = command.is_like(CMD_FORCE_CHARGE)
-        if grid_charge_power is not None and not is_forced:
+        if grid_charge_power is not None and grid_charge_power <= 0:
             # stop a forced charge before anything else
             await self.set_grid_charge_power(grid_charge_power, time)
-        elif (
-            grid_charge_power is None
-            and self.grid_charge_power_number is not None
-            and self.qs_battery_grid_charge_off_peak
-            and not is_forced
-        ):
-            # F-017: the number is unusable now — the stop is owed, retried until it reads 0
-            self._grid_charge_stop_pending = True
-            self._grid_charge_stop_from = None
         await self.set_max_discharging_power(
             cmd_to_vals["max_discharging_power"], snap_up=cmd_to_vals["max_discharging_power_snap_up"]
         )
         await self.set_max_charging_power(cmd_to_vals["max_charging_power"])
-        if grid_charge_power is not None and is_forced:
+        if grid_charge_power is not None and grid_charge_power > 0:
+            # start a forced charge last, once the limits are in place
             await self.set_grid_charge_power(grid_charge_power, time)
 
         return False
@@ -184,6 +179,10 @@ class QSBattery(HADeviceMixin, Battery):
             if grid_charge_power is None:
                 _LOGGER.debug("probe_if_command_set: battery probe_if_command_set ret None, grid charge power None")
                 return None
+            if not self._grid_charge_reading_trusted(time):
+                # QS-491 D3: the reading may predate our last write — it never confirms
+                _LOGGER.debug("probe_if_command_set: grid charge reading untrusted, written too recently")
+                return False
             grid_write, grid_landed = self._grid_charge_number_target(expected_grid_charge, warn=False)
             grid_matches = self._number_reading_matches(
                 self.grid_charge_power_number, grid_charge_power, grid_landed, grid_write, self.max_charging_power
@@ -292,7 +291,7 @@ class QSBattery(HADeviceMixin, Battery):
             warn=warn,
         )
 
-    # ---- QS-457: grid-charge power number (D3, D11, D14, D15, D16) ----
+    # ---- QS-457 / QS-491: grid-charge power number (ownership, read-back guard, re-check) ----
 
     def _grid_charge_number_status(self) -> str:
         """Lazily evaluated status of the grid-charge number; logs latched per status (D16)."""
@@ -312,7 +311,7 @@ class QSBattery(HADeviceMixin, Battery):
                 # min > 0 cannot stop a charge
                 status = GRID_CHARGE_NUMBER_INVALID
             elif entity_max_w is not None and entity_max_w < BATTERY_GRID_CHARGE_POWER_QUANTUM_W:
-                # max below one quantum cannot run a charge (F-021) but may still stop one (F-031)
+                # max below one quantum cannot run a charge (F-021) but still takes the stop (F-031, D6)
                 status = GRID_CHARGE_NUMBER_STOP_ONLY
             else:
                 status = GRID_CHARGE_NUMBER_OK
@@ -383,9 +382,15 @@ class QSBattery(HADeviceMixin, Battery):
         return int(round(value))
 
     async def set_grid_charge_power(self, power: float | None, time: datetime | None = None, blocking: bool = False):
-        """Write the grid-charge power (W): > 0 starts a forced charge, 0 stops it."""
+        """Write the grid-charge power (W): > 0 starts a forced charge, 0 stops it.
+
+        QS-491 D3: the write is skipped only when a TRUSTED reading already holds the
+        landed value — a reading younger than the grace may predate the last write.
+        """
         if power is None:
             return
+        if time is None:
+            time = datetime.now(pytz.UTC)
         status = self._grid_charge_number_status()
         if status != GRID_CHARGE_NUMBER_OK and not (status == GRID_CHARGE_NUMBER_STOP_ONLY and power == 0):
             # D16: a missing / invalid / unavailable number is never written; a low-max one only takes a stop
@@ -395,16 +400,14 @@ class QSBattery(HADeviceMixin, Battery):
             return
 
         val, expected_w = self._grid_charge_number_target(float(power))
-        if power > 0:
-            self._grid_charge_last_forced_w = expected_w
-        if self._number_reading_matches(
+        if self._grid_charge_reading_trusted(time) and self._number_reading_matches(
             self.grid_charge_power_number, self.get_grid_charge_power(), expected_w, val, self.max_charging_power
         ):
             return
 
         data: dict[str, Any] = {ATTR_ENTITY_ID: self.grid_charge_power_number, number.ATTR_VALUE: val}
         _LOGGER.info("set_grid_charge_power: battery %s %s", val, self.grid_charge_power_number)
-        self._grid_charge_last_write_time = time if time is not None else datetime.now(pytz.UTC)
+        self._grid_charge_last_write_time = time
         try:
             await self.hass.services.async_call(number.DOMAIN, number.SERVICE_SET_VALUE, data, blocking=blocking)
         except Exception as e:
@@ -412,79 +415,42 @@ class QSBattery(HADeviceMixin, Battery):
                 "set_grid_charge_power: battery error setting grid charge power %s", e, exc_info=True, stack_info=True
             )
 
-    async def request_grid_charge_stop(self, time: datetime | None = None) -> None:
-        """Switch OFF (D11): stop a running forced charge now, and keep retrying until the number reads 0."""
-        self._grid_charge_stop_pending = True
-        reading = self.get_grid_charge_power()
-        self._grid_charge_stop_from = reading if reading else self._grid_charge_last_forced_w
-        await self.set_grid_charge_power(0, time)
-
-    def schedule_grid_charge_release(self) -> None:
-        """Unload / removal (F-020): write 0 while QS owns the number, so no forced charge outlives QS."""
-        if self.grid_charge_power_number is None or not self.qs_battery_grid_charge_off_peak:
-            return
-        self.hass.async_create_task(self.set_grid_charge_power(0))
-
-    async def ensure_grid_charge_stopped(self, time: datetime | None = None) -> None:
-        """Retry a pending stop (called every home cycle); clears once the number reads 0.
-
-        Switch ON: the pending stop drops as soon as the plan force-charges again
-        (the number is the plan's). Switch OFF: a reading that differs from the
-        stopped value is a manual takeover (F-019) — QS lets it be. Retries are
-        spaced by the re-probe grace so an echo-less device is not re-written
-        every cycle.
-        """
-        if (
-            not self._grid_charge_stop_pending
-            and self.qs_battery_grid_charge_off_peak
-            and self._grid_charge_number_status() == GRID_CHARGE_NUMBER_STOP_ONLY
-            and (self.get_grid_charge_power() or 0) > 0
-        ):
-            # F-037: the number can no longer run a charge but still reads one — whatever the
-            # plan (a stale force charge is confirmed by the probe and never executed), stop it
-            self._grid_charge_stop_pending = True
-            self._grid_charge_stop_from = None
-        if not self._grid_charge_stop_pending:
-            return
-        reading = self.get_grid_charge_power()
-        current = self.current_command
-        stop_done = reading == 0
-        if self.qs_battery_grid_charge_off_peak:
-            # the plan owns the number again only while it can actually run a force charge (F-037)
-            stop_done = stop_done or (
-                current is not None and current.is_like(CMD_FORCE_CHARGE) and self.charge_from_grid
-            )
-        elif reading is not None and self._grid_charge_stop_from is not None and reading != self._grid_charge_stop_from:
-            _LOGGER.info(
-                "QSBattery %s: grid-charge number set to %s W by hand after the switch OFF, left untouched",
-                self.name,
-                reading,
-            )
-            stop_done = True
-        if stop_done:
-            self._grid_charge_stop_pending = False
-            return
-        if time is None:
-            time = datetime.now(pytz.UTC)
-        age = self.grid_charge_write_age_s(time)
-        if age is not None and age < BATTERY_FORCE_CHARGE_REPROBE_GRACE_S:
-            return
-        await self.set_grid_charge_power(0, time)
-
     def grid_charge_write_age_s(self, time: datetime) -> float | None:
-        """Seconds since the last grid-charge write (None = never) — D14 grace."""
+        """Seconds since the last grid-charge write (None = never)."""
         if self._grid_charge_last_write_time is None:
             return None
         return (time - self._grid_charge_last_write_time).total_seconds()
 
-    def grid_charge_attempt_age_s(self, time: datetime) -> float | None:
-        """Seconds since the last D14 re-probe attempt (None = never)."""
-        if self._grid_charge_last_attempt_time is None:
-            return None
-        return (time - self._grid_charge_last_attempt_time).total_seconds()
+    def _grid_charge_reading_trusted(self, time: datetime) -> bool:
+        """QS-491 D3: a reading is trusted when QS never wrote the number, or wrote it at least the grace ago.
 
-    def mark_grid_charge_attempt(self, time: datetime) -> None:
-        self._grid_charge_last_attempt_time = time
+        A clock stepped back before the last write (negative age) counts as trusted,
+        like every other clock comparison of the command pipeline (`_seconds_since`).
+        """
+        elapsed = self._seconds_since(time, self._grid_charge_last_write_time)
+        return elapsed is None or elapsed >= BATTERY_GRID_CHARGE_READBACK_GRACE_S
+
+    async def probe_if_current_command_still_set(self, time: datetime, command: LoadCommand) -> bool | None:
+        """QS-491 D4: does the grid-charge number still hold the value of the confirmed command?
+
+        Grid leg only — the max-charge / max-discharge numbers are not re-checked.
+        A charge is not re-checked on a full battery (an unknown SOC is not full);
+        an untrusted reading is not a mismatch.
+        """
+        expected = self._command_to_values(command)["grid_charge_power"]
+        if expected is None:
+            return True
+        if expected > 0 and self.is_value_full(self.current_charge):
+            return True
+        reading = self.get_grid_charge_power()
+        if reading is None:
+            return None
+        if not self._grid_charge_reading_trusted(time):
+            return True
+        grid_write, grid_landed = self._grid_charge_number_target(expected, warn=False)
+        return self._number_reading_matches(
+            self.grid_charge_power_number, reading, grid_landed, grid_write, self.max_charging_power
+        )
 
     def _number_entity_writable(self, entity_id: str) -> bool:
         """False while the number entity is unknown/unavailable (U4).

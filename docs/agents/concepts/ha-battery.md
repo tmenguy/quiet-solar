@@ -159,39 +159,71 @@ they match vacuously (a fully-unconfigured battery probes `True`, not
   it; its state must drop to 0 when the device charge ends and its `min`
   must be 0. The legacy `battery_charge_from_grid_switch` key is popped and
   ignored (debug log) — QS never drives a switch.
-- **Validity** (D16, evaluated lazily): `min > 0` → invalid, never written
-  (it cannot stop a charge); a `max` below one quantum → not plannable but a
-  stop (0) is still written (error logged once for either), unknown/unavailable → unusable (info logged once); the log latch
-  re-arms when the status changes. Invalid/unusable → `charge_from_grid` is
-  False and nothing is written.
-- **`charge_from_grid`** (D9) = number usable **and** the QS switch
-  `qs_battery_grid_charge_off_peak` ON (created only with a number, ON by
-  default, restored). Switch OFF → `grid_charge_power` is `None` for every
-  command (no write, the probe ignores the number); turning it OFF by hand
-  stops the charge through `request_grid_charge_stop` — 0 written at once,
-  then retried by the home (`ensure_grid_charge_stopped`, ≤ 1 per 60 s)
-  until the number reads 0, the plan force-charges again (switch ON), or a
-  value set by hand shows up (manual takeover) — never on restore; any
-  toggle forces the next solve. A non-forced command that finds the number
-  unusable owes the same stop (latched, retried), and the per-cycle check
-  owes it on its own while the number's `max` is below one quantum yet it
-  still reads a charge (a stale force charge is confirmed by the probe and
-  never re-executed); removing / unloading the
-  battery (`schedule_grid_charge_release`, from `QSHome.remove_device`)
-  writes 0 while QS owns the number.
+- **Validity** (D16, evaluated lazily; QS-491 D6): `min > 0` → invalid,
+  never written (it cannot stop a charge); a `max` below one quantum
+  (`BATTERY_GRID_CHARGE_POWER_QUANTUM_W`) → `stop_only`: never plans a charge,
+  only 0 is written (error logged once for either); unknown / unavailable →
+  `unusable` (info logged once). The log latch re-arms when the status
+  changes. `charge_from_grid` is True only on a number `ok`.
+- **Ownership** (QS-491 D1 / D2): QS owns the number whenever it is
+  configured and not invalid — every battery command asserts a value on it,
+  whatever the switch says, and a different reading is QS's to correct (a
+  manual value is overwritten while the home drives the battery; a manual
+  charge needs a home mode that does not drive it). `_command_to_values`
+  gives `grid_charge_power`: `None` on a number missing or invalid; `0.0` on
+  `stop_only` under every command; on `ok` or `unusable`, the consign under
+  `CMD_FORCE_CHARGE` with the switch ON, else `0.0`. An unusable number is
+  still asserted: the probe answers `None`, the command is not acked and the
+  standard invalid-probe give-up (10 probes) applies — the next solve
+  launches it again (info logs only). A number reporting `unknown` until its
+  first write is `unusable` the same way: every battery command then cycles
+  through that give-up. A negative reading on a signed number is now
+  overwritten with 0 (QS-457 F-039 reversed).
+- **Switch** (D9; QS-491 D7): `qs_battery_grid_charge_off_peak` (created only
+  with a number, ON by default, restored). A toggle, outside restore, only
+  forces the next solve: with it OFF the solver plans no force charge and
+  every command asserts 0, so the stop rides on the next slot-0 command, or
+  on the in-flight command re-probed against 0.
+- **Read-back guard** (QS-491 D3): a reading is trusted only when QS never
+  wrote the number or its last write is at least
+  `BATTERY_GRID_CHARGE_READBACK_GRACE_S` (30 s) old
+  (`_grid_charge_reading_trusted`, a clock stepped back counts as trusted).
+  An untrusted reading never confirms (the probe answers `False`) and never
+  skips a write (`set_grid_charge_power` skips only on a trusted matching
+  reading). The grace covers a device echo of ~10 s and ends before the
+  first relaunch rung (50 s).
 - **Mapping** (D7): `CMD_FORCE_CHARGE(P)` → discharge floor, max-charge =
   `max_charging_power` (wide open), then `P` to the grid number (snap down,
-  write time stamped). Any other command writes 0 **first**. The probe
-  compares the landed value; a 0 reading never confirms a charge.
+  write time stamped) **last**. A grid value of 0 is written **first**. The
+  probe compares the landed value; a 0 reading never confirms a charge.
+- **Unload / disable** (QS-491 D8): a removed or disabled battery gets
+  nothing written — QS-457's F-020 unload write of 0 is gone. A device
+  charge left running bounds itself (hence the short-lived device charge
+  recommended below).
 - **Quantum** (D15): `grid_charge_quantum_w = max(50 W, number step)`.
 - **Chargers** (D8): during a force charge,
   `get_current_battery_asked_change_for_outside_production_system()`
   returns 0 — a forced charge is not a solar budget.
-- **Re-probe** (D14): the home re-writes a running force charge when the
-  device charge ended (number reads 0), bounded by the
-  `grid_charge_attempt_age_s` / `grid_charge_write_age_s` grace (60 s) —
-  see [qs-home-orchestrator.md](qs-home-orchestrator.md). A short-lived
-  device-side charge is recommended (safe if QS stops).
+- **Re-check** (QS-491 D4, replaces QS-457's D14 re-probe):
+  `probe_if_current_command_still_set` is the battery's hook of the pipeline
+  re-check — grid leg only (the limit numbers are not re-checked): expected
+  `None` → still set; a charge on a full battery → still set (an unknown SOC
+  is not full); unreadable → `None`; untrusted → still set; else the
+  landed-value comparison. The home re-launches the confirmed command on a
+  mismatch (see [qs-home-orchestrator.md](qs-home-orchestrator.md)): a
+  device charge that ended early is written again, a hand-set value is
+  corrected, a late echo of a stopped charge is stopped. A number that
+  never complies climbs the standard ladder to the lost-control clock
+  (`unresponsive_since`, one "Lost control of load" ERROR per episode; no
+  notification for a battery), then is re-written every 300 s. A
+  short-lived device-side charge is recommended (safe if QS stops).
+- **Release** (QS-491 D5): in the home modes that do not drive the battery
+  (`off`, `sensors only`, `charger only`, `no solar no battery`) the home
+  releases it once (`CMD_IDLE`: 0 on the grid number, limits back to max)
+  when QS has something to undo — see
+  [qs-home-orchestrator.md](qs-home-orchestrator.md). A release whose
+  `CMD_IDLE` never confirms (a limit number that refuses) keeps climbing the
+  ladder (300 s writes, one lost-control ERROR per episode).
 
 ## Lifecycle
 
