@@ -5,8 +5,10 @@ Read this before changing an agent, its model or the renderer.
 ## One template per agent
 
 Each agent is one Jinja template, `scripts/qs/agent_templates/qs-<name>.md.j2`,
-that `[% extends "_base.md.j2" %]` and fills the `frontmatter` and `body`
-blocks; shared prose lives in macros in `_macros.md.j2`.
+that extends `_base.md.j2` and fills its `frontmatter` and `body` blocks
+— except the two planners, which extend `_planner.md.j2`, and the two
+implement agents, which extend `_implement.md.j2`. Shared prose lives in
+macros in `_macros.md.j2`.
 `scripts/qs/render_agents.py` renders every template into the gitignored
 `.claude/agents/`. The template is the source: an edit to a rendered file
 is lost at the next render, and a doc must never link to one (a fresh

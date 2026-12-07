@@ -13,7 +13,7 @@ rules) at the start of a session. Everything else is read on demand:
 | [adversarial-review.md](adversarial-review.md) | you spawn reviewers or run the code-review loop |
 | [quality-gate.md](quality-gate.md) | a gate run fails in a way its output does not explain, or you change the gate or CI |
 | [issue-links.md](issue-links.md) | you file an issue from a task, record a discovery, or read what blocks an issue |
-| `docs/workflow/split.md` | a task may hold several releases, or its story has a `Split` section |
+| [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |
 
@@ -96,10 +96,11 @@ failure, stop and ask the user. Exit 3 means the test tooling is missing:
 ## Doc maintenance
 
 `docs/agents/` holds short docs tied to the source they describe by a
-`covers:` frontmatter list. When a change touches a covered source file,
-the gate's doc-drift check lists the docs to settle: update each one, or
-add one line to the task's story,
-`Doc-OK: <doc path> — <why the doc stays true>`.
+`covers:` frontmatter list. The planner decides, for each doc the plan
+makes stale: an acceptance criterion to update it, or a story line
+`Doc-OK: <doc path> — <why the doc stays true>`. The implementer does
+the same for a stale doc the plan did not foresee. The gate's doc-drift
+check, locally and in CI, fails a change that leaves one unsettled.
 
 ## Issues from a task
 
@@ -110,7 +111,8 @@ add one line to the task's story,
   a discovery line in the story, offered as a follow-up at the end of
   the review loop. Format and link rules: [issue-links.md](issue-links.md).
 - A bug never splits. A feature too large for one PR may be split into
-  slices: `docs/workflow/split.md`.
+  slices, and a split dropped: [split.md](split.md) ("Dropping a
+  split").
 
 ## Commits
 
