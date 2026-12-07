@@ -15,7 +15,8 @@ the reference.
 | no argument | everything CI checks, on the whole tree, in one process | the user, or an agent on the user's request |
 | `--ci <job>` | one CI job: `lint`, `typecheck`, `shard --shard N`, `aggregate`, `doc-drift` | `.github/workflows/pr-quality.yml` |
 | `--lane-check` | the task issue's lane labels against the change set | CI |
-| `--seed-testmon` | rebuilds `.testmondata`; no coverage, no verdict | finish-task, after a merge |
+| `--seed-testmon` | rebuilds `.testmondata` beside the current one and swaps it in on success; no coverage, no verdict | `finish_task.py`, after a merge that brought other changes |
+| `--adopt-testmon <path>` | copies a healthy baseline over the checkout's | `finish_task.py`, after a merge that brought nothing else |
 
 The no-argument run and `--ci` are a plain path: fixed commands in a
 fixed order, no change-set detection, no cache, no testmon. A shortcut
@@ -85,10 +86,19 @@ code the PR did not change.
 
 `.testmondata` (gitignored) records which tests cover which code.
 `scripts/worktree-setup.sh` copies the main checkout's baseline into each
-new worktree, and finish-task refreshes the main checkout's baseline after
-a merge. A stale baseline is safe: it makes testmon select more tests,
-never fewer. `python scripts/qs/quality_gate.py --seed-testmon` rebuilds
-it from scratch.
+new worktree. After a merge, `finish_task.py` refreshes the main
+checkout's baseline: it copies the worktree's baseline when the merge
+left main's tree identical to the branch's, and otherwise starts a
+detached `--seed-testmon`. A seed builds the new baseline in a side file
+and replaces the old one only on success, so the checkout always has a
+baseline. A stale or copied baseline is safe: testmon keys on content,
+so it selects more tests, never fewer.
+
+When `--impacted` finds uncovered changed lines on a warm baseline, it
+rebuilds the baseline and runs the whole suite once before giving its
+verdict. Each such run is recorded as one JSON line in
+`qs-gate-journal.jsonl` under the common git directory (date, branch,
+duration, verdict of the second pass).
 
 ## Raw `pytest`
 

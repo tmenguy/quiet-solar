@@ -101,8 +101,9 @@ Never treat a green `--impacted` as a substitute for the CI gate.
 Fail-safe: a corrupt / non-SQLite `.testmondata` makes the gate select
 *all* tests (rebuild from scratch), never silently under-select. New
 worktrees seed `.testmondata` + `.mypy_cache` from the main worktree
-(`worktree-setup.sh`); `finish-task` refreshes the main baseline via
-`--seed-testmon` after a merge.
+(`worktree-setup.sh`); after a merge, `finish_task.py` refreshes the main
+baseline: a copy of the worktree's baseline when main's tree equals the
+branch's, otherwise a detached `--seed-testmon`.
 
 **Self-healing reliability (QS-283).** A killed/crashed `--impacted`
 run can leave the testmon DB and the accumulated coverage out of sync —
@@ -117,8 +118,8 @@ the baseline from scratch (purge + coverage reset) and re-checks **once**
 as a clean select-all. A false FAIL recovers to PASS; a genuine gap still
 FAILs (no false PASS). A select-all run's FAIL is already ground truth, so
 no wasted retry fires there. `--seed-testmon` is likewise a true
-from-scratch rebuild, so a reseed against an advanced baseline fully
-re-fingerprints instead of finding "0 changed". **Manual file deletion is
+from-scratch rebuild, built in a side file and swapped in on success, so
+the checkout is never left without a baseline. **Manual file deletion is
 never required.**
 
 **Keeping the testmon SELF-tests out of the fast loop (QS-276).** The
