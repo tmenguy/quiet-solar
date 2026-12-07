@@ -22,7 +22,7 @@ def _load(name: str) -> dict:
 
 
 # stale.yml was deleted on main (9db87a91): the bot is gone, so its
-# scale:epic exemption pin (B4) went with it.
+# exemption pin (B4) went with it.
 def test_stale_workflow_removed() -> None:
     assert not (WORKFLOWS / "stale.yml").exists()
 

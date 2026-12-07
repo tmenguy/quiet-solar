@@ -32,9 +32,7 @@ import targets  # type: ignore[import-not-found]
 CLASSES: frozenset[str] = frozenset({"build", "deep", "frontier", "light", "fast"})
 
 # Every lane, derived from targets.py (tuples → stable order).
-LANES: tuple[str, ...] = tuple(f"{k}-{t}" for k in targets.KINDS for t in targets.TARGETS) + tuple(
-    f"epic-{t}" for t in targets.TARGETS
-)
+LANES: tuple[str, ...] = tuple(f"{k}-{t}" for k in targets.KINDS for t in targets.TARGETS)
 
 # --- one complete class → model row per harness (D4/D17/D18/D20) ------------
 # Keys mirror render_agents._HARNESSES (test-enforced). Claude Code takes
@@ -96,7 +94,6 @@ _FLAT: dict[str, str] = {
     "qs-plan-slice-auditor": "deep",  # QS-472 D9: reads code, runs in every create-plan round
     "qs-diag-root-cause-skeptic": "deep",
     "qs-diag-fix-minimalist": "frontier",
-    "qs-decompose-epic": "frontier",  # QS-340: a planning conversation, like create-plan
     "qs-implement-task": "build",
     "qs-implement-setup-task": "build",
     "qs-review-blind-hunter": "deep",

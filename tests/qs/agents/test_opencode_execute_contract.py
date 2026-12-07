@@ -1,6 +1,6 @@
 """Pin the OpenCode auto-execute contract (AC-4 / AC-5 / AC-6).
 
-OpenCode mid-pipeline agents (create-plan, diagnose-task, decompose-epic,
+OpenCode mid-pipeline agents (create-plan, diagnose-task,
 implement-task, implement-setup-task) must instruct the agent to RUN
 ``new_context`` via the Bash tool and verify the binary
 ``status == "session_created"`` AND the resolved agent name contract.
@@ -60,7 +60,6 @@ SUBSTITUTION_REMINDER = "**Before running** — substitute"
 
 OPENCODE_EXECUTE_AGENTS = (
     "qs-create-plan",
-    "qs-decompose-epic",
     "qs-diagnose-task",
     "qs-implement-task",
     "qs-implement-setup-task",

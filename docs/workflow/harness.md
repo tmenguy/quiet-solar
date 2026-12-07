@@ -9,8 +9,8 @@ with different mechanics:
 | OpenCode        | `.opencode/agents/`| UI agent picker    | HTTP API: POST /session + POST /session/<id>/prompt_async (no reload) | `permission:` block   |
 | Codex (future)  | `.codex/agents/`   | TBD                | TBD                           | TBD                   |
 
-On Claude the three planners (`qs-create-plan`, `qs-diagnose-task`,
-`qs-decompose-epic`) also hold the `Artifact` tool, to publish the
+On Claude the two planners (`qs-create-plan`, `qs-diagnose-task`)
+also hold the `Artifact` tool, to publish the
 alignment check's explanation page (QS-458).
 
 **Why no Cursor row?** Cursor was dropped in QS-357. It natively reads

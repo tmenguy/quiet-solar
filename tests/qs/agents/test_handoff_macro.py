@@ -353,8 +353,9 @@ _ORCHESTRATOR_FILES = sorted(f"{stem}.md" for stem in render_agents.ORCHESTRATOR
 
 
 def test_orchestrator_file_list_is_populated() -> None:
-    # QS-455: 8 orchestrators — the review and verify phases are gone.
-    assert len(_ORCHESTRATOR_FILES) == 8
+    # QS-455: the review and verify phases are gone; QS-473: so is
+    # decompose-epic — 7 orchestrators.
+    assert len(_ORCHESTRATOR_FILES) == 7
 
 
 @pytest.mark.parametrize("mode", ["unbound", "bound"])

@@ -18,7 +18,7 @@ import pytest
 from tests.qs._fake_github import FakeGitHub
 
 N = 472
-LABELS = "kind:feature,target:factory,scale:task"
+LABELS = "kind:feature,target:factory"
 MARKER = f"> Narrowed to slice 1 — the later slices are its sub-issues (story QS-{N}, section Split)."
 ROWS = [
     ("1 — Slice one", f"#{N}", "the first part", "—"),
@@ -138,7 +138,7 @@ def test_check_prints_the_parsed_plan_without_any_gh_call(
         {
             "slice": 2,
             "title": "Slice two",
-            "labels": ["kind:feature", "target:factory", "scale:task"],
+            "labels": ["kind:feature", "target:factory"],
             "body": (
                 f"Slice 2 of QS-{N}\n\n## Why this exists\n\nWhy 2.\n\n## Scope\n\n- scope 2\n\n## Done when\n\n- done 2"
             ),
@@ -148,7 +148,7 @@ def test_check_prints_the_parsed_plan_without_any_gh_call(
         {
             "slice": 3,
             "title": "Slice three",
-            "labels": ["kind:feature", "target:factory", "scale:task"],
+            "labels": ["kind:feature", "target:factory"],
             "body": (
                 f"Slice 3 of QS-{N}\n\n## Why this exists\n\nWhy 3.\n\n## Scope\n\n- scope 3\n\n## Done when\n\n- done 3"
             ),
@@ -167,7 +167,7 @@ def test_check_reads_issue_numbers_follow_ups_and_the_chain_order(
         ("3 — Slice three", "(to file)", "the third part", f"#{N}"),
     ]
     prose = PROSE + "\n\nFollow-ups handed over: #481, #482"
-    briefs = [_brief(2, "Slice two", "`kind:feature`, `target:product`, `scale:task`"), BRIEFS[1]]
+    briefs = [_brief(2, "Slice two", "`kind:feature`, `target:product`"), BRIEFS[1]]
 
     rc, out = _run(capsys, tmp_path, _story(rows, briefs, prose), "--check")
 
@@ -175,7 +175,7 @@ def test_check_reads_issue_numbers_follow_ups_and_the_chain_order(
     assert out["order"] == [3, 2]
     assert out["follow_ups"] == [481, 482]
     assert [(s["slice"], s["issue"], s["blocked_by"]) for s in out["slices"]] == [(2, 500, 3), (3, None, f"#{N}")]
-    assert out["slices"][0]["labels"] == ["kind:feature", "target:product", "scale:task"]
+    assert out["slices"][0]["labels"] == ["kind:feature", "target:product"]
 
 
 def _hash(capsys: pytest.CaptureFixture[str], tmp_path: Path, story: str) -> str:
@@ -273,13 +273,12 @@ MALFORMED = {
     "a-row-blocked-by-itself": _story(_three("", f"#{N}", "slice 3")),
     "no-labels": _story(briefs=[BRIEFS[0], _HEAD3 + _HEADINGS]),
     "labels-after-two-blank-lines": _story(briefs=[BRIEFS[0], _HEAD3 + f"\nLabels: {LABELS}\n\n" + _HEADINGS]),
-    "labels-without-a-target": _story(briefs=[BRIEFS[0], _brief(3, "Slice three", "kind:feature,scale:task")]),
+    "labels-without-a-target": _story(briefs=[BRIEFS[0], _brief(3, "Slice three", "kind:feature")]),
     "labels-with-two-targets": _story(
-        briefs=[BRIEFS[0], _brief(3, "Slice three", "kind:feature,target:factory,target:product,scale:task")]
+        briefs=[BRIEFS[0], _brief(3, "Slice three", "kind:feature,target:factory,target:product")]
     ),
-    "labels-of-a-bug": _story(briefs=[BRIEFS[0], _brief(3, "Slice three", "kind:bug,target:factory,scale:task")]),
-    "labels-of-an-epic": _story(briefs=[BRIEFS[0], _brief(3, "Slice three", "target:factory,scale:epic")]),
-    "labels-without-a-scale": _story(briefs=[BRIEFS[0], _brief(3, "Slice three", "kind:feature,target:factory")]),
+    "labels-of-a-bug": _story(briefs=[BRIEFS[0], _brief(3, "Slice three", "kind:bug,target:factory")]),
+    "labels-without-a-kind": _story(briefs=[BRIEFS[0], _brief(3, "Slice three", "target:factory,scale:epic")]),
     "text-before-the-first-heading": _story(
         briefs=[BRIEFS[0], BRIEFS[1].replace("#### Why this exists", "Intro.\n\n#### Why this exists")]
     ),
@@ -288,8 +287,24 @@ MALFORMED = {
     "headings-out-of-order": _story(
         briefs=[BRIEFS[0], BRIEFS[1].replace("#### Scope", "#### X").replace("#### Done when", "#### Scope")]
     ),
-    "declares-a-parent-epic": _story(briefs=[BRIEFS[0], BRIEFS[1] + "\nRefs #467\n"]),
 }
+
+
+@pytest.mark.parametrize(
+    "labels",
+    ["kind:feature,target:factory", "kind:feature,target:factory,scale:task", "target:product, kind:feature"],
+)
+@pytest.mark.parametrize("extra", ["", "\nRefs #12\n"], ids=["plain", "with-refs"])
+def test_brief_labels_two_axes(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path, labels: str, extra: str
+) -> None:
+    """QS-473 (AC-9, C10): a brief's labels are a two-axis declaration
+    holding ``kind:feature`` — ``scale:task`` neither required nor refused —
+    and a ``Refs #N`` in its text is accepted."""
+    rc, _out = _run(capsys, tmp_path, _story(briefs=[BRIEFS[0], _brief(3, "Slice three", labels) + extra]), "--check")
+    assert rc == 0
+    rc, _out = _run(capsys, tmp_path, _story(briefs=[BRIEFS[0], _brief(3, "Slice three", "kind:bug,target:factory")]), "--check")
+    assert rc != 0
 
 
 @pytest.mark.parametrize("name", sorted(MALFORMED))
@@ -392,7 +407,7 @@ def _block(*lines: str, eol: str = "\n") -> str:
 def test_run_files_the_chain_then_retitles_the_task(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    briefs = [BRIEFS[0], _brief(3, "Slice three", "kind:feature, target:product, scale:task")]
+    briefs = [BRIEFS[0], _brief(3, "Slice three", "kind:feature, target:product")]
 
     rc, out = _run(capsys, tmp_path, _story(briefs=briefs))
 
@@ -435,8 +450,8 @@ def test_run_files_the_chain_then_retitles_the_task(
     }
     two, three = gh.issue(500), gh.issue(501)
     assert (two.title, three.title) == ("Slice two", "Slice three")
-    assert two.labels == ["kind:feature", "target:factory", "scale:task"]
-    assert three.labels == ["kind:feature", "target:product", "scale:task"]
+    assert two.labels == ["kind:feature", "target:factory"]
+    assert three.labels == ["kind:feature", "target:product"]
     assert two.body == (
         f"Slice 2 of QS-{N}\n\n## Why this exists\n\nWhy 2.\n\n## Scope\n\n- scope 2\n\n## Done when\n\n- done 2\n\n"
         + _block(f"- Born from: #{N}", f"- Blocked by: #{N}")
@@ -873,7 +888,7 @@ def test_a_refused_retitle_is_recorded_and_stops_before_the_hand_over(
 
 @pytest.mark.parametrize("marked", [False, True])
 def test_a_bug_never_splits(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path, marked: bool) -> None:
-    gh.issue(N).labels = ["kind:bug", "target:factory", "scale:task"]
+    gh.issue(N).labels = ["kind:bug", "target:factory"]
     if marked:
         gh.issue(N).body = MARKER + "\n\nOriginal request\n"
 

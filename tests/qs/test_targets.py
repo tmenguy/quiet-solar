@@ -66,7 +66,6 @@ def targets_fixture():
         ("LICENSE", "neutral"),
         # --- enumerated neutral (silent) ---
         ("docs/stories/QS-332.story.md", "neutral"),
-        ("docs/epics/QS-321.md", "neutral"),
         ("README.md", "neutral"),
         # --- unknown fallthrough (FYI-printed by the gate) ---
         ("some/random/path.txt", "unknown"),
@@ -86,47 +85,48 @@ def test_classify_tests_qs_beats_product_tests(targets) -> None:
     assert targets.classify("tests/test_constraints.py") == "product"
 
 
+def test_classify_former_neutral_prefix(targets) -> None:
+    """QS-473 (AC-3): ``docs/epics/`` is no longer an enumerated neutral
+    prefix — a path under it falls through to ``unknown``."""
+    assert targets.classify("docs/epics/QS-1.md") == "unknown"
+
+
 # ---------------------------------------------------------------------------
 # parse_axes()
 # ---------------------------------------------------------------------------
 
 
 def test_parse_axes_task_lane(targets) -> None:
-    axes = targets.parse_axes(["kind:bug", "target:product", "scale:task"])
-    assert axes == {
-        "kind": "bug",
-        "target": "product",
-        "scale": "task",
-        "lane": "bug-product",
-    }
+    axes = targets.parse_axes(["kind:bug", "target:product"])
+    assert axes == {"kind": "bug", "target": "product", "lane": "bug-product"}
 
 
-def test_parse_axes_epic_lane(targets) -> None:
-    axes = targets.parse_axes(["scale:epic", "target:factory", "pinned"])
-    assert axes == {
-        "kind": "",
-        "target": "factory",
-        "scale": "epic",
-        "lane": "epic-factory",
-    }
+@pytest.mark.parametrize(
+    "extra", [[], ["scale:task"], ["scale:other"], ["scale:task", "scale:epic"]]
+)
+def test_parse_axes_ignores_scale_labels(targets, extra: list[str]) -> None:
+    """QS-473 (AC-1): two axes only — a ``scale:*`` label is an unknown
+    label like any other, never read."""
+    axes = targets.parse_axes(["kind:bug", "target:product", *extra])
+    assert axes == {"kind": "bug", "target": "product", "lane": "bug-product"}
 
 
 def test_parse_axes_unlabelled_is_empty(targets) -> None:
     axes = targets.parse_axes(["bug", "area:solver"])
-    assert axes == {"kind": "", "target": "", "scale": "", "lane": ""}
+    assert axes == {"kind": "", "target": "", "lane": ""}
 
 
 def test_parse_axes_conflicting_axis_is_empty(targets) -> None:
     """Two labels on the same axis → that axis is ambiguous → empty."""
-    axes = targets.parse_axes(
-        ["target:product", "target:factory", "kind:bug", "scale:task"]
-    )
+    axes = targets.parse_axes(["target:product", "target:factory", "kind:bug"])
     assert axes["target"] == ""
     assert axes["lane"] == ""
 
 
 def test_parse_axes_incomplete_has_no_lane(targets) -> None:
-    axes = targets.parse_axes(["kind:feature", "target:factory"])
+    axes = targets.parse_axes(["kind:feature"])
+    assert axes["lane"] == ""
+    axes = targets.parse_axes(["target:factory"])
     assert axes["lane"] == ""
 
 
@@ -135,46 +135,61 @@ def test_parse_axes_incomplete_has_no_lane(targets) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_validate_declaration_complete_task(targets) -> None:
-    ok, missing, message = targets.validate_declaration(
-        ["kind:feature", "target:factory", "scale:task", "enhancement"]
-    )
+@pytest.mark.parametrize(
+    "labels",
+    [
+        ["kind:feature", "target:factory"],
+        ["kind:feature", "target:factory", "enhancement"],
+        ["kind:bug", "target:product", "scale:task"],
+        ["kind:bug", "target:product", "scale:epic", "area:solver"],
+    ],
+)
+def test_validate_declaration_two_axes(targets, labels: list[str]) -> None:
+    """QS-473 (AC-2, C3): valid iff exactly one ``kind:*`` and exactly one
+    ``target:*``, each holding a known value, whatever else is present."""
+    ok, missing, message = targets.validate_declaration(labels)
     assert ok
     assert missing == []
     assert message == ""
 
 
-def test_validate_declaration_complete_epic(targets) -> None:
-    """An epic-shaped declaration validates as itself — no kind expected."""
-    ok, missing, message = targets.validate_declaration(
-        ["scale:epic", "target:product"]
-    )
-    assert ok
-    assert missing == []
-    assert message == ""
-
-
-def test_validate_declaration_epic_with_kind_is_invalid(targets) -> None:
-    """Review-fix #01: the remedy for an epic carrying a kind is an
-    EXECUTABLE `--remove-label` command (previously nothing was printed
-    at all — an agent obeying the output entered a fail loop)."""
-    ok, _missing, message = targets.validate_declaration(
-        ["scale:epic", "target:product", "kind:bug"]
-    )
+@pytest.mark.parametrize(
+    ("labels", "expected_missing"),
+    [
+        (["target:product"], ["kind"]),
+        (["kind:bug"], ["target"]),
+        (["kind:bug", "kind:feature", "target:product"], ["kind"]),
+        (["kind:bug", "target:product", "target:factory"], ["target"]),
+        (["kind:chore", "target:product"], ["kind"]),
+        (["scale:task"], ["target", "kind"]),
+    ],
+)
+def test_validate_declaration_two_axes_refusals(
+    targets, labels: list[str], expected_missing: list[str]
+) -> None:
+    """QS-473 (AC-2, C3): a missing, double or unknown-valued axis is
+    refused; ``missing`` names only ``target`` / ``kind``; the first line
+    carries no ``(task)`` / ``(epic)`` shape; no command adds or removes a
+    ``scale:*`` label."""
+    ok, missing, message = targets.validate_declaration(labels)
     assert not ok
-    assert 'gh issue edit <N> --remove-label "kind:bug"' in message
+    assert missing == expected_missing
+    first = message.splitlines()[0]
+    assert first.startswith("incomplete lane declaration: ")
+    assert "(task)" not in message
+    assert "(epic)" not in message
+    assert "scale:" not in message
 
 
 def test_validate_declaration_empty_labels(targets) -> None:
     ok, missing, message = targets.validate_declaration(["bug"])
     assert not ok
-    assert set(missing) == {"kind", "target", "scale"}
+    assert missing == ["target", "kind"]
     # Review-fix #01: every printed command is placeholder-free (apart
-    # from <N>, which callers substitute) and runnable verbatim — only
-    # the DETERMINISTIC label (scale:task) appears in a command; the
+    # from <N>, which callers substitute) and runnable verbatim — the
     # user-chosen axes are prose, never `a|b` alternatives baked into
-    # the command.
-    assert 'gh issue edit <N> --add-label "scale:task"' in message
+    # the command. With nothing to remove, no command is printed at all.
+    assert "run exactly as printed" not in message
     assert "kind:bug|kind:feature" not in message
     assert "target:product|target:factory" not in message
     assert "kind:bug / kind:feature" in message
@@ -183,14 +198,11 @@ def test_validate_declaration_empty_labels(targets) -> None:
 
 
 def test_validate_declaration_partial_reports_only_missing_axes(targets) -> None:
-    ok, missing, message = targets.validate_declaration(
-        ["kind:bug", "scale:task"]
-    )
+    ok, missing, message = targets.validate_declaration(["kind:bug"])
     assert not ok
     assert missing == ["target"]
-    # Nothing deterministic to add and nothing to remove → NO verbatim
-    # command is printed (running one would create junk labels); the
-    # choice is prose.
+    # Nothing to remove → NO verbatim command is printed (running one
+    # would create junk labels); the choice is prose.
     assert "run exactly as printed" not in message
     assert 'gh issue edit <N> --add-label "' not in message
     assert 'gh issue edit <N> --remove-label "' not in message
@@ -200,7 +212,7 @@ def test_validate_declaration_partial_reports_only_missing_axes(targets) -> None
 
 def test_validate_declaration_two_targets_is_invalid(targets) -> None:
     ok, missing, message = targets.validate_declaration(
-        ["kind:bug", "target:product", "target:factory", "scale:task"]
+        ["kind:bug", "target:product", "target:factory"]
     )
     assert not ok
     assert "target" in missing
@@ -211,33 +223,23 @@ def test_validate_declaration_two_targets_is_invalid(targets) -> None:
 
 def test_validate_declaration_two_kinds_is_invalid(targets) -> None:
     ok, missing, message = targets.validate_declaration(
-        ["kind:bug", "kind:feature", "target:product", "scale:task"]
+        ["kind:bug", "kind:feature", "target:product"]
     )
     assert not ok
     assert "kind" in missing
     assert 'gh issue edit <N> --remove-label "kind:bug,kind:feature"' in message
 
 
-def test_validate_declaration_two_scales_is_invalid(targets) -> None:
-    ok, missing, message = targets.validate_declaration(
-        ["kind:bug", "target:product", "scale:task", "scale:epic"]
-    )
-    assert not ok
-    assert "scale" in missing
-    assert 'gh issue edit <N> --remove-label "scale:epic,scale:task"' in message
-    assert "scale:task / scale:epic" in message
-
-
 @pytest.mark.parametrize(
     ("labels", "stray", "choices"),
     [
         (
-            ["kind:chore", "target:product", "scale:task"],
+            ["kind:chore", "target:product"],
             "kind:chore",
             "kind:bug / kind:feature",
         ),
         (
-            ["kind:bug", "target:banana", "scale:task"],
+            ["kind:bug", "target:banana"],
             "target:banana",
             "target:product / target:factory",
         ),
@@ -260,77 +262,10 @@ def test_validate_declaration_non_canonical_value_remediation_converges(
     assert "|" not in message
 
 
-def test_validate_declaration_non_canonical_scale_still_adds_task_default(
-    targets,
-) -> None:
-    """`scale:sprint` is removed AND the deterministic `scale:task`
-    default is still offered as a runnable command."""
-    _ok, _missing, message = targets.validate_declaration(
-        ["kind:bug", "target:product", "scale:sprint"]
-    )
-    assert 'gh issue edit <N> --remove-label "scale:sprint"' in message
-    assert 'gh issue edit <N> --add-label "scale:task"' in message
-
-
-def test_validate_declaration_epic_shape_message_has_no_kind(targets) -> None:
-    """Shape-aware: an epic missing its target is not asked to grow a kind."""
-    ok, missing, message = targets.validate_declaration(["scale:epic"])
-    assert not ok
-    assert missing == ["target"]
-    assert "kind:" not in message
-
-
-# ---------------------------------------------------------------------------
-# parse_parent_epic()
-# ---------------------------------------------------------------------------
-
-
-def test_parse_parent_epic_structured_section(targets) -> None:
-    body = "intro\n\n### Parent epic\n\n321\n\nmore text\n"
-    assert targets.parse_parent_epic(body) == 321
-
-
-def test_parse_parent_epic_structured_with_hash(targets) -> None:
-    body = "### Parent epic\n#321\n"
-    assert targets.parse_parent_epic(body) == 321
-
-
-def test_parse_parent_epic_structured_beats_refs(targets) -> None:
-    """The structured field wins over free-text cross-refs (review PC-05)."""
-    body = "Refs #999\n\n### Parent epic\n\n321\n"
-    assert targets.parse_parent_epic(body) == 321
-
-
-def test_parse_parent_epic_refs_fallback(targets) -> None:
-    body = "some description\n\nRefs #321\n"
-    assert targets.parse_parent_epic(body) == 321
-
-
-def test_parse_parent_epic_no_response_falls_back_to_refs(targets) -> None:
-    body = "### Parent epic\n\n_No response_\n\nRefs #321\n"
-    assert targets.parse_parent_epic(body) == 321
-
-
-@pytest.mark.parametrize("value", ["QS-321", "qs-321", "QS-#321"])
-def test_parse_parent_epic_accepts_the_repo_issue_convention(
-    targets, value: str
-) -> None:
-    """Review-fix #01: the forms hint "e.g. 321" but the repo's own
-    convention spells issues `QS-321` — the structured field must not
-    silently drop it (letting a stray `Refs` elsewhere win)."""
-    body = f"Refs #999\n\n### Parent epic\n\n{value}\n"
-    assert targets.parse_parent_epic(body) == 321
-
-
-def test_parse_parent_epic_refs_is_case_insensitive(targets) -> None:
-    """Review-fix #01: GitHub's own keyword matching is case-insensitive,
-    and `_PARENT_EPIC_SECTION` already is — `refs #321` must count."""
-    assert targets.parse_parent_epic("some text\n\nrefs #321\n") == 321
-
-
-def test_parse_parent_epic_none(targets) -> None:
-    assert targets.parse_parent_epic("plain body, no epic") is None
-    assert targets.parse_parent_epic("") is None
+def test_targets_has_no_removed_names(targets) -> None:
+    """QS-473 (C2): the third axis and the parent-epic parser are gone."""
+    assert not hasattr(targets, "SCALES")
+    assert not hasattr(targets, "parse_parent_epic")
 
 
 # ---------------------------------------------------------------------------
@@ -351,20 +286,3 @@ def test_main_classifies_paths(targets, capsys: pytest.CaptureFixture[str]) -> N
 def test_main_no_args_errors(targets) -> None:
     with pytest.raises(SystemExit):
         targets.main([])
-
-
-def test_setup_task_parent_epic_section_round_trips(targets) -> None:
-    """QS-340: the body form ``qs-setup-task`` now writes — a ``### Parent
-    epic`` section — parses to the declared epic even when the child's
-    scope text carries a stray ``Refs #M`` (the fallback that attached
-    #370 to #369)."""
-    body = (
-        "**Epic document:** [docs/epics/QS-340.md](https://x/blob/main/docs/epics/QS-340.md)\n"
-        "\n"
-        "Scope of the child. For history, Refs #369.\n"
-        "\n"
-        "### Parent epic\n"
-        "\n"
-        "#340\n"
-    )
-    assert targets.parse_parent_epic(body) == 340

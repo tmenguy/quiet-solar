@@ -3,7 +3,7 @@
 The section is sliced from its heading to the next heading and its
 whitespace flattened, so the tokens may wrap. The ``Lanes & axes`` key
 list names the four new ``context.py`` keys, each in backticks (a bare
-``parent`` would match ``parent_epic``).
+``parent`` would match ``parent_story``).
 """
 
 from __future__ import annotations

@@ -134,9 +134,6 @@ move between four modes; DIAGNOSE is the durable default.
 
 ### DIAGNOSE (default)
 
-- **Parent epic.** If `parent_epic_doc` from `context.py` is non-empty,
-  read that epic document before scoping — it may be older than `main`;
-  `git show origin/main:docs/epics/QS-<parent_epic>.md` gives the latest.
 - **Parent task.** When `parent` from `context.py` is not null, read the
   parent's story before scoping, in this order: `git fetch origin main`
   (if it fails, say so and go on with the same order); then
@@ -213,16 +210,13 @@ move between four modes; DIAGNOSE is the durable default.
   `kind:feature`, which its own planner may split.
 - **Iceberg check.** Is the root cause local, or the tip of something
   generic? If iceberg → create a superseding issue labelled
-  `kind:feature,target:product,scale:task` (or, for an epic,
-  `target:product,scale:epic` and **no kind**) with
+  `kind:feature,target:product` with
   `python scripts/qs/create_issue.py --title … --body … --labels … --parent {{issue}}`
   (QS-467: a sub-issue of this bug, with no blocker) —
   quoted as in the issue offer of the alignment check (FINALIZE, below):
   the title in single quotes, the body in a multi-line single-quoted
   heredoc — carrying the full
-  diagnosis and a back-link ("Supersedes #<N>" — never `Refs #<N>`, in
-  any letter case: `targets.parse_parent_epic` would read the bug as the
-  new issue's parent epic). Before filing — and again on any re-run —
+  diagnosis and a back-link ("Supersedes #<N>"). Before filing — and again on any re-run —
   look for an open issue whose body says "Supersedes #<N>", this bug's
   own marker — never by title, which a re-run may word differently
   (`gh issue list --state open --search "\"Supersedes #<N>\" in:body" --json number,title,body`,

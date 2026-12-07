@@ -113,7 +113,6 @@ def test_unknown_phase_emits_error_json_and_exits_nonzero(tmp_path: Path) -> Non
     "implement-task",
     "implement-setup-task",
     "diagnose-task",
-    "decompose-epic",
     "finish-task",
     "release",
 ])

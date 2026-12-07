@@ -58,15 +58,14 @@ class RenderError(RuntimeError):
 
 # Orchestrators are exactly the agents a phase maps to (single source of
 # truth: ``launchers/phases.py`` — which imports nothing from here, so no
-# cycle). 8 stems.
+# cycle). 7 stems.
 ORCHESTRATORS: frozenset[str] = frozenset(PHASE_TO_AGENT.values())
 
-# The five orchestrators whose phase protocol varies by lane; they carry
+# The four orchestrators whose phase protocol varies by lane; they carry
 # the lane file inlined and the ``lane_paragraph`` macro.
 LANE_AWARE: frozenset[str] = frozenset(
     {
         "qs-create-plan",
-        "qs-decompose-epic",
         "qs-diagnose-task",
         "qs-implement-task",
         "qs-implement-setup-task",

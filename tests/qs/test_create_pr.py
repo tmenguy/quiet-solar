@@ -1,10 +1,9 @@
-"""Tests for ``scripts/qs/create_pr.py`` — epic linkage + Lane note (QS-332 B5).
+"""Tests for ``scripts/qs/create_pr.py`` — the Lane note (QS-332 B5).
 
-Machine-owned, no agent involvement: the parent epic is resolved from
-the issue body (``targets.parse_parent_epic``) and appended as ``Refs``
-inside the fixes-line slot; a cross-target diff injects a ``## Lane
-note`` section recomputed from ``targets.classify`` — never relayed
-from gate output.
+Machine-owned, no agent involvement: a cross-target diff injects a
+``## Lane note`` section recomputed from ``targets.classify`` — never
+relayed from gate output. The PR body always holds ``Fixes #<issue>``
+and never a ``Refs`` line of the script's own (QS-473 C6).
 """
 
 from __future__ import annotations
@@ -120,12 +119,12 @@ Fixes #42
 Generated with [Claude Code](https://claude.com/claude-code)"""
 
 
-def test_no_epic_no_crossing_body_is_byte_identical_to_today(
+def test_no_crossing_body_is_byte_identical_to_today(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fake_run, seen = _make_fake_run(
-        issue_body="no epic here",
-        issue_labels=["kind:feature", "target:factory", "scale:task"],
+        issue_body="plain brief",
+        issue_labels=["kind:feature", "target:factory"],
         changed_files=["scripts/qs/targets.py", "docs/workflow/lanes/bug-product.md"],
     )
     _run_main(monkeypatch, fake_run)
@@ -133,18 +132,31 @@ def test_no_epic_no_crossing_body_is_byte_identical_to_today(
     assert json.loads(capsys.readouterr().out)["pr_number"] == 99
 
 
-def test_declared_parent_epic_appends_refs_in_fixes_slot(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    "labels",
+    [
+        ["kind:feature", "target:factory"],
+        ["kind:feature", "target:factory", "scale:task"],
+        ["target:factory", "scale:epic"],
+    ],
+    ids=["two-labels", "with-scale-task", "with-scale-epic"],
+)
+def test_body_never_adds_refs(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], labels: list[str]
 ) -> None:
+    """QS-473 (AC-5, C6): a ``Refs #N`` in the issue body adds nothing —
+    the PR body holds ``Fixes #<issue>`` and no ``Refs``; no issue is
+    refused for its labels, and a ``scale:*`` label changes nothing."""
     fake_run, seen = _make_fake_run(
-        issue_body="intro\n\nRefs #321\n",
-        issue_labels=["kind:feature", "target:factory", "scale:task"],
+        issue_body="intro\n\nRefs #321\n\n### Parent epic\n\n#321\n",
+        issue_labels=labels,
         changed_files=["scripts/qs/targets.py"],
     )
     _run_main(monkeypatch, fake_run)
     body = _created_body(seen)
-    # Pinned placement (review planner): inside the existing fixes-line slot.
-    assert "\nFixes #42\nRefs #321\n" in body
+    assert body == _expected_plain_body()
+    assert "Refs" not in body
+    assert json.loads(capsys.readouterr().out)["pr_number"] == 99
 
 
 def test_crossing_diff_injects_lane_note(
@@ -152,7 +164,7 @@ def test_crossing_diff_injects_lane_note(
 ) -> None:
     fake_run, seen = _make_fake_run(
         issue_body="",
-        issue_labels=["kind:feature", "target:factory", "scale:task"],
+        issue_labels=["kind:feature", "target:factory"],
         changed_files=[
             "scripts/qs/targets.py",
             "custom_components/quiet_solar/solver.py",
@@ -173,31 +185,26 @@ def test_no_crossing_means_no_lane_note(
 ) -> None:
     fake_run, seen = _make_fake_run(
         issue_body="",
-        issue_labels=["kind:bug", "target:product", "scale:task"],
+        issue_labels=["kind:bug", "target:product"],
         changed_files=["custom_components/quiet_solar/solver.py", "tests/test_solver.py"],
     )
     _run_main(monkeypatch, fake_run)
     assert "## Lane note" not in _created_body(seen)
 
 
-def test_null_labels_still_emits_the_parent_epic_refs(
+def test_null_labels_degrade_to_no_lane_note(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Review-fix #03: with a bare ``.get("labels", [])`` a
-    ``"labels": null`` response was caught by the broad ``except
-    TypeError`` and silently dropped a perfectly readable parent-epic
-    ``Refs`` (and any Lane note). The epic comes from the BODY — a null
-    labels field must not cost it."""
+    """Review-fix #03: a ``"labels": null`` response is valid JSON; it
+    degrades to no declared target — no Lane note — and the PR is
+    otherwise intact."""
     fake_run, seen = _make_fake_run(
-        issue_body="intro\n\nRefs #321\n",
         null_labels=True,
-        changed_files=["scripts/qs/targets.py"],
+        changed_files=["custom_components/quiet_solar/solver.py"],
     )
     _run_main(monkeypatch, fake_run)
     body = _created_body(seen)
-    assert "\nFixes #42\nRefs #321\n" in body
-    # No declared target is resolvable, so no Lane note — but the PR is
-    # otherwise intact.
+    assert body == _expected_plain_body()
     assert "## Lane note" not in body
 
 
@@ -241,7 +248,7 @@ def test_non_dict_issue_json_degrades_to_todays_body(
 def test_issue_view_failure_degrades_to_todays_body(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A failing ``gh issue view`` must not block the PR — no Refs, no note."""
+    """A failing ``gh issue view`` must not block the PR — no note."""
     fake_run, seen = _make_fake_run(
         issue_view_rc=1,
         changed_files=["custom_components/quiet_solar/solver.py"],
@@ -250,46 +257,20 @@ def test_issue_view_failure_degrades_to_todays_body(
     assert _created_body(seen) == _expected_plain_body()
 
 
-# ---------------------------------------------------------------------------
-# QS-340: an epic never gets a PR — `Fixes #<epic>` would close it
-# ---------------------------------------------------------------------------
-
-
-def test_epic_issue_is_refused_before_any_pr_lookup_or_push(
+def test_issue_lookup_happens_once_and_reads_the_labels_only(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The epic × factory lane lands its doc through ``epic_doc.py land``;
-    ``create_pr.py`` refuses a ``scale:epic`` issue before it looks up an
-    existing PR or pushes anything."""
-    fake_run, seen = _make_fake_run(
-        issue_body="",
-        issue_labels=["target:factory", "scale:epic"],
-        changed_files=["docs/epics/QS-42.md"],
-    )
-    with pytest.raises(SystemExit) as exc:
-        _run_main(monkeypatch, fake_run)
-    assert exc.value.code == 1
-    out = json.loads(capsys.readouterr().out)
-    assert "epic" in out["error"]
-    assert "epic_doc.py land" in out["detail"]
-    assert not [c for c in seen if c[:3] == GH_PR_LIST]
-    assert not [c for c in seen if c[:3] == GIT_PUSH]
-    assert not [c for c in seen if c[:3] == GH_PR_CREATE]
-    # Still exactly one issue lookup.
-    assert len([c for c in seen if c[:3] == GH_ISSUE_VIEW]) == 1
-
-
-def test_issue_lookup_happens_once_even_for_a_task(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+    """The one ``gh issue view`` call (it feeds the Lane note) asks for the
+    labels only, and precedes the PR lookup and the push."""
     fake_run, seen = _make_fake_run(
         issue_body="Refs #321\n",
-        issue_labels=["kind:feature", "target:factory", "scale:task"],
+        issue_labels=["kind:feature", "target:factory"],
         changed_files=["scripts/qs/x.py"],
     )
     _run_main(monkeypatch, fake_run)
-    assert len([c for c in seen if c[:3] == GH_ISSUE_VIEW]) == 1
-    # The lookup precedes the PR lookup and the push.
+    views = [c for c in seen if c[:3] == GH_ISSUE_VIEW]
+    assert len(views) == 1
+    assert views[0][views[0].index("--json") + 1] == "labels"
     heads = [c[:3] for c in seen]
     assert heads.index(GH_ISSUE_VIEW) < heads.index(GH_PR_LIST) < heads.index(GIT_PUSH)
-    assert "\nFixes #42\nRefs #321\n" in _created_body(seen)
+    assert "Refs" not in _created_body(seen)

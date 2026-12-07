@@ -66,8 +66,8 @@ worktree where the user will invoke `/create-plan`.
 worktree where the user will activate `qs-create-plan`.
 [% endif %]
 
-**Be fast and automatic, *except* the single lane/epic question when
-the declaration is missing (step 1b). Do NOT analyze the input.** Don't
+**Be fast and automatic, *except* the single lane question when the
+declaration is missing (step 1b). Do NOT analyze the input.** Don't
 read log files, don't research the codebase, don't propose designs.
 Pass the text through to the GitHub issue verbatim. Deep analysis is
 [% if harness == "claude" %]
@@ -125,8 +125,8 @@ python scripts/qs/fetch_issue.py --issue {{N}}
 ```
 
 Capture `issue_number`, `title`, `body`, `labels`, plus the lane axes
-`kind` / `target` / `scale` / `lane`, `parent_epic`, and
-`declaration_complete` from the JSON. Lane handling is step 1b.
+`kind` / `target` / `lane` and `declaration_complete` from the JSON.
+Lane handling is step 1b.
 
 **Otherwise** (new issue):
 - **Plan file** — read it; use its title as issue title; body is the full
@@ -141,89 +141,49 @@ labels — every task is born fully declared:
 python scripts/qs/create_issue.py --title "{{title}}" --body "{{body}}" --labels "{{labels}}"
 ```
 
-e.g. `--labels "kind:bug,target:product,scale:task"`. If a parent epic
-was declared, end the issue body with a `### Parent epic` section whose
-next line is `#{{epic}}` — never a bare `Refs #…` line, which the parser
-fallback would read as the parent epic (QS-340).
+e.g. `--labels "kind:bug,target:product"`.
 
 Capture `issue_number` from the JSON output.
 
 ### 1b. Lane declaration (QS-332 — the one permitted question)
 
-Every issue carries exactly one lane: `kind:*` + `target:*` +
-`scale:task` for tasks, `target:*` + `scale:epic` (and **no kind**) for
-epics. `scale:task` is the implicit default — never ask "task or
-epic?" separately — but it is always applied explicitly as a label.
+Every issue carries exactly one lane: exactly one `kind:*` label
+(`bug` / `feature`) and exactly one `target:*` label (`product` /
+`factory`) — nothing else (QS-473).
 
 **Existing issue (`--issue N`):** if `declaration_complete` is `true`,
-use the declaration as-is and ask nothing (epic linkage included:
-whatever the body says, or nothing). If it is `false`, ask the user for
-exactly the missing axes in ONE question, and — since a question is
-being asked anyway — include the optional "part of an epic? (#N /
-none)" iff the body carries no parent-epic declaration. Then backfill
-the full label set onto the issue before proceeding:
+use the declaration as-is and ask nothing. If it is `false`, ask the
+user for exactly the missing axes in ONE question, then backfill the
+labels onto the issue before proceeding:
 
 ```bash
 gh issue edit {{N}} --add-label "{{missing labels}}"
 ```
 
-If an epic was given, also append a `### Parent epic` section — but
-**never** with `gh issue edit --body`, which replaces the whole body and
-would wipe the issue text. Append, don't overwrite:
-
-1. Read the current body: `gh issue view {{N}} --json body --jq .body`.
-2. Append `\n\n### Parent epic\n#{{epic}}\n` to it.
-3. Write the result to a temp file **outside** the worktree.
-4. `gh issue edit {{N}} --body-file <tmp>`.
-5. Remove the temp file.
-
 The issue on GitHub always ends up fully declared — `setup_task.py`
 refuses to proceed otherwise.
 
 **New issue (free text / plan file):** ask ONE question for the lane —
-the 6 options: `bug` / `feature` (product), `harness bug` /
-`harness feature` (factory), `epic product` / `epic factory` — plus the
-optional "part of an epic? (#N / none)". Skip the question **only when
-the user's request contains an explicit lane name or explicit axis
-values** ("bug", "harness feature", "kind:bug target:factory",
-"epic product", ...); anything else — however suggestive the text —
-means ask. This is a bright line, not text analysis, so the "do NOT
-analyze the input" rule stands.
-
-### 1c. Epic lanes (QS-340)
-
-An epic has **no implement phase and no PR**: its output is a rationale
-document `docs/epics/QS-<N>.md` on `main` plus **child issues**.
-
-- **`epic-factory`** — run step 2 like a task, with
-  `NEXT_PHASE = decompose-epic`: `setup_task.py` cuts a
-  **short-lived docs-only worktree** for the `decompose-epic` session,
-  which drafts the document, files the children and lands the document
-  (see `docs/workflow/lanes/epic-factory.md`). `--no-worktree` is
-  refused for an epic. Re-entry (filing the next wave, amending the
-  document) is the same command on the existing epic: `--issue N`.
-- **`epic-product`** — not codified yet (#339): **stop here** — no
-  branch, worktree, or PR; do NOT run `setup_task.py` (it refuses a
-  product epic). Report the epic issue number and tell the user the
-  next move is to decompose it by hand into child tasks, each declaring
-  its parent with a `### Parent epic` section.
+the 4 options: `bug` / `feature` (product), `harness bug` /
+`harness feature` (factory). Skip the question **only when the user's
+request contains an explicit lane name or explicit axis values**
+("bug", "harness feature", "kind:bug target:factory", ...); anything
+else — however suggestive the text — means ask. This is a bright line,
+not text analysis, so the "do NOT analyze the input" rule stands.
 
 ### 2. Set up branch and worktree + emit launcher
 
 **Resolve the next phase from the lane (QS-335).** The next phase is
 `create-plan` for every lane **except** `bug-product`, whose
-diagnose-first flow replaces it with `diagnose-task`, and
-`epic-factory`, whose flow replaces it with `decompose-epic` (QS-340).
-Set `NEXT_PHASE = create-plan`, or `NEXT_PHASE = diagnose-task` when the
-resolved lane (step 1b) is `bug-product`, or
-`NEXT_PHASE = decompose-epic` when the lane is `epic-factory`, and
-substitute that value in the `--next-cmd` flag below and in every
-handoff site in step 3 —
+diagnose-first flow replaces it with `diagnose-task`. Set
+`NEXT_PHASE = create-plan`, or `NEXT_PHASE = diagnose-task` when the
+resolved lane (step 1b) is `bug-product`, and substitute that value in
+the `--next-cmd` flag below and in every handoff site in step 3 —
 [% if harness == "claude" %]
-except the fallback line, which carries all three branches literally.
+except the fallback line, which carries both branches literally.
 [% else %]
 except the routing parenthetical after the print block, which carries
-all three branches literally.
+both branches literally.
 [% endif %]
 
 One command does it all (**substitute `{{NEXT_PHASE}}`** with the value
@@ -284,7 +244,7 @@ generated script runs ``opencode <worktree> --agent <name>`` against
 the new workspace's OpenCode instance. We cannot ``spawn_session.py``
 across workspaces — the HTTP API only knows about the current
 workspace. Sibling OpenCode agents (``qs-create-plan``,
-``qs-decompose-epic``, ``qs-diagnose-task``, ``qs-implement-task``,
+``qs-diagnose-task``, ``qs-implement-task``,
 ``qs-implement-setup-task``) execute ``new_context`` in-band because they stay in the same worktree.
 [% endif %]
 
@@ -363,7 +323,7 @@ or paste the spawn-session one-liner below into a fresh terminal):
 Fallback (stay in this session, degraded one-shot UX via the Agent tool —
 kept for any chat without a CLI launcher; the GUI can instead run the phase
 agent directly, see `docs/workflow/harness.md`):
-  /create-plan — or `/diagnose-task` when the lane is `bug-product`, `/decompose-epic` when it is `epic-factory`
+  /create-plan — or `/diagnose-task` when the lane is `bug-product`
 
 [Claude Code GUI] the worktree should now be pinned to `qs-{{NEXT_PHASE}}` in
 `.claude/settings.local.json` (the payload's `phase_agent_pinned` reports
@@ -381,8 +341,7 @@ use the Preferred line above, where `--agent` always wins.
 ```
 [% else %]
 (For the `bug-product` lane this routes to `/diagnose-task` instead of
-`/create-plan`, and for the `epic-factory` lane to `/decompose-epic`;
-every other lane routes to `/create-plan`.)
+`/create-plan`; every other lane routes to `/create-plan`.)
 [% endif %]
 
 If `pycharm_context` is present in the payload, mention it as a bridge
@@ -411,7 +370,7 @@ explicit `LSP` tool (diagnostics + navigation). See
 ## Hard rules
 
 - Do NOT analyze the input. The launcher must come fast and
-  automatically, *except* the single lane/epic question when the
+  automatically, *except* the single lane question when the
   declaration is missing (step 1b). Only an explicit lane name or
   explicit axis values in the user's request count as an answer —
   never inferred ones.

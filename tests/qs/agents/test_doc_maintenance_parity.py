@@ -1,9 +1,9 @@
-"""Pin the doc-maintenance step across the five orchestrator agents.
+"""Pin the doc-maintenance step across the four orchestrator agents.
 
 QS-185 introduced an addressable documentation hierarchy under
 ``docs/agents/`` plus a drift-checker script
 (``scripts/qs/check_doc_drift.py``). For the drift checker to be
-useful, five agent bodies must invoke it at the right phase:
+useful, four agent bodies must invoke it at the right phase:
 
 - ``qs-create-plan``      — during plan drafting, run
   ``check_doc_drift.py --paths <planned_files>``.
@@ -15,7 +15,6 @@ useful, five agent bodies must invoke it at the right phase:
   shows no ``## Doc maintenance`` justification and
   ``check_doc_drift.py`` fails on the PR diff.
 - ``qs-implement-setup-task`` — same.
-- ``qs-decompose-epic``   — on the epic document.
 
 Body content is mirrored across both harnesses (Claude /
 OpenCode) — the frontmatter format is harness-specific and stays
@@ -36,15 +35,14 @@ from tests.qs.agents._rendered import agents_dir
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
-# The five orchestrator agents that carry the doc-maintenance step: the
-# planners (create-plan, diagnose-task, decompose-epic) and the two
-# implement agents, which since QS-455 also run the review-time audit.
+# The four orchestrator agents that carry the doc-maintenance step: the
+# planners (create-plan, diagnose-task) and the two implement agents,
+# which since QS-455 also run the review-time audit.
 DOC_MAINTENANCE_AGENT_NAMES: tuple[str, ...] = (
     "qs-create-plan",
     "qs-implement-task",
     "qs-implement-setup-task",
     "qs-diagnose-task",
-    "qs-decompose-epic",
 )
 
 # Both harnesses to mirror across.

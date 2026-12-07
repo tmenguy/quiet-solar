@@ -1,8 +1,8 @@
 """Tests for ``scripts/qs/fetch_issue.py`` — axes wiring (QS-332).
 
 The declaration truth table itself is pinned in ``test_targets.py``;
-these cover only the wiring: axes + ``declaration_complete`` +
-``parent_epic`` in the JSON, and ``story_type`` deleted.
+these cover only the wiring: axes + ``declaration_complete`` in the
+JSON, and ``story_type`` deleted.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def _run_main(
     return json.loads(capsys.readouterr().out)
 
 
-def test_labelled_issue_reports_axes_and_parent_epic(
+def test_labelled_issue_reports_axes(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = _run_main(
@@ -57,9 +57,7 @@ def test_labelled_issue_reports_axes_and_parent_epic(
     )
     assert out["kind"] == "feature"
     assert out["target"] == "factory"
-    assert out["scale"] == "task"
     assert out["lane"] == "feature-factory"
-    assert out["parent_epic"] == 321
     assert out["declaration_complete"] is True
     assert out["branch"] == "QS_332"
 
@@ -80,9 +78,7 @@ def test_unlabelled_issue_reports_empty_axes(
     )
     assert out["kind"] == ""
     assert out["target"] == ""
-    assert out["scale"] == ""
     assert out["lane"] == ""
-    assert out["parent_epic"] is None
     assert out["declaration_complete"] is False
 
 
@@ -90,12 +86,9 @@ def test_null_body_and_labels_degrade_instead_of_crashing(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Review-fix #02 (must-fix): the API can return present-but-null
-    fields (`"body": null`, `"labels": null`). Fix plan #01 guarded the
-    other two `parse_parent_epic` consumers (`context.py`,
-    `create_pr.py`) but missed this one — iterating `None` and
-    `re.search(None)` raised a raw traceback instead of the script's
-    structured JSON. Twin of
-    `test_context.py::test_null_body_from_the_api_degrades_to_no_parent_epic`.
+    fields (`"body": null`, `"labels": null`) — iterating `None` raised a
+    raw traceback instead of the script's structured JSON. Twin of
+    `test_context.py::test_null_body_from_the_api_does_not_crash`.
     """
     out = _run_main(
         monkeypatch,
@@ -110,9 +103,40 @@ def test_null_body_and_labels_degrade_instead_of_crashing(
     )
     assert out["labels"] == []
     assert out["body"] == ""
-    assert out["parent_epic"] is None
     assert out["declaration_complete"] is False
     assert out["lane"] == ""
+
+
+def test_output_keys(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """QS-473 (AC-4, C5): the keys, in order; a two-label declaration is
+    complete, and a ``Refs #N`` body adds no key."""
+    out = _run_main(
+        monkeypatch,
+        capsys,
+        {
+            "number": 5,
+            "title": "t",
+            "body": "Refs #321\n",
+            "labels": [{"name": "kind:bug"}, {"name": "target:product"}],
+            "state": "OPEN",
+        },
+    )
+    assert list(out) == [
+        "issue_number",
+        "title",
+        "body",
+        "labels",
+        "state",
+        "kind",
+        "target",
+        "lane",
+        "declaration_complete",
+        "branch",
+    ]
+    assert out["lane"] == "bug-product"
+    assert out["declaration_complete"] is True
 
 
 def test_story_type_is_gone(

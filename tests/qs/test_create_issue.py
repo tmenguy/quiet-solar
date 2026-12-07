@@ -45,10 +45,10 @@ def test_labels_passthrough_reaches_gh(
     cmd, out = _run_main(
         monkeypatch,
         capsys,
-        ["--title", "t", "--body", "b", "--labels", "kind:bug,target:product,scale:task"],
+        ["--title", "t", "--body", "b", "--labels", "kind:bug,target:product"],
     )
     label_idx = cmd.index("--label")
-    assert cmd[label_idx + 1] == "kind:bug,target:product,scale:task"
+    assert cmd[label_idx + 1] == "kind:bug,target:product"
     assert out["issue_number"] == 42
     assert out["branch"] == "QS_42"
 
@@ -288,7 +288,7 @@ def test_create_linked_creates_labels_and_links(monkeypatch: pytest.MonkeyPatch)
     fake = _linked_fake(monkeypatch)
 
     out = create_issue.create_linked(
-        "Slice two", "Slice 2 of QS-467", ["kind:feature", "target:factory", "scale:task"], 467, [471]
+        "Slice two", "Slice 2 of QS-467", ["kind:feature", "target:factory"], 467, [471]
     )
 
     assert out["issue_number"] == 500
@@ -298,8 +298,8 @@ def test_create_linked_creates_labels_and_links(monkeypatch: pytest.MonkeyPatch)
     assert _statuses(out) == [("parent", 467, "added"), ("blocked_by", 471, "added")]
     assert out["text"] == "updated"
     [create] = fake.select("create")
-    assert create[create.index("--label") + 1] == "kind:feature,target:factory,scale:task"
-    assert fake.issue(500).labels == ["kind:feature", "target:factory", "scale:task"]
+    assert create[create.index("--label") + 1] == "kind:feature,target:factory"
+    assert fake.issue(500).labels == ["kind:feature", "target:factory"]
     assert fake.issue(500).body.startswith("Slice 2 of QS-467\n\n")
 
 

@@ -1,10 +1,12 @@
-"""Tests for ``scripts/qs/cleanup_worktree.py --delete-branch`` (QS-340).
+"""Tests for ``scripts/qs/cleanup_worktree.py`` — the worktree removal.
 
-The epic × factory lane's ``finish-task`` discards the short-lived epic
-worktree AND its local branch, so a re-entry starts fresh from
-``origin/main``. The main worktree must be resolved **before** the
-worktree is removed — afterwards the process cwd (often the worktree
-itself) is gone and ``git worktree list`` dies.
+The script un-registers and deletes a task's linked worktree, and never
+touches its branch. Ownership is proven against the main worktree's
+registration before anything is removed: the main checkout, a
+subdirectory, an unrelated clone or an unprovable path is refused. The
+main worktree is resolved with a fallback, since the process cwd (often
+the worktree itself) may be gone. QS-473 removed ``--delete-branch``,
+the epic lane's option, with the code only it reached.
 """
 
 from __future__ import annotations
@@ -56,100 +58,71 @@ def _run_main(monkeypatch: pytest.MonkeyPatch, capsys, argv: list[str]) -> dict:
     return json.loads(capsys.readouterr().out)
 
 
-def test_delete_branch_removes_worktree_and_local_branch(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "removed"
-    assert out["branch_deleted"] is True
-    assert not work.exists()
-    assert "QS_77" not in _branches(main)
-
-
-def test_without_the_flag_the_branch_is_kept(main_and_worktree, monkeypatch, capsys) -> None:
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    out = _run_main(monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force"])
-    assert out["status"] == "removed"
-    assert out["branch_deleted"] is False
-    assert "QS_77" in _branches(main)
-
-
-def test_launched_from_inside_the_worktree_still_deletes_the_branch(main_and_worktree) -> None:
-    """Process cwd == work_dir: the git call must run with ``cwd=main_wt``."""
+def test_delete_branch_option_is_gone(main_and_worktree) -> None:
+    """QS-473 (AC-7, C8): ``--delete-branch`` is an unknown argument — exit 2,
+    nothing touched."""
     main, work = main_and_worktree
     result = subprocess.run(
         [sys.executable, str(SCRIPT), "--work-dir", str(work), "--issue", "77",
          "--force", "--delete-branch"],
+        cwd=main, capture_output=True, text=True,
+    )
+    assert result.returncode == 2
+    assert "--delete-branch" in result.stderr
+    assert work.exists() and "QS_77" in _branches(main)
+
+
+def test_without_the_flag_the_branch_is_kept(main_and_worktree, monkeypatch, capsys) -> None:
+    """QS-473 (AC-7, C8): the plain removal path's JSON is unchanged — the
+    same key set, ``branch_deleted`` false included — and the branch stays."""
+    main, work = main_and_worktree
+    monkeypatch.chdir(main)
+    out = _run_main(monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force"])
+    assert out == {
+        "status": "removed",
+        "worktree_path": str(work),
+        "worktree_remove_error": None,
+        "branch_deleted": False,
+        "branch_delete_error": None,
+        "branch_absent": False,
+        "message": "Worktree QS_77 fully cleaned up.",
+    }
+    assert not work.exists()
+    assert "QS_77" in _branches(main)
+
+
+def test_launched_from_inside_the_worktree_still_removes_it(main_and_worktree) -> None:
+    """Process cwd == work_dir: the main worktree is resolved before removal."""
+    main, work = main_and_worktree
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--work-dir", str(work), "--issue", "77", "--force"],
         cwd=work, capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stderr
     out = json.loads(result.stdout)
-    assert out["branch_deleted"] is True, out
-    assert "QS_77" not in _branches(main)
+    assert out["status"] == "removed", out
+    assert not work.exists()
+    assert "QS_77" in _branches(main)
 
 
-def test_mismatched_issue_touches_nothing(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """S3: --force with a wrong --issue must not remove the worktree OR delete a
-    branch — it refuses and leaves everything intact."""
-    main, work = main_and_worktree  # worktree is on QS_77
-    monkeypatch.chdir(main)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "78", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "error"
-    assert out["branch_deleted"] is False
-    # N4: a worktree-level refusal is reported in worktree_remove_error.
-    assert "QS_78" in out["worktree_remove_error"]
-    assert "QS_77" in out["worktree_remove_error"]
-    assert "QS_77" in _branches(main)  # the real branch is preserved
-    assert work.exists()  # S3: the wrong worktree survives
-
-
-def test_worktree_removal_failure_keeps_the_branch(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """S3(a): a failed worktree removal must not proceed to delete the branch."""
-    import cleanup_worktree
-
+def test_dry_run_has_no_branch_key(main_and_worktree, monkeypatch, capsys) -> None:
+    """QS-473 (AC-7, C8): the dry-run JSON loses ``would_delete_branch``."""
     main, work = main_and_worktree
     monkeypatch.chdir(main)
-    monkeypatch.setattr(cleanup_worktree, "remove_worktree", lambda wd: "boom removing")
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "error"
-    assert out["branch_deleted"] is False
-    assert "QS_77" in _branches(main)  # branch preserved because removal failed
+    out = _run_main(monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--dry-run"])
+    assert out == {
+        "status": "dry_run",
+        "would_remove_worktree": str(work),
+        "would_push": False,
+        "issue": 77,
+    }
+    assert work.exists() and "QS_77" in _branches(main)
 
 
-def test_delete_branch_when_worktree_dir_already_gone(
+def test_dir_gone_errors(
     main_and_worktree, monkeypatch, capsys
 ) -> None:
-    """S3(c): a failed first run left the dir gone but the branch behind — retry works."""
-    import shutil
-
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    shutil.rmtree(work)  # the dir is gone, but the worktree registration is stale
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "removed"
-    assert out["branch_deleted"] is True
-    assert "QS_77" not in _branches(main)
-
-
-def test_dir_gone_without_delete_branch_still_errors(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """S3(c): without --delete-branch a missing dir still reports the old error."""
+    """S3(c): a missing dir reports an error."""
     import shutil
 
     main, work = main_and_worktree
@@ -160,357 +133,7 @@ def test_dir_gone_without_delete_branch_still_errors(
     assert "does not exist" in out["message"]
 
 
-def test_main_worktree_lookup_failure_is_reported(main_and_worktree, monkeypatch, capsys) -> None:
-    import cleanup_worktree
-
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-
-    def boom():
-        raise RuntimeError("No git worktrees found")
-
-    # N1: _cleanup_with_branch resolves via _main_worktree_or_fallback now, so
-    # patch that to simulate an undeterminable main worktree.
-    monkeypatch.setattr(cleanup_worktree, "_main_worktree_or_fallback", boom)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["branch_deleted"] is False
-    # N4: an undeterminable-main refusal is a worktree-level refusal.
-    assert "No git worktrees found" in out["worktree_remove_error"]
-
-
-@pytest.mark.parametrize("branch", ["main", "master"])
-def test_protected_branches_are_refused(tmp_path: Path, branch: str) -> None:
-    import cleanup_worktree
-
-    deleted, error = cleanup_worktree.delete_local_branch(tmp_path, branch)
-    assert deleted is False
-    assert "refusing" in (error or "")
-
-
-def test_dry_run_announces_the_branch_deletion(main_and_worktree, monkeypatch, capsys) -> None:
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    out = _run_main(
-        monkeypatch, capsys,
-        ["--work-dir", str(work), "--issue", "77", "--dry-run", "--delete-branch"],
-    )
-    assert out["status"] == "dry_run"
-    assert out["would_delete_branch"] == "QS_77"
-    assert work.exists() and "QS_77" in _branches(main)
-
-
-# --- S3: unknown HEAD (detached / unreadable) -------------------------------
-
-
-def test_detached_head_worktree_is_removed_but_branch_kept(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """S3: a detached-HEAD worktree owned by QS_77 (per the porcelain listing) is
-    removed, but the branch is kept because HEAD couldn't confirm it."""
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    subprocess.run(["git", "-C", str(work), "checkout", "--detach"], check=True, capture_output=True)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "removed-branch-kept"
-    assert out["branch_deleted"] is False
-    assert not work.exists()
-    assert "QS_77" in _branches(main)  # kept: HEAD was unknown
-    # N3: the kept-branch reason names the detached registration, not "unknown HEAD".
-    assert "detached registration" in out["branch_delete_error"]
-
-
-def test_unreadable_head_removes_worktree_but_keeps_branch(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """S3: an unreadable HEAD (None) with the porcelain registration confirming
-    QS_77 removes the worktree but keeps the branch."""
-    import cleanup_worktree
-
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    monkeypatch.setattr(cleanup_worktree, "_current_branch", lambda wd: None)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "removed-branch-kept"
-    assert not work.exists()
-    assert "QS_77" in _branches(main)
-    # N3: an unreadable HEAD is reported as such, not a generic "unknown HEAD".
-    assert "HEAD unreadable" in out["branch_delete_error"]
-
-
-def test_head_mismatches_registration_keeps_branch_with_accurate_reason(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """N3: a live HEAD that disagrees with the registration keeps the branch, and
-    the reason names the mismatching HEAD rather than a fixed '(unknown HEAD)'."""
-    import cleanup_worktree
-
-    main, work = main_and_worktree  # registered on QS_77
-    monkeypatch.chdir(main)
-    monkeypatch.setattr(cleanup_worktree, "_current_branch", lambda wd: "QS_other")
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "removed-branch-kept"
-    assert not work.exists()
-    assert "QS_77" in _branches(main)
-    assert "HEAD `QS_other` does not match the registration" in out["branch_delete_error"]
-
-
-def test_unknown_head_registered_on_another_branch_refuses(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """S3: unknown HEAD + a porcelain registration on another branch refuses
-    entirely and touches nothing."""
-    import cleanup_worktree
-
-    main, work = main_and_worktree  # registered on QS_77
-    monkeypatch.chdir(main)
-    monkeypatch.setattr(cleanup_worktree, "_current_branch", lambda wd: None)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "78", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "error"
-    assert work.exists()
-    assert "QS_77" in _branches(main)
-
-
-def test_unknown_head_without_a_main_worktree_refuses(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """S3: unknown HEAD and no resolvable main worktree — can't confirm ownership,
-    so refuse and touch nothing."""
-    import cleanup_worktree
-
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    monkeypatch.setattr(cleanup_worktree, "_current_branch", lambda wd: None)
-
-    def boom():
-        raise RuntimeError("No git worktrees found")
-
-    # N1: the live path resolves via _main_worktree_or_fallback.
-    monkeypatch.setattr(cleanup_worktree, "_main_worktree_or_fallback", boom)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "error"
-    assert work.exists()
-
-
-# --- N4: removal error but the dir is actually gone -------------------------
-
-
-def test_removal_error_with_dir_gone_still_deletes_branch(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """N4: remove_worktree reports an error but the dir is gone — prune and
-    proceed to the guarded branch delete."""
-    import shutil
-
-    import cleanup_worktree
-
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-
-    def fake_remove(wd):
-        shutil.rmtree(wd)  # the dir really is gone, but registration is left stale
-        return "git worktree remove hiccup"
-
-    monkeypatch.setattr(cleanup_worktree, "remove_worktree", fake_remove)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "removed"
-    assert out["branch_deleted"] is True
-    assert out["worktree_remove_error"] == "git worktree remove hiccup"
-    assert "QS_77" not in _branches(main)
-
-
-# --- S4: dir-gone retry safety ---------------------------------------------
-
-
-def test_dir_gone_retry_requires_force(main_and_worktree, monkeypatch, capsys) -> None:
-    """S4: without --force, a missing dir keeps the old 'does not exist' error."""
-    import shutil
-
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    shutil.rmtree(work)
-    out = _run_main(monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--delete-branch"])
-    assert out["status"] == "error"
-    assert "does not exist" in out["message"]
-    assert "QS_77" in _branches(main)  # the branch is untouched
-
-
-def test_dir_gone_mismatch_refuses(main_and_worktree, monkeypatch, capsys) -> None:
-    """S4: a gone dir whose stale registration is on another branch refuses."""
-    import shutil
-
-    main, work = main_and_worktree  # registered on QS_77
-    monkeypatch.chdir(main)
-    shutil.rmtree(work)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "78", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "error"
-    assert "QS_77" in _branches(main)
-
-
-def test_dir_gone_with_no_registration_keeps_the_branch(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """S4: a gone dir with NO registration proves nothing — keep the branch."""
-    import shutil
-
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    shutil.rmtree(work)
-    subprocess.run(["git", "-C", str(main), "worktree", "prune"], check=True, capture_output=True)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "removed-branch-kept"
-    assert out["branch_deleted"] is False
-    assert "QS_77" in _branches(main)  # kept: nothing proved it was ours
-
-
-def test_dir_gone_retry_main_worktree_lookup_failure(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """S7: get_main_worktree failing in the retry path is reported, branch kept."""
-    import shutil
-
-    import cleanup_worktree
-
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    shutil.rmtree(work)
-
-    def boom():
-        raise RuntimeError("no worktrees at all")
-
-    # N2: the retry path now resolves the main worktree via
-    # ``_main_worktree_or_fallback`` — patch that so BOTH the cwd lookup and the
-    # script-location fallback are simulated as failing.
-    monkeypatch.setattr(cleanup_worktree, "_main_worktree_or_fallback", boom)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "removed-branch-kept"
-    assert "no worktrees at all" in out["branch_delete_error"]
-
-
-# --- S4/S7: branch-delete outcomes -----------------------------------------
-
-
-def test_delete_branch_after_removal_reports_an_absent_branch(main_and_worktree) -> None:
-    """S4: a branch that is already gone counts as deleted (a re-run isn't a failure)."""
-    import cleanup_worktree
-
-    main, _work = main_and_worktree
-    result = cleanup_worktree._delete_branch_after_removal(main, "QS_999")
-    assert result["branch_deleted"] is True
-    assert result["branch_absent"] is True
-
-
-def test_delete_branch_after_removal_detects_checked_out_elsewhere(main_and_worktree) -> None:
-    """S4: deleting a branch still checked out in a live worktree is flagged."""
-    import cleanup_worktree
-
-    main, _work = main_and_worktree  # QS_77 is checked out in the live worktree
-    result = cleanup_worktree._delete_branch_after_removal(main, "QS_77")
-    assert result["branch_deleted"] is False
-    assert result["checked_out_elsewhere"] is True
-
-
-def test_branch_checked_out_elsewhere_surfaces_a_distinct_status(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """S4: when branch -D fails because the branch is checked out elsewhere, the
-    cleanup reports the distinct branch-checked-out-elsewhere status."""
-    import cleanup_worktree
-
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    real_delete = cleanup_worktree.delete_local_branch
-    monkeypatch.setattr(
-        cleanup_worktree,
-        "delete_local_branch",
-        lambda mw, br: (False, "error: cannot delete branch used by worktree at '/x'"),
-    )
-    del real_delete
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "branch-checked-out-elsewhere"
-    assert out["branch_deleted"] is False
-
-
-def test_branch_delete_failure_is_reported(main_and_worktree, monkeypatch, capsys) -> None:
-    """S7/AC7: a genuine `git branch -D` failure (after the S4 exists-check) is
-    reported as removed-branch-kept with git's stderr."""
-    import cleanup_worktree
-
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    real_run = subprocess.run
-
-    def fake_run(cmd, *a, **k):
-        if cmd[:1] == ["git"] and "branch" in cmd and "-D" in cmd:
-            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="fatal: could not remove ref")
-        return real_run(cmd, *a, **k)
-
-    monkeypatch.setattr(cleanup_worktree.subprocess, "run", fake_run)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "removed-branch-kept"
-    assert "could not remove ref" in out["branch_delete_error"]
-
-
-# --- S1: detached stale registration on the dir-gone retry path -------------
-
-
-def test_dir_gone_detached_registration_keeps_the_branch(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """S1: dir gone + a stale DETACHED registration proves nothing — the branch
-    is kept (consistent with the live detached path), never force-deleted by a
-    mistyped --issue."""
-    import shutil
-
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    subprocess.run(["git", "-C", str(work), "checkout", "--detach"], check=True, capture_output=True)
-    shutil.rmtree(work)  # dir gone; the registration is now detached and stale
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "removed-branch-kept"
-    assert out["branch_deleted"] is False
-    assert "QS_77" in _branches(main)  # kept: a detached registration proves nothing
-    assert "detached" in out["branch_delete_error"]
-
-
 # --- M1: never rmtree the main checkout or an unregistered path --------------
-
-
-def test_m1_refuses_to_remove_the_main_checkout(main_and_worktree, monkeypatch, capsys) -> None:
-    """M1: --work-dir <main> must never delete the main checkout (.git and all)."""
-    main, work = main_and_worktree
-    _git(main, "checkout", "-q", "-b", "QS_9")  # put main on a QS_ branch
-    monkeypatch.chdir(main)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(main), "--issue", "9", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "error"
-    assert main.exists() and (main / ".git").exists()
 
 
 def test_m1_refuses_a_subdirectory_of_a_linked_worktree(
@@ -523,7 +146,7 @@ def test_m1_refuses_a_subdirectory_of_a_linked_worktree(
     (sub / "keep.txt").write_text("keep\n")
     monkeypatch.chdir(main)
     out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(sub), "--issue", "77", "--force", "--delete-branch"]
+        monkeypatch, capsys, ["--work-dir", str(sub), "--issue", "77", "--force"]
     )
     assert out["status"] == "error"
     assert sub.exists()
@@ -542,7 +165,7 @@ def test_m1_refuses_an_unrelated_clone(main_and_worktree, monkeypatch, capsys) -
     _git(other, "checkout", "-q", "-b", "QS_77")
     monkeypatch.chdir(main)  # the process runs from THIS repo's main checkout
     out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(other), "--issue", "77", "--force", "--delete-branch"]
+        monkeypatch, capsys, ["--work-dir", str(other), "--issue", "77", "--force"]
     )
     assert out["status"] == "error"
     assert other.exists()
@@ -564,13 +187,13 @@ def test_m1_refuses_when_main_worktree_undeterminable(
     # N1: ownership resolution goes through _main_worktree_or_fallback.
     monkeypatch.setattr(cleanup_worktree, "_main_worktree_or_fallback", boom)
     out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
+        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force"]
     )
     assert out["status"] == "error"
     assert work.exists()
 
 
-# --- M1: remove_worktree is itself a gatekeeper (non-delete-branch path) -----
+# --- M1: remove_worktree is itself a gatekeeper ------------------------------
 
 
 def test_remove_worktree_refuses_the_main_checkout(main_and_worktree, monkeypatch) -> None:
@@ -624,47 +247,15 @@ def test_remove_worktree_refuses_when_main_undeterminable(main_and_worktree, mon
     assert work.exists()
 
 
-def test_non_delete_branch_removal_refuses_the_main_checkout(
+def test_plain_removal_refuses_the_main_checkout(
     main_and_worktree, monkeypatch, capsys
 ) -> None:
-    """M1: the plain removal path (no --delete-branch) is guarded by
-    remove_worktree too."""
+    """M1: the removal path is guarded by remove_worktree."""
     main, work = main_and_worktree
     monkeypatch.chdir(main)
     out = _run_main(monkeypatch, capsys, ["--work-dir", str(main), "--issue", "77", "--force"])
     assert out["status"] == "error"
     assert main.exists() and (main / ".git").exists()
-
-
-# --- N1: _current_branch is not confused by a same-named tag ----------------
-
-
-def test_current_branch_ignores_a_same_named_tag(main_and_worktree) -> None:
-    """N1: with a tag QS_77 alongside branch QS_77, `git branch --show-current`
-    still returns the bare branch name (rev-parse --abbrev-ref would say
-    heads/QS_77)."""
-    import cleanup_worktree
-
-    main, work = main_and_worktree
-    subprocess.run(["git", "-C", str(work), "tag", "QS_77"], check=True, capture_output=True)
-    assert cleanup_worktree._current_branch(work) == "QS_77"
-
-
-def test_current_branch_is_none_when_detached(main_and_worktree) -> None:
-    import cleanup_worktree
-
-    main, work = main_and_worktree
-    subprocess.run(["git", "-C", str(work), "checkout", "--detach"], check=True, capture_output=True)
-    assert cleanup_worktree._current_branch(work) is None
-
-
-def test_current_branch_is_none_when_read_fails(tmp_path) -> None:
-    """A non-git directory makes `git branch --show-current` exit non-zero → None."""
-    import cleanup_worktree
-
-    not_a_repo = tmp_path / "plain"
-    not_a_repo.mkdir()
-    assert cleanup_worktree._current_branch(not_a_repo) is None
 
 
 # --- N2: main-worktree fallback resolves from the script's own location ------
@@ -717,29 +308,6 @@ def test_registered_branch_resolves_symlinked_paths(main_and_worktree, tmp_path)
     assert str(via_link) != str(work)
     kind, branch = cleanup_worktree._registered_branch(main, via_link)
     assert kind == "branch" and branch == "QS_77"
-
-
-# --- S3 (#04): a detached registration needs an --issue dir-name match ---------
-
-
-def test_detached_registration_mismatched_dir_name_refuses(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """S3 (#04): a detached registration is not proof of --issue ownership. With a
-    dir name that is not QS_<issue>, removal is refused and nothing is touched.
-    (The matching-name case is covered by
-    ``test_detached_head_worktree_is_removed_but_branch_kept``.)"""
-    main, work = main_and_worktree  # dir name is QS_77
-    monkeypatch.chdir(main)
-    subprocess.run(["git", "-C", str(work), "checkout", "--detach"], check=True, capture_output=True)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "78", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "error"
-    assert work.exists()
-    assert "detached" in out["worktree_remove_error"]
-    assert "QS_78" in out["worktree_remove_error"]
-    assert "QS_77" in _branches(main)
 
 
 # --- S4 (#04): leftover dir from a partially failed remove is retryable --------
@@ -1058,55 +626,6 @@ def test_remove_worktree_reports_a_git_remove_failure_with_dir_present(
     assert work.exists()
 
 
-def test_dir_gone_retry_branch_checked_out_elsewhere(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """S5: the retry path — the dir is gone, the registration proves QS_77, but
-    branch -D reports it's checked out elsewhere → branch-checked-out-elsewhere."""
-    import shutil
-
-    import cleanup_worktree
-
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    shutil.rmtree(work)
-    monkeypatch.setattr(
-        cleanup_worktree,
-        "delete_local_branch",
-        lambda mw, br: (False, "error: cannot delete branch used by worktree at '/x'"),
-    )
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "branch-checked-out-elsewhere", out
-    assert "QS_77" in _branches(main)
-
-
-def test_dir_gone_retry_branch_delete_fails_generically(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """S5: the retry path — the dir is gone, the registration proves QS_77, but
-    branch -D fails for a non-checkout reason → removed-branch-kept."""
-    import shutil
-
-    import cleanup_worktree
-
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    shutil.rmtree(work)
-    monkeypatch.setattr(
-        cleanup_worktree,
-        "delete_local_branch",
-        lambda mw, br: (False, "fatal: could not remove ref"),
-    )
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "removed-branch-kept", out
-    assert "could not remove ref" in out["branch_delete_error"]
-    assert "QS_77" in _branches(main)
-
-
 # --- N1 (#04): the live paths use the main-worktree fallback -------------------
 
 
@@ -1129,37 +648,15 @@ def test_remove_worktree_resolves_main_via_fallback(main_and_worktree, monkeypat
     assert not work.exists()
 
 
-def test_cleanup_with_branch_resolves_main_via_fallback(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
-    """N1: the --delete-branch live path resolves via ``_main_worktree_or_fallback``."""
-    import cleanup_worktree
-
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-
-    def boom():
-        raise RuntimeError("cwd gone")
-
-    monkeypatch.setattr(cleanup_worktree, "get_main_worktree", boom)
-    monkeypatch.setattr(cleanup_worktree, "_main_worktree_or_fallback", lambda: main)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force", "--delete-branch"]
-    )
-    assert out["status"] == "removed"
-    assert not work.exists()
-    assert "QS_77" not in _branches(main)
-
-
 # --- N2 (#04): task path — rmtree succeeded but remove_worktree flagged error --
 
 
 def test_removal_error_with_dir_gone_reports_removed_task_path(
     main_and_worktree, monkeypatch, capsys
 ) -> None:
-    """N2 (#04): the non-delete-branch path mirrors the --delete-branch N4 — when
-    remove_worktree reports an error but the dir is actually gone, prune the stale
-    registration and report ``removed`` with the error noted."""
+    """N2 (#04): when remove_worktree reports an error but the dir is actually
+    gone, prune the stale registration and report ``removed`` with the error
+    noted."""
     import shutil
 
     import cleanup_worktree

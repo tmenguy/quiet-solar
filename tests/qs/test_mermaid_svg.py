@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 import json
 import sys
 from pathlib import Path
@@ -207,83 +206,6 @@ def test_cli_renders_then_checks(tmp_path: Path, capsys: pytest.CaptureFixture[s
     md.write_text('```mermaid\nflowchart TB\n    a["A"]\n    %% @out x.svg\n```\n')
     assert mermaid_svg.main(["render", str(md)]) == 1
     assert json.loads(capsys.readouterr().out)["status"] == "error"
-
-
-def _module_names(node: ast.Import | ast.ImportFrom) -> list[str]:
-    if isinstance(node, ast.Import):
-        return [alias.name for alias in node.names]
-    assert node.level == 0, "a relative import is not stdlib"
-    return [node.module or ""]
-
-
-def _is_main_guard(node: ast.stmt) -> bool:
-    return (
-        isinstance(node, ast.If)
-        and isinstance(node.test, ast.Compare)
-        and isinstance(node.test.left, ast.Name)
-        and node.test.left.id == "__name__"
-        and len(node.test.comparators) == 1
-        and isinstance(node.test.comparators[0], ast.Constant)
-        and node.test.comparators[0].value == "__main__"
-    )
-
-
-def test_import_contract_lets_epic_doc_load_mains_renderer() -> None:
-    """QS-404 AC 12: ``epic_doc.py land`` execs ``origin/main``'s renderer source.
-
-    That is only safe while the module imports only stdlib modules, never
-    reads ``__file__`` / ``__spec__`` / a data file, and does nothing at
-    import beyond defining names. Checked on the AST, so a docstring or a
-    comment that mentions one of these names never trips the pin.
-    """
-    source = (REPO_ROOT / "scripts" / "qs" / "mermaid_svg.py").read_text(encoding="utf-8")
-    tree = ast.parse(source)
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
-            for name in _module_names(node):
-                assert name.split(".")[0] in sys.stdlib_module_names, name
-        if isinstance(node, ast.Name):
-            assert node.id not in ("__file__", "__spec__"), node.id
-        if isinstance(node, ast.Attribute):
-            assert node.attr not in ("__file__", "__spec__"), node.attr
-        if isinstance(node, ast.Call):
-            func = node.func
-            assert not (isinstance(func, ast.Name) and func.id == "open"), "open() call"
-            assert not (
-                isinstance(func, ast.Attribute)
-                and func.attr == "open"
-                and isinstance(func.value, ast.Name)
-                and func.value.id == "io"
-            ), "io.open() call"
-    allowed = (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef, ast.Assign, ast.AnnAssign)
-    for index, stmt in enumerate(tree.body):
-        if index == 0 and isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant):
-            continue  # the module docstring
-        assert isinstance(stmt, allowed) or _is_main_guard(stmt), ast.dump(stmt)[:120]
-        if isinstance(stmt, (ast.Assign, ast.AnnAssign)) and stmt.value is not None:
-            # An assignment runs at import: it may only compile a regex.
-            for call in (n for n in ast.walk(stmt.value) if isinstance(n, ast.Call)):
-                assert _is_re_compile(call), ast.dump(call)[:120]
-
-
-def _is_re_compile(call: ast.Call) -> bool:
-    func = call.func
-    return (
-        isinstance(func, ast.Attribute)
-        and func.attr == "compile"
-        and isinstance(func.value, ast.Name)
-        and func.value.id == "re"
-    )
-
-
-def test_import_contract_pin_flags_a_call_at_import() -> None:
-    """The pin's own guard: a module-level assignment calling anything but ``re.compile``."""
-    (stmt,) = ast.parse("X = open('f')\n").body
-    assert isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Call)
-    assert not _is_re_compile(stmt.value)
-    (stmt,) = ast.parse("X = re.compile('x')\n").body
-    assert isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Call)
-    assert _is_re_compile(stmt.value)
 
 
 def test_outputs_from_text_matches_outputs(tmp_path: Path) -> None:

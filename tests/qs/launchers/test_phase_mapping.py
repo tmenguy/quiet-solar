@@ -16,7 +16,6 @@ import pytest
 _KNOWN_PHASES = (
     "setup-task",
     "create-plan",
-    "decompose-epic",
     "diagnose-task",
     "implement-task",
     "implement-setup-task",
@@ -169,7 +168,7 @@ def test_resolve_raises_unknown_phase_error_specifically() -> None:
 # QS-455 — the review phases and the fix-plan prompt are gone (C-16)
 # --------------------------------------------------------------------------- #
 
-_REMOVED_PHASES = ("review-task", "verify-task")
+_REMOVED_PHASES = ("review-task", "verify-task", "decompose-epic")
 
 
 @pytest.mark.parametrize("phase", _REMOVED_PHASES)

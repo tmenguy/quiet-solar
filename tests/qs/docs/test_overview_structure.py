@@ -283,7 +283,6 @@ PIPELINE_DIAGRAM_NODE_PHASES: dict[str, tuple[str, ...]] = {
     "setup": ("setup-task",),
     "plan": ("create-plan",),
     "diag": ("diagnose-task",),
-    "dec": ("decompose-epic",),
     "impl": ("implement-task", "implement-setup-task"),
     "fin": ("finish-task",),
     "rel": ("release",),
@@ -298,7 +297,6 @@ PIPELINE_DIAGRAM_NODES = set(PIPELINE_DIAGRAM_NODE_PHASES)
 PIPELINE_DIAGRAM_EDGES: dict[tuple[str, str], tuple[str, str | None]] = {
     ("setup", "plan"): ("-->", None),
     ("setup", "diag"): ("-->", None),
-    ("setup", "dec"): ("-->", None),
     ("plan", "impl"): ("-->", "story committed"),
     ("diag", "impl"): ("-->", "diagnosis committed"),
     # QS-455: the review runs inside the implement phase (a self-edge), and
@@ -306,7 +304,6 @@ PIPELINE_DIAGRAM_EDGES: dict[tuple[str, str], tuple[str, str | None]] = {
     ("impl", "impl"): ("-->", "review loop"),
     ("impl", "fin"): ("-->", "review loop done"),
     ("diag", "fin"): ("-->", "superseded / no defect"),
-    ("dec", "fin"): ("-->", "epic doc landed"),
     ("fin", "rel"): ("-.->", "separate decision"),
 }
 
@@ -314,14 +311,12 @@ PIPELINE_DIAGRAM_EDGES: dict[tuple[str, str], tuple[str, str | None]] = {
 PIPELINE_DIAGRAM_SUBGRAPHS = {
     "STD": {"plan"},
     "BUG": {"diag"},
-    "EPIC": {"dec"},
 }
 
 # Subgraph id -> ASCII substrings its title must contain.
 PIPELINE_DIAGRAM_SUBGRAPH_TITLE_WORDS = {
     "STD": ("feature", "bug", "factory"),
     "BUG": ("bug", "product"),
-    "EPIC": ("epic", "factory"),
 }
 
 PIPELINE_DIAGRAM_LEAD_IN = "The sketch above is the default path."
@@ -509,7 +504,7 @@ def _move_setup_edge_into_std(block: str) -> str:
 # plan's required cases, the rest cover the parser's other rejections.
 PIPELINE_DIAGRAM_MUTATIONS: dict[str, Callable[[str], str]] = {
     "solid-separate-decision": lambda b: b.replace("fin -.->", "fin -->"),
-    "dashed-decompose-edge": lambda b: b.replace("dec -->", "dec -.->"),
+    "dashed-superseded-edge": lambda b: b.replace("diag -->|\"superseded", "diag -.->|\"superseded"),
     "dropped-review-loop-label": lambda b: b.replace(
         'impl -->|"review loop"| impl', "impl --> impl"
     ),
@@ -554,7 +549,7 @@ PIPELINE_DIAGRAM_MUTATIONS: dict[str, Callable[[str], str]] = {
     # Review fix #03: Mermaid draws a ghost node for an undeclared id
     # named by a `~~~` link or a `style` statement.
     "invisible-link-unknown-endpoint": lambda b: b + "    plan ~~~ ghost\n",
-    "style-unknown-id": lambda b: b.replace("style EPIC ", "style EPCI "),
+    "style-unknown-id": lambda b: b.replace("style BUG ", "style BGU "),
 }
 
 

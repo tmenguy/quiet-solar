@@ -16,7 +16,7 @@ effort: [[ effort ]]
 [% if facts_state == "bound" %]
 - Issue: #[[ issue ]] — [[ title ]]
 - Branch: [[ branch ]] · Worktree: [[ worktree ]]
-- Lane: [[ lane if lane else lane_none ]][% if not (lane or "").startswith("epic-") %] · Story (path; may not exist yet): [[ story_file ]][% endif %]
+- Lane: [[ lane if lane else lane_none ]] · Story (path; may not exist yet): [[ story_file ]]
 
 
 Volatile facts (PR number, story existence) are not rendered — run `python scripts/qs/context.py` for those.
