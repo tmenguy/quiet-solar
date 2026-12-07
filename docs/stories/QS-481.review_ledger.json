@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "28b0a47031f7f72e2ff674ba1137c1a00ce238fc",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "poll",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:63",
+      "title": "Check evidence for a fix that is part code, part PR text is not covered",
+      "note": "Not verified as a defect: the Input bullet (:62-64) already says a fix may live in the PR description in whole or in part, and the evidence field is free text, so citing both is not forbidden. This only says the text does not spell out the split case. It is still a cheap clarification: add 'or both' to :65-66, :84-86 and :171, as the story's R2-4 note suggests.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:893",
+      "title": "`check`-round paragraph may read as the full input list, omitting the PR description",
+      "note": "Unlikely to be misread: the 'Pass it:' bullet (_macros.md.j2:874-877) says 'in every round, whatever its mode'. The check paragraph also leaves out the PR number and the story, so it plainly is not the full input list. Opening it with 'besides the PR description and the story,' (story R2-12) would still be a harmless tightening.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "closed": {
+    "round": 1,
+    "note": "CodeRabbit unavailable"
+  }
+}

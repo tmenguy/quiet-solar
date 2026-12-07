@@ -427,8 +427,8 @@ returns one JSON object: per finding a **verdict** (`CONFIRMED` /
 consolidation left out (the ledger refuses such a round). If the
 verifier fails, the round is recorded **unverified** (nothing is
 auto-decided). In a `check` round it runs alone — its checks are the
-round — and it is given the PR description with the diff: a fix may
-live there, in whole or in part.
+round. In every round it is given the PR description with the diff: a
+fix may live there, in whole or in part.
 
 `graded` is final, in both directions, by this grid:
 
