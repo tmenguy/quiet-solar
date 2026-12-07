@@ -35,10 +35,8 @@ Capture `issue`, `title`, `branch`, `story_file`, `worktree`, `lane`,
 skip the implementation steps and go straight to the review loop
 (step 6) — `next-round` says where it stands, in a fresh session as in
 this one. Every action is safe to run again after an interruption —
-`done` included: it commits and pushes what is left, offers the
-follow-ups with no outcome, a `failed` one or a stale one, files the
-`pending` ones without asking again, and posts its PR comment only when
-the PR does not carry it yet.
+`done` included: a follow-up already filed or dropped is not offered
+again, and the PR comment is posted once.
 
 [[ m.lane_paragraph("implement") ]]
 
@@ -204,9 +202,8 @@ interactive `claude --agent qs-finish-task` session:
 - In the review loop you are the conductor, not a reviewer: never review
   the code yourself, never decide a finding yourself, and write the
   review ledger **only** through `python scripts/qs/review_ledger.py`.
-- In the follow-up offer, never file an issue without the user's yes — a
-  `pending` record is that yes, given once; the pre-sort recommends, it
-  never decides a finding.
+- In the follow-up offer, never file an issue without the user's yes;
+  the pre-sort recommends, it never decides a finding.
 - Never auto-trigger `/finish-task` — the hand-off only tells the user
   how to open it.
 - Coverage below 100% is a hard block. No `# pragma: no cover` without

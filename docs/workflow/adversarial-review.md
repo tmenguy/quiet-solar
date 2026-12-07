@@ -2,306 +2,128 @@
 
 Two phases fan out into parallel sub-agents, each examining the same
 input through a different lens: the **plan phase** (`create-plan`,
-`diagnose-task`) on the plan, and the **implement
-phase** (`implement-task`, `implement-setup-task`) on its own PR. The
-goal is to catch issues a single reviewer would miss because lens bias
-is real: a "completeness" reviewer doesn't think about scope creep; a
-"scope" reviewer doesn't enumerate edge cases.
+`diagnose-task`) on the plan, and the **implement phase**
+(`implement-task`, `implement-setup-task`) on its own PR. A single
+reviewer misses what its lens does not look at: a "completeness"
+reviewer does not think about scope creep, a "scope" reviewer does not
+enumerate edge cases.
 
-The **plan review** is a **repeatable, on-demand** review inside the
-planner's mode loop: **round 1** runs the
-**five global plan reviewers**; **round 2+** runs those five
-**plus a diff-aware** reviewer (`qs-plan-delta-auditor`) — see
-"Round asymmetry" below. In `qs-create-plan`,
-every round also runs `qs-plan-slice-auditor` (QS-472).
+- The **plan review** runs on demand inside the planner's mode loop:
+  round 1 runs the five global plan reviewers, round 2+ adds the
+  diff-aware `qs-plan-delta-auditor`; `qs-create-plan` also runs
+  `qs-plan-slice-auditor` in every round.
+- The **code review** is a loop the implement agent runs on its own PR,
+  in the same session, right after opening it: a reviewer fan-out, one
+  **finding verifier** over their consolidated output, the fixes, then
+  another round — until `scripts/qs/review_ledger.py` says it is over.
+  There is no separate review phase.
+- The **bug × product** lane has its own rosters — two diagnosis
+  reviewers in `diagnose-task`, and a bug roster in the review loop; see
+  [lanes/bug-product.md](lanes/bug-product.md).
 
-The **code review** is a loop the implement agent runs on its own PR,
-in the same session, right after opening it (QS-455): a reviewer
-fan-out, then a single **finding verifier** over their consolidated
-output, then the fixes, then another round — until a rule computed by
-`scripts/qs/review_ledger.py` stops it. There is no separate review
-phase. See "The code-review loop" below.
+## Spawning
 
-The **bug × product** lane (QS-335) uses dedicated rosters — 2 diagnosis
-reviewers in `diagnose-task`, and a bug roster in the review loop; see
-[lanes/bug-product.md](lanes/bug-product.md).
+A round's reviewers are spawned in **one message**, one `Agent` call per
+reviewer: Claude Code runs them concurrently, so a round costs the time
+of its slowest reviewer instead of the sum. A sub-agent sees only its
+own prompt, so what keeps the reviewers independent is what the
+orchestrator writes in that prompt: each one gets the same input and
+never another reviewer's findings. The code-review finding verifier is
+the one sequential step: it runs after the fan-out, on its output.
 
-## Why parallel, not serial
+## Plan reviewers (spawned by `qs-create-plan`)
 
-All the round's reviewers must be spawned in **one message with parallel
-invocations**, not one-by-one in sequence. The one carve-out is the
-code-review **finding verifier** (`qs-review-finding-verifier`): it is
-not a reviewer but a sequential post-pass that runs once, *after* the
-fan-out and the consolidation — it needs their output. Two reasons for
-the parallel rule:
+Each gets the plan draft, plus what its row says, and returns findings
+ranked most important first, in the categories `critical` / `redesign` /
+`improve` / `clarify` / `discuss`. There is no quota, and "No findings."
+is a valid answer. `discuss` is a decision for the user, not a defect; a
+reviewer never asks the user itself.
 
-1. **Independence**: serial spawning leaks earlier findings into later
-   reviewers' context. They start agreeing instead of disagreeing.
-2. **Speed**: parallel ~30s reviews beat sequential ~30s reviews every
-   time.
+| Reviewer | Sees | Looks for |
+|---|---|---|
+| `qs-plan-critic` | the plan text only — no repo, no issue, no rules | contradictions, hand-waving, missing failure modes, untestable acceptance criteria; a plan that cannot stand alone is a finding |
+| `qs-plan-concrete-planner` | plan + repo, read-only | vague or non-existent paths, vague test specs; every acceptance criterion has a `Verified by:`, every contract a task touches is in `Contracts`, every file that must change is assigned to a task |
+| `qs-plan-dev-proxy` | plan + project rules and context + the code the tasks land in | what would make the implementer fail (layer boundaries, async anti-patterns, missing context, coverage infeasibility), and whether the plan fits the code: a mechanism duplicating an existing one, the wrong layer, a bypassed single source of truth |
+| `qs-plan-scope-guardian` | plan + issue body + repo | scope against the issue: over-engineering, gold-plating, silent expansion — and too little, as a `discuss`. It names each `Contracts` entry, criterion, task or extra section that no requirement and no `Decisions` row stands behind (a removal is `redesign`); a part that could leave as its own issue is `discuss` |
+| `qs-plan-premise-checker` | plan + issue body + repo | every claim about existing code, a tool or a root cause, checked against the repo: the contradicting `path:line`, or "no evidence found" |
+| `qs-plan-slice-auditor` | plan + issue body + the task's `kind` and `target` + repo | one release or several: a smaller self-sufficient perimeter (a feature without a `Split` section), each slice's scope and dependencies (a feature with one), whether a bug fix is minimal. A missing split or a different cut is always `discuss`. It also runs once when an implement agent splits a story before its PR |
+| `qs-plan-delta-auditor` (round 2+) | the diff between the previously reviewed plan and the current one, plus the prior round's accepted findings (those kept as notes left out) | whether the edits resolved each of those findings, and what they broke. It works on its prompt only, and answers "No delta to review." on an empty diff |
 
-## How to spawn in parallel
+Round 1 runs the first five, and the slice auditor in `qs-create-plan`.
+Round 2+ runs them again on the whole plan, plus the delta auditor,
+whose diff the orchestrator computes in context. A review runs on the
+user's request — the planner offers it once per stable version — except
+round 2, which runs by itself, once, when round 1 accepted a `critical`
+finding.
 
-Emit one assistant message with one `Agent` tool call per reviewer, each
-with a different `subagent_type`. Claude Code runs them concurrently.
+### What the planner does with the findings
 
-## Plan reviewers (used by `qs-create-plan`)
-
-Spawned with the plan draft (and, where noted, an additional artifact).
-Each returns a findings list with categories `critical` / `redesign` /
-`improve` / `clarify` / `discuss`. Findings are **ranked**, most
-important first; there is no quota in either direction, and
-"No findings." is a valid answer. `discuss` is a decision for the user,
-not a defect — a reviewer never asks the user itself.
-
-### `qs-plan-critic`
-**Lens**: cynical, blunt. **Input**: plan draft text **only** (no
-codebase, no issue body, no rules). **Looks for**: logical
-contradictions, hand-waving, missing failure modes, untestable acceptance
-criteria. **Hard rule**: never read repo files. If the plan can't stand
-alone, that's a finding.
-
-### `qs-plan-concrete-planner`
-**Lens**: file-level concreteness and completeness. **Input**: plan +
-file tree + source snippets. **Looks for**: vague file references
-("update the handler"), non-existent paths, vague test specs ("write
-tests"); then walks the plan as the implementer — every acceptance
-criterion has a `Verified by:`, every contract a task touches is in
-`Contracts`, every file that must change is assigned to a task. **Hard
-rule**: no bash; read-only.
-
-### `qs-plan-dev-proxy`
-**Lens**: implementation simulator, and fit. **Input**: plan +
-[project-rules.md](project-rules.md) + [project-context.md](project-context.md)
-+ read-only access to the source the tasks land in. **Looks for**:
-layer-boundary violations, async anti-patterns, missing context the
-implementer will need, coverage infeasibility; and whether the plan
-**fits** the code — a mechanism duplicating an existing one (named, with
-its `path:line`), the wrong layer, a bypassed single source of truth.
-**Hard rule**: read-only; a finding names what the plan gets wrong,
-never a patch.
-
-### `qs-plan-scope-guardian`
-**Lens**: scope vs. issue. **Input**: plan + the GitHub issue body +
-read-only access to the repo. **Looks for**: over-engineering,
-gold-plating, silent requirement expansion, abstractions not justified
-by the issue — and **too little**, raised as a `discuss` finding with
-its cost and its benefit. The plan's `Decisions` are the user's choices,
-not drift. **Size check** (QS-479): it names each `Contracts` entry,
-acceptance criterion or task — and each section the story template does
-not define — that no issue requirement and no `Decisions` row stands
-behind, and proposes to remove it; a removal proposal is `redesign`, so
-it still changes the document from round 2 on (below). A part that
-could leave as its own issue is the user's call:
-a split proposal is `discuss` (QS-472), and goes through the planner's
-split check. **Hard rule**: compare the plan's
-scope to the issue's stated scope exactly; read code only to judge
-scope.
-
-### `qs-plan-premise-checker`
-**Lens**: are the plan's premises true? **Input**: plan + the GitHub
-issue body + read-only access to the repo. **Looks for**: every claim
-the plan makes about existing code, a tool or a root cause, checked
-against the repo. A finding is the contradicting `path:line`, or "no
-evidence found" with where it searched. **Hard rule**: stay on the
-premises — design, scope and concreteness belong to the other lenses.
-
-### `qs-plan-slice-auditor` (`qs-create-plan` only)
-**Lens**: one release, or several? (QS-472) **Input**: plan + the GitHub
-issue body + the task's `kind` and `target` + read-only access to the
-repo. **Looks for**, by case: on a feature without a `Split` section, a
-self-sufficient perimeter smaller than the plan — raised as a `discuss`
-finding, unless a "keep as one task" row of `Decisions` already lists
-it; on a feature with a `Split` section, each slice along the chain
-through two lenses — **scope** (is it the smallest self-sufficient
-perimeter of what was left, does slice 1 deliver value alone, is each
-brief understood on its own) and **dependencies**, read in the code (a
-slice that needs code only a later slice brings, an order the code
-imposes that the chain does not follow, two slices that are one whole);
-on a bug, whether the fix is minimal — the surplus is a `discuss`
-finding for the Iceberg issue. **Hard rule**: a missing split or a
-different cut is always `discuss` — a split is the user's decision. It
-runs in every `qs-create-plan` round, and once when an implement agent
-splits a story before its PR.
-
-### `qs-plan-delta-auditor` (round 2+ only)
-**Lens**: diff-aware regression/resolution. **Input**: a unified diff
-between the previously-reviewed plan and the current plan (computed
-**in-context** by the orchestrator — no snapshot files), plus the prior
-round's accepted findings — without those kept as notes (see "Finding-state
-model and planner triage"). **Looks for**: (a) whether each finding of
-that list was actually resolved by the edits, and (b) new
-contradictions, regressions, or scope drift the edits introduced.
-**Hard rule**: operates purely on the prompt input (read-only tooling —
-e.g. `tools: Read` on Claude); never diffs anything itself, never
-reads repo files, stays strictly on the delta (the global five own
-whole-plan coverage). Returns "No delta to review." on an empty diff.
-
-### Round asymmetry (plan reviews only)
-
-- **Round 1**: the **5 global reviewers** above, each on the whole plan
-  — and, in `qs-create-plan`, `qs-plan-slice-auditor`.
-- **Round 2+**: the same 5 global reviewers (re-run on the whole plan),
-  the slice auditor again in `qs-create-plan`,
-  **plus `qs-plan-delta-auditor`**. The orchestrator holds both the
-  previous-reviewed plan text and the current text in-session, computes
-  the unified diff **in-context**, and pastes that diff + the prior
-  round's accepted-findings list (the notes left out) into the
-  delta-auditor's prompt.
-
-A review is run on the user's request (the planner offers it once per
-stable version). One exception: when round 1 accepted a `critical`
-finding, round 2 runs automatically, once.
-
-### Finding-state model and planner triage
-
-The planner triages plan findings **itself** — accept, reject (with a
+The planner triages plan findings itself: accept, reject (with a
 one-line reason) or defer (to `Open questions`, with the assumption
-used). Only `discuss` findings go to the user, in one batch.
-After a review the planner's message holds the `discuss` questions, the
-debatable decisions it took with their alternative, one line of counts,
-and the rejected list — which the user may reopen.
+used). Only `discuss` findings go to the user, in one batch. After a
+review its message holds the `discuss` questions, the debatable
+decisions it took with their alternative, one line of counts, and the
+rejected list, which the user may reopen.
 
-In round 1 every accepted finding is folded into the document. **From
-round 2 on, only an accepted `critical` or `redesign` finding is**
-(QS-479): every accepted finding adds text, and the next round attacks
-that text. An accepted `improve` or `clarify` finding is one line under
+In round 1 every accepted finding is folded into the document. From
+round 2 on, only an accepted `critical` or `redesign` finding is: every
+accepted finding adds text, and the next round attacks that text. An
+accepted `improve` or `clarify` finding becomes one line under
 `### Notes for the implementer` in the story's
-`## Adversarial Review Notes`, marked `resolved (note)`; the rest of
-the document is not changed for it, and it is left out of the list given
-to the delta-auditor. Two exceptions are corrected in place, with no
-note line, and stay in that list: a `clarify` finding on a `Contracts`
-entry or an acceptance criterion corrects that entry, and a sentence
-that a reviewer shows false is replaced by the true one, with nothing
-added — what is missing stays a note. `qs-create-plan` has a third one
-(QS-472): a `clarify` finding on a brief of the `Split` section corrects
-that brief, because a brief is filed as it stands, as the body of an
-issue whose reader never sees the notes. A `discuss` finding is handled
-as in round 1: the document grows only by the user's own answers.
+`## Adversarial Review Notes`, marked `resolved (note)`, and is left out
+of the list given to the delta auditor. Three things are corrected in
+place instead, with no note line: a `clarify` finding on a `Contracts`
+entry or an acceptance criterion, one on a brief of the `Split` section
+(a brief is filed as it stands, as the body of an issue), and a sentence
+a reviewer shows false.
 
-It keeps light per-finding state — `open` / `resolved` / `rejected` — in
-the story's "Adversarial Review Notes". Re-runs **dedupe against this
-state**: a `rejected` finding does not resurface as new; a `resolved`
-finding the delta-auditor reports as still present flips back to `open`.
+Per-finding state — `open` / `resolved` / `rejected` — is kept in the
+story's "Adversarial Review Notes". Re-runs dedupe against it: a
+`rejected` finding does not resurface as new, and a `resolved` finding
+the delta auditor reports as still present goes back to `open`.
 
-### The planner's three question moments
-
-Questions are asked with the question tool, `AskUserQuestion`, as closed
-questions with selectable options (numbered text only in a session that
-has no question tool):
-
-- **Intake**, before drafting: asked only when no code area is
-  identifiable, nothing says what "done" looks like, or the request sits
-  on a design fork.
-- **`discuss` batch**, after a review: the decisions the reviewers
-  raised, with a recommended option first and a "trust you" shortcut for
-  three or more.
-- **Alignment check**, the first step of FINALIZE (QS-458). Three goals:
-  shared understanding, course correction (an answer may reopen a
-  decision), knowledge capture (an answer may bring context written
-  nowhere). It always runs; "skip alignment" skips the questions only.
-  - **What to ask** — at least one question, no fixed number: first the
-    general principle (the approach and why it beats the expected
-    alternatives), then every durable decision, then what the plan
-    *does* in concrete situations for the decisions that matter (a new
-    dependency, a change in how the product or pipeline runs, a departure
-    from a written rule, a kept limitation, scope or rollout, a policy
-    that changes behaviour). Never about code details.
-  - **Level 1** — 2–4 options described with equal care, in an order
-    that does not depend on the document's choice, the document's option
-    landing in a different place from one question to the next; no
-    recommendation. A complex question adds **Explain first**.
-  - **Level 2** — on "Explain first", a doubt, or at the
-    user's request: one concrete case walked step by step, then the same
-    question again. Text with a small diagram; for several moving
-    parts, also a self-contained interactive
-    HTML page written to `.qs/explain/` (gitignored) and published as an
-    artifact when the session can.
-  - **A diverging answer** is understood before it is integrated:
-    inattention, a comprehension gap, or a real disagreement (ask what
-    and why). Once confirmed it is integrated (its reason, unwritten
-    context included, goes in the "why" of its `Decisions` entry) or
-    challenged with a concrete case. "Not sure yet" → `Open questions`,
-    with the provisional answer.
-  - **Growth kept out** is a follow-up: an entry under `Follow-ups`,
-    and an issue offered with its exact title, body and lane labels
-    (`kind:*`, `target:*`), filed with `create_issue.py` only on the
-    user's yes ("not yet" is an option). Before filing, an open issue
-    with the same title that this task already filed (its body opens
-    with "Follow-up of QS-<N>") is looked for and adopted; any other
-    match is ignored. QS-467: the follow-up is filed as a sub-issue of
-    the task
-    (`create_issue.py --parent`), blocked (`--blocked-by`) only when it
-    cannot start before another issue is closed, and an issue found by
-    the search is linked with `issue_links.py add`. Its body opens with
-    "Follow-up of QS-<N>", then `## Why this exists`, `## Scope` and
-    `## Done when`.
-  - **[Durable decision]** — a decision that adds, changes or departs
-    from a rule, a convention or an architectural decision a repo doc
-    states or should state, when no doc update already planned records
-    it. It is flagged in its question and marked `(durable → <doc>)` in
-    `Decisions`. The doc is the one that already states the rule; else
-    `docs/workflow/project-rules.md` (pipeline),
-    `docs/product/architecture.md` (architecture) or
-    `docs/agents/principles/` (domain). Routing: on a `target:factory`
-    plan, a task and an acceptance criterion; otherwise a follow-up
-    labelled `kind:feature,target:factory` (only the factory
-    implement agent may edit `docs/**`); when the target is
-    empty or ambiguous, the planner asks the variant first and uses the
-    answer at NEXT_PHASE too.
+The planner asks the user at three moments, always as closed questions:
+at intake (only when the request is too vague to draft), the `discuss`
+batch after a review, and the alignment check that opens FINALIZE. The
+procedure of each is in the planner prompts.
 
 ## Code reviewers (spawned by the implement agents' review loop)
 
-Spawned on the PR. Each returns findings categorized as `must-fix` /
-`should-fix` / `nice-to-have` — the **reviewer's** severity, which the
-finding verifier may raise or lower. Three of them may prefix a finding
-with `[discuss]` when it is a decision for the user rather than a fix.
+Each reviews the PR and returns findings as `must-fix` / `should-fix` /
+`nice-to-have` — the **reviewer's** severity, which the finding verifier
+may raise or lower. All but the blind hunter may prefix a finding with
+`[discuss]` when it is a decision for the user rather than a fix. Every
+reviewer gets the same prompt, the round's `brief` printed by
+`review_ledger.py start-round`: the command that prints the diff to
+review, the story path, and the ledger path to ignore.
 
-### `qs-review-blind-hunter`
-**Lens**: diff-only. **Input**: `gh pr diff <N>` output (in a delta
-round, the delta diff text pasted by the orchestrator). **Looks for**:
-obvious bugs visible from the diff alone — off-by-one, swapped args,
-broken string literals, missing error handling, security smells.
-**Muzzled (QS-453)**: reports only `must-fix` / `should-fix`, every
-finding with a `Reproduces when:` scenario (no scenario → not reported);
-TODO/FIXME and style/lint are left to ruff/mypy. Its independent
-diff-only lens stays — it still finds must-fix issues no other reviewer
-reports. **Hard rule**: NEVER read repo files. NEVER fetch the issue
-body or story file.
+- **`qs-review-blind-hunter`** — the diff only, no repo file, no story:
+  bugs visible from the change set (off-by-one, swapped arguments,
+  broken string literals, missing error handling, security smells).
+  Reports only `must-fix` / `should-fix`, each with a `Reproduces when:`
+  scenario; style and TODOs are left to ruff and mypy.
+- **`qs-review-edge-case-hunter`** — the diff plus the repo, read-only:
+  unhandled boundaries (empty / None / 0 / negative / max inputs, cold
+  start, concurrent state, partial failure, retry, cache miss). In a
+  delta round it reviews the change since the last reviewed head, still
+  walks the boundaries of every function the change touches, and skips
+  agent text (`docs/`, `scripts/qs/agent_templates/`): "walk every
+  boundary" always finds one more unspecified case in prose.
+- **`qs-review-acceptance-auditor`** — the diff plus the story: a
+  traceability matrix of the acceptance criteria (implemented? tested?),
+  and any deviation from a `Contracts` entry — a must-fix, a contract
+  being binding. It does not re-litigate the design.
+- **`qs-review-regression-proof`** (bug × product lane) — the diff plus
+  the diagnosis story: does the fix remove the diagnosed cause, with a
+  recorded red test? See [lanes/bug-product.md](lanes/bug-product.md).
 
-### `qs-review-edge-case-hunter`
-**Lens**: exhaustive boundaries. **Input**: PR diff + repo read-only.
-**Looks for**: unhandled edge cases — empty/None/0/negative/max inputs,
-cold start, concurrent state, partial failure, retry, cache miss, etc.
-Walks every branching path; in a delta round it reviews the diff since
-`base` but still enumerates the boundaries of every function the delta
-touches. It reads code and agent text in the full rounds; in a delta
-round it reviews code and skips agent text (`docs/`,
-`scripts/qs/agent_templates/`) — "walk every boundary" always finds one
-more unspecified case in natural-language text (QS-479). May tag
-`[discuss]`. **Hard rule**: never duplicate
-blind-hunter findings; stay in the edge-case lane.
+## The code-review loop
 
-### `qs-review-acceptance-auditor`
-**Lens**: AC and contract traceability. **Input**: PR diff + story
-file. **Looks for**: ACs from the story not implemented or not tested —
-a traceability matrix — and, when the story has a `Contracts` section,
-any deviation from an entry (a **must-fix**: a contract is binding). May
-tag `[discuss]`. **Hard rule**: don't re-litigate design; just verify
-the PR does what the story says.
-
-### `qs-review-regression-proof` (bug × product lane)
-**Lens**: does the fix remove the diagnosed cause, with a real red test?
-**Input**: PR number + diagnosis story + `explained` (the files a review
-fix touched, and the review ledger). See
-[lanes/bug-product.md](lanes/bug-product.md). May tag `[discuss]`.
-
-## The code-review loop (QS-455)
-
-The implement agent runs the review of its own PR in its own session.
-It is the **conductor**, never a reviewer and never a judge: every rule
-of the loop lives in `scripts/qs/review_ledger.py`, so the agent only
-runs a command and does what its JSON says. The loop is
+The implement agent conducts the review of its own PR; it never reviews
+the code and never judges a finding. What is deterministic is a
+subcommand of `scripts/qs/review_ledger.py`; what needs judgment stays
+with the agent — merging the reviewers' findings, fixing, wording the
+follow-up issues, talking to the user. The loop is
 
 ```text
 repeat:  review_ledger.py next-round   →   do its `action`
@@ -309,14 +131,16 @@ repeat:  review_ledger.py next-round   →   do its `action`
 
 | `action` | What the agent does |
 |---|---|
-| `review` | open a round (`start-round`), spawn exactly the `roster` it returns (no reviewer in a `check` round), consolidate, run the finding verifier, record (`add`) |
-| `triage` | `triage` applies the default decisions; the user is asked only what is theirs; `check-round`; commit the ledger alone — no push yet |
-| `fix-then-review` | fix exactly the accepted findings (TDD, the same gates), commit, push **once** |
-| `done` | commit the ledger, push, the follow-up offer (file the follow-ups worth it as linked issues, only on the user's yes), post one PR comment, hand off to `finish-task` |
-| `ask-user` | a closed question: the round cap, or an unverified round |
+| `review` | `start-round` (syncs the branch with origin, opens the round, names the `roster` and the reviewers' `brief`); spawn the roster; merge the findings and pipe them to `consolidate` (it keys them and writes the verifier's input files); spawn the finding verifier; pipe its answer to `add` (`add --fallback` when it gave none) |
+| `triage` | `triage` applies the default decisions; the user is asked only what `user` lists, each answer recorded with `set`; `close-round` commits the ledger |
+| `fix-then-review` | fix exactly the `findings` listed (TDD, the same gates) and commit; the next `start-round` pushes |
+| `ask-user` | ask the `question` the answer carries — the round cap, or an unverified round — and do the `then` of the option chosen |
+| `done` | `followups` lists what the loop leaves behind; the agent recommends, the user decides, `followup` files or drops each one; `finish` commits, pushes and posts the PR comment; hand off to `finish-task` |
 
 A fresh implement session on a branch that already has a PR resumes the
-loop from the ledger — `next-round` says where it stands.
+loop from the ledger: `next-round` says where it stands. An answer may
+carry a `hint`: it is the next thing to do. Exit 1 is a refusal with an
+`error`, exit 2 a corrupt ledger.
 
 ### Stop rule
 
@@ -327,40 +151,40 @@ loop from the ledger — `next-round` says where it stands.
   or one whose base is not an ancestor or is crossed by a merge, is
   full.
 - **A `check` round** takes the place of a reviewer round, from round 3
-  on, when the fix of the last round touched no code (QS-479): every
-  changed path is text — `docs/` or `scripts/qs/agent_templates/` — or
-  the fix left no commit at all (a PR-body edit). The tests that pin
-  that text (`tests/qs/agents/`, `tests/qs/docs/`) are code: a fix that
-  carries its test is read by reviewers. No reviewer runs: the
-  finding verifier alone checks the accepted findings. It is a round
-  like any other — it counts toward the
-  cap, and a fix that did not land reopens its finding. It needs a fix
-  to check: a text-only change after a round that accepted nothing is
-  new text, and reviewers read it (a delta round).
-- **Every fix is checked** — by a reviewer round, or by a `check`
-  round. In rounds 1 and 2, a fix that left no commit forces a full
-  round.
+  on, when the fix of the last round touched no code: every changed
+  path is text (`docs/`, `scripts/qs/agent_templates/`), or the fix left
+  no commit at all (a PR-description edit, declared with
+  `--fixed-no-commit`). No reviewer runs: the verifier alone checks the
+  accepted findings. It counts toward the cap, and a fix that did not
+  land reopens its finding. A text-only change after a round that
+  accepted nothing is new text, and reviewers read it (a delta round).
+- **Every fix is checked** — by a reviewer round or by a `check` round.
+  In rounds 1 and 2, a fix that left no commit forces a full round.
 - **A clean loop does not end on unreviewed code**: when nothing is left
   to fix but code changed since the last reviewed head, the next action
-  is a review, not the end.
+  is a review. Nor does it end over uncommitted work: `next-round`
+  refuses `done` until the worktree is committed.
 - **From round 3 on, only must-fix findings are fixed** — or asked
-  about. A confirmed should-fix found that late is skipped and offered
-  as a linked issue at the end of the loop, with its question when it
-  carries one; a nice-to-have is skipped without asking. A round 3 or
-  later that yields no must-fix therefore ends the loop — unless the
-  verifier did not run: that question is not about findings, and it
-  stays.
-- **The cap is 4 rounds.** At the cap the user is asked *before* any
+  about. A should-fix found that late is skipped and offered as a
+  follow-up issue; a nice-to-have is skipped. A round 3 or later that
+  yields no must-fix therefore ends the loop. One exception, at any
+  round: a finding the verifier could not prove but calls grave if true
+  is asked about (see "Triage buckets").
+- **The cap is 4 rounds.** At the cap the user is asked before any
   further fix, with the per-round tally of findings: "fix and run one
-  more round" or "finish". The cap is reached only while a `must-fix`
-  is waiting for its fix, and it is extended one round at a time.
+  more round" or "finish". The cap is reached only while an accepted
+  finding is waiting for its fix — that late, a must-fix or a finding
+  the user chose to fix — and it is extended one round at a time.
+  "Finish" closes the loop: what is committed afterwards is reviewed
+  only if the user asks to review again.
 
 ### Rosters
 
-`start-round` returns the roster of the round (`--bug-product` selects
-the `bug-product` column):
+`start-round` picks the roster from the round's mode and the task's
+lane, read from the issue's labels; it fails when they cannot be read.
+`--bug-product` / `--no-bug-product` choose the column by hand.
 
-| Round | Roster | `bug-product` |
+| Round | Roster | `bug-product` lane |
 |---|---|---|
 | full | blind-hunter, edge-case-hunter, acceptance-auditor | edge-case-hunter, regression-proof |
 | delta | edge-case-hunter, blind-hunter | edge-case-hunter |
@@ -372,63 +196,65 @@ round is read by no reviewer.
 
 ### The finding verifier grades
 
-`qs-review-finding-verifier` (read-only, `deep` class) runs once per
-round, after the consolidation. It reads the code and the story, and
-returns one JSON object: per finding a **verdict** (`CONFIRMED` /
-`PLAUSIBLE` / `REFUTED`, with `file:line` evidence), a concrete
-`reproduces_when`, the final severity **`graded`**, `needs_user`, and a
-**relation** to the ledger (`NEW` / `DUPLICATE` / `REOPENS` /
-`FLIP-FLOP`); plus a `RESOLVED` / `STILL-PRESENT` check of every
-`accepted` finding, and `dropped` — the reviewer findings the
-consolidation left out (the ledger refuses such a round). If the
-verifier fails, the round is recorded **unverified** (nothing is
-auto-decided). In a `check` round it runs alone — its checks are the
-round. In every round it is given the PR description with the diff: a
-fix may live there, in whole or in part.
+`qs-review-finding-verifier` (read-only, no shell) runs once per round,
+after the consolidation. It reads the files `consolidate` wrote for it
+under `.qs/review/QS-<N>/` — the round, the consolidated findings, the
+round's diff, the PR description, the ledger — plus the code and the
+story, and returns one JSON object: per finding a **verdict**
+(`CONFIRMED` / `PLAUSIBLE` / `REFUTED`, with `file:line` evidence), a
+concrete `reproduces_when`, the final severity **`graded`**,
+`needs_user`, `grave_if_true` and a **relation** to the ledger (`NEW` /
+`DUPLICATE` / `REOPENS` / `FLIP-FLOP`); a `RESOLVED` / `STILL-PRESENT`
+check of every `accepted` finding; and `dropped`, the reviewer findings
+the consolidation left out (`add` refuses such a round). In a `check`
+round it runs alone: its checks are the round.
 
-`graded` is final, in both directions, by this grid:
+`graded` is final, in both directions, by the severity grid of its
+prompt (`severity_grid` in `scripts/qs/agent_templates/_macros.md.j2`).
+`add` enforces what follows from the grid: `must-fix` requires the
+verdict `CONFIRMED`, and a finding without a verdict or without a
+scenario is `nice-to-have` (the acceptance auditor's and the
+regression-proof reviewer's findings need no scenario).
 
-| Severity | Criterion |
-|---|---|
-| `must-fix` | traced in the code (verdict `CONFIRMED`) **and** it happens in normal use of what the story delivers — wrong result, crash, lost data, blocked pipeline step — or an acceptance criterion or Contract is not met. A situation the story explicitly handles (a resume, a retry) is normal use |
-| `should-fix` | real, but needs a situation the story does not claim to handle (hand-edited file, concurrent runs), or its effect disappears without user action and without data loss |
-| `nice-to-have` | no concrete scenario — or a harmless one: the user is asked before anything happens and nothing is lost |
-
-A harmless finding is `nice-to-have` whatever the reviewer reported:
-that sentence is the whole definition of harmless, and the script cannot
-enforce it — it is the verifier's judgement. On agent text (templates,
-docs, the story) a concrete scenario is an agent following the text as
-written and doing something wrong in normal use; "the text does not say
-what happens when…" is not one.
-
-`needs_user` marks a decision rather than a fix: the reviewer tagged it
-`[discuss]`, fixing it would add or change a story Contract or an
-acceptance criterion, or two credible fixes differ in observable
-behaviour. Such a fix is never applied silently.
+- `needs_user` marks a decision rather than a fix: the reviewer tagged
+  it `[discuss]`, fixing it would add or change a story Contract or an
+  acceptance criterion, or two credible fixes differ in observable
+  behaviour.
+- `PLAUSIBLE` means "consistent with the code, not provable by reading
+  it": the doubt caps the finding at `should-fix`. The cap is about
+  certainty, not gravity, so when the finding would be `must-fix` if it
+  were true the verifier sets `grave_if_true`, and the user is asked.
+- **An unverified round** — the verifier gave no usable answer, twice —
+  is recorded with `add --fallback`: every finding keeps its reported
+  severity, none is refuted, no accepted finding is checked. Triage then
+  asks the user about its must-fix findings, and its should-fix ones in
+  rounds 1 and 2; the rest gets the default of its severity. The
+  findings accepted earlier stay unchecked, which `next-round` raises as
+  a question once nothing else is left to fix.
 
 ### Triage buckets
 
 `review_ledger.py triage` puts each open finding in the first bucket
-that matches, and applies its default:
+that matches, and applies its default. "Round" is the round being
+triaged, not the one that first reported the finding.
 
 | # | Bucket | Content | Default |
 |---|---|---|---|
 | 1 | `Discuss` | `needs_user`, and round ≤ 2 or `must-fix` | the user decides |
 | 2 | `FLIP-FLOP` | undoes an earlier fix, or re-raises what the user rejected — and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
 | 3 | `Unverified` | a finding of an unverified round — and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
-| 4 | `Dropped by verifier` | verdict `REFUTED` | rejected |
-| 5 | `Late should-fix` | `should-fix` in round ≥ 3 | rejected — a follow-up |
-| 6 | `Blocking` | `must-fix`, or `should-fix` in round ≤ 2 | accepted — fixed |
-| 7 | `Nice-to-have` | the rest | rejected |
+| 4 | `Grave if true` | verdict `PLAUSIBLE` with `grave_if_true`, at any round | the user decides |
+| 5 | `Dropped by verifier` | verdict `REFUTED` | rejected |
+| 6 | `Late should-fix` | `should-fix` in round ≥ 3 | rejected — a follow-up candidate |
+| 7 | `Blocking` | `must-fix`, or `should-fix` in round ≤ 2 | accepted — fixed |
+| 8 | `Nice-to-have` | the rest | rejected |
 
-The user is asked only about the first three, in one batch of closed
-questions. "Round" is the round being triaged, not the round that first
-reported the finding. From round 3 on those three hold only `must-fix`
-findings (QS-479): a `should-fix` goes to `Late should-fix` whatever
-else it is — a question, a flip-flop, a re-raised rejection, an
-unverified round — and a `nice-to-have` to `Nice-to-have`. In rounds 1
-and 2 a `nice-to-have` that carries a question is still asked, with
-"skip" listed first; one that is a flip-flop or a re-raised rejection is
+The user is asked only about the first four, in one batch of closed
+questions. From round 3 on the first three hold only `must-fix`
+findings: a `should-fix` goes to `Late should-fix` whatever else it is,
+and a `nice-to-have` to `Nice-to-have`. In rounds 1 and 2 a
+`nice-to-have` that carries a question is still asked, with "skip"
+listed first; one that is a flip-flop or a re-raised rejection is
 rejected without asking.
 
 ### The ledger
@@ -441,17 +267,36 @@ to `open` (still present / reopened); `rejected` by the user → `open`
 when a reviewer challenges it in changed code; `accepted` / `resolved`
 (or `open`, when reopened in the same round) → `superseded` when a
 FLIP-FLOP that undoes it is accepted. Repeats of decided findings are
-suppressed as duplicates. The round lifecycle is git: a committed ledger
-is a finished round; a dirty ledger is an unfinished round — or, once the
-round is recorded, decisions or follow-up records not yet committed,
-which `next-round` sends to `triage` or `done`. The loop ends with the
-follow-up offer (QS-471) — the late should-fix findings, the findings
-left unfixed when the user stopped the loop and the session's
-discoveries, pre-sorted by the agent and filed as sub-issues of the task
-only on the user's yes; `review_ledger.py followups` lists them and
-`followup` records each outcome in the ledger's `followups` list — then
-**one PR comment**: a summary line, the filed and unfiled follow-ups,
-and the ledger table.
+suppressed as duplicates.
+
+The round lifecycle is git: a committed ledger is a finished round; a
+dirty ledger is an unfinished round — or, once the round is recorded,
+decisions or follow-up records not yet committed, which `next-round`
+sends back through `triage`.
+
+### Follow-ups and the end of the loop
+
+`followups` lists what the loop leaves behind: the late should-fix
+findings, the findings accepted and left unfixed when the user stopped
+the loop, and the story's discovery lines (`D-<n>` under
+`### Found during implementation`; a line that does not parse is listed
+in `malformed`). The agent recommends what to file, group or drop; the
+user decides. Each candidate then gets one of two final outcomes:
+
+- **`filed`** — `followup --keys … --title … --kind …`, the body on
+  stdin: the issue is created as a sub-issue of the task, blocked by it
+  when an item builds on the task's unmerged change (every finding
+  does), labelled with the kind given and the task's own target. An open
+  issue an interrupted run already filed — same title, body opening with
+  `Follow-up of QS-<N>` — is adopted instead of duplicated. A failure
+  records nothing, so the candidate is offered again.
+- **`dropped`** — `followup --keys … --drop '<reason>'`. "Not yet" is a
+  drop with that reason. A dropped candidate is not offered again.
+
+`finish` refuses while a candidate has no outcome. It commits the
+ledger, pushes, and posts **one PR comment** — a summary line, the filed
+and dropped follow-ups, the ledger table — unless the PR already carries
+it.
 
 ## Don't confuse the patterns
 
