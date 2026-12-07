@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "9e92883b46fd8f347a134c8853319b2b33483440",
+      "added": true,
+      "mode": "full",
+      "coderabbit_expected": "poll",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new"
+      },
+      "coderabbit": "unavailable",
+      "coderabbit_retry_at": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/targets.py:120",
+      "title": "parse_axes and validate_declaration disagree when an axis holds one known and one unknown value",
+      "note": "Confirmed in the code (targets.py:116 against :158/:167). The docstring at targets.py:123 is wrong for one known plus one unknown value. The rating stays nice-to-have because the effect is harmless: what_next.py:203 can pick the issue, but setup_task.check_declaration (setup_task.py:303) refuses it before any git call and prints the remove-label fix, so nothing is lost. This gap existed before the PR.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/targets.py:116",
+      "reproduces_when": "an issue labelled kind:feature,kind:chore,target:factory: _single_axis_value only counts KINDS values, so parse_axes gives lane 'feature-factory', while validate_declaration counts every kind:* label (targets.py:158,167) and refuses it",
+      "needs_user": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ]
+}
