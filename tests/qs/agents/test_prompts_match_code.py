@@ -1,0 +1,83 @@
+"""Cross-checks between the prompts and the code they drive.
+
+A prompt may be reworded freely; what it names must exist. Each test here
+compares the rendered agents or the slash commands against the scripts,
+never against a sentence written in the test.
+"""
+
+from __future__ import annotations
+
+import inspect
+import json
+import re
+
+import pytest
+
+from tests.qs.agents._rendered import REPO_ROOT, agents_dir
+
+import review_ledger  # type: ignore[import-not-found]  # isort: skip
+
+IMPLEMENT_AGENTS = ("qs-implement-task", "qs-implement-setup-task")
+VERIFIER = "qs-review-finding-verifier"
+
+# A repository path written out in full. A placeholder (`<lane>`, `{{issue}}`)
+# stops the match before its extension, so only concrete paths are checked.
+_PATH_RE = re.compile(r"(?<![\w./-])((?:scripts|docs)/[\w./-]+\.(?:py|sh|md))(?!\.?\w)")
+# A script call and the rest of its command, up to the end of the line or of the command.
+_CALL_RE = re.compile(r"scripts/qs/(\w+)\.py((?:\\\n|[^\n`|;&)#])*)")
+_FLAG_RE = re.compile(r"(?<![\w-])--[a-z][a-z0-9-]*")
+
+
+def _prompts() -> dict[str, str]:
+    """Every rendered agent and every slash command, by name."""
+    texts = {path.name: path.read_text(encoding="utf-8") for path in sorted(agents_dir().glob("*.md"))}
+    for path in sorted((REPO_ROOT / ".claude" / "commands").glob("*.md")):
+        texts[f"commands/{path.name}"] = path.read_text(encoding="utf-8")
+    return texts
+
+
+def test_paths_named_in_the_prompts_exist() -> None:
+    missing = sorted(
+        f"{name}: {path}"
+        for name, text in _prompts().items()
+        for path in _PATH_RE.findall(text)
+        if not (REPO_ROOT / path).exists()
+    )
+    assert not missing, "\n".join(missing)
+
+
+def test_flags_passed_to_the_scripts_exist() -> None:
+    """A flag written after ``scripts/qs/<name>.py`` is one that script defines."""
+    unknown = set()
+    checked = 0
+    for name, text in _prompts().items():
+        for script, rest in _CALL_RE.findall(text):
+            path = REPO_ROOT / "scripts" / "qs" / f"{script}.py"
+            if not path.is_file():
+                continue  # reported by the test above
+            source = path.read_text(encoding="utf-8")
+            for flag in _FLAG_RE.findall(rest):
+                checked += 1
+                if f'"{flag}"' not in source:
+                    unknown.add(f"{name}: {script}.py {flag}")
+    assert checked, "no script call found: the scan is broken"
+    assert not unknown, "\n".join(sorted(unknown))
+
+
+@pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
+def test_implement_agents_name_every_action_of_the_review_loop(stem: str) -> None:
+    """Whatever ``review_ledger.py next-round`` can answer, the agent that runs the loop knows."""
+    actions = set(re.findall(r'return out\("([a-z-]+)"', inspect.getsource(review_ledger._next_action)))
+    assert actions, "no action found: the scan is broken"
+    text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
+    assert not {action for action in actions if f"`{action}`" not in text}
+
+
+def test_verifier_example_is_accepted_by_the_ledger() -> None:
+    """The JSON object the verifier is told to copy passes ``review_ledger.py add``'s validation."""
+    text = (agents_dir() / f"{VERIFIER}.md").read_text(encoding="utf-8")
+    example = re.search(r"^```json\n(.*?)\n^```$", text, re.DOTALL | re.MULTILINE)
+    assert example, "the verifier prompt has no JSON example"
+    obj = json.loads(example.group(1))
+    snapshot = {check["ref"]: {"state": "accepted"} for check in obj["checks"]}
+    review_ledger._validate(obj, snapshot, [finding["key"] for finding in obj["findings"]])

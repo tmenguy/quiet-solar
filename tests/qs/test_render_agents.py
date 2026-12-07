@@ -1,18 +1,18 @@
-"""Tests for ``scripts/qs/render_agents.py`` (QS-357).
+"""Tests for ``scripts/qs/render_agents.py``.
 
 Two layers:
 
 - **Synthetic templates** in ``tmp_path`` exercise the renderer's
   mechanics in isolation (custom delimiters, macro import, atomic write,
-  the tracked-target guard, every context state, the CLI).
+  every context state, the CLI).
 - **Real templates** under ``scripts/qs/agent_templates/`` are rendered
-  for both harnesses in both modes and pinned against the registry, the
-  frontmatter contracts, the inlining partition and the AC texts.
+  in both modes and checked against the registry, the frontmatter
+  contract and the inlining partition.
 
 Invariant (story §7): never pass the repo root as ``work_dir`` /
 ``out_root`` for a render, and never derive the unbound context from the
 repo's current branch. The standard recipe below forces ``bound`` and
-passes explicit ``templates_dir`` / ``lanes_dir``.
+passes an explicit ``templates_dir``.
 """
 
 from __future__ import annotations
@@ -26,7 +26,6 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATES_DIR = REPO_ROOT / "scripts" / "qs" / "agent_templates"
-LANES_DIR = REPO_ROOT / "docs" / "workflow" / "lanes"
 
 # ``scripts/qs`` is put on ``sys.path`` at test setup by the autouse
 # ``_add_scripts_qs_to_syspath`` fixture in ``tests/qs/conftest.py`` — but
@@ -37,11 +36,6 @@ sys.path.insert(0, str(REPO_ROOT / "scripts" / "qs"))
 
 import models  # type: ignore[import-not-found]  # noqa: E402
 import render_agents as r  # type: ignore[import-not-found]  # noqa: E402
-
-from tests.qs.agents.const import REQUIRED_FRONTMATTER_KEYS  # noqa: E402
-
-MODEL_COMMENT = "# model: github-copilot/claude-sonnet-4.5  # uncomment to override project default"
-
 
 # ---------------------------------------------------------------------------
 # Synthetic-template helpers
@@ -59,13 +53,13 @@ def _synthetic_templates(tmp_path: Path) -> Path:
     tdir.mkdir()
     _write(
         tdir / "_base.md.j2",
-        "HEADER harness=[[ harness ]] stem=[[ stem ]] model=[[ model ]]\n"
+        "HEADER stem=[[ stem ]] model=[[ model ]]\n"
         "orch=[[ orchestrator ]] lane_aware=[[ lane_aware ]]\n"
         "[% block body %][% endblock %]\n",
     )
     _write(
         tdir / "_macros.md.j2",
-        '[%- macro greet(who) -%]hello [[ who ]] on [[ harness ]][%- endmacro -%]\n',
+        '[%- macro greet(who) -%]hello [[ who ]] from [[ stem ]][%- endmacro -%]\n',
     )
     _write(
         tdir / "qs-synthetic.md.j2",
@@ -90,29 +84,24 @@ def test_context_bound_from_kwargs(tmp_path: Path) -> None:
         title="A title",
         labels=["kind:feature", "target:factory"],
         fetch=False,
-        lanes_dir=LANES_DIR,
     )
     assert ctx["facts_state"] == "bound"
     assert ctx["issue"] == 42
     assert ctx["title"] == "A title"
     assert ctx["lane"] == "feature-factory"
-    assert ctx["lane_protocol_state"] == "inlined"
-    assert ctx["lane_protocol"] is not None
+    assert (ctx["kind"], ctx["target"]) == ("feature", "factory")
     assert ctx["story_file"] == "docs/stories/QS-42.story.md"
-    # every key present
-    for key in (
-        "branch", "issue", "title", "labels", "lane", "worktree",
-        "story_file", "lane_protocol", "lane_protocol_state", "model",
-        "facts_state",
-    ):
-        assert key in ctx
+    assert ctx["task_issue"] == "42"
+    assert ctx["task_branch"] == "QS_42"
+    assert ctx["task_worktree"] == str(tmp_path.resolve())
+    assert ctx["task_story"] == "docs/stories/QS-42.story.md"
 
 
 def test_context_default_model_is_policy(tmp_path: Path) -> None:
-    ctx = r.build_render_context(tmp_path, bound=False, fetch=False, lanes_dir=LANES_DIR)
+    ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
     assert ctx["model"] is None
     ctx = r.build_render_context(
-        tmp_path, bound=False, fetch=False, lanes_dir=LANES_DIR, model="inherit"
+        tmp_path, bound=False, fetch=False, model="inherit"
     )
     assert ctx["model"] == "inherit"
 
@@ -120,12 +109,15 @@ def test_context_default_model_is_policy(tmp_path: Path) -> None:
 def test_context_bound_false_forces_unbound(tmp_path: Path, monkeypatch) -> None:
     # Even if the branch parses as QS_99, bound=False forces unbound.
     monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_99")
-    ctx = r.build_render_context(tmp_path, bound=False, fetch=False, lanes_dir=LANES_DIR)
+    ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
     assert ctx["facts_state"] == "unbound"
     assert ctx["issue"] is None
     assert ctx["story_file"] is None
     assert ctx["lane"] is None
-    assert ctx["lane_protocol_state"] == "no_lane"
+    assert ctx["task_issue"] == "<N>"
+    assert ctx["task_branch"] == "QS_<N>"
+    assert ctx["task_worktree"] == "<worktree>"
+    assert ctx["task_story"] == "docs/stories/QS-<N>.story.md"
 
 
 def test_context_branch_qs_number(tmp_path: Path, monkeypatch) -> None:
@@ -134,7 +126,7 @@ def test_context_branch_qs_number(tmp_path: Path, monkeypatch) -> None:
         r.context_mod, "fetch_issue_fields",
         lambda issue: {"title": "T", "labels": ["kind:bug", "target:product"], "body": ""},
     )
-    ctx = r.build_render_context(tmp_path, lanes_dir=LANES_DIR)
+    ctx = r.build_render_context(tmp_path)
     assert ctx["issue"] == 42
     assert ctx["facts_state"] == "bound"
     assert ctx["lane"] == "bug-product"
@@ -142,7 +134,7 @@ def test_context_branch_qs_number(tmp_path: Path, monkeypatch) -> None:
 
 def test_context_branch_main_is_unbound(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(r, "_current_branch", lambda wd: "main")
-    ctx = r.build_render_context(tmp_path, fetch=False, lanes_dir=LANES_DIR)
+    ctx = r.build_render_context(tmp_path, fetch=False)
     assert ctx["issue"] is None
     assert ctx["facts_state"] == "unbound"
 
@@ -153,9 +145,12 @@ def test_context_lookup_failed_nonzero(tmp_path: Path, monkeypatch) -> None:
         r.context_mod, "fetch_issue_fields",
         lambda issue: {"title": "", "labels": [], "body": ""},
     )
-    ctx = r.build_render_context(tmp_path, lanes_dir=LANES_DIR)
+    ctx = r.build_render_context(tmp_path)
     assert ctx["facts_state"] == "lookup_failed"
     assert ctx["issue"] == 7
+    # The issue is known even when its lookup failed: its values are rendered.
+    assert ctx["task_issue"] == "7"
+    assert ctx["lane"] is None
 
 
 def test_context_lookup_failed_filenotfound(tmp_path: Path, monkeypatch) -> None:
@@ -164,75 +159,24 @@ def test_context_lookup_failed_filenotfound(tmp_path: Path, monkeypatch) -> None
 
     monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_7")
     monkeypatch.setattr(r.context_mod, "fetch_issue_fields", _boom)
-    ctx = r.build_render_context(tmp_path, lanes_dir=LANES_DIR)
+    ctx = r.build_render_context(tmp_path)
     assert ctx["facts_state"] == "lookup_failed"
 
 
 def test_context_title_none_bound_defaults(tmp_path: Path) -> None:
     ctx = r.build_render_context(
-        tmp_path, bound=True, issue=42, labels=[], fetch=False, lanes_dir=LANES_DIR,
+        tmp_path, bound=True, issue=42, labels=[], fetch=False,
     )
     # labels=[] (not None) → lane None; title None → "Issue #42"
     assert ctx["title"] == "Issue #42"
     assert ctx["lane"] is None
-    assert ctx["lane_protocol_state"] == "no_lane"
 
 
 def test_context_labels_none_lane_none(tmp_path: Path) -> None:
     ctx = r.build_render_context(
-        tmp_path, bound=True, issue=42, title="T", labels=None, fetch=False, lanes_dir=LANES_DIR,
+        tmp_path, bound=True, issue=42, title="T", labels=None, fetch=False,
     )
     assert ctx["lane"] is None
-
-
-def test_context_file_missing(tmp_path: Path) -> None:
-    empty_lanes = tmp_path / "emptylanes"
-    empty_lanes.mkdir()
-    ctx = r.build_render_context(
-        tmp_path,
-        bound=True,
-        issue=42,
-        title="T",
-        labels=["kind:feature", "target:factory"],
-        fetch=False,
-        lanes_dir=empty_lanes,
-    )
-    assert ctx["lane_protocol_state"] == "file_missing"
-    assert ctx["lane_protocol"] is None
-
-
-def test_context_lane_read_oserror_raises(tmp_path: Path, monkeypatch) -> None:
-    bad_lanes = tmp_path / "badlanes"
-    bad_lanes.mkdir()
-    (bad_lanes / "feature-factory.md").write_text("x")
-
-    def _boom(self, *a, **k):
-        raise OSError("nope")
-
-    monkeypatch.setattr(Path, "read_text", _boom)
-    with pytest.raises(r.RenderError):
-        r.build_render_context(
-            tmp_path,
-            bound=True,
-            issue=42,
-            title="T",
-            labels=["kind:feature", "target:factory"],
-            fetch=False,
-            lanes_dir=bad_lanes,
-        )
-
-
-def test_context_default_lanes_dir(tmp_path: Path) -> None:
-    # No lanes_dir kwarg → falls back to the repo copy (work_dir has none).
-    ctx = r.build_render_context(
-        tmp_path,
-        bound=True,
-        issue=42,
-        title="T",
-        labels=["kind:feature", "target:factory"],
-        fetch=False,
-    )
-    assert ctx["lane_protocol_state"] == "inlined"
 
 
 # ---------------------------------------------------------------------------
@@ -280,8 +224,10 @@ def test_current_branch_empty(monkeypatch) -> None:
 def _synthetic_context(tmp_path: Path, **over) -> dict:
     base = {
         "branch": None, "issue": None, "title": None, "labels": None,
-        "lane": None, "worktree": str(tmp_path), "story_file": None,
-        "lane_protocol": None, "lane_protocol_state": "no_lane",
+        "lane": None, "kind": None, "target": None,
+        "worktree": str(tmp_path), "story_file": None,
+        "task_issue": "<N>", "task_branch": "QS_<N>", "task_worktree": "<worktree>",
+        "task_story": "docs/stories/QS-<N>.story.md",
         "model": "inherit", "facts_state": "unbound",
     }
     base.update(over)
@@ -295,12 +241,10 @@ def test_render_custom_delimiters_and_macro(tmp_path: Path) -> None:
         tmp_path, context=_synthetic_context(tmp_path),
         out_root=out, templates_dir=tdir,
     )
-    assert len(written) == 2
-    claude = (out / ".claude" / "agents" / "qs-synthetic.md").read_text()
-    assert "literal {{issue}} and {% raw %} stay inert" in claude
-    assert "hello world on claude" in claude
-    opencode = (out / ".opencode" / "agents" / "qs-synthetic.md").read_text()
-    assert "hello world on opencode" in opencode
+    assert written == [out / ".claude" / "agents" / "qs-synthetic.md"]
+    text = written[0].read_text()
+    assert "literal {{issue}} and {% raw %} stay inert" in text
+    assert "hello world from qs-synthetic" in text
 
 
 def test_render_strict_undefined(tmp_path: Path) -> None:
@@ -319,10 +263,9 @@ def test_render_deterministic(tmp_path: Path) -> None:
     b = tmp_path / "b"
     r.render_all(tmp_path, context=ctx, out_root=a, templates_dir=tdir)
     r.render_all(tmp_path, context=ctx, out_root=b, templates_dir=tdir)
-    for name in (".claude", ".opencode"):
-        assert (a / name / "agents" / "qs-synthetic.md").read_bytes() == (
-            b / name / "agents" / "qs-synthetic.md"
-        ).read_bytes()
+    assert (a / ".claude" / "agents" / "qs-synthetic.md").read_bytes() == (
+        b / ".claude" / "agents" / "qs-synthetic.md"
+    ).read_bytes()
 
 
 def test_render_tail_normalised(tmp_path: Path) -> None:
@@ -345,31 +288,29 @@ def test_render_writes_nothing_to_stdout(tmp_path: Path, capsys) -> None:
 
 
 def _stale_agents(out: Path) -> dict[str, list[Path]]:
-    """Plant, in both harness dirs, an orphan ``qs-*.md``, a non-``qs`` file and a non-agent file."""
-    planted: dict[str, list[Path]] = {"orphan": [], "kept": []}
-    for hdir in (".claude", ".opencode"):
-        agents = out / hdir / "agents"
-        _write(agents / "qs-review-task.md", "a phase removed from the templates\n")
-        _write(agents / "my-own-agent.md", "not a qs agent\n")
-        _write(agents / "qs-notes.txt", "not an agent file\n")
-        _write(out / hdir / "qs-elsewhere.md", "not in agents/\n")
-        planted["orphan"].append(agents / "qs-review-task.md")
-        planted["kept"] += [agents / "my-own-agent.md", agents / "qs-notes.txt", out / hdir / "qs-elsewhere.md"]
-    return planted
+    """Plant an orphan ``qs-*.md``, a non-``qs`` file and a non-agent file."""
+    agents = out / ".claude" / "agents"
+    _write(agents / "qs-review-task.md", "a phase removed from the templates\n")
+    _write(agents / "my-own-agent.md", "not a qs agent\n")
+    _write(agents / "qs-notes.txt", "not an agent file\n")
+    _write(out / ".claude" / "qs-elsewhere.md", "not in agents/\n")
+    return {
+        "orphan": [agents / "qs-review-task.md"],
+        "kept": [agents / "my-own-agent.md", agents / "qs-notes.txt", out / ".claude" / "qs-elsewhere.md"],
+    }
 
 
 def test_render_prunes_orphans(tmp_path: Path) -> None:
-    """QS-455 C-16: a rendered ``qs-*.md`` without a template is removed, in both harness dirs."""
+    """A rendered ``qs-*.md`` without a template is removed."""
     tdir = _synthetic_templates(tmp_path)
     out = tmp_path / "out"
     planted = _stale_agents(out)
     written = r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=out, templates_dir=tdir)
-    assert len(written) == 2
+    assert len(written) == 1
     assert all(p.is_file() for p in written)
     assert not any(p.exists() for p in planted["orphan"])
     assert all(p.is_file() for p in planted["kept"])
-    for hdir in (".claude", ".opencode"):
-        assert {p.name for p in (out / hdir / "agents").glob("qs-*.md")} == {"qs-synthetic.md"}
+    assert {p.name for p in (out / ".claude" / "agents").glob("qs-*.md")} == {"qs-synthetic.md"}
 
 
 def test_render_error_prunes_nothing(tmp_path: Path) -> None:
@@ -396,7 +337,7 @@ def test_render_prune_survives_an_unremovable_orphan(tmp_path: Path, monkeypatch
 
     monkeypatch.setattr(Path, "unlink", _deny)
     written = r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=out, templates_dir=tdir)
-    assert len(written) == 2
+    assert len(written) == 1
     assert all(p.is_file() for p in planted["orphan"])
 
 
@@ -446,12 +387,11 @@ def test_policy_error_precedes_any_write(tmp_path: Path) -> None:
             tmp_path, context=_synthetic_context(tmp_path, model=None),
             out_root=out, templates_dir=tdir,
         )
-    for hdir in (".claude", ".opencode"):
-        agents = out / hdir / "agents"
-        assert not agents.exists() or not list(agents.glob("*.md"))
+    agents = out / ".claude" / "agents"
+    assert not agents.exists() or not list(agents.glob("*.md"))
 
 
-def test_render_policy_path_translates_per_harness(tmp_path: Path) -> None:
+def test_render_policy_path_resolves_model_and_effort(tmp_path: Path) -> None:
     tdir = tmp_path / "t"
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "model=[[ model ]] effort=[[ effort ]]\n")
@@ -463,21 +403,13 @@ def test_render_policy_path_translates_per_harness(tmp_path: Path) -> None:
         out_root=out, templates_dir=tdir,
     )
     agents_c = out / ".claude" / "agents"
-    agents_o = out / ".opencode" / "agents"
-    assert (agents_c / "qs-finish-task.md").read_text() == "model=claude-haiku-5-5 effort=None\n"
-    assert (agents_o / "qs-finish-task.md").read_text() == (
-        "model=github-copilot/claude-haiku-4.5 effort=None\n"
-    )
-    assert (agents_c / "qs-create-plan.md").read_text() == "model=claude-fable-5-2 effort=high\n"
-    assert (agents_o / "qs-create-plan.md").read_text() == (
-        "model=github-copilot/gpt-6-astra effort=high\n"
-    )
+    assert (agents_c / "qs-finish-task.md").read_text() == f"model={models.MODELS['fast']} effort=None\n"
+    assert (agents_c / "qs-create-plan.md").read_text() == f"model={models.MODELS['frontier']} effort=high\n"
 
 
 def test_render_context_missing_model_key_applies_policy(tmp_path: Path) -> None:
     # A hand-built context that omits "model" must take the policy path
-    # exactly like build_render_context's model=None default — never a
-    # silent ``model: inherit`` with no effort (review-fix #01 S1).
+    # exactly like build_render_context's model=None default.
     tdir = tmp_path / "t"
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "model=[[ model ]] effort=[[ effort ]]\n")
@@ -488,112 +420,46 @@ def test_render_context_missing_model_key_applies_policy(tmp_path: Path) -> None
     out = tmp_path / "o"
     r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=tdir)
     agents_c = out / ".claude" / "agents"
-    assert (agents_c / "qs-finish-task.md").read_text() == "model=claude-haiku-5-5 effort=None\n"
-    assert (agents_c / "qs-implement-task.md").read_text() == "model=claude-opus-5-5 effort=high\n"
-    for hdir in (".claude", ".opencode"):
-        for f in (out / hdir / "agents").glob("*.md"):
-            assert "model=inherit" not in f.read_text()
+    assert (agents_c / "qs-finish-task.md").read_text() == f"model={models.MODELS['fast']} effort=None\n"
+    assert (agents_c / "qs-implement-task.md").read_text() == f"model={models.MODELS['deep']} effort=high\n"
 
 
 def test_render_model_scalar_and_mapping(tmp_path: Path) -> None:
     tdir = _synthetic_templates(tmp_path)
+
+    def rendered(name: str, model: object) -> str:
+        out = tmp_path / name
+        r.render_all(tmp_path, context=_synthetic_context(tmp_path, model=model), out_root=out, templates_dir=tdir)
+        return (out / ".claude" / "agents" / "qs-synthetic.md").read_text()
+
+    assert "model=some-model-id\n" in rendered("mapping", {"qs-synthetic": "some-model-id"})
+    # An explicit *class* is translated to its model.
+    assert f"model={models.MODELS['deep']}\n" in rendered("class", "deep")
+    # A bare alias or a full ID is emitted verbatim (the override contract:
+    # pass a class, or own the literal's validity).
+    for value in ("opus", "claude-opus-4-8"):
+        assert f"model={value}\n" in rendered(f"literal-{value}", value)
+
+
+def test_render_mapping_leaves_an_unnamed_stem_on_the_policy(tmp_path: Path) -> None:
+    tdir = tmp_path / "t"
+    tdir.mkdir()
+    _write(tdir / "_base.md.j2", "model=[[ model ]] effort=[[ effort ]]\n")
+    _write(tdir / "qs-finish-task.md.j2", '[% extends "_base.md.j2" %]')
     out = tmp_path / "o"
     r.render_all(
-        tmp_path,
-        context=_synthetic_context(tmp_path, model={"qs-synthetic": "github-copilot/x"}),
+        tmp_path, context=_synthetic_context(tmp_path, model={"qs-other": "x"}),
         out_root=out, templates_dir=tdir,
     )
-    for hdir in (".claude", ".opencode"):
-        assert "model=github-copilot/x" in (out / hdir / "agents" / "qs-synthetic.md").read_text()
-    out2 = tmp_path / "o2"
-    r.render_all(
-        tmp_path, context=_synthetic_context(tmp_path, model="inherit"),
-        out_root=out2, templates_dir=tdir,
-    )
-    assert "model=inherit" in (out2 / ".claude" / "agents" / "qs-synthetic.md").read_text()
-    # An explicit *class* is translated per harness.
-    out3 = tmp_path / "o3"
-    r.render_all(
-        tmp_path, context=_synthetic_context(tmp_path, model="deep"),
-        out_root=out3, templates_dir=tdir,
-    )
-    assert "model=claude-opus-5-5" in (out3 / ".claude" / "agents" / "qs-synthetic.md").read_text()
-    assert "model=github-copilot/claude-opus-5.5" in (
-        out3 / ".opencode" / "agents" / "qs-synthetic.md"
-    ).read_text()
-    # A bare alias or a full ID is emitted verbatim on both harnesses (the
-    # override contract: pass a class, or own the literal's validity).
-    for value in ("opus", "claude-opus-4-8"):
-        out4 = tmp_path / f"o4-{value}"
-        r.render_all(
-            tmp_path, context=_synthetic_context(tmp_path, model=value),
-            out_root=out4, templates_dir=tdir,
-        )
-        for hdir in (".claude", ".opencode"):
-            text = (out4 / hdir / "agents" / "qs-synthetic.md").read_text()
-            assert f"model={value}\n" in text
-
-
-def test_resolve_model_mapping_default() -> None:
-    assert r._resolve_model({"other": "x"}, "qs-synthetic") == "inherit"
-    assert r._resolve_model("scalar", "any") == "scalar"
+    assert (out / ".claude" / "agents" / "qs-finish-task.md").read_text() == f"model={models.MODELS['fast']} effort=None\n"
 
 
 def test_default_dirs_work_dir_first(tmp_path: Path) -> None:
     (tmp_path / "scripts" / "qs" / "agent_templates").mkdir(parents=True)
-    (tmp_path / "docs" / "workflow" / "lanes").mkdir(parents=True)
     assert r._default_templates_dir(tmp_path) == tmp_path / "scripts" / "qs" / "agent_templates"
-    assert r._default_lanes_dir(tmp_path) == tmp_path / "docs" / "workflow" / "lanes"
     empty = tmp_path / "empty"
     empty.mkdir()
     assert r._default_templates_dir(empty) == Path(r.__file__).parent / "agent_templates"
-    assert r._default_lanes_dir(empty).name == "lanes"
-
-
-# ---------------------------------------------------------------------------
-# tracked-target guard
-# ---------------------------------------------------------------------------
-
-
-def _git_repo(path: Path) -> None:
-    subprocess.run(["git", "init", "-q"], cwd=path, check=True)
-    subprocess.run(["git", "config", "user.email", "t@t"], cwd=path, check=True)
-    subprocess.run(["git", "config", "user.name", "t"], cwd=path, check=True)
-
-
-def test_guard_refuses_tracked(tmp_path: Path) -> None:
-    tdir = _synthetic_templates(tmp_path)
-    _git_repo(tmp_path)
-    agent = tmp_path / ".claude" / "agents" / "qs-synthetic.md"
-    agent.parent.mkdir(parents=True)
-    agent.write_text("tracked")
-    subprocess.run(["git", "add", ".claude/agents/qs-synthetic.md"], cwd=tmp_path, check=True)
-    subprocess.run(["git", "commit", "-qm", "x"], cwd=tmp_path, check=True)
-    with pytest.raises(r.RenderError, match="tracked"):
-        r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=tmp_path, templates_dir=tdir)
-
-
-def test_guard_allows_untracked(tmp_path: Path) -> None:
-    tdir = _synthetic_templates(tmp_path)
-    _git_repo(tmp_path)
-    written = r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=tmp_path, templates_dir=tdir)
-    assert len(written) == 2
-
-
-def test_guard_oserror_skips(tmp_path: Path, monkeypatch) -> None:
-    def _boom(*a, **k):
-        raise FileNotFoundError
-
-    monkeypatch.setattr(r, "run_git", _boom)
-    r._guard_tracked(tmp_path)  # no raise
-
-
-def test_guard_nonzero_skips(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(
-        r, "run_git",
-        lambda *a, **k: subprocess.CompletedProcess(a, 128, "", "not a repo"),
-    )
-    r._guard_tracked(tmp_path)  # no raise
 
 
 # ---------------------------------------------------------------------------
@@ -607,7 +473,7 @@ def test_main_in_process(tmp_path: Path, capsys, monkeypatch) -> None:
     assert rc == 0
     out = capsys.readouterr().out
     assert str(tmp_path / ".claude" / "agents") in out
-    assert len(list((tmp_path / ".claude" / "agents").glob("*.md"))) == 22
+    assert {p.stem for p in (tmp_path / ".claude" / "agents").glob("*.md")} == r.ORCHESTRATORS | r.SUBAGENTS
 
 
 def test_main_render_error(tmp_path: Path, capsys, monkeypatch) -> None:
@@ -626,7 +492,8 @@ def test_main_subprocess(tmp_path: Path) -> None:
         cwd=REPO_ROOT, capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stderr
-    assert len(list((tmp_path / ".opencode" / "agents").glob("*.md"))) == 22
+    assert {p.stem for p in (tmp_path / ".claude" / "agents").glob("*.md")} == r.ORCHESTRATORS | r.SUBAGENTS
+    assert [p.name for p in tmp_path.iterdir()] == [".claude"]
 
 
 # ---------------------------------------------------------------------------
@@ -637,13 +504,8 @@ def test_main_subprocess(tmp_path: Path) -> None:
 def test_registry_invariants() -> None:
     assert r.LANE_AWARE <= r.ORCHESTRATORS
     assert set() == r.ORCHESTRATORS & r.SUBAGENTS
-    union = r.ORCHESTRATORS | r.SUBAGENTS
-    assert len(union) == 22
     glob = {p.name.removesuffix(".md.j2") for p in TEMPLATES_DIR.glob("*.md.j2") if not p.name.startswith("_")}
-    assert glob == union
-    assert len(r.ORCHESTRATORS) == 7
-    assert "qs-decompose-epic" not in union
-    assert len(r.SUBAGENTS) == 15
+    assert glob == r.ORCHESTRATORS | r.SUBAGENTS
 
 
 # ---------------------------------------------------------------------------
@@ -660,10 +522,10 @@ def _render_real(tmp_path: Path, *, bound: bool, labels: list[str] | None = None
         ctx = r.build_render_context(
             tmp_path, bound=True, issue=42, title="A title",
             labels=labels if labels is not None else ["kind:feature", "target:factory"],
-            fetch=False, lanes_dir=LANES_DIR,
+            fetch=False,
         )
     else:
-        ctx = r.build_render_context(tmp_path, bound=False, fetch=False, lanes_dir=LANES_DIR)
+        ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
     r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
     return out
 
@@ -671,31 +533,12 @@ def _render_real(tmp_path: Path, *, bound: bool, labels: list[str] | None = None
 def test_all_templates_render_both_modes(tmp_path: Path) -> None:
     for bound in (False, True):
         out = _render_real(tmp_path, bound=bound)
-        for hdir in (".claude", ".opencode"):
-            files = list((out / hdir / "agents").glob("*.md"))
-            assert len(files) == 22
-            for f in files:
-                text = f.read_text()
-                assert "[[" not in text
-                assert "[%" not in text
-
-
-_FORMER_EPIC_LABELS = ["target:factory", "scale:epic"]
-
-
-def test_task_facts_always_carry_the_story_path(tmp_path: Path) -> None:
-    """QS-473: there is no epic lane any more — a former epic declaration
-    (``target:*`` + ``scale:epic``, no kind) is an incomplete one, its lane
-    is none, and the bound facts always carry the Story path."""
-    former = _render_real(tmp_path, bound=True, labels=_FORMER_EPIC_LABELS)
-    task = _render_real(tmp_path, bound=True)
-    for stem in r.ORCHESTRATORS:
-        for hdir in (".claude", ".opencode"):
-            former_text = (former / hdir / "agents" / f"{stem}.md").read_text()
-            assert "- Lane: none" in former_text, stem
-            assert "Story (path" in former_text, stem
-            assert "[[" not in former_text and "[%" not in former_text, stem
-            assert "Story (path" in (task / hdir / "agents" / f"{stem}.md").read_text(), stem
+        files = list((out / ".claude" / "agents").glob("*.md"))
+        assert {f.stem for f in files} == r.ORCHESTRATORS | r.SUBAGENTS
+        for f in files:
+            text = f.read_text()
+            assert "[[" not in text
+            assert "[%" not in text
 
 
 def test_claude_frontmatter_contract(tmp_path: Path) -> None:
@@ -708,10 +551,10 @@ def test_claude_frontmatter_contract(tmp_path: Path) -> None:
         assert data["description"]
         assert data["tools"]
         cls = models.resolve(None, stem)
-        assert data["model"] == models.model_for("claude", cls)
-        # D19: effort present for deep/frontier/light, absent for fast.
+        assert data["model"] == models.model_for(cls)
+        # Effort present for deep/frontier/light, absent for fast.
         assert data.get("effort") == models.effort_for(cls)
-    for stem in ("qs-finish-task", "qs-review-coderabbit", "qs-release"):
+    for stem in ("qs-finish-task", "qs-release"):
         data = yaml.safe_load(_frontmatter((out / ".claude" / "agents" / f"{stem}.md").read_text()))
         assert "effort" not in data
 
@@ -719,10 +562,8 @@ def test_claude_frontmatter_contract(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("labels", "stem", "expected"),
     [
-        (["kind:feature", "target:factory"], "qs-create-plan", "claude-fable-5-2"),
-        (["kind:bug", "target:product"], "qs-diagnose-task", "claude-opus-5-5"),
-        # QS-473: a former epic declaration has no lane — the default class.
-        (["target:factory", "scale:epic"], "qs-create-plan", "claude-opus-5-5"),
+        (["kind:feature", "target:factory"], "qs-create-plan", "frontier"),
+        (["kind:bug", "target:product"], "qs-diagnose-task", "deep"),
     ],
 )
 def test_claude_frontmatter_model_by_lane(
@@ -730,24 +571,7 @@ def test_claude_frontmatter_model_by_lane(
 ) -> None:
     out = _render_real(tmp_path, bound=True, labels=labels)
     data = yaml.safe_load(_frontmatter((out / ".claude" / "agents" / f"{stem}.md").read_text()))
-    assert data["model"] == expected
-
-
-def test_opencode_frontmatter_contract(tmp_path: Path) -> None:
-    out = _render_real(tmp_path, bound=False)
-    for f in (out / ".opencode" / "agents").glob("*.md"):
-        text = f.read_text()
-        fm = _frontmatter(text)
-        data = yaml.safe_load(fm)
-        for key in REQUIRED_FRONTMATTER_KEYS:
-            assert key in data
-        assert "name" not in data
-        assert MODEL_COMMENT not in text
-        stem = f.name.removesuffix(".md")
-        assert data["model"] == models.model_for("opencode", models.resolve(None, stem))
-        # D19: effort is Claude-only.
-        assert "effort" not in data
-        assert "options" not in data
+    assert data["model"] == models.MODELS[expected]
 
 
 def _frontmatter(text: str) -> str:
@@ -757,135 +581,46 @@ def _frontmatter(text: str) -> str:
     return "\n".join(lines[1:close])
 
 
-def test_lane_aware_inlining_bound(tmp_path: Path) -> None:
-    out = _render_real(tmp_path, bound=True)
-    lane_text = (LANES_DIR / "feature-factory.md").read_text()
-    distinctive = lane_text.strip().split("\n")[0]  # first line of the lane file
-    for stem in r.LANE_AWARE:
-        for hdir in (".claude", ".opencode"):
-            text = (out / hdir / "agents" / f"{stem}.md").read_text()
-            assert "## Task facts (rendered)" in text
-            assert "## Lane protocol (rendered from docs/workflow/lanes/feature-factory.md)" in text
-            assert distinctive in text
-            assert "This task's lane is `feature-factory`" in text
-            assert "## Reference map" in text
+_TASK_PLACEHOLDERS = ("{{issue}}", "{{branch}}", "{{worktree}}", "{{story_file}}")
 
 
-def test_lane_aware_fallback_unbound(tmp_path: Path) -> None:
-    out = _render_real(tmp_path, bound=False)
-    readonly = {"qs-create-plan", "qs-diagnose-task"}
-    for stem in r.LANE_AWARE:
+@pytest.mark.parametrize("labels", [["kind:feature", "target:product"], ["kind:bug", "target:product"]])
+def test_bound_render_prints_the_task_values(tmp_path: Path, labels: list[str]) -> None:
+    """Bound: every orchestrator carries the facts, the values are printed in the body,
+    no lane file is inlined; a sub-agent carries no facts."""
+    out = _render_real(tmp_path, bound=True, labels=labels)
+    lane_doc = (REPO_ROOT / "docs" / "workflow" / "lanes" / "bug-product.md").read_text()
+    lane_marker = lane_doc.splitlines()[0]
+    for stem in r.ORCHESTRATORS | r.SUBAGENTS:
         text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
-        assert "**Lane (QS-332).** Also capture `lane`" in text
-        assert "## Lane protocol" not in text
-        if stem in readonly:
-            assert "This phase is read-only" in text
-        else:
-            assert "In this implement" in text
+        assert ("A title" in text) is (stem in r.ORCHESTRATORS), stem
+        assert lane_marker not in text, stem
+        if stem in r.ORCHESTRATORS:
+            assert not [p for p in _TASK_PLACEHOLDERS if p in text], stem
+    plan = (out / ".claude" / "agents" / "qs-create-plan.md").read_text()
+    assert "git add docs/stories/QS-42.story.md" in plan
+    assert "--work-dir \"" + str(tmp_path.resolve()) + "\"" in plan
+    assert "--issue 42" in plan
 
 
-def test_other_orchestrators_have_facts_no_lane(tmp_path: Path) -> None:
-    others = r.ORCHESTRATORS - r.LANE_AWARE
-    out = _render_real(tmp_path, bound=True)
-    for stem in others:
-        text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
-        assert "## Task facts (rendered)" in text
-        assert "- Lane: feature-factory" in text
-        assert "## Lane protocol" not in text
-        assert "## Reference map" in text
+@pytest.mark.parametrize(
+    "labels",
+    [["kind:feature", "target:product"], ["kind:bug", "target:product"], ["kind:feature", "target:factory"], []],
+)
+def test_implement_prompts_fit_their_line_budget(tmp_path: Path, labels: list[str]) -> None:
+    """An implement prompt is read whole at every session: 500 lines at most, whatever the lane."""
+    out = _render_real(tmp_path, bound=True, labels=labels)
+    for stem in ("qs-implement-task", "qs-implement-setup-task"):
+        count = len((out / ".claude" / "agents" / f"{stem}.md").read_text().splitlines())
+        assert count <= 500, f"{stem}: {count} lines"
 
 
-def test_lane_none_suffix_only_for_lane_aware(tmp_path: Path) -> None:
-    # Bound task whose labels do not resolve a lane → plain "none" for the
-    # three non-lane-aware orchestrators, suffixed "none (…)" for the four.
-    ctx = r.build_render_context(
-        tmp_path, bound=True, issue=42, title="T", labels=[], fetch=False, lanes_dir=LANES_DIR,
-    )
-    out = tmp_path / "o"
-    r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
-    plain = (out / ".claude" / "agents" / "qs-setup-task.md").read_text()
-    assert "- Lane: none · Story" in plain
-    suffixed = (out / ".claude" / "agents" / "qs-create-plan.md").read_text()
-    assert "- Lane: none (labels incomplete — see the Lane paragraph below) · Story" in suffixed
-
-
-def test_subagents_get_nothing_extra(tmp_path: Path) -> None:
-    out = _render_real(tmp_path, bound=True)
-    for stem in r.SUBAGENTS:
-        for hdir in (".claude", ".opencode"):
-            text = (out / hdir / "agents" / f"{stem}.md").read_text()
-            assert "## Task facts (rendered)" not in text
-            assert "## Lane protocol" not in text
-            assert "## Reference map" not in text
-
-
-def test_pinned_task_facts_texts(tmp_path: Path) -> None:
-    unbound = _render_real(tmp_path, bound=False)
-    text = (unbound / ".claude" / "agents" / "qs-setup-task.md").read_text()
-    assert (
-        "## Task facts (rendered)\n"
-        "No task bound (branch `unknown` is not `QS_<N>`). "
-        "Run `python scripts/qs/context.py` from a task worktree."
-    ) in text
-
-    bound = _render_real(tmp_path, bound=True)
-    btext = (bound / ".claude" / "agents" / "qs-setup-task.md").read_text()
-    assert "## Task facts (rendered)\n- Issue: #42 — A title" in btext
-    assert "Volatile facts (PR number, story existence) are not rendered" in btext
-
-
-def test_lookup_failed_task_facts(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_42")
-    monkeypatch.setattr(
-        r.context_mod, "fetch_issue_fields",
-        lambda issue: {"title": "", "labels": [], "body": ""},
-    )
-    ctx = r.build_render_context(tmp_path, lanes_dir=LANES_DIR)
-    out = tmp_path / "o"
-    r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
-    text = (out / ".claude" / "agents" / "qs-setup-task.md").read_text()
-    assert "Task QS_42 is bound but the issue lookup failed at render time" in text
-
-
-def test_reference_map_paths_exist(tmp_path: Path) -> None:
+def test_unbound_render_prints_placeholders(tmp_path: Path) -> None:
     out = _render_real(tmp_path, bound=False)
-    text = (out / ".claude" / "agents" / "qs-setup-task.md").read_text()
-    section = text.split("## Reference map", 1)[1]
-    expected = [
-        "docs/workflow/project-rules.md",
-        "docs/workflow/project-context.md",
-        "docs/workflow/adversarial-review.md",
-        "docs/workflow/harness.md",
-        "docs/workflow/phase-protocols.md",
-        "docs/workflow/lanes/",
-        "docs/agents/index.md",
-        "docs/stories/",
-    ]
-    for path in expected:
-        assert f"`{path}`" in section, path
-        assert (REPO_ROOT / path.rstrip("/")).exists(), path
-
-
-def test_ac6_no_rules_or_context_sentences(tmp_path: Path) -> None:
-    rules_sentence = "All workflow rules, phase protocols, and code-style rules live under"
-    context_sentence = "Bridges HA state/entities with domain logic."
-    # sanity: the pinned sentences really are distinctive lines of the docs
-    assert rules_sentence in (REPO_ROOT / "docs/workflow/project-rules.md").read_text()
-    assert context_sentence in (REPO_ROOT / "docs/workflow/project-context.md").read_text()
-    for bound in (False, True):
-        out = _render_real(tmp_path, bound=bound)
-        for hdir in (".claude", ".opencode"):
-            for f in (out / hdir / "agents").glob("*.md"):
-                text = f.read_text()
-                assert rules_sentence not in text
-                assert context_sentence not in text
-
-
-def test_ac9_finish_task_render_line(tmp_path: Path) -> None:
-    out = _render_real(tmp_path, bound=False)
-    for hdir in (".claude", ".opencode"):
-        text = (out / hdir / "agents" / "qs-finish-task.md").read_text()
-        assert 'render_agents.py --work-dir "$MAIN_DIR"' in text
+    plan = (out / ".claude" / "agents" / "qs-create-plan.md").read_text()
+    assert "git add docs/stories/QS-<N>.story.md" in plan
+    assert '--work-dir "<worktree>"' in plan
+    assert not [p for p in _TASK_PLACEHOLDERS if p in plan]
 
 
 def test_render_load_time_template_error_wrapped(tmp_path: Path) -> None:

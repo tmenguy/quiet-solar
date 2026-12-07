@@ -1,0 +1,61 @@
+"""Tool grants and permissions in the rendered agents' frontmatter.
+
+Who may ask the user, who may write, who may spawn sub-agents: these are
+read from the frontmatter, never from the prompt text. The registry
+(``render_agents.ORCHESTRATORS`` / ``SUBAGENTS``) says which agents exist.
+"""
+
+from __future__ import annotations
+
+import pytest
+import yaml
+
+from tests.qs.agents._rendered import agents_dir
+
+import render_agents  # type: ignore[import-not-found]  # isort: skip
+
+PLANNERS = ("qs-create-plan", "qs-diagnose-task")
+IMPLEMENT_AGENTS = ("qs-implement-task", "qs-implement-setup-task")
+# The agents that talk to the user: they hold the question tool, nobody else does.
+INTERACTIVE_AGENTS = (*PLANNERS, *IMPLEMENT_AGENTS)
+VERIFIER = "qs-review-finding-verifier"
+# Sub-agents that read the repository and must not change it.
+READ_ONLY_REVIEWERS = (
+    "qs-plan-concrete-planner",
+    "qs-plan-dev-proxy",
+    "qs-plan-premise-checker",
+    "qs-plan-scope-guardian",
+    "qs-plan-slice-auditor",
+    VERIFIER,
+)
+ALL_AGENTS = sorted(render_agents.ORCHESTRATORS | render_agents.SUBAGENTS)
+
+
+def _frontmatter(stem: str) -> dict:
+    text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
+    return yaml.safe_load(text[4 : text.find("\n---\n", 4)])
+
+
+def _claude_tools(stem: str) -> set[str]:
+    return {tool.strip() for tool in str(_frontmatter(stem).get("tools", "")).split(",")}
+
+
+@pytest.mark.parametrize("stem", READ_ONLY_REVIEWERS)
+def test_reviewers_that_read_the_repo_cannot_change_it(stem: str) -> None:
+    assert _claude_tools(stem) == {"Read", "Glob", "Grep"}
+
+
+def test_question_tool_is_held_by_the_interactive_agents_only() -> None:
+    assert set(INTERACTIVE_AGENTS) <= render_agents.ORCHESTRATORS
+    for stem in ALL_AGENTS:
+        assert ("AskUserQuestion" in _claude_tools(stem)) is (stem in INTERACTIVE_AGENTS), stem
+
+
+def test_artifact_tool_is_held_by_the_planners_only() -> None:
+    for stem in ALL_AGENTS:
+        assert ("Artifact" in _claude_tools(stem)) is (stem in PLANNERS), stem
+
+
+@pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
+def test_implement_agents_can_spawn_the_reviewers(stem: str) -> None:
+    assert "Agent" in _claude_tools(stem)

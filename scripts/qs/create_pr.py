@@ -6,61 +6,53 @@ Usage:
 
 Output: JSON with PR number and URL.
 
-QS-332 (B5) — one machine-owned addition, fed by ONE
-``gh issue view N --json labels`` call (issued before the PR lookup and
-the push):
+One machine-owned addition, fed by ONE ``gh issue view N --json labels``
+call (issued before the PR lookup and the push):
 
 - **Lane note**: the changed files are classified against the issue's
   declared ``target:*`` label; when the diff crosses targets, a
   ``## Lane note`` section listing the crossing files verbatim is
-  injected into the PR body. Recomputed from ``targets.classify`` — no
-  sentinel-string parsing of gate output (review N-4/DP2-02).
+  injected into the PR body, recomputed from ``targets.classify``.
 
 Whenever an issue is resolved the body holds ``Fixes #<issue>``, and
 never a ``Refs`` line of the script's own; no issue is refused for its
-labels (QS-473). A failing/unparseable issue lookup degrades to the
-plain body (no note) rather than blocking the PR.
+labels. A failing/unparseable issue lookup degrades to the plain body
+(no note) rather than blocking the PR.
+
+Exit codes: 0 = done; 2 = bad arguments, or the push or the PR creation
+failed (an ``{"error", "detail"}`` object).
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 
 import targets
 
 from utils import (
+    IssueReadError,
     detect_risk_level,
     find_pr_for_branch,
     get_changed_files,
     get_current_branch,
     get_issue_from_branch,
     output_json,
+    read_issue,
     run_gh,
     run_git,
 )
 
 
 def _fetch_issue(issue: int) -> list[str] | None:
-    """Return the issue's label names from ONE ``gh issue view`` call.
+    """The issue's label names, or ``None`` when they cannot be read.
 
-    Any failure (non-zero exit, bad JSON) degrades to ``None`` — the PR
-    body then carries no Lane note (fail-open, QS-332 B5).
+    ``None`` leaves the PR body without a Lane note: a failed lookup
+    never blocks the PR.
     """
-    result = run_gh(["issue", "view", str(issue), "--json", "labels"], check=False)
-    if result.returncode != 0:
-        return None
     try:
-        data = json.loads(result.stdout)
-        # `or []` (QS-332 review-fix #03): a `"labels": null` response is
-        # valid JSON — it degrades to no label instead of raising
-        # `TypeError` into the broad `except` below.
-        return [lb["name"] for lb in data.get("labels") or []]
-    except (json.JSONDecodeError, TypeError, KeyError, AttributeError):
-        # `AttributeError` (QS-332 review-fix #04): a non-dict top-level
-        # value (`null`, `[]`, `42`) makes `.get` raise, which used to
-        # escape this guard as a raw traceback.
+        return read_issue(issue)["labels"]
+    except IssueReadError:
         return None
 
 
@@ -105,20 +97,22 @@ def main() -> None:
     # Check for existing PR to prevent duplicates
     existing = find_pr_for_branch(branch)
     if existing:
-        output_json({
-            "pr_number": existing["pr_number"],
-            "url": existing["url"],
-            "branch": branch,
-            "issue": issue,
-            "already_existed": True,
-        })
+        output_json(
+            {
+                "pr_number": existing["pr_number"],
+                "url": existing["url"],
+                "branch": branch,
+                "issue": issue,
+                "already_existed": True,
+            }
+        )
         return
 
     # Push branch
     push_result = run_git(["push", "-u", "origin", branch], check=False)
     if push_result.returncode != 0:
         output_json({"error": "Push failed", "detail": push_result.stderr.strip()})
-        sys.exit(1)
+        sys.exit(2)
 
     # Detect risk from changed files
     changed = get_changed_files()
@@ -163,18 +157,20 @@ Generated with [Claude Code](https://claude.com/claude-code)"""
 
     if result.returncode != 0:
         output_json({"error": "PR creation failed", "detail": result.stderr.strip()})
-        sys.exit(1)
+        sys.exit(2)
 
     url = result.stdout.strip()
     pr_number = int(url.rstrip("/").split("/")[-1])
 
-    output_json({
-        "pr_number": pr_number,
-        "url": url,
-        "branch": branch,
-        "issue": issue,
-        "risks": risks,
-    })
+    output_json(
+        {
+            "pr_number": pr_number,
+            "url": url,
+            "branch": branch,
+            "issue": issue,
+            "risks": risks,
+        }
+    )
 
 
 if __name__ == "__main__":

@@ -66,7 +66,7 @@ def test_resolve_unknown_phase_raises(bogus: str) -> None:
     ``bogus in msg`` vacuously true (every string contains ``""``),
     silently masking a regression in error-message formatting. The
     empty-input invariant is pinned at the CLI layer instead by
-    ``test_empty_or_whitespace_next_cmd_rejected_for_all_harnesses``
+    ``test_empty_or_whitespace_next_cmd_rejected``
     in ``test_next_step_cli.py``.
     """
     from launchers.phases import (  # type: ignore[import-not-found]
@@ -163,37 +163,3 @@ def test_resolve_raises_unknown_phase_error_specifically() -> None:
     assert excinfo.value.value == "bogus-phase"
     assert "create-plan" in excinfo.value.known
 
-
-# --------------------------------------------------------------------------- #
-# QS-455 — the review phases and the fix-plan prompt are gone (C-16)
-# --------------------------------------------------------------------------- #
-
-_REMOVED_PHASES = ("review-task", "verify-task", "decompose-epic")
-
-
-@pytest.mark.parametrize("phase", _REMOVED_PHASES)
-@pytest.mark.parametrize("slash", ["", "/"])
-def test_removed_review_phases_are_unknown(phase: str, slash: str) -> None:
-    """The implement phases run the review loop; a removed phase never resolves to an agent."""
-    from launchers.phases import (  # type: ignore[import-not-found]
-        PHASE_TO_AGENT,
-        UnknownPhaseError,
-        resolve_agent_for_next_cmd,
-    )
-
-    assert phase not in PHASE_TO_AGENT
-    assert f"qs-{phase}" not in PHASE_TO_AGENT.values()
-    with pytest.raises(UnknownPhaseError) as excinfo:
-        resolve_agent_for_next_cmd(slash + phase)
-    assert phase not in excinfo.value.known
-
-
-def test_fix_plan_prompt_builder_is_gone() -> None:
-    """No launcher builds a paste-into-session prompt any more: the loop has no hand-off."""
-    import launchers.claude as claude  # type: ignore[import-not-found]
-    import launchers.codex as codex  # type: ignore[import-not-found]
-    import launchers.opencode as opencode  # type: ignore[import-not-found]
-    import launchers.phases as phases  # type: ignore[import-not-found]
-
-    for module in (phases, claude, codex, opencode):
-        assert not hasattr(module, "build_existing_session_prompt"), module.__name__

@@ -28,7 +28,6 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import platform
 import re
 import shlex
 import shutil
@@ -36,7 +35,6 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Literal
 
 import models  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
@@ -49,13 +47,6 @@ from launchers.phases import (  # type: ignore[import-not-found]
 # "fixing" it. (``models`` is a sibling too, but isort sorts it into the
 # block above.)
 from utils import is_worktree  # type: ignore[import-not-found]
-
-# ``caller`` literal — reserved for harness-specific bifurcation
-# (the OpenCode launcher uses it to switch between HTTP-API and
-# CLI-form payloads; Claude's path is identical for both). Kept as a
-# no-op kwarg so all launchers can be dispatched uniformly from
-# ``setup_task.py`` and ``next_step.py``.
-Caller = Literal["setup_task", "next_step"]
 
 # Extra flags appended to ``claude`` invocations. Kept narrow on purpose.
 # No ``--model`` (QS-358 D9): the model comes from the policy in
@@ -74,7 +65,8 @@ _PRIVATE_MODE = 0o600
 
 
 def check_cli_floor(
-    version_text: str, floor: tuple[int, int, int] = models.CLAUDE_CLI_FLOOR,
+    version_text: str,
+    floor: tuple[int, int, int] = models.CLAUDE_CLI_FLOOR,
 ) -> str | None:
     """Warn if the Claude Code CLI ``version_text`` is below ``floor``.
 
@@ -97,8 +89,8 @@ def check_cli_floor(
     Pure and total: unparseable input (no dotted triple) returns ``None``
     rather than raising — a best-effort guard must never itself break a
     handoff. The warning names the ``deep`` model from
-    :data:`models.HARNESS_MODELS` (QS-367 S4) so a future bump cannot leave
-    the message naming the wrong build.
+    :data:`models.MODELS` so a future bump cannot leave the message naming
+    the wrong build.
     """
     match = re.search(
         r"(?<![\d.])(\d{1,9})\.(\d{1,9})\.(\d{1,9})\s*\(Claude Code\)"
@@ -116,7 +108,7 @@ def check_cli_floor(
         return None
     floor_s = ".".join(str(part) for part in floor)
     version_s = ".".join(str(part) for part in version)
-    deep_model = models.model_for("claude", "deep")
+    deep_model = models.model_for("deep")
     return (
         f"warning: the `claude` on PATH is Claude Code {version_s}, below "
         f"{floor_s}; the `deep` agents pin `{deep_model}`, which needs ≥ "
@@ -158,34 +150,10 @@ def _warn_if_cli_below_floor() -> None:
         # ``int()`` raise — the widened ``except`` keeps even that from
         # breaking the handoff (QS-367 N1).
         warning = check_cli_floor(f"{proc.stdout or ''}\n{proc.stderr or ''}")
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except OSError, ValueError, subprocess.SubprocessError:
         return
     if warning is not None:
         print(warning, file=sys.stderr)
-
-
-def _pycharm_bin() -> str | None:
-    """Return the PyCharm command or ``.app`` path on macOS, else ``None``."""
-    if platform.system() != "Darwin":
-        return None
-    bin_path = shutil.which("pycharm")
-    if bin_path:
-        return bin_path
-    for app in (
-        "/Applications/PyCharm.app",
-        "/Applications/PyCharm Professional.app",
-        "/Applications/PyCharm CE.app",
-    ):
-        if Path(app).exists():
-            return app
-    return None
-
-
-def _pycharm_open_cmd(pycharm_bin: str, work_dir: str) -> str:
-    safe_dir = shlex.quote(work_dir)
-    if pycharm_bin.endswith(".app"):
-        return f"open -na {shlex.quote(pycharm_bin)} --args {safe_dir}"
-    return f"{shlex.quote(pycharm_bin)} {safe_dir}"
 
 
 def _claude_command(
@@ -194,7 +162,6 @@ def _claude_command(
     title: str,
     *,
     agent: str,
-    next_prompt: str | None,
 ) -> str:
     """Build a short ``sh /tmp/qs_launch_<N>.sh`` one-liner to open Claude.
 
@@ -211,71 +178,9 @@ def _claude_command(
         f"cd {safe_dir} && "
         f"claude {CLAUDE_LAUNCH_OPTS} --agent {safe_agent} --name {safe_title}"
     )
-    if next_prompt is not None:
-        full_cmd += f" {shlex.quote(next_prompt)}"
 
     script_path = Path(tempfile.gettempdir()) / f"qs_launch_{issue}.sh"
     script_path.write_text(f"#!/bin/sh\n{full_cmd}\n")
-    script_path.chmod(0o755)
-    return f"sh {script_path}"
-
-
-def _pycharm_clipboard_command(
-    work_dir: str,
-    issue: int | str,
-    *,
-    claude_cmd: str,
-    pycharm_bin: str,
-) -> str:
-    """Open PyCharm on the worktree and copy ``claude_cmd`` to the clipboard."""
-    safe_cmd = shlex.quote(claude_cmd)
-    open_cmd = _pycharm_open_cmd(pycharm_bin, work_dir)
-    script_body = (
-        "#!/bin/sh\n"
-        f"echo {safe_cmd} | pbcopy\n"
-        f"{open_cmd}\n"
-        'echo "PyCharm opening on worktree. Command copied to clipboard."\n'
-        'echo "In PyCharm: Option+F12 (terminal) -> Cmd+V (paste) -> Enter"\n'
-    )
-    script_path = Path(tempfile.gettempdir()) / f"qs_pycharm_{issue}.sh"
-    script_path.write_text(script_body)
-    script_path.chmod(0o755)
-    return f"sh {script_path}"
-
-
-def _pycharm_applescript_command(
-    work_dir: str,
-    issue: int | str,
-    *,
-    claude_cmd: str,
-    pycharm_bin: str,
-) -> str:
-    """Open PyCharm and AppleScript-type the claude command into its terminal."""
-    safe_cmd = shlex.quote(claude_cmd)
-    open_cmd = _pycharm_open_cmd(pycharm_bin, work_dir)
-    applescript = (
-        'tell application "PyCharm" to activate\n'
-        "delay 3\n"
-        'tell application "System Events"\n'
-        "    key code 111 using {option down}\n"
-        "    delay 1\n"
-        f'    keystroke "{claude_cmd}"\n'
-        "    keystroke return\n"
-        "end tell\n"
-    )
-    safe_applescript = shlex.quote(applescript)
-    script_body = (
-        "#!/bin/sh\n"
-        f"echo {safe_cmd} | pbcopy\n"
-        f"{open_cmd}\n"
-        'echo "PyCharm opening. Attempting to auto-type command in terminal..."\n'
-        'echo "(Requires Accessibility permissions for this terminal app)"\n'
-        'echo "Fallback: Option+F12 -> Cmd+V -> Enter"\n'
-        "sleep 4\n"
-        f"osascript -e {safe_applescript}\n"
-    )
-    script_path = Path(tempfile.gettempdir()) / f"qs_pycharm_as_{issue}.sh"
-    script_path.write_text(script_body)
     script_path.chmod(0o755)
     return f"sh {script_path}"
 
@@ -394,7 +299,7 @@ def _late_render(target: Path, agent: str, effort: str | None) -> str | None:
     """
     try:
         parsed = json.loads(target.read_bytes().decode("utf-8-sig"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     if not isinstance(parsed, dict):
         # A live session replaced the object with a non-object between our
@@ -473,8 +378,7 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
     claude_dir = Path(work_dir) / ".claude"
     if not (claude_dir / "agents" / f"{agent}.md").is_file():
         print(
-            f"warning: no {agent}.md under {claude_dir / 'agents'}; "
-            f"not pinning the phase agent",
+            f"warning: no {agent}.md under {claude_dir / 'agents'}; not pinning the phase agent",
             file=sys.stderr,
         )
         return False
@@ -612,14 +516,16 @@ def _handoff_text(
     phase = agent.removeprefix("qs-")
     blocks = [
         f"Next phase: {phase}.",
-        f"Preferred (opens a fresh interactive `claude --agent {agent}` session):\n"
-        f"  {new_context}",
+        f"Preferred (opens a fresh interactive `claude --agent {agent}` session):\n  {new_context}",
     ]
     blocks.append(f"{_FALLBACK_PREAMBLE}\n  /{phase}")
     if pinned:
         blocks.append(
             _GUI_PINNED_BLOCK.format(
-                agent=agent, work_dir=work_dir, issue=issue, phase=phase,
+                agent=agent,
+                work_dir=work_dir,
+                issue=issue,
+                phase=phase,
                 phase_model=phase_model,
             )
         )
@@ -634,13 +540,11 @@ def build_payload(
     title: str,
     *,
     next_cmd: str,
-    next_prompt: str | None = None,
-    caller: Caller = "next_step",
     lane: str | None = None,
 ) -> dict:
     """Build the launcher payload for Claude Code.
 
-    Side effect (QS-311, deliberate — flagged here because the name says
+    Side effect (deliberate — flagged here because the name says
     "build"): also pins the resolved agent into
     ``<work_dir>/.claude/settings.local.json`` via ``_write_phase_agent``,
     so a Claude Code **GUI** session opened on the worktree boots as the
@@ -649,12 +553,12 @@ def build_payload(
     to avoid duplicating the call at every handoff site. The write is
     guarded to real worktrees that already contain the agent file, and is
     inert for CLI sessions because ``--agent`` takes precedence. The pin
-    also carries the phase's effort level (QS-358), resolved from
+    also carries the phase's effort level, resolved from
     ``scripts/qs/models.py`` for ``lane``. The model is not *pinned*:
     frontmatter decides it on the CLI and for sub-agents, while the Claude
     GUI's model picker decides the main session's (a settings ``model`` key
     loses to it), so the payload instead *names* it as ``phase_model`` for
-    the GUI handoff to surface (QS-367 E7).
+    the GUI handoff to surface.
 
     Args:
         work_dir: Worktree directory the new session should open in.
@@ -664,22 +568,15 @@ def build_payload(
             (e.g. ``"/create-plan"``).  Surfaced as ``same_context`` so
             the agent can suggest the user run it in the current session
             if they prefer.
-        next_prompt: Optional preload prompt for the new session.
-        caller: Which script is handing off. ``"next_step"`` (a
-            mid-pipeline phase handoff) additionally gets ``handoff_text``;
-            ``"setup_task"`` keeps its own inline block in the setup-task
-            agent, so its payload gains no unread key (QS-372 D2).
         lane: The task's lane (e.g. ``"feature-factory"``) or ``None``;
             selects the planning orchestrators' class, hence the pinned
-            ``effortLevel`` (QS-358).
+            ``effortLevel``.
 
     Returns:
-        A dict with ``tool``, ``agent``, ``phase_agent_pinned``,
-        ``phase_model`` (the Claude model the GUI user must pick — QS-367
-        E7), ``same_context``, ``new_context``, for ``caller == "next_step"`` a
-        ``handoff_text`` (the ready-to-print user-facing handoff block —
-        see ``_handoff_text``, QS-372), and (on macOS with PyCharm installed)
-        ``pycharm_context`` / ``pycharm_applescript_context`` keys.
+        A dict with ``agent``, ``phase_agent_pinned``,
+        ``phase_model`` (the Claude model the GUI user must pick),
+        ``same_context``, ``new_context`` and ``handoff_text`` (the
+        ready-to-print user-facing handoff block — see ``_handoff_text``).
         ``phase_agent_pinned`` is ``False`` whenever the GUI pin was
         skipped or failed — the orchestrator must not claim the pin as fact
         without consulting it. There is deliberately no key reporting a
@@ -688,40 +585,34 @@ def build_payload(
 
     Raises:
         ValueError: if ``next_cmd`` is not a known phase. No silent
-            fallback — free-form prompts go through ``--next-prompt``.
+            fallback.
     """
     agent = resolve_agent_for_next_cmd(next_cmd)
-    # Best-effort CLI floor check (QS-367 S4): warn to stderr if the local
+    # Best-effort CLI floor check: warn to stderr if the local
     # ``claude`` predates the build ``claude-opus-5-5`` needs. Never blocks
     # or alters the payload. Runs AFTER ``resolve_agent_for_next_cmd`` so an
-    # unknown phase raises first and never spawns ``claude`` (QS-367 N2).
+    # unknown phase raises first and never spawns ``claude``.
     _warn_if_cli_below_floor()
     # ``agent`` is a PHASE_TO_AGENT value here (an unknown phase raised
     # above), and every one has a policy row (tests/qs/test_models.py).
     model_class = models.resolve(lane, agent)
     effort = models.effort_for(model_class)
-    # QS-367 N7: resolve the Claude model BEFORE the settings write. A class
-    # lacking a Claude row would otherwise leave the pin written and then
-    # raise a bare ``KeyError`` from the payload dict below. Unreachable while
-    # ``test_harness_rows_complete`` holds — defence in depth, and it reads
-    # in the same place as ``effort``.
-    phase_model = models.model_for("claude", model_class)
-    # Side effect (QS-311): pin the phase agent into the worktree's local
+    # Resolve the model BEFORE the settings write: a class lacking a model
+    # row would otherwise leave the pin written and then raise.
+    phase_model = models.model_for(model_class)
+    # Side effect: pin the phase agent into the worktree's local
     # settings so a GUI session there boots as this orchestrator. Guarded
     # and best-effort — see ``_write_phase_agent``. The result is surfaced
     # as ``phase_agent_pinned``: the GUI handoff blocks must not assert a
     # pin that is deterministically absent on ``--no-worktree`` and
     # silently absent on any write failure.
     pinned = _write_phase_agent(work_dir, agent, effort)
-    new_context = _claude_command(
-        work_dir, issue, title, agent=agent, next_prompt=next_prompt,
-    )
+    new_context = _claude_command(work_dir, issue, title, agent=agent)
 
     payload: dict = {
-        "tool": "claude-code",
         "agent": agent,
         "phase_agent_pinned": pinned,
-        # QS-367 E7: the Claude GUI's model picker decides the main
+        # The Claude GUI's model picker decides the main
         # session's model — frontmatter and a settings ``model`` key both
         # lose to it — so the handoff names the model the user must pick.
         "phase_model": phase_model,
@@ -729,23 +620,12 @@ def build_payload(
         "new_context": new_context,
     }
 
-    if caller == "next_step":
-        payload["handoff_text"] = _handoff_text(
-            agent=agent,
-            new_context=new_context,
-            work_dir=work_dir,
-            issue=issue,
-            phase_model=phase_model,
-            pinned=pinned,
-        )
-
-    pycharm_bin = _pycharm_bin()
-    if pycharm_bin:
-        payload["pycharm_context"] = _pycharm_clipboard_command(
-            work_dir, issue, claude_cmd=new_context, pycharm_bin=pycharm_bin,
-        )
-        payload["pycharm_applescript_context"] = _pycharm_applescript_command(
-            work_dir, issue, claude_cmd=new_context, pycharm_bin=pycharm_bin,
-        )
-
+    payload["handoff_text"] = _handoff_text(
+        agent=agent,
+        new_context=new_context,
+        work_dir=work_dir,
+        issue=issue,
+        phase_model=phase_model,
+        pinned=pinned,
+    )
     return payload

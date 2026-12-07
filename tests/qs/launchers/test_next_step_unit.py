@@ -3,7 +3,7 @@
 Subprocess tests in ``test_next_step_cli.py`` cover the happy path and
 JSON error contract. These tests verify behaviour that's awkward to
 exercise via subprocess — specifically, the narrowing of the
-``except`` clause to ``UnknownPhaseError`` only (review-fix #02 SF1).
+``except`` clause to ``UnknownPhaseError`` only.
 
 Importing ``next_step`` in-process is safe under the launcher conftest
 which adds ``scripts/qs/`` to ``sys.path`` and tears it down per-test.
@@ -16,7 +16,7 @@ import sys
 import pytest
 
 
-def _set_argv(monkeypatch: pytest.MonkeyPatch, harness: str, next_cmd: str = "create-plan") -> None:
+def _set_argv(monkeypatch: pytest.MonkeyPatch, next_cmd: str = "create-plan") -> None:
     """Install a minimal valid sys.argv for ``next_step.main()``."""
     monkeypatch.setattr(
         sys,
@@ -27,7 +27,6 @@ def _set_argv(monkeypatch: pytest.MonkeyPatch, harness: str, next_cmd: str = "cr
             "--work-dir", "/tmp/work",
             "--issue", "1",
             "--title", "Title",
-            "--harness", harness,
         ],
     )
 
@@ -35,20 +34,17 @@ def _set_argv(monkeypatch: pytest.MonkeyPatch, harness: str, next_cmd: str = "cr
 def test_next_step_propagates_non_phase_value_error(monkeypatch: pytest.MonkeyPatch) -> None:
     """A non-phase ``ValueError`` from build_payload propagates uncaught.
 
-    Before the SF1 fix, ``next_step.py`` caught every ``ValueError`` and
-    misreported it as 'unknown phase'. After the fix, only
-    ``UnknownPhaseError`` should be caught; everything else should
-    propagate (a non-zero exit with the original traceback).
+    Only ``UnknownPhaseError`` is caught; everything else propagates (a
+    non-zero exit with the original traceback) instead of being
+    misreported as 'unknown phase'.
     """
     import next_step  # type: ignore[import-not-found]
 
-    class FaultyLauncher:
-        @staticmethod
-        def build_payload(*_args: object, **_kwargs: object) -> dict:
-            raise ValueError("totally unrelated failure mode")
+    def build_payload(*_args: object, **_kwargs: object) -> dict:
+        raise ValueError("totally unrelated failure mode")
 
-    monkeypatch.setitem(next_step.LAUNCHERS, "claude-code", FaultyLauncher)
-    _set_argv(monkeypatch, harness="claude-code")
+    monkeypatch.setattr(next_step.claude_launcher, "build_payload", build_payload)
+    _set_argv(monkeypatch)
 
     with pytest.raises(ValueError) as excinfo:
         next_step.main()
@@ -65,13 +61,11 @@ def test_next_step_catches_unknown_phase_error(monkeypatch: pytest.MonkeyPatch, 
     import next_step  # type: ignore[import-not-found]
     from launchers.phases import UnknownPhaseError  # type: ignore[import-not-found]
 
-    class PhaseRejectingLauncher:
-        @staticmethod
-        def build_payload(*_args: object, **_kwargs: object) -> dict:
-            raise UnknownPhaseError("synthetic-bad", ["a", "b"])
+    def build_payload(*_args: object, **_kwargs: object) -> dict:
+        raise UnknownPhaseError("synthetic-bad", ["a", "b"])
 
-    monkeypatch.setitem(next_step.LAUNCHERS, "claude-code", PhaseRejectingLauncher)
-    _set_argv(monkeypatch, harness="claude-code")
+    monkeypatch.setattr(next_step.claude_launcher, "build_payload", build_payload)
+    _set_argv(monkeypatch)
 
     with pytest.raises(SystemExit) as excinfo:
         next_step.main()
@@ -87,7 +81,7 @@ def test_next_step_catches_unknown_phase_error(monkeypatch: pytest.MonkeyPatch, 
 def test_next_step_catches_model_policy_error(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: object
 ) -> None:
-    """``ModelPolicyError`` is JSON-formatted as exit 1, not a traceback (review-fix #01 N5)."""
+    """``ModelPolicyError`` is JSON-formatted as exit 1, not a traceback."""
     import json
 
     import next_step  # type: ignore[import-not-found]
@@ -97,7 +91,7 @@ def test_next_step_catches_model_policy_error(
         raise claude_launcher.models.ModelPolicyError(stem)
 
     monkeypatch.setattr(claude_launcher.models, "resolve", _no_row)
-    _set_argv(monkeypatch, harness="claude-code")
+    _set_argv(monkeypatch)
     # Keep the render prelude's side effects inside tmp_path.
     argv = list(sys.argv)
     argv[argv.index("--work-dir") + 1] = str(tmp_path)
@@ -114,23 +108,19 @@ def test_next_step_catches_model_policy_error(
 
 
 def test_next_step_exits_zero_on_happy_path(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """Sanity: happy path still exits 0 after SF1 refactor."""
+    """The launcher's payload is printed as is, with exit 0."""
     import json
 
     import next_step  # type: ignore[import-not-found]
 
-    class HappyLauncher:
-        @staticmethod
-        def build_payload(*_args: object, **_kwargs: object) -> dict:
-            return {"tool": "fake", "same_context": "x", "new_context": "y"}
+    def build_payload(*_args: object, **_kwargs: object) -> dict:
+        return {"same_context": "x", "new_context": "y"}
 
-    monkeypatch.setitem(next_step.LAUNCHERS, "claude-code", HappyLauncher)
-    _set_argv(monkeypatch, harness="claude-code")
+    monkeypatch.setattr(next_step.claude_launcher, "build_payload", build_payload)
+    _set_argv(monkeypatch)
 
     with pytest.raises(SystemExit) as excinfo:
         next_step.main()
     assert excinfo.value.code == 0
 
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["tool"] == "fake"
-    assert payload["harness"] == "claude-code"
+    assert json.loads(capsys.readouterr().out) == {"same_context": "x", "new_context": "y"}

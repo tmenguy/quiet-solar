@@ -35,7 +35,6 @@ def test_build_payload_emits_agent_flag_for_bare_phase() -> None:
         next_cmd="create-plan",
     )
 
-    assert payload["tool"] == "claude-code"
     assert payload["agent"] == "qs-create-plan"
     assert payload["same_context"] == "create-plan"
 
@@ -130,21 +129,6 @@ def test_build_payload_preserves_launch_opts_and_workdir() -> None:
     assert script.index("--dangerously-skip-permissions") < script.index("--agent")
 
 
-def test_build_payload_appends_next_prompt_when_provided() -> None:
-    """``next_prompt`` is appended as a positional initial prompt."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    payload = claude_launcher.build_payload(
-        "/tmp/work",
-        7,
-        "Title",
-        next_cmd="finish-task",
-        next_prompt="please ship it",
-    )
-    script = _read_script(payload["new_context"])
-    assert "please ship it" in script
-
-
 # --------------------------------------------------------------------------- #
 # Shell-escaping regression — lock that the agent name reaches the script via
 # ``shlex.quote`` so a hypothetical agent name with whitespace or quotes
@@ -195,39 +179,6 @@ def test_build_payload_shlex_quotes_agent_name(monkeypatch: pytest.MonkeyPatch) 
 # NTH10. Each input below should raise ``ValueError`` (or a subclass) so
 # the launcher contract stays end-to-end strict.
 # --------------------------------------------------------------------------- #
-
-
-# --------------------------------------------------------------------------- #
-# QS-455 C-16: the fix-plan kwargs and the ``existing_session_prompt`` key are
-# gone — the implement session runs the review loop itself, with no hand-off.
-# --------------------------------------------------------------------------- #
-
-
-def test_build_payload_has_no_existing_session_prompt() -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    payload = claude_launcher.build_payload(
-        "/tmp/wt", 177, "Test", next_cmd="implement-task",
-    )
-    assert "existing_session_prompt" not in payload
-
-
-@pytest.mark.parametrize("kwarg", ["fix_plan_path", "pr_number"])
-def test_build_payload_rejects_the_removed_fix_plan_kwargs(kwarg: str) -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    with pytest.raises(TypeError):
-        claude_launcher.build_payload(
-            "/tmp/wt", 177, "Test", next_cmd="implement-task", **{kwarg: 179},
-        )
-
-
-@pytest.mark.parametrize("next_cmd", ["review-task", "/review-task", "verify-task"])
-def test_build_payload_rejects_the_removed_review_phases(next_cmd: str) -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    with pytest.raises(ValueError, match="Unknown phase"):
-        claude_launcher.build_payload("/tmp/wt", 177, "Test", next_cmd=next_cmd)
 
 
 @pytest.mark.parametrize(
@@ -558,23 +509,6 @@ def test_null_json_is_left_untouched_and_pin_skipped(
     assert payload["phase_agent_pinned"] is False
     assert (work_dir / SETTINGS_REL).read_text(encoding="utf-8") == "null"
     assert "warning:" in capsys.readouterr().err
-
-
-def test_no_settings_rebuilt_key_in_payload(tmp_path: Path) -> None:
-    """B1: the key is gone. Nothing may claim a rebuild happened.
-
-    It existed only to report the destructive path. With that path deleted,
-    a surviving key would be an unread payload field — the exact thing
-    Decision 8 declined `gui_context` for.
-    """
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    work_dir = _fake_worktree(tmp_path)
-    payload = claude_launcher.build_payload(
-        str(work_dir), 311, "Title", next_cmd="create-plan",
-    )
-
-    assert "settings_rebuilt" not in payload
 
 
 def test_warns_on_stderr_not_stdout(
@@ -1411,24 +1345,29 @@ def test_fast_phase_without_prior_effort_level(tmp_path: Path) -> None:
 #
 # The GUI model picker decides the main session's model; neither frontmatter
 # nor a settings ``model`` key overrides it. So the payload emits
-# ``phase_model`` = ``models.model_for("claude", resolve(lane, agent))``
+# ``phase_model`` = ``models.model_for(resolve(lane, agent))``
 # unconditionally, and the handoff prose names it in each GUI block.
 # --------------------------------------------------------------------------- #
+
+
+def _model(cls: str) -> str:
+    import models  # type: ignore[import-not-found]
+
+    return models.MODELS[cls]
 
 
 @pytest.mark.parametrize(
     ("next_cmd", "lane", "expected"),
     [
-        ("implement-setup-task", None, "claude-opus-5-5"),
-        # QS-367 N4: the second ``build`` phase (implement-task) was
-        # uncovered. QS-473: a removed ``epic-*`` lane is an unknown one.
-        ("implement-task", None, "claude-opus-5-5"),
-        ("create-plan", "feature-factory", "claude-fable-5-2"),
-        ("create-plan", "feature-product", "claude-fable-5-2"),
-        ("create-plan", "epic-factory", "claude-opus-5-5"),
-        ("create-plan", "bug-product", "claude-opus-5-5"),
-        ("create-plan", None, "claude-opus-5-5"),
-        ("finish-task", None, "claude-haiku-5-5"),
+        ("implement-setup-task", None, "deep"),
+        ("implement-task", None, "deep"),
+        ("create-plan", "feature-factory", "frontier"),
+        ("create-plan", "feature-product", "frontier"),
+        # An unknown lane falls back to deep.
+        ("create-plan", "epic-factory", "deep"),
+        ("create-plan", "bug-product", "deep"),
+        ("create-plan", None, "deep"),
+        ("finish-task", None, "fast"),
     ],
 )
 def test_payload_names_phase_model(
@@ -1441,7 +1380,7 @@ def test_payload_names_phase_model(
     payload = claude_launcher.build_payload(
         str(work_dir), 367, "Title", next_cmd=next_cmd, lane=lane,
     )
-    assert payload["phase_model"] == expected
+    assert payload["phase_model"] == _model(expected)
 
 
 @pytest.mark.parametrize(
@@ -1458,8 +1397,8 @@ def test_payload_phase_model_follows_lane_class_even_when_rows_coincide(
     import models  # type: ignore[import-not-found]
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    row = {**models.HARNESS_MODELS["claude"], "frontier": "sentinel-frontier", "deep": "sentinel-deep"}
-    monkeypatch.setitem(models.HARNESS_MODELS, "claude", row)
+    monkeypatch.setitem(models.MODELS, "frontier", "sentinel-frontier")
+    monkeypatch.setitem(models.MODELS, "deep", "sentinel-deep")
     work_dir = _fake_worktree(tmp_path)
     payload = claude_launcher.build_payload(str(work_dir), 367, "Title", next_cmd="create-plan", lane=lane)
     assert payload["phase_model"] == f"sentinel-{cls}"
@@ -1478,7 +1417,7 @@ def test_phase_model_emitted_when_pin_succeeds(tmp_path: Path) -> None:
         str(work_dir), 367, "Title", next_cmd="create-plan", lane="feature-factory",
     )
     assert payload["phase_agent_pinned"] is True
-    assert payload["phase_model"] == "claude-fable-5-2"
+    assert payload["phase_model"] == _model("frontier")
 
 
 def test_phase_model_emitted_when_pin_skipped(tmp_path: Path) -> None:
@@ -1495,13 +1434,13 @@ def test_phase_model_emitted_when_pin_skipped(tmp_path: Path) -> None:
         str(work_dir), 367, "Title", next_cmd="implement-task",
     )
     assert payload["phase_agent_pinned"] is False
-    assert payload["phase_model"] == "claude-opus-5-5"
+    assert payload["phase_model"] == _model("deep")
 
 
 # --------------------------------------------------------------------------- #
 # QS-367 S4 — best-effort Claude Code CLI floor guard.
 #
-# ``deep`` pins ``claude-opus-5-5``, which needs Claude Code >= 2.1.280;
+# ``deep``'s model (see ``models.CLAUDE_CLI_FLOOR``) needs Claude Code >= 2.1.280;
 # older builds 400 mid-fan-out. ``check_cli_floor`` is a pure parser; the
 # launcher calls it best-effort and warns to stderr only, never altering the
 # payload or raising.
@@ -1535,7 +1474,7 @@ def test_check_cli_floor(version_text: str, below: bool) -> None:
         assert result is not None
         assert "2.1.280" in result
         # S4: the model name is interpolated from the policy, not hardcoded.
-        assert models.model_for("claude", "deep") in result
+        assert models.model_for("deep") in result
     else:
         assert result is None
 
@@ -1582,7 +1521,7 @@ def test_check_cli_floor_message_follows_deep_row(
     import models  # type: ignore[import-not-found]
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    monkeypatch.setitem(models.HARNESS_MODELS["claude"], "deep", "claude-opus-9-9")
+    monkeypatch.setitem(models.MODELS, "deep", "claude-opus-9-9")
     result = claude_launcher.check_cli_floor("2.1.279")
     assert result is not None
     assert "claude-opus-9-9" in result
@@ -1705,7 +1644,7 @@ def test_build_payload_warns_on_old_cli(
     err = capsys.readouterr().err
     assert "2.1.280" in err
     # S4: the warning names the ``deep`` model from the policy, not a literal.
-    assert models.model_for("claude", "deep") in err
+    assert models.model_for("deep") in err
     # N4: the guard closes stdin and decodes leniently — pin the kwargs so a
     # regression that drops them (re-inheriting the caller's stdin, or a
     # strict decode that could raise) is caught.
@@ -1713,7 +1652,7 @@ def test_build_payload_warns_on_old_cli(
     assert recorded["encoding"] == "utf-8"
     assert recorded["errors"] == "replace"
     # Payload is intact — the guard neither blocks nor alters it.
-    assert payload["phase_model"] == "claude-fable-5-2"
+    assert payload["phase_model"] == _model("frontier")
     assert payload["agent"] == "qs-create-plan"
     assert payload["phase_agent_pinned"] is True
 
@@ -1733,7 +1672,7 @@ def test_build_payload_silent_when_cli_missing(
         str(work_dir), 367, "Title", next_cmd="create-plan", lane="feature-factory",
     )
     assert capsys.readouterr().err == ""
-    assert payload["phase_model"] == "claude-fable-5-2"
+    assert payload["phase_model"] == _model("frontier")
     # N5: prove the silence is the real guard swallowing the error, not the
     # guard being a no-op — it must have spawned ``claude --version`` once.
     assert recorded["calls"] == 1
@@ -1758,7 +1697,7 @@ def test_build_payload_silent_on_cli_timeout(
         str(work_dir), 367, "Title", next_cmd="create-plan", lane="feature-factory",
     )
     assert capsys.readouterr().err == ""
-    assert payload["phase_model"] == "claude-fable-5-2"
+    assert payload["phase_model"] == _model("frontier")
     # N5: the guard really ran and swallowed the timeout (not a silent no-op).
     assert recorded["calls"] == 1
 
@@ -1787,7 +1726,7 @@ def test_build_payload_silent_on_unicode_decode_error(
         str(work_dir), 367, "Title", next_cmd="create-plan", lane="feature-factory",
     )
     assert capsys.readouterr().err == ""
-    assert payload["phase_model"] == "claude-fable-5-2"
+    assert payload["phase_model"] == _model("frontier")
     # N5: the guard really ran and swallowed the decode error (not a no-op).
     assert recorded["calls"] == 1
 
@@ -1816,7 +1755,7 @@ def test_build_payload_silent_on_unhelpful_cli(
         str(work_dir), 367, "Title", next_cmd="create-plan", lane="feature-factory",
     )
     assert capsys.readouterr().err == ""
-    assert payload["phase_model"] == "claude-fable-5-2"
+    assert payload["phase_model"] == _model("frontier")
     # N5: each unhelpful case still runs the real guard exactly once.
     assert recorded["calls"] == 1
 
@@ -1996,12 +1935,12 @@ use the Preferred `--agent` line above, which is correct either way."""
 
 
 def test_handoff_text_golden_pinned(tmp_path: Path) -> None:
-    """Pinned: head, fallback, full GUI block — and never an existing-session block (QS-455)."""
+    """Pinned: head, fallback, full GUI block."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path, agent="qs-finish-task")
     payload = claude_launcher.build_payload(
-        str(work_dir), 372, "Title", next_cmd="finish-task", caller="next_step",
+        str(work_dir), 372, "Title", next_cmd="finish-task",
     )
     assert payload["phase_agent_pinned"] is True
     fill = {
@@ -2014,7 +1953,6 @@ def test_handoff_text_golden_pinned(tmp_path: Path) -> None:
     expected = (_GOLDEN_HEAD + _GOLDEN_FALLBACK + _GOLDEN_GUI_PINNED).format(**fill)
     assert payload["handoff_text"] == expected
     assert not payload["handoff_text"].endswith("\n")
-    assert "Already running an implementation session?" not in payload["handoff_text"]
 
 
 def test_handoff_text_golden_unpinned(tmp_path: Path) -> None:
@@ -2023,7 +1961,7 @@ def test_handoff_text_golden_unpinned(tmp_path: Path) -> None:
 
     # No agent file / no linked-worktree marker → guard skips the pin.
     payload = claude_launcher.build_payload(
-        str(tmp_path), 372, "Title", next_cmd="finish-task", caller="next_step",
+        str(tmp_path), 372, "Title", next_cmd="finish-task",
     )
     assert payload["phase_agent_pinned"] is False
     fill = {"phase": "finish-task", "new_context": payload["new_context"]}
@@ -2046,14 +1984,3 @@ def test_handoff_text_has_no_trailing_whitespace() -> None:
     assert text.startswith("Next phase: implement-task.\n")
     for line in text.split("\n"):
         assert line == line.rstrip(), f"trailing whitespace: {line!r}"
-
-
-def test_handoff_text_absent_for_setup_task_caller(tmp_path: Path) -> None:
-    """D2: setup-task keeps its inline block, so its payload gains no unread key."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    work_dir = _fake_worktree(tmp_path, agent="qs-create-plan")
-    payload = claude_launcher.build_payload(
-        str(work_dir), 372, "Title", next_cmd="create-plan", caller="setup_task",
-    )
-    assert "handoff_text" not in payload

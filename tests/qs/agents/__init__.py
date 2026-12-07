@@ -1,1 +1,1 @@
-"""Tests that lock the QS-175 contracts in .claude/agents/ and .claude/commands/."""
+"""Structural tests of the rendered agents, the slash commands and the Claude settings."""

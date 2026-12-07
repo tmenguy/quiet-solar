@@ -1,492 +1,72 @@
 [% extends "_base.md.j2" %]
-[% block frontmatter_claude %]
+[% block frontmatter %]
 name: qs-finish-task
 description: >-
-  Phase 5 of the QS pipeline. Callable at any moment. If a PR exists,
+  Finish phase of the QS pipeline. Callable at any moment. If a PR exists,
   waits for its CI and merges it as soon as everything is green —
-  launching it is the merge authorization. Otherwise just cleans up the
-  worktree and remote branch — no quality gate, no merge dance. Use when
-  the user says "finish task", "merge PR", "abandon task", or "clean up
-  worktree".
+  launching it is the merge authorization — then cleans up. Otherwise
+  just cleans up the worktree and remote branch. Use when the user says
+  "finish task", "merge PR", "abandon task", or "clean up worktree".
 tools: Bash, Read
 model: [[ model ]]
 [% endblock %]
-[% block frontmatter_opencode %]
-description: >-
-  Phase 5 of the QS pipeline. Callable at any moment. If a PR exists,
-  waits for its CI and merges it as soon as everything is green —
-  launching it is the merge authorization. Otherwise just cleans up the
-  worktree and remote branch — no quality gate, no merge dance. Use when
-  the user says "finish task", "merge PR", "abandon task", or "clean up
-  worktree".
-mode: primary
-color: "#EC4899"
-[[ ("model: " ~ model) if model != "inherit" else "# model: github-copilot/claude-sonnet-4.5  # uncomment to override project default" ]]
-permission:
-  read: allow
-  edit: deny
-  bash:
-    "*": ask
-    "echo *": allow
-    "tail*": allow
-    "grep *": allow
-    "sort*": allow
-    "rg *": allow
-    "ls *": allow
-    "wc *": allow
-    "find *": allow
-    "git status*": allow
-    "git log*": allow
-    "git diff*": allow
-    "git fetch*": allow
-    "git pull*": allow
-    "git add *": allow
-    "git commit *": allow
-    "git push*": allow
-    "git checkout *": allow
-    "git branch *": allow
-    "git ls-remote *": allow
-    "gh issue view *": allow
-    "gh pr view *": allow
-    "gh pr diff *": allow
-    "gh pr checks *": allow
-    "gh pr merge *": allow
-    "gh pr merge *--admin*": ask
-    "gh repo view *": allow
-    "source venv/bin/activate*": allow
-    "python scripts/qs/*": allow
-  webfetch: ask
-[% endblock %]
 [% block body %]
-# qs-finish-task — merge (when applicable) and cleanup
+# qs-finish-task
 
-You can be invoked at any point in the pipeline — even right after
-[% if harness == "claude" %]
-`/setup-task` with no commits. Your job is to leave the workspace clean:
-[% else %]
-`setup-task` with no commits. Your job is to leave the workspace clean:
-[% endif %]
-no orphaned worktree, no orphaned remote branch, and (if a PR exists) merge
-it as soon as its CI is green — launching `finish-task` is the
-authorization.
+You finish the task of this worktree (issue #[[ task_issue ]], branch
+`[[ task_branch ]]`). Its PR is merged once CI is green, then main is
+updated and the worktree and the remote branch are removed. With no PR,
+or a PR closed unmerged, the task is abandoned: only the removal runs.
 
-[% if harness == "claude" %]
-**Never run the quality gate.** That's `/implement-task`'s job. If
-[% else %]
-**Never run the quality gate.** That's `implement-task`'s job. If
-[% endif %]
-there's nothing to merge, just clean up.
+`scripts/qs/finish_task.py` does all of it and decides every step. Your
+part is to run it, relay what it says, bring the user's decisions back
+to it, and explain a failed check.
 
-## Discover the task context first
+Launching this phase on an open PR is the user's authorization to merge
+it when CI is green: do not ask before running.
+
+## The loop
+
+Run this in the foreground, with a command timeout of 300000 ms (one
+run waits up to three minutes for CI):
 
 ```bash
-python scripts/qs/context.py
+python scripts/qs/finish_task.py --work-dir "[[ task_worktree ]]"
 ```
 
-Capture `issue`, `branch`, `pr_number`, `pr_url`, `worktree`.
+It prints one JSON object. Act on its `status`:
 
-## Branch on PR state
+- **`done`**: print `message` as it is, outside any code fence (it holds
+  a Markdown table of what the merge unblocked), and stop.
+- **`waiting`**: say in one line where CI stands, from `message`, then
+  run the command in `run`. The script is the wait: do not watch CI by
+  any other means.
+- **`question`**: ask the user `question`, listing the `answers`, and
+  end your turn. Then run the `run` command of the answer they chose; a
+  `null` command means stop and leave everything as it is. Only the
+  user's answer chooses. When this session cannot receive one (a
+  one-shot run), print the question with the command of each answer,
+  and stop.
+- **`blocked`**: nothing was merged or removed. Print `message`. For a
+  failed check, read its log (`failed` gives its link; the run id in it
+  feeds `gh run view <id> --log-failed`) and say in a few lines what
+  failed and what would fix it. The fix belongs to the implement
+  session: do not edit, commit or push here.
+- **`error`**: print `message` and stop. Do not finish the job by hand
+  (`gh pr merge`, `git push --delete`, `git worktree remove`, `rm`):
+  the script removes only what it has proven to be this task's, and a
+  rerun resumes where it stopped.
 
-### Case A — `pr_number` is null (no PR was ever opened)
+## Merge anyway
 
-[% if harness == "claude" %]
-The user is abandoning the task or cleaning up after `/setup-task` /
-`/create-plan` without an implementation. Skip merge logic entirely.
-[% else %]
-The user is abandoning the task or cleaning up after `setup-task` /
-`create-plan` without an implementation. Skip merge logic entirely.
-[% endif %]
+`--merge-anyway` merges without green checks. Add it to the command
+only on the user's explicit words ("merge anyway"), never because a
+failure looks harmless to you. A draft, a conflict or local work that is
+not in the PR still block the merge.
 
-1. Inspect the worktree for unsaved work:
-   ```bash
-   python scripts/qs/cleanup_worktree.py \
-       --work-dir "{{worktree}}" \
-       --issue {{issue}} \
-       --dry-run
-   ```
-   Then check status without removing:
-   ```bash
-   git -C "{{worktree}}" status --porcelain
-   git -C "{{worktree}}" log @{u}..HEAD --oneline 2>/dev/null || echo "(no upstream)"
-   ```
+## Limits
 
-2. Decide the cleanup mode:
-   - **Clean tree, no unpushed commits** → safe to remove. Skip to step 4
-     using `--force` (force is fine here because there's nothing to
-     lose; `--force` also handles the case where there's no upstream).
-   - **Uncommitted edits OR unpushed commits exist** → tell the user
-     exactly what would be lost (file list + commit count) and ask:
-     `"Force-delete and lose this work? (yes / no)"`.
-     - On `yes` → step 4 with `--force`.
-     - On `no` → STOP. Report what they need to do (commit + push, or
-       move work elsewhere). Do not delete.
-
-3. Skip — no PR to merge, no remote branch to delete (the branch may
-[% if harness == "claude" %]
-   still exist on origin from `/create-plan`; handle it in step 5).
-[% else %]
-   still exist on origin from `create-plan`; handle it in step 5).
-[% endif %]
-
-4. Remove the worktree:
-   ```bash
-   python scripts/qs/cleanup_worktree.py \
-       --work-dir "{{worktree}}" \
-       --issue {{issue}} \
-       --force
-   ```
-
-5. Delete the remote branch if it exists. The guard refuses
-   `main` / `master` at the shell level — never rely on the agent
-   alone:
-   ```bash
-   if [ "{{branch}}" = "main" ] || [ "{{branch}}" = "master" ]; then
-       echo "refusing to delete protected branch: {{branch}}" >&2
-       exit 1
-   fi
-   if git ls-remote --exit-code --heads origin "{{branch}}" >/dev/null 2>&1; then
-       git push origin --delete "{{branch}}"
-   fi
-   ```
-
-6. Report:
-   ```text
-   ✅ No PR existed — task abandoned.
-   ✅ Worktree removed: {{worktree}}
-   ✅ Remote branch {{branch}} deleted (if it existed).
-   ```
-
-[% set s_state = 2 if harness == "claude" else 1 %]
-[% set s_wait = s_state + 1 %]
-[% set s_merge = s_state + 2 %]
-[% set s_post = s_state + 3 %]
-[% set s_branch = s_state + 4 %]
-[% set s_tree = s_state + 5 %]
-[% set s_report = s_state + 6 %]
-### Case B — `pr_number` exists
-
-The standard merge flow. Launching `finish-task` on an open PR **is** the
-merge authorization: wait for its CI, then merge **without asking** as
-soon as everything is green. Every doubt stops with nothing touched — no
-merge, no cleanup.
-
-[% if harness == "claude" %]
-1. Show PR summary:
-[% else %]
-1. Fetch PR state in one call — both human-readable summary and
-   machine-parseable fields come from the same JSON. Pretty-print the
-   ``title``/``url``/``headRefName``/``baseRefName`` to the user, then
-   branch on ``state``:
-[% endif %]
-   ```bash
-[% if harness == "claude" %]
-   gh pr view {{pr_number}}
-[% else %]
-   gh pr view {{pr_number}} --json state,mergeable,mergedAt,title,url,headRefName,baseRefName
-[% endif %]
-   ```
-
-[% if harness == "claude" %]
-2. Inspect PR state from the JSON:
-   ```bash
-   gh pr view {{pr_number}} --json state,mergeable,mergedAt
-   ```
-
-[% endif %]
-   - **`state: MERGED`** → the merged path. The cleanup removes the
-     worktree with `--force`, so first look for local work it would
-     destroy:
-     ```bash
-     python scripts/qs/pr_ready.py --pr {{pr_number}} --work-dir "{{worktree}}" --wait 0
-     ```
-     - `merged` among its `blockers`, and neither `uncommitted` nor
-       `unpushed` → skip to step [[ s_post ]] (cleanup only).
-     - `merged` with `uncommitted` or `unpushed` → tell the user exactly
-       what would be lost (the `local.uncommitted` lines, the
-       `local.unpushed` commit count) and ask:
-       `"Force-delete and lose this work? (yes / no)"`.
-       - On `yes` → step [[ s_post ]].
-       - On `no` → keep the worktree: run steps [[ s_post ]] and [[ s_branch ]], skip
-         step [[ s_tree ]], and say in the report that the worktree was kept,
-         with its local work.
-     - Anything else — `error`, no JSON, or a verdict without `merged` →
-       STOP: show its `detail` (or the raw output). Remove nothing.
-   - **`state: CLOSED`** (not merged) → ask the user: `"PR is closed
-     unmerged. Clean up worktree + branch anyway? (yes / no)"`. On
-     `yes` → step [[ s_post ]]. On `no` → STOP.
-   - **`state: OPEN`** → continue to step [[ s_wait ]].
-
-[[ s_wait ]]. Wait for CI and check the PR is ready. Run this in the
-   **foreground**, with a command timeout of 300000 ms
-[% if harness == "claude" %]
-   (the Bash tool's `timeout: 300000`):
-[% else %]
-   (the bash tool's `timeout` set to 300000):
-[% endif %]
-   ```bash
-   python scripts/qs/pr_ready.py --pr {{pr_number}} --work-dir "{{worktree}}" --wait 180
-   ```
-   It reads GitHub and the worktree every 15 s for at most 3 minutes, and
-   returns as soon as the verdict is no longer `pending`. Waiting for CI
-   is this phase's own job, authorized by the launch, and the script
-   **is** the wait: do not poll CI by any other means (no
-   `gh pr checks --watch`, no background task, no monitor). First check
-   that stdout holds one JSON object — no JSON is handled as exit 3 —
-   then branch on the exit code:
-
-   - **4 `pending`** → tell the user where CI stands in one line, from
-     `checks` and `pending` (e.g. "CI: 8/11 done, waiting for Tests
-     shard 2/4…"), then run the same command again. Count the runs.
-     After the 10th `pending` run, ask:
-     `"CI is still running after 10 waits (about 30 minutes). Keep waiting, stop, or merge anyway?"`
-     - `keep waiting` → 10 more runs, then this question again.
-     - `stop and leave everything as it is` → STOP: report the pending
-       checks. Nothing touched.
-     - `merge anyway` → the "merge anyway" path below.
-
-     If no answer can be received in this session, stop and report the three ways on.
-   - **1 `failed`** → STOP. Report each failed check (`failed`: its
-     `name` and `link`). Nothing merged, nothing removed. Say what to
-     do: fix it in the implement session and push, then launch
-     `finish-task` again — or say "merge anyway".
-   - **2 `blocked`** → `merged` among its `blockers` (merged meanwhile)
-     → the merged path of step [[ s_state ]], with this verdict (no second run).
-     Otherwise STOP: report the `blockers`, the `local.uncommitted`
-     lines and the `local.unpushed` count. Nothing touched. Say what to
-     do, then launch `finish-task` again: `uncommitted` / `unpushed` →
-     push the local work, or drop it; `draft` → mark the PR ready
-     (`gh pr ready {{pr_number}}`); `conflict` → merge `main` into the
-     branch in the implement session and push; `closed` → the PR was
-     closed meanwhile. "merge anyway" cannot help here: GitHub refuses
-     a draft or a conflict even with `--admin`, and local work would be
-     lost.
-   - **3 `error`**, or no JSON → STOP: show its `detail` (or the raw
-     output). Nothing touched; launch `finish-task` again once GitHub
-     answers — or say "merge anyway".
-   - **0 `ready`** → keep its `head_sha` and go to step [[ s_merge ]].
-
-   **"merge anyway"** — only on the user's explicit words in this
-   session, at a stop above or at the 10-run question; never on your own.
-   First a fresh check:
-   ```bash
-   python scripts/qs/pr_ready.py --pr {{pr_number}} --work-dir "{{worktree}}" --wait 0
-   ```
-   - `merged` among its `blockers` → the merged path of step [[ s_state ]], with
-     this verdict.
-   - `status` is not `error`, `head_sha` is not null, and `blockers`
-     holds none of `closed`, `uncommitted`, `unpushed`, `draft`,
-     `conflict` → merge that run's `head_sha` without green checks:
-     ```bash
-     gh pr merge {{pr_number}} --merge --admin --match-head-commit <head_sha>
-     ```
-     Exit 0 → step [[ s_post ]]. Exit ≠ 0 → STOP and show `gh`'s output.
-   - Otherwise → STOP and report why (`blockers`, `detail`).
-
-[[ s_merge ]]. Merge, without asking, exactly the commit `pr_ready.py` validated
-   (`head_sha` of its `ready` verdict):
-   ```bash
-   gh pr merge {{pr_number}} --merge --match-head-commit <head_sha>
-   ```
-   - Exit 0 → step [[ s_post ]].
-   - Exit ≠ 0 → run once, and branch on its verdict — never on `gh`'s
-     error text:
-     ```bash
-     python scripts/qs/pr_ready.py --pr {{pr_number}} --work-dir "{{worktree}}" --wait 0
-     ```
-     - `merged` among its `blockers` (merged meanwhile) → the merged
-       path of step [[ s_state ]], with this verdict.
-     - `pending` (whatever its `head_sha`), or `ready` with a `head_sha`
-       other than the one you merged → a new commit arrived: back to
-       step [[ s_wait ]] for it, with a fresh 10-run budget — once per `finish-task`
-       run. The second time → STOP and show `gh`'s output.
-     - Anything else (`ready` with the same `head_sha`, `failed`,
-       `blocked`, `error`, no JSON) → STOP and show `gh`'s output.
-       Nothing removed.
-
-[[ s_post ]]. Refresh the `--impacted` baseline on the main worktree (QS-276/QS-299).
-   **First, what this merge unblocked (QS-470)** — only when the PR is
-   merged (merged at step [[ s_merge ]], or `state: MERGED` at step [[ s_state ]], or a
-   `pr_ready.py` verdict with `merged` among its `blockers`); never on the
-   closed-unmerged path, which also reaches this step. Run it from this
-   worktree (it still exists here):
-   ```bash
-   python scripts/qs/what_next.py --unblocked-by {{issue}}
-   ```
-   Keep its `table` for the report. Exit ≠ 0, or no JSON → keep one
-   warning line instead ("what this merge unblocked could not be read:
-   <its `error`>"); it never blocks the cleanup.
-
-   The merged code is now on the true `main`, so rebuild the testmon
-   baseline **there** — the worktree's own `.testmondata` reflects its
-   (possibly stale) base and is unsafe to copy back. Capture `MAIN_DIR`
-   **before** cleanup removes this worktree (it is NOT in `context.py`),
-   then launch a **tokened, detached** seed:
-   ```bash
-   MAIN_DIR="$(git worktree list --porcelain | head -1 | sed 's/^worktree //')"
-   git -C "$MAIN_DIR" fetch origin
-   git -C "$MAIN_DIR" checkout main
-   git -C "$MAIN_DIR" pull --ff-only
-   python scripts/qs/render_agents.py --work-dir "$MAIN_DIR" || echo "warning: agent render on main failed — run it by hand"
-   # Detached + best-effort: must never block or hang cleanup.
-   # `--seed-testmon` is the SANCTIONED non-gate subcommand (NOT a raw
-   # pytest, NOT the quality gate) — it only refreshes .testmondata.
-   # Probe for a usable interpreter (review-fix S3): the main venv may
-   # be missing (fresh clone, relocated checkout). Fall back to python3
-   # / python on PATH; if none is usable, WARN instead of printing a
-   # false success.
-   QG_PY="$MAIN_DIR/venv/bin/python"
-   [ -x "$QG_PY" ] || QG_PY="$(command -v python3 || command -v python || true)"
-   # QS-299: generate a per-run token, then launch the seed DETACHED (its own
-   # process group, so a later task's finish preempts the whole pytest tree)
-   # with </dev/null so it fully backgrounds. Do NOT `rm -f` the marker — the
-   # new seed must READ the predecessor's marker to preempt it; deleting it
-   # would blind the last-wins handoff.
-   SEED_TOKEN=""
-   if [ -n "$QG_PY" ]; then
-       SEED_TOKEN="$("$QG_PY" -c 'import uuid; print(uuid.uuid4().hex)')"
-   else
-       echo "Warning: no usable Python interpreter found — skipping baseline refresh."
-   fi
-   # review-fix #02 (finding #8): only launch with a NON-EMPTY token — the CLI
-   # rejects an empty --seed-token (exit 2), which would be a silent no-op.
-   if [ -n "$SEED_TOKEN" ]; then
-       ( cd "$MAIN_DIR" && nohup "$QG_PY" scripts/qs/quality_gate.py \
-           --seed-testmon --detached --seed-token "$SEED_TOKEN" \
-           </dev/null >"$MAIN_DIR/.testmondata.seed.log" 2>&1 & )
-       echo "Baseline refresh started (detached, token $SEED_TOKEN)."
-   fi
-   ```
-   Then, **in this same session**, stream the follower until it exits. The
-   foreground form below is **conceptual only** — never run it foreground,
-[% if harness == "claude" %]
-   a full seed can exceed the foreground Bash cap:
-[% else %]
-   a full seed can exceed the foreground command cap:
-[% endif %]
-   ```bash
-[% if harness == "claude" %]
-   # conceptual only — wrap in the background+monitor mechanism below:
-[% else %]
-   # conceptual only — wrap in the background+poll mechanism below:
-[% endif %]
-   cd "$MAIN_DIR" && "$QG_PY" scripts/qs/quality_gate.py \
-       --seed-testmon-follow --seed-token "$SEED_TOKEN"
-   ```
-[% if harness == "claude" %]
-   **Run it (this harness):** launch that `--seed-testmon-follow` command
-   with `run_in_background`, then Monitor it on a ~15 s cadence
-[% else %]
-   **Run it (this harness):** start that `--seed-testmon-follow` command as
-   a background process, then poll its output on a ~15 s cadence
-[% endif %]
-   (deliberately ≥ the follower's 5 s poll — latest-line-wins, so
-   intermediate progress lines may be coalesced), relaying the latest
-[% if harness == "claude" %]
-   progress line inline. When the background task exits, report the
-[% else %]
-   progress line inline, until the process exits; then report the
-[% endif %]
-   follower's final verdict line and move on. Skip both the seed launch and
-   the follower when `$SEED_TOKEN` is empty (no interpreter).
-
-   **The follower's exit code is a completion signal, not a gate.** Cleanup
-   already finished before seeding, so relay the final line and continue
-   normally **regardless of exit code** (0/5 → safe to close this terminal; 4 → keep open
-   or re-attach with the printed `--seed-testmon-follow --seed-token …`;
-   1/3 → advisory only). Never surface a non-zero follower exit as a failed
-   step. A failure or timeout here is harmless — a stale baseline is still
-   safe (new worktrees just run more tests). Proceed regardless. As an
-   optional scripting fallback, `--seed-testmon-status` (run from
-   `$MAIN_DIR`) gives a one-shot status without streaming.
-
-[[ s_branch ]]. Delete the remote branch. The guard refuses `main` / `master` at
-   the shell level — never rely on the agent alone:
-   ```bash
-   if [ "{{branch}}" = "main" ] || [ "{{branch}}" = "master" ]; then
-       echo "refusing to delete protected branch: {{branch}}" >&2
-       exit 1
-   fi
-   git push origin --delete "{{branch}}"
-   ```
-
-[[ s_tree ]]. Remove the worktree (`--force` is safe — code is merged). Skip this
-   step when the user answered `no` to the force-delete question of the
-   merged path:
-   ```bash
-   python scripts/qs/cleanup_worktree.py \
-       --work-dir "{{worktree}}" \
-       --issue {{issue}} \
-       --force
-   ```
-
-[[ s_report ]]. Report:
-   ```text
-   ✅ PR #{{pr_number}} merged into main.
-   ✅ Remote branch {{branch}} deleted.
-   ✅ Worktree removed.
-
-[% if harness == "claude" %]
-   Production code was touched → from the main checkout, run /release
-   (or `claude --agent qs-release` for the interactive path) when
-   you're ready to ship a release.
-[% else %]
-   Production code was touched → from the main checkout, activate
-   `qs-release` from the OpenCode agent picker when you're ready to
-   ship a release.
-[% endif %]
-   ```
-   (Skip the release suggestion when no `custom_components/quiet_solar/`
-   files were in the diff — check `gh pr diff {{pr_number}} --name-only`
-   or just inspect the file list. When the worktree was kept, replace
-   "✅ Worktree removed." with the worktree's path and the local work it
-   still holds.)
-
-   Then, when the PR is merged, after that text fence (a Markdown table
-   does not render inside it): "What this merge unblocked:" followed by
-[% if harness == "claude" %]
-   the step-[[ s_post ]] `table` verbatim, then — when it has rows — "To start
-   one, from the main checkout: `/setup-task --issue <N>`". Start
-   nothing yourself. On a step-[[ s_post ]] failure, its one warning line instead.
-[% else %]
-   the step-[[ s_post ]] `table` verbatim, then — when it has rows — "To start
-   one, from the main checkout: activate `qs-setup-task` with `--issue
-   <N>`". Start nothing yourself. On a step-[[ s_post ]] failure, its one warning
-   line instead.
-[% endif %]
-
-[% if harness == "claude" %]
-   **Why no launcher payload here**: `/release` runs on the main
-[% else %]
-   **Why no launcher payload here**: `release` runs on the main
-[% endif %]
-   checkout, not the worktree (which is now gone). We intentionally
-[% if harness == "claude" %]
-   don't build a launcher with `--next-cmd release` — see QS-175 OUT OF
-   SCOPE. The user invokes release manually after switching workspaces.
-[% else %]
-   don't build a launcher with `--next-cmd release`. The user invokes
-   release manually after switching workspaces.
-[% endif %]
-
-## Hard rules
-
-- **Never run the quality gate.** Cleanup must succeed even if tests
-  would fail. (Carve-out: the post-merge `--seed-testmon` baseline
-  refresh in Case B step [[ s_post ]] is a non-gate DB refresh — no coverage, no
-  pass/fail verdict — run detached/best-effort; and its companion
-  `--seed-testmon-follow` is a read-only, no-pytest streaming status
-  query whose exit code is informational only. Neither is the gate.)
-- Launching `finish-task` on an open PR is the merge authorization:
-  merge only on a `ready` verdict of `pr_ready.py`, with
-  `--match-head-commit` — or with `--admin` on the user's explicit words
-  in this session, after a fresh local check.
-[% if harness == "claude" %]
-- Never auto-chain to `/release` — it's a separate decision.
-[% else %]
-- Never auto-chain to `release` — it's a separate decision.
-[% endif %]
-- Refuse to delete `main` / `master` even if asked.
-- In Case A and on Case B's merged paths, if the worktree holds unsaved
-  work, ALWAYS show what would be lost before asking for force-delete
-  authorization.
+- Do not run the quality gate or any test: CI is the verdict here.
+- Do not start a release or another task: `message` names them when
+  they apply, and the user decides.
 [% endblock %]

@@ -48,31 +48,19 @@ PR_JSON = f'[{{"number": 7, "url": "{PR_URL}", "state": "OPEN"}}]'
 
 GIT_BRANCH = ["git", "branch", "--show-current"]
 GIT_ROOT = ["git", "rev-parse", "--show-toplevel"]
-# QS-467: the issue is read with ONE GraphQL call (title, labels, body and
-# the native links); `gh issue view` is now the fallback's, told apart from
-# a blocker's state call by its `--json` value.
+# The issue is read with ONE GraphQL call (title, labels, body and the
+# native links); `gh issue view` is the fallback's.
 GH_ISSUE = ["gh", "api", "graphql"]
 GH_ISSUE_FALLBACK = ["gh", "issue", "view"]
 GH_PR = ["gh", "pr", "list"]
 
 GH_ISSUE_BOOM = "boom: gh api graphql"
 GH_FALLBACK_BOOM = "boom: gh issue view"
-GH_STATE_BOOM = "boom: gh issue view --json state"
 GH_PR_BOOM = "boom: gh pr list"
 
-RaiseTarget = Literal["issue", "pr", "fallback", "state"]
+RaiseTarget = Literal["issue", "pr", "fallback"]
 
 REPO = "tmenguy/quiet-solar"
-START = "<!-- qs-links:start -->"
-END = "<!-- qs-links:end -->"
-HEADER = "**Links** — kept by the pipeline; GitHub's own links are the truth."
-
-
-def _links_block(*lines: str) -> str:
-    """The text copy of an issue's links (QS-467 C8)."""
-    return "\n".join([START, HEADER, *lines, END])
-
-
 class _Interrupt(BaseException):
     """A ``BaseException`` that is *not* an ``Exception`` (review fix #02 R1).
 
@@ -104,7 +92,6 @@ def _make_fake_run(
     parent: int | None = None,
     blockers: Sequence[tuple[int, str] | tuple[int, str, str]] = (),
     graphql_answer: str | None = None,
-    blocker_states: dict[int, str | None] | None = None,
     gh_rc: dict[str, int] | None = None,
     barrier: threading.Barrier | None = None,
     raise_on: Sequence[RaiseTarget] = (),
@@ -115,14 +102,11 @@ def _make_fake_run(
 
     Dispatch is on ``cmd[:3]``: the first three tokens discriminate the
     git commands, the GraphQL issue read (``GH_ISSUE``), the PR lookup and
-    ``gh issue view``; the two ``gh issue view`` commands — the fallback's
-    (``--json title,labels,body``) and a blocker's state (``--json state``)
-    — are told apart by their ``--json`` value (QS-467). The GraphQL read
-    answers with ``title``, ``labels``, ``body``, ``parent`` and
+    the fallback's ``gh issue view --json title,labels,body``. The GraphQL
+    read answers with ``title``, ``labels``, ``body``, ``parent`` and
     ``blockers`` (``(number, state)`` pairs, or ``(number, state, repo)``
     for a blocker in another repository), or with ``graphql_answer``
-    verbatim; a state call answers from ``blocker_states`` (``None`` = a
-    non-zero exit, ``"NOT-JSON"`` = an unparseable answer). ``gh_rc`` maps ``"issue"`` (the GraphQL read),
+    verbatim. ``gh_rc`` maps ``"issue"`` (the GraphQL read),
     ``"fallback"`` and ``"pr"`` to a return code
     (non-zero only ever for ``gh`` — the fake ignores ``check``, so a
     non-zero ``git`` response would silently return fake stdout instead of
@@ -145,10 +129,9 @@ def _make_fake_run(
     order-independent.
     """
     assert not isinstance(raise_on, str), "raise_on takes a sequence, e.g. ('issue',)"
-    unsupported = set(raise_on) - {"issue", "pr", "fallback", "state"}
+    unsupported = set(raise_on) - {"issue", "pr", "fallback"}
     assert not unsupported, f"unsupported raise_on target(s): {sorted(unsupported)}"
     codes = gh_rc or {}
-    states = blocker_states or {}
     recorder: list[_Call] = []
     lock = threading.Lock()
 
@@ -196,20 +179,10 @@ def _make_fake_run(
             if answer is None:
                 answer = json.dumps({"data": {"repository": {"issue": node}}})
             return _completed(cmd, f"{answer}\n", returncode=codes.get("issue", 0))
-        if head == GH_ISSUE_FALLBACK and _json_field(cmd) == "state":
-            if "state" in raise_on:
-                raise raise_cls(GH_STATE_BOOM)
-            state = states.get(int(cmd[3]))
-            if state is None:
-                return _completed(cmd, "", returncode=1)
-            if state == "NOT-JSON":
-                return _completed(cmd, "not json")
-            return _completed(cmd, json.dumps({"state": state}))
         if head == GH_ISSUE_FALLBACK:
             assert _json_field(cmd) == "title,labels,body", cmd
             if "fallback" in raise_on:
                 raise raise_cls(GH_FALLBACK_BOOM)
-            # The former call: `--json title,labels,body` (QS-332 shape).
             issue_json = json.dumps(
                 {
                     "title": title,
@@ -241,11 +214,6 @@ def _select_fallback(recorder: list[_Call]) -> list[_Call]:
     return [c for c in _select(recorder, GH_ISSUE_FALLBACK) if _json_field(c.cmd) == "title,labels,body"]
 
 
-def _select_state(recorder: list[_Call]) -> list[_Call]:
-    """The blocker-state ``gh issue view <M> --json state`` calls."""
-    return [c for c in _select(recorder, GH_ISSUE_FALLBACK) if _json_field(c.cmd) == "state"]
-
-
 def _notes(exc: BaseException) -> list[str]:
     """Return an exception's ``__notes__`` (absent until one is added)."""
     return list(getattr(exc, "__notes__", []))
@@ -266,12 +234,6 @@ def _run_main(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> None:
     assert exc.value.code == 0
 
 
-@pytest.fixture(autouse=True)
-def _claude_code_harness(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Pin ``detect()`` to ``claude-code`` — it honours ``QS_HARNESS`` first."""
-    monkeypatch.setenv("QS_HARNESS", "claude-code")
-
-
 # ---------------------------------------------------------------------------
 # AC1 — stdout is byte-identical
 # ---------------------------------------------------------------------------
@@ -284,12 +246,7 @@ def test_stdout_is_byte_identical(
     capsys: pytest.CaptureFixture[str],
     with_story: bool,
 ) -> None:
-    """stdout equals ``json.dumps(expected, indent=2) + "\\n"``, key order included.
-
-    The ``with-story`` case also writes a historical review-fix file next
-    to the story: fix plans are gone from the pipeline (QS-455), so it must
-    not surface anywhere in the context.
-    """
+    """stdout equals ``json.dumps(expected, indent=2) + "\\n"``, key order included."""
     import utils  # type: ignore[import-not-found]
 
     stories = tmp_path / "docs" / "stories"
@@ -297,7 +254,6 @@ def test_stdout_is_byte_identical(
     if with_story:
         stories.mkdir(parents=True)
         story.write_text("# story\n")
-        (stories / "QS-42.story_review_fix_#01.md").write_text("# fix 1\n")
 
     fake_run, _recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path)
     monkeypatch.setattr(utils, "run", fake_run)
@@ -305,7 +261,6 @@ def test_stdout_is_byte_identical(
     _run_main(monkeypatch, [])
 
     expected = {
-        "harness": "claude-code",
         "branch": "QS_42",
         "issue": 42,
         "title": "Fake title",
@@ -352,7 +307,6 @@ def test_stdout_is_byte_identical_labelled_task(
     _run_main(monkeypatch, [])
 
     expected = {
-        "harness": "claude-code",
         "branch": "QS_42",
         "issue": 42,
         "title": "Fake title",
@@ -378,9 +332,8 @@ def test_refs_in_body_sets_no_parent(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """QS-473 (AC-4, C4): a ``Refs #N`` — or a ``### Parent epic``
-    section — in the body links nothing: ``parent`` comes from the native
-    links only, and no parent-epic key is emitted."""
+    """A ``Refs #N`` — or a ``### Parent epic`` section — in the body links
+    nothing: ``parent`` comes from the native links only."""
     import utils  # type: ignore[import-not-found]
 
     fake_run, _recorder = _make_fake_run(
@@ -396,7 +349,6 @@ def test_refs_in_body_sets_no_parent(
 
     assert ctx["parent"] is None
     assert ctx["parent_story"] == ""
-    assert not {"scale", "parent_epic", "parent_epic_doc"} & set(ctx)
 
 
 def test_null_body_from_the_api_does_not_crash(
@@ -490,8 +442,6 @@ def test_parallel_gh_calls_get_devnull_stdin(
         pytest.param([], "QS_42", 42, "42", "QS_42", 1, id="issue-and-branch"),
         pytest.param([], "main", None, None, "main", 1, id="branch-only"),
         pytest.param([], "", None, None, None, 2, id="detached-head"),
-        pytest.param(["--issue", "42"], "", 42, "42", None, 1, id="override-detached"),
-        pytest.param(["--issue", "42"], "QS_99", 42, "42", "QS_99", 1, id="override-other-branch"),
         pytest.param([], "QS_0", 0, None, "QS_0", 1, id="issue-zero-branch"),
     ],
 )
@@ -509,15 +459,11 @@ def test_guard_combinations(
     """Each guard combination issues exactly the ``gh`` calls it should.
 
     The detached-HEAD row records **two** ``git branch --show-current``:
-    ``get_issue_from_branch("")`` re-invokes ``get_current_branch()``. The
-    override rows record one — the override short-circuits. The
-    ``override-other-branch`` row is the leak check: the ``--issue``
-    override must not reach the PR lookup.
+    ``get_issue_from_branch("")`` re-invokes ``get_current_branch()``.
 
-    The sixth row pins the ``issue == 0`` semantics (review fix #01 N1):
-    ``QS_0`` reports ``"issue": 0`` faithfully but is **not** a usable
-    issue number, so no ``gh issue view`` and no story lookup happen. The
-    source story said "do not add a sixth row"; N1 supersedes that.
+    The last row pins the ``issue == 0`` semantics: ``QS_0`` reports
+    ``"issue": 0`` faithfully but is **not** a usable issue number, so no
+    ``gh issue view`` and no story lookup happen.
     """
     import utils  # type: ignore[import-not-found]
 
@@ -554,32 +500,6 @@ def test_guard_combinations(
         assert ctx["pr_number"] == 7
 
     assert len(_select(recorder, GIT_BRANCH)) == want_branch_calls
-
-
-@pytest.mark.parametrize("raw", ["0", "-1"], ids=["zero", "negative"])
-def test_non_positive_issue_override_is_rejected(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, raw: str
-) -> None:
-    """``--issue 0`` / ``--issue -1`` fail at the argparse boundary.
-
-    Previously ``issue_override or ...`` silently discarded ``0`` and fell
-    back to the branch-derived issue, while ``-1`` was truthy enough to
-    issue ``gh issue view -1`` and degrade to an empty title with exit 0.
-    Both now exit 2 instead of producing a useless context
-    (review fix #01 N1).
-    """
-    import context  # type: ignore[import-not-found]
-    import utils  # type: ignore[import-not-found]
-
-    fake_run, recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path)
-    monkeypatch.setattr(utils, "run", fake_run)
-    monkeypatch.setattr("sys.argv", ["context.py", "--issue", raw])
-
-    with pytest.raises(SystemExit) as exc:
-        context.main()
-
-    assert exc.value.code == 2
-    assert recorder == []
 
 
 # ---------------------------------------------------------------------------
@@ -807,7 +727,7 @@ def test_caller_side_interrupt_is_not_settled_as_a_worker_outcome(worker_failed:
 
 
 # ---------------------------------------------------------------------------
-# QS-467 — the native links (AC-12) and the fallback on their text copy (AC-13)
+# The native links, and what is left when they cannot be read
 # ---------------------------------------------------------------------------
 
 LINK_KEYS = ["parent", "parent_story", "open_blockers", "links_state"]
@@ -827,10 +747,7 @@ def test_native_links_are_emitted(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     stories.mkdir(parents=True)
     (stories / "QS-467.story.md").write_text("# parent\n")
 
-    ctx, recorder = _context(
-        monkeypatch, tmp_path, parent=467, blockers=[(471, "OPEN")],
-        body="brief\n\n" + _links_block("- Born from: #467", "- Blocked by: #471"),
-    )
+    ctx, recorder = _context(monkeypatch, tmp_path, parent=467, blockers=[(471, "OPEN")], body="brief")
 
     keys = list(ctx)
     assert keys[keys.index("lane") + 1 :] == LINK_KEYS
@@ -844,7 +761,7 @@ def test_native_links_are_emitted(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
 
 
 def test_parent_without_story_gives_empty_parent_story(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    ctx, _recorder = _context(monkeypatch, tmp_path, parent=467, body=_links_block("- Born from: #467"))
+    ctx, _recorder = _context(monkeypatch, tmp_path, parent=467)
 
     assert ctx["parent"] == 467
     assert ctx["parent_story"] == ""
@@ -852,10 +769,7 @@ def test_parent_without_story_gives_empty_parent_story(monkeypatch: pytest.Monke
 
 
 def test_open_blockers_are_sorted_and_closed_ones_dropped(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    ctx, _recorder = _context(
-        monkeypatch, tmp_path, blockers=[(9, "OPEN"), (5, "CLOSED"), (3, "OPEN")],
-        body=_links_block("- Blocked by: #3, #5, #9"),
-    )
+    ctx, _recorder = _context(monkeypatch, tmp_path, blockers=[(9, "OPEN"), (5, "CLOSED"), (3, "OPEN")])
 
     assert ctx["open_blockers"] == [3, 9]
     assert ctx["links_state"] == "github"
@@ -865,31 +779,6 @@ def test_issue_without_links(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     ctx, _recorder = _context(monkeypatch, tmp_path)
 
     assert [ctx[key] for key in LINK_KEYS] == [None, "", [], "github"]
-
-
-@pytest.mark.parametrize(
-    ("parent", "blockers", "body", "state"),
-    [
-        pytest.param(467, [(471, "CLOSED")], _links_block("- Born from: #467", "- Blocked by: #471"), "github",
-                     id="in-line"),
-        pytest.param(None, [], "no links, no block", "github", id="no-link-no-block"),
-        pytest.param(467, [], "the block is missing", "github-text-stale", id="block-missing"),
-        pytest.param(467, [(471, "OPEN")], _links_block("- Born from: #467"), "github-text-stale",
-                     id="block-different"),
-        pytest.param(None, [], f"{START}\n- Born from: #467\n", "github-text-stale", id="block-broken"),
-    ],
-)
-def test_links_state_reports_a_text_copy_out_of_line(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, parent: int | None, blockers: list[tuple[int, str]],
-    body: str, state: str,
-) -> None:
-    ctx, recorder = _context(monkeypatch, tmp_path, parent=parent, blockers=blockers, body=body)
-
-    assert ctx["links_state"] == state
-    # The native links are what is reported, whatever the text says.
-    assert ctx["parent"] == parent
-    # Nothing is repaired here: `context.py` only reads.
-    assert [c for c in recorder if c.cmd[:2] == ["gh", "api"] and c.cmd[2] != "graphql"] == []
 
 
 @pytest.mark.parametrize(
@@ -907,11 +796,14 @@ def test_unreadable_links_fall_back_to_issue_view(
     gh_rc: dict[str, int] | None,
     answer: str | None,
 ) -> None:
-    """D10: one recent GitHub field changing must not empty every session's lane."""
+    """One recent GitHub field changing must not empty every session's lane:
+    the title and the labels still come, and the links are unknown — an old
+    text copy of them in the body is not followed."""
     import utils  # type: ignore[import-not-found]
 
+    old_copy = "<!-- qs-links:start -->\n- Born from: #467\n- Blocked by: #471\n<!-- qs-links:end -->"
     fake_run, recorder = _make_fake_run(
-        branch="QS_42", repo_root=tmp_path, title="Real title", body="Real body",
+        branch="QS_42", repo_root=tmp_path, title="Real title", body=f"Real body\n\n{old_copy}",
         labels=["kind:feature", "target:factory"], gh_rc=gh_rc, graphql_answer=answer,
     )
     monkeypatch.setattr(utils, "run", fake_run)
@@ -924,125 +816,31 @@ def test_unreadable_links_fall_back_to_issue_view(
     assert ctx["lane"] == "feature-factory"
     assert len(_select_fallback(recorder)) == 1
     assert [c.stdin for c in _select_fallback(recorder)] == [subprocess.DEVNULL]
-    assert ctx["links_state"] == "text"
-
-
-def test_fallback_follows_the_text_copy(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    stories = tmp_path / "docs" / "stories"
-    stories.mkdir(parents=True)
-    (stories / "QS-467.story.md").write_text("# parent\n")
-
-    ctx, recorder = _context(
-        monkeypatch, tmp_path, gh_rc={"issue": 1},
-        body="brief\n\n" + _links_block("- Born from: #467", "- Blocked by: #9, #3, #5"),
-        blocker_states={9: "OPEN", 3: "OPEN", 5: "CLOSED"},
-    )
-
-    assert ctx["parent"] == 467
-    assert ctx["parent_story"] == str(stories / "QS-467.story.md")
-    assert ctx["open_blockers"] == [3, 9]
-    assert ctx["links_state"] == "text"
-    states = _select_state(recorder)
-    assert sorted(int(c.cmd[3]) for c in states) == [3, 5, 9]
-    assert [c.stdin for c in _select_fallback(recorder) + states] == [subprocess.DEVNULL] * 4
-
-
-def test_fallback_lists_a_blocker_of_unknown_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    ctx, _recorder = _context(
-        monkeypatch, tmp_path, gh_rc={"issue": 1},
-        body=_links_block("- Blocked by: #8, #4, #6, #4"),
-        blocker_states={8: None, 4: "WEIRD", 6: "CLOSED"},
-    )
-
-    assert ctx["open_blockers"] == [4, 8]
-    assert ctx["links_state"] == "text"
-
-
-def test_fallback_without_a_block_reports_no_known_link(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    ctx, recorder = _context(monkeypatch, tmp_path, gh_rc={"issue": 1}, body="no block here")
-
-    assert [ctx[key] for key in LINK_KEYS] == [None, "", [], "text"]
-    assert _select_state(recorder) == []
-
-
-def test_fallback_with_a_broken_block_reports_unknown(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    ctx, recorder = _context(
-        monkeypatch, tmp_path, gh_rc={"issue": 1}, body=f"{START}\n- Blocked by: #3\n", blocker_states={3: "OPEN"},
-    )
-
     assert [ctx[key] for key in LINK_KEYS] == [None, "", None, "unknown"]
-    assert ctx["title"] == "Fake title"
-    assert _select_state(recorder) == []
 
 
 def test_a_blocker_in_another_repository_does_not_block(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Review round 1 F-009: only this repository's issues are links of the pipeline."""
-    ctx, _recorder = _context(
-        monkeypatch, tmp_path, blockers=[(12345, "OPEN", "home-assistant/core"), (3, "OPEN")],
-        body=_links_block("- Blocked by: #3"),
-    )
+    """Only this repository's issues are links of the pipeline."""
+    ctx, _recorder = _context(monkeypatch, tmp_path, blockers=[(12345, "OPEN", "home-assistant/core"), (3, "OPEN")])
 
     assert ctx["open_blockers"] == [3]
     assert ctx["links_state"] == "github"
 
 
-def test_fallback_lists_a_blocker_whose_state_answer_is_unusable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Review round 2 F-029: unusable JSON is a doubt, and a doubt keeps the blocker."""
-    ctx, _recorder = _context(
-        monkeypatch, tmp_path, gh_rc={"issue": 1}, body=_links_block("- Blocked by: #4, #6"),
-        blocker_states={4: "NOT-JSON", 6: "CLOSED"},
-    )
-
-    assert ctx["open_blockers"] == [4]
-
-
-def test_fallback_state_call_that_raises_propagates(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Review round 2 F-029: like every subprocess exception, it is not swallowed."""
-    import context  # type: ignore[import-not-found]
-    import utils  # type: ignore[import-not-found]
-
-    fake_run, _recorder = _make_fake_run(
-        branch="QS_42", repo_root=tmp_path, gh_rc={"issue": 1}, body=_links_block("- Blocked by: #4"),
-        raise_on=("state",),
-    )
-    monkeypatch.setattr(utils, "run", fake_run)
-    with pytest.raises(RuntimeError, match=GH_STATE_BOOM):
-        context.build_context()
-
-
-def _answer_with_a_link_from_the_text_copy(body: str, *, parent_error: bool) -> str:
+def test_a_link_github_does_not_show_makes_the_links_unknown(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A blocker answered as null is a doubt: never reported as "not blocked"."""
     repo = {"nameWithOwner": REPO}
-    nodes = [{"number": 3, "title": "Blocker 3", "state": "OPEN", "stateReason": None, "closedAt": None, "repository": repo}]
-    errors = []
-    if parent_error:
-        errors.append({"type": "INTERNAL", "path": ["repository", "issue", "parent"], "message": "x"})
-    else:
-        nodes.append(None)
-        errors.append({"type": "INTERNAL", "path": ["repository", "issue", "blockedBy", "nodes", 1], "message": "x"})
     node = {
-        "number": 42, "title": "Fake title", "body": body, "repository": repo, "labels": {"nodes": []},
-        "parent": None, "blockedBy": {"nodes": nodes},
+        "number": 42, "title": "Fake title", "body": "", "repository": repo, "labels": {"nodes": []},
+        "parent": None, "blockedBy": {"nodes": [None]},
     }
-    return json.dumps({"data": {"repository": {"issue": node}}, "errors": errors})
+    answer = json.dumps({
+        "data": {"repository": {"issue": node}},
+        "errors": [{"type": "INTERNAL", "path": ["repository", "issue", "blockedBy", "nodes", 0], "message": "x"}],
+    })
 
+    ctx, _recorder = _context(monkeypatch, tmp_path, graphql_answer=answer)
 
-@pytest.mark.parametrize(
-    ("parent_error", "body", "parent", "open_blockers"),
-    [
-        pytest.param(True, _links_block("- Born from: #467", "- Blocked by: #3"), 467, [3], id="parent-from-copy"),
-        pytest.param(False, _links_block("- Blocked by: #3, #12"), None, [3, 12], id="blocker-from-copy"),
-    ],
-)
-def test_a_link_from_the_text_copy_reports_text_and_counts_as_open(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, parent_error: bool, body: str, parent: int | None,
-    open_blockers: list[int],
-) -> None:
-    """Review round 4 F-039 / F-041: a blocker of unknown state is open, and
-    a link GitHub did not confirm makes links_state "text"."""
-    ctx, _recorder = _context(
-        monkeypatch, tmp_path, graphql_answer=_answer_with_a_link_from_the_text_copy(body, parent_error=parent_error)
-    )
-
-    assert ctx["parent"] == parent
-    assert ctx["open_blockers"] == open_blockers
-    assert ctx["links_state"] == "text"
+    assert ctx["open_blockers"] is None
+    assert ctx["links_state"] == "unknown"
+    assert ctx["title"] == "Fake title"

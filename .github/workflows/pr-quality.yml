@@ -5,6 +5,9 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened]
 
+# Every check is a job of `scripts/qs/quality_gate.py --ci <job>`: the
+# commands live there. This file keeps the matrix, the artifact transfers
+# and the permissions.
 jobs:
   lint:
     name: Ruff Lint & Format
@@ -26,11 +29,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements_test.txt
 
-      - name: Ruff lint
-        run: ruff check custom_components/quiet_solar/
-
-      - name: Ruff format check
-        run: ruff format --check custom_components/quiet_solar/
+      - name: Ruff lint and format check
+        run: python scripts/qs/quality_gate.py --ci lint
 
   typecheck:
     name: MyPy Type Check
@@ -53,7 +53,7 @@ jobs:
           pip install -r requirements.txt -r requirements_test.txt
 
       - name: MyPy type check
-        run: mypy custom_components/quiet_solar/
+        run: python scripts/qs/quality_gate.py --ci typecheck
 
   test-shard:
     name: Tests shard ${{ matrix.shard }}/4
@@ -88,47 +88,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements_test.txt
 
-      - name: Record total collected test count
-        if: matrix.shard == 1
-        env:
-          TZ: Europe/Paris
-        run: |
-          set -euo pipefail
-          if ! pytest tests/ --collect-only -q > collect-output.txt 2>&1; then
-            echo "::error::pytest collection failed — output below"
-            cat collect-output.txt
-            exit 1
-          fi
-          # Accept both `N tests collected` and the deselected form
-          # `N/M tests collected (K deselected)`, taking N — the number
-          # actually selected. `|| true` keeps a no-match from dying
-          # under `set -e` with no diagnostic.
-          total="$(grep -oE '^[0-9]+(/[0-9]+)? tests? collected' collect-output.txt \
-            | head -1 | grep -oE '^[0-9]+' || true)"
-          if [ -z "${total}" ]; then
-            echo "::error::could not parse the pytest collect summary — tail below"
-            tail -20 collect-output.txt
-            exit 1
-          fi
-          echo "${total}" > total-collected.txt
-          cat total-collected.txt
-
-      # Each shard's terminal coverage report shows only what THAT shard
-      # exercised — roughly 58-70% of the package, which is expected and
-      # is not a regression. Only the aggregation job's combined report
-      # is a verdict. (`--cov-report=` cannot silence these: pytest-cov
-      # clears the report list only when '' is its SOLE member, and
-      # pytest.ini's addopts already contributes `term-missing`.)
+      # Shard 1 also records the total collected test count. Each shard's
+      # terminal coverage report shows only what THAT shard exercised —
+      # roughly 58-70% of the package, which is expected. Only the
+      # aggregation job's combined report is a verdict.
       - name: Run shard ${{ matrix.shard }}
-        env:
-          TZ: Europe/Paris
-          COVERAGE_CORE: sysmon
-          COVERAGE_FILE: .coverage.shard-${{ matrix.shard }}
-        run: >-
-          pytest tests/ -n auto
-          --splits 4 --group ${{ matrix.shard }}
-          --cov=custom_components/quiet_solar
-          --junitxml=junit-shard-${{ matrix.shard }}.xml
+        run: python scripts/qs/quality_gate.py --ci shard --shard ${{ matrix.shard }}
 
       - name: Upload shard data
         if: always()
@@ -186,32 +151,6 @@ jobs:
         with:
           python-version: '3.14'
 
-      # D-14: value-level translations check. Invokes the SAME entry
-      # point as the local gate's `check_translations`
-      # (`bash scripts/generate-translations.sh`), so the two cannot
-      # disagree on the STALENESS verdict — the whole point of D-14.
-      #
-      # QS-371: the two also agree on generator FAILURES. A hard
-      # generator failure — absent strings.json, unresolvable
-      # `[%key:…%]` — is red here, and the local `check_translations`
-      # (full gate and `--impacted`) now fails on the generator's exit
-      # code too, instead of ignoring it. This step says so instead of
-      # dying on a bare traceback.
-      #
-      # `git add -A` before diffing: `git diff` alone cannot see
-      # UNTRACKED files, so a PR that DELETES en.json would have the
-      # generator recreate it and pass vacuously.
-      - name: Check translations/en.json is freshly generated
-        run: |
-          set -euo pipefail
-          if ! bash scripts/generate-translations.sh; then
-            echo "::error::scripts/generate-translations.sh failed — check strings.json for an absent file or an unresolvable [%key:...%] reference"
-            exit 1
-          fi
-          git add -A -- custom_components/quiet_solar/translations/
-          git diff --cached --exit-code -- custom_components/quiet_solar/translations/ \
-            || { echo "::error::translations are stale — run 'bash scripts/generate-translations.sh' and commit the result"; exit 1; }
-
       # Twin of the `coverage==7.16.2` pin in requirements_test.txt —
       # the shards' data must be written and read by the same version.
       # Both move together in one edit.
@@ -225,23 +164,20 @@ jobs:
           path: shard-data
           merge-multiple: true
 
-      - name: Reconcile test counts
-        run: python3 scripts/qs/ci_reconcile_shards.py shard-data --splits 4
+      # Translations freshness, shard-count reconciliation, combined
+      # coverage at 100%.
+      - name: Aggregate
+        run: python scripts/qs/quality_gate.py --ci aggregate --artifacts shard-data
 
-      - name: Combine coverage and enforce 100%
-        run: |
-          coverage combine shard-data
-          coverage report --show-missing --fail-under=100
-
-  # QS-332 (B1): the lane check as its own job — NOT a step in the
-  # existing jobs, whose tokens are deliberately `contents: read`-only.
-  # It needs `issues: read` to fetch the task issue's lane labels.
-  # `--branch "${{ github.head_ref }}"` is load-bearing: a pull_request
-  # checkout is a detached merge ref where `git branch --show-current`
-  # is empty, which would silently no-op the check (review N-1).
-  # Declaration-missing or a `gh` failure exits non-zero (CI fails
-  # closed); a cross-target diff warns into GITHUB_STEP_SUMMARY and
-  # never fails.
+  # The two checks that read the PR's change set, in the one job that
+  # fetches the full history. Its own job, not a step of the others,
+  # whose tokens are `contents: read`-only: the lane check needs
+  # `issues: read` to fetch the task issue's lane labels.
+  # `--branch "$HEAD_REF"` is load-bearing: a pull_request checkout is a
+  # detached merge ref where `git branch --show-current` is empty, so
+  # without it neither check could tell which task the PR belongs to.
+  # A PR from a branch that is not a task branch (`QS_<N>`) skips the
+  # lane check and runs the doc-drift check without a story.
   lane-check:
     name: Lane Check
     runs-on: ubuntu-latest
@@ -254,26 +190,47 @@ jobs:
           # The change set is origin/main...HEAD — the fetch must reach
           # the merge base.
           fetch-depth: 0
+          # A third-party package is installed below: don't leave the
+          # token in the git credential store. The lane check reads
+          # GH_TOKEN from its own step's env.
+          persist-credentials: false
 
-      # Same interpreter as every other job (review-fix #01 must-fix:
-      # the system Python is 3.12 and quality_gate.py uses 3.14-only
-      # syntax — without this pin the fail-closed job blocks every PR).
+      # Same interpreter as every other job: the system Python is 3.12
+      # and quality_gate.py uses 3.14-only syntax.
       - name: Set up Python 3.14
         uses: actions/setup-python@v6
         with:
           python-version: '3.14'
 
       # HEAD_REF goes through an env var, never direct `${{ }}`
-      # interpolation into `run:` (review-fix #01 must-fix): branch
-      # names may contain `"`/`$`/backtick and `head_ref` is
-      # attacker-controlled on fork PRs — direct expansion is script
-      # injection with GH_TOKEN in env.
+      # interpolation into `run:`: branch names may contain
+      # `"`/`$`/backtick and `head_ref` is attacker-controlled on fork
+      # PRs — direct expansion is script injection with GH_TOKEN in env.
+      # Declaration-missing or a `gh` failure exits non-zero (CI fails
+      # closed); a cross-target diff warns into GITHUB_STEP_SUMMARY and
+      # never fails.
       - name: Lane check
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_REF: ${{ github.head_ref }}
         run: >-
           python scripts/qs/quality_gate.py --lane-check
+          --branch "$HEAD_REF"
+
+      # The doc-drift checker parses YAML frontmatter. Installed after
+      # the lane check so no token is in reach of the package.
+      - name: Install PyYAML
+        if: ${{ !cancelled() }}
+        run: pip install pyyaml
+
+      # A changed product file whose doc under docs/agents/ was neither
+      # updated nor declared `Doc-OK` in the task's story fails here.
+      - name: Doc drift
+        if: ${{ !cancelled() }}
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: >-
+          python scripts/qs/quality_gate.py --ci doc-drift
           --branch "$HEAD_REF"
 
   hacs-validate:

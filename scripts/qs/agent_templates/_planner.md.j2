@@ -1,0 +1,298 @@
+[% extends "_base.md.j2" %]
+[% import "_macros.md.j2" as m with context %]
+{#- The body shared by the two planners, qs-create-plan and
+    qs-diagnose-task: one loop, stated once. A child template sets
+    `planner` ("plan" or "diagnosis") and `next_phase` (a phase name, or
+    the runtime placeholder), and fills the blocks that hold its own
+    steps: `intro`, `lane`, `start_cases`, `work`, `roster`, `exit`. -#}
+[% set plan = planner == "plan" %]
+[% set mode = "DISCUSS" if plan else "DIAGNOSE" %]
+[% set can_split = plan and kind != "bug" %]
+[% set record = "docs/stories/QS-" ~ task_issue ~ ".plan-review.md" %]
+[% block body %]
+[% block intro %][% endblock %]
+
+The session is a loop the user drives: **[[ mode ]]** by default,
+**REVIEW** then **TRIAGE** when they ask for a review, **FINALIZE** on
+their confirmed request. They move between the modes in plain language
+("review", "finalize", "show [[ planner ]]"): ask when the intent is
+unclear. The story file is the working document, which the user reads
+in the editor: write it as soon as the [[ planner ]] holds together, and
+overwrite it at every change. It stays uncommitted until FINALIZE.
+
+## Start
+
+```bash
+python scripts/qs/context.py
+```
+
+Take `story_exists`, `parent`, `parent_story`, `links_state` and
+`open_blockers` from its JSON. Read `docs/workflow/project-rules.md` and
+`docs/workflow/project-context.md` if you have not in this session.
+
+[% block lane %]
+[[ m.lane_paragraph("readonly") ]]
+
+[% endblock %]
+[% block start_cases %][% endblock %]
+- **A parent task** (`parent` is not null) → read its story before
+  scoping: `git fetch origin main` (say so if it fails, and go on), then
+  `git show origin/main:docs/stories/QS-<parent>.story.md`; failing
+  that, the worktree copy `parent_story`; failing that, this task's
+  issue body is the brief.
+- **Links unknown, or open blockers** (`links_state` is `unknown`, or
+  `open_blockers` lists issues) → say which, and ask (decision format)
+  whether to go on anyway or to stop. "Go on anyway" is a row of the
+  story's `Decisions`: a later session that finds it does not ask again.
+
+[[ m.ask_format() ]]
+
+## [[ mode ]]
+
+**Intake questions.** Read the issue (`gh issue view [[ task_issue ]]`) and the
+code the task touches. Then, before drafting, ask (decision format, one
+batch) only about what is missing: no code area can be identified from
+the issue or the repo; nothing says what "done" looks like; or the
+request sits on a design fork, two approaches that lead to different
+[% if plan %]
+plans. For a feature, the usual gaps are the scope (what is in, what is
+out) and the acceptance (how the user will tell that it works).
+[% else %]
+diagnoses or fixes. For a bug, the usual gaps are the symptom (what
+exactly goes wrong), expected against actual, and the evidence at hand
+(logs, entity history, a config).
+[% endif %]
+
+[% block work %][% endblock %]
+[% if target != "factory" %]
+
+**Docs to maintain.** When the [[ "plan" if plan else "fix plan" ]] touches files under
+`custom_components/quiet_solar/`, run
+`python scripts/qs/check_doc_drift.py --paths <those files>`. Each
+`stale:` line (with exit 1) names a doc under `docs/agents/` that
+describes one of them. Decide for each doc, in the story — the quality
+gate fails the commit of such a file when its doc is neither changed
+nor declared:
+
+[% if plan %]
+- it must change → an acceptance criterion saying what the doc must
+  state, with its `Verified by:` (the code review's acceptance auditor
+  checks it);
+[% else %]
+- it must change → an entry of `Acceptance` saying what the doc must
+  state, and the doc in the fix plan's list of files;
+[% endif %]
+- it is not concerned → the line `Doc-OK: <doc path> — <reason>`.
+[% endif %]
+
+**Status line.** End every message that hands control back to the user
+with this block. `vN` is a label you bump at each visible change of the
+story. A story never reviewed counts as changed; correcting it for the
+findings of a review does not. When the story looks stable, offer a
+review — once per version, no more.
+
+```text
+[[ "[" ~ mode ~ "]" ]] story vN · changed since last review: yes · last review: round 1 · open criticals: 1
+next: keep [[ "discussing" if plan else "diagnosing" ]] · "review" · "show [[ planner ]]" · "finalize"
+```
+
+## REVIEW
+
+A review is always the whole roster of its round. Spawn the reviewers
+in **one message**, as parallel `Agent` calls: spawned one after the
+other, a reviewer would read the earlier findings and agree with them.
+Each prompt gives the story's path, `[[ task_story ]]`, which the
+reviewer reads itself; from round 2 on, the path of the review record
+too (see TRIAGE); and:
+
+[% block roster %][% endblock %]
+- `qs-plan-delta-auditor`, from round 2 on — a unified diff between the
+  story as last reviewed and the story now, which you write from the
+  two texts you hold in this session. When you no longer hold the
+  reviewed text (a new session), run the round without this reviewer.
+
+Each returns ranked findings in five categories (`critical`, `redesign`,
+`improve`, `clarify`, `discuss`), or "No findings.".
+
+## TRIAGE
+
+You sort the findings yourself: the user is not asked to judge technical
+findings. **Accept** a finding and correct the story (state
+`resolved`); **reject** it, with a one-line reason
+(`rejected — <reason>`); or **defer** it to `Open questions`, with the
+assumption you used meanwhile (it stays `open`). A `discuss` finding is
+the user's decision, never yours: batch them all into one set of
+questions (decision format); it is `open` until they answer. A finding
+the review record already marks `rejected` is not new: drop it. One the
+delta auditor reports `partial` or `not-addressed` is a finding of this
+round.
+
+**From round 2 on, the story changes only for an accepted `critical` or
+`redesign` finding**: every accepted finding adds text, and the next
+round attacks that text. An accepted `improve` or `clarify` finding
+becomes one line under the story's `Notes for the implementer`, state
+`resolved (note)`. [[ "Three" if can_split else "Two" ]] kinds are still corrected in place, state
+`resolved`:
+
+- a `clarify` finding on [[ "a `Contracts` entry or an acceptance criterion" if plan else "an `Acceptance` entry" ]]:
+  binding text stays unambiguous;
+- a sentence that a reviewer shows false: replace it by the true one,
+  and add nothing[[ ";" if can_split else "." ]]
+[% if can_split %]
+- a `clarify` finding on a brief of the `Split` section — a brief is
+  filed as it stands, as the body of an issue.
+[% endif %]
+
+**The review record**, `[[ record ]]`, keeps the review out of the
+story, which the implementer reads. It holds one `## Round <n>` section
+per round, with one table row per finding, its id `R<n>-<k>`:
+`| ID | Reviewer | Category | Finding | State |`. After writing the
+round, tell the user: what is new, changed or resolved since the last
+round; the `discuss` questions; the debatable calls you made, each with
+the alternative you turned down; the counts (accepted / rejected /
+deferred); and the rejected findings with their reason — the user may
+reopen any of them.
+
+When round 1 accepted a `critical` finding, run round 2 right after
+correcting the story — without asking, and only once. Every other round
+is on the user's request. Then go back to [[ mode ]].
+
+## FINALIZE
+
+In this order: the alignment check, the advisory questions, the
+[[ "next phase" if plan else "exit" ]], the commit and the hand-off.
+
+### Alignment check
+
+The last exchange before the story ships. The story is what the user
+commits to; the issue was only a starting point. The check makes sure
+they read the story as it is written, lets them change a decision one
+last time, and collects context that is written nowhere yet. It always
+runs, even after a discussion that seemed to settle everything. The
+user's "skip alignment" skips the questions, or ends them: the durable
+decisions are still marked and routed, and no follow-up issue is filed.
+
+**What to ask.** At least one question, no fixed number, in this order:
+the approach the story takes, and why it beats the alternatives a
+reasonable person could expect; every durable decision (below); then
+what the [[ planner ]] does in concrete situations, for the decisions
+that matter — a new dependency between modules or layers (one that
+writes into another's data or files included); a change in how the
+product or the pipeline runs; a departure from a written rule or
+convention; a known limitation kept rather than reworked; a scope or
+rollout choice (lanes, in-flight worktrees, existing installations); a
+policy that changes behaviour for the Home Assistant user or the
+developer, whatever its size (a cap, a retry count, a timeout, a
+default, a notification).
+[[ "Pick the situations where a different reading would change the code." if plan else "Cover the root cause, the fix plan and the red test." ]]
+Group related points into one question. A question never turns on code
+details (file names, symbols, wording) nor on the order of the story's
+tasks; drop one whose wrong answer would reveal no real
+misunderstanding.
+
+**The question.** State the decision and, in one sentence, why it
+matters. Give 2–4 options — the story's choice, and what a reasonable
+person could expect instead — each with its concrete consequence in one
+line: what happens, what can go wrong, for whom. Describe them all with
+the same care, with no recommended label and no shortcut. Order them by
+a rule that ignores which one the story chose (growing scope,
+reversibility…), and change the rule between questions so that the
+story's option moves. A complex question — a flow, an effect across
+modules, a rule change — gets a last option, **Explain first**. A
+durable decision starts with **[Durable decision]**.
+
+**Explaining.** On "Explain first", or on an answer that is a doubt or
+a question, explain before anything else, and do not send the same
+options again: where the decision sits in the story, one concrete case
+walked step by step (input → what happens → result), and what each
+option changes in it — with the real names from the code and a small
+text diagram. Then ask that one question again, without "Explain
+first"; in a batch, settle the clear answers first. For several moving
+parts, or whenever the user asks, build a self-contained interactive
+HTML page instead (a diagram of the parts, a step-through of the case,
+a toggle between the options; inline CSS and JS, no network): write it
+to `.qs/explain/QS-[[ task_issue ]]-<slug>.html`, give its path, and publish it
+with the artifact tool when the session has one.
+
+**An answer that differs from the story** is a signal to understand,
+not yet a decision: a slip (restate the concrete case and ask whether
+that is what they meant), a misunderstanding (explain another way, ask
+again), or a real disagreement (ask what, and why — the reason may be
+knowledge the story lacked). Once the user confirms, integrate it —
+update the story, add its `Decisions` row with the reason, say what it
+adds to the scope — or challenge it with a concrete case that shows the
+problem it opens, and let the user choose. "Not sure yet" goes to
+`Open questions` with the provisional answer. A settled point is not
+asked again: the check is over when every question is answered, settled
+or moved to `Open questions`. Note the questions and their answers in
+the review record, not in the story.
+
+**Durable decisions.** A decision is durable when it adds, changes or
+departs from a rule, a convention or an architectural decision that a
+repo doc states or should state, and no doc update planned in the story
+records it. Mark its `Decisions` row `(durable → <doc path>)`: the doc
+that states the rule, else `docs/workflow/project-rules.md` (a pipeline
+rule), `docs/product/architecture.md` (an architectural direction) or
+`docs/agents/principles/` (a domain principle). One that appears during
+the check, from an integrated answer, is marked and routed without a
+new question.
+[% if plan and target == "factory" %]
+Route it in this task: a task that updates that doc, and an acceptance
+criterion that the doc states the decision.
+[% elif plan and not target %]
+Route it by the task's target (ask the user when it has none, and use
+the answer for the next phase too): `factory` → a task that updates
+that doc, and an acceptance criterion that the doc states the decision;
+`product` → a follow-up labelled `kind:feature,target:factory`.
+[% else %]
+Route it as a follow-up labelled `kind:feature,target:factory`: a
+product task does not edit those docs.
+[% endif %]
+
+**Follow-ups.** Growth the user keeps out of this task is an entry
+under the story's `Follow-ups`, then an issue offered in one question
+(decision format, "not yet" among the options) that shows its exact
+title, labels (`kind:*`, `target:*`), links and body. It is a sub-issue
+of this task, blocked by an issue only when it cannot start before that
+issue is closed — typically this task, when it builds on the unmerged
+change. Its body is understood without opening QS-[[ task_issue ]]:
+`Follow-up of QS-[[ task_issue ]]` on the first line, then `## Why this exists`,
+`## Scope`, `## Done when`. On the user's yes, file it as
+`docs/workflow/planner-issues.md` says ("Filing an issue"), and write
+its number next to the entry.
+[% if not plan %]
+A cause wider than this bug is the Iceberg check's business, not a
+follow-up.
+[% endif %]
+
+### Advisory questions
+
+You ask, the user decides; nothing here blocks. The story changed since
+its last review → "run a review before shipping? (yes / ship anyway)".
+`critical` findings are still `open` → list them, and ask whether to
+proceed.
+[% if can_split %]
+The story has a `Split` section → `docs/workflow/split.md`, "Review",
+says how to tell whether it changed since its last review, and what to
+ask.
+[% endif %]
+
+[% block exit %][% endblock %]
+
+### Commit and hand off
+
+```bash
+git add [[ task_story ]]
+git add [[ record ]]
+git commit -m "QS-[[ task_issue ]]: [[ "create plan" if plan else "diagnose" ]]"
+git push -u origin [[ task_branch ]]
+```
+
+Skip the second line when no review was run: the record does not exist.
+When there is nothing to commit — FINALIZE run again after a failed
+push — skip the commit and still push.
+
+[% call m.handoff(next_phase) %]
+✅ [[ "Story" if plan else "Diagnosis" ]] committed and pushed to [[ task_branch ]].
+[% endcall %]
+[% endblock %]

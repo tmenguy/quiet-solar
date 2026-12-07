@@ -5,7 +5,7 @@ The agent writes the story — a narrowed slice 1, and a ``## Split``
 section holding one table row and one brief per later slice. This script
 does the GitHub side, and never writes the story::
 
-    python scripts/qs/split_task.py --issue N [--story PATH] [--check | --handover]
+    python scripts/qs/split_task.py --issue N [--check | --handover]
 
 - ``--check`` parses the section and prints the plan; no ``gh`` call.
 - ``--handover`` previews which open issues blocked by the task would
@@ -43,18 +43,19 @@ adoption never rewrites a slice's title, body or labels. A closed issue
 stays in the chain, but is never adopted as its last slice: the issues
 handed over to it would wait for nothing.
 
-Exit codes: 0 = done; 1 = something failed and nothing was written in
-this run; 2 = bad arguments, a missing or malformed section, or a
-``kind:bug`` task — nothing written; 3 = something was written in this
-run and something failed — a re-run is safe. An argument error is
+Exit codes (they predate the convention of :mod:`utils`, and the split
+prompts read them): 0 = done; 1 = something failed and nothing was
+written in this run; 2 = bad arguments, a missing or malformed section,
+or a ``kind:bug`` task — nothing written; 3 = something was written in
+this run and something failed — a re-run is safe. An argument error is
 argparse's: exit 2, usage on stderr, no JSON.
 
 Every real-run output carries ``started``: ``true`` when the split exists
 on GitHub (a ``#X`` in a later row of the story, a slice found or created
 by this run, or the marker on the task), ``false`` only when all of those
 were checked and are absent, ``null`` when unknown. A regretted split may
-be dropped freely only on ``false``; see ``docs/workflow/project-rules.md``
-→ "Issue links" for the manual cleanup procedure.
+be dropped freely only on ``false``; see ``docs/workflow/split.md``,
+"Dropping a split", for the manual cleanup procedure.
 """
 
 from __future__ import annotations
@@ -422,25 +423,15 @@ def _child_of(entry: dict[str, Any], number: int) -> bool:
     return entry["parent"] is not None and entry["parent"]["number"] == number
 
 
-def _add_and_sync(number: int, *, parent: int | None, blocker: int) -> tuple[list[dict[str, Any]], str, str]:
-    """Add the missing links of ``number`` and refresh its text copy; never raises the errors it expects.
-
-    Returns ``(links, text, text_detail)``. Links are only added, and the
-    text copy is written only when it is out of line.
-    """
+def _add(number: int, *, parent: int | None, blocker: int) -> list[dict[str, Any]]:
+    """Add the missing links of ``number``; never raises the errors it expects."""
     try:
-        links = issue_links.add_links(number, parent=parent, blocked_by=[blocker])
+        return issue_links.add_links(number, parent=parent, blocked_by=[blocker])
     except _ERRORS as exc:
         requested = ([("parent", parent)] if parent is not None else []) + [("blocked_by", blocker)]
-        failed = [
+        return [
             {"type": kind, "target": target, "status": "failed", "detail": _detail(exc)} for kind, target in requested
         ]
-        return failed, "failed", "the links could not be read"
-    try:
-        text = issue_links.sync_text(number, known=links)
-    except _ERRORS as exc:
-        return links, "failed", _detail(exc)
-    return links, text, "the text copy of the links could not be written (the reason is on stderr)"
 
 
 class _Run:
@@ -472,18 +463,13 @@ class _Run:
             return False
         return None
 
-    def record(self, links: list[dict[str, Any]], text: str, text_detail: str, **where: Any) -> None:
-        """Count the writes of one issue's links and text copy, and record their failures."""
-        link_step, text_step = where.pop("steps")
+    def record(self, links: list[dict[str, Any]], step: str, **where: Any) -> None:
+        """Count the links written on one issue, and record the failed ones under ``step``."""
         for link in links:
             if link["status"] == "added":
                 self.wrote = True
             elif link["status"] == "failed":
-                self.fail(link_step, link["detail"], **where)
-        if text == "updated":
-            self.wrote = True
-        elif text == "failed":
-            self.fail(text_step, text_detail, **where)
+                self.fail(step, link["detail"], **where)
 
     def result(self) -> tuple[dict[str, Any], int]:
         out = {
@@ -535,23 +521,13 @@ def _resolve(run: _Run, open_issues: list[dict[str, Any]]) -> tuple[dict[int, in
             else:
                 numbers[k] = entry["issue"]
             continue
-        qualifying: list[int] = []
-        for other in open_issues:
-            if other["number"] == issue or other["title"] != entry["title"]:
-                continue
-            if other["parent"] is not None and not _child_of(other, issue):
-                continue
-            try:
-                links = issue_links.read_links(other["number"])
-            except _ERRORS as exc:
-                run.fail("read", _detail(exc), k=k, issue=other["number"])
-                complete = False
-                continue
-            if _opening(links["body"])[0].rstrip() == f"Slice {k} of QS-{issue}":
-                qualifying.append(other["number"])
+        qualifying, failed = issue_links.filed_already(open_issues, entry["title"], f"Slice {k} of QS-{issue}", issue)
+        for number, exc in failed:
+            run.fail("read", _detail(exc), k=k, issue=number)
+            complete = False
         if qualifying:
-            numbers[k] = min(qualifying)
-            duplicates[k] = sorted(qualifying)[1:]
+            numbers[k] = qualifying[0]
+            duplicates[k] = qualifying[1:]
             run.found = True
     run.scanned = complete
     return numbers, duplicates
@@ -604,7 +580,7 @@ def run_split(issue: int, plan: dict[str, Any]) -> tuple[dict[str, Any], int]:
         blocker = issue if isinstance(entry["blocked_by"], str) else numbers[entry["blocked_by"]]
         if k in numbers:
             status = "adopted"
-            links, text, text_detail = _add_and_sync(numbers[k], parent=issue, blocker=blocker)
+            links = _add(numbers[k], parent=issue, blocker=blocker)
         else:
             status = "created"
             try:
@@ -622,8 +598,7 @@ def run_split(issue: int, plan: dict[str, Any]) -> tuple[dict[str, Any], int]:
                 return run.result()
             numbers[k] = created["issue_number"]
             run.wrote = run.found = True
-            links, text = created["links"], created["text"]
-            text_detail = "the text copy of the links could not be written (the reason is on stderr)"
+            links = created["links"]
         run.slices.append(
             {
                 "slice": k,
@@ -632,10 +607,9 @@ def run_split(issue: int, plan: dict[str, Any]) -> tuple[dict[str, Any], int]:
                 "status": status,
                 "duplicates": duplicates.get(k, []),
                 "links": links,
-                "text": text,
             }
         )
-        run.record(links, text, text_detail, steps=("link", "text"), k=k, issue=numbers[k])
+        run.record(links, "link", k=k, issue=numbers[k])
 
     # 3. Retitle and mark the task, once its slices exist.
     done = issue_links.retitle_and_mark(
@@ -657,9 +631,9 @@ def run_split(issue: int, plan: dict[str, Any]) -> tuple[dict[str, Any], int]:
         if _blocked_by(entry, issue) and not _child_of(entry, issue) and entry["number"] not in chain
     }
     for number in sorted(waiting | set(plan["follow_ups"])):
-        links, text, text_detail = _add_and_sync(number, parent=None, blocker=last)
-        run.handed_over.append({"issue": number, "links": links, "text": text})
-        run.record(links, text, text_detail, steps=("hand-over", "hand-over"), issue=number)
+        links = _add(number, parent=None, blocker=last)
+        run.handed_over.append({"issue": number, "links": links})
+        run.record(links, "hand-over", issue=number)
     return run.result()
 
 
@@ -675,7 +649,7 @@ def handover(issue: int, story: Path | None) -> tuple[dict[str, Any], int]:
     section: no slice is left out then.
     """
     slices: set[int] = set()
-    if story is not None and story.is_file():
+    if story is not None:
         try:
             plan = parse_split(story.read_text(encoding="utf-8"), issue)
         except SplitError as exc:
@@ -710,22 +684,21 @@ def handover(issue: int, story: Path | None) -> tuple[dict[str, Any], int]:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Split a task into linked issues from its story's Split section.")
     parser.add_argument("--issue", type=issue_links.positive, required=True, help="The task being split")
-    parser.add_argument("--story", type=Path, default=None, help="Story file (default: the task's own)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="Parse the section and print the plan; no gh call")
     mode.add_argument("--handover", action="store_true", help="Preview the hand-over; reads GitHub, writes nothing")
     args = parser.parse_args(argv)
 
-    story = args.story if args.story is not None else find_story_file(args.issue)
+    story = find_story_file(args.issue)
     if args.handover:
         out, code = handover(args.issue, story)
         output_json(out)
         return code
 
-    text: str | None = story.read_text(encoding="utf-8") if story is not None and story.is_file() else None
+    text: str | None = story.read_text(encoding="utf-8") if story is not None else None
     try:
         if text is None:
-            raise SplitError(f"no story file for issue #{args.issue}" if story is None else f"{story} is not a file")
+            raise SplitError(f"no story file for issue #{args.issue}")
         plan = parse_split(text, args.issue)
     except SplitError as exc:
         error: dict[str, Any] = {

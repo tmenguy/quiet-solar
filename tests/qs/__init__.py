@@ -1,1 +1,1 @@
-"""Tests for scripts/qs/ — the harness-agnostic QS pipeline scripts."""
+"""Tests for scripts/qs/ — the QS pipeline scripts."""

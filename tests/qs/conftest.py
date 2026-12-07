@@ -1,7 +1,7 @@
 """Shared fixtures for the top-level ``tests/qs/`` subtree.
 
 Mirrors :mod:`tests.qs.launchers.conftest`: inserts ``scripts/qs/`` onto
-``sys.path`` so ``spawn_session`` and ``launchers.opencode`` (etc.) can
+``sys.path`` so ``next_step``, ``launchers.claude`` (etc.) can
 be imported as top-level modules — matching how ``next_step.py`` and
 ``setup_task.py`` import them at runtime.
 
@@ -22,6 +22,7 @@ already popped the entry can't raise ``ValueError`` here.
 from __future__ import annotations
 
 import sys
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -31,8 +32,19 @@ SCRIPTS_QS_DIR = Path(__file__).resolve().parents[2] / "scripts" / "qs"
 
 
 @pytest.fixture(autouse=True)
+def _temp_dir_is_tmp_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What a script writes to the temp dir (the launcher's helper script) lands in ``tmp_path``.
+
+    ``TMPDIR`` covers the scripts run as subprocesses; clearing the cached
+    ``tempfile.tempdir`` makes the in-process ``gettempdir()`` read it too.
+    """
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr(tempfile, "tempdir", None)
+
+
+@pytest.fixture(autouse=True)
 def _add_scripts_qs_to_syspath() -> Iterator[None]:
-    """Make ``spawn_session`` and ``launchers.*`` importable as top-level."""
+    """Make the ``scripts/qs`` modules importable as top-level."""
     added = False
     path_str = str(SCRIPTS_QS_DIR)
     # Resolve once so the per-module path comparison is symmetric with

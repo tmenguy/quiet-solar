@@ -176,18 +176,15 @@ to grep the entire tree to figure out what an `ack` is.
   dev-infra paths changed → skip ruff/mypy/translations/coverage, run
   only changed tests), **ui-only** (only `ui/*.j2` and `ui/resources/**`
   changed → skip lint/coverage, run `tests/test_dashboard_rendering.py`
-  plus any changed tests). Required before every commit; `--full`
-  forces the full suite.
+  plus any changed tests). Required before every commit.
 - **Templated agents** — agents defined by one Jinja template per agent
   under `scripts/qs/agent_templates/` and rendered per worktree into the
-  gitignored `.claude/agents/`, `.opencode/agents/` by
-  `scripts/qs/render_agents.py` (QS-357). Replaces both the hand-copied
-  harness directories and the legacy per-task rendering in `legacy/`.
+  gitignored `.claude/agents/` by `scripts/qs/render_agents.py`.
 - **Model policy** — `scripts/qs/models.py` (QS-358). Maps every agent
   to a model **class** (`build` / `deep` / `frontier` / `light` / `fast`), and each
-  class to an exact model per harness (`HARNESS_MODELS`) plus a thinking
-  effort (`CLASS_EFFORT`, Claude-only). The renderer writes the result
-  into each agent's frontmatter; `opencode.json` follows the `deep` row.
+  class to an exact model (`MODELS`) plus a thinking
+  effort (`CLASS_EFFORT`). The renderer writes the result
+  into each agent's frontmatter.
 - **Worktree** — a separate working directory tied to the same git
   repo. Each task runs in its own worktree (`QS_<N>` branch).
 - **`covers:` frontmatter** — list of source files a doc claims to

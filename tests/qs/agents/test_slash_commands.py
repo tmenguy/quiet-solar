@@ -1,0 +1,40 @@
+"""Shape of the slash commands under ``.claude/commands/``.
+
+Only the shape: the file exists, has a description, takes the user's request
+once, and names the agent whose protocol it runs. What a command says is
+free to change.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from tests.qs.agents._rendered import REPO_ROOT
+
+import render_agents  # type: ignore[import-not-found]  # isort: skip
+
+COMMANDS_DIR = REPO_ROOT / ".claude" / "commands"
+COMMANDS = sorted(COMMANDS_DIR.glob("*.md"))
+
+
+def test_every_phase_has_a_command() -> None:
+    from launchers.phases import PHASE_TO_AGENT  # type: ignore[import-not-found]
+
+    assert set(PHASE_TO_AGENT) <= {path.stem for path in COMMANDS}
+
+
+@pytest.mark.parametrize("path", COMMANDS, ids=lambda p: p.name)
+def test_command_shape(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith("---\n")
+    frontmatter = yaml.safe_load(text[4 : text.index("\n---\n", 4)])
+    assert frontmatter["description"].strip()
+    # Claude Code substitutes every occurrence: a second one would paste the
+    # user's text into the middle of an instruction.
+    assert text.count("$ARGUMENTS") == 1
+    agent = f"qs-{path.stem}"
+    if agent in render_agents.ORCHESTRATORS:
+        assert agent in text

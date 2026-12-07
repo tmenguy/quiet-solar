@@ -1,25 +1,32 @@
 #!/usr/bin/env python3
-"""Render the per-worktree harness agent files from Jinja templates (QS-357).
+"""Render the per-worktree agent files from Jinja templates.
 
 One tracked template per agent lives under
 ``scripts/qs/agent_templates/`` (``qs-<name>.md.j2``, plus the
-leading-underscore partials ``_base.md.j2`` / ``_macros.md.j2``). This
-module renders them into the gitignored harness output directories
-(``.claude/agents/`` and ``.opencode/agents/``) with the task facts and
-the lane protocol inlined into the lane-aware orchestrators.
+leading-underscore partials ``_base``, ``_macros``, ``_planner`` and
+``_implement``, ``.md.j2`` each). This
+module renders them into the gitignored ``.claude/agents/`` with the
+task's fixed facts (issue, branch, worktree, story path, lane) printed
+into the orchestrators, so the model never substitutes them itself.
 
 Public API:
 
 - :func:`build_render_context` — resolve every render variable for a
   worktree (task-bound or task-agnostic); **always** returns every key.
-- :func:`render_all` — render every template for both harnesses,
-  writing atomically; returns the list of files written.
+- :func:`render_all` — render every template, writing atomically;
+  returns the list of files written.
 - :func:`main` — the ``python scripts/qs/render_agents.py`` CLI.
 
 Custom Jinja delimiters (``[[ ]]`` for variables, ``[% %]`` for blocks)
-keep the ~360 literal ``{{issue}}``-style placeholders in the agent
-prose inert with no ``{% raw %}`` pass — see the story's Delimiters
-decision. Comments keep Jinja's default ``{# #}``.
+keep the runtime placeholders of the agent prose (``{{pr_number}}``,
+``{{title}}``) inert with no ``{% raw %}`` pass. Comments keep Jinja's
+default ``{# #}``.
+
+The templates print a task value with ``[[ task_issue ]]``,
+``[[ task_branch ]]``, ``[[ task_worktree ]]`` and ``[[ task_story ]]``:
+the real value when a task is bound, a readable placeholder (``<N>``,
+``QS_<N>``, ``<worktree>``, ``docs/stories/QS-<N>.story.md``) otherwise.
+
 """
 
 from __future__ import annotations
@@ -42,18 +49,17 @@ from utils import get_issue_from_branch, run_git  # type: ignore[import-not-foun
 
 
 class RenderError(RuntimeError):
-    """Raised at the two API boundaries when rendering cannot proceed.
+    """Raised by :func:`render_all` when rendering cannot proceed.
 
-    :func:`build_render_context` wraps lane-file read failures;
-    :func:`render_all` wraps :class:`jinja2.TemplateError`, output
-    ``OSError`` and the tracked-target guard. A missing ``jinja2``
+    It wraps :class:`jinja2.TemplateError` and output ``OSError``. A
+    missing ``jinja2``
     surfaces as ``ImportError`` at import time — which is why the hooks
     import this module function-locally.
     """
 
 
 # ---------------------------------------------------------------------------
-# Registry (story §1)
+# Registry
 # ---------------------------------------------------------------------------
 
 # Orchestrators are exactly the agents a phase maps to (single source of
@@ -62,7 +68,7 @@ class RenderError(RuntimeError):
 ORCHESTRATORS: frozenset[str] = frozenset(PHASE_TO_AGENT.values())
 
 # The four orchestrators whose phase protocol varies by lane; they carry
-# the lane file inlined and the ``lane_paragraph`` macro.
+# the ``lane_paragraph`` macro.
 LANE_AWARE: frozenset[str] = frozenset(
     {
         "qs-create-plan",
@@ -72,8 +78,8 @@ LANE_AWARE: frozenset[str] = frozenset(
     }
 )
 
-# The 15 hidden reviewer / helper sub-agents. They get nothing extra —
-# no Task facts, no lane protocol, no Reference map — so their isolation
+# The hidden reviewer / helper sub-agents. They get nothing extra —
+# no Task facts, no Reference map — so their isolation
 # contracts ("plan text only", "diff only") hold.
 SUBAGENTS: frozenset[str] = frozenset(
     {
@@ -89,18 +95,16 @@ SUBAGENTS: frozenset[str] = frozenset(
         "qs-review-blind-hunter",
         "qs-review-edge-case-hunter",
         "qs-review-acceptance-auditor",
-        "qs-review-coderabbit",
         "qs-review-regression-proof",
         "qs-review-finding-verifier",
     }
 )
 
-_HARNESSES = ("claude", "opencode")
-_HARNESS_DIR = {"claude": ".claude", "opencode": ".opencode"}
+_AGENTS_DIR = Path(".claude") / "agents"
 
 
 # ---------------------------------------------------------------------------
-# Root resolution (story §2 "Roots")
+# Root resolution
 # ---------------------------------------------------------------------------
 
 
@@ -112,16 +116,8 @@ def _default_templates_dir(work_dir: str) -> Path:
     return Path(__file__).parent / "agent_templates"
 
 
-def _default_lanes_dir(work_dir: str) -> Path:
-    """``work_dir``-first lanes dir; fall back to this repo's copy."""
-    candidate = Path(work_dir) / "docs" / "workflow" / "lanes"
-    if candidate.is_dir():
-        return candidate
-    return Path(__file__).parents[2] / "docs" / "workflow" / "lanes"
-
-
 # ---------------------------------------------------------------------------
-# Render context (story §2)
+# Render context
 # ---------------------------------------------------------------------------
 
 
@@ -165,26 +161,23 @@ def build_render_context(
     labels: list[str] | None = None,
     fetch: bool = True,
     model: str | Mapping[str, str] | None = None,
-    lanes_dir: str | os.PathLike[str] | None = None,
 ) -> dict:
     """Resolve every render variable for ``work_dir``.
 
     Always returns every key (``None`` where unresolved). ``bound=None``
     derives task-boundness from the branch; ``bound=False`` forces the
-    task-agnostic render (needed by the fidelity check and by the test
-    fixture while on branch ``QS_357``); ``bound=True`` forces the
-    task-bound render.
+    task-agnostic render (the tests use it whatever branch they run on);
+    ``bound=True`` forces the task-bound render.
+
+    The ``task_*`` keys are what the templates print: the bound task's
+    value, or a readable placeholder when no task is bound.
 
     ``model=None`` (the default) means "the policy": :func:`render_all`
     resolves each agent's model from ``scripts/qs/models.py``. An explicit
     ``str`` / ``Mapping`` (stem → value) is an override: a value that is a
-    model **class** (``build`` / ``deep`` / ``frontier`` / ``light`` /
-    ``fast``) is translated per harness; any other value (a full Claude ID, a
-    ``provider/model`` literal, ``"inherit"``, a bare alias) is emitted
-    verbatim on both harnesses — the caller owns its harness validity.
-
-    Raises:
-        RenderError: if a resolvable lane file cannot be read.
+    model **class** (``deep`` / ``frontier`` / ``light`` / ``fast``) is
+    translated to its model; any other value (a full Claude
+    ID, a bare alias) is emitted verbatim — the caller owns its validity.
     """
     work_dir = str(work_dir)
     branch = _current_branch(work_dir)
@@ -209,26 +202,9 @@ def build_render_context(
         if facts_state == "bound" and title is None:
             title = f"Issue #{issue}"
 
-    lane = targets.parse_axes(labels)["lane"] or None if labels is not None else None
-
-    lanes_path = Path(lanes_dir) if lanes_dir is not None else _default_lanes_dir(work_dir)
-    lane_protocol: str | None = None
-    lane_protocol_state = "no_lane"
-    if lane:
-        lane_file = lanes_path / f"{lane}.md"
-        if lane_file.is_file():
-            try:
-                lane_protocol = lane_file.read_text(encoding="utf-8")
-            except OSError as exc:
-                raise RenderError(f"could not read lane file {lane_file}: {exc}") from exc
-            lane_protocol_state = "inlined"
-        else:
-            lane_protocol_state = "file_missing"
-            print(
-                f"warning: lane file {lane_file} is missing; the lane protocol "
-                f"will not be inlined",
-                file=sys.stderr,
-            )
+    axes = targets.parse_axes(labels) if labels is not None else {}
+    lane = axes.get("lane") or None
+    worktree = str(Path(work_dir).resolve())
 
     return {
         "branch": branch,
@@ -236,17 +212,21 @@ def build_render_context(
         "title": title,
         "labels": labels,
         "lane": lane,
-        "worktree": str(Path(work_dir).resolve()),
+        "kind": axes.get("kind") or None,
+        "target": axes.get("target") or None,
+        "worktree": worktree,
         "story_file": f"docs/stories/QS-{issue}.story.md" if bound_task else None,
-        "lane_protocol": lane_protocol,
-        "lane_protocol_state": lane_protocol_state,
+        "task_issue": str(issue) if bound_task else "<N>",
+        "task_branch": f"QS_{issue}" if bound_task else "QS_<N>",
+        "task_worktree": worktree if bound_task else "<worktree>",
+        "task_story": f"docs/stories/QS-{issue}.story.md" if bound_task else "docs/stories/QS-<N>.story.md",
         "model": model,
         "facts_state": facts_state,
     }
 
 
 # ---------------------------------------------------------------------------
-# Rendering (story §1, §3)
+# Rendering
 # ---------------------------------------------------------------------------
 
 
@@ -275,44 +255,14 @@ def _discover_stems(templates_dir: Path) -> list[str]:
     return stems
 
 
-def _resolve_model(model: str | Mapping[str, str], stem: str) -> str:
-    if isinstance(model, Mapping):
-        return model.get(stem, "inherit")
-    return model
-
-
-def _guard_tracked(out_root: Path) -> None:
-    """Refuse to render over agent files still tracked in ``out_root``'s index.
-
-    This makes the commit-1 discipline mechanical (the tracked files must
-    not be rendered over) and retires itself after commit 2 untracks the
-    outputs. A non-git ``out_root`` has no guard.
-    """
-    try:
-        result = run_git(
-            ["-C", str(out_root), "ls-files", "--", ".claude/agents", ".opencode/agents"],
-            check=False,
-        )
-    except OSError:
-        return
-    if result.returncode != 0:
-        return
-    if result.stdout.strip():
-        raise RenderError(
-            "refusing to overwrite tracked agent files; untrack them first "
-            "(git rm --cached .claude/agents/*.md .opencode/agents/*.md): "
-            + ", ".join(result.stdout.split())
-        )
-
-
 def _atomic_write(path: Path, text: str) -> None:
     # Every output-side failure funnels through ``RenderError`` too (the
     # write mirror of the loader-input side): ``mkdir`` / ``mkstemp`` /
     # ``os.replace`` raise ``OSError`` (unwritable or non-dir parent), and
     # the UTF-8 encode in ``handle.write`` raises ``UnicodeEncodeError``
     # (⊂ ``ValueError``) on a lone surrogate. All are wrapped so the two
-    # hooks' ``(ImportError, RenderError)`` catch holds (review-fix #04
-    # M2/S6). ``mkdir`` / ``mkstemp`` are INSIDE the ``try`` on purpose.
+    # hooks' ``(ImportError, RenderError)`` catch holds. ``mkdir`` /
+    # ``mkstemp`` are INSIDE the ``try`` on purpose.
     tmp: Path | None = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -324,8 +274,7 @@ def _atomic_write(path: Path, text: str) -> None:
     except (OSError, ValueError) as exc:
         raise RenderError(f"could not write {path}: {exc}") from exc
     finally:
-        # The cleanup must never mask the in-flight error (review-fix #04
-        # N12): ``missing_ok`` handles a vanished temp, ``suppress`` a dir
+        # The cleanup must never mask the in-flight error: ``missing_ok`` handles a vanished temp, ``suppress`` a dir
         # whose perms changed mid-call.
         if tmp is not None:
             with contextlib.suppress(OSError):
@@ -339,33 +288,28 @@ def render_all(
     out_root: str | os.PathLike[str] | None = None,
     templates_dir: str | os.PathLike[str] | None = None,
 ) -> list[Path]:
-    """Render every template for both harnesses; return the files written.
+    """Render every template; return the files written.
 
     ``context=None`` means ``build_render_context(work_dir)`` with
-    defaults — which now resolves the model per agent from ``models.py``.
+    defaults — which resolves the model per agent from ``models.py``.
     Writes nothing to stdout.
 
     Raises:
-        RenderError: on any Jinja error, output failure, when the
-            tracked-target guard trips, or when a template has no model
-            policy row (raised before any file is written).
+        RenderError: on any Jinja error, output failure, or when a
+            template has no model policy row (raised before any file is
+            written).
     """
     work_dir = str(work_dir)
     if context is None:
         context = build_render_context(work_dir)
-    templates_path = (
-        Path(templates_dir) if templates_dir is not None else _default_templates_dir(work_dir)
-    )
+    templates_path = Path(templates_dir) if templates_dir is not None else _default_templates_dir(work_dir)
     out_path = Path(out_root) if out_root is not None else Path(work_dir)
-
-    _guard_tracked(out_path)
 
     env = _make_env(templates_path)
     # Wrap discovery too: the glob touches the filesystem, so an unreadable
     # templates dir raises OSError on some platforms (macOS silently yields
     # an empty list) — surface both as a RenderError degradation, never a
-    # silent no-op or an uncaught error that escapes the handoff (review-fix
-    # #03 N9).
+    # silent no-op or an uncaught error that escapes the handoff.
     try:
         stems = _discover_stems(templates_path)
     except OSError as exc:
@@ -373,23 +317,23 @@ def render_all(
     if not stems:
         raise RenderError(f"no agent templates found in {templates_path}")
     # A missing key is the policy path, exactly like build_render_context's
-    # model=None default — never a silent "inherit" (review-fix #01 S1).
+    # model=None default.
     model_spec = context.get("model")
 
-    # Pre-pass (QS-358 D8): every stem gets its model spec — a class or a
-    # verbatim value — before anything is written, so a template with no
-    # policy row never leaves a half-rendered agent set behind.
+    # Pre-pass: every stem gets its model spec — a class or a verbatim
+    # value — before anything is written, so a template with no policy row
+    # never leaves a half-rendered agent set behind. A mapping override that
+    # does not name a stem leaves that stem on the policy.
     spec_for: dict[str, str] = {}
     for stem in stems:
-        if model_spec is None:
-            try:
-                spec_for[stem] = models.resolve(context.get("lane"), stem)
-            except models.ModelPolicyError as exc:
-                raise RenderError(
-                    f"no model policy row for agent {stem!r}; add it to scripts/qs/models.py"
-                ) from exc
-        else:
-            spec_for[stem] = _resolve_model(model_spec, stem)
+        override = model_spec.get(stem) if isinstance(model_spec, Mapping) else model_spec
+        if override is not None:
+            spec_for[stem] = override
+            continue
+        try:
+            spec_for[stem] = models.resolve(context.get("lane"), stem)
+        except models.ModelPolicyError as exc:
+            raise RenderError(f"no model policy row for agent {stem!r}; add it to scripts/qs/models.py") from exc
 
     # ``jinja2``'s loader raises NON-jinja2 exceptions on several load
     # failure modes — ``UnicodeDecodeError`` (⊂ ``ValueError``) on a
@@ -398,7 +342,7 @@ def render_all(
     # ``get_template`` (load) and ``render`` (which re-enters the loader to
     # resolve ``extends`` / ``include`` parents). All must funnel through
     # ``RenderError`` so the two hooks' ``(ImportError, RenderError)`` catch
-    # genuinely covers every render failure mode (review-fix #03 M1/S4/S5).
+    # genuinely covers every render failure mode.
     _load_errors = (jinja2.TemplateError, OSError, ValueError)
 
     written: list[Path] = []
@@ -409,32 +353,29 @@ def render_all(
             raise RenderError(f"failed to load template {stem}: {exc}") from exc
         value = spec_for[stem]
         cls = models.class_of(value)
-        effort = models.effort_for(cls) if cls else None
-        for harness in _HARNESSES:
-            render_ctx = {
-                **context,
-                "harness": harness,
-                "stem": stem,
-                "template": f"{stem}.md.j2",
-                "orchestrator": stem in ORCHESTRATORS,
-                "lane_aware": stem in LANE_AWARE,
-                "model": models.model_for(harness, cls) if cls else value,
-                "effort": effort,
-            }
-            try:
-                text = template.render(**render_ctx)
-            except _load_errors as exc:
-                raise RenderError(f"failed to render {stem} ({harness}): {exc}") from exc
-            text = text.rstrip("\n") + "\n"
-            out = out_path / _HARNESS_DIR[harness] / "agents" / f"{stem}.md"
-            _atomic_write(out, text)
-            written.append(out)
+        render_ctx = {
+            **context,
+            "stem": stem,
+            "template": f"{stem}.md.j2",
+            "orchestrator": stem in ORCHESTRATORS,
+            "lane_aware": stem in LANE_AWARE,
+            "model": models.model_for(cls) if cls else value,
+            "effort": models.effort_for(cls) if cls else None,
+        }
+        try:
+            text = template.render(**render_ctx)
+        except _load_errors as exc:
+            raise RenderError(f"failed to render {stem}: {exc}") from exc
+        text = text.rstrip("\n") + "\n"
+        out = out_path / _AGENTS_DIR / f"{stem}.md"
+        _atomic_write(out, text)
+        written.append(out)
     _prune_orphans(out_path, stems)
     return written
 
 
 def _prune_orphans(out_path: Path, stems: list[str]) -> None:
-    """Delete rendered ``qs-*.md`` agents that no longer have a template (QS-455 C-16).
+    """Delete rendered ``qs-*.md`` agents that no longer have a template.
 
     Called only once every template is rendered and written, so a render
     error deletes nothing: a removed phase must not stay launchable from a
@@ -443,23 +384,21 @@ def _prune_orphans(out_path: Path, stems: list[str]) -> None:
     itself succeeded.
     """
     keep = {f"{stem}.md" for stem in stems}
-    for harness in _HARNESSES:
-        agents_dir = out_path / _HARNESS_DIR[harness] / "agents"
-        for path in sorted(agents_dir.glob("qs-*.md")):
-            if path.name not in keep:
-                with contextlib.suppress(OSError):
-                    path.unlink()
+    for path in sorted((out_path / _AGENTS_DIR).glob("qs-*.md")):
+        if path.name not in keep:
+            with contextlib.suppress(OSError):
+                path.unlink()
 
 
 # ---------------------------------------------------------------------------
-# CLI (story §3)
+# CLI
 # ---------------------------------------------------------------------------
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="render_agents.py",
-        description="Render the per-worktree harness agent files from templates.",
+        description="Render the per-worktree agent files from templates.",
     )
     parser.add_argument(
         "--work-dir",

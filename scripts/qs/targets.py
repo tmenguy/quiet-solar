@@ -1,21 +1,19 @@
 #!/usr/bin/env python3
-"""Lane domain module (QS-332): axes, declaration validity, path targets.
+"""Lane domain module: axes, declaration validity, path targets.
 
 Single machine-readable source of truth for the lane model — 4 lanes =
 {bug, feature} x {product, factory}, declared by exactly one ``kind:*``
-and exactly one ``target:*`` label (QS-473). The reasons of the model
-are in ``docs/workflow/lane-model.md``. Three consumers in-repo: the
-quality gate (lane check), ``fetch_issue.py`` and ``setup_task.py``
-(declaration validation). The declaration-validity rule lives HERE and
-only here (one truth table).
+and exactly one ``target:*`` label. The reasons of the model are in
+``docs/workflow/lane-model.md``. Three consumers in-repo: the quality
+gate, ``fetch_issue.py`` and ``setup_task.py`` (declaration validation).
+The declaration-validity rule lives HERE and only here (one truth table).
 
-Deliberately NOT ``quality_gate._is_dev_only``'s complement and not a
-replacement for it: ``_is_dev_only`` drives scope *detection* (which
-suite to run), this module drives lane *enforcement*. The factory
-basename list below is a copy, not a reference, so this module stays
-import-independent of the gate.
+``classify`` is the repository's one path classifier: the gate uses it
+for the lane check and to tell which changed files are harness files.
+Standard library only: the gate imports this module on a bare CI
+interpreter.
 
-Ad-hoc classification query (AC-10)::
+Ad-hoc classification query::
 
     python scripts/qs/targets.py <path> [<path> ...]
 """
@@ -38,28 +36,21 @@ _FACTORY_PREFIXES = (
     "scripts/",
     "tests/qs/",
     ".claude/",
-    ".opencode/",
     ".github/",
-    "legacy/",
     "docs/workflow/",
 )
 
-# Copied from ``quality_gate._is_dev_only``'s basename list — see the
-# module docstring for why this is a copy, not an import — plus the
-# review-fix #01 additions: known repo-root factory files that would
-# otherwise earn a perpetual unknown-FYI (`pytest.ini`, the OpenCode
-# harness config, the dev-env shell setup).
+# Repo-root files that configure the development environment, not the
+# shipped integration.
 _FACTORY_BASENAMES = frozenset(
     {
         "CLAUDE.md",
-        "AGENTS.md",
         ".gitignore",
         "pyproject.toml",
         "setup.cfg",
         "requirements.txt",
         "requirements_test.txt",
         "pytest.ini",
-        "opencode.json",
         "setenv.sh",
     }
 )
@@ -166,10 +157,7 @@ def validate_declaration(labels: list[str]) -> tuple[bool, list[str], str]:
         present = _axis_labels(axis)
         if len(present) > 1:
             missing.append(axis)
-            problems.append(
-                f"exactly one {axis}:* label is required "
-                f"({len(present)} present: {', '.join(present)})"
-            )
+            problems.append(f"exactly one {axis}:* label is required ({len(present)} present: {', '.join(present)})")
             remove.extend(present)
             choose.append(f"exactly one of {choices}")
         elif not axes[axis]:
@@ -194,10 +182,7 @@ def validate_declaration(labels: list[str]) -> tuple[bool, list[str], str]:
         lines.append("fix with (run exactly as printed):")
         lines.append(f'  gh issue edit <N> --remove-label "{",".join(remove)}"')
     if choose:
-        lines.append(
-            "then add, via gh issue edit <N> --add-label, with the user's "
-            "chosen value substituted:"
-        )
+        lines.append("then add, via gh issue edit <N> --add-label, with the user's chosen value substituted:")
         lines.extend(f"  {item}" for item in choose)
     return False, missing, "\n".join(lines)
 

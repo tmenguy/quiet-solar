@@ -3,9 +3,14 @@
 Every task is born in exactly one of **four lanes** — {bug, feature} ×
 {product, factory} — declared by exactly one `kind:*` and exactly one
 `target:*` label. The rules are in
-[project-rules.md](project-rules.md) "Lanes & axes", and the one
+[project-rules.md](project-rules.md) "Lanes", and the one
 machine-readable definition is `scripts/qs/targets.py`. This page holds
 the reasons behind them.
+
+There are two flows: the default one,
+[phase-protocols.md](phase-protocols.md), and the bug × product lane's,
+whose differences are in [lanes/bug-product.md](lanes/bug-product.md).
+The other three lanes follow the default flow.
 
 ## Why two targets
 
@@ -30,8 +35,8 @@ also improve a test tool stays a product task. The quality gate lists
 every crossing file and always prints the split recommendation, and
 `create_pr.py` writes a `## Lane note` into the PR body. For a
 substantial mix, the recommended remedy is to move the other target's
-part to its own linked issue (see [project-rules.md](project-rules.md)
-"Issue links"), at the user's discretion.
+part to its own linked issue (see [issue-links.md](issue-links.md)),
+at the user's discretion.
 
 Why one target per task:
 

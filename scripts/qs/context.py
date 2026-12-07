@@ -2,24 +2,21 @@
 """Discover task context for the current worktree.
 
 Static agents call this once on startup to learn everything they need
-about the current task: issue, title, branch, story file, PR number,
-worktree path, and harness.
+about the current task: issue, title, branch, story file, PR number
+and worktree path.
 
 Usage::
 
     python scripts/qs/context.py            # JSON to stdout
-    python scripts/qs/context.py --issue 42 # force a specific issue
 
 Source of truth:
 
 - ``issue``: parsed from ``git branch --show-current`` (``QS_<N>``)
 - ``title``, ``labels``, ``kind``/``target``/``lane``, ``parent``,
-  ``open_blockers``, ``links_state``: from
-  one GraphQL call, :func:`issue_links.read_links` (QS-467; QS-332 — the
-  axis parsing lives in :mod:`targets`). When that answer is unusable,
-  the former ``gh issue view <N> --json title,labels,body`` call is run
-  and the links are taken from the issue's text copy (see
-  :func:`fetch_issue_fields`)
+  ``open_blockers``, ``links_state``: from one GraphQL call,
+  :func:`issue_links.read_links` (the axis parsing lives in
+  :mod:`targets`). When that answer is unusable, ``gh issue view`` still
+  gives the title and the labels (see :func:`fetch_issue_fields`)
 - ``story_file``: ``docs/stories/QS-<N>.story.md`` (if it exists)
 - ``parent``: the native parent issue's number, or ``null``
 - ``parent_story``: ``docs/stories/QS-<parent>.story.md`` (if it exists
@@ -27,17 +24,11 @@ Source of truth:
 - ``open_blockers``: the blockers still open, ascending; ``[]`` when
   none or when the branch carries no issue; ``null`` when unknown —
   never reported as "not blocked"
-- ``links_state``: where those three come from — ``github`` (GitHub's
-  links, and the issue's text copy says the same), ``github-text-stale``
-  (GitHub's links; the text copy is missing, different or broken: the
-  story planners repair it with ``issue_links.py sync``), ``text`` (the
-  text copy, GitHub's links being unreadable — wholly, or for a link
-  GitHub answered null with an error; no copy = no known link),
-  ``unknown`` (nothing to trust), ``""`` (no issue). ``context.py``
-  never writes.
+- ``links_state``: ``github`` (``parent`` and ``open_blockers`` are
+  GitHub's links), ``unknown`` (the links could not be read), ``""`` (no
+  issue)
 - ``pr_number``: from ``gh pr list --head <branch>`` (if open)
 - ``worktree``: current working directory
-- ``harness``: from :mod:`scripts.qs.harness`
 
 The two ``gh`` calls behind the issue fields and ``pr_number`` are the
 only network work here and dominate startup latency, so they are fetched
@@ -47,7 +38,6 @@ only network work here and dominate startup latency, so they are fetched
 from __future__ import annotations
 
 import argparse
-import json
 import subprocess
 import sys
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -56,146 +46,64 @@ from typing import Any
 
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
-from harness import detect as detect_harness  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
+    IssueReadError,
     find_pr_for_branch,
     find_story_file,
     get_current_branch,
     get_issue_from_branch,
     get_repo_root,
     output_json,
-    run_gh,
+    read_issue,
 )
 
 
 def _empty_issue_fields() -> dict:
-    """The issue-fields shape with no issue — also the ``_settle`` default
-    at both settle call sites (QS-332 review I1). A fresh dict every call
-    so no caller can mutate a shared default.
+    """The issue-fields shape with no issue — also the ``_settle`` default.
 
-    QS-467: with no issue, nothing is blocked (``open_blockers: []``) and
-    nothing is unknown (``links_state: ""``); the failure paths of
-    :func:`fetch_issue_fields` set ``None`` / ``"unknown"`` themselves.
+    A fresh dict every call so no caller can mutate a shared default.
+    With no issue, nothing is blocked (``open_blockers: []``) and nothing
+    is unknown (``links_state: ""``).
     """
     return {"title": "", "labels": [], "body": "", "parent": None, "open_blockers": [], "links_state": ""}
 
 
 def fetch_issue_fields(issue: int) -> dict:
-    """Fetch the issue's fields and links in ONE GraphQL call (QS-467).
+    """Fetch the issue's fields and links in ONE GraphQL call.
 
     Returns ``title``, ``labels`` (names), ``body``, ``parent`` (number or
     ``None``), ``open_blockers`` (ascending list, or ``None`` when
     unknown) and ``links_state`` (see the module docstring).
 
-    On the normal path the issue's text copy of its links is compared
-    with GitHub's links, with no extra call: same links, or no link and
-    no block → ``"github"``; anything else, a broken block included →
-    ``"github-text-stale"``.
+    When the GraphQL answer is unusable (:class:`issue_links.LinkError`),
+    the links are unknown — ``parent: None``, ``open_blockers: None``,
+    ``links_state: "unknown"`` — and ``gh issue view <N> --json
+    title,labels,body`` is run so that the title and the lane survive;
+    when that call fails too, those fields are empty.
 
-    What degrades: when the GraphQL answer is unusable
-    (:class:`issue_links.LinkError` — and only then), the former call
-    ``gh issue view <N> --json title,labels,body`` is run and the text
-    copy is followed (D18): see :func:`_fields_from_text`. When that call
-    fails too (non-zero exit, unusable JSON), the fields degrade to empty
-    ones with ``parent: None``, ``open_blockers: None`` and
-    ``links_state: "unknown"``.
+    An exception raised by a subprocess call propagates.
 
-    What propagates: an exception raised by a subprocess call — the
-    GraphQL read, the fallback, or a blocker's state call — exactly as
-    before QS-467.
-
-    Public (QS-357): :mod:`render_agents` imports it to resolve a bound
-    task's facts at render time. Ruff's ``PLC2701`` forbids importing an
-    underscore-prefixed name across modules, so the rename to a public
-    name is the mechanism, not cosmetics.
+    Public: :mod:`render_agents` imports it to resolve a bound task's
+    facts at render time.
     """
     try:
         # Concurrent with the PR lookup — see ``utils.run``'s ``stdin``.
         links = issue_links.read_links(issue, stdin=subprocess.DEVNULL)
     except issue_links.LinkError:
-        return _fields_from_text(issue)
-    parent = links["parent"]["number"] if links["parent"] else None
-    native_blockers = sorted({ref["number"] for ref in links["blocked_by"]})
-    status = issue_links.links_block_status(links["body"])
-    if status == "none":
-        in_line = parent is None and not native_blockers
-    else:
-        copy = issue_links.parse_links_block(links["body"])
-        in_line = copy == {"parent": parent, "blocked_by": native_blockers}
-    # A link GitHub answered null with an error on it was taken from the
-    # text copy, state "unknown" (review round 4 F-039 / F-041): a doubt
-    # keeps the blocker, and the links are reported as followed from text.
-    refs = [*links["blocked_by"], *([links["parent"]] if links["parent"] else [])]
-    from_text = any(ref["state"] == "unknown" for ref in refs)
+        unknown = {**_empty_issue_fields(), "open_blockers": None, "links_state": "unknown"}
+        try:
+            return {**unknown, **read_issue(issue, "title,labels,body", stdin=subprocess.DEVNULL)}
+        except IssueReadError:
+            return unknown
     return {
         "title": links["title"],
         "labels": links["labels"],
         "body": links["body"],
-        "parent": parent,
-        "open_blockers": sorted({ref["number"] for ref in links["blocked_by"] if ref["state"] != "closed"}),
-        "links_state": "text" if from_text else ("github" if in_line else "github-text-stale"),
+        "parent": links["parent"]["number"] if links["parent"] else None,
+        "open_blockers": [ref["number"] for ref in links["blocked_by"] if ref["state"] != "closed"],
+        "links_state": "github",
     }
-
-
-def _blocker_is_closed(number: int) -> bool:
-    """``True`` only when the blocker's state reads ``CLOSED`` — a doubt keeps it."""
-    result = run_gh(["issue", "view", str(number), "--json", "state"], check=False, stdin=subprocess.DEVNULL)
-    if result.returncode != 0:
-        return False
-    try:
-        return json.loads(result.stdout).get("state") == "CLOSED"
-    except (json.JSONDecodeError, AttributeError):
-        return False
-
-
-def _fields_from_text(issue: int) -> dict:
-    """The fallback (QS-467 D10, D18): the former call, then the text copy.
-
-    A block → ``parent`` and the blockers come from it, each blocker's
-    state from ``gh issue view <M> --json state``; a blocker whose state
-    is not ``CLOSED`` — open, or unreadable — is listed. No block → no
-    known link. A broken block → ``open_blockers: None``, ``"unknown"``.
-    """
-    fields = _former_issue_fields(issue)
-    if fields is None:
-        return {**_empty_issue_fields(), "open_blockers": None, "links_state": "unknown"}
-    status = issue_links.links_block_status(fields["body"])
-    if status == "broken":
-        return {**fields, "parent": None, "open_blockers": None, "links_state": "unknown"}
-    if status == "none":
-        return {**fields, "parent": None, "open_blockers": [], "links_state": "text"}
-    copy = issue_links.parse_links_block(fields["body"])
-    open_blockers = sorted({n for n in copy["blocked_by"] if not _blocker_is_closed(n)})
-    return {**fields, "parent": copy["parent"], "open_blockers": open_blockers, "links_state": "text"}
-
-
-def _former_issue_fields(issue: int) -> dict | None:
-    """``gh issue view <N> --json title,labels,body`` — ``None`` when unusable."""
-    result = run_gh(
-        ["issue", "view", str(issue), "--json", "title,labels,body"],
-        check=False,
-        # Concurrent with the PR lookup — see ``utils.run``'s ``stdin``.
-        stdin=subprocess.DEVNULL,
-    )
-    if result.returncode != 0:
-        return None
-    try:
-        data = json.loads(result.stdout)
-        # `or ""` / `or []` (QS-332 review-fix #01): the API can return a
-        # present-but-null field (`"body": null`), and a bare `.get`
-        # default doesn't catch that — the text-copy parsing of the body
-        # would raise on `None`.
-        return {
-            "title": data.get("title") or "",
-            "labels": [lb["name"] for lb in data.get("labels") or []],
-            "body": data.get("body") or "",
-        }
-    except (json.JSONDecodeError, TypeError, KeyError, AttributeError):
-        # `AttributeError` (QS-332 review-fix #04): a non-dict top-level
-        # value (`null`, `[]`, `42`) makes `.get` raise. Kept uniform with
-        # the sibling consumers even though this one degrades silently.
-        return None
 
 
 def _settle(future: Future | None, default: Any) -> tuple[Any, BaseException | None]:
@@ -236,7 +144,7 @@ def _note_sibling(exc: BaseException, sibling: BaseException | None) -> None:
         exc.add_note(f"concurrent gh call also failed: {sibling!r}")
 
 
-def build_context(issue_override: int | None = None) -> dict:
+def build_context() -> dict:
     """Assemble the context dictionary for the current task.
 
     The ``title`` and ``pr_number`` lookups are issued concurrently; both
@@ -245,11 +153,10 @@ def build_context(issue_override: int | None = None) -> dict:
     failure as a note.
     """
     branch = get_current_branch()
-    issue = issue_override if issue_override is not None else get_issue_from_branch(branch)
+    issue = get_issue_from_branch(branch)
     # ``0`` is reported faithfully but is not a usable issue number, so
     # guard explicitly instead of relying on truthiness — which conflates
-    # ``QS_0`` with "no issue" and silently discarded ``--issue 0``
-    # (review fix #01 N1; ``main()`` rejects non-positive overrides).
+    # ``QS_0`` with "no issue".
     has_issue = issue is not None and issue > 0
 
     # The two ``gh`` calls are independent (one needs only ``issue``, the
@@ -273,11 +180,7 @@ def build_context(issue_override: int | None = None) -> dict:
             # already in flight and would otherwise never be settled
             # (review fix #03 C). The window *before* the ``try`` — the
             # title submit itself — is not covered.
-            pr_future = (
-                pool.submit(find_pr_for_branch, branch, stdin=subprocess.DEVNULL)
-                if branch
-                else None
-            )
+            pr_future = pool.submit(find_pr_for_branch, branch, stdin=subprocess.DEVNULL) if branch else None
             # Local git work runs while both gh calls are in flight.
             story_path: Path | None = find_story_file(issue) if has_issue else None
         except BaseException as local_exc:
@@ -313,7 +216,6 @@ def build_context(issue_override: int | None = None) -> dict:
     parent = fields["parent"]
     parent_story = find_story_file(parent) if parent is not None else None
     return {
-        "harness": detect_harness(),
         "branch": branch,
         "issue": issue,
         "title": fields["title"],
@@ -333,30 +235,9 @@ def build_context(issue_override: int | None = None) -> dict:
     }
 
 
-def _issue_number(raw: str) -> int:
-    """argparse ``type`` for ``--issue``: reject non-positive numbers.
-
-    ``--issue 0`` used to be silently discarded in favour of the
-    branch-derived issue, and ``--issue -1`` was truthy enough to issue a
-    doomed ``gh issue view -1`` and then degrade to an empty title with
-    exit 0. Failing at the boundary beats a useless context
-    (review fix #01 N1).
-    """
-    value = int(raw)
-    if value < 1:
-        raise argparse.ArgumentTypeError(f"issue number must be positive, got {value}")
-    return value
-
-
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Discover the current task's context.")
-    parser.add_argument(
-        "--issue", type=_issue_number, default=None, help="Force a specific issue number."
-    )
-    args = parser.parse_args()
-
-    ctx = build_context(issue_override=args.issue)
-    output_json(ctx)
+    argparse.ArgumentParser(description="Discover the current task's context.").parse_args()
+    output_json(build_context())
     sys.exit(0)
 
 
