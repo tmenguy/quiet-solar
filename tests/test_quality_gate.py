@@ -6756,6 +6756,17 @@ class TestCiCli:
         job.assert_not_called()
         capsys.readouterr()
 
+    def test_tools_run_under_the_launching_interpreter_where_there_is_no_venv(self, tmp_path: Path) -> None:
+        """A CI runner has no `venv/`: the tools are the ones installed for the interpreter running the gate."""
+        scripts = tmp_path / "scripts" / "qs"
+        scripts.mkdir(parents=True)
+        for name in ("quality_gate.py", "targets.py"):
+            shutil.copy2(SCRIPTS_DIR / name, scripts / name)
+        probe = f"import sys; sys.path.insert(0, {str(scripts)!r}); import quality_gate; print(quality_gate.VENV_PYTHON)"
+        result = subprocess.run([sys.executable, "-S", "-c", probe], capture_output=True, text=True, check=True)
+        assert result.stdout.strip() == sys.executable
+        assert Path(quality_gate.VENV_PYTHON).name.startswith("python")
+
     def test_the_gate_loads_on_a_bare_interpreter(self) -> None:
         """Two CI jobs run it with nothing installed: `-S` hides every third-party package."""
         result = subprocess.run(
