@@ -1,5 +1,5 @@
 ---
-description: TDD implementation for dev-environment changes (scripts/, .claude/, legacy/, docs/, .github/, top-level config). Pass the impacted quality gate (--impacted; coverage-vacuous on dev-only trees), open PR, run the review loop on it.
+description: TDD implementation for dev-environment changes (scripts/, .claude/, docs/, .github/, top-level config). Pass the impacted quality gate (--impacted; coverage-vacuous on dev-only trees), open PR, run the review loop on it.
 ---
 
 > **Preferred entry**: open a fresh terminal in the worktree and run

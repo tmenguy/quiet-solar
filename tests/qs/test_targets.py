@@ -36,7 +36,6 @@ def targets_fixture():
         ("tests/qs/agents/test_lane_steps_parity.py", "factory"),
         (".claude/agents/qs-setup-task.md", "factory"),
         (".github/workflows/pr-quality.yml", "factory"),
-        ("legacy/old_pipeline.py", "factory"),
         ("docs/workflow/project-rules.md", "factory"),
         ("docs/workflow/lanes/bug-product.md", "factory"),
         # --- factory carve-out by the purpose rule (review CR-1) ---

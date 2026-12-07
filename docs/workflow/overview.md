@@ -204,7 +204,7 @@ the user to label the issue; a failed `context.py` / `gh` lookup STOPs
 first with its own message. The two variants:
 
 - **`implement-setup-task`** — `target:factory` (the dev pipeline
-  itself: `scripts/`, `.claude/`, `legacy/`, `docs/`,
+  itself: `scripts/`, `.claude/`, `docs/`,
   `.github/`, top-level config). Narrower edit scope; the quality gate
   runs the dev-only fast path.
 - **`implement-task`** — `target:product` (production code under

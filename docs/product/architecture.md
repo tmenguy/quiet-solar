@@ -651,8 +651,7 @@ quiet-solar/
 │   └── utils/                         # test helpers (energy_validation, scenario_builders)
 │
 ├── scripts/qs/                        # dev-pipeline scripts (quality_gate, context, ...)
-├── .claude/, .cursor/, .opencode/     # per-harness agent definitions + slash commands
-└── legacy/                            # === FROZEN HISTORICAL CODE ===
+└── .claude/                           # agent definitions + slash commands
 ```
 
 **Build artifacts** (`coverage.xml`, `*.pyc`, `__pycache__/`) live at project root and should be gitignored. Do not commit build artifacts.

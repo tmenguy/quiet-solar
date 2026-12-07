@@ -39,7 +39,6 @@ _FACTORY_PREFIXES = (
     "tests/qs/",
     ".claude/",
     ".github/",
-    "legacy/",
     "docs/workflow/",
 )
 

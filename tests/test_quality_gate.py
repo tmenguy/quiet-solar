@@ -3731,8 +3731,8 @@ class TestImpactedEarlyExitPaths:
             assert cmd[:5] == ["git", "diff", "--name-only", "-z", "--no-renames"], cmd
 
     def test_staged_rename_lists_the_source_path(self, repo: Path) -> None:
-        (repo / "legacy").mkdir()
-        self._git(repo, "mv", "mod.py", "legacy/mod.py")
+        (repo / "moved").mkdir()
+        self._git(repo, "mv", "mod.py", "moved/mod.py")
         # Premise: rename-detecting git lists only the destination. Force
         # `diff.renames=true` so the premise holds under a global
         # `diff.renames=false` (QS-371 S4).
@@ -3747,11 +3747,11 @@ class TestImpactedEarlyExitPaths:
         paths = self._paths(repo)
         assert paths is not None
         assert "mod.py" in paths, paths
-        assert "legacy/mod.py" in paths, paths
+        assert "moved/mod.py" in paths, paths
 
     def test_committed_rename_lists_the_source_path(self, repo: Path) -> None:
-        (repo / "legacy").mkdir()
-        self._git(repo, "mv", "mod.py", "legacy/mod.py")
+        (repo / "moved").mkdir()
+        self._git(repo, "mv", "mod.py", "moved/mod.py")
         self._git(repo, "commit", "-qm", "move")
         # Premise: rename-detecting git lists only the destination. Force
         # `diff.renames=true` so the premise holds under a global

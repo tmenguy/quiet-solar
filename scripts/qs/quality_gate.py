@@ -34,7 +34,7 @@ Options:
                              4=still running, 3=no readable status.
 
 Smart scope detection:
-    When only dev-infrastructure files are modified (tests/, legacy/, docs/,
+    When only dev-infrastructure files are modified (tests/, docs/,
     scripts/, *.md, .claude/), the quality gate skips the
     full suite (ruff, mypy, translations, full pytest+coverage) and only runs
     the modified test files.
@@ -98,19 +98,12 @@ VENV_PYTHON = str(VENV_BIN / "python")
 
 # Patterns for files that are "dev-only" (no production code impact).
 #
-# Known gap (QS-184 review-fix #01 N8): a ``git mv
-# custom_components/quiet_solar/foo.py legacy/foo.py`` change registers
-# as dev-only (the post-move path starts with ``legacy/``), even though
-# it has removed production code from coverage. The implement-task
-# agents always run the full gate (their scope detection routes
-# through the production-code path), so the gap only matters when an
-# implement-setup-task agent performs a mixed-source ``git mv``. The
-# implement-setup-task agent's hard rules limit it to dev paths, so
-# this is documented as an accepted edge case rather than fixed by a
-# rename-aware detector.
+# Known gap: a ``git mv`` of a file out of ``custom_components/quiet_solar/``
+# into one of these paths registers as dev-only (rename detection lists the
+# destination only), even though it has removed production code from
+# coverage. Accepted: an agent on a dev-only task does not move product code.
 _DEV_ONLY_PATTERNS = (
     "tests/",
-    "legacy/",
     "scripts/",
     "docs/",
     ".claude/",
@@ -1453,8 +1446,8 @@ def _impacted_early_exit_paths() -> list[str] | None:
     or trailing spaces.
 
     **`--no-renames` on every `git diff` rung (QS-371, D3b).** Rename detection
-    is on by default, so `git mv custom_components/quiet_solar/x.py legacy/x.py`
-    listed only `legacy/x.py` — the cheap-check trigger skipped while CI mypy
+    is on by default, so `git mv custom_components/quiet_solar/x.py scripts/x.py`
+    listed only `scripts/x.py` — the cheap-check trigger skipped while CI mypy
     could fail on the broken imports. With `--no-renames` a rename lists BOTH
     sides. This only ADDS paths to the union, whose two consumers (the non-`.py`
     early exit and `_impacted_cheap_gate_names`) can therefore only get stricter

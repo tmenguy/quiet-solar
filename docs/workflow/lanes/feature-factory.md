@@ -228,7 +228,6 @@ in one PR comment.
 - `qs-implement-task`: `custom_components/quiet_solar/**`, `tests/**`,
   plus the story file (for progress notes).
 - `qs-implement-setup-task`: `scripts/qs/**`, `.claude/**`,
-  `legacy/**` (frozen — `git mv` INTO only),
   `docs/**`, `.github/**`,
   top-level config files, plus the story file.
 - Both: the review ledger is written only through

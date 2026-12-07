@@ -238,7 +238,6 @@ flow is one session per phase.
   explicit axis values in the user's request count as an answer —
   never inferred ones.
 - Do NOT commit or push — setup-task only creates branches/worktrees.
-- Do NOT touch `legacy/**` — frozen historical code.
 - If any step fails, abort and report; do not auto-heal. An exit 3
   from `setup_task.py` is a stop for the user's decision, not a
   failure: print the blockers and the commands of step 2, and stop.
