@@ -16,101 +16,20 @@ loop runs a bug roster.
 
 **Runs on**: the worktree.
 **Input**: the issue (from the task facts).
-**Writes**: the diagnosis story, `docs/stories/QS-<N>.story.md` — written
-as soon as the diagnosis converges, committed at FINALIZE. May write
-explanation pages under `.qs/explain/` (gitignored). May file an Iceberg
-issue, and follow-up issues on the user's yes, both with
-`python scripts/qs/create_issue.py --parent <N>`; at FINALIZE may close
-the issue.
-**Output**: root cause, fix plan, red-test spec.
-**Next phase**: `implement-task` (a fix) or `finish-task` (closed as
-superseded, or no defect), chosen at FINALIZE.
+**Writes**: the diagnosis story, `docs/stories/QS-<N>.story.md`, and its
+review record when a review ran; on the user's yes, an Iceberg issue
+(`kind:feature,target:product`, a sub-issue carrying
+`Supersedes #<N>`) and follow-up issues.
+**Output**: root cause, fix plan (the files it expects to touch, its
+blast radius), red-test spec, or a `Fallback accepted: <reason>` line
+when no unit test can reproduce the bug.
+**Next phase**: `implement-task` (a fix) or `finish-task` (superseded by
+the Iceberg issue, or no defect), chosen at FINALIZE. A bug never
+splits.
 
-The loop is DIAGNOSE / REVIEW / TRIAGE / FINALIZE: evidence before
-hypotheses, hypotheses before the cause, the cause before the plan.
-
-### DIAGNOSE (default)
-
-- **Evidence** — ask the user for production data before theorising,
-  picking from the checklists below.
-- **Root cause** — read the code, form hypotheses, confirm or eliminate
-  each against the evidence. No fix plan until the root cause is stated
-  in one sentence with file and function references. With too little
-  evidence, ask; staying in DIAGNOSE across sessions is normal. A session
-  that finds a diagnosis story already written adopts it and resumes.
-- **Reproduction** — demonstrate the hypothesis live when you can, with
-  throwaway, uncommitted snippets. Always write the red-test spec: the
-  test file, the fixture data derived from the evidence, and the
-  assertion that fails today. When no unit test can reproduce the bug
-  (timing, hardware, a cloud API), the story says why, names the
-  alternative proof, and carries the line `Fallback accepted: <reason>`
-  once the user accepts it in the session.
-- **Fix plan** — short, derived from the diagnosis: the files it expects
-  to touch and a blast-radius statement. Implement may extend the list
-  with a reasoned progress note in the story; the review loop flags
-  unexplained extra files as must-fix. A diagnosis never splits.
-- **Iceberg check** — is the cause local, or the tip of something
-  generic? If generic, file one issue labelled
-  `kind:feature,target:product`, a sub-issue of the bug, carrying the
-  diagnosis and `Supersedes #<N>`; a re-run finds an open issue with that
-  marker and reuses it rather than filing a second one. Then the user
-  decides: close this bug as superseded, or ship a minimal containment
-  fix here.
-
-#### Generic evidence checklist
-
-- exact Home Assistant and integration versions
-- timeline; expected against observed; frequency, determinism
-- recent changes (upgrades, config edits, Home Assistant core bumps)
-- debug-level logs around the incident
-
-#### Quiet Solar evidence checklist
-
-- config-entry options, device setup
-- entity histories of the charger, car, solar and grid sensors
-- a `custom_components.quiet_solar` debug log
-- the solver's inputs around the incident
-
-### The diagnosis story
-
-Sections: **Symptom** · **Evidence** · **Root cause** · **Repro
-strategy** · **Fix plan** · **Iceberg check** · **Acceptance** (the red
-tests, or the fallback proof with its `Fallback accepted:` line) ·
-**Decisions** (one row per choice: decision, why, the alternative
-rejected) · **Open questions** when any (each with the provisional answer
-used) · **Follow-ups** when any (growth kept out of the fix, each with the
-issue offered for it).
-
-### REVIEW / TRIAGE (on demand)
-
-The mechanics of create-plan, with the diagnosis roster: round 1 runs
-`qs-diag-root-cause-skeptic` and `qs-diag-fix-minimalist` in parallel;
-round 2+ adds `qs-plan-delta-auditor`. Round 2 runs by itself, once, when
-round 1 accepted a `critical` finding. The diagnose agent triages the
-findings itself; only `discuss` findings go to the user. The questions
-come at the same three moments: intake (symptom, expected against
-actual, evidence at hand), the `discuss` batch, and the alignment check
-at FINALIZE (root cause, fix plan, red test).
-
-### FINALIZE — three exits, each confirmed by the user
-
-Commit the story when it changed. On the fix exit, write it first if it
-is not written yet: the fix loop needs it.
-
-1. **Fix** → `implement-task`.
-2. **Closed as superseded** (Iceberg): close the issue with
-   `gh issue close --comment` naming the superseding issue, whose body is
-   now the record of the diagnosis → `finish-task`.
-3. **No defect, or cannot diagnose** (works as intended, duplicate,
-   evidence exhausted): the user decides whether to close (with the
-   rationale) or leave open for more evidence. Either way, post the
-   diagnosis so far as an issue comment → `finish-task`.
-
-On exits 2 and 3, when a fix PR is open (`pr_number` from `context.py`),
-close it first (`gh pr close <pr_number> --comment "superseded — see
-issue"`): finish-task merges an open PR once its CI is green. If that
-close fails, stop before the handoff. finish-task then only cleans up;
-the issue is already handled.
+The diagnose prompt holds the whole protocol; it does not read this
+file. Its reviewers are `qs-diag-root-cause-skeptic` and
+`qs-diag-fix-minimalist`, plus `qs-plan-delta-auditor` from round 2 on.
 
 ---
 
