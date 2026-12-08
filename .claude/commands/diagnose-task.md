@@ -16,9 +16,9 @@ The phase diagnoses the bug (bug × product lane) into the story
 `docs/stories/QS-<N>.story.md` — the root cause in one sentence with
 its file and function, the fix plan, the red-test spec — has the
 diagnosis reviewers attack it when asked, and at finalize commits and
-pushes it and prints the command of the next phase: `implement-task`
-for the fix, or `finish-task` when the bug is superseded or is no
-defect.
+pushes it. For the fix it offers to start the `implement-task` session;
+when the bug is superseded or is no defect, it offers the finish
+instead, run as a `qs-finish-task` sub-agent.
 
 User request:
 $ARGUMENTS

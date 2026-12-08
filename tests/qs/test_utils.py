@@ -134,3 +134,33 @@ def test_table_cell_escapes_the_backslash_before_the_pipe() -> None:
 
     assert utils.table_cell("a|b") == "a\\|b"
     assert utils.table_cell("a\\|b") == "a\\\\\\|b"
+
+
+def test_git_common_dir_of_a_repository(tmp_path) -> None:
+    """QS-466: the shared helper finds ``<repo>/.git`` from inside the repository."""
+    import utils
+
+    repo = tmp_path / "repo"
+    (repo / "sub").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    assert utils.git_common_dir(repo / "sub") == (repo / ".git").resolve()
+
+
+def test_git_common_dir_is_none_for_a_missing_dir_or_outside_a_repo(tmp_path) -> None:
+    import utils
+
+    assert utils.git_common_dir(tmp_path / "missing") is None
+    outside = tmp_path / "plain"
+    outside.mkdir()
+    (outside / ".git").write_text("not a gitdir pointer\n")
+    assert utils.git_common_dir(outside) is None
+
+
+def test_git_common_dir_is_none_when_git_cannot_run(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import utils
+
+    def no_git(*_a: Any, **_k: Any) -> Any:
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(utils.subprocess, "run", no_git)
+    assert utils.git_common_dir(tmp_path) is None

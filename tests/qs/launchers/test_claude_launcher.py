@@ -1,9 +1,9 @@
 """Tests for ``scripts/qs/launchers/claude.py`` ``build_payload``.
 
-The Claude launcher now invokes ``claude --agent qs-<phase>`` instead of a
-bare ``claude`` (the old non-interactive Agent-tool path). Both the slash
-form and the bare phase name must resolve to the same agent (back-compat
-with callers like ``setup_task.py`` that still pass slash form).
+The phase pin, the CLI floor warning, and (QS-466) the launch of the next
+phase's session and its record. No test starts a real session: the
+launch tests fake ``subprocess.run``, and the conftest points the record
+under a temporary directory.
 """
 
 from __future__ import annotations
@@ -11,67 +11,23 @@ from __future__ import annotations
 import json
 import os
 import stat
-import tempfile
+import subprocess
 from pathlib import Path
 
 import pytest
 
 
-def _read_script(new_context: str) -> str:
-    """``new_context`` is a ``sh /tmp/qs_launch_<N>.sh`` one-liner; read the script."""
-    assert new_context.startswith("sh "), f"unexpected new_context: {new_context!r}"
-    script_path = new_context[len("sh "):]
-    return Path(script_path).read_text()
-
-
-def test_build_payload_emits_agent_flag_for_bare_phase() -> None:
-    """``next_cmd='create-plan'`` produces a script invoking ``claude --agent qs-create-plan``."""
+def test_build_payload_resolves_bare_and_slash_phase_to_the_same_agent() -> None:
+    """Both forms of ``next_cmd`` give ``qs-create-plan``; the manual command names it."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    payload = claude_launcher.build_payload(
-        "/tmp/work",
-        42,
-        "Fix bug",
-        next_cmd="create-plan",
-    )
-
-    assert payload["agent"] == "qs-create-plan"
-    assert payload["same_context"] == "create-plan"
-
-    script = _read_script(payload["new_context"])
-    assert "claude " in script
-    assert "--agent qs-create-plan" in script
-
-
-def test_build_payload_emits_agent_flag_for_slash_phase() -> None:
-    """Slash form maps to the same agent (back-compat for older callers)."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    payload = claude_launcher.build_payload(
-        "/tmp/work",
-        42,
-        "Fix bug",
-        next_cmd="/create-plan",
-    )
-    assert payload["agent"] == "qs-create-plan"
-    # ``same_context`` is preserved verbatim so the fallback path the
-    # orchestrator prints stays intact.
-    assert payload["same_context"] == "/create-plan"
-    script = _read_script(payload["new_context"])
-    assert "--agent qs-create-plan" in script
-
-
-def test_build_payload_back_compat_bare_and_slash_agree_on_agent() -> None:
-    """Bare and slash forms resolve to the same agent."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    bare = claude_launcher.build_payload(
-        "/tmp/work", 42, "Fix bug", next_cmd="create-plan",
-    )
-    slash = claude_launcher.build_payload(
-        "/tmp/work", 42, "Fix bug", next_cmd="/create-plan",
-    )
+    bare = claude_launcher.build_payload("/tmp/work", 42, "Fix bug", next_cmd="create-plan")
+    slash = claude_launcher.build_payload("/tmp/work", 42, "Fix bug", next_cmd="/create-plan")
     assert bare["agent"] == slash["agent"] == "qs-create-plan"
+    assert "--agent qs-create-plan" in bare["message"]
+    # The slash form is turned into the phase name once (first prompt, title).
+    assert bare["message"] == slash["message"]
+    assert "'Start the create-plan phase.'" in slash["message"]
 
 
 def test_build_payload_unknown_phase_raises() -> None:
@@ -84,94 +40,35 @@ def test_build_payload_unknown_phase_raises() -> None:
         )
 
 
-def test_build_payload_script_is_under_tempdir_and_executable() -> None:
-    """Generated script lives under tempfile.gettempdir() and is owner-executable."""
+def test_session_title() -> None:
+    """QS-466 C2: ``QS_<N> <phase word> <short name>``."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    payload = claude_launcher.build_payload(
-        "/tmp/work", 99, "Some title", next_cmd="implement-task",
-    )
-    new_context = payload["new_context"]
-    assert new_context.startswith("sh ")
-    script_path = Path(new_context[len("sh "):])
-    # Path must be under the system tempdir
-    assert str(script_path).startswith(tempfile.gettempdir())
-    # Executable-by-owner is the contract that actually matters for
-    # ``sh /tmp/qs_launch_<N>.sh`` to run. We avoid asserting an exact mode
-    # (``0o755``) because a developer's umask can shift the group/other
-    # bits and break the test without breaking the launcher.
-    mode = script_path.stat().st_mode
-    assert mode & stat.S_IXUSR, f"script not executable by owner: {oct(mode)}"
-    assert mode & 0o700 == 0o700, f"owner must have rwx; got: {oct(mode & 0o777)}"
+    assert claude_launcher.session_title(466, "/create-plan", "launch agents auto") == "QS_466 plan launch agents auto"
+    assert claude_launcher.session_title(7, "diagnose-task", "x") == "QS_7 diag x"
+    assert claude_launcher.session_title(7, "implement-setup-task", "x") == "QS_7 implem x"
 
 
-def test_build_payload_preserves_launch_opts_and_workdir() -> None:
-    """``CLAUDE_LAUNCH_OPTS`` keeps its permissions flag and carries no ``--model`` (QS-358 D9)."""
+def test_launch_argv_has_no_model_and_no_permission_flag() -> None:
+    """QS-466 C1: the exact argv; no ``--model``, ``--permission-mode`` or skip flag."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    payload = claude_launcher.build_payload(
-        "/tmp/work",
-        7,
-        "Title",
-        next_cmd="finish-task",
-    )
-    script = _read_script(payload["new_context"])
-    assert "/tmp/work" in script
-    # CLAUDE_LAUNCH_OPTS keeps this default — change here is intentional and
-    # caught by this assertion. No ``--model``: the model comes from each
-    # agent's frontmatter, rendered from scripts/qs/models.py (QS-358 D9).
-    assert "--dangerously-skip-permissions" in script
-    assert "--model" not in script
-    # Stable layout invariant: ``--agent`` appears after CLAUDE_LAUNCH_OPTS
-    # in the rendered command line. (CLI flag ORDER is independent in
-    # argparse-style parsers — this is a layout/cosmetic check, not a
-    # semantic requirement.)
-    assert script.index("--dangerously-skip-permissions") < script.index("--agent")
+    argv = claude_launcher.launch_argv("qs-implement-task", "QS_1 implem a b", "/implement-task")
+    assert argv == [
+        "claude", "--bg", "--agent", "qs-implement-task", "-n", "QS_1 implem a b",
+        "--remote-control", "QS_1 implem a b", "Start the implement-task phase.",
+    ]
 
 
-# --------------------------------------------------------------------------- #
-# Shell-escaping regression — lock that the agent name reaches the script via
-# ``shlex.quote`` so a hypothetical agent name with whitespace or quotes
-# cannot break the shell command. The current mapping never produces
-# metacharacters; this test guards the contract anyway. Review-fix #11.
-#
-# Round-2 review-fix #02 NTH7: this used to reach into the private
-# ``_claude_command`` helper (ruff ``SLF001``). The refactored version
-# monkeypatches the resolver so the synthetic agent name flows through
-# the public ``build_payload`` API instead.
-# --------------------------------------------------------------------------- #
-
-
-def test_build_payload_shlex_quotes_agent_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``build_payload`` must shlex.quote whatever the resolver returns."""
+def test_manual_command_quotes_every_part() -> None:
     import shlex
 
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    # Inject a synthetic agent name via the public path — the resolver is
-    # what build_payload consults, so monkeypatching it puts a value with
-    # metacharacters into the shell command without reaching for any
-    # private helper.
-    monkeypatch.setattr(
-        claude_launcher,
-        "resolve_agent_for_next_cmd",
-        lambda _next_cmd: "qs-test agent's-name",
-    )
-    # The synthetic agent has no model-policy row (QS-358); stub the class
-    # lookup so this test stays about quoting.
-    monkeypatch.setattr(claude_launcher.models, "resolve", lambda _lane, _stem: "deep")
-    payload = claude_launcher.build_payload(
-        "/tmp/work", 99, "Title", next_cmd="create-plan",
-    )
-    script = _read_script(payload["new_context"])
-
-    expected_safe = shlex.quote("qs-test agent's-name")
-    assert expected_safe in script, (
-        f"Expected shlex-quoted agent in script; got: {script!r}"
-    )
-    # And the raw form (with unescaped space + apostrophe) must NOT appear
-    # outside the quoted block.
-    assert "qs-test agent's-name " not in script.replace(expected_safe, "")
+    argv = claude_launcher.launch_argv("qs-test agent's-name", "QS_1 plan it's", "create-plan")
+    line = claude_launcher.manual_command("/tmp/a dir", argv)
+    assert line.startswith("cd '/tmp/a dir' && claude --bg")
+    assert shlex.split(line) == ["cd", "/tmp/a dir", "&&", *argv]
 
 
 # --------------------------------------------------------------------------- #
@@ -756,9 +653,9 @@ def test_write_failure_reports_unpinned_and_survives(
         str(work_dir), 311, "Title", next_cmd="create-plan",
     )
 
-    # The handoff itself survives — the launcher one-liner is still built.
+    # The handoff itself survives — the manual command is still built.
     assert payload["phase_agent_pinned"] is False
-    assert payload["new_context"].startswith("sh ")
+    assert payload["message"].startswith("Not started.")
     assert not (work_dir / SETTINGS_REL).exists()
     assert "warning:" in capsys.readouterr().err
 
@@ -1890,97 +1787,399 @@ def test_autouse_guard_prevents_claude_subprocess(
 
 
 # --------------------------------------------------------------------------- #
-# QS-372 AC1 — ``handoff_text``: the Claude user-facing handoff block is
-# produced by the launcher, ready to print, instead of being re-typed in
-# every phase template. The goldens below are literal templates copied from
-# the pre-QS-372 rendered handoff block (the story's Task-0
-# extract), except the new unpinned notice (``_GUI_UNPINNED_BLOCK``, QS-372
-# AC6 (3)), filled only with payload/test values so they depend on neither
-# the temp dir nor the model policy table.
+# QS-466 — the launch of the next phase's session, and its record.
 # --------------------------------------------------------------------------- #
 
-_GOLDEN_HEAD = """\
-Next phase: {phase}.
-
-Preferred (opens a fresh interactive `claude --agent qs-{phase}` session):
-  {new_context}
-"""
-
-_GOLDEN_FALLBACK = """
-Fallback (stay in this session, degraded one-shot UX via the Agent tool —
-kept for any chat without a CLI launcher; the GUI can instead run the phase
-agent directly, see `docs/workflow/harness.md`):
-  /{phase}
-"""
-
-_GOLDEN_GUI_PINNED = """
-[Claude Code GUI] the worktree should now be pinned to `qs-{phase}` in
-`.claude/settings.local.json` (the payload's `phase_agent_pinned` reports
-whether that write happened — it is always skipped on a main checkout).
-The GUI displays the active agent nowhere, so if the phase looks wrong,
-use the Preferred line above, where `--agent` always wins.
-  • **New session** (not a restored one — the GUI reopens the last session)
-  • Select directory `{work_dir}`
-  • Name it `QS_{issue} {phase}`
-  • **Pick model `{phase_model}`** in the model picker (the GUI ignores
-    the agent's model — see harness.md); if the picker does not offer it,
-    use the Preferred `--agent` line above (its frontmatter pins the model)
-  • See `docs/workflow/harness.md` →
-    "GUI launch surface (Claude Code Desktop)"."""
-
-_GOLDEN_GUI_UNPINNED = """
-[Claude Code GUI] the phase pin was not written (`phase_agent_pinned`
-is false), and the worktree may still carry the previous phase's pin —
-use the Preferred `--agent` line above, which is correct either way."""
+_FULL_ID = "d689aff2-394c-4003-8f18-00aa9692ed24"
 
 
-def test_handoff_text_golden_pinned(tmp_path: Path) -> None:
-    """Pinned: head, fallback, full GUI block."""
+class _Claude:
+    """A fake ``claude`` behind ``subprocess.run``: records each call, answers by sub-command.
+
+    Every other command (git, through the shared ``subprocess`` module) runs
+    for real. ``bg`` is what ``claude --bg`` does: a ``CompletedProcess`` or
+    an exception to raise; ``agents`` is the ``claude agents --json`` list.
+    """
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, *, bg: object = None, agents: object = None) -> None:
+        from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+        self.calls: list[tuple[list[str], dict]] = []
+        self.bg = bg if bg is not None else _proc(0, stdout="backgrounded · d689aff2 · QS_466 plan x\n")
+        self.agents = agents if agents is not None else [{"id": "d689aff2", "sessionId": _FULL_ID, "kind": "background"}]
+        self.on_bg = None
+        real_run = claude_launcher.subprocess.run
+
+        def fake_run(cmd, *args, **kwargs):
+            if not (isinstance(cmd, list) and cmd[:1] == ["claude"]):
+                return real_run(cmd, *args, **kwargs)
+            self.calls.append((list(cmd), kwargs))
+            if cmd[1] == "--bg":
+                if self.on_bg is not None:
+                    self.on_bg()
+                if isinstance(self.bg, BaseException):
+                    raise self.bg
+                return self.bg
+            if cmd[1:] == ["agents", "--json"]:
+                return _proc(0, stdout=json.dumps(self.agents))
+            raise AssertionError(f"unexpected claude call {cmd}")
+
+        monkeypatch.setattr(claude_launcher.subprocess, "run", fake_run)
+
+    def bg_calls(self) -> list[tuple[list[str], dict]]:
+        return [call for call in self.calls if call[0][1] == "--bg"]
+
+
+def _proc(code: int, stdout: str = "", stderr: str = "") -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess(["claude"], code, stdout=stdout, stderr=stderr)
+
+
+def _record(records: Path, issue: int) -> dict:
+    return json.loads((records / f"QS_{issue}.json").read_text(encoding="utf-8"))
+
+
+def test_launch_runs_the_background_command_in_the_work_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """AC-1: exactly C1's argv, the work dir as cwd, stdin closed — from another directory."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    work_dir = _fake_worktree(tmp_path, agent="qs-finish-task")
+    work_dir = _fake_worktree(tmp_path / "wt")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    fake = _Claude(monkeypatch)
     payload = claude_launcher.build_payload(
-        str(work_dir), 372, "Title", next_cmd="finish-task",
+        str(work_dir), 466, "Ignored title", next_cmd="/create-plan", short_name="launch agents auto", launch=True,
     )
-    assert payload["phase_agent_pinned"] is True
-    fill = {
-        "phase": "finish-task",
-        "new_context": payload["new_context"],
-        "work_dir": str(work_dir),
-        "issue": 372,
-        "phase_model": payload["phase_model"],
+    [(argv, kwargs)] = fake.bg_calls()
+    assert argv == [
+        "claude", "--bg", "--agent", "qs-create-plan", "-n", "QS_466 plan launch agents auto",
+        "--remote-control", "QS_466 plan launch agents auto", "Start the create-plan phase.",
+    ]
+    assert kwargs["cwd"] == str(work_dir)
+    assert kwargs["stdin"] is subprocess.DEVNULL
+    assert kwargs["timeout"] == 60
+    assert payload["launch_error"] is None
+    assert payload["message"] == (
+        'Started "QS_466 plan launch agents auto" (session d689aff2). '
+        "It is in the desktop app's sidebar and on the phone.\n"
+        "In a terminal: claude attach d689aff2"
+    )
+
+
+def test_a_launch_is_recorded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path) -> None:
+    """AC-4: phase, short id, full session id and title are appended; the short name is stored."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    _Claude(monkeypatch)
+    claude_launcher.build_payload(
+        str(tmp_path), 466, "Claude Code automatic sessions start", next_cmd="implement-setup-task", launch=True,
+    )
+    assert _record(_record_under_tmp, 466) == {
+        "short_name": "claude code automatic",
+        "sessions": [
+            {
+                "phase": "implement-setup-task",
+                "id": "d689aff2",
+                "session_id": _FULL_ID,
+                "title": "QS_466 implem claude code automatic",
+            }
+        ],
     }
-    expected = (_GOLDEN_HEAD + _GOLDEN_FALLBACK + _GOLDEN_GUI_PINNED).format(**fill)
-    assert payload["handoff_text"] == expected
-    assert not payload["handoff_text"].endswith("\n")
 
 
-def test_handoff_text_golden_unpinned(tmp_path: Path) -> None:
-    """Pin skipped: no GUI bullets, the one-line stale-pin notice instead."""
+def test_a_session_not_listed_is_recorded_without_its_full_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path,
+) -> None:
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    # No agent file / no linked-worktree marker → guard skips the pin.
-    payload = claude_launcher.build_payload(
-        str(tmp_path), 372, "Title", next_cmd="finish-task",
-    )
-    assert payload["phase_agent_pinned"] is False
-    fill = {"phase": "finish-task", "new_context": payload["new_context"]}
-    expected = (_GOLDEN_HEAD + _GOLDEN_FALLBACK).format(**fill) + _GOLDEN_GUI_UNPINNED
-    assert payload["handoff_text"] == expected
-    assert "New session" not in payload["handoff_text"]
+    _Claude(monkeypatch, agents=[{"pid": 1, "kind": "interactive", "sessionId": "x"}])
+    claude_launcher.build_payload(str(tmp_path), 9, "T", next_cmd="create-plan", short_name="a b", launch=True)
+    [session] = _record(_record_under_tmp, 9)["sessions"]
+    assert session["id"] == "d689aff2"
+    assert session["session_id"] is None
 
 
-def test_handoff_text_has_no_trailing_whitespace() -> None:
+@pytest.mark.parametrize(
+    ("bg", "error"),
+    [
+        (None, "no directory"),
+        (FileNotFoundError("claude"), "claude was not found"),
+        (_proc(1, stdout="Usage…\n", stderr="error: unknown option '--bg'\n\n"), "error: unknown option '--bg'"),
+        (_proc(2, stdout="first\nlast stdout line\n"), "last stdout line"),
+        (_proc(3), "exit 3"),
+        (subprocess.TimeoutExpired(cmd="claude", timeout=60), "timed out after 60 s"),
+        (PermissionError(13, "Permission denied"), "Permission denied"),
+        (_proc(0, stdout="\nsomething else\nmore\n"), "unexpected output: something else"),
+        (_proc(0, stdout=""), "unexpected output: (none)"),
+    ],
+)
+def test_a_failed_launch_gives_the_manual_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, bg: object, error: str,
+) -> None:
+    """AC-5: a failed launch is a ``launch_error`` and the fourth form; nothing is recorded."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    text = claude_launcher._handoff_text(
-        agent="qs-implement-task",
-        new_context="sh /tmp/qs_launch_372.sh",
-        work_dir="/tmp/wt",
-        issue=372,
-        phase_model="claude-opus-4-8",
-        pinned=False,
+    work_dir = tmp_path / "missing" if bg is None else tmp_path
+    fake = _Claude(monkeypatch, bg=bg if bg is not None else _proc(0, stdout="backgrounded · x"))
+    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n", launch=True)
+    assert payload["launch_error"] is not None and error in payload["launch_error"]
+    argv = claude_launcher.launch_argv("qs-create-plan", "QS_5 plan s n", "create-plan")
+    assert payload["message"] == (
+        f"The session did not start: {payload['launch_error']}\n"
+        "It may have started anyway: look for it with claude agents before starting it by hand.\n"
+        "To start it by hand (the finish will not remove a session started this way):\n"
+        f"  {claude_launcher.manual_command(str(work_dir), argv)}"
     )
-    assert text.startswith("Next phase: implement-task.\n")
-    for line in text.split("\n"):
-        assert line == line.rstrip(), f"trailing whitespace: {line!r}"
+    assert _record(_record_under_tmp, 5)["sessions"] == []
+    if bg is None:
+        assert fake.bg_calls() == []
+
+
+def test_without_launch_nothing_is_started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """AC-6: no ``claude --bg``; the pin is written; the "Not started" form."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    work_dir = _fake_worktree(tmp_path)
+    fake = _Claude(monkeypatch)
+    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
+    assert fake.calls == []
+    assert payload["phase_agent_pinned"] is True
+    assert _settings(work_dir)["agent"] == "qs-create-plan"
+    assert payload["launch_error"] is None
+    argv = claude_launcher.launch_argv("qs-create-plan", "QS_5 plan s n", "create-plan")
+    assert payload["message"] == (
+        "Not started. To start it by hand (the finish will not remove a session started this way):\n"
+        f"  {claude_launcher.manual_command(str(work_dir), argv)}"
+    )
+
+
+def test_the_pin_is_written_before_the_launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """AC-7."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    work_dir = _fake_worktree(tmp_path, agent="qs-implement-task")
+    fake = _Claude(monkeypatch)
+    seen: list[str] = []
+    fake.on_bg = lambda: seen.append(_settings(work_dir)["agent"])
+    claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="implement-task", launch=True)
+    assert seen == ["qs-implement-task"]
+
+
+def test_the_payload_has_no_hand_off_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """AC-8: the five keys of C5, and no launcher script under the temporary directory."""
+    import tempfile
+
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    before = set(Path(tempfile.gettempdir()).glob("qs_launch_*"))
+    _Claude(monkeypatch)
+    for launch in (False, True):
+        payload = claude_launcher.build_payload(str(tmp_path), 8, "T", next_cmd="create-plan", launch=launch)
+        assert set(payload) == {"agent", "phase_agent_pinned", "phase_model", "launch_error", "message"}
+    assert set(Path(tempfile.gettempdir()).glob("qs_launch_*")) == before
+
+
+def test_a_phase_already_running_is_not_started_twice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path,
+) -> None:
+    """AC-15: a recorded session of this phase that is still listed is pointed to, not doubled."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    path = _record_under_tmp / "QS_6.json"
+    record = sessions.empty()
+    record["short_name"] = "s n"
+    sessions.add_session(record, phase="create-plan", id="old00000", session_id=None, title="QS_6 plan s n")
+    sessions.add_session(record, phase="implement-task", id="d689aff2", session_id=_FULL_ID, title="QS_6 implem s n")
+    sessions.save(path, record)
+    fake = _Claude(monkeypatch)
+    payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="/implement-task", launch=True)
+    assert fake.bg_calls() == []
+    assert payload["launch_error"] is None
+    assert payload["message"] == (
+        '"QS_6 implem s n" is already running (session d689aff2). Open it and tell it to go on.'
+    )
+    assert len(_record(_record_under_tmp, 6)["sessions"]) == 2
+
+
+def test_a_recorded_session_no_longer_listed_is_started_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path,
+) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    record = sessions.empty()
+    sessions.add_session(record, phase="create-plan", id="gone0000", session_id=None, title="QS_6 plan s n")
+    sessions.save(_record_under_tmp / "QS_6.json", record)
+    fake = _Claude(monkeypatch)
+    claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
+    assert len(fake.bg_calls()) == 1
+    assert [s["id"] for s in _record(_record_under_tmp, 6)["sessions"]] == ["gone0000", "d689aff2"]
+
+
+@pytest.mark.parametrize("where", ["no record path", "save fails"])
+def test_a_session_started_but_not_recorded_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str,
+) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    if where == "no record path":
+        monkeypatch.setattr(sessions, "record_path", lambda _w, _i: None)
+    else:
+        blocker = tmp_path / "blocker"
+        blocker.write_text("x")
+        monkeypatch.setattr(sessions, "record_path", lambda _w, _i: blocker / "QS_1.json")
+    _Claude(monkeypatch)
+    payload = claude_launcher.build_payload(str(tmp_path), 1, "T", next_cmd="create-plan", launch=True)
+    assert payload["launch_error"] is None
+    assert payload["message"].endswith("Not recorded: the finish will not remove it (claude rm d689aff2).")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        FileNotFoundError("claude"),
+        _proc(1, stderr="boom"),
+        _proc(0, stdout="{not json"),
+        _proc(0, stdout='{"id": "x"}'),
+    ],
+)
+def test_listed_sessions_is_none_on_any_failure(monkeypatch: pytest.MonkeyPatch, answer: object) -> None:
+    """F-004: a listing that cannot be read is ``None``, never taken for "nothing is running"."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    def fake_run(cmd, *a, **k):
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(claude_launcher.subprocess, "run", fake_run)
+    assert claude_launcher.listed_sessions() is None
+
+
+def test_listed_sessions_keeps_the_background_ones(monkeypatch: pytest.MonkeyPatch) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    entries = [
+        {"kind": "interactive", "sessionId": "i-full"},
+        {"id": "aaaa1111", "sessionId": "aaaa1111-full"},
+        {"id": "bbbb2222"},
+        "garbage",
+    ]
+    seen: dict = {}
+
+    def fake_run(cmd, *a, **k):
+        seen.update(cmd=cmd, **k)
+        return _proc(0, stdout=json.dumps(entries))
+
+    monkeypatch.setattr(claude_launcher.subprocess, "run", fake_run)
+    assert claude_launcher.listed_sessions() == {"aaaa1111": "aaaa1111-full", "bbbb2222": None}
+    assert seen["cmd"] == ["claude", "agents", "--json"]
+    assert seen["stdin"] is subprocess.DEVNULL and seen["timeout"] == 30
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        (_proc(0), None),
+        (_proc(1, stdout="No session matching 'abcd1234'\n"), None),
+        (_proc(1, stderr="No session matching 'abcd1234'\n"), None),
+        (_proc(1, stderr="permission denied\n"), "permission denied"),
+        (FileNotFoundError("claude"), "claude was not found"),
+        (subprocess.TimeoutExpired(cmd="claude", timeout=30), "timed out after 30 s"),
+    ],
+)
+def test_remove_session(monkeypatch: pytest.MonkeyPatch, answer: object, expected: str | None) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    seen: dict = {}
+
+    def fake_run(cmd, *a, **k):
+        seen.update(cmd=cmd, **k)
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(claude_launcher.subprocess, "run", fake_run)
+    assert claude_launcher.remove_session("abcd1234") == expected
+    assert seen["cmd"] == ["claude", "rm", "abcd1234"]
+    assert seen["stdin"] is subprocess.DEVNULL
+
+
+def test_a_phase_whose_listing_cannot_be_read_is_not_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path,
+) -> None:
+    """F-004: a recorded session of this phase and an unreadable listing: nothing starts, a launch_error says why."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    record = sessions.empty()
+    sessions.add_session(record, phase="implement-task", id="d689aff2", session_id=None, title="QS_6 implem s n")
+    sessions.save(_record_under_tmp / "QS_6.json", record)
+    fake = _Claude(monkeypatch, agents="not a list")
+    payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="implement-task", launch=True)
+    assert fake.bg_calls() == []
+    assert payload["launch_error"] == (
+        "the running sessions could not be read (claude agents --json), and a session of this phase "
+        "is recorded (d689aff2): not starting a second one"
+    )
+    assert payload["message"].startswith(f"The session did not start: {payload['launch_error']}\n")
+
+
+def test_an_unreadable_listing_after_the_launch_records_no_full_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path,
+) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    _Claude(monkeypatch, agents="not a list")
+    payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
+    assert payload["launch_error"] is None
+    assert _record(_record_under_tmp, 6)["sessions"][0]["session_id"] is None
+
+
+def test_the_other_implement_phase_counts_as_running(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path,
+) -> None:
+    """F-005: the guard compares phase words: implement-setup-task running blocks implement-task."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    record = sessions.empty()
+    sessions.add_session(
+        record, phase="implement-setup-task", id="d689aff2", session_id=_FULL_ID, title="QS_6 implem s n"
+    )
+    sessions.save(_record_under_tmp / "QS_6.json", record)
+    fake = _Claude(monkeypatch)
+    payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="implement-task", launch=True)
+    assert fake.bg_calls() == []
+    assert "is already running (session d689aff2)" in payload["message"]
+
+
+def test_the_record_is_locked_during_the_launch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path,
+) -> None:
+    """F-016: load, launch and save run under the record's lock, so two hand-offs cannot both launch."""
+    import fcntl
+
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    fake = _Claude(monkeypatch)
+    held: list[bool] = []
+
+    def try_the_lock() -> None:
+        with open(sessions.lock_path(_record_under_tmp / "QS_6.json"), "a") as other:
+            try:
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                held.append(True)
+            else:
+                held.append(False)
+                fcntl.flock(other, fcntl.LOCK_UN)
+
+    fake.on_bg = try_the_lock
+    claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
+    assert held == [True]

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Emit the handoff payload for the next phase.
+"""Hand off to the next phase: render the agents, pin the phase, and with ``--launch`` start its session.
 
-A phase ends by calling this script to build the launcher payload of the
-phase that follows.
+A phase ends by calling this script. Without ``--launch`` it renders the
+worktree's agents, writes the phase pin and starts nothing; with it, it
+then starts the next phase's session in the background and records it
+(``launchers/claude.py``, QS-466).
 
 Usage::
 
@@ -10,7 +12,12 @@ Usage::
         --next-cmd "/create-plan" \\
         --work-dir /path/to/worktree \\
         --issue 42 \\
-        --title "Story 3.2: foo bar"
+        --title "Story 3.2: foo bar" \\
+        [--launch]
+
+Output: JSON with ``agent``, ``phase_agent_pinned``, ``phase_model``,
+``launch_error`` (why the launch failed, else ``null``) and ``message``
+(the text to show the user as it is). A failed launch is exit 0.
 
 ``--next-cmd`` accepts both ``/create-plan`` and ``create-plan``; it is
 resolved through ``launchers/phases.py`` (a static dict, so this script
@@ -39,7 +46,7 @@ from utils import output_json  # type: ignore[import-not-found]
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Emit the handoff payload for the next phase.")
+    parser = argparse.ArgumentParser(description="Hand off to the next phase; --launch starts its session.")
     parser.add_argument(
         "--next-cmd",
         required=True,
@@ -48,6 +55,11 @@ def main() -> None:
     parser.add_argument("--work-dir", required=True, help="Worktree the new session should open in")
     parser.add_argument("--issue", type=int, required=True)
     parser.add_argument("--title", required=True)
+    parser.add_argument(
+        "--launch",
+        action="store_true",
+        help="Start the next phase's session (the user said yes); without it nothing is started.",
+    )
     args = parser.parse_args()
 
     # In main() rather than an argparse ``type=``: this script reports user
@@ -108,6 +120,7 @@ def main() -> None:
             args.title,
             next_cmd=args.next_cmd,
             lane=lane,
+            launch=args.launch,
         )
     except UnknownPhaseError as exc:
         output_json(

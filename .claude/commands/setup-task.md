@@ -1,15 +1,16 @@
 ---
-description: Create GitHub issue + feature branch QS_<N> + worktree, then print the launcher for the new session. `--auto` sets up the most recently unblocked issue; an open or abandoned blocker stops the setup.
+description: Propose the lane and a short name in one question, then create the GitHub issue + feature branch QS_<N> + worktree and start the next phase's session. `--auto` sets up the most recently unblocked issue; an open or abandoned blocker stops the setup.
 ---
 
-This command runs the setup phase as a sub-agent in this session, in one
-shot: it cannot ask you questions, so name the lane in your request (bug,
-feature, harness bug, harness feature). For an interactive session, run
-`claude --agent qs-setup-task` in the main checkout.
+Set a task up from the main checkout. For a dedicated session, run
+`claude --agent qs-setup-task` there instead.
 
-Use the **qs-setup-task** subagent to handle this. Pass the user's full
-request verbatim as the task description, and print its final message
-(the worktree and the launcher for the next phase) as it is.
+Run it yourself, in this session, without the `Agent` tool: setup asks
+one question before it creates anything, and a sub-agent cannot ask.
+This session's model runs it, which is fine: the work is one script.
 
-User request:
-$ARGUMENTS
+Follow the body of `.claude/agents/qs-setup-task.md`; skip its
+frontmatter, task facts and reference map. If the file does not exist,
+run `python scripts/qs/render_agents.py` first.
+
+User request: $ARGUMENTS

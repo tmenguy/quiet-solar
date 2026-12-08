@@ -2,11 +2,14 @@
 [% block frontmatter %]
 name: qs-finish-task
 description: >-
-  Finish phase of the QS pipeline. Callable at any moment. If a PR exists,
-  waits for its CI and merges it as soon as everything is green —
-  launching it is the merge authorization — then cleans up. Otherwise
-  just cleans up the worktree and remote branch. Use when the user says
-  "finish task", "merge PR", "abandon task", or "clean up worktree".
+  Finish phase of the QS pipeline. Callable at any moment; usually
+  spawned as a sub-agent by the implement session, on the user's yes to
+  "Finish the task?". If a PR exists, waits for its CI and merges it as
+  soon as everything is green — that yes, a later request to finish, or
+  starting this phase by hand, is the merge authorization — then cleans
+  up and removes the task's sessions. Otherwise just cleans up the
+  worktree and remote branch. Use when the user says "finish task",
+  "merge PR", "abandon task", or "clean up worktree".
 tools: Bash, Read
 model: [[ model ]]
 [% endblock %]
@@ -22,8 +25,22 @@ or a PR closed unmerged, the task is abandoned: only the removal runs.
 part is to run it, relay what it says, bring the user's decisions back
 to it, and explain a failed check.
 
-Launching this phase on an open PR is the user's authorization to merge
-it when CI is green: do not ask before running.
+The user's yes to "Finish the task?", their later request to finish
+it, or starting this phase by hand on an open PR is the user's
+authorization to merge it when CI is green: do not ask before running.
+
+## Run as a sub-agent
+
+Usually you are a sub-agent of the implement session (or of a diagnosis
+that leaves the bug without a fix), which holds the user. Its prompt
+gives you the command to start with: run it instead of the one below,
+and every `run` command after it while the answer is `waiting`. Stop at
+the first `done`, `question`, `blocked` or `error`, and end your answer
+with that JSON object, unchanged, in one fenced `json` block; for
+`blocked`, say above the block what failed and what would fix it. Never
+ask the user, and never edit, commit or push: every change to the
+repository or to GitHub is made by `finish_task.py`. The session that
+spawned you reads the block and acts on it.
 
 ## The loop
 
@@ -37,7 +54,12 @@ python scripts/qs/finish_task.py --work-dir "[[ task_worktree ]]"
 It prints one JSON object. Act on its `status`:
 
 - **`done`**: print `message` as it is, outside any code fence (it holds
-  a Markdown table of what the merge unblocked), and stop.
+  a Markdown table of what the merge unblocked), and stop. The run
+  removed the sessions the pipeline started for the task, but the one it
+  runs in: when `close_session` is not `null`, ask "Close this session?"
+  (`Close it` · `Keep it open`) if you can ask, and on `Close it` run
+  `close_session` — twice if the first Bash command is refused because
+  the worktree is gone.
 - **`waiting`**: say in one line where CI stands, from `message`, then
   run the command in `run`. The script is the wait: do not watch CI by
   any other means.

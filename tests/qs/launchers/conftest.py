@@ -101,3 +101,26 @@ def real_cli_floor_guard(
     monkeypatch.setattr(
         claude_launcher, "_warn_if_cli_below_floor", _neutralize_cli_floor_guard,
     )
+
+
+@pytest.fixture(autouse=True)
+def _record_under_tmp(
+    _add_scripts_qs_to_syspath: None,
+    request: pytest.FixtureRequest,
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Path | None:
+    """QS-466: no launcher test reads or writes the repository's own ``.git/qs-sessions/``.
+
+    ``sessions.record_path`` points into a fresh temporary directory, kept
+    out of ``tmp_path`` (often the work dir itself). ``test_sessions.py``
+    tests the real function, so it is left alone there. Returns the
+    directory the records go to.
+    """
+    if request.module.__name__.endswith("test_sessions"):
+        return None
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    records = tmp_path_factory.mktemp("qs-sessions")
+    monkeypatch.setattr(sessions, "record_path", lambda _work_dir, issue: records / f"QS_{issue}.json")
+    return records
