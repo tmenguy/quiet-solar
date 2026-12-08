@@ -12,6 +12,22 @@
         "F-001": "new",
         "F-002": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "f50e8b83ee4b4b6186eddae9a15f0cff5bacb51b",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-001": "resolved",
+        "F-002": "resolved"
+      }
     }
   ],
   "findings": [
@@ -31,7 +47,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -46,6 +62,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (a) forget and warn when the worktree directory was absent before the run, even when worktree-setup.sh exits non-zero (pre-run exists() back as 'absent before -> fresh')"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:388"
         }
       ]
     },
@@ -65,7 +87,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -80,6 +102,148 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:305"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:388-397",
+      "title": "[discuss] A setup whose script rebuilds an existing worktree and then fails keeps the earlier setup's sessions (F-001 for the rebuild case)",
+      "note": "Traced. This is the same class as F-001 (a failed setup fixed by hand, which the story does not claim to handle), but for the rebuild case, which the user's 'absent before the run' decision did not cover. So it is NEW, not REOPENS. Decision to take: (a) on a non-zero exit, also forget when stdout shows a recovery-arm line ('Removing tracked worktree to recover...' or 'Removing stale directory to recover...'). That changes Contract C-2 and makes one more script line a contract (comment plus real-git test). (b) Accept the gap and record it under Risks.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:397",
+      "reproduces_when": "the record holds a live session from an earlier setup. The clean QS_<N> worktree has no upstream or is on another branch, so worktree-setup.sh:231-246 removes it and rebuilds it, then `git push -u` fails (:525-533, exit 1). worktree_absent is False (setup_task.py:388), so the record is left alone. The user runs the suggested `git push -u origin QS_<N>`. The next setup_task.py <N> run gets the early-return line (:133), so worktree_kept=True and the stale session is kept.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) on a non-zero exit, also forget when stdout holds the script's recovery-arm line ('Removing ... to recover...'); comment on the script line, real-git test, Contract C-2 updated"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:401-402",
+      "title": "Failure detail joins the warning suffix badly: doubled period or leading '. Warning:'",
+      "note": "Cosmetic only: the punctuation of the error text. No data is lost and the warning still names each session; _fail_render (:241) joins its warnings the same way.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:401",
+      "reproduces_when": "a failed setup with the worktree absent and a recorded session, where the script's last output ends in '.' (e.g. worktree-setup.sh:127 '…then re-run this script.'), or where stdout and stderr are both empty",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/stories/QS-501.story.md:98-118",
+      "title": "[discuss] Story Design, Notes and task breakdown contradict the Contracts after the F-001/F-002 fixes",
+      "note": "Confirmed: Design :105 and :109, Notes :207, and the Tests entry :117-118 contradict Decision rows 4-5, Contract C-1/C-2 and AC-7/AC-8, and the task breakdown has no step for AC-7 or AC-8. The code follows the Contracts. Decision to take: (a) bring Design, Notes and the task breakdown in line with the Contracts; (b) keep the story as a historical record.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/QS-501.story.md:105",
+      "reproduces_when": "an agent in a later fix round follows the story as written. It removes the pre-run exists() check (Design :109, Notes :207 'do not add an exists() check back') or restores stdout.splitlines() (Design :105), which breaks AC-7 or AC-8. The tests catch it after the edit.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) bring Design, Notes and the task breakdown in line with the Contracts"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:284",
+      "title": "_forget_sessions: an existing record with no sessions (must not be rewritten) is untested",
+      "note": "Lowered to nice-to-have. The only test of 'nothing to forget' is the missing-file case (:1022-1031), but the code meets the contract: the save sits under `if stale:` (setup_task.py:284-286). Rewriting an unchanged record would be harmless anyway. This is a missing test with no runtime scenario.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_setup_task.py:1022",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
