@@ -264,6 +264,30 @@ def _prepare_record(work_dir: str, issue: int, given: str | None, title: str, *,
         if stale:
             record["sessions"] = []
         sessions.save(path, record)
+    return _stale_warnings(issue, stale)
+
+
+def _forget_sessions(work_dir: str, issue: int) -> list[str]:
+    """Forget the sessions still recorded for ``issue`` and return their warning lines.
+
+    For a failed setup whose worktree was absent before the run: those
+    sessions are an earlier setup's, and a re-run after a fix by hand
+    would find the worktree "already set up" and keep them. The short name
+    is left as it is; with nothing to forget, nothing is written.
+    """
+    path = sessions.record_path(work_dir, issue)
+    if path is None or not path.exists():
+        return []
+    with sessions.locked(path):
+        record = sessions.load(path)
+        stale = record["sessions"]
+        if stale:
+            record["sessions"] = []
+            sessions.save(path, record)
+    return _stale_warnings(issue, stale)
+
+
+def _stale_warnings(issue: int, stale: list[dict]) -> list[str]:
     return [
         f"an earlier setup of #{issue} left a session that may still run: {entry['title']} (claude rm {entry['id']})"
         for entry in stale
@@ -277,7 +301,9 @@ def _worktree_kept(stdout: str, branch: str) -> bool:
     commit subjects to stdout (``HEAD is now at <sha> <subject>``).
     """
     suffix = f" already set up on {branch} tracking origin/{branch}."
-    return any(line.startswith("Worktree ") and line.endswith(suffix) for line in stdout.splitlines())
+    # Split on "\n" only: splitlines() also splits on separators a commit subject can hold.
+    lines = (line.removesuffix("\r") for line in stdout.split("\n"))
+    return any(line.startswith("Worktree ") and line.endswith(suffix) for line in lines)
 
 
 def _usage_error(args: argparse.Namespace) -> str | None:
@@ -358,6 +384,8 @@ def main() -> None:
             sys.exit(1)
         work_dir = str(main_dir)
     else:
+        # Absent before the run, the worktree is fresh whatever the script answers.
+        worktree_absent = not get_worktree_dir(issue).exists()
         setup_script = main_dir / "scripts" / "worktree-setup.sh"
         result = subprocess.run(
             ["bash", str(setup_script), str(issue)],
@@ -366,10 +394,12 @@ def main() -> None:
             cwd=str(main_dir),
         )
         if result.returncode != 0:
+            stale_sessions = _forget_sessions(str(main_dir), issue) if worktree_absent else []
             output_json(
                 {
                     "error": "Worktree setup failed",
-                    "detail": result.stderr.strip() or result.stdout.strip(),
+                    "detail": (result.stderr.strip() or result.stdout.strip())
+                    + "".join(f". Warning: {line}" for line in stale_sessions),
                 }
             )
             sys.exit(1)
