@@ -62,19 +62,28 @@ def _valid(record: Any) -> bool:
     return all(_valid_session(entry) for entry in record["sessions"])
 
 
-def load(path: Path | None) -> dict[str, Any]:
-    """The record at ``path``; an empty one when it does not exist (silently) or cannot be used (with a warning)."""
+def read(path: Path | None) -> tuple[dict[str, Any], str | None]:
+    """The record at ``path`` and ``None``; or an empty record and why the file cannot be used.
+
+    A file that does not exist is an empty record with no problem.
+    """
     if path is None or not path.exists():
-        return empty()
+        return empty(), None
     try:
         record = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        print(f"warning: the session record {path} cannot be read ({exc}); starting a new one", file=sys.stderr)
-        return empty()
+        return empty(), f"it cannot be read ({exc})"
     if not _valid(record):
-        print(f"warning: the session record {path} is not a session record; starting a new one", file=sys.stderr)
-        return empty()
-    return {"short_name": record.get("short_name"), "sessions": list(record["sessions"])}
+        return empty(), "it is not a session record"
+    return {"short_name": record.get("short_name"), "sessions": list(record["sessions"])}, None
+
+
+def load(path: Path | None) -> dict[str, Any]:
+    """The record at ``path``; an empty one when it does not exist (silently) or cannot be used (with a warning)."""
+    record, problem = read(path)
+    if problem is not None:
+        print(f"warning: the session record {path}: {problem}; starting a new one", file=sys.stderr)
+    return record
 
 
 def save(path: Path, record: dict[str, Any]) -> bool:

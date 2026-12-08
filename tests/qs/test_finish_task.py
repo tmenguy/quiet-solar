@@ -271,6 +271,7 @@ class Env:
     # QS-466: ``claude rm`` is faked: the ids it was given, and its answer per id (``None`` = removed).
     removed: list[str] = field(default_factory=list)
     rm_errors: dict[str, str] = field(default_factory=dict)
+    real_remove_session: Callable[[str], str | None] | None = None
 
 
 @pytest.fixture
@@ -293,7 +294,15 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
     monkeypatch.setattr(pr_ready, "_sleep", clock.sleep)
     monkeypatch.setattr(finish_task, "_now", lambda: wall["t"])
     monkeypatch.setattr(finish_task, "_launch_detached", lambda cmd, cwd, log: fake.launched.append((cmd, cwd, log)))
-    env = Env(world=world, gh=fake, clock=clock, wall=wall, module=finish_task, launch=launch)
+    env = Env(
+        world=world,
+        gh=fake,
+        clock=clock,
+        wall=wall,
+        module=finish_task,
+        launch=launch,
+        real_remove_session=finish_task.claude_launcher.remove_session,
+    )
     # QS-466: no test removes a real session, and none runs as the session that runs the tests.
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
 
@@ -912,11 +921,25 @@ def test_without_an_own_session_everything_is_removed(env: Env, capsys, monkeypa
     assert out["close_session"] is None
 
 
-def test_a_session_already_gone_is_fine(env: Env, capsys) -> None:
-    """AC-14: ``remove_session`` answers ``None`` for ``No session matching``: no warning."""
+def test_a_session_already_gone_is_fine(env: Env, capsys, monkeypatch) -> None:
+    """AC-14: the real ``remove_session``, a ``claude rm`` that answers ``No session matching``: no warning."""
+    claude_launcher = env.module.claude_launcher
     _record_sessions(env, PLAN)
+    monkeypatch.setattr(claude_launcher, "remove_session", env.real_remove_session)
+    real_run = subprocess.run
+    seen: list[list[str]] = []
+
+    def fake_run(cmd, *a, **k):
+        if isinstance(cmd, list) and cmd[:2] == ["claude", "rm"]:
+            seen.append(cmd)
+            return subprocess.CompletedProcess(cmd, 1, "", "No session matching 'aaaa1111'\n")
+        return real_run(cmd, *a, **k)
+
+    monkeypatch.setattr(claude_launcher.subprocess, "run", fake_run)
     out = finish(env, capsys)
     assert out["status"] == "done"
+    assert seen == [["claude", "rm", "aaaa1111"]]
+    assert "Session removed: QS_42 plan a b." in out["done"]
     assert not any(line.startswith("Warning") and "session" in line for line in out["done"])
 
 
@@ -954,3 +977,38 @@ def test_no_record_removes_nothing(env: Env, capsys) -> None:
     assert out["status"] == "done"
     assert env.removed == []
     assert out["close_session"] is None
+
+
+@pytest.mark.parametrize("content", ["{truncated", '{"short_name": "a b", "sessions": [{"phase": "create-plan"}]}'])
+def test_an_unusable_record_is_kept_with_a_warning(env: Env, capsys, content: str) -> None:
+    """F-003: a record that cannot be used is not deleted, and ``done`` says how to find its sessions."""
+    record = _record_sessions(env, PLAN)
+    record.write_text(content, encoding="utf-8")
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert env.removed == []
+    assert record.read_text(encoding="utf-8") == content
+    warning = next(line for line in out["done"] if line.startswith(f"Warning: the session record {record}"))
+    assert "claude agents" in warning and "claude rm <id>" in warning
+    assert warning in out["message"]
+    assert out["close_session"] is None
+
+
+def test_the_sessions_are_removed_in_parallel(env: Env, capsys, monkeypatch) -> None:
+    """F-009: the removals run at the same time, so a slow ``claude rm`` does not add up per session."""
+    import threading
+
+    _record_sessions(env, PLAN, IMPLEM)
+    barrier = threading.Barrier(2, timeout=5)
+
+    def remove_session(session: str) -> str | None:
+        barrier.wait()  # raises BrokenBarrierError when the calls run one after another
+        env.removed.append(session)
+        return None
+
+    monkeypatch.setattr(env.module.claude_launcher, "remove_session", remove_session)
+    out = finish(env, capsys)
+    assert sorted(env.removed) == ["aaaa1111", "bbbb2222"]
+    # The lines keep the order of the record.
+    lines = [line for line in out["done"] if line.startswith("Session removed")]
+    assert lines == ["Session removed: QS_42 plan a b.", "Session removed: QS_42 implem a b."]

@@ -39,6 +39,7 @@ from pathlib import Path
 import models  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
+    PHASE_WORD,
     phase_name,
     phase_word,
     resolve_agent_for_next_cmd,
@@ -499,17 +500,20 @@ def launch_session(work_dir: str, argv: list[str]) -> tuple[str | None, str | No
     return None, f"unexpected output: {lines[0] if lines else '(none)'}"
 
 
-def listed_sessions() -> dict[str, str | None]:
-    """The background sessions ``claude agents --json`` lists: ``sessionId`` by short ``id``; empty on any failure."""
+def listed_sessions() -> dict[str, str | None] | None:
+    """The background sessions ``claude agents --json`` lists: ``sessionId`` by short ``id``.
+
+    ``None`` when the listing cannot be read: never to be taken for "nothing is running".
+    """
     result = _claude(["claude", "agents", "--json"], CLAUDE_TIMEOUT_S)
     if isinstance(result, str) or result.returncode != 0:
-        return {}
+        return None
     try:
         entries = json.loads(result.stdout)
     except ValueError:
-        return {}
+        return None
     if not isinstance(entries, list):
-        return {}
+        return None
     listed: dict[str, str | None] = {}
     for entry in entries:
         if isinstance(entry, dict) and isinstance(entry.get("id"), str):
@@ -598,15 +602,22 @@ def build_payload(
 
     started = running = error = None
     if launch:
-        mine = [entry["id"] for entry in record["sessions"] if entry["phase"] == phase]
+        # D21: one session per phase word — the two implement phases share one worktree.
+        word = phase_word(phase)
+        mine = [entry["id"] for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
         listed = listed_sessions() if mine else {}
-        running = next((sid for sid in reversed(mine) if sid in listed), None)
-        if running is None:
-            started, error = launch_session(work_dir, argv)
-        if started is not None:
-            sessions.add_session(
-                record, phase=phase, id=started, session_id=listed_sessions().get(started), title=title_shown
+        if listed is None:
+            error = (
+                "the running sessions could not be read (claude agents --json), and a session of this phase "
+                f"is recorded ({mine[-1]}): not starting a second one"
             )
+        else:
+            running = next((sid for sid in reversed(mine) if sid in listed), None)
+            if running is None:
+                started, error = launch_session(work_dir, argv)
+        if started is not None:
+            full = (listed_sessions() or {}).get(started)
+            sessions.add_session(record, phase=phase, id=started, session_id=full, title=title_shown)
     recorded = path is not None and sessions.save(path, record)
 
     return {

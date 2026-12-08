@@ -78,6 +78,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -417,13 +418,27 @@ def _close_sessions(task: Task, done: list[str]) -> str | None:
     path = sessions.record_path(task.main_dir, task.issue)
     if path is None or not path.exists():
         return None
+    record, problem = sessions.read(path)
+    if problem is not None:
+        # Kept, not deleted: it is the only list of the task's sessions.
+        done.append(
+            f"Warning: the session record {path} could not be used ({problem}), so no session was removed: "
+            "list the task's sessions with claude agents and remove each with claude rm <id>."
+        )
+        return None
     current = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     own = None
-    for entry in sessions.load(path)["sessions"]:
+    others = []
+    for entry in record["sessions"]:
         if current and current.startswith(entry["id"]):
             own = entry["id"]
-            continue
-        error = claude_launcher.remove_session(entry["id"])
+        else:
+            others.append(entry)
+    # In parallel: each ``claude rm`` may take its whole timeout, and the
+    # finish runs under the caller's command timeout.
+    with ThreadPoolExecutor(max_workers=max(1, len(others))) as pool:
+        errors = list(pool.map(lambda entry: claude_launcher.remove_session(entry["id"]), others))
+    for entry, error in zip(others, errors):
         if error is None:
             done.append(f"Session removed: {entry['title']}.")
         else:

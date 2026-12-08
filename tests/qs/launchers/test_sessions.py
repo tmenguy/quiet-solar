@@ -73,6 +73,9 @@ def test_an_unreadable_file_counts_as_empty(tmp_path: Path, capsys: pytest.Captu
     path.mkdir()  # a directory: reading it raises OSError
     assert _sessions().load(path) == {"short_name": None, "sessions": []}
     assert "cannot be read" in capsys.readouterr().err
+    record, problem = _sessions().read(path)
+    assert record == {"short_name": None, "sessions": []}
+    assert problem is not None and problem.startswith("it cannot be read")
 
 
 def test_save_and_load_round_trip(tmp_path: Path) -> None:

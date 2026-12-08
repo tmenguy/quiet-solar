@@ -2046,7 +2046,8 @@ def test_a_session_started_but_not_recorded_says_so(
         _proc(0, stdout='{"id": "x"}'),
     ],
 )
-def test_listed_sessions_is_empty_on_any_failure(monkeypatch: pytest.MonkeyPatch, answer: object) -> None:
+def test_listed_sessions_is_none_on_any_failure(monkeypatch: pytest.MonkeyPatch, answer: object) -> None:
+    """F-004: a listing that cannot be read is ``None``, never taken for "nothing is running"."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     def fake_run(cmd, *a, **k):
@@ -2055,7 +2056,7 @@ def test_listed_sessions_is_empty_on_any_failure(monkeypatch: pytest.MonkeyPatch
         return answer
 
     monkeypatch.setattr(claude_launcher.subprocess, "run", fake_run)
-    assert claude_launcher.listed_sessions() == {}
+    assert claude_launcher.listed_sessions() is None
 
 
 def test_listed_sessions_keeps_the_background_ones(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -2105,3 +2106,52 @@ def test_remove_session(monkeypatch: pytest.MonkeyPatch, answer: object, expecte
     assert claude_launcher.remove_session("abcd1234") == expected
     assert seen["cmd"] == ["claude", "rm", "abcd1234"]
     assert seen["stdin"] is subprocess.DEVNULL
+
+
+def test_a_phase_whose_listing_cannot_be_read_is_not_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path,
+) -> None:
+    """F-004: a recorded session of this phase and an unreadable listing: nothing starts, a launch_error says why."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    record = sessions.empty()
+    sessions.add_session(record, phase="implement-task", id="d689aff2", session_id=None, title="QS_6 implem s n")
+    sessions.save(_record_under_tmp / "QS_6.json", record)
+    fake = _Claude(monkeypatch, agents="not a list")
+    payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="implement-task", launch=True)
+    assert fake.bg_calls() == []
+    assert payload["launch_error"] == (
+        "the running sessions could not be read (claude agents --json), and a session of this phase "
+        "is recorded (d689aff2): not starting a second one"
+    )
+    assert payload["message"].startswith(f"The session did not start: {payload['launch_error']}\n")
+
+
+def test_an_unreadable_listing_after_the_launch_records_no_full_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path,
+) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    _Claude(monkeypatch, agents="not a list")
+    payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
+    assert payload["launch_error"] is None
+    assert _record(_record_under_tmp, 6)["sessions"][0]["session_id"] is None
+
+
+def test_the_other_implement_phase_counts_as_running(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path,
+) -> None:
+    """F-005: the guard compares phase words: implement-setup-task running blocks implement-task."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    record = sessions.empty()
+    sessions.add_session(
+        record, phase="implement-setup-task", id="d689aff2", session_id=_FULL_ID, title="QS_6 implem s n"
+    )
+    sessions.save(_record_under_tmp / "QS_6.json", record)
+    fake = _Claude(monkeypatch)
+    payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="implement-task", launch=True)
+    assert fake.bg_calls() == []
+    assert "is already running (session d689aff2)" in payload["message"]

@@ -72,7 +72,9 @@ The JSON of both scripts carries `agent`, `phase_model`,
 is already running, or the one shell line that starts it by hand. A
 failed launch is not a failed script: exit 0, and the manual line. When
 the session of that phase is already running, no second one starts: two
-implement sessions on one worktree would both commit.
+implement sessions on one worktree would both commit. The two implement
+phases count as one (`implem`), and when the record holds such a session
+but `claude agents` cannot be read, nothing starts either.
 
 **Permissions.** The launch passes no permission flag: the session takes
 the user's own default mode (`permissions.defaultMode`; `auto` on the

@@ -890,3 +890,40 @@ def test_the_render_remedy_launches(
     assert detail.endswith(" --launch") is launch
     assert "for the launcher" not in detail
     assert json.loads((_records / "QS_42.json").read_text())["short_name"] == "launch agents auto"
+
+
+def test_a_new_worktree_forgets_the_sessions_of_an_earlier_setup(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
+) -> None:
+    """F-007: a worktree removed without the finish left its sessions recorded; the new setup does not
+    take them for this task's, and says how to remove them (it removes nothing itself)."""
+    from launchers import sessions
+
+    old = sessions.empty()
+    old["short_name"] = "old name"
+    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="QS_42 plan old name")
+    sessions.save(_records / "QS_42.json", old)
+    github.add(42, labels=_TASK)
+    _worktree_setup(monkeypatch, tmp_path)
+    _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "new name"])
+    record = json.loads((_records / "QS_42.json").read_text())
+    assert record == {"short_name": "new name", "sessions": []}
+    message = json.loads(capsys.readouterr().out)["message"]
+    assert (
+        "  Warning:   an earlier setup of #42 left a session that may still run: "
+        "QS_42 plan old name (claude rm aaaa1111)"
+    ) in message
+
+
+def test_a_branch_only_setup_keeps_the_record(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
+) -> None:
+    from launchers import sessions
+
+    old = sessions.empty()
+    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="QS_42 plan x")
+    sessions.save(_records / "QS_42.json", old)
+    github.add(42, labels=_TASK)
+    _main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
+    assert len(json.loads((_records / "QS_42.json").read_text())["sessions"]) == 1
+    assert "earlier setup" not in json.loads(capsys.readouterr().out)["message"]

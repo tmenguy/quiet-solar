@@ -234,14 +234,28 @@ def _fail_render(exc: Exception, work_dir: str, issue: int, title: str, next_cmd
     sys.exit(1)
 
 
-def _store_short_name(work_dir: str, issue: int, given: str | None, title: str) -> None:
-    """Store the task's short name before the render, so a remedy run after a failed render still has it."""
+def _prepare_record(work_dir: str, issue: int, given: str | None, title: str, *, new_worktree: bool) -> list[str]:
+    """Store the task's short name before the render, so a remedy run after a failed render still has it.
+
+    A new worktree means that the sessions still recorded belong to an
+    earlier setup of the issue, whose worktree was removed without the
+    finish: they are forgotten — otherwise the launch would take one of
+    them for this task's — and returned as warning lines, with the command
+    that removes each. Nothing is removed here.
+    """
     path = sessions.record_path(work_dir, issue)
     if path is None:
-        return
+        return []
     record = sessions.load(path)
     sessions.resolve_short_name(record, given, title)
+    stale = record["sessions"] if new_worktree else []
+    if stale:
+        record["sessions"] = []
     sessions.save(path, record)
+    return [
+        f"an earlier setup of #{issue} left a session that may still run: {entry['title']} (claude rm {entry['id']})"
+        for entry in stale
+    ]
 
 
 def _usage_error(args: argparse.Namespace) -> str | None:
@@ -339,7 +353,7 @@ def main() -> None:
         work_dir = str(get_worktree_dir(issue))
 
     title = args.title or issue_title or f"Issue #{issue}"
-    _store_short_name(work_dir, issue, args.short_name, title)
+    stale_sessions = _prepare_record(work_dir, issue, args.short_name, title, new_worktree=not args.no_worktree)
 
     # The branch and worktree exist now, so a render failure is fatal: a
     # session would open with no or stale agents. The import is local so a
@@ -379,6 +393,7 @@ def main() -> None:
     ]
     if links_warning:
         header.append(f"  Warning:   {links_warning}")
+    header += [f"  Warning:   {line}" for line in stale_sessions]
     message = "\n".join(header)
     if not args.no_worktree:
         message += "\n\n" + launcher_payload["message"]
