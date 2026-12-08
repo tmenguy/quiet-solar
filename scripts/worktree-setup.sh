@@ -129,6 +129,7 @@ if [ -d "$WORKTREE_DIR" ]; then
         fi
         ACTUAL_UPSTREAM="$(git -C "$WORKTREE_DIR" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || echo "")"
         if [ "$ACTUAL_HEAD" = "$BRANCH" ] && [ "$ACTUAL_UPSTREAM" = "origin/${BRANCH}" ]; then
+            # setup_task.py (_worktree_kept) reads this line: keep its wording in step.
             echo "Worktree ${WORKTREE_DIR} already set up on ${BRANCH} tracking origin/${BRANCH}."
             exit 0
         fi

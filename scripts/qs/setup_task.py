@@ -270,6 +270,16 @@ def _prepare_record(work_dir: str, issue: int, given: str | None, title: str, *,
     ]
 
 
+def _worktree_kept(stdout: str, branch: str) -> bool:
+    """worktree-setup.sh left the worktree as it was: it printed its early-return line.
+
+    A whole line is matched: on the create and rebuild paths git prints
+    commit subjects to stdout (``HEAD is now at <sha> <subject>``).
+    """
+    suffix = f" already set up on {branch} tracking origin/{branch}."
+    return any(line.startswith("Worktree ") and line.endswith(suffix) for line in stdout.splitlines())
+
+
 def _usage_error(args: argparse.Namespace) -> str | None:
     if sum([args.issue_number is not None, args.new, args.auto]) != 1:
         return "give exactly one of: an issue number, --new, --auto"
@@ -340,7 +350,7 @@ def main() -> None:
     main_dir = get_main_worktree()
     run_git(["fetch", "origin"], cwd=str(main_dir))
 
-    worktree_existed = False
+    worktree_kept = False
     if args.no_worktree:
         result = run_git(["branch", branch, "origin/main"], cwd=str(main_dir), check=False)
         if result.returncode != 0 and "already exists" not in result.stderr:
@@ -348,9 +358,6 @@ def main() -> None:
             sys.exit(1)
         work_dir = str(main_dir)
     else:
-        # worktree-setup.sh exits 0 on a worktree that is already set up: only
-        # a worktree it creates makes the recorded sessions an earlier setup's.
-        worktree_existed = get_worktree_dir(issue).exists()
         setup_script = main_dir / "scripts" / "worktree-setup.sh"
         result = subprocess.run(
             ["bash", str(setup_script), str(issue)],
@@ -366,10 +373,13 @@ def main() -> None:
                 }
             )
             sys.exit(1)
+        # The script keeps a worktree only when it is already set up; every
+        # other exit 0 built a new one, so the recorded sessions are an earlier setup's.
+        worktree_kept = _worktree_kept(result.stdout, branch)
         work_dir = str(get_worktree_dir(issue))
 
     title = args.title or issue_title or f"Issue #{issue}"
-    new_worktree = not args.no_worktree and not worktree_existed
+    new_worktree = not args.no_worktree and not worktree_kept
     stale_sessions = _prepare_record(work_dir, issue, args.short_name, title, new_worktree=new_worktree)
 
     # The branch and worktree exist now, so a render failure is fatal: a

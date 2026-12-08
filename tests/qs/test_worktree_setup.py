@@ -54,6 +54,10 @@ def test_task_mode(repo: Repo) -> None:
     again = repo.setup("42")
     assert again.returncode == 0
     assert "already set up" in again.stdout
+    import setup_task  # scripts/qs is on sys.path only through the autouse fixture
+
+    # QS-501: setup_task.py reads this line to keep the recorded sessions.
+    assert setup_task._worktree_kept(again.stdout, "QS_42")
 
 
 @pytest.mark.parametrize("args", [[], ["x"], ["42", "1"]])

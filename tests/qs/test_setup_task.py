@@ -757,8 +757,11 @@ def test_auto_sets_up_the_pick(
 # ---------------------------------------------------------------------------
 
 
-def _worktree_setup(monkeypatch: pytest.MonkeyPatch, tmp_path: Any, claude: Any = None) -> Path:
-    """``worktree-setup.sh`` succeeds and the worktree is ``tmp_path/QS_<N>``; ``claude`` answers ``claude`` calls."""
+def _worktree_setup(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any, claude: Any = None, *, stdout: str = ""
+) -> Path:
+    """``worktree-setup.sh`` succeeds printing ``stdout`` and the worktree is ``tmp_path/QS_<N>``;
+    ``claude`` answers ``claude`` calls."""
     import setup_task
 
     def fake_subprocess_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -766,7 +769,7 @@ def _worktree_setup(monkeypatch: pytest.MonkeyPatch, tmp_path: Any, claude: Any 
             if claude is None:
                 raise AssertionError(f"unexpected claude call {cmd}")
             return claude(cmd, **kwargs)
-        return subprocess.CompletedProcess(cmd, 0, "", "")
+        return subprocess.CompletedProcess(cmd, 0, stdout, "")
 
     monkeypatch.setattr(setup_task.subprocess, "run", fake_subprocess_run)
     monkeypatch.setattr(setup_task, "get_worktree_dir", lambda n: tmp_path / f"QS_{n}")
@@ -945,10 +948,38 @@ def test_a_setup_rerun_on_an_existing_worktree_keeps_its_sessions(
     sessions.add_session(live, phase="create-plan", id="aaaa1111", session_id=None, title="QS_42 plan a b")
     sessions.save(_records / "QS_42.json", live)
     github.add(42, labels=_TASK)
-    _worktree_setup(monkeypatch, tmp_path).mkdir()  # exists before the setup runs
+    kept = f"Worktree {tmp_path}/QS_42 already set up on QS_42 tracking origin/QS_42.\n"
+    _worktree_setup(monkeypatch, tmp_path, stdout=kept).mkdir()  # the script reports it "already set up"
     _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "a b"])
     assert [s["id"] for s in json.loads((_records / "QS_42.json").read_text())["sessions"]] == ["aaaa1111"]
     assert "earlier setup" not in json.loads(capsys.readouterr().out)["message"]
+
+
+def test_a_rebuilt_worktree_forgets_the_sessions_of_an_earlier_setup(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
+) -> None:
+    """QS-501 AC-1: the directory existed, but worktree-setup.sh rebuilt it (exit 0, no early-return
+    line): a fresh worktree, so the recorded sessions are forgotten and named. A commit subject
+    holding "already set up" in git's output does not count as the early-return line."""
+    from launchers import sessions
+
+    old = sessions.empty()
+    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="QS_42 plan old")
+    sessions.save(_records / "QS_42.json", old)
+    github.add(42, labels=_TASK)
+    rebuilt = (
+        f"Worktree {tmp_path}/QS_42 exists but is in a partial state\n"
+        "HEAD is now at abc1234 a worktree already set up keeps its sessions\n"
+    )
+    # The directory exists before the run: the condition the pre-fix exists() check misread.
+    _worktree_setup(monkeypatch, tmp_path, stdout=rebuilt).mkdir()
+    _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "a b"])
+    assert json.loads((_records / "QS_42.json").read_text())["sessions"] == []
+    message = json.loads(capsys.readouterr().out)["message"]
+    assert (
+        "  Warning:   an earlier setup of #42 left a session that may still run: "
+        "QS_42 plan old (claude rm aaaa1111)"
+    ) in message
 
 
 def test_the_stale_sessions_are_named_when_the_render_fails(
