@@ -94,6 +94,8 @@ SUBAGENTS: frozenset[str] = frozenset(
         "qs-diag-fix-minimalist",
         "qs-review-blind-hunter",
         "qs-review-edge-case-hunter",
+        "qs-review-correctness-hunter",
+        "qs-review-fit-auditor",
         "qs-review-acceptance-auditor",
         "qs-review-regression-proof",
         "qs-review-finding-verifier",

@@ -70,8 +70,9 @@ MODES = ("verified", "fallback")
 REJECTED_BY = ("user", "default-skip", "verifier")
 AUTO = "auto"
 MAX_REVIEW_ROUNDS = 4
-# Reviewers whose findings are about the story or the PR, not a runtime input.
-SCENARIO_EXEMPT = frozenset({"qs-review-acceptance-auditor", "qs-review-regression-proof"})
+# Reviewers whose findings are about the story or the PR, or about a written
+# rule or the existing code, not a runtime input.
+SCENARIO_EXEMPT = frozenset({"qs-review-acceptance-auditor", "qs-review-regression-proof", "qs-review-fit-auditor"})
 _TOP_KEYS = frozenset({"mode", "checks", "findings"})
 _TOP_OPTIONAL = frozenset({"dropped"})
 _CHECK_KEYS = frozenset({"ref", "status", "evidence"})
@@ -347,15 +348,16 @@ _RECOVERY_HINT = "run `review_ledger.py next-round` and do the action it returns
 
 def _roster(bug_product: bool, mode: str) -> list[str]:
     """The reviewers of a round; the bug × product lane has its own."""
+    repo = ["qs-review-correctness-hunter", "qs-review-fit-auditor"]
     if mode == "check":
         return []
     if mode == "delta":
         if bug_product:
-            return ["qs-review-edge-case-hunter"]
-        return ["qs-review-edge-case-hunter", "qs-review-blind-hunter"]
+            return ["qs-review-edge-case-hunter", *repo]
+        return ["qs-review-edge-case-hunter", "qs-review-blind-hunter", *repo]
     if bug_product:
-        return ["qs-review-edge-case-hunter", "qs-review-regression-proof"]
-    return ["qs-review-blind-hunter", "qs-review-edge-case-hunter", "qs-review-acceptance-auditor"]
+        return ["qs-review-edge-case-hunter", *repo, "qs-review-regression-proof"]
+    return ["qs-review-blind-hunter", "qs-review-edge-case-hunter", *repo, "qs-review-acceptance-auditor"]
 
 
 def _recovery_copy(ctx: _Ctx) -> dict[str, Any] | None:
@@ -1079,7 +1081,14 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         _fail("--by is required for --to rejected", id=args.id)
     if args.to == "accepted" and args.by is not None:
         _fail("--by is not allowed for --to accepted", id=args.id)
-    superseded = _decide(live, f, args.to, args.by, args.note, rnd["n"])
+    note = args.note
+    if args.followup:
+        if args.to != "rejected" or args.by != "user":
+            _fail("--followup needs --to rejected --by user", id=args.id)
+        if note is not None:
+            _fail("--followup writes its own note: drop --note", id=args.id)
+        note = _FOLLOWUP_NOTE
+    superseded = _decide(live, f, args.to, args.by, note, rnd["n"])
     save(ctx.path, data)
     return {"id": args.id, "state": args.to, "superseded": superseded}
 
@@ -1440,6 +1449,10 @@ def _late_note() -> str:
     return f"{by}: {note}"
 
 
+# The note of a user rejection kept for a follow-up (``set --followup``).
+_FOLLOWUP_NOTE = "left for a follow-up"
+
+
 def _decision(f: dict[str, Any]) -> dict[str, Any] | None:
     """The finding's latest decision entry (``open`` → ``accepted`` / ``rejected``)."""
     for entry in reversed(f["history"]):
@@ -1472,15 +1485,17 @@ def _finding_item(f: dict[str, Any], why: str) -> dict[str, Any]:
 def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], list[str]]:
     """What the loop and the session leave behind, by key, and the discovery lines that do not parse.
 
-    Three sources: a should-fix found too late to be fixed
+    Four sources: a should-fix found too late to be fixed
     (``late-should-fix``), a finding accepted then left unfixed when the
-    user stopped the loop (``unfixed-at-stop``), and the story's discovery
-    entries (``discovery``).
+    user stopped the loop (``unfixed-at-stop``), a finding the user
+    rejected for a follow-up (``user-follow-up``, ``set --followup``), and
+    the story's discovery entries (``discovery``).
     """
     rounds = data["rounds"]
     closed = data.get("closed")
     stopped = isinstance(closed, dict) and bool(rounds) and closed.get("round") == rounds[-1]["n"]
     late = _late_note()
+    kept = f"user: {_FOLLOWUP_NOTE}"
     items: dict[str, dict[str, Any]] = {}
     for f in data["findings"]:
         decision = _decision(f)
@@ -1492,6 +1507,13 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
             and decision["note"] == late
         ):
             items[f["id"]] = _finding_item(f, "late-should-fix")
+        elif (
+            f["state"] == "rejected"
+            and f["rejected_by"] == "user"
+            and decision is not None
+            and decision["note"] == kept
+        ):
+            items[f["id"]] = _finding_item(f, "user-follow-up")
         elif stopped and f["state"] == "accepted" and f["decided_round"] == closed["round"]:
             items[f["id"]] = _finding_item(f, "unfixed-at-stop")
     entries, malformed = _discoveries(ctx.root, ctx.issue)
@@ -1749,6 +1771,9 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("--to", required=True, choices=("accepted", "rejected"))
     st.add_argument("--by", choices=REJECTED_BY)
     st.add_argument("--note")
+    st.add_argument(
+        "--followup", action="store_true", help="with --to rejected --by user: keep the finding for a follow-up issue"
+    )
     common("close-round")
     cp = common("cap")
     cp.add_argument("--decision", required=True, choices=("finish", "extend"))

@@ -46,7 +46,9 @@ summary or the `is:blocked` search, which lag after a write.
   its own, months later.
 - The implement agents offer their follow-ups at the end of the review
   loop, in one question: the late should-fix findings, the findings left
-  unfixed when the user stopped the loop, and the session's discoveries.
+  unfixed when the user stopped the loop, the findings the user left for
+  a follow-up (`review_ledger.py set --followup`), and the session's
+  discoveries.
   `review_ledger.py followups` lists them; `review_ledger.py followup`
   files a group as one sub-issue (writing the opening line itself) or
   drops it with a reason, and records the outcome in the ledger. A

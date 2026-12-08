@@ -81,3 +81,41 @@ def test_verifier_example_is_accepted_by_the_ledger() -> None:
     obj = json.loads(example.group(1))
     snapshot = {check["ref"]: {"state": "accepted"} for check in obj["checks"]}
     review_ledger._validate(obj, snapshot, [finding["key"] for finding in obj["findings"]])
+
+
+def _section(text: str, start: str, end: str) -> str:
+    """The text from the line that starts with ``start`` up to the next line that starts with ``end``."""
+    match = re.search(rf"^[ \t]*{re.escape(start)}.*?(?=^[ \t]*{re.escape(end)})", text, re.DOTALL | re.MULTILINE)
+    assert match, f"section {start!r} … {end!r} not found"
+    return match.group(0)
+
+
+def test_every_rostered_reviewer_is_a_rendered_agent() -> None:
+    stems = {stem for bug in (False, True) for mode in ("full", "delta") for stem in review_ledger._roster(bug, mode)}
+    assert stems, "no reviewer found: the scan is broken"
+    assert not sorted(stem for stem in stems if not (agents_dir() / f"{stem}.md").is_file())
+
+
+def test_verifier_names_every_scenario_exempt_reviewer() -> None:
+    """Step 3 of the verifier (grading) names every reviewer ``add`` lets go without a scenario."""
+    text = (agents_dir() / f"{VERIFIER}.md").read_text(encoding="utf-8")
+    grade = _section(text, "3. **Grade.**", "4. **Decisions")
+    assert not sorted(name for name in review_ledger.SCENARIO_EXEMPT if f"`{name}`" not in grade)
+
+
+@pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
+def test_implement_agents_name_every_scenario_exempt_reviewer(stem: str) -> None:
+    """The consolidation step gives a merged entry the exempt reviewer's name as ``source``."""
+    text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
+    consolidate = _section(text, "3. **Consolidate.**", "4. **Verify.**")
+    assert not sorted(name for name in review_ledger.SCENARIO_EXEMPT if f"`{name}`" not in consolidate)
+
+
+def test_verifier_judges_every_evidence_line_of_the_fit_auditor() -> None:
+    """Every evidence line the fit auditor may write has its row in step 2 of the verifier."""
+    fit = (agents_dir() / "qs-review-fit-auditor.md").read_text(encoding="utf-8")
+    labels = re.findall(r"^\| `([A-Z][a-z]+(?: [a-z]+)?):", fit, re.MULTILINE)
+    assert len(labels) == 6, labels
+    text = (agents_dir() / f"{VERIFIER}.md").read_text(encoding="utf-8")
+    verdicts = _section(text, "2. **Verdicts.**", "3. **Grade.**")
+    assert not [label for label in labels if f"`{label}:`" not in verdicts]
