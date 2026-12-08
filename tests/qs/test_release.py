@@ -42,9 +42,27 @@ class FakeRepo:
         return subprocess.CompletedProcess(args, 0, self.runs, "")
 
 
-def _run(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, repo: FakeRepo, argv: list[str], render: Any = None
-) -> int:
+@pytest.fixture(autouse=True)
+def _no_real_repository(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test that reaches the real repository depends on its tags, so on the day it runs."""
+    import release
+
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError(f"release.py called the real repository: {args}")
+
+    monkeypatch.setattr(release, "run_git", refuse)
+    monkeypatch.setattr(release, "run_gh", refuse)
+
+
+def _next_tag(monkeypatch: pytest.MonkeyPatch, repo: FakeRepo) -> str:
+    """The tag the fake repository's release will get, computed against that repository."""
+    import release
+
+    monkeypatch.setattr(release, "run_git", repo.git)
+    return release.determine_next_tag()
+
+
+def _run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, repo: FakeRepo, argv: list[str], render: Any = None) -> int:
     import release
     import render_agents
 
@@ -123,10 +141,9 @@ def test_the_real_run_needs_the_approved_dry_run(
 def test_a_changed_head_releases_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import release
 
     repo = FakeRepo()
-    tag = release.determine_next_tag()
+    tag = _next_tag(monkeypatch, repo)
     assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", "b" * 40]) == 1
     assert "nothing was released" in _out(capsys)["error"]
     assert not any(call[0] == "push" for call in repo.calls)
@@ -135,10 +152,9 @@ def test_a_changed_head_releases_nothing(
 def test_release_publishes_and_checks_the_remote(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import release
 
     repo = FakeRepo()
-    tag = release.determine_next_tag()
+    tag = _next_tag(monkeypatch, repo)
     assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 0
     out = _out(capsys)
     assert out["status"] == "released"
@@ -147,13 +163,26 @@ def test_release_publishes_and_checks_the_remote(
     assert tag.lstrip("v") in (tmp_path / "custom_components" / "quiet_solar" / "manifest.json").read_text()
 
 
+def test_a_second_release_of_the_day_gets_the_next_index(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from datetime import datetime
+
+    today = datetime.now().strftime("%Y.%m.%d")
+    repo = FakeRepo()
+    repo.answers[("tag", "--list", f"v{today}.*")] = (0, f"v{today}.0\nv{today}.1\n")
+    tag = _next_tag(monkeypatch, repo)
+    assert tag == f"v{today}.2"
+    assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 0
+    assert _out(capsys)["status"] == "released"
+
+
 def test_a_failed_push_reports_the_state(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import release
 
     repo = FakeRepo()
-    tag = release.determine_next_tag()
+    tag = _next_tag(monkeypatch, repo)
     repo.answers[("push", "origin", tag)] = (1, "")
     assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 1
     out = _out(capsys)
