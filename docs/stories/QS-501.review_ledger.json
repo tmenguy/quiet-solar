@@ -341,5 +341,22 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-008"
+      ],
+      "outcome": "filed",
+      "issue": 504,
+      "title": "A locked partial worktree that fails to be removed makes setup forget its live sessions"
+    },
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "tracked by #449 (F2: testmon under sysmon selects 1 test instead of the full set)"
+    }
   ]
 }
