@@ -165,6 +165,22 @@ def test_locked_runs_unlocked_when_flock_fails(tmp_path: Path, monkeypatch: pyte
     assert operations == [fcntl.LOCK_EX]
 
 
+def test_a_body_error_propagates_when_flock_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """QS-500 Contract: on the unlocked fallback, an error raised by the body still reaches the caller."""
+    import fcntl
+
+    sessions = _sessions()
+
+    def failing_flock(handle: object, operation: int) -> None:
+        if operation == fcntl.LOCK_EX:
+            raise OSError(errno.ENOLCK, os.strerror(errno.ENOLCK))
+
+    monkeypatch.setattr(sessions.fcntl, "flock", failing_flock)
+    with pytest.raises(ValueError, match="from the body"):
+        with sessions.locked(tmp_path / "QS_1.json"):
+            raise ValueError("from the body")
+
+
 def test_locked_without_a_path_or_a_usable_directory_does_not_lock(tmp_path: Path) -> None:
     sessions = _sessions()
     with sessions.locked(None):
