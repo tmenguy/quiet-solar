@@ -70,7 +70,9 @@ The JSON of both scripts carries `agent`, `phase_model`,
 `phase_agent_pinned`, `launch_error` (why the launch failed, else
 `null`) and `message`, the text to print as it is: the session started,
 is already running, or the one shell line that starts it by hand. A
-failed launch is not a failed script: exit 0, and the manual line. When
+failed launch is not a failed script: exit 0, and the manual line —
+after `claude agents`, since a launch that failed late may still have
+started the session. When
 the session of that phase is already running, no second one starts: two
 implement sessions on one worktree would both commit. The two implement
 phases count as one (`implem`), and when the record holds such a session
@@ -101,15 +103,23 @@ id, its full session id and its title. `claude agents` lists the running
 sessions. A stopped session is woken with
 `claude --bg --resume <session id>` and no other flag: it keeps its
 agent, its name and Remote Control (with flags, it starts a copy or
-loses the agent's model). No pipeline command does it.
+loses the agent's model). No pipeline command does it. A hand-off holds
+the record's lock (`flock` on `QS_<N>.json.lock`) from its load to its
+save, so two hand-offs of one task run one after the other. A setup
+that creates a fresh worktree forgets the sessions still recorded for
+the issue — they belong to an earlier setup whose worktree was removed
+without the finish — and names each with its `claude rm <id>`; it
+removes nothing itself.
 
 When the finish ends `done`, it removes every recorded session but the
 one it runs in (`claude rm <id>`, which never touches the worktree) and
-deletes the record. Its JSON then carries `close_session`, the command
-that removes that last session; the session asks "Close this session?"
-after printing the report, and without an answer it stays listed. A
-session started by hand with the manual line is not recorded: the
-finish does not remove it.
+deletes the record. A removal that fails is a warning in the report,
+with its `claude rm <id>`; a record that cannot be read is kept, and the
+report says that no session was removed. Its JSON then carries
+`close_session`, the command that removes that last session; the
+session asks "Close this session?" after printing the report, and
+without an answer it stays listed. A session started by hand with the
+manual line is not recorded: the finish does not remove it.
 
 **Never archive a session the pipeline started.** Archiving it from the
 phone or the app hides it — it leaves the phone and the app's sidebar,
@@ -170,7 +180,9 @@ model picker. Pick the agent's model, the `model:` line of
 
 ### Traps
 
-- **The app shows the active agent nowhere.** A pin naming a missing
+- **The app and the phone show the active agent nowhere**, nor the
+  session's directory: a launched session's phase is in its title
+  (`QS_<N> implem …`). A pin naming a missing
   agent silently falls back to the default one. A reopened session can
   be the previous phase, and orchestrators commit and push: confirm the
   phase before working. When in doubt, use `claude --agent qs-<phase>`:
