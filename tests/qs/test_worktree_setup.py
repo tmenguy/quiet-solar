@@ -60,6 +60,30 @@ def test_task_mode(repo: Repo) -> None:
     assert setup_task._worktree_kept(again.stdout, "QS_42")
 
 
+def test_a_partial_worktree_is_reported_rebuilt(repo: Repo) -> None:
+    """QS-501 F-003: setup_task.py reads the recovery line of a rebuilt tracked worktree."""
+    import setup_task  # scripts/qs is on sys.path only through the autouse fixture
+
+    assert repo.setup("42").returncode == 0
+    wt = repo.worktrees / "QS_42"
+    repo.git("branch", "--unset-upstream", cwd=wt)
+    again = repo.setup("42")
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert setup_task._worktree_rebuilt(again.stdout)
+    assert not setup_task._worktree_kept(again.stdout, "QS_42")
+
+
+def test_a_stale_directory_is_reported_rebuilt(repo: Repo) -> None:
+    """QS-501 F-003: setup_task.py reads the recovery line of a directory that is not a worktree."""
+    import setup_task  # scripts/qs is on sys.path only through the autouse fixture
+
+    (repo.worktrees / "QS_42").mkdir(parents=True)
+    res = repo.setup("42")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert setup_task._worktree_rebuilt(res.stdout)
+    assert not setup_task._worktree_kept(res.stdout, "QS_42")
+
+
 @pytest.mark.parametrize("args", [[], ["x"], ["42", "1"]])
 def test_usage_errors(repo: Repo, args: list[str]) -> None:
     res = repo.setup(*args)

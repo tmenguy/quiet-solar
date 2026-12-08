@@ -231,6 +231,7 @@ if [ -d "$WORKTREE_DIR" ]; then
     if [ "$IS_TRACKED_WORKTREE" = "yes" ]; then
         echo "Worktree ${WORKTREE_DIR} exists but is in a partial state"
         echo "  (HEAD='${ACTUAL_HEAD}', upstream='${ACTUAL_UPSTREAM}')."
+        # setup_task.py (_worktree_rebuilt) reads this line: keep its wording in step.
         echo "Removing tracked worktree to recover..."
         # Surface a clear remediation message if `worktree remove --force`
         # fails (locked worktree, corrupted .git file, permission). Without
@@ -246,6 +247,7 @@ if [ -d "$WORKTREE_DIR" ]; then
         WORKTREE_RECOVERED="yes"
     else
         echo "Directory ${WORKTREE_DIR} exists but is not a tracked git worktree."
+        # setup_task.py (_worktree_rebuilt) reads this line: keep its wording in step.
         echo "Removing stale directory to recover..."
         rm -rf "$WORKTREE_DIR"
         WORKTREE_RECOVERED="yes"

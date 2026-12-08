@@ -1019,6 +1019,41 @@ def test_a_failed_worktree_setup_forgets_the_sessions_only_when_the_worktree_was
         assert out["detail"] == f"Error: git push failed. Warning: {warning}"
 
 
+@pytest.mark.parametrize(
+    ("stdout", "forgotten"),
+    [
+        ("Worktree /w/QS_42 exists but is in a partial state\nRemoving tracked worktree to recover...\n", True),
+        ("Directory /w/QS_42 exists but is not a tracked git worktree.\nRemoving stale directory to recover...\n", True),
+        ("Error: /w/QS_42 has uncommitted changes, stashes, or non-git content.\n", False),
+        ("HEAD is now at abc1234 Removing stale directory to recover...\n", False),
+    ],
+)
+def test_a_failed_setup_that_rebuilt_an_existing_worktree_forgets_the_sessions(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    _records: Path,
+    stdout: str,
+    forgotten: bool,
+) -> None:
+    """QS-501 F-003: the worktree existed, the script removed it to rebuild it, then failed (a push): the
+    sessions are an earlier setup's. A refusal that leaves the worktree alone keeps them."""
+    from launchers import sessions
+
+    old = sessions.empty()
+    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="QS_42 plan old")
+    sessions.save(_records / "QS_42.json", old)
+    github.add(42, labels=_TASK)
+    _worktree_setup(monkeypatch, tmp_path, stdout=stdout + "Error: git push failed\n", returncode=1).mkdir()
+    with pytest.raises(SystemExit):
+        _main(monkeypatch, tmp_path, github, _TASK, ["42"])
+    detail = json.loads(capsys.readouterr().out)["detail"]
+    sessions_left = json.loads((_records / "QS_42.json").read_text())["sessions"]
+    assert (sessions_left == []) is forgotten
+    assert ("(claude rm aaaa1111)" in detail) is forgotten
+
+
 def test_a_failed_worktree_setup_with_no_record_writes_none(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
 ) -> None:

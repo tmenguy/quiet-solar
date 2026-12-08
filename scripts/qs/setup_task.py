@@ -270,10 +270,11 @@ def _prepare_record(work_dir: str, issue: int, given: str | None, title: str, *,
 def _forget_sessions(work_dir: str, issue: int) -> list[str]:
     """Forget the sessions still recorded for ``issue`` and return their warning lines.
 
-    For a failed setup whose worktree was absent before the run: those
-    sessions are an earlier setup's, and a re-run after a fix by hand
-    would find the worktree "already set up" and keep them. The short name
-    is left as it is; with nothing to forget, nothing is written.
+    For a failed setup whose worktree was absent before the run, or removed
+    by the run to rebuild it: those sessions are an earlier setup's, and a
+    re-run after a fix by hand would find the worktree "already set up" and
+    keep them. The short name is left as it is; with nothing to forget,
+    nothing is written.
     """
     path = sessions.record_path(work_dir, issue)
     if path is None or not path.exists():
@@ -301,9 +302,25 @@ def _worktree_kept(stdout: str, branch: str) -> bool:
     commit subjects to stdout (``HEAD is now at <sha> <subject>``).
     """
     suffix = f" already set up on {branch} tracking origin/{branch}."
-    # Split on "\n" only: splitlines() also splits on separators a commit subject can hold.
-    lines = (line.removesuffix("\r") for line in stdout.split("\n"))
-    return any(line.startswith("Worktree ") and line.endswith(suffix) for line in lines)
+    return any(line.startswith("Worktree ") and line.endswith(suffix) for line in _lines(stdout))
+
+
+_RECOVERY_LINES = ("Removing tracked worktree to recover...", "Removing stale directory to recover...")
+
+
+def _worktree_rebuilt(stdout: str) -> bool:
+    """worktree-setup.sh removed the existing worktree to rebuild it: it printed one of its recovery lines.
+
+    Read on a failed run: once removed, the worktree is fresh even if the
+    script then fails, so the recorded sessions are an earlier setup's.
+    """
+    return any(line in _RECOVERY_LINES for line in _lines(stdout))
+
+
+def _lines(stdout: str) -> list[str]:
+    """The lines of the script's output. Split on "\n" only: splitlines() also splits on separators a
+    commit subject can hold."""
+    return [line.removesuffix("\r") for line in stdout.split("\n")]
 
 
 def _usage_error(args: argparse.Namespace) -> str | None:
@@ -385,6 +402,7 @@ def main() -> None:
         work_dir = str(main_dir)
     else:
         # Absent before the run, the worktree is fresh whatever the script answers.
+        # A failed run also made it fresh when it had removed it to rebuild it.
         worktree_absent = not get_worktree_dir(issue).exists()
         setup_script = main_dir / "scripts" / "worktree-setup.sh"
         result = subprocess.run(
@@ -394,7 +412,8 @@ def main() -> None:
             cwd=str(main_dir),
         )
         if result.returncode != 0:
-            stale_sessions = _forget_sessions(str(main_dir), issue) if worktree_absent else []
+            fresh = worktree_absent or _worktree_rebuilt(result.stdout)
+            stale_sessions = _forget_sessions(str(main_dir), issue) if fresh else []
             output_json(
                 {
                     "error": "Worktree setup failed",
