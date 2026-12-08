@@ -1250,5 +1250,23 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-027"
+      ],
+      "outcome": "filed",
+      "issue": 500,
+      "title": "The session record lock fails the hand-off on a filesystem without flock"
+    },
+    {
+      "keys": [
+        "F-029"
+      ],
+      "outcome": "filed",
+      "issue": 501,
+      "title": "A setup that rebuilds an existing worktree keeps the earlier setup sessions"
+    }
   ]
 }
