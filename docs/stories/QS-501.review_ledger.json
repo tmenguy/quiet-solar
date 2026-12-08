@@ -28,6 +28,20 @@
         "F-001": "resolved",
         "F-002": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "aae086f9a9fa007f875f8f6292d83286c31e31a5",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "new",
+        "F-008": "new",
+        "F-003": "resolved",
+        "F-005": "resolved"
+      }
     }
   ],
   "findings": [
@@ -127,7 +141,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -142,6 +156,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (a) on a non-zero exit, also forget when stdout holds the script's recovery-arm line ('Removing ... to recover...'); comment on the script line, real-git test, Contract C-2 updated"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:415"
         }
       ]
     },
@@ -195,7 +215,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -210,6 +230,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (a) bring Design, Notes and the task breakdown in line with the Contracts"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-501.story.md:125"
         }
       ]
     },
@@ -244,6 +270,74 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:_lines",
+      "title": "_lines docstring is not raw: its \"\\n\" becomes a real line break",
+      "note": "Real, but only the docstring text is affected. Ruff's D rules are not selected (pyproject.toml:6-17), so the gate stays green and runtime behaviour does not change. Harmless, so lowered to nice-to-have.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:321",
+      "reproduces_when": "print(setup_task._lines.__doc__) with scripts/qs on sys.path: the text breaks after 'Split on \"'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:311",
+      "title": "[discuss] _worktree_rebuilt treats a failed `git worktree remove --force` as a rebuild",
+      "note": "Traced. It needs a locked worktree that is then fixed in place, which the story does not claim to handle, and the warning names each forgotten session, so it is graded should-fix. The story's Risks (story.md:249-253) already accept this case, but they assume the next run rebuilds the worktree, and a fix in place breaks that assumption. Decision: (a) keep it as an accepted risk; (b) make _worktree_rebuilt false when stdout also holds the line \"Error: 'git worktree remove --force' failed on ...\". Option (b) changes the _worktree_rebuilt Contract, and that script line becomes a contract too (needs a comment and a test).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:235",
+      "reproduces_when": "a tracked QS_<N> worktree is locked and in a partial state (e.g. upstream unset), and the record holds a live session. setup_task.py <N> prints the recovery line (:235), then remove --force fails (:239-245, exit 1) with the worktree untouched. _worktree_rebuilt is true (setup_task.py:317), so _forget_sessions clears the record (:416). If the user then fixes the worktree in place (sets the upstream again), the re-run is 'already set up' and the live session is no longer recorded.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
