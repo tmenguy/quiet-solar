@@ -2183,3 +2183,26 @@ def test_the_record_is_locked_during_the_launch(
     fake.on_bg = try_the_lock
     claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
     assert held == [True]
+
+
+def test_a_launch_runs_unlocked_when_flock_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path,
+) -> None:
+    """QS-500 AC-2: a filesystem without ``flock`` does not fail the hand-off; the session is recorded."""
+    import errno
+    import fcntl
+
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    def failing_flock(handle: object, operation: int) -> None:
+        if operation == fcntl.LOCK_EX:
+            raise OSError(errno.ENOLCK, os.strerror(errno.ENOLCK))
+
+    monkeypatch.setattr(sessions.fcntl, "flock", failing_flock)
+    _Claude(monkeypatch)
+    payload = claude_launcher.build_payload(str(tmp_path), 466, "T", next_cmd="create-plan", short_name="a b", launch=True)
+    assert payload["launch_error"] is None
+    [session] = _record(_record_under_tmp, 466)["sessions"]
+    assert session["id"] == "d689aff2"
+    assert session["session_id"] == _FULL_ID

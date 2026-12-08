@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import errno
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -140,6 +142,27 @@ def test_locked_is_exclusive_and_released(tmp_path: Path) -> None:
                 fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
     with open(sessions.lock_path(path), "a") as other:
         fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)  # released
+
+
+@pytest.mark.parametrize("code", [errno.ENOLCK, errno.ENOTSUP, errno.EOPNOTSUPP])
+def test_locked_runs_unlocked_when_flock_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int) -> None:
+    """QS-500 AC-1: a filesystem where ``flock`` fails runs the body unlocked, and never unlocks."""
+    import fcntl
+
+    sessions = _sessions()
+    operations: list[int] = []
+
+    def failing_flock(handle: object, operation: int) -> None:
+        operations.append(operation)
+        if operation == fcntl.LOCK_EX:
+            raise OSError(code, os.strerror(code))
+
+    monkeypatch.setattr(sessions.fcntl, "flock", failing_flock)
+    ran: list[bool] = []
+    with sessions.locked(tmp_path / "QS_1.json"):
+        ran.append(True)
+    assert ran == [True]
+    assert operations == [fcntl.LOCK_EX]
 
 
 def test_locked_without_a_path_or_a_usable_directory_does_not_lock(tmp_path: Path) -> None:
