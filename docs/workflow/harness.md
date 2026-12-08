@@ -109,6 +109,14 @@ after printing the report, and without an answer it stays listed. A
 session started by hand with the manual line is not recorded: the
 finish does not remove it.
 
+**Never archive a session the pipeline started.** Archiving it from the
+phone or the app hides it — it leaves the phone and the app's sidebar,
+and its Remote Control is cut ("Remote Control disconnected … code
+4090") — but its process keeps running, and only `claude rm <id>` stops
+it. Close it with the "Close this session?" button, or let the finish
+remove it. A session that became invisible this way is still listed by
+`claude agents`: find its id there, then `claude rm <id>`.
+
 ## The finish
 
 The finish is not a session of its own. On the yes to "Finish the
