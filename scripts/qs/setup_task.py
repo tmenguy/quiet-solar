@@ -264,10 +264,63 @@ def _prepare_record(work_dir: str, issue: int, given: str | None, title: str, *,
         if stale:
             record["sessions"] = []
         sessions.save(path, record)
+    return _stale_warnings(issue, stale)
+
+
+def _forget_sessions(work_dir: str, issue: int) -> list[str]:
+    """Forget the sessions still recorded for ``issue`` and return their warning lines.
+
+    For a failed setup whose worktree was absent before the run, or removed
+    by the run to rebuild it: those sessions are an earlier setup's, and a
+    re-run after a fix by hand would find the worktree "already set up" and
+    keep them. The short name is left as it is; with nothing to forget,
+    nothing is written.
+    """
+    path = sessions.record_path(work_dir, issue)
+    if path is None or not path.exists():
+        return []
+    with sessions.locked(path):
+        record = sessions.load(path)
+        stale = record["sessions"]
+        if stale:
+            record["sessions"] = []
+            sessions.save(path, record)
+    return _stale_warnings(issue, stale)
+
+
+def _stale_warnings(issue: int, stale: list[dict]) -> list[str]:
     return [
         f"an earlier setup of #{issue} left a session that may still run: {entry['title']} (claude rm {entry['id']})"
         for entry in stale
     ]
+
+
+def _worktree_kept(stdout: str, branch: str) -> bool:
+    """worktree-setup.sh left the worktree as it was: it printed its early-return line.
+
+    A whole line is matched: on the create and rebuild paths git prints
+    commit subjects to stdout (``HEAD is now at <sha> <subject>``).
+    """
+    suffix = f" already set up on {branch} tracking origin/{branch}."
+    return any(line.startswith("Worktree ") and line.endswith(suffix) for line in _lines(stdout))
+
+
+_RECOVERY_LINES = ("Removing tracked worktree to recover...", "Removing stale directory to recover...")
+
+
+def _worktree_rebuilt(stdout: str) -> bool:
+    """worktree-setup.sh removed the existing worktree to rebuild it: it printed one of its recovery lines.
+
+    Read on a failed run: once removed, the worktree is fresh even if the
+    script then fails, so the recorded sessions are an earlier setup's.
+    """
+    return any(line in _RECOVERY_LINES for line in _lines(stdout))
+
+
+def _lines(stdout: str) -> list[str]:
+    """The lines of the script's output. Split on "\n" only: splitlines() also splits on separators a
+    commit subject can hold."""
+    return [line.removesuffix("\r") for line in stdout.split("\n")]
 
 
 def _usage_error(args: argparse.Namespace) -> str | None:
@@ -340,7 +393,7 @@ def main() -> None:
     main_dir = get_main_worktree()
     run_git(["fetch", "origin"], cwd=str(main_dir))
 
-    worktree_existed = False
+    worktree_kept = False
     if args.no_worktree:
         result = run_git(["branch", branch, "origin/main"], cwd=str(main_dir), check=False)
         if result.returncode != 0 and "already exists" not in result.stderr:
@@ -348,9 +401,9 @@ def main() -> None:
             sys.exit(1)
         work_dir = str(main_dir)
     else:
-        # worktree-setup.sh exits 0 on a worktree that is already set up: only
-        # a worktree it creates makes the recorded sessions an earlier setup's.
-        worktree_existed = get_worktree_dir(issue).exists()
+        # Absent before the run, the worktree is fresh whatever the script answers.
+        # A failed run also made it fresh when it had removed it to rebuild it.
+        worktree_absent = not get_worktree_dir(issue).exists()
         setup_script = main_dir / "scripts" / "worktree-setup.sh"
         result = subprocess.run(
             ["bash", str(setup_script), str(issue)],
@@ -359,17 +412,23 @@ def main() -> None:
             cwd=str(main_dir),
         )
         if result.returncode != 0:
+            fresh = worktree_absent or _worktree_rebuilt(result.stdout)
+            stale_sessions = _forget_sessions(str(main_dir), issue) if fresh else []
             output_json(
                 {
                     "error": "Worktree setup failed",
-                    "detail": result.stderr.strip() or result.stdout.strip(),
+                    "detail": (result.stderr.strip() or result.stdout.strip())
+                    + "".join(f". Warning: {line}" for line in stale_sessions),
                 }
             )
             sys.exit(1)
+        # The script keeps a worktree only when it is already set up; every
+        # other exit 0 built a new one, so the recorded sessions are an earlier setup's.
+        worktree_kept = _worktree_kept(result.stdout, branch)
         work_dir = str(get_worktree_dir(issue))
 
     title = args.title or issue_title or f"Issue #{issue}"
-    new_worktree = not args.no_worktree and not worktree_existed
+    new_worktree = not args.no_worktree and not worktree_kept
     stale_sessions = _prepare_record(work_dir, issue, args.short_name, title, new_worktree=new_worktree)
 
     # The branch and worktree exist now, so a render failure is fatal: a

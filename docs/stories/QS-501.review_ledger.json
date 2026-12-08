@@ -1,0 +1,362 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "f3518f15a211b8d7fa5b4e4e89a66154d7ab78bf",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "f50e8b83ee4b4b6186eddae9a15f0cff5bacb51b",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-001": "resolved",
+        "F-002": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "aae086f9a9fa007f875f8f6292d83286c31e31a5",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "new",
+        "F-008": "new",
+        "F-003": "resolved",
+        "F-005": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:366-378",
+      "title": "[discuss] A setup that fails after worktree-setup.sh built a fresh worktree, then is fixed by hand, keeps the earlier setup's sessions on the next run",
+      "note": "Traced: a non-zero exit returns before _prepare_record, and a hand-fixed push then gives the kept line. This is a failed setup repaired by hand, which the story does not claim to handle, and the old exists() check behaved the same way. Decision: (a) forget and warn when the directory was absent before the run, even if the script exits non-zero; this brings back exists() and changes Contract 'non-zero exits unchanged'. (b) Accept the case and record it under Risks.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:368-378",
+      "reproduces_when": "record holds a live session from an earlier setup whose worktree was removed without the finish; setup_task.py <N> creates the worktree but `git push -u` fails (worktree-setup.sh:525-533, exit 1), so setup_task.py exits at :375 before _prepare_record; the user runs the suggested `cd <wt> && git push -u origin QS_<N>`; the next setup_task.py <N> gets the early-return line (worktree-setup.sh:131-134), worktree_kept=True, and the stale session is kept",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) forget and warn when the worktree directory was absent before the run, even when worktree-setup.sh exits non-zero (pre-run exists() back as 'absent before -> fresh')"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:388"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:273-280",
+      "title": "_worktree_kept splits on str.splitlines() separators beyond \\n/\\r, reopening the commit-subject trap for crafted subjects",
+      "note": "Python's splitlines() does split on these separators (line 280). That git prints them unchanged in the oneline subject cannot be proven without running git. It needs a deliberately crafted commit, which is outside normal use, so it is graded should-fix (raised from nice-to-have: there is a concrete scenario). The fix is cheap: split on '\\n' and strip a trailing '\\r'.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/setup_task.py:280",
+      "reproduces_when": "a commit on origin/main or origin/QS_<N> whose subject is `x<U+2028 or \\x0b>Worktree y already set up on QS_<N> tracking origin/QS_<N>.` is printed by git as `HEAD is now at <sha> <subject>` on the create or rebuild path, so _worktree_kept returns True on a fresh worktree",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:305"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:388-397",
+      "title": "[discuss] A setup whose script rebuilds an existing worktree and then fails keeps the earlier setup's sessions (F-001 for the rebuild case)",
+      "note": "Traced. This is the same class as F-001 (a failed setup fixed by hand, which the story does not claim to handle), but for the rebuild case, which the user's 'absent before the run' decision did not cover. So it is NEW, not REOPENS. Decision to take: (a) on a non-zero exit, also forget when stdout shows a recovery-arm line ('Removing tracked worktree to recover...' or 'Removing stale directory to recover...'). That changes Contract C-2 and makes one more script line a contract (comment plus real-git test). (b) Accept the gap and record it under Risks.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:397",
+      "reproduces_when": "the record holds a live session from an earlier setup. The clean QS_<N> worktree has no upstream or is on another branch, so worktree-setup.sh:231-246 removes it and rebuilds it, then `git push -u` fails (:525-533, exit 1). worktree_absent is False (setup_task.py:388), so the record is left alone. The user runs the suggested `git push -u origin QS_<N>`. The next setup_task.py <N> run gets the early-return line (:133), so worktree_kept=True and the stale session is kept.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) on a non-zero exit, also forget when stdout holds the script's recovery-arm line ('Removing ... to recover...'); comment on the script line, real-git test, Contract C-2 updated"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:415"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:401-402",
+      "title": "Failure detail joins the warning suffix badly: doubled period or leading '. Warning:'",
+      "note": "Cosmetic only: the punctuation of the error text. No data is lost and the warning still names each session; _fail_render (:241) joins its warnings the same way.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:401",
+      "reproduces_when": "a failed setup with the worktree absent and a recorded session, where the script's last output ends in '.' (e.g. worktree-setup.sh:127 '…then re-run this script.'), or where stdout and stderr are both empty",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/stories/QS-501.story.md:98-118",
+      "title": "[discuss] Story Design, Notes and task breakdown contradict the Contracts after the F-001/F-002 fixes",
+      "note": "Confirmed: Design :105 and :109, Notes :207, and the Tests entry :117-118 contradict Decision rows 4-5, Contract C-1/C-2 and AC-7/AC-8, and the task breakdown has no step for AC-7 or AC-8. The code follows the Contracts. Decision to take: (a) bring Design, Notes and the task breakdown in line with the Contracts; (b) keep the story as a historical record.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/QS-501.story.md:105",
+      "reproduces_when": "an agent in a later fix round follows the story as written. It removes the pre-run exists() check (Design :109, Notes :207 'do not add an exists() check back') or restores stdout.splitlines() (Design :105), which breaks AC-7 or AC-8. The tests catch it after the edit.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) bring Design, Notes and the task breakdown in line with the Contracts"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-501.story.md:125"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:284",
+      "title": "_forget_sessions: an existing record with no sessions (must not be rewritten) is untested",
+      "note": "Lowered to nice-to-have. The only test of 'nothing to forget' is the missing-file case (:1022-1031), but the code meets the contract: the save sits under `if stale:` (setup_task.py:284-286). Rewriting an unchanged record would be harmless anyway. This is a missing test with no runtime scenario.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_setup_task.py:1022",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:_lines",
+      "title": "_lines docstring is not raw: its \"\\n\" becomes a real line break",
+      "note": "Real, but only the docstring text is affected. Ruff's D rules are not selected (pyproject.toml:6-17), so the gate stays green and runtime behaviour does not change. Harmless, so lowered to nice-to-have.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:321",
+      "reproduces_when": "print(setup_task._lines.__doc__) with scripts/qs on sys.path: the text breaks after 'Split on \"'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:311",
+      "title": "[discuss] _worktree_rebuilt treats a failed `git worktree remove --force` as a rebuild",
+      "note": "Traced. It needs a locked worktree that is then fixed in place, which the story does not claim to handle, and the warning names each forgotten session, so it is graded should-fix. The story's Risks (story.md:249-253) already accept this case, but they assume the next run rebuilds the worktree, and a fix in place breaks that assumption. Decision: (a) keep it as an accepted risk; (b) make _worktree_rebuilt false when stdout also holds the line \"Error: 'git worktree remove --force' failed on ...\". Option (b) changes the _worktree_rebuilt Contract, and that script line becomes a contract too (needs a comment and a test).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:235",
+      "reproduces_when": "a tracked QS_<N> worktree is locked and in a partial state (e.g. upstream unset), and the record holds a live session. setup_task.py <N> prints the recovery line (:235), then remove --force fails (:239-245, exit 1) with the worktree untouched. _worktree_rebuilt is true (setup_task.py:317), so _forget_sessions clears the record (:416). If the user then fixes the worktree in place (sets the upstream again), the re-run is 'already set up' and the live session is no longer recorded.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-008"
+      ],
+      "outcome": "filed",
+      "issue": 504,
+      "title": "A locked partial worktree that fails to be removed makes setup forget its live sessions"
+    },
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "tracked by #449 (F2: testmon under sysmon selects 1 test instead of the full set)"
+    }
+  ]
+}
