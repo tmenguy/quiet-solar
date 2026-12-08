@@ -58,6 +58,13 @@ be read, bad arguments, a clean-up step failed: nothing more was touched).
 ``failed`` the failed checks (``name``, ``link``); ``pr`` and ``pr_url``
 the PR.
 
+A ``done`` run also removes the sessions the pipeline started for the
+task (``claude rm``, the record of ``launchers/sessions.py``), except the
+one this run is in — the session whose id starts
+``CLAUDE_CODE_SESSION_ID``: ``close_session`` is then the command that
+removes it (``claude rm <id>``), for the user's "Close this session?";
+else ``null``. A removal that fails is a warning in ``done``.
+
 Exit codes: 0 done · 1 blocked · 2 error · 3 question · 4 waiting.
 """
 
@@ -80,7 +87,13 @@ import issue_links  # type: ignore[import-not-found]
 import pr_ready  # type: ignore[import-not-found]
 import what_next  # type: ignore[import-not-found]
 
+# Imported here, never inside ``_close_sessions``: by then the worktree this
+# script was loaded from may be removed.
+from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+from launchers import sessions  # type: ignore[import-not-found]
+
 from utils import get_issue_from_branch, output_json, run, run_gh, run_git  # type: ignore[import-not-found]
+from utils import last_line as _last_line  # type: ignore[import-not-found]
 
 WAIT_S = 180
 ASK_AFTER_S = 1800
@@ -137,11 +150,6 @@ def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return run_git(["-C", str(cwd), *args], check=False)
 
 
-def _last_line(result: subprocess.CompletedProcess[str]) -> str:
-    lines = ((result.stderr or "").strip() or (result.stdout or "").strip()).splitlines()
-    return lines[-1] if lines else f"exit {result.returncode}"
-
-
 def _result(
     status: str,
     message: str,
@@ -152,6 +160,7 @@ def _result(
     question: str | None = None,
     answers: Sequence[dict[str, Any]] = (),
     failed: Sequence[dict[str, Any]] = (),
+    close_session: str | None = None,
 ) -> dict[str, Any]:
     return {
         "status": status,
@@ -163,6 +172,7 @@ def _result(
         "failed": list(failed),
         "pr": pr["number"] if pr else None,
         "pr_url": pr["url"] if pr else None,
+        "close_session": close_session,
     }
 
 
@@ -396,6 +406,42 @@ def _touches_product(task: Task, pr: dict[str, Any]) -> bool:
     return result.returncode == 0 and any(line.startswith(PRODUCT_PREFIX) for line in result.stdout.splitlines())
 
 
+def _close_sessions(task: Task, done: list[str]) -> str | None:
+    """Remove the sessions the pipeline started for the task, but the one this run is in; delete the record.
+
+    The session whose ``id`` starts ``CLAUDE_CODE_SESSION_ID`` is this run's
+    own: it is kept, for the user's "Close this session?", and its id is
+    returned. Each removal, or why it failed, is a line of ``done``. Never
+    stops the run: the merge and the clean-up are done.
+    """
+    path = sessions.record_path(task.main_dir, task.issue)
+    if path is None or not path.exists():
+        return None
+    current = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    own = None
+    for entry in sessions.load(path)["sessions"]:
+        if current and current.startswith(entry["id"]):
+            own = entry["id"]
+            continue
+        error = claude_launcher.remove_session(entry["id"])
+        if error is None:
+            done.append(f"Session removed: {entry['title']}.")
+        else:
+            done.append(
+                f"Warning: the session {entry['title']} could not be removed ({error}); "
+                f"remove it with claude rm {entry['id']}."
+            )
+    try:
+        path.unlink()
+    except OSError as exc:
+        done.append(f"Warning: the session record {path} could not be deleted ({exc}).")
+    return own
+
+
+def _close_command(own: str | None) -> str | None:
+    return f"claude rm {own}" if own else None
+
+
 # --------------------------------------------------------------------------- #
 # The paths
 # --------------------------------------------------------------------------- #
@@ -432,7 +478,14 @@ def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None) -> 
         _remove_worktree(task, done)
     except Stop as stop:
         return _stopped(stop, [facts[0], *done], pr, done)
-    return _result("done", "\n".join([facts[0], *done, f"The local branch {task.branch} is kept."]), pr=pr, done=done)
+    own = _close_sessions(task, done)
+    return _result(
+        "done",
+        "\n".join([facts[0], *done, f"The local branch {task.branch} is kept."]),
+        pr=pr,
+        done=done,
+        close_session=_close_command(own),
+    )
 
 
 def after_merge(
@@ -466,13 +519,14 @@ def after_merge(
     except Stop as stop:
         return _stopped(stop, [merged, *done], pr, done)
 
+    own = _close_sessions(task, done)
     parts = ["\n".join([merged, *done]), unblocked]
     if release:
         parts.append(
             "Production code was merged: run /release from the main checkout "
             "(or claude --agent qs-release there) when you want to ship it."
         )
-    return _result("done", "\n\n".join(parts), pr=pr, done=done)
+    return _result("done", "\n\n".join(parts), pr=pr, done=done, close_session=_close_command(own))
 
 
 def _wait_state_file(task: Task) -> Path | None:

@@ -53,6 +53,12 @@ def run(
     )
 
 
+def last_line(result: subprocess.CompletedProcess[str]) -> str:
+    """The last line of a failed command's stderr, else of its stdout, else ``exit <code>``."""
+    lines = ((result.stderr or "").strip() or (result.stdout or "").strip()).splitlines()
+    return lines[-1] if lines else f"exit {result.returncode}"
+
+
 def run_gh(args: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
     """Run a ``gh`` CLI command."""
     return run(["gh", *args], **kwargs)
@@ -100,6 +106,31 @@ def get_issue_from_branch(branch: str | None = None) -> int | None:
     if not branch.startswith("QS_") or not branch[3:].isdigit():
         return None
     return int(branch[3:])
+
+
+def git_common_dir(path: Path) -> Path | None:
+    """The git common dir of the repository ``path`` is in (``<main>/.git``), or ``None``.
+
+    ``None`` when git fails or cannot be run — a ``path`` that does not exist
+    or is outside any repository included. ``git -C`` names the directory, so
+    no ``cwd=``: the caller's own directory may already be gone. Calls
+    :func:`subprocess.run` directly, not :func:`run_git`.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(path), "rev-parse", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    if result.returncode != 0 or not result.stdout.strip():
+        return None
+    common = Path(result.stdout.strip())
+    if not common.is_absolute():
+        common = path / common
+    return Path(os.path.realpath(common))
 
 
 def get_worktree_dir(issue_number: int) -> Path:

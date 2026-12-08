@@ -142,7 +142,7 @@ repeat:  review_ledger.py next-round   →   do its `action`
 | `triage` | `triage` applies the default decisions; the user is asked only what `user` lists, each answer recorded with `set`; `close-round` commits the ledger |
 | `fix-then-review` | fix exactly the `findings` listed (TDD, the same gates) and commit; the next `start-round` pushes |
 | `ask-user` | ask the `question` the answer carries — the round cap, or an unverified round — and do the `then` of the option chosen |
-| `done` | `followups` lists what the loop leaves behind; the agent recommends, the user decides, `followup` files or drops each one; `finish` commits, pushes and posts the PR comment; hand off to `finish-task` |
+| `done` | `followups` lists what the loop leaves behind; the agent recommends, the user decides, `followup` files or drops each one; `finish` commits, pushes and posts the PR comment; offer the finish, run as a `qs-finish-task` sub-agent |
 
 A fresh implement session on a branch that already has a PR resumes the
 loop from the ledger: `next-round` says where it stands. An answer may

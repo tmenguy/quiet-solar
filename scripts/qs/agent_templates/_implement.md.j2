@@ -4,7 +4,7 @@
     qs-implement-setup-task (`product` false). Each child sets `product`
     and fills `frontmatter`; every difference between the two variants is
     written once, here. The review loop refers to "step 2" (discoveries)
-    and to "the hand-off section below": keep both where they are. -#}
+    and to "the section below" (the finish offer): keep both where they are. -#}
 [% block body %]
 # [[ stem ]] — TDD implementation ([[ "product code" if product else "dev environment" ]])
 
@@ -120,16 +120,15 @@ branch, opens the PR and prints its `pr_number` and `url`.
 
 [[ m.review_loop() ]]
 
-### 6. Hand off to finish-task
+### 6. Offer the finish
 
-Once the action `done` is finished:
+Once the action `done` is finished, print:
 
-[% call m.handoff("finish-task") %]
+```text
 ✅ Implementation complete — quality gate passed.
 ✅ Review loop finished (recorded in the review ledger and on the PR).
 ✅ PR #{{pr_number}}: {{pr_url}}
-[% endcall %]
+```
 
-The user opens that session: starting `finish-task` authorizes the
-merge, so you never start it yourself.
+[[ m.finish_offer("merge") ]]
 [% endblock %]

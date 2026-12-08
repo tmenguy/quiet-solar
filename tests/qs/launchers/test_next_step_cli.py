@@ -43,24 +43,63 @@ def test_valid_phase_emits_payload_and_exits_zero(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
     assert payload["agent"] == "qs-create-plan"
-    assert payload["same_context"] == "create-plan"
-    assert payload["new_context"].startswith("sh ")
+    assert payload["launch_error"] is None
+    assert payload["message"].startswith("Not started.")
+    assert "Start the create-plan phase." in payload["message"]
 
 
-def test_claude_payload_carries_handoff_text(tmp_path: Path) -> None:
-    """The handoff JSON carries ``handoff_text``."""
-    result = _run(
+def _fake_claude(tmp_path: Path, bg_exit: int) -> tuple[dict[str, str], Path]:
+    """A ``claude`` first on ``PATH``, the real ``PATH`` after it (git stays reachable); it logs its argv."""
+    import os
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "claude.log"
+    script = bin_dir / "claude"
+    script.write_text(
+        "#!/bin/sh\n"
+        f'echo "$@" >> "{log}"\n'
+        'case "$1" in\n'
+        '  --version) echo "9.9.999 (Claude Code)" ;;\n'
+        f'  --bg) echo "error: Remote Control is not enabled" >&2; exit {bg_exit} ;;\n'
+        '  agents) echo "[]" ;;\n'
+        "esac\n"
+    )
+    script.chmod(0o755)
+    return {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}, log
+
+
+def test_a_failed_launch_exits_zero(tmp_path: Path) -> None:
+    """QS-466 AC-5: ``--launch`` whose ``claude --bg`` fails is exit 0, a ``launch_error`` and the manual command."""
+    env, log = _fake_claude(tmp_path, bg_exit=1)
+    work_dir = tmp_path / "wt"
+    work_dir.mkdir()
+    result = subprocess.run(
         [
-            "--next-cmd", "finish-task",
-            "--work-dir", "/tmp/work",
-            "--issue", "372",
-            "--title", "Fix bug",
+            sys.executable, str(NEXT_STEP_PY), "--next-cmd", "implement-task", "--work-dir", str(work_dir),
+            "--issue", "42", "--title", "Fix bug", "--launch",
         ],
-        cwd=str(tmp_path),
+        capture_output=True, text=True, cwd=str(tmp_path), env=env,
     )
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
-    assert payload["new_context"] in payload["handoff_text"]
+    assert payload["launch_error"] == "error: Remote Control is not enabled"
+    assert payload["message"].startswith("The session did not start: error: Remote Control is not enabled\n")
+    assert f"cd {work_dir} && claude --bg --agent qs-implement-task" in payload["message"]
+    assert any(line.startswith("--bg --agent qs-implement-task") for line in log.read_text().splitlines())
+
+
+def test_without_launch_the_cli_starts_nothing(tmp_path: Path) -> None:
+    env, log = _fake_claude(tmp_path, bg_exit=0)
+    result = subprocess.run(
+        [
+            sys.executable, str(NEXT_STEP_PY), "--next-cmd", "implement-task", "--work-dir", str(tmp_path),
+            "--issue", "42", "--title", "Fix bug",
+        ],
+        capture_output=True, text=True, cwd=str(tmp_path), env=env,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "--bg" not in (log.read_text() if log.exists() else "")
 
 
 def test_slash_form_accepted_for_back_compat(tmp_path: Path) -> None:
@@ -300,7 +339,7 @@ def test_handoff_survives_non_utf8_template(
 def _capturing_build_payload(seen: dict):
     def build_payload(*_args: object, **kwargs: object) -> dict:
         seen.update(kwargs)
-        return {"same_context": "x", "new_context": "y"}
+        return {"launch_error": None, "message": "y"}
 
     return build_payload
 
@@ -343,3 +382,22 @@ def test_handoff_passes_no_lane_after_render_error(
     assert exc.value.code == 0
     assert "lane" in seen
     assert seen["lane"] is None
+
+
+@pytest.mark.parametrize(("flag", "expected"), [([], False), (["--launch"], True)])
+def test_launch_flag_is_passed_to_the_launcher(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, flag: list[str], expected: bool
+) -> None:
+    """QS-466 C5: ``--launch`` reaches ``build_payload``; without it nothing is started."""
+    import next_step
+    import render_agents
+
+    monkeypatch.setattr(render_agents, "build_render_context", lambda *a, **k: {"facts_state": "bound", "lane": None})
+    monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
+    seen: dict = {}
+    monkeypatch.setattr(next_step.claude_launcher, "build_payload", _capturing_build_payload(seen))
+    monkeypatch.setattr(sys, "argv", [*_handoff_argv(str(tmp_path)), *flag])
+    with pytest.raises(SystemExit) as exc:
+        next_step.main()
+    assert exc.value.code == 0
+    assert seen["launch"] is expected

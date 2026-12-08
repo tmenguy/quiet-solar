@@ -23,6 +23,7 @@ import subprocess
 from pathlib import Path
 
 from utils import get_main_worktree, output_json  # type: ignore[import-not-found]
+from utils import git_common_dir as _git_common_dir  # type: ignore[import-not-found]
 
 
 def remove_worktree(work_dir: Path) -> str | None:
@@ -167,23 +168,6 @@ def _main_worktree_or_fallback() -> Path:
                 if line.startswith("worktree "):
                     return Path(line[len("worktree ") :])
         raise
-
-
-def _git_common_dir(main_wt: Path) -> Path | None:
-    """The main worktree's shared git common dir (``<main>/.git``), or ``None``."""
-    result = subprocess.run(
-        ["git", "-C", str(main_wt), "rev-parse", "--git-common-dir"],
-        capture_output=True,
-        text=True,
-        cwd=str(main_wt),
-        check=False,
-    )
-    if result.returncode != 0 or not result.stdout.strip():
-        return None
-    common = Path(result.stdout.strip())
-    if not common.is_absolute():
-        common = main_wt / common
-    return Path(os.path.realpath(common))
 
 
 def _abandoned_worktree_gitdir(main_wt: Path, work_dir: Path) -> bool:

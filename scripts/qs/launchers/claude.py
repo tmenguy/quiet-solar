@@ -1,26 +1,27 @@
-"""Launcher payload for Claude Code (CLI + Desktop on macOS).
+"""Launcher for Claude Code: the phase pin, and the next phase's session (QS-466).
 
-The Claude launcher emits a ``sh /tmp/qs_launch_<N>.sh`` one-liner whose
-generated script invokes::
+A hand-off ends with one question; on the user's yes, ``build_payload``
+starts the next phase's session in the background::
 
-    claude {CLAUDE_LAUNCH_OPTS} --agent qs-<phase> --name 'QS_<N>: <title>'
+    claude --bg --agent qs-<phase> -n "<title>" --remote-control "<title>" \
+        "Start the <phase> phase."
 
-(Single quotes — ``shlex.quote`` wraps the ``--name`` argument and the
-``--agent`` agent name in single-quote form; the docstring example
-mirrors the rendered shell line.)
+with the worktree as ``cwd`` and ``stdin`` closed. The session runs as the
+phase's agent, on that agent's model, in the user's own permission mode,
+with Remote Control on: it is listed in the desktop app's sidebar and on
+the phone, and starts working at once. ``<title>`` is
+``QS_<N> <phase word> <short name>``. Every session started is recorded
+(``launchers/sessions.py``) so that the finish removes it.
 
-The ``--agent`` flag is what makes the new session interactive: Claude
-Code loads the matching ``.claude/agents/qs-<phase>.md`` body as the
-system prompt and the user can converse with the persona mid-flight.
-This is the QS-175 fix for the "non-interactive Agent-tool sub-process"
-UX of the older slash-command path.
+Every ``claude`` call in this module closes ``stdin``, has a timeout and
+never raises: a failed launch is a ``launch_error`` and a command the user
+can run by hand. The output parsed (``backgrounded · <id>``,
+``claude agents --json``, ``No session matching``) is that of Claude Code
+2.1.335; it is read here only.
 
-Concurrency note: the script path is deterministic per issue number
-(``/tmp/qs_launch_<N>.sh``), so two simultaneous setup-task runs on the
-SAME issue would race on the file. This is fine for the single-user
-dev pipeline this script is built for; switching to
-``NamedTemporaryFile`` would lose the predictable path that the
-``new_context`` consumers rely on.
+The pin — ``agent`` and ``effortLevel`` in the worktree's
+``.claude/settings.local.json`` — is still written at every hand-off, so a
+session opened by hand in the desktop app runs as the phase's agent.
 """
 
 from __future__ import annotations
@@ -33,11 +34,13 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 import models  # type: ignore[import-not-found]
+from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
+    phase_name,
+    phase_word,
     resolve_agent_for_next_cmd,
 )
 
@@ -46,17 +49,7 @@ from launchers.phases import (  # type: ignore[import-not-found]
 # ``I001`` violation — verify with ``ruff check --select I001`` before
 # "fixing" it. (``models`` is a sibling too, but isort sorts it into the
 # block above.)
-from utils import is_worktree  # type: ignore[import-not-found]
-
-# Extra flags appended to ``claude`` invocations. Kept narrow on purpose.
-# No ``--model`` (QS-358 D9): the model comes from the policy in
-# ``scripts/qs/models.py``, rendered as a full model ID into each agent's
-# frontmatter (D20). Frontmatter decides the model on the CLI and for
-# sub-agents; the Claude GUI's model picker decides the main session's, so
-# the payload names it as ``phase_model`` (QS-367 E7). The GUI pin carries
-# the phase's ``effortLevel`` (D19). A one-off ``claude --model <id>`` still
-# overrides the frontmatter.
-CLAUDE_LAUNCH_OPTS = "--dangerously-skip-permissions"
+from utils import is_worktree, last_line  # type: ignore[import-not-found]
 
 # Mode for a freshly created pin file. Owner-only because this file can
 # carry an ``env`` block with a token, and because a fresh worktree has no
@@ -154,35 +147,6 @@ def _warn_if_cli_below_floor() -> None:
         return
     if warning is not None:
         print(warning, file=sys.stderr)
-
-
-def _claude_command(
-    work_dir: str,
-    issue: int | str,
-    title: str,
-    *,
-    agent: str,
-) -> str:
-    """Build a short ``sh /tmp/qs_launch_<N>.sh`` one-liner to open Claude.
-
-    The generated script invokes ``claude --agent <agent>`` so the new
-    session boots straight into the phase orchestrator persona (QS-175).
-    """
-    tab_title = f"QS_{issue}: {title}"
-    safe_title = shlex.quote(tab_title)
-    safe_dir = shlex.quote(work_dir)
-    safe_agent = shlex.quote(agent)
-
-    full_cmd = (
-        f"printf '\\033]0;%s\\007' {safe_title} && "
-        f"cd {safe_dir} && "
-        f"claude {CLAUDE_LAUNCH_OPTS} --agent {safe_agent} --name {safe_title}"
-    )
-
-    script_path = Path(tempfile.gettempdir()) / f"qs_launch_{issue}.sh"
-    script_path.write_text(f"#!/bin/sh\n{full_cmd}\n")
-    script_path.chmod(0o755)
-    return f"sh {script_path}"
 
 
 def _is_linked_worktree(work_dir: str) -> bool:
@@ -460,78 +424,126 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
     return True
 
 
-# QS-372: the Claude user-facing handoff block, produced here once instead of
-# being re-typed (and drifting) at every phase template's handoff site. The
-# wording is byte-for-byte the pre-QS-372 rendered handoff block, except
-# the new unpinned notice (``_GUI_UNPINNED_BLOCK``, QS-372 AC6 (3)); the
-# templates now print ``handoff_text`` verbatim. ``_FALLBACK_PREAMBLE`` and the
-# GUI blocks are fixed text; only the values in braces vary.
-_FALLBACK_PREAMBLE = (
-    "Fallback (stay in this session, degraded one-shot UX via the Agent tool \u2014\n"
-    "kept for any chat without a CLI launcher; the GUI can instead run the phase\n"
-    "agent directly, see `docs/workflow/harness.md`):"
-)
+# --------------------------------------------------------------------------- #
+# QS-466 — starting the next phase's session
+# --------------------------------------------------------------------------- #
 
-_GUI_PINNED_BLOCK = (
-    "[Claude Code GUI] the worktree should now be pinned to `{agent}` in\n"
-    "`.claude/settings.local.json` (the payload's `phase_agent_pinned` reports\n"
-    "whether that write happened \u2014 it is always skipped on a main checkout).\n"
-    "The GUI displays the active agent nowhere, so if the phase looks wrong,\n"
-    "use the Preferred line above, where `--agent` always wins.\n"
-    "  \u2022 **New session** (not a restored one \u2014 the GUI reopens the last session)\n"
-    "  \u2022 Select directory `{work_dir}`\n"
-    "  \u2022 Name it `QS_{issue} {phase}`\n"
-    "  \u2022 **Pick model `{phase_model}`** in the model picker (the GUI ignores\n"
-    "    the agent's model \u2014 see harness.md); if the picker does not offer it,\n"
-    "    use the Preferred `--agent` line above (its frontmatter pins the model)\n"
-    "  \u2022 See `docs/workflow/harness.md` \u2192\n"
-    '    "GUI launch surface (Claude Code Desktop)".'
-)
-
-# ``phase_agent_pinned: false`` cannot tell "no pin" from a **stale** pin left
-# by the previous phase, so the GUI bullets are dropped entirely and the user
-# is routed to the ``--agent`` line (the pre-QS-372 templates asked the LLM to
-# make this cut; it is now deterministic).
-_GUI_UNPINNED_BLOCK = (
-    "[Claude Code GUI] the phase pin was not written (`phase_agent_pinned`\n"
-    "is false), and the worktree may still carry the previous phase's pin \u2014\n"
-    "use the Preferred `--agent` line above, which is correct either way."
-)
+LAUNCH_TIMEOUT_S = 60
+CLAUDE_TIMEOUT_S = 30
+_BACKGROUNDED = re.compile(r"^backgrounded\s+·\s+(\S+)")
+_NO_SESSION = "No session matching"
+_BY_HAND = "To start it by hand (the finish will not remove a session started this way):"
 
 
-def _handoff_text(
-    *,
-    agent: str,
-    new_context: str,
-    work_dir: str,
-    issue: int | str,
-    phase_model: str,
-    pinned: bool,
-) -> str:
-    """Return the ready-to-print Claude handoff block (QS-372).
+def session_title(issue: int | str, next_cmd: str, short_name: str) -> str:
+    """``QS_<N> <phase word> <short name>`` (QS-466 C2, C3)."""
+    return f"QS_{issue} {phase_word(next_cmd)} {short_name}"
 
-    Blocks are separated by one blank line; there is no trailing newline.
-    The GUI block depends on ``pinned`` (see ``_GUI_UNPINNED_BLOCK``).
-    """
-    phase = agent.removeprefix("qs-")
-    blocks = [
-        f"Next phase: {phase}.",
-        f"Preferred (opens a fresh interactive `claude --agent {agent}` session):\n  {new_context}",
+
+def launch_argv(agent: str, title: str, next_cmd: str) -> list[str]:
+    """The launch command of QS-466 C1: no model, no permission flag."""
+    return [
+        "claude",
+        "--bg",
+        "--agent",
+        agent,
+        "-n",
+        title,
+        "--remote-control",
+        title,
+        f"Start the {phase_name(next_cmd)} phase.",
     ]
-    blocks.append(f"{_FALLBACK_PREAMBLE}\n  /{phase}")
-    if pinned:
-        blocks.append(
-            _GUI_PINNED_BLOCK.format(
-                agent=agent,
-                work_dir=work_dir,
-                issue=issue,
-                phase=phase,
-                phase_model=phase_model,
-            )
+
+
+def manual_command(work_dir: str, argv: list[str]) -> str:
+    """One shell line that starts the same session by hand."""
+    return f"cd {shlex.quote(work_dir)} && {shlex.join(argv)}"
+
+
+def _claude(argv: list[str], timeout: int, cwd: str | None = None) -> subprocess.CompletedProcess[str] | str:
+    """Run a ``claude`` command; the completed process, or why it could not run (never raises)."""
+    try:
+        return subprocess.run(
+            argv,
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
         )
-    else:
-        blocks.append(_GUI_UNPINNED_BLOCK)
-    return "\n\n".join(blocks)
+    except FileNotFoundError:
+        return "claude was not found"
+    except subprocess.TimeoutExpired:
+        return f"timed out after {timeout} s"
+    except (OSError, subprocess.SubprocessError) as exc:
+        return str(exc) or repr(exc)
+
+
+def launch_session(work_dir: str, argv: list[str]) -> tuple[str | None, str | None]:
+    """Start the session; ``(short id, None)``, or ``(None, launch_error)``."""
+    if not Path(work_dir).is_dir():
+        return None, f"no directory {work_dir}"
+    result = _claude(argv, LAUNCH_TIMEOUT_S, cwd=work_dir)
+    if isinstance(result, str):
+        return None, result
+    if result.returncode != 0:
+        return None, last_line(result)
+    lines = [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
+    for line in lines:
+        match = _BACKGROUNDED.match(line)
+        if match:
+            return match.group(1), None
+    return None, f"unexpected output: {lines[0] if lines else '(none)'}"
+
+
+def listed_sessions() -> dict[str, str | None]:
+    """The background sessions ``claude agents --json`` lists: ``sessionId`` by short ``id``; empty on any failure."""
+    result = _claude(["claude", "agents", "--json"], CLAUDE_TIMEOUT_S)
+    if isinstance(result, str) or result.returncode != 0:
+        return {}
+    try:
+        entries = json.loads(result.stdout)
+    except ValueError:
+        return {}
+    if not isinstance(entries, list):
+        return {}
+    listed: dict[str, str | None] = {}
+    for entry in entries:
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str):
+            full = entry.get("sessionId")
+            listed[entry["id"]] = full if isinstance(full, str) else None
+    return listed
+
+
+def remove_session(session: str) -> str | None:
+    """``claude rm <id>``: ``None`` when it is gone (removed now, or already); else why it failed."""
+    result = _claude(["claude", "rm", session], CLAUDE_TIMEOUT_S)
+    if isinstance(result, str):
+        return result
+    if result.returncode == 0 or _NO_SESSION in f"{result.stdout}\n{result.stderr}":
+        return None
+    return last_line(result)
+
+
+def _launch_message(
+    *, title: str, manual: str, started: str | None, running: str | None, error: str | None, recorded: bool
+) -> str:
+    if running is not None:
+        return f'"{title}" is already running (session {running}). Open it and tell it to go on.'
+    if started is not None:
+        lines = [
+            f'Started "{title}" (session {started}). It is in the desktop app\'s sidebar and on the phone.',
+            f"In a terminal: claude attach {started}",
+        ]
+        if not recorded:
+            lines.append(f"Not recorded: the finish will not remove it (claude rm {started}).")
+        return "\n".join(lines)
+    if error is None:
+        return f"Not started. {_BY_HAND}\n  {manual}"
+    return f"The session did not start: {error}\n{_BY_HAND}\n  {manual}"
 
 
 def build_payload(
@@ -541,91 +553,70 @@ def build_payload(
     *,
     next_cmd: str,
     lane: str | None = None,
+    short_name: str | None = None,
+    launch: bool = False,
 ) -> dict:
-    """Build the launcher payload for Claude Code.
+    """Pin the next phase's agent and, with ``launch``, start its session (QS-466 C5).
 
-    Side effect (deliberate — flagged here because the name says
-    "build"): also pins the resolved agent into
-    ``<work_dir>/.claude/settings.local.json`` via ``_write_phase_agent``,
-    so a Claude Code **GUI** session opened on the worktree boots as the
-    phase orchestrator (the GUI has no ``--agent`` flag). It lives here
-    rather than in the two callers (``setup_task.py`` / ``next_step.py``)
-    to avoid duplicating the call at every handoff site. The write is
-    guarded to real worktrees that already contain the agent file, and is
-    inert for CLI sessions because ``--agent`` takes precedence. The pin
-    also carries the phase's effort level, resolved from
-    ``scripts/qs/models.py`` for ``lane``. The model is not *pinned*:
-    frontmatter decides it on the CLI and for sub-agents, while the Claude
-    GUI's model picker decides the main session's (a settings ``model`` key
-    loses to it), so the payload instead *names* it as ``phase_model`` for
-    the GUI handoff to surface.
+    Order: the agent (an unknown phase raises ``UnknownPhaseError``, a
+    ``ValueError``, before anything runs), the CLI floor warning, the model
+    and effort for ``lane``, the pin, then the record: the short name is
+    resolved (``short_name``, else the stored one, else the title's first
+    three words) and stored. With ``launch``, a session of this phase that
+    is recorded and still listed is reported and nothing starts; otherwise
+    the session is started and recorded. The pin is always written first.
 
-    Args:
-        work_dir: Worktree directory the new session should open in.
-        issue: Issue number (used for tab title + script path).
-        title: Issue title (used for tab title).
-        next_cmd: Slash command the user types after the session opens
-            (e.g. ``"/create-plan"``).  Surfaced as ``same_context`` so
-            the agent can suggest the user run it in the current session
-            if they prefer.
-        lane: The task's lane (e.g. ``"feature-factory"``) or ``None``;
-            selects the planning orchestrators' class, hence the pinned
-            ``effortLevel``.
+    A record that cannot be located or saved never fails the call: a
+    session that started without being recorded is reported as such.
 
-    Returns:
-        A dict with ``agent``, ``phase_agent_pinned``,
-        ``phase_model`` (the Claude model the GUI user must pick),
-        ``same_context``, ``new_context`` and ``handoff_text`` (the
-        ready-to-print user-facing handoff block — see ``_handoff_text``).
-        ``phase_agent_pinned`` is ``False`` whenever the GUI pin was
-        skipped or failed — the orchestrator must not claim the pin as fact
-        without consulting it. There is deliberately no key reporting a
-        settings rebuild: the writer never discards the user's settings, so
-        there is nothing of that kind to report.
-
-    Raises:
-        ValueError: if ``next_cmd`` is not a known phase. No silent
-            fallback.
+    Returns ``agent``, ``phase_agent_pinned``, ``phase_model``,
+    ``launch_error`` (why the launch failed, else ``None``) and
+    ``message`` (the text to show the user as it is).
     """
     agent = resolve_agent_for_next_cmd(next_cmd)
-    # Best-effort CLI floor check: warn to stderr if the local
-    # ``claude`` predates the build ``claude-opus-5-5`` needs. Never blocks
-    # or alters the payload. Runs AFTER ``resolve_agent_for_next_cmd`` so an
-    # unknown phase raises first and never spawns ``claude``.
+    phase = phase_name(next_cmd)
+    # Best-effort CLI floor check: warn to stderr if the local ``claude``
+    # predates the build ``claude-opus-5-5`` needs. Never blocks or alters
+    # the payload. Runs AFTER the resolution so that an unknown phase raises
+    # first and never spawns ``claude``.
     _warn_if_cli_below_floor()
-    # ``agent`` is a PHASE_TO_AGENT value here (an unknown phase raised
-    # above), and every one has a policy row (tests/qs/test_models.py).
+    # ``agent`` is a PHASE_TO_AGENT value here, and every one has a policy
+    # row (tests/qs/test_models.py). The model is resolved BEFORE the
+    # settings write: a class lacking a model row would otherwise leave the
+    # pin written and then raise.
     model_class = models.resolve(lane, agent)
     effort = models.effort_for(model_class)
-    # Resolve the model BEFORE the settings write: a class lacking a model
-    # row would otherwise leave the pin written and then raise.
     phase_model = models.model_for(model_class)
-    # Side effect: pin the phase agent into the worktree's local
-    # settings so a GUI session there boots as this orchestrator. Guarded
-    # and best-effort — see ``_write_phase_agent``. The result is surfaced
-    # as ``phase_agent_pinned``: the GUI handoff blocks must not assert a
-    # pin that is deterministically absent on ``--no-worktree`` and
-    # silently absent on any write failure.
     pinned = _write_phase_agent(work_dir, agent, effort)
-    new_context = _claude_command(work_dir, issue, title, agent=agent)
 
-    payload: dict = {
+    path = sessions.record_path(work_dir, issue)
+    record = sessions.load(path)
+    name = sessions.resolve_short_name(record, short_name, title)
+    title_shown = session_title(issue, phase, name)
+    argv = launch_argv(agent, title_shown, phase)
+    manual = manual_command(work_dir, argv)
+
+    started = running = error = None
+    if launch:
+        mine = [entry["id"] for entry in record["sessions"] if entry["phase"] == phase]
+        listed = listed_sessions() if mine else {}
+        running = next((sid for sid in reversed(mine) if sid in listed), None)
+        if running is None:
+            started, error = launch_session(work_dir, argv)
+        if started is not None:
+            sessions.add_session(
+                record, phase=phase, id=started, session_id=listed_sessions().get(started), title=title_shown
+            )
+    recorded = path is not None and sessions.save(path, record)
+
+    return {
         "agent": agent,
         "phase_agent_pinned": pinned,
-        # The Claude GUI's model picker decides the main
-        # session's model — frontmatter and a settings ``model`` key both
-        # lose to it — so the handoff names the model the user must pick.
+        # The desktop app's model picker decides a session opened by hand
+        # there; the payload names the phase's model for it.
         "phase_model": phase_model,
-        "same_context": next_cmd,
-        "new_context": new_context,
+        "launch_error": error,
+        "message": _launch_message(
+            title=title_shown, manual=manual, started=started, running=running, error=error, recorded=recorded
+        ),
     }
-
-    payload["handoff_text"] = _handoff_text(
-        agent=agent,
-        new_context=new_context,
-        work_dir=work_dir,
-        issue=issue,
-        phase_model=phase_model,
-        pinned=pinned,
-    )
-    return payload

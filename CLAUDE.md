@@ -11,28 +11,33 @@ project: `CLAUDE.md` and `docs/` are the only durable context.
 
 ## Commands
 
-Each phase is its own interactive session. Preferred: open the launcher
-the previous phase printed, or run `claude --agent qs-<phase>` in a fresh
-terminal. The slash form runs the phase as a one-shot sub-agent, which
-cannot take your answers mid-way; in the desktop app, open a new session
-on the pinned worktree instead (see
-[docs/workflow/harness.md](docs/workflow/harness.md)).
+A task runs in two sessions the pipeline starts, driven by buttons. Type
+`/setup-task …` in a session on the main checkout: setup proposes the
+lane and a short name in one question and, on yes, starts the plan
+session in the background (in the desktop app's sidebar and on the
+phone, already working). The plan ends on "Start the implem session?";
+the implementation ends on "Finish the task?", and the finish runs
+inside the implement session as a sub-agent. By hand, run
+`claude --agent qs-<phase>` in the right directory. The other slash
+forms run the phase as a one-shot sub-agent, which cannot take your
+answers mid-way (see [docs/workflow/harness.md](docs/workflow/harness.md)).
 
-| Phase                | Preferred                                | Fallback                | Where         |
-| -------------------- | ---------------------------------------- | ----------------------- | ------------- |
-| Setup task           | `claude --agent qs-setup-task`           | `/setup-task`           | main checkout |
-| Create plan          | `claude --agent qs-create-plan`          | `/create-plan`          | worktree      |
-| Diagnose task        | `claude --agent qs-diagnose-task`        | `/diagnose-task`        | worktree      |
-| Implement (product)  | `claude --agent qs-implement-task`       | `/implement-task`       | worktree      |
-| Implement (factory)  | `claude --agent qs-implement-setup-task` | `/implement-setup-task` | worktree      |
-| Finish task          | `claude --agent qs-finish-task`          | `/finish-task`          | worktree      |
-| Release              | `claude --agent qs-release`              | `/release`              | main checkout |
-| What next            | `/what-next`                             | `python scripts/qs/what_next.py --text` | any checkout |
+| Phase                | Started by                                   | By hand                                  | Where         |
+| -------------------- | -------------------------------------------- | ---------------------------------------- | ------------- |
+| Setup task           | `/setup-task` (runs in the session)          | `claude --agent qs-setup-task`           | main checkout |
+| Create plan          | setup's question                             | `claude --agent qs-create-plan`          | worktree      |
+| Diagnose task        | setup's question                             | `claude --agent qs-diagnose-task`        | worktree      |
+| Implement (product)  | "Start the implem session?"                  | `claude --agent qs-implement-task`       | worktree      |
+| Implement (factory)  | "Start the implem session?"                  | `claude --agent qs-implement-setup-task` | worktree      |
+| Finish task          | "Finish the task?" (a sub-agent)             | `/finish-task`                           | worktree      |
+| Release              | `/release` (runs in the session)             | `claude --agent qs-release`              | main checkout |
+| What next            | `/what-next`                                 | `python scripts/qs/what_next.py --text`  | any checkout  |
 
 `bug-product` tasks go setup → diagnose → implement → finish; every other
 lane goes setup → create-plan → implement → finish. The implement agent
-reviews its own PR in the same session (there is no review phase);
-reopening it on a branch with a PR resumes the review loop. Pipeline
+reviews its own PR in the same session (there is no review phase) and
+runs the finish there; reopening it on a branch with a PR resumes the
+review loop. Pipeline
 shape: [docs/workflow/overview.md](docs/workflow/overview.md).
 
 Agents are rendered from `scripts/qs/agent_templates/` into the

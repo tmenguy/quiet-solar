@@ -2,16 +2,22 @@
 
 Quiet Solar is developed through a pipeline of phases. Each phase is an
 agent, rendered for the task's worktree from a template (see
-[agent-templates.md](agent-templates.md)), that the user runs as its own
-interactive Claude Code session. What each phase does in detail is in
-[phase-protocols.md](phase-protocols.md); how to launch each one is the
-commands table of [CLAUDE.md](../../CLAUDE.md).
+[agent-templates.md](agent-templates.md)). A task runs in two sessions
+the pipeline starts, the planner's and the implement agent's, and the
+user drives it with buttons: setup proposes the lane and a short name
+and, on yes, starts the plan session; the plan ends on "Start the implem
+session?"; the implementation ends on "Finish the task?", and the finish
+runs inside the implement session. A started session runs in the
+background with Remote Control on: it is in the desktop app's sidebar
+and on the phone. What each phase does in detail is in
+[phase-protocols.md](phase-protocols.md); how a session is started is in
+[harness.md](harness.md).
 
 ## The phases
 
 ```mermaid
 flowchart TB
-    setup["setup-task · main checkout<br/>issue · lane · branch · worktree<br/>stops on an open or abandoned blocker<br/>✋ lane question (if undeclared)"]
+    setup["setup-task · main checkout<br/>issue · lane · branch · worktree · plan session<br/>stops on an open or abandoned blocker<br/>✋ lane and short name, one question"]
 
     subgraph STD["feature × product/factory · bug × factory"]
         plan["create-plan<br/>story file · adversarial plan review<br/>✋ intake · decisions · alignment check"]
@@ -22,7 +28,7 @@ flowchart TB
     end
 
     impl["implement-task / implement-setup-task<br/>TDD · --impacted gate · PR · review loop<br/>✋ review decisions · round cap · follow-up offer"]
-    fin["finish-task<br/>waits for CI · merges when green (if a PR is open) · worktree cleanup<br/>what this merge unblocked<br/>✋ launching it authorizes the merge"]
+    fin["finish-task · sub-agent of the implement session<br/>waits for CI · merges when green (if a PR is open) · worktree and sessions cleanup<br/>what this merge unblocked<br/>✋ the yes to Finish the task? authorizes the merge"]
     rel["release · main checkout<br/>✋ confirm the dry run"]
 
     setup --> plan
@@ -47,7 +53,8 @@ starting) only reads, from any checkout.
 
 - There is no review phase: the implement agent reviews its own PR in
   the same session — parallel reviewers, a finding verifier, the fixes,
-  another round — then hands off to `finish-task`. See
+  another round — then offers the finish, which it runs as a
+  `qs-finish-task` sub-agent. See
   [adversarial-review.md](adversarial-review.md) "The code-review loop".
 - The implement variant follows the task's declared target:
   `implement-task` for `target:product`, `implement-setup-task` for
@@ -66,9 +73,13 @@ The pipeline runs two kinds of agent.
 `qs-diagnose-task`, `qs-implement-task`, `qs-implement-setup-task`,
 `qs-finish-task`, `qs-release` — talk with the user: intake questions,
 decisions on findings, the alignment check, the round cap. Each runs as
-its own session, started with `claude --agent qs-<phase>`, so the agent's
-body is the system prompt and the user can answer it mid-flight. One
-phase, one session.
+its own session, started by the previous phase's button
+(`claude --bg --agent qs-<phase> …`) or by hand with
+`claude --agent qs-<phase>`, so the agent's body is the system prompt
+and the user can answer it mid-flight. One phase, one session. Two are
+exceptions: `qs-setup-task` usually runs inside the session that
+received `/setup-task`, and `qs-finish-task` usually runs as a sub-agent
+of the implement session, which holds the user and acts on its answer.
 
 **Sub-agents** — the plan reviewers, the diagnosis reviewers, the code
 reviewers and the finding verifier — never talk to the user. An
@@ -78,8 +89,9 @@ findings. They return a report and end.
 
 A slash command (`/create-plan`, …) also starts a phase, but as a
 sub-agent: it runs to the end without the user being able to answer it.
-Use it only where the CLI launcher is not available. In the desktop app,
-the phase pin is the better route. Both are in [harness.md](harness.md).
+Use it only where the button is not available. In the desktop app, a
+session opened by hand on the worktree runs as the pinned phase. Both
+are in [harness.md](harness.md).
 
 ## What each agent reads
 

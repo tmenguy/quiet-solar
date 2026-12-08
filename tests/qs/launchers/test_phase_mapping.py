@@ -163,3 +163,29 @@ def test_resolve_raises_unknown_phase_error_specifically() -> None:
     assert excinfo.value.value == "bogus-phase"
     assert "create-plan" in excinfo.value.known
 
+
+
+def test_every_phase_has_a_word() -> None:
+    """QS-466 C2: every phase has the word its session titles and buttons use."""
+    from launchers.phases import PHASE_TO_AGENT, PHASE_WORD, phase_word  # type: ignore[import-not-found]
+
+    assert set(PHASE_WORD) == set(PHASE_TO_AGENT)
+    assert PHASE_WORD == {
+        "setup-task": "setup",
+        "create-plan": "plan",
+        "diagnose-task": "diag",
+        "implement-task": "implem",
+        "implement-setup-task": "implem",
+        "finish-task": "finish",
+        "release": "release",
+    }
+    assert phase_word("/implement-setup-task") == "implem"
+    assert phase_word("create-plan") == "plan"
+
+
+def test_phase_word_refuses_an_unknown_phase() -> None:
+    from launchers.phases import UnknownPhaseError, phase_word  # type: ignore[import-not-found]
+
+    with pytest.raises(UnknownPhaseError) as info:
+        phase_word("/bogus")
+    assert info.value.phase == "bogus"
