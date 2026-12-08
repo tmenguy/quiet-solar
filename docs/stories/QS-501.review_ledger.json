@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "f3518f15a211b8d7fa5b4e4e89a66154d7ab78bf",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:366-378",
+      "title": "[discuss] A setup that fails after worktree-setup.sh built a fresh worktree, then is fixed by hand, keeps the earlier setup's sessions on the next run",
+      "note": "Traced: a non-zero exit returns before _prepare_record, and a hand-fixed push then gives the kept line. This is a failed setup repaired by hand, which the story does not claim to handle, and the old exists() check behaved the same way. Decision: (a) forget and warn when the directory was absent before the run, even if the script exits non-zero; this brings back exists() and changes Contract 'non-zero exits unchanged'. (b) Accept the case and record it under Risks.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:368-378",
+      "reproduces_when": "record holds a live session from an earlier setup whose worktree was removed without the finish; setup_task.py <N> creates the worktree but `git push -u` fails (worktree-setup.sh:525-533, exit 1), so setup_task.py exits at :375 before _prepare_record; the user runs the suggested `cd <wt> && git push -u origin QS_<N>`; the next setup_task.py <N> gets the early-return line (worktree-setup.sh:131-134), worktree_kept=True, and the stale session is kept",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) forget and warn when the worktree directory was absent before the run, even when worktree-setup.sh exits non-zero (pre-run exists() back as 'absent before -> fresh')"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:273-280",
+      "title": "_worktree_kept splits on str.splitlines() separators beyond \\n/\\r, reopening the commit-subject trap for crafted subjects",
+      "note": "Python's splitlines() does split on these separators (line 280). That git prints them unchanged in the oneline subject cannot be proven without running git. It needs a deliberately crafted commit, which is outside normal use, so it is graded should-fix (raised from nice-to-have: there is a concrete scenario). The fix is cheap: split on '\\n' and strip a trailing '\\r'.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/setup_task.py:280",
+      "reproduces_when": "a commit on origin/main or origin/QS_<N> whose subject is `x<U+2028 or \\x0b>Worktree y already set up on QS_<N> tracking origin/QS_<N>.` is printed by git as `HEAD is now at <sha> <subject>` on the create or rebuild path, so _worktree_kept returns True on a fresh worktree",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ]
+}
