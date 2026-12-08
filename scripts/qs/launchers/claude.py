@@ -434,6 +434,7 @@ CLAUDE_TIMEOUT_S = 30
 _BACKGROUNDED = re.compile(r"^backgrounded\s+·\s+(\S+)")
 _NO_SESSION = "No session matching"
 _BY_HAND = "To start it by hand (the finish will not remove a session started this way):"
+_MAY_HAVE_STARTED = "It may have started anyway: look for it with claude agents before starting it by hand."
 
 
 def session_title(issue: int | str, next_cmd: str, short_name: str) -> str:
@@ -547,7 +548,7 @@ def _launch_message(
         return "\n".join(lines)
     if error is None:
         return f"Not started. {_BY_HAND}\n  {manual}"
-    return f"The session did not start: {error}\n{_BY_HAND}\n  {manual}"
+    return f"The session did not start: {error}\n{_MAY_HAVE_STARTED}\n{_BY_HAND}\n  {manual}"
 
 
 def build_payload(
@@ -594,31 +595,34 @@ def build_payload(
     pinned = _write_phase_agent(work_dir, agent, effort)
 
     path = sessions.record_path(work_dir, issue)
-    record = sessions.load(path)
-    name = sessions.resolve_short_name(record, short_name, title)
-    title_shown = session_title(issue, phase, name)
-    argv = launch_argv(agent, title_shown, phase)
-    manual = manual_command(work_dir, argv)
+    # Load, check, launch and save under the record's lock: a second hand-off
+    # of the task waits, then sees the session this one started (review F-016).
+    with sessions.locked(path):
+        record = sessions.load(path)
+        name = sessions.resolve_short_name(record, short_name, title)
+        title_shown = session_title(issue, phase, name)
+        argv = launch_argv(agent, title_shown, phase)
+        manual = manual_command(work_dir, argv)
 
-    started = running = error = None
-    if launch:
-        # D21: one session per phase word — the two implement phases share one worktree.
-        word = phase_word(phase)
-        mine = [entry["id"] for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
-        listed = listed_sessions() if mine else {}
-        if listed is None:
-            error = (
-                "the running sessions could not be read (claude agents --json), and a session of this phase "
-                f"is recorded ({mine[-1]}): not starting a second one"
-            )
-        else:
-            running = next((sid for sid in reversed(mine) if sid in listed), None)
-            if running is None:
-                started, error = launch_session(work_dir, argv)
-        if started is not None:
-            full = (listed_sessions() or {}).get(started)
-            sessions.add_session(record, phase=phase, id=started, session_id=full, title=title_shown)
-    recorded = path is not None and sessions.save(path, record)
+        started = running = error = None
+        if launch:
+            # D21: one session per phase word — the two implement phases share one worktree.
+            word = phase_word(phase)
+            mine = [entry["id"] for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
+            listed = listed_sessions() if mine else {}
+            if listed is None:
+                error = (
+                    "the running sessions could not be read (claude agents --json), and a session of this phase "
+                    f"is recorded ({mine[-1]}): not starting a second one"
+                )
+            else:
+                running = next((sid for sid in reversed(mine) if sid in listed), None)
+                if running is None:
+                    started, error = launch_session(work_dir, argv)
+            if started is not None:
+                full = (listed_sessions() or {}).get(started)
+                sessions.add_session(record, phase=phase, id=started, session_id=full, title=title_shown)
+        recorded = path is not None and sessions.save(path, record)
 
     return {
         "agent": agent,

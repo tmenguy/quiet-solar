@@ -210,7 +210,16 @@ def create_new(title: str, body_file: str, labels: list[str]) -> int:
     return out["issue_number"]
 
 
-def _fail_render(exc: Exception, work_dir: str, issue: int, title: str, next_cmd: str, *, launch: bool = True) -> None:
+def _fail_render(
+    exc: Exception,
+    work_dir: str,
+    issue: int,
+    title: str,
+    next_cmd: str,
+    *,
+    launch: bool = True,
+    warnings: list[str] | None = None,
+) -> None:
     """Emit the JSON render-failure error and exit 1.
 
     The branch/worktree already exist, so the remedy is to render by hand
@@ -227,7 +236,9 @@ def _fail_render(exc: Exception, work_dir: str, issue: int, title: str, next_cmd
                 f"{exc}. Remedy: python scripts/qs/render_agents.py --work-dir "
                 f"{work_dir}, then python scripts/qs/next_step.py --next-cmd "
                 f"{phase} --work-dir {work_dir} --issue {issue} --title "
-                f"{title!r}" + (" --launch" if launch else "")
+                f"{title!r}"
+                + (" --launch" if launch else "")
+                + "".join(f". Warning: {line}" for line in warnings or [])
             ),
         }
     )
@@ -246,12 +257,13 @@ def _prepare_record(work_dir: str, issue: int, given: str | None, title: str, *,
     path = sessions.record_path(work_dir, issue)
     if path is None:
         return []
-    record = sessions.load(path)
-    sessions.resolve_short_name(record, given, title)
-    stale = record["sessions"] if new_worktree else []
-    if stale:
-        record["sessions"] = []
-    sessions.save(path, record)
+    with sessions.locked(path):
+        record = sessions.load(path)
+        sessions.resolve_short_name(record, given, title)
+        stale = record["sessions"] if new_worktree else []
+        if stale:
+            record["sessions"] = []
+        sessions.save(path, record)
     return [
         f"an earlier setup of #{issue} left a session that may still run: {entry['title']} (claude rm {entry['id']})"
         for entry in stale
@@ -328,6 +340,7 @@ def main() -> None:
     main_dir = get_main_worktree()
     run_git(["fetch", "origin"], cwd=str(main_dir))
 
+    worktree_existed = False
     if args.no_worktree:
         result = run_git(["branch", branch, "origin/main"], cwd=str(main_dir), check=False)
         if result.returncode != 0 and "already exists" not in result.stderr:
@@ -335,6 +348,9 @@ def main() -> None:
             sys.exit(1)
         work_dir = str(main_dir)
     else:
+        # worktree-setup.sh exits 0 on a worktree that is already set up: only
+        # a worktree it creates makes the recorded sessions an earlier setup's.
+        worktree_existed = get_worktree_dir(issue).exists()
         setup_script = main_dir / "scripts" / "worktree-setup.sh"
         result = subprocess.run(
             ["bash", str(setup_script), str(issue)],
@@ -353,7 +369,8 @@ def main() -> None:
         work_dir = str(get_worktree_dir(issue))
 
     title = args.title or issue_title or f"Issue #{issue}"
-    stale_sessions = _prepare_record(work_dir, issue, args.short_name, title, new_worktree=not args.no_worktree)
+    new_worktree = not args.no_worktree and not worktree_existed
+    stale_sessions = _prepare_record(work_dir, issue, args.short_name, title, new_worktree=new_worktree)
 
     # The branch and worktree exist now, so a render failure is fatal: a
     # session would open with no or stale agents. The import is local so a
@@ -370,9 +387,9 @@ def main() -> None:
         )
         render_agents.render_all(work_dir, context=render_context)
     except ImportError as exc:
-        _fail_render(exc, work_dir, issue, title, next_cmd, launch=not args.no_worktree)
+        _fail_render(exc, work_dir, issue, title, next_cmd, launch=not args.no_worktree, warnings=stale_sessions)
     except render_agents.RenderError as exc:
-        _fail_render(exc, work_dir, issue, title, next_cmd, launch=not args.no_worktree)
+        _fail_render(exc, work_dir, issue, title, next_cmd, launch=not args.no_worktree, warnings=stale_sessions)
 
     # The lane feeds the pin's effortLevel. A branch-only setup starts no
     # session and prints no launch text.

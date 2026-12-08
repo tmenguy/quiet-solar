@@ -53,9 +53,7 @@ def test_a_missing_record_is_empty_and_silent(tmp_path: Path, capsys: pytest.Cap
         '{"short_name": "x", "sessions": [{"phase": "p", "id": "i", "session_id": 4, "title": "t"}]}',
     ],
 )
-def test_an_unreadable_record_counts_as_empty(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], content: str
-) -> None:
+def test_an_unreadable_record_counts_as_empty(tmp_path: Path, capsys: pytest.CaptureFixture[str], content: str) -> None:
     sessions = _sessions()
     path = tmp_path / "QS_1.json"
     path.write_text(content, encoding="utf-8")
@@ -129,3 +127,26 @@ def test_short_name_of_an_empty_title() -> None:
     sessions = _sessions()
     record = sessions.empty()
     assert sessions.resolve_short_name(record, None, "   ") == "task"
+
+
+def test_locked_is_exclusive_and_released(tmp_path: Path) -> None:
+    import fcntl
+
+    sessions = _sessions()
+    path = tmp_path / "deep" / "QS_1.json"
+    with sessions.locked(path):
+        with open(sessions.lock_path(path), "a") as other:
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with open(sessions.lock_path(path), "a") as other:
+        fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)  # released
+
+
+def test_locked_without_a_path_or_a_usable_directory_does_not_lock(tmp_path: Path) -> None:
+    sessions = _sessions()
+    with sessions.locked(None):
+        pass
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    with sessions.locked(blocker / "QS_1.json"):  # the directory cannot be made: no lock, no error
+        pass

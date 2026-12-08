@@ -20,9 +20,11 @@ sessions and ``finish_task.py`` removes them.
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import json
 import os
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -84,6 +86,36 @@ def load(path: Path | None) -> dict[str, Any]:
     if problem is not None:
         print(f"warning: the session record {path}: {problem}; starting a new one", file=sys.stderr)
     return record
+
+
+def lock_path(path: Path) -> Path:
+    """The lock file beside the record at ``path``."""
+    return path.with_name(f"{path.name}.lock")
+
+
+@contextlib.contextmanager
+def locked(path: Path | None) -> Iterator[None]:
+    """Hold the record's exclusive lock (``flock``) for a load, a launch and a save.
+
+    Two hand-offs of one task then run one after the other, and the second
+    sees the session the first one started. Best-effort: with no record
+    path, or a lock file that cannot be opened, it runs unlocked.
+    """
+    if path is None:
+        yield
+        return
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(lock_path(path), "a")  # noqa: SIM115 — held across the yield
+    except OSError:
+        yield
+        return
+    with handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def save(path: Path, record: dict[str, Any]) -> bool:

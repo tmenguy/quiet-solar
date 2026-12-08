@@ -853,6 +853,11 @@ def test_setup_prints_no_hand_off_text(
     setup_task.main()
     out = json.loads(capsys.readouterr().out)
     assert not {"new_context", "same_context", "handoff_text"} & set(out)
+    # F-021: C5's five keys, the two of the pin included.
+    assert {"agent", "phase_agent_pinned", "phase_model", "launch_error", "message"} <= set(out)
+    assert out["agent"] == "qs-create-plan"
+    assert out["phase_agent_pinned"] is False  # no agent file in the fake worktree
+    assert out["phase_model"]
     assert 'Started "QS_42 plan a b" (session abcd1234).' in out["message"]
     assert set(Path(tempfile.gettempdir()).glob("qs_launch_*")) == before
     assert json.loads((_records / "QS_42.json").read_text())["sessions"][0]["id"] == "abcd1234"
@@ -927,3 +932,46 @@ def test_a_branch_only_setup_keeps_the_record(
     _main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
     assert len(json.loads((_records / "QS_42.json").read_text())["sessions"]) == 1
     assert "earlier setup" not in json.loads(capsys.readouterr().out)["message"]
+
+
+def test_a_setup_rerun_on_an_existing_worktree_keeps_its_sessions(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
+) -> None:
+    """F-012: the worktree was already there (worktree-setup.sh exits 0, "already set up"): its recorded
+    sessions are this task's, kept for the already-running check."""
+    from launchers import sessions
+
+    live = sessions.empty()
+    sessions.add_session(live, phase="create-plan", id="aaaa1111", session_id=None, title="QS_42 plan a b")
+    sessions.save(_records / "QS_42.json", live)
+    github.add(42, labels=_TASK)
+    _worktree_setup(monkeypatch, tmp_path).mkdir()  # exists before the setup runs
+    _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "a b"])
+    assert [s["id"] for s in json.loads((_records / "QS_42.json").read_text())["sessions"]] == ["aaaa1111"]
+    assert "earlier setup" not in json.loads(capsys.readouterr().out)["message"]
+
+
+def test_the_stale_sessions_are_named_when_the_render_fails(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
+) -> None:
+    """F-014: the forgotten sessions' ids reach the user on the failure path too."""
+    import sys
+
+    import setup_task
+    from launchers import sessions
+
+    import utils
+
+    old = sessions.empty()
+    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="QS_42 plan old")
+    sessions.save(_records / "QS_42.json", old)
+    github.add(42, labels=_TASK)
+    _worktree_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
+    monkeypatch.setitem(sys.modules, "render_agents", None)
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42"])
+    with pytest.raises(SystemExit):
+        setup_task.main()
+    detail = json.loads(capsys.readouterr().out)["detail"]
+    assert "an earlier setup of #42 left a session that may still run: QS_42 plan old (claude rm aaaa1111)" in detail

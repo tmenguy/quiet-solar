@@ -1928,6 +1928,7 @@ def test_a_failed_launch_gives_the_manual_command(
     argv = claude_launcher.launch_argv("qs-create-plan", "QS_5 plan s n", "create-plan")
     assert payload["message"] == (
         f"The session did not start: {payload['launch_error']}\n"
+        "It may have started anyway: look for it with claude agents before starting it by hand.\n"
         "To start it by hand (the finish will not remove a session started this way):\n"
         f"  {claude_launcher.manual_command(str(work_dir), argv)}"
     )
@@ -2155,3 +2156,30 @@ def test_the_other_implement_phase_counts_as_running(
     payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="implement-task", launch=True)
     assert fake.bg_calls() == []
     assert "is already running (session d689aff2)" in payload["message"]
+
+
+def test_the_record_is_locked_during_the_launch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path,
+) -> None:
+    """F-016: load, launch and save run under the record's lock, so two hand-offs cannot both launch."""
+    import fcntl
+
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    fake = _Claude(monkeypatch)
+    held: list[bool] = []
+
+    def try_the_lock() -> None:
+        with open(sessions.lock_path(_record_under_tmp / "QS_6.json"), "a") as other:
+            try:
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                held.append(True)
+            else:
+                held.append(False)
+                fcntl.flock(other, fcntl.LOCK_UN)
+
+    fake.on_bg = try_the_lock
+    claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
+    assert held == [True]
