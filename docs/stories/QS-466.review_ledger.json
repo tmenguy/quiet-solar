@@ -54,6 +54,27 @@
         "F-001": "duplicate",
         "F-006": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "b9e629a9ee88ccbb9ef51e1d9594c560982f04d9",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-027": "new",
+        "F-028": "new",
+        "F-029": "new",
+        "F-030": "new",
+        "F-031": "new",
+        "F-032": "new",
+        "F-012": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-016": "resolved",
+        "F-021": "resolved"
+      }
     }
   ],
   "findings": [
@@ -495,7 +516,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -510,6 +531,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:372"
         }
       ]
     },
@@ -563,7 +590,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -578,6 +605,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:390"
         }
       ]
     },
@@ -597,7 +630,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -612,6 +645,18 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Option (b): keep the behaviour; the failed-launch form tells the user to check claude agents before running the manual line (C5/AC-5 text)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "accepted",
+          "note": "duplicate: qs-review-edge-case-hunter (C-5)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/launchers/claude.py:551"
         }
       ]
     },
@@ -631,7 +676,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -646,6 +691,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/launchers/claude.py:600"
         }
       ]
     },
@@ -801,7 +852,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -816,6 +867,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_setup_task.py:857"
         }
       ]
     },
@@ -983,6 +1040,210 @@
         },
         {
           "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/sessions.py:113-114 (locked)",
+      "title": "An OSError from flock escapes locked() and fails the hand-off and the setup",
+      "note": "Traced: only mkdir/open sit in the try at sessions.py:107-112. flock at :114 is outside it, which goes against the docstring and the Design rule that a record that cannot be located or saved never fails the call. It needs a filesystem the story does not claim to handle, so should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/sessions.py:114",
+      "reproduces_when": "the git common dir that holds qs-sessions/ is on a filesystem where flock raises OSError (ENOTSUP/ENOLCK, e.g. some SMB/NFS/FUSE mounts); build_payload or _prepare_record then raises instead of running unlocked",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-028",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:240 (_fail_render)",
+      "title": "The render-failure warnings are glued to the remedy command with '. Warning:'",
+      "note": "Lowered: warnings are non-empty only when new_worktree is true, and so is launch, so only the '--launch.' case can happen. The setup agent runs the commands of detail (qs-setup-task.md.j2:114). A copied '--launch.' gets a visible argparse error before anything starts, and nothing is lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:241",
+      "reproduces_when": "render_agents raises RenderError/ImportError on a newly created worktree while the record held earlier sessions; detail ends '... --launch. Warning: an earlier setup ...'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:353 (worktree_existed)",
+      "title": "A worktree that existed but is rebuilt by worktree-setup.sh keeps the stale sessions",
+      "note": "Traced: exists() is true for a directory that worktree-setup.sh then rebuilds (rm -rf / worktree remove --force). The code's own comment (:351-352) and the Design say only an 'already set up' exit keeps the sessions. F-012 and F-007's own scenarios still hold, so this is new. It needs a hand-changed branch or upstream in the worktree, so should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:353",
+      "reproduces_when": "the record holds an earlier plan session that is still listed, and the clean QS_<N> worktree is on another branch or has no upstream. setup_task.py <N> runs again: worktree-setup.sh:230-251 removes and rebuilds it and exits 0, but new_worktree is False (setup_task.py:372), so build_payload answers 'already running'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-030",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/claude.py:600 (build_payload lock)",
+      "title": "The record lock can be held ~120 s and a second caller waits without a bound",
+      "note": "Real (blocking LOCK_EX, no timeout) but harmless: it needs concurrent hand-offs. The first one starts and records its session, and the killed second one would only have answered 'already running'.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/sessions.py:114",
+      "reproduces_when": "two next_step.py --launch for one issue overlap while claude agents --json / claude --bg are slow",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-031",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:260 + scripts/qs/launchers/claude.py:600",
+      "title": "Two parallel setups of one new issue can wipe each other's session",
+      "note": "Only a millisecond race reaches it. Otherwise both `git worktree add` calls collide and one setup exits 1 before _prepare_record (setup_task.py:361). B would also warn about A's session with its claude rm line.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/setup_task.py:353",
+      "reproduces_when": "setup B's exists() sees no worktree, yet milliseconds later its worktree-setup.sh:75-133 finds setup A's worktree fully set up and pushed, and A's build_payload saves before B's _prepare_record",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-032",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/finish_task.py:418-450 (_close_sessions)",
+      "title": "The finish reads and deletes the record without the lock; the .lock file is never removed",
+      "note": "Real, but it needs a hand-off running during the finish. The record that comes back still lists the session, and a later re-setup warns about it with claude rm. The leftover .lock file is clutter only.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/finish_task.py:421",
+      "reproduces_when": "a next_step.py --launch for the task saves the record while the finish's done run is between read (:421) and unlink (:450)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
