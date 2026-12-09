@@ -14,6 +14,19 @@
         "F-003": "new",
         "F-004": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "0f9f257868845f934cd48b7934ce7be15093341f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-001": "resolved",
+        "F-002": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -33,7 +46,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -48,6 +61,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_review_ledger.py:2026"
         }
       ]
     },
@@ -82,6 +101,12 @@
           "from": "open",
           "to": "rejected",
           "note": "user: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-1)"
         }
       ]
     },
@@ -150,6 +175,40 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/adversarial-review.md:329",
+      "title": "[discuss] Pre-existing: Triage buckets says a round<=2 flip-flop nice-to-have with a question is rejected without asking; the code asks it",
+      "note": "Pre-existing wording: the sentence predates this PR, which only appended a clause. It contradicts the code only if 'one' is read as 'a nice-to-have with a question'. _bucket sends every round<=2 needs_user finding to Discuss, and the table row 1 just above (adversarial-review.md:316) already says so. Agents act on triage output, not on this sentence, so no agent goes wrong: graded nice-to-have. Decision: (a) reword to 'a nice-to-have without a question that is a flip-flop…' here, or (b) leave it, or file a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1133",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix here"
         }
       ]
     }
