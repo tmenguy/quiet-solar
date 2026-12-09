@@ -45,6 +45,23 @@
         "F-007": "duplicate",
         "F-010": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "b931c80ba68e787553388cef81cdd2a05964f86c",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-012": "resolved",
+        "F-014": "resolved",
+        "F-017": "resolved"
+      }
     }
   ],
   "findings": [
@@ -480,7 +497,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -519,6 +536,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/launchers/claude.py:807"
         }
       ]
     },
@@ -572,7 +595,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -587,6 +610,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/launchers/claude.py:752"
         }
       ]
     },
@@ -677,7 +706,7 @@
       "needs_user": true,
       "grave_if_true": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -692,6 +721,148 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: add manual check M5 (/clear in a recorded probe, then archive); handle an id change if one shows up"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/launchers/claude.py:710; pr_body.md:36 — \"M5 — `/clear` (review finding F-017): passed after a fix. ... Fixed: a session is known by its job (`launchers.claude.is_current_session`).\""
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/claude.py:715",
+      "title": "[discuss] An inherited CLAUDE_JOB_DIR can make another process match a recorded session",
+      "note": "Blind-hunter's case does not happen: pipeline sessions are started by the daemon (~/.claude/jobs/3c8b87f2/state.json 'backend: daemon'), each with its own job, and the edge hunter saw the live implement job carry its own id. What is left is a nested claude started by hand from a bg session's shell. No pipeline script runs `claude -p`, so the story does not cover that case, and nobody checked whether the child keeps CLAUDE_JOB_DIR. Decision: (a) accept it as a documented limit, or (b) narrow the job-dir match, e.g. ignore CLAUDE_JOB_DIR when the session id does not start with the job id, except after a SessionStart source=clear. Option (b) changes the matching rule written in C1/C4.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/launchers/claude.py:710",
+      "reproduces_when": "from a recorded pipeline bg session, a Bash command runs a nested `claude -p …` (or interactive claude) in the QS_<N> worktree, and the child inherits CLAUDE_JOB_DIR: its SessionStart(startup) hook matches the parent's record entry and forget_guard_state wipes the parent's state; if the child also lacks CLAUDE_CODE_BRIDGE_SESSION_ID while the parent is 'connected', it marks the parent archived and runs claude rm on it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/session_guard.py:63",
+      "title": "The guard now imports launchers.claude on every hook; its Python 3.14-only syntax breaks an older interpreter",
+      "note": "The hooks only run `$CLAUDE_PROJECT_DIR/venv/bin/python` (`if [ -x … ]; then exec …; fi`) and never fall back to python3. The PEP 758 syntax was already there before this delta: session_guard.py:58 itself, sessions.py:218 and claude.py:155/275. So the import order changes nothing.",
+      "verdict": "REFUTED",
+      "evidence": ".claude/settings.json:83",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/claude.py:729",
+      "title": "is_current_session(entry[\"id\"]) runs outside the per-entry try in ghosts",
+      "note": "background_sessions keeps only entries whose id is a non-empty str (claude.py:686-687), and ghosts' only caller is _sweep (claude.py:818) with that list. An entry with a missing or null id never reaches line 729.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/launchers/claude.py:686",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/claude.py:806",
+      "title": "sweep's catch-all throws away the lines of work already done",
+      "note": "Real but needs an unusual filesystem (flock failing), which the story does not claim to handle. The 'notices lost' part does not hold: take_notices runs after drop_sessions (claude.py:838), so a raise there leaves notices.jsonl in place, and _notice_lines catches everything (claude.py:791).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/sessions.py:136",
+      "reproduces_when": "a ghost is removed by claude rm, then drop_sessions -> locked() -> fcntl.flock (sessions.py:136, outside any try) raises OSError, e.g. ENOLCK with the git common dir on NFS; sweep (claude.py:809-813) returns only the 'sweep stopped' warning, the 'Removed …' / failed lines are lost and the records of the remaining issues keep the removed ids",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
