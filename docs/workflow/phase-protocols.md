@@ -31,10 +31,15 @@ word>` session?". The yes covers the setup and the launch; "Change
 something" asks what to change, then goes on. Then
 `python scripts/qs/setup_task.py --short-name …` does the rest: files
 the issue (`--new`, with the lane labels), checks its blockers, creates
-and pushes branch `QS_<N>`, creates the worktree
-`<repo>-worktrees/QS_<N>/` with copies of the main checkout's caches,
+and pushes branch `QS_<N>`, creates the worktree `QS_<N>/` in the
+worktrees directory of the project settings (`<repo>-worktrees/` as
+shipped, see [project-settings.md](project-settings.md)) with copies of
+the main checkout's caches,
 renders the agents, pins the next phase and starts its session (not
 with `--no-worktree`).
+**Refuses** (exit 2, nothing created) project settings that cannot be
+used, or a worktrees directory inside the repository that git does not
+ignore; a branch-only setup (`--no-worktree`) reads no settings.
 **Stops** (exit 3, nothing created) on an open blocker or one closed as
 "not planned", unless `--despite-blockers`; or when `--auto` finds
 nothing to start. See [issue-links.md](issue-links.md).

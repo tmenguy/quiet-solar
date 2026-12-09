@@ -99,8 +99,59 @@ def test_a_stale_directory_is_reported_rebuilt(repo: Repo) -> None:
     assert not setup_task._worktree_kept(res.stdout, "QS_42")
 
 
-@pytest.mark.parametrize("args", [[], ["x"], ["42", "1"]])
+@pytest.mark.parametrize(
+    "args",
+    [
+        [],
+        ["x"],
+        ["42"],
+        ["x", "<dir>"],
+        ["42", "relative/dir"],
+        ["42", "<dir>", "x"],
+    ],
+)
 def test_usage_errors(repo: Repo, args: list[str]) -> None:
-    res = repo.setup(*args)
-    assert res.returncode == 1
-    assert not repo.worktrees.exists() or not any(repo.worktrees.iterdir())
+    """QS-514 AC-7: the directory is a required absolute path; nothing is created on a usage error."""
+    given = repo.root / "given"
+    res = repo.run(*[str(given) if arg == "<dir>" else arg for arg in args])
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert not repo.worktrees.exists()
+    assert not given.exists()
+    assert not (repo.clone / "relative").exists()
+    assert repo.git("worktree", "list", "--porcelain").stdout.count("worktree ") == 1
+
+
+def _links_to_main(repo: Repo, wt: Path) -> None:
+    for link, source in (
+        ("venv", "venv"),
+        ("config/secrets.yaml", "config/secrets.yaml"),
+        ("custom_components/other", "custom_components/other"),
+    ):
+        assert (wt / link).is_symlink()
+        assert Path((wt / link).readlink()).is_absolute()
+        assert (wt / link).resolve() == (repo.clone / source).resolve()
+
+
+def test_worktree_in_a_given_directory(repo: Repo) -> None:
+    """QS-514 AC-6: a directory outside the repository at another depth, and an ignored one inside it."""
+    outside = repo.root / "a" / "b" / "c"
+    res = repo.setup("42", outside)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = outside / "QS_42"
+    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == "QS_42"
+    assert upstream(repo, wt) == "origin/QS_42"
+    assert_seeded(wt)
+    _links_to_main(repo, wt)
+    assert not repo.worktrees.exists()
+
+    again = repo.setup("42", f"{outside}//")
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert "already set up" in again.stdout
+
+    (repo.clone / ".git" / "info").mkdir(exist_ok=True)
+    (repo.clone / ".git" / "info" / "exclude").write_text("/.worktrees/\n")
+    inside = repo.clone / ".worktrees"
+    res = repo.setup("43", inside)
+    assert res.returncode == 0, res.stdout + res.stderr
+    _links_to_main(repo, inside / "QS_43")
+    assert repo.git("status", "--porcelain").stdout == ""

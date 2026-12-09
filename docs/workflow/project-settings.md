@@ -1,0 +1,133 @@
+# Project settings
+
+What is specific to this project, as opposed to the generic pipeline,
+is read from a settings file (QS-514). Read this when you change where
+the task worktrees go, or add a setting. The one reader is
+`scripts/qs/project_settings.py`.
+
+## The two files
+
+- **`.qs/settings.json`** is tracked: the project's settings, changed
+  by a task and a PR like any file.
+- **`.qs/settings.local.json`** is ignored by git: one machine's
+  override, changed at once, without a commit.
+
+Both are optional. Each is a JSON object, read as UTF-8 (a byte order
+mark is accepted). A key of the local file replaces the same key of the
+tracked file; a key the pipeline does not know is ignored.
+
+Both are read **in the main checkout** only, never in a worktree's copy:
+a worktree may be at an older commit, and the settings of the project
+are the main checkout's. To try a new value, edit the files of the main
+checkout.
+
+A file that cannot be read or decoded, is not JSON or not an object, or
+holds a `worktrees_dir` that is not a non-empty string (`null`
+included), stops every setup that needs a worktree, before anything is
+created: `setup_task.py` exits 2 with `"error": "bad project settings"`
+and a `detail` that names the file to fix. A branch-only setup
+(`--no-worktree`) never reads the settings.
+
+## `worktrees_dir`
+
+The directory in which the worktree of issue `<N>` is `QS_<N>`.
+
+- Every `{project}` in the value is replaced by **the project's name**:
+  the name of the directory that holds `.qs/`, in the main checkout — the
+  main checkout's directory name (`quiet-solar`). `{project}` is
+  optional, and no other brace form is special.
+- Then the value is an absolute path; a path that starts with `~`,
+  expanded to the home directory; or a path relative to the main
+  checkout. The result is normalized (`..` removed); symlinks are not
+  resolved.
+- Absent from both files, it is `../{project}-worktrees`.
+
+The shipped `.qs/settings.json` holds that same value, today's
+location: `<main checkout>/../<repo>-worktrees/QS_<N>`. Examples:
+
+| Value | Worktree of issue 7, main checkout `~/dev/quiet-solar` |
+|---|---|
+| `../{project}-worktrees` (shipped) | `~/dev/quiet-solar-worktrees/QS_7` |
+| `../worktrees/{project}` | `~/dev/worktrees/quiet-solar/QS_7` |
+| `~/worktrees/{project}` | `~/worktrees/quiet-solar/QS_7` |
+| `/Volumes/fast/wt` | `/Volumes/fast/wt/QS_7` |
+
+A directory that does not exist is created, with its parents, by the
+setup (`scripts/worktree-setup.sh`, which receives the resolved
+directory from `setup_task.py`: the script does not read the settings).
+
+### Changing it
+
+The new value applies to the worktrees created afterwards. **A worktree
+that exists stays where it is** until its task is finished: nothing
+moves it, and a session running in it is tied to its directory. A
+setup re-run on a task whose worktree git already lists, under the name
+`QS_<N>`, keeps that worktree wherever it is. The finish, the cleanup
+and the hand-offs start from the worktree's own path or from git, so
+they work wherever the worktree is.
+
+The sweep of ghost sessions (`harness.md`) looks in two directories:
+the default one, `../{project}-worktrees`, and the one the settings give
+now. **After a change from one non-default directory to another**, the
+sessions of a task whose worktree was in the previous one and was
+removed by hand, rather than by the finish, are not swept: remove them
+with `claude rm <id>`. The finish removes its own task's sessions
+wherever the worktree is.
+
+### A directory shared by several projects
+
+Write `{project}` in the value — `../worktrees/{project}` — so that each
+project has its own folder. **Without it**, the projects mix their
+`QS_<N>` folders, and nothing guards against it: the setup of issue
+`<N>` in one project takes the other project's `QS_<N>`, which this
+repository does not list as a worktree, for a stale directory, and
+removes it when it is clean (its cleanliness check runs against the
+other repository). The other project's commits stay in its repository;
+its working directory, its caches and the directory of its running
+session are lost.
+
+### A directory inside the repository
+
+Accepted once git ignores it. The setup checks it with `git
+check-ignore`, so any ignore source git reads counts: `.gitignore`,
+`.git/info/exclude`, the user's global excludes. When git does not
+ignore it, the setup exits 2 with `"error": "worktrees directory not
+usable"` and the line to add, `/<path from the repository root>/`, to
+`.gitignore` or `.git/info/exclude`; it never writes an ignore rule
+itself. The main checkout itself and a directory inside its `.git` are
+refused.
+
+Checked for that layout (2026-12-09, Claude Code 2.1.335, throwaway
+repositories):
+
+- a session started in a nested worktree loads that worktree's own
+  `CLAUDE.md`, hooks and agents, as a sibling worktree does; it also
+  loads the main checkout's `CLAUDE.local.md`, which a sibling does not;
+- on main, with the ignore line: `git status` is clean, `git clean -fdx`
+  skips the worktree (`-ff` removes it), ruff and ripgrep skip it;
+  without the line, ruff descends into it;
+- inside the nested worktree, git, ruff and ripgrep see its files;
+- the quality gate passes explicit paths to pytest, ruff and mypy.
+
+Not checked: how an IDE indexes a nested directory (PyCharm excludes
+nothing in this project), and the Floorplan tool.
+
+**`.claude/worktrees/` is a poor choice.** Claude Code's periodic
+cleanup removes the worktrees it created for subagents and background
+sessions there once older than `cleanupPeriodDays` (30 days by
+default), and exempts hand-made worktrees only outside
+`.claude/worktrees/` (<https://code.claude.com/docs/en/worktrees>);
+its changelog (2.1.246) fixed that sweep removing hand-made worktrees
+there that a background-session record pointed at — and the pipeline
+runs each phase as a background session in its worktree. Not probed:
+reported from the documentation and the changelog.
+
+A directory on a volume that is not mounted makes every worktree under
+it look gone to the sweep, which then removes their sessions.
+
+## Adding a setting
+
+Add the key to `project_settings.py` (its check in `load`, so that the
+error names the file), to this doc, and to the shipped file when it has
+a value to ship. A key every reader ignores today is ignored, not
+refused: a newer key in a file does not break an older checkout.

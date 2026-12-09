@@ -1,0 +1,127 @@
+"""The project's settings: ``.qs/settings.json`` and its per-machine override (QS-514).
+
+Two files, both optional, both read in the **main checkout** only, never
+in a worktree's copy (which may be at an older commit):
+
+- ``.qs/settings.json``, tracked;
+- ``.qs/settings.local.json``, ignored by git: a key it holds replaces
+  the same key of the tracked file.
+
+Each is a JSON object, read as UTF-8 (a byte order mark is accepted). A
+key the pipeline does not know is ignored. The one key read today is
+``worktrees_dir``: the directory in which the worktree of issue ``<N>``
+is ``QS_<N>``. Every ``{project}`` in it is replaced by the project's
+name, the name of the main checkout's directory. Then ``~`` is expanded
+and a relative path is resolved against the main checkout; the result is
+normalized, symlinks left as they are. Absent from both files, it is
+:data:`DEFAULT_WORKTREES_DIR`. The user's doc is
+``docs/workflow/project-settings.md``.
+
+Standard library only: :mod:`utils` imports this module.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+DEFAULT_WORKTREES_DIR = "../{project}-worktrees"
+
+SETTINGS_FILES = (".qs/settings.json", ".qs/settings.local.json")
+
+
+class SettingsError(Exception):
+    """A settings file cannot be used; the message names the file and what is wrong with it."""
+
+
+def load(main: str | Path) -> dict[str, Any]:
+    """The merged settings of the main checkout ``main``: the local file's keys over the tracked file's.
+
+    Raises :class:`SettingsError`, naming the file, on a file that cannot
+    be read or decoded, is not JSON, is not a JSON object, or whose
+    ``worktrees_dir`` is not a non-empty string.
+    """
+    root = Path(os.path.abspath(main))
+    merged: dict[str, Any] = {}
+    for name in SETTINGS_FILES:
+        merged.update(_read(root / name))
+    return merged
+
+
+def _read(path: Path) -> dict[str, Any]:
+    try:
+        text = path.read_bytes().decode("utf-8-sig")
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        raise SettingsError(f"{path}: cannot be read ({exc})") from None
+    except ValueError as exc:
+        raise SettingsError(f"{path}: cannot be decoded as UTF-8 ({exc})") from None
+    try:
+        data = json.loads(text)
+    except ValueError as exc:
+        raise SettingsError(f"{path}: not valid JSON ({exc})") from None
+    if not isinstance(data, dict):
+        raise SettingsError(f"{path}: not a JSON object")
+    if "worktrees_dir" in data:
+        value = data["worktrees_dir"]
+        if not isinstance(value, str) or not value or "\0" in value:
+            raise SettingsError(
+                f"{path}: worktrees_dir must be a non-empty string without NUL, not {json.dumps(value)}"
+            )
+    return data
+
+
+def worktrees_dir(main: str | Path) -> Path:
+    """The directory of the worktrees, as the settings of ``main`` give it; raises what :func:`load` raises."""
+    return _resolve(main, load(main).get("worktrees_dir", DEFAULT_WORKTREES_DIR))
+
+
+def default_worktrees_dir(main: str | Path) -> Path:
+    """:data:`DEFAULT_WORKTREES_DIR`, resolved for ``main``, whatever the files say; reads no file, never raises."""
+    return _resolve(main, DEFAULT_WORKTREES_DIR)
+
+
+def _resolve(main: str | Path, value: str) -> Path:
+    root = os.path.abspath(main)
+    path = os.path.expanduser(value.replace("{project}", os.path.basename(root)))
+    return Path(os.path.normpath(os.path.join(root, path)))
+
+
+def unignored_problem(main: str | Path, directory: Path) -> str | None:
+    """``None`` when ``directory`` may hold the worktrees of the main checkout ``main``, else the text to show.
+
+    Both paths are compared resolved. A directory outside the main checkout
+    is fine, with no git call. The main checkout itself and its ``.git``
+    are refused. Elsewhere inside the main checkout, git must ignore the
+    worktree paths under the directory (``git check-ignore``, which reads
+    every ignore source git reads); otherwise the text gives the line to add.
+    """
+    root = os.path.realpath(main)
+    where = os.path.realpath(directory)
+    if os.path.commonpath([root, where]) != root:
+        return None
+    if where == root:
+        return f"the worktrees directory {directory} is the main checkout itself: choose another worktrees_dir"
+    git_dir = os.path.join(root, ".git")
+    if os.path.commonpath([git_dir, where]) == git_dir:
+        return f"the worktrees directory {directory} is inside the main checkout's .git: choose another worktrees_dir"
+    relative = Path(os.path.relpath(where, root)).as_posix()
+    try:
+        result = subprocess.run(
+            ["git", "-C", root, "check-ignore", "-q", f"{relative}/QS_0"], capture_output=True, text=True, check=False
+        )
+    except OSError as exc:
+        return f"could not check that git ignores the worktrees directory {directory}: {exc}"
+    if result.returncode == 0:
+        return None
+    if result.returncode == 1:
+        return (
+            f"the worktrees directory {directory} is inside the main checkout and git does not ignore it: "
+            f"add the line /{relative}/ to .gitignore or to .git/info/exclude, then run the setup again"
+        )
+    reason = (result.stderr or "").strip() or f"git check-ignore exited {result.returncode}"
+    return f"could not check that git ignores the worktrees directory {directory}: {reason}"

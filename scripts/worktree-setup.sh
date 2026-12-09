@@ -2,8 +2,13 @@
 # Creates a git worktree for parallel story/bugfix development.
 # Symlinks venv, config, and non-git custom_components from the main worktree.
 #
-# Usage: bash scripts/worktree-setup.sh <issue_number>
-# Result: ../<repo>-worktrees/QS_<issue_number>/ ready for development
+# Usage: bash scripts/worktree-setup.sh <issue_number> <worktrees_dir>
+# Result: <worktrees_dir>/QS_<issue_number>/ ready for development
+#
+# <worktrees_dir> is an absolute path, created with its parents when missing:
+# the directory the project settings give (QS-514). The script does not read
+# the settings — it does not parse JSON — so its caller (setup_task.py)
+# resolves them; see docs/workflow/project-settings.md.
 
 set -euo pipefail
 
@@ -21,8 +26,8 @@ _qs_cleanup_tmpfiles() {
 }
 trap _qs_cleanup_tmpfiles EXIT
 
-if [ $# -ne 1 ]; then
-    echo "Usage: $0 <issue_number>"
+if [ $# -ne 2 ]; then
+    echo "Usage: $0 <issue_number> <worktrees_dir>"
     exit 1
 fi
 
@@ -34,14 +39,25 @@ if ! [[ "$ISSUE" =~ ^[0-9]+$ ]]; then
     exit 1
 fi
 
+# QS-514: the directory is resolved by the caller; trailing slashes removed.
+case "$2" in
+    /*) ;;
+    *)
+        echo "Error: the worktrees directory must be an absolute path, got '$2'"
+        exit 1
+        ;;
+esac
+WORKTREES_ARG="$2"
+while [ "${#WORKTREES_ARG}" -gt 1 ] && [ "${WORKTREES_ARG%/}" != "$WORKTREES_ARG" ]; do
+    WORKTREES_ARG="${WORKTREES_ARG%/}"
+done
+
 BRANCH="QS_${ISSUE}"
 
 # P1: Resolve main worktree reliably (works even if run from inside a worktree)
 MAIN_DIR="$(git worktree list --porcelain | head -1 | sed 's/^worktree //')"
 
-# P2: Derive directory name from main worktree path (not hardcoded)
-MAIN_BASENAME="$(basename "$MAIN_DIR")"
-WORKTREES_DIR_RAW="${MAIN_DIR}/../${MAIN_BASENAME}-worktrees"
+WORKTREES_DIR_RAW="$WORKTREES_ARG"
 mkdir -p "$WORKTREES_DIR_RAW"
 # Use the verbatim form for `git worktree add` — git records this exact
 # path in `worktree list --porcelain`. Also compute the canonical form
@@ -53,8 +69,9 @@ mkdir -p "$WORKTREES_DIR_RAW"
 # `rm -rf` against a live tracked worktree.
 WORKTREES_DIR="$WORKTREES_DIR_RAW"
 WORKTREES_DIR_CANON="$(cd "$WORKTREES_DIR_RAW" && pwd -P)"
-WORKTREE_DIR="${WORKTREES_DIR}/${BRANCH}"
-WORKTREE_DIR_CANON="${WORKTREES_DIR_CANON}/${BRANCH}"
+# `%/`: a worktrees directory of "/" gives "/QS_<N>", not "//QS_<N>".
+WORKTREE_DIR="${WORKTREES_DIR%/}/${BRANCH}"
+WORKTREE_DIR_CANON="${WORKTREES_DIR_CANON%/}/${BRANCH}"
 
 # FIX #05 SF-6: track whether this run rebuilt the worktree directory.
 # If we rebuilt it (either `worktree remove --force` or `rm -rf`), the
@@ -275,13 +292,13 @@ else
     git -C "$MAIN_DIR" worktree add "$WORKTREE_DIR" -b "$BRANCH" origin/main
 fi
 
-# P2: Symlink venv using derived basename (not hardcoded)
+# The links are absolute (QS-514): the worktree may be at any depth.
 if [ -d "${MAIN_DIR}/venv" ]; then
-    ln -s "../../${MAIN_BASENAME}/venv" "${WORKTREE_DIR}/venv"
+    ln -s "${MAIN_DIR}/venv" "${WORKTREE_DIR}/venv"
     echo "Symlinked venv"
 fi
 
-# P2: Symlink config contents using derived basename
+# Symlink config contents
 # config/ may already exist as a directory (git creates it for tracked files like configuration.yaml).
 # Symlink each non-git item inside config/ individually, same pattern as custom_components/.
 if [ -d "${MAIN_DIR}/config" ]; then
@@ -298,14 +315,14 @@ if [ -d "${MAIN_DIR}/config" ]; then
             continue
         fi
         if [ ! -e "$target" ]; then
-            ln -s "../../../${MAIN_BASENAME}/config/${name}" "$target"
+            ln -s "${MAIN_DIR}/config/${name}" "$target"
             echo "Symlinked config/${name}"
         fi
     done
     shopt -u dotglob
 fi
 
-# Symlink non-git custom_components using derived basename
+# Symlink non-git custom_components
 # quiet_solar is in git and already present in the worktree — skip it
 if [ -d "${MAIN_DIR}/custom_components" ]; then
     for dir in "${MAIN_DIR}/custom_components"/*/; do
@@ -313,7 +330,7 @@ if [ -d "${MAIN_DIR}/custom_components" ]; then
         name="$(basename "$dir")"
         target="${WORKTREE_DIR}/custom_components/${name}"
         if [ "$name" != "quiet_solar" ] && [ "$name" != "__pycache__" ] && [ ! -e "$target" ]; then
-            ln -s "../../../${MAIN_BASENAME}/custom_components/${name}" "$target"
+            ln -s "${MAIN_DIR}/custom_components/${name}" "$target"
             echo "Symlinked custom_components/${name}"
         fi
     done

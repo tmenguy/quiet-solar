@@ -16,16 +16,19 @@ rules) at the start of a session. Everything else is read on demand:
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |
+| [project-settings.md](project-settings.md) | you change where the task worktrees go, or add a project setting (`.qs/settings.json`) |
 
 ## Sources of truth
 
 - `CLAUDE.md` and `docs/` are the only durable context. Never write
   Claude Code auto-memory for this project: it lives on one machine and
   nobody reviews it.
-- A task is GitHub issue `#<N>`, branch `QS_<N>`, worktree
-  `<repo>-worktrees/QS_<N>/`. Its story is `docs/stories/QS-<N>.story.md`;
-  its review ledger is `docs/stories/QS-<N>.review_ledger.json`, written
-  only by `scripts/qs/review_ledger.py`.
+- A task is GitHub issue `#<N>`, branch `QS_<N>`, worktree `QS_<N>/` in
+  the worktrees directory of the project settings — `<repo>-worktrees/`
+  as shipped ([project-settings.md](project-settings.md)). Its story is
+  `docs/stories/QS-<N>.story.md`; its review ledger is
+  `docs/stories/QS-<N>.review_ledger.json`, written only by
+  `scripts/qs/review_ledger.py`.
 - The task's fixed facts (issue, branch, worktree, story path, lane) are
   printed into your prompt. What changes during the task (PR number,
   story existence, issue links) comes from `python scripts/qs/context.py`.
@@ -44,8 +47,9 @@ declared by exactly one `kind:*` and one `target:*` label on its issue.
 - `target:product` is `custom_components/quiet_solar/` and the tests and
   docs that guarantee or describe it; it is implemented by
   `implement-task`. `target:factory` is the pipeline itself
-  (`scripts/`, `.claude/`, `docs/workflow/`, `.github/`, `tests/qs/`,
-  top-level config); it is implemented by `implement-setup-task`.
+  (`scripts/`, `.claude/`, `.qs/`, `docs/workflow/`, `.github/`,
+  `tests/qs/`, top-level config); it is implemented by
+  `implement-setup-task`.
 - The target is declared, never inferred from the files a diff touches.
   An issue with a missing or ambiguous label stops the agent, which asks
   the user to label it.

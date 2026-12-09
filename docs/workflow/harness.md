@@ -143,9 +143,12 @@ python scripts/qs/sweep_sessions.py
 
 A session is a ghost when, in `claude agents --json --all` (stopped
 sessions included), it is a background session named
-`QS_<N> <phase word> …`, its directory is the worktree
-`<main>-worktrees/QS_<N>` of this repository and no longer exists, and
-it is not the session the sweep runs in. Each ghost is removed with
+`QS_<N> <phase word> …`, its directory is named `QS_<N>`, no longer
+exists, and sits in one of this repository's worktrees directories —
+the default `<main>-worktrees/` or the one the project settings give
+now ([project-settings.md](project-settings.md)) — and it is not the
+session the sweep runs in. Settings that cannot be read leave the
+default directory alone in that list; the sweep still never raises. Each ghost is removed with
 `claude rm <id>` and leaves its task's record. A session of another
 kind, another name or another directory is never touched; a session the
 user renamed no longer matches. A listing that cannot be read removes

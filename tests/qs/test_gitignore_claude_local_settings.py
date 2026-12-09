@@ -141,3 +141,15 @@ def test_gitignore_ignores_rendered_agent_files() -> None:
 def test_gitignore_ignores_explain_pages() -> None:
     """QS-458 AC-6: the planners' level-2 explanation pages are never committed."""
     assert ".qs/explain/" in _patterns()
+
+
+def test_qs_local_settings_are_ignored() -> None:
+    """QS-514 AC-11: the per-machine project settings are ignored, the tracked ones are not.
+
+    Read as text, like the tests above: ``.qs/settings.json`` is tracked, so
+    no pattern may cover it.
+    """
+    patterns = _patterns()
+    assert ".qs/settings.local.json" in patterns
+    assert not [p for p in patterns if fnmatch.fnmatch(".qs/settings.json", p)]
+    assert not {".qs", ".qs/", ".qs/*", ".qs/*.json"} & set(patterns)
