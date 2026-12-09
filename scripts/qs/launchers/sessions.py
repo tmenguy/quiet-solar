@@ -15,9 +15,11 @@ task's worktree until the finish deletes it::
 
 The same directory (QS-498 C5; ``QS_SESSIONS_DIR`` replaces it, for the
 tests) holds, never committed, the archive guard's files:
-``guard/<id>``, one word per session (``connected`` or ``archived``), and
-``notices.jsonl``, one line per session the guard found archived, taken
-by the next sweep.
+``guard/<id>``, one word per session (``connected`` or ``archived``);
+``guard/<id>.cleared``, the session id the session ``<id>`` got at its
+last ``/clear`` (QS-510 C2); ``guard/<id>.pid``, the session's process
+(QS-510 C4); and ``notices.jsonl``, one line per session
+the guard found archived, taken by the next sweep.
 
 Nothing here knows about Claude Code: ``launchers/claude.py`` starts the
 sessions and sweeps the ghosts, ``finish_task.py`` removes them,
@@ -216,12 +218,41 @@ def _claim_path(directory: Path, session: str) -> Path:
     return directory / "guard" / f"{session}.archived"
 
 
-def read_guard_state(directory: Path, session: str) -> str | None:
-    """``connected``, ``archived``, or ``None`` (no state, or one that cannot be read)."""
+def _cleared_path(directory: Path, session: str) -> Path:
+    """The session id ``session`` got at its last ``/clear`` (QS-510 C2)."""
+    return directory / "guard" / f"{session}.cleared"
+
+
+def _process_path(directory: Path, session: str) -> Path:
+    """The process (``CLAUDE_PID``) of ``session``, recorded by its hooks (QS-510 C4)."""
+    return directory / "guard" / f"{session}.pid"
+
+
+def _read_guard_file(path: Path) -> str | None:
+    """The stripped text of ``path``, or ``None`` when it cannot be read."""
     try:
-        state = _guard_path(directory, session).read_text(encoding="utf-8").strip()
+        return path.read_text(encoding="utf-8").strip()
     except OSError, ValueError:
         return None
+
+
+def _write_guard_file(path: Path, text: str) -> bool:
+    """Write ``text`` to ``path`` through a temporary sibling; ``False``, and no temporary left, when it cannot."""
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError, ValueError:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        return False
+    return True
+
+
+def read_guard_state(directory: Path, session: str) -> str | None:
+    """``connected``, ``archived``, or ``None`` (no state, or one that cannot be read)."""
+    state = _read_guard_file(_guard_path(directory, session))
     return state if state in GUARD_STATES else None
 
 
@@ -231,15 +262,7 @@ def write_guard_state(directory: Path, session: str, state: str) -> bool:
     ``connected`` also forgets an earlier move to ``archived``, so that a
     later archive is reported again.
     """
-    path = _guard_path(directory, session)
-    tmp = path.with_name(f"{session}.{os.getpid()}.tmp")
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(state, encoding="utf-8")
-        os.replace(tmp, path)
-    except OSError:
-        with contextlib.suppress(OSError):
-            tmp.unlink(missing_ok=True)
+    if not _write_guard_file(_guard_path(directory, session), state):
         return False
     if state == "connected":
         with contextlib.suppress(OSError):
@@ -266,9 +289,38 @@ def claim_archive(directory: Path, session: str) -> bool:
     return True
 
 
-def forget_guard_state(directory: Path, session: str) -> None:
-    """Delete the guard's files of ``session``."""
-    for path in (_guard_path(directory, session), _claim_path(directory, session)):
+def read_cleared_session(directory: Path, session: str) -> str | None:
+    """The session id recorded at the last ``/clear`` of ``session``, or ``None`` (none, or one that cannot be read)."""
+    return _read_guard_file(_cleared_path(directory, session))
+
+
+def write_cleared_session(directory: Path, session: str, session_id: str) -> bool:
+    """Record ``session_id`` as the id ``session`` got at its ``/clear``; ``False`` when it cannot be written."""
+    return _write_guard_file(_cleared_path(directory, session), session_id + "\n")
+
+
+def read_session_process(directory: Path, session: str) -> str | None:
+    """The process recorded for ``session``, or ``None`` (none, or one that cannot be read)."""
+    return _read_guard_file(_process_path(directory, session))
+
+
+def write_session_process(directory: Path, session: str, process: str) -> bool:
+    """Record ``process`` (its ``CLAUDE_PID``) as the process of ``session``; ``False`` when it cannot be written."""
+    return _write_guard_file(_process_path(directory, session), process + "\n")
+
+
+def forget_guard_state(directory: Path, session: str, *, cleared: bool = True) -> None:
+    """Delete the guard's files of ``session``; its ``.cleared`` and ``.pid`` files only when ``cleared`` is true.
+
+    The guard's ``SessionStart`` passes ``cleared=False``: the id recorded
+    at a ``/clear`` outlives a restart of the session in its job, and the
+    recorded process is never missing — the guard rewrites it when it
+    changed, and a rewrite that fails leaves the last one (review F-012).
+    """
+    paths = [_guard_path(directory, session), _claim_path(directory, session)]
+    if cleared:
+        paths += [_cleared_path(directory, session), _process_path(directory, session)]
+    for path in paths:
         with contextlib.suppress(OSError):
             path.unlink(missing_ok=True)
 

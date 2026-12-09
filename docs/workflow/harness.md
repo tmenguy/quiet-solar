@@ -177,9 +177,32 @@ that starts its phase again while the phase is not over. Limits:
 - A session that is not recorded (started by hand with the manual line,
   or started but not recorded) is not guarded.
 - `/clear` gives a session a new session id but keeps its job
-  (`$CLAUDE_JOB_DIR`, `~/.claude/jobs/<id>`): the guard, the sweep and
-  the finish know a session by its job, so a cleared session stays
-  guarded and is still the finish's own.
+  (`$CLAUDE_JOB_DIR`, `~/.claude/jobs/<id>`) and its process
+  (`CLAUDE_PID`). The guard knows a session by its session id. Each of
+  the session's hooks records its process in `guard/<id>.pid`; at a
+  `/clear` (`SessionStart` with `source: clear`) in the session's job and
+  from that process, the guard records the new id in
+  `guard/<id>.cleared`, and from then on knows the session by that id
+  (QS-510). A session `/clear`ed before its worktree had this rule, or
+  before any of its hooks ran with it, recorded nothing: it is unguarded
+  until it ends — a later `/clear` does not bring the guard back.
+- A `claude` started from a pipeline session's shell (`claude -p …`, or
+  an interactive `claude`) inherits that session's job directory, but
+  has its own session id and its own process: the guard does not take
+  it for that session, even when it is `/clear`ed. Limit: a nested
+  `claude --resume <the session's id>` or `claude --continue` (without
+  `--fork-session`) resumes the session's own conversation and is
+  expected to keep its id (not checked): the guard takes it for the
+  session — it can reset the session's guard state, write `connected`
+  over `archived`, or remove the session when it lacks Remote Control.
+  Its hooks also record its own process in `guard/<id>.pid`: a `/clear`
+  of the session made before one of the session's own hooks records its
+  process again registers nothing, and the session is then unguarded
+  until it ends.
+- The sweep and the finish know a session by its job: a cleared session
+  stays the finish's own and is not swept. A finish or a sweep run from
+  a nested `claude` takes its parent for its own session and spares it;
+  a later sweep removes it.
 - The hooks are in the worktree's `.claude/settings.json`: a worktree
   set up before the guard existed has no guard until its branch takes
   `main`. Its running sessions then pick the hooks up without a restart

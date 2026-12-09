@@ -1085,11 +1085,13 @@ def test_the_finish_forgets_the_guard_states(env: Env, capsys, monkeypatch: pyte
     directory = _record_sessions(env, PLAN, IMPLEM).parent
     for entry in (PLAN, IMPLEM):
         sessions.write_guard_state(directory, entry["id"], "connected")
+        assert sessions.write_cleared_session(directory, entry["id"], f"{entry['id']}-cleared")  # QS-510 C2
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bbbb2222-full")
     out = finish(env, capsys)
     assert out["close_session"] == "claude rm bbbb2222"
     assert sessions.read_guard_state(directory, "aaaa1111") is None
     assert sessions.read_guard_state(directory, "bbbb2222") is None
+    assert list((directory / "guard").iterdir()) == []
 
 
 def test_a_sweep_that_cannot_list_does_not_fail_the_finish(env: Env, fake_claude: FakeClaude, capsys) -> None:
@@ -1112,5 +1114,24 @@ def test_a_cleared_session_is_still_the_own_one(env: Env, capsys, monkeypatch) -
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "8106c72e-de71-482b-b6ff-f23244229314")
     monkeypatch.setenv("CLAUDE_JOB_DIR", "/Users/x/.claude/jobs/bbbb2222")
     out = finish(env, capsys)
+    assert env.removed == ["aaaa1111"]
+    assert out["close_session"] == "claude rm bbbb2222"
+
+
+def test_the_finish_never_sweeps_its_own_cleared_session(
+    env: Env, capsys, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QS-510 AC-5 (review R1-1, D5): a /clear'ed session listed with its worktree gone is kept, not swept."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    directory = _record_sessions(env, PLAN, IMPLEM).parent
+    cleared = "8106c72e-de71-482b-b6ff-f23244229314"
+    assert sessions.write_cleared_session(directory, "bbbb2222", cleared)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", cleared)
+    monkeypatch.setenv("CLAUDE_JOB_DIR", "/Users/x/.claude/jobs/bbbb2222")
+    entry = {"id": "bbbb2222", "kind": "background", "name": "QS_42 implem a b", "cwd": str(env.world.work)}
+    fake_claude.agents([entry])
+    out = finish(env, capsys)
+    assert out["status"] == "done"
     assert env.removed == ["aaaa1111"]
     assert out["close_session"] == "claude rm bbbb2222"

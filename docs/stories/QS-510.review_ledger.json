@@ -1,0 +1,662 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "da7b149d850ed366e13acf2db0ca6bb4ab0afe82",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "27584b607e7f9ed6e6d1d604160e58674018b2a6",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-006": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "4f3be2e3ffc7c3fa6e0b250d1199f88ee3425cc6",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-015": "new",
+        "F-016": "new",
+        "F-009": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/sessions.py:283-295",
+      "title": "write_cleared_session can raise on a session id that is not valid UTF-8, against C2's 'never raises'",
+      "note": "Real breach of C2's 'never raises' and R2-9: line 291 catches only OSError, while read_cleared_session at :279 catches ValueError too. It needs a malformed session id, which the CLI never produces because it always sets a UUID, so this is not normal use. The effect is a non-blocking SessionStart hook error. Graded should-fix rather than must-fix. Fix: catch `OSError, ValueError`.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/sessions.py:289-291",
+      "reproduces_when": "SessionStart with source: clear in a recorded job while CLAUDE_CODE_SESSION_ID holds a byte that is not UTF-8 (os.environ gives a lone surrogate, so write_text raises UnicodeEncodeError, which `except OSError` does not catch, and the .tmp file created by open() is left behind)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/launchers/sessions.py:246"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/sessions.py:283",
+      "title": "write_cleared_session duplicates write_guard_state's silent atomic write",
+      "note": "Duplicates: write_cleared_session (sessions.py:285-295) repeats the body of write_guard_state (sessions.py:235-244) almost line for line: mkdir the parent, write a <name>.<pid>.tmp sibling, os.replace it, unlink the temporary under suppress(OSError) on failure, return False. Only the temporary's name and the text differ. Extract one private helper (path, tmp, text) -> bool and call it from both writers. write_guard_state keeps its claim removal on 'connected' after the helper returns.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/sessions.py:235-244",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/launchers/sessions.py:239-250"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/session_guard.py:86",
+      "title": "The guard's source: clear branch re-types the job-name test that _session_match holds",
+      "note": "Duplicates: session_guard.py:86-87 re-derives `job and entry['id'] == Path(job).name` from CLAUDE_JOB_DIR. launchers/claude.py:706-708 (_session_match, first element: `bool(job) and Path(job).name == short_id`) computes exactly that and was added to keep the job test in one place (R2-15). The behaviour is identical. Have the guard call it, for example through a small public `is_job_of(short_id)` in launchers/claude.py, instead of re-reading the variable.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/session_guard.py:86-87",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/session_guard.py:90"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/session_guard.py:84-86",
+      "title": "A nested claude that runs /clear still takes over its parent's identity",
+      "note": "Real, but this is the known limit D2, which the user chose in review R1-24. C3 step 1 says it as written (on a clear, match by job name only), and harness.md:189-193 documents it. Closing it would change C3, for example with a SessionEnd marker, which was never probed. Decide: keep D2 as decided (reject), or reopen it and change C3 in this PR.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/session_guard.py:85-100",
+      "reproduces_when": "from a recorded pipeline session's shell in the QS_<N> worktree, an interactive claude is started (inherits CLAUDE_JOB_DIR) and /clear is typed in it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: reopen D2 and close the nested /clear takeover in this PR (change C3)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/launchers/claude.py:752-754"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/session_guard.py:84-86",
+      "title": "The source: clear branch records an empty session id",
+      "note": "main() returns 0 at line 63-64 when CLAUDE_CODE_SESSION_ID is empty or unset, before any record read. The write at line 98 never sees an empty id.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/session_guard.py:60-64",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/claude.py:728",
+      "title": "[discuss] A nested claude that resumes the parent's conversation keeps its id and is still taken for the parent: an unstated exception to the rule",
+      "note": "The code side is certain: an id that starts with the record id matches at :738. Unchecked: whether a resume without --fork-session keeps the parent's id (the flag's existence suggests it does). The behaviour predates this PR, but harness.md:186-189 and the Goal now state 'has its own session id' with D2 as the only exception. Decide: name this as a second limit in harness.md (doc only), or declare it out of scope and leave the text as is.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/launchers/claude.py:737-739",
+      "reproduces_when": "from a recorded pipeline session's shell in the QS_<N> worktree: claude -p --resume \"$CLAUDE_CODE_SESSION_ID\" … (or claude --continue) without --fork-session, if the CLI keeps the resumed id",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: name the nested --resume/--continue case as a second limit in harness.md and the story"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/harness.md:192-197"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/finish_task.py:453-465",
+      "title": "A finish whose record cannot be deleted leaves its own /clear'ed session unguarded",
+      "note": "The order is as described: forget_guard_state at :455 runs before unlink at :465. But a successful finish deletes the record, and the own session is then unguarded anyway because the guard exits on a missing record. This path ends in the same state as the normal one and loses nothing, so it is harmless.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/finish_task.py:453-467",
+      "reproduces_when": "the finish runs in a /clear'ed session and path.unlink() of the record raises OSError",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/session_guard.py:124",
+      "title": "guard/<id>.cleared is never cleaned when the guard removes an archived session and the task is never finished",
+      "note": "The guard's removal forgets no files. Only the finish (finish_task.py:455) and the sweep of listed ghosts (claude.py:865) call forget_guard_state. This is harmless: only leftover files, the state and claim already leaked the same way, and job ids are unique, so a stale file never matches.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/session_guard.py:124",
+      "reproduces_when": "a /clear'ed pipeline session is archived and removed by the guard, then its worktree is deleted by hand without /finish-task",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/workflow/harness.md:186",
+      "title": "[discuss] A session /clear'ed before the new rule stays unguarded until it ends, not 'until its next /clear' as the docs say",
+      "note": "Traced: .pid is written only after an entry matched (session_guard.py:92-102), so a session that lost its id-prefix match without a .cleared never records a process and no later /clear can register it. The wrong text is in harness.md:186-188, story D7 (line 62), Risks (lines 349, 354) and the implementer note (line 363). Graded should-fix: it is a one-time transition case, ends with the session, and loses no data. Decide: (a) fix the wording to 'unguarded until it ends' in all four places, or (b) let a source: clear in the job register when no .pid file exists, which reopens a nested /clear while the parent has recorded no process (F-004).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/session_guard.py:92-102",
+      "reproduces_when": "a recorded session is /clear'ed while its worktree still has the QS-498 guard (no .pid, no .cleared written); the fix then lands and the user /clears again: is_clearing_session (claude.py:754) finds no guard/<id>.pid, and every later hook fails is_guarded_session (claude.py:737-740), so nothing is ever recorded",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix the wording: 'unguarded until it ends' in harness.md, D7, Risks and the implementer note"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/harness.md:186-188; docs/stories/QS-510.story.md:62 (D7), :349-350 (Risks), :366-368 (implementer note) now say 'unguarded until it ends'"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/launchers/test_sessions.py::test_the_session_process_round_trips",
+      "title": "AC-4's 'every forget_guard_state deletes the .pid file' is pinned only for cleared=False",
+      "note": "True that no test seeds a .pid before a default forget, finish or sweep. But the .pid path sits in the unconditional list at sessions.py:319, and the cleared=False test already pins it. Removing it from that list would fail that test. The behaviour meets AC-4, and adding the assertion only hardens the test, so this is nice-to-have.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/launchers/test_sessions.py:313-315",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/claude.py:744",
+      "title": "is_clearing_session's docstring cites QS-510 C3; the story defines it in C4",
+      "note": "Story C4 (line 105) defines is_clearing_session and C3 step 1 only uses it, so the docstring should cite C4. It is a cross-reference in a docstring, does not change behaviour, and the reader cannot be misled about what the function does.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/claude.py:744",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/session_guard.py:99-103",
+      "title": "A /clear hook killed between the .pid unlink and its rewrite, after a failed .cleared write, leaves the session unguarded for good",
+      "note": "Raised from nice-to-have: the scenario is concrete and traced in the code, but it needs a disk failure at a /clear, which the story does not claim to handle. With a disk full, the .pid rewrite fails too, so the hook does not even need to be killed. The session then stays unguarded until it ends, not 'until its next /clear' as Risks (line 354) says. Fix: in the guard's SessionStart, do not delete guard/<id>.pid when CLAUDE_PID is set and is about to be rewritten. Alternatively, write the new .pid before the forget and keep it.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/session_guard.py:96-102",
+      "reproduces_when": "SessionStart source: clear where write_cleared_session fails (disk full) and the .pid rewrite after forget_guard_state (sessions.py:319) also fails or the hook is killed before it: no .cleared for the new id and no .pid, so no later hook matches and no later /clear registers",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/launchers/sessions.py:320-322 (the .pid file is deleted only when cleared=True, so the guard's SessionStart at scripts/qs/session_guard.py:99 keeps it); tests/qs/test_session_guard.py::test_a_session_start_never_loses_the_process"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "docs/workflow/harness.md:190-197",
+      "title": "The D2 limit omits that a nested --resume/--continue overwrites the parent's .pid, so a parent /clear meanwhile registers nothing",
+      "note": "The code path holds once D2's premise is granted, and that premise is not checked, hence PLAUSIBLE. A child matched by id prefix records its own CLAUDE_PID at every hook, and at its SessionStart (session_guard.py:99) it deletes and rewrites the parent's .pid. The reviewer's code alternative, 'record only when absent', therefore does not close the gap. The fix is the doc clause: in the D2 bullet of harness.md (and story D2), add that a parent /clear made while the nested child holds the .pid registers nothing and leaves the session unguarded until it ends.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/session_guard.py:95-102",
+      "reproduces_when": "a background nested claude --continue (keeping the parent's id, per D2, not checked) runs a hook after the parent's last Stop hook, so guard/<id>.pid holds the child's CLAUDE_PID; the parent then /clears: is_clearing_session (claude.py:754) fails and the parent is unguarded until it ends",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/harness.md:198-201; docs/stories/QS-510.story.md:56 (D2 names code review F-013)"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/finish_task.py:453-466",
+      "title": "A finish whose record cannot be deleted leaves a .pid file behind after the next hook",
+      "note": "Real but harmless. The forget at :455 runs before the unlink at :465, and the leftover file costs only disk space. Job ids are unique, so a stale .pid never matches anything. This is the same class as the leaks already skipped in F-007 and F-008. It is a new claim only because the .pid file is new.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/finish_task.py:453-467",
+      "reproduces_when": "path.unlink() of the record raises OSError, the user keeps the own session open, and its next hook (matched by id prefix) rewrites guard/<own>.pid",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/sessions.py:316-318",
+      "title": "forget_guard_state's docstring says the recorded process is 'never missing', untrue at cold start or after a finish/sweep",
+      "note": "Only the docstring's wording is wrong. In context it describes the guard's SessionStart, and the code at sessions.py:320-322 is correct. Suggested wording: 'is never deleted by the guard's SessionStart'.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/session_guard.py:99-102",
+      "title": "[discuss] A failed .pid rewrite now leaves the previous process's pid, which a reused PID could match",
+      "note": "Raised from nice-to-have. The path is traced, and the effect is not harmless: the child is then taken for the session (it can reset its state or remove it), and the parent's own .cleared id is overwritten. It needs a full disk plus an exact PID reuse, which the story does not claim to handle. Decision ([discuss]): (a) accept the trade-off of F-012 and leave the code as it is; or (b) when CLAUDE_PID differs from the recorded process and the rewrite fails, delete the stale .pid (fail closed). Option (b) keeps F-012's fix, because at a /clear the process is unchanged and no rewrite happens.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/session_guard.py:98-102",
+      "reproduces_when": "the session is woken in a new process P2 (SessionStart startup/resume). forget_guard_state(cleared=False) keeps guard/<id>.pid = P1 (sessions.py:320-322). Every write_session_process call fails (disk full). A nested claude started from P2's shell gets the dead P1's PID and runs /clear. is_clearing_session (claude.py:752-754) then matches on the job and CLAUDE_PID == P1, and session_guard.py:97 records the child's id in guard/<id>.cleared",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-016"
+      ],
+      "outcome": "dropped",
+      "reason": "Speculative: needs both a full disk and an exact PID reuse, which the story does not claim to handle"
+    }
+  ]
+}
