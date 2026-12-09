@@ -649,5 +649,14 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-016"
+      ],
+      "outcome": "dropped",
+      "reason": "Speculative: needs both a full disk and an exact PID reuse, which the story does not claim to handle"
+    }
   ]
 }
