@@ -91,6 +91,7 @@ from typing import Any
 import cleanup_worktree  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import pr_ready  # type: ignore[import-not-found]
+import task_names  # type: ignore[import-not-found]
 import what_next  # type: ignore[import-not-found]
 
 # Imported here, never inside ``_close_sessions``: by then the worktree this
@@ -227,7 +228,10 @@ def resolve_task(work_dir: str | None) -> Task:
     branch = _git(worktree, "branch", "--show-current").stdout.strip()
     issue = get_issue_from_branch(branch) if branch else None
     if branch in PROTECTED_BRANCHES or issue is None:
-        raise Stop("error", f"the worktree is on '{branch or 'a detached HEAD'}', not on a task branch QS_<N>")
+        raise Stop(
+            "error",
+            f"the worktree is on '{branch or 'a detached HEAD'}', not on a task branch {task_names.names().branch('<N>')}",
+        )
     return Task(work_dir=worktree, main_dir=main_dir, branch=branch, issue=issue)
 
 

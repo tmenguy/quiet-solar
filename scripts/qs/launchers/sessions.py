@@ -38,6 +38,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import task_names  # type: ignore[import-not-found]
+
 from utils import git_common_dir  # type: ignore[import-not-found]
 
 SHORT_NAME_MAX = 40
@@ -65,7 +67,7 @@ def sessions_dir(work_dir: str | Path) -> Path | None:
 def record_path(work_dir: str | Path, issue: int | str) -> Path | None:
     """Where the record of ``issue`` lives, or ``None`` when ``work_dir`` is not in a repository."""
     directory = sessions_dir(work_dir)
-    return None if directory is None else directory / f"QS_{issue}.json"
+    return None if directory is None else directory / task_names.names().sessions_record(issue)
 
 
 def empty() -> dict[str, Any]:

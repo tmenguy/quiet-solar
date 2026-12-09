@@ -2,8 +2,11 @@
 # Creates a git worktree for parallel story/bugfix development.
 # Symlinks venv, config, and non-git custom_components from the main worktree.
 #
-# Usage: bash scripts/worktree-setup.sh <issue_number> <worktrees_dir>
-# Result: <worktrees_dir>/QS_<issue_number>/ ready for development
+# Usage: bash scripts/worktree-setup.sh <branch> <worktrees_dir>
+# Result: <worktrees_dir>/<branch>/ on the branch <branch>, ready for development
+#
+# <branch> is the task branch, built by the caller (setup_task.py, from
+# scripts/qs/task_names.py): the script does not know how a task is named.
 #
 # <worktrees_dir> is an absolute path, created with its parents when missing:
 # the directory the project settings give (QS-514). The script does not read
@@ -27,17 +30,17 @@ _qs_cleanup_tmpfiles() {
 trap _qs_cleanup_tmpfiles EXIT
 
 if [ $# -ne 2 ]; then
-    echo "Usage: $0 <issue_number> <worktrees_dir>"
+    echo "Usage: $0 <branch> <worktrees_dir>"
     exit 1
 fi
 
-ISSUE="$1"
-
-# P4: Validate issue number is numeric only
-if ! [[ "$ISSUE" =~ ^[0-9]+$ ]]; then
-    echo "Error: Issue number must be numeric, got '${ISSUE}'"
+# P4: the branch is a task branch: a prefix (a letter, then letters and
+# digits), an underscore and the issue number. Anything else is refused.
+if ! [[ "$1" =~ ^[A-Za-z][A-Za-z0-9]*_[0-9]+$ ]]; then
+    echo "Usage: $0 <branch> <worktrees_dir>"
     exit 1
 fi
+BRANCH="$1"
 
 # QS-514: the directory is resolved by the caller; trailing slashes removed.
 case "$2" in
@@ -51,8 +54,6 @@ WORKTREES_DIR="$2"
 while [ "${#WORKTREES_DIR}" -gt 1 ] && [ "${WORKTREES_DIR%/}" != "$WORKTREES_DIR" ]; do
     WORKTREES_DIR="${WORKTREES_DIR%/}"
 done
-
-BRANCH="QS_${ISSUE}"
 
 # P1: Resolve main worktree reliably (works even if run from inside a worktree)
 MAIN_DIR="$(git worktree list --porcelain | head -1 | sed 's/^worktree //')"

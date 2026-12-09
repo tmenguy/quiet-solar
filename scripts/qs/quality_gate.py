@@ -1388,6 +1388,7 @@ _GATE_SOURCES = frozenset(
         "scripts/qs/targets.py",
         "scripts/qs/check_doc_drift.py",
         "scripts/qs/ci_reconcile_shards.py",
+        "scripts/qs/task_names.py",
         "tests/test_quality_gate.py",
     }
 )
@@ -1515,13 +1516,15 @@ def _resolve_lane_issue(branch_override: str | None = None) -> tuple[int, str] |
     branch = result.stdout.strip() if result.returncode == 0 else ""
     if not branch and _is_ci() and branch_override:
         branch = branch_override.strip()
-    # Pure digits only (review-fix #01): `int()` accepts underscore
-    # digit-grouping, so `QS_332_2` (a plausible "second attempt" branch)
-    # parsed as issue #3322 and the gate enforced the WRONG issue's
-    # declaration. `isdigit()` also rejects the empty suffix.
-    if not branch.startswith("QS_") or not branch[3:].isdigit():
-        return None
-    return int(branch[3:]), branch
+    # ASCII digits only, matched in full (review-fix #01): `int()` accepts
+    # underscore digit-grouping, so `QS_332_2` (a plausible "second attempt"
+    # branch) parsed as issue #3322 and the gate enforced the WRONG issue's
+    # declaration. Imported here, not at load time: a gate copied without its
+    # siblings must still load (tests/test_quality_gate.py).
+    import task_names  # type: ignore[import-not-found]  # noqa: PLC0415
+
+    issue = task_names.names().issue_from_branch(branch)
+    return None if issue is None else (issue, branch)
 
 
 def _read_lane_label_cache(issue: int, branch: str) -> list[str] | None:

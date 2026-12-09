@@ -17,6 +17,7 @@ passes an explicit ``templates_dir``.
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -36,6 +37,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts" / "qs"))
 
 import models  # type: ignore[import-not-found]  # noqa: E402
 import render_agents as r  # type: ignore[import-not-found]  # noqa: E402
+import task_names  # type: ignore[import-not-found]  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Synthetic-template helpers
@@ -130,6 +132,60 @@ def test_context_branch_qs_number(tmp_path: Path, monkeypatch) -> None:
     assert ctx["issue"] == 42
     assert ctx["facts_state"] == "bound"
     assert ctx["lane"] == "bug-product"
+
+
+def test_context_names_read_their_own_branches(tmp_path: Path, monkeypatch) -> None:
+    """QS-519: the issue is read from the branch by the names given, so another prefix binds its own branch only."""
+    zz = task_names.TaskNames("ZZ")
+    monkeypatch.setattr(r, "_current_branch", lambda wd: "ZZ_7")
+    ctx = r.build_render_context(tmp_path, fetch=False, names=zz)
+    assert ctx["issue"] == 7
+    assert ctx["facts_state"] == "bound"
+    assert ctx["task_branch"] == "ZZ_7"
+    monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_7")
+    ctx = r.build_render_context(tmp_path, fetch=False, names=zz)
+    assert ctx["issue"] is None
+    assert ctx["facts_state"] == "unbound"
+
+
+def test_context_carries_every_task_name(tmp_path: Path) -> None:
+    """QS-519: the seven name variables, bound and unbound, with the project's names by default."""
+    bound = r.build_render_context(tmp_path, bound=True, issue=519, title="T", labels=[], fetch=False)
+    unbound = r.build_render_context(tmp_path, bound=False, fetch=False)
+    assert {key: bound[key] for key in _NAME_KEYS} == {
+        "project_prefix": "QS",
+        "task_ref": "QS-519",
+        "task_ledger": "docs/stories/QS-519.review_ledger.json",
+        "task_review_record": "docs/stories/QS-519.plan-review.md",
+        "branch_form": "QS_<N>",
+        "ref_form": "QS-<N>",
+        "parent_story_form": "docs/stories/QS-<parent>.story.md",
+    }
+    assert {key: unbound[key] for key in _NAME_KEYS} == {
+        "project_prefix": "QS",
+        "task_ref": "QS-<N>",
+        "task_ledger": "docs/stories/QS-<N>.review_ledger.json",
+        "task_review_record": "docs/stories/QS-<N>.plan-review.md",
+        "branch_form": "QS_<N>",
+        "ref_form": "QS-<N>",
+        "parent_story_form": "docs/stories/QS-<parent>.story.md",
+    }
+    assert (bound["task_branch"], bound["task_story"], bound["story_file"]) == (
+        "QS_519",
+        "docs/stories/QS-519.story.md",
+        "docs/stories/QS-519.story.md",
+    )
+
+
+_NAME_KEYS = (
+    "project_prefix",
+    "task_ref",
+    "task_ledger",
+    "task_review_record",
+    "branch_form",
+    "ref_form",
+    "parent_story_form",
+)
 
 
 def test_context_branch_main_is_unbound(tmp_path: Path, monkeypatch) -> None:
@@ -613,6 +669,39 @@ def test_implement_prompts_fit_their_line_budget(tmp_path: Path, labels: list[st
     for stem in ("qs-implement-task", "qs-implement-setup-task"):
         count = len((out / ".claude" / "agents" / f"{stem}.md").read_text().splitlines())
         assert count <= 500, f"{stem}: {count} lines"
+
+
+def test_render_with_another_prefix_writes_no_qs(tmp_path: Path, monkeypatch) -> None:
+    """QS-519 AC-5: with another prefix, every rendered agent writes it, and none writes ``QS``.
+
+    ``work_dir`` is outside any repository and the branch is patched away, so
+    no real branch name reaches the render.
+    """
+    monkeypatch.setattr(r, "_current_branch", lambda wd: None)
+    zz = task_names.TaskNames("ZZ")
+    work = tmp_path / "work"
+    work.mkdir()
+    contexts = {
+        "unbound": r.build_render_context(work, bound=False, fetch=False, names=zz),
+        "bound": r.build_render_context(
+            work, bound=True, issue=7, title="A title", labels=["kind:feature", "target:factory"],
+            fetch=False, names=zz,
+        ),
+    }
+    standalone = re.compile(r"(?<![A-Za-z0-9])QS(?![A-Za-z0-9])")
+    for mode, ctx in contexts.items():
+        out = tmp_path / mode
+        r.render_all(work, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
+        agents = out / ".claude" / "agents"
+        texts = {f.name: f.read_text() for f in agents.glob("*.md")}
+        assert texts
+        assert {name: standalone.findall(text) for name, text in texts.items() if standalone.search(text)} == {}
+        assert "the ZZ pipeline" in texts["qs-create-plan.md"]
+        assert "ZZ_FINDINGS" in texts["qs-implement-setup-task.md"]
+    plan = (tmp_path / "bound" / ".claude" / "agents" / "qs-create-plan.md").read_text()
+    assert "git add docs/stories/ZZ-7.story.md" in plan
+    plan = (tmp_path / "unbound" / ".claude" / "agents" / "qs-create-plan.md").read_text()
+    assert "git add docs/stories/ZZ-<N>.story.md" in plan
 
 
 def test_unbound_render_prints_placeholders(tmp_path: Path) -> None:

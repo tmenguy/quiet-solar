@@ -47,16 +47,16 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+
+import task_names  # type: ignore[import-not-found]
 
 ARCHIVED = (
     "This session was archived (its Remote Control was ended): the pipeline removes it. "
     "Its commits and its worktree stay."
 )
-_TASK_DIR = re.compile(r"QS_([0-9]+)")
 
 
 def main() -> int:
@@ -64,8 +64,8 @@ def main() -> int:
     # session of the repository, most of which are not the pipeline's.
     session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     project = os.environ.get("CLAUDE_PROJECT_DIR", "")
-    task = _TASK_DIR.fullmatch(Path(project).name) if project else None
-    if not session or task is None:
+    issue = task_names.names().issue_from_dir(Path(project).name) if project else None
+    if not session or issue is None:
         return 0
     try:
         event = json.loads(sys.stdin.read())
@@ -78,7 +78,6 @@ def main() -> int:
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]  # noqa: PLC0415
     from launchers import sessions  # type: ignore[import-not-found]  # noqa: PLC0415
 
-    issue = int(task.group(1))
     # Read without the lock: the launcher replaces the file atomically.
     path = sessions.record_path(project, issue)
     record, problem = sessions.read(path)

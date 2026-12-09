@@ -29,6 +29,14 @@ rules) at the start of a session. Everything else is read on demand:
   `docs/stories/QS-<N>.story.md`; its review ledger is
   `docs/stories/QS-<N>.review_ledger.json`, written only by
   `scripts/qs/review_ledger.py`.
+- Every task name — branch, worktree directory, session name, story,
+  ledger and plan-review paths, commit subject — is built by
+  `scripts/qs/task_names.py` from the project's prefix (`QS`). No other
+  script, no agent template and no shell script writes the prefix: they
+  take their names from that module, or from the render variables
+  ([agent-templates.md](agent-templates.md)). The gate enforces it
+  (`tests/qs/test_task_names.py`); docstrings and comments are not
+  checked yet.
 - The task's fixed facts (issue, branch, worktree, story path, lane) are
   printed into your prompt. What changes during the task (PR number,
   story existence, issue links) comes from `python scripts/qs/context.py`.

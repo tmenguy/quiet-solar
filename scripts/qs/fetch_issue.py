@@ -18,6 +18,7 @@ import argparse
 import sys
 
 import targets
+import task_names
 
 from utils import IssueReadError, output_json, read_issue
 
@@ -48,7 +49,7 @@ def main() -> None:
             "target": axes["target"],
             "lane": axes["lane"],
             "declaration_complete": declaration_ok,
-            "branch": f"QS_{data['number']}",
+            "branch": task_names.names().branch(data["number"]),
         }
     )
 

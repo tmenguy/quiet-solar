@@ -1396,7 +1396,7 @@ def test_setup_uses_the_configured_worktrees_dir(
     _worktree_setup(monkeypatch, tmp_path, calls=calls, settings=True)
     _main(monkeypatch, tmp_path, github, _TASK, ["42"])
     expected = tmp_path.parent / "local" / tmp_path.name
-    assert calls == [["bash", str(tmp_path / "scripts" / "worktree-setup.sh"), "42", str(expected)]]
+    assert calls == [["bash", str(tmp_path / "scripts" / "worktree-setup.sh"), "QS_42", str(expected)]]
     out = json.loads(capsys.readouterr().out)
     assert out["worktree_path"] == str(expected / "QS_42")
     assert f"  Worktree:  {expected / 'QS_42'}" in out["message"]

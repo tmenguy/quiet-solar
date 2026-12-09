@@ -77,6 +77,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import task_names  # type: ignore[import-not-found]
 import yaml
 
 # Resolve paths relative to repo root (parent of scripts/qs/).
@@ -94,10 +95,13 @@ TRACKED_PREFIX = "custom_components/quiet_solar/"
 # can't stall the caller indefinitely.
 GIT_TIMEOUT_S = 30
 
-# A task branch, and the line by which its story declares a doc not
+# The forms a message and the help write for the task's branch and story.
+_BRANCH_FORM = task_names.names().branch("<N>")
+_STORY_FORM = task_names.names().story_path("<N>")
+
+# The line by which a task's story declares a doc not
 # concerned by the change. The separator is an em dash; a plain dash is
 # accepted too. A reason is required: a line without one declares nothing.
-TASK_BRANCH_RE = re.compile(r"QS_(\d+)")
 DOC_OK_RE = re.compile(r"^\s*(?:[-*]\s+)?Doc-OK:\s*`?(?P<doc>[^\s`]+)`?\s+(?:—|–|--?)\s+(?P<reason>\S.*)$")
 
 
@@ -390,10 +394,11 @@ def _current_branch(repo_root: Path) -> str:
 
 def _find_story(repo_root: Path, branch: str) -> Path | None:
     """The story of the task branch ``QS_<N>``, or None: not a task branch, or no story yet."""
-    match = TASK_BRANCH_RE.fullmatch(branch.strip())
-    if match is None:
+    names = task_names.names()
+    issue = names.issue_from_branch(branch.strip())
+    if issue is None:
         return None
-    story = repo_root / "docs" / "stories" / f"QS-{match.group(1)}.story.md"
+    story = repo_root / names.story_path(issue)
     return story if story.is_file() else None
 
 
@@ -478,7 +483,7 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help=(
             "The task's story file, read for ``Doc-OK: <doc path> — <reason>`` "
-            "lines. Default: docs/stories/QS-<N>.story.md of the QS_<N> branch."
+            f"lines. Default: {_STORY_FORM} of the {_BRANCH_FORM} branch."
         ),
     )
     parser.add_argument(
@@ -568,7 +573,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"(sources: {', '.join(item['stale_sources'])}; "
                 f"last_verified={item['last_verified']})"
             )
-            where = story_rel or "the task's story (docs/stories/QS-<N>.story.md, on a QS_<N> branch)"
+            where = story_rel or f"the task's story ({_STORY_FORM}, on a {_BRANCH_FORM} branch)"
             print(f"  either update {item['doc']} in this change set,")
             print(f"  or declare it not concerned with one line in {where}:")
             print(f"    Doc-OK: {item['doc']} — <why the doc stays true>")

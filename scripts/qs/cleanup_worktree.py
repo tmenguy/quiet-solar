@@ -22,6 +22,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import task_names  # type: ignore[import-not-found]
+
 from utils import get_main_worktree, output_json  # type: ignore[import-not-found]
 from utils import git_common_dir as _git_common_dir  # type: ignore[import-not-found]
 
@@ -284,7 +286,7 @@ def main() -> None:
         status="removed",
         wt_error=wt_error,
         fields={},
-        message=f"Worktree QS_{args.issue} fully cleaned up.",
+        message=f"Worktree {task_names.names().branch(args.issue)} fully cleaned up.",
     )
 
 

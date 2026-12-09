@@ -27,6 +27,7 @@ import sys
 from typing import Any
 
 import issue_links  # type: ignore[import-not-found]
+import task_names  # type: ignore[import-not-found]
 
 from utils import output_json, run_gh  # type: ignore[import-not-found]
 
@@ -74,7 +75,7 @@ def create_linked(
     out: dict[str, Any] = {
         "issue_number": issue_number,
         "url": url,
-        "branch": f"QS_{issue_number}",
+        "branch": task_names.names().branch(issue_number),
         "title": title,
     }
     if parent is None and not blocked_by:

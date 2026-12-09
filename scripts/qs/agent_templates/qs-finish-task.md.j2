@@ -2,7 +2,7 @@
 [% block frontmatter %]
 name: qs-finish-task
 description: >-
-  Finish phase of the QS pipeline. Callable at any moment; usually
+  Finish phase of the [[ project_prefix ]] pipeline. Callable at any moment; usually
   spawned as a sub-agent by the implement session, on the user's yes to
   "Finish the task?". If a PR exists, waits for its CI and merges it as
   soon as everything is green — that yes, a later request to finish, or

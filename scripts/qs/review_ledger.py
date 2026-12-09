@@ -57,8 +57,9 @@ from typing import Any, NoReturn
 import create_issue  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
+import task_names  # type: ignore[import-not-found]
 
-from utils import STORY_DIR, get_repo_root  # type: ignore[import-not-found]
+from utils import get_repo_root  # type: ignore[import-not-found]
 
 VERSION = 1
 DIFF_CAP = 200
@@ -122,7 +123,7 @@ class _Ctx:
 
     @property
     def rel(self) -> str:
-        return f"docs/stories/QS-{self.issue}.review_ledger.json"
+        return task_names.names().ledger_path(self.issue)
 
     @property
     def path(self) -> Path:
@@ -412,9 +413,9 @@ def _diff_command(ctx: _Ctx, base: str | None, head: str) -> str:
 def _brief(ctx: _Ctx, rnd: dict[str, Any], base: str | None, roster: list[str], first_head: str) -> str:
     """What every reviewer of the round is told — the same text for all of them."""
     lines = [
-        f"Review round {rnd['n']} ({rnd['mode']}) of QS-{ctx.issue}, head {rnd['head']}.",
+        f"Review round {rnd['n']} ({rnd['mode']}) of {task_names.names().ref(ctx.issue)}, head {rnd['head']}.",
         f"Diff to review: `{_diff_command(ctx, base, rnd['head'])}`",
-        f"Story: {STORY_DIR}/QS-{ctx.issue}.story.md",
+        f"Story: {task_names.names().story_path(ctx.issue)}",
         f"Ignore {ctx.rel}: it is review bookkeeping, not code.",
     ]
     if "qs-review-regression-proof" in roster:
@@ -947,7 +948,7 @@ def _write_verifier_input(ctx: _Ctx, data: dict[str, Any], rnd: dict[str, Any], 
 
     The folder ignores itself, so the worktree stays clean.
     """
-    rel = f".qs/review/QS-{ctx.issue}"
+    rel = task_names.names().review_dir(ctx.issue)
     folder = ctx.root / rel
     folder.mkdir(parents=True, exist_ok=True)
     (folder.parent / ".gitignore").write_text("*\n", encoding="utf-8")
@@ -957,7 +958,7 @@ def _write_verifier_input(ctx: _Ctx, data: dict[str, Any], rnd: dict[str, Any], 
         "round": rnd["n"],
         "mode": rnd.get("mode", "full"),
         "head": rnd["head"],
-        "story": f"{STORY_DIR}/QS-{ctx.issue}.story.md",
+        "story": task_names.names().story_path(ctx.issue),
     }
     files = {
         "round.json": json.dumps(about, indent=2) + "\n",
@@ -1216,7 +1217,7 @@ def cmd_close_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             "open findings remain", open=open_ids, hint="ask the user about them (triage lists them), then close-round"
         )
     n = data["rounds"][-1]["n"] if data["rounds"] else 0
-    return {"round": n, "committed": _commit_ledger(ctx, f"QS-{ctx.issue}: review round {n}")}
+    return {"round": n, "committed": _commit_ledger(ctx, task_names.names().subject(ctx.issue, f"review round {n}"))}
 
 
 # --- next-round / cap ---------------------------------------------------------
@@ -1412,7 +1413,7 @@ def _discoveries(root: Path, issue: int) -> tuple[dict[int, dict[str, Any]], lis
     A struck entry (absorbed into the story's scope) is read, so that its
     number stays taken, and left out.
     """
-    path = root / STORY_DIR / f"QS-{issue}.story.md"
+    path = root / task_names.names().story_path(issue)
     try:
         text = path.read_text(encoding="utf-8")
     except OSError:
@@ -1625,7 +1626,7 @@ def cmd_followup(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         if target != axes["target"] and (iceberg or any(item["kind"] == "finding" for item in group)):
             _fail(f"a finding or an `Iceberg:` discovery lands in the task's own area ({axes['target']})", keys=keys)
         labels = [f"kind:{'feature' if iceberg else args.kind}", f"target:{target}"]
-        opening = f"Follow-up of QS-{ctx.issue}"
+        opening = task_names.names().followup_opening(ctx.issue)
         body = sys.stdin.read().strip()
         if not body:
             _fail("the issue body is read from stdin: it is empty")
@@ -1684,7 +1685,7 @@ def cmd_finish(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     pending = [c["key"] for c in _candidates(items, records)]
     if pending:
         _fail("follow-up candidates have no outcome yet", keys=pending, hint="file or drop each one with followup")
-    committed = _commit_ledger(ctx, f"QS-{ctx.issue}: review ledger")
+    committed = _commit_ledger(ctx, task_names.names().subject(ctx.issue, "review ledger"))
     _push(ctx)
     body = _summary(data, records)
     marker = body.split(",", 1)[0]  # "Review loop: <n> round(s)": a resumed session posts it once
@@ -1761,7 +1762,7 @@ class _Parser(argparse.ArgumentParser):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = _Parser(prog="review_ledger.py", description="QS review-finding ledger")
+    parser = _Parser(prog="review_ledger.py", description="Review-finding ledger")
     sub = parser.add_subparsers(dest="cmd", required=True, parser_class=_Parser)
 
     def common(name: str) -> argparse.ArgumentParser:

@@ -23,9 +23,13 @@ keep the runtime placeholders of the agent prose (``{{pr_number}}``,
 default ``{# #}``.
 
 The templates print a task value with ``[[ task_issue ]]``,
-``[[ task_branch ]]``, ``[[ task_worktree ]]`` and ``[[ task_story ]]``:
+``[[ task_branch ]]``, ``[[ task_worktree ]]``, ``[[ task_story ]]``,
+``[[ task_ref ]]``, ``[[ task_ledger ]]`` and ``[[ task_review_record ]]``:
 the real value when a task is bound, a readable placeholder (``<N>``,
 ``QS_<N>``, ``<worktree>``, ``docs/stories/QS-<N>.story.md``) otherwise.
+Every task name comes from ``task_names.py``; a template never writes the
+prefix: it uses ``[[ project_prefix ]]`` and the ``*_form`` placeholders.
+The variables are listed in ``docs/workflow/agent-templates.md``.
 
 """
 
@@ -43,9 +47,10 @@ import context as context_mod  # type: ignore[import-not-found]
 import jinja2
 import models  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
+import task_names  # type: ignore[import-not-found]
 from launchers.phases import PHASE_TO_AGENT, PHASE_WORD  # type: ignore[import-not-found]
 
-from utils import get_issue_from_branch, run_git  # type: ignore[import-not-found]
+from utils import run_git  # type: ignore[import-not-found]
 
 
 class RenderError(RuntimeError):
@@ -163,6 +168,7 @@ def build_render_context(
     labels: list[str] | None = None,
     fetch: bool = True,
     model: str | Mapping[str, str] | None = None,
+    names: task_names.TaskNames | None = None,
 ) -> dict:
     """Resolve every render variable for ``work_dir``.
 
@@ -170,6 +176,9 @@ def build_render_context(
     derives task-boundness from the branch; ``bound=False`` forces the
     task-agnostic render (the tests use it whatever branch they run on);
     ``bound=True`` forces the task-bound render.
+
+    Every task name — the issue read from the branch included — comes from
+    ``names``; ``None`` means the project's, ``task_names.names()``.
 
     The ``task_*`` keys are what the templates print: the bound task's
     value, or a readable placeholder when no task is bound.
@@ -182,10 +191,11 @@ def build_render_context(
     ID, a bare alias) is emitted verbatim — the caller owns its validity.
     """
     work_dir = str(work_dir)
+    names = task_names.names() if names is None else names
     branch = _current_branch(work_dir)
 
     if issue is None and bound is not False:
-        issue = get_issue_from_branch(branch) if branch else None
+        issue = names.issue_from_branch(branch) if branch else None
     if bound is False:
         issue = None
 
@@ -207,6 +217,8 @@ def build_render_context(
     axes = targets.parse_axes(labels) if labels is not None else {}
     lane = axes.get("lane") or None
     worktree = str(Path(work_dir).resolve())
+    # The issue the names are built for: the bound task's, or the placeholder.
+    named: int | str = issue if bound_task and issue is not None else "<N>"
 
     return {
         "branch": branch,
@@ -217,11 +229,19 @@ def build_render_context(
         "kind": axes.get("kind") or None,
         "target": axes.get("target") or None,
         "worktree": worktree,
-        "story_file": f"docs/stories/QS-{issue}.story.md" if bound_task else None,
-        "task_issue": str(issue) if bound_task else "<N>",
-        "task_branch": f"QS_{issue}" if bound_task else "QS_<N>",
+        "story_file": names.story_path(named) if bound_task else None,
+        "task_issue": str(named),
+        "task_branch": names.branch(named),
         "task_worktree": worktree if bound_task else "<worktree>",
-        "task_story": f"docs/stories/QS-{issue}.story.md" if bound_task else "docs/stories/QS-<N>.story.md",
+        "task_story": names.story_path(named),
+        # QS-519: every other task name a template writes, and the prefix.
+        "project_prefix": names.prefix,
+        "task_ref": names.ref(named),
+        "task_ledger": names.ledger_path(named),
+        "task_review_record": names.plan_review_path(named),
+        "branch_form": names.branch("<N>"),
+        "ref_form": names.ref("<N>"),
+        "parent_story_form": names.story_path("<parent>"),
         "model": model,
         "facts_state": facts_state,
         # QS-466: the word of a phase in session titles and hand-off buttons.
