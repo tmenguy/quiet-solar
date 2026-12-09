@@ -25,6 +25,8 @@ FULL = f"{SID}-394c-4003-8f18-00aa9692ed24"
 JOB = f"/Users/x/.claude/jobs/{SID}"
 CLEARED = "8106c72e-de71-482b-b6ff-f23244229314"
 CHILD = "00b0b3e8-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
+PID = "64004"  # the session's process (CLAUDE_PID)
+CHILD_PID = "70001"  # a claude started from its shell
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "qs" / "session_guard.py"
 ARCHIVED_TEXT = (
     "This session was archived (its Remote Control was ended): the pipeline removes it. "
@@ -58,6 +60,7 @@ class Guard:
         monkeypatch.setattr(claude_launcher, "remove_session_detached", self.removed.append)
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", FULL)
         monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
+        monkeypatch.setenv("CLAUDE_PID", PID)
 
     def connected(self, yes: bool) -> None:
         if yes:
@@ -70,6 +73,13 @@ class Guard:
 
     def cleared(self) -> str | None:
         return _sessions().read_cleared_session(self.directory, SID)
+
+    def process(self) -> str | None:
+        return _sessions().read_session_process(self.directory, SID)
+
+    def record_process(self) -> None:
+        """The session ran a hook before: its process is recorded."""
+        assert _sessions().write_session_process(self.directory, SID, PID)
 
     def files(self) -> list[str]:
         guard = self.directory / "guard"
@@ -216,10 +226,13 @@ def test_the_guard_leaves_every_other_session_alone(
         guard.path.write_text("{truncated", encoding="utf-8")
     elif case == "stdin not JSON":
         stdin = "not json"
-    before = sorted(path.relative_to(guard.directory) for path in guard.directory.rglob("*"))
+    before = {path.relative_to(guard.directory) for path in guard.directory.rglob("*")}
     assert guard.run(stdin=stdin) == 0
     assert guard.run("Stop", stdin=stdin) == 0
-    assert sorted(path.relative_to(guard.directory) for path in guard.directory.rglob("*")) == before
+    after = {path.relative_to(guard.directory) for path in guard.directory.rglob("*")}
+    # A recorded session that has not connected yet only gets its process recorded (review F-004).
+    assert after - before == ({Path("guard"), Path("guard", f"{SID}.pid")} if case == "no state" else set())
+    assert before <= after
     assert guard.removed == []
     assert capsys.readouterr().err == ""
 
@@ -236,7 +249,8 @@ def test_a_hook_input_that_is_not_an_object_is_ignored(guard: Guard, stdin: str)
 def test_a_resumed_session_is_not_taken_for_archived(guard: Guard, source: str) -> None:
     """AC-21: ``SessionStart`` forgets the state; the first command without the variable then removes nothing."""
     if source == "clear":
-        guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)  # a real /clear keeps the session's job
+        guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)  # a real /clear keeps the session's job and process
+        guard.record_process()
     guard.set_state("connected")
     guard.connected(False)
     assert guard.run("SessionStart", source=source) == 0
@@ -270,9 +284,11 @@ def test_the_script_runs_as_a_hook(guard: Guard, fake_claude: FakeClaude) -> Non
 
 def test_a_cleared_session_is_still_guarded(guard: Guard) -> None:
     """F-017, QS-510 AC-3: /clear registers the new session id for the job; the session is then guarded by it."""
-    guard.monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLEARED)
     guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)
     guard.connected(True)
+    assert guard.run() == 0  # a command before the /clear: connected, its process recorded
+    assert guard.process() == PID
+    guard.monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLEARED)
     assert guard.run("SessionStart", source="clear") == 0
     assert guard.cleared() == CLEARED
     assert guard.run() == 0
@@ -292,13 +308,15 @@ def test_a_session_start_keeps_the_cleared_id(guard: Guard, source: str) -> None
     guard.set_state("connected")
     assert sessions.claim_archive(guard.directory, SID)
     assert guard.run("SessionStart", source=source) == 0
-    assert guard.files() == [f"{SID}.cleared"]
+    assert guard.files() == [f"{SID}.cleared", f"{SID}.pid"]
     assert guard.cleared() == CLEARED
+    assert guard.process() == PID
 
 
 def test_a_second_clear_registers_the_newer_id(guard: Guard) -> None:
     """QS-510 AC-3: a second /clear replaces the registered id; the older one is no longer the session."""
     guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)
+    guard.record_process()
     guard.monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLEARED)
     assert guard.run("SessionStart", source="clear") == 0
     newer = "9999ffff-aaaa-4bbb-8ccc-dddddddddddd"
@@ -327,17 +345,19 @@ def test_a_clear_outside_a_recorded_job_registers_nothing(guard: Guard, job: str
     assert not list(guard.directory.glob("guard/*.cleared"))
 
 
-@pytest.mark.parametrize("case", ["start", "archive", "reconnect", "parent cleared"])
+@pytest.mark.parametrize("case", ["start", "archive", "reconnect", "parent cleared", "clear"])
 def test_a_nested_claude_leaves_its_parent_alone(
     guard: Guard, capsys: pytest.CaptureFixture[str], case: str
 ) -> None:
-    """QS-510 AC-2: a ``claude`` started from the session's shell has its job, another id, and no registration."""
+    """QS-510 AC-2: a ``claude`` started from the session's shell has its job, another id and another process."""
     sessions = _sessions()
+    guard.record_process()  # the parent ran a hook before
     guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)
     guard.monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CHILD)
+    guard.monkeypatch.setenv("CLAUDE_PID", CHILD_PID)
+    claim = guard.directory / "guard" / f"{SID}.archived"  # the parent's archive claim
     if case == "start":
         guard.set_state("connected")
-        claim = guard.directory / "guard" / f"{SID}.archived"  # the parent's archive claim
         claim.touch()
         assert guard.run("SessionStart", source="startup") == 0
         assert guard.state() == "connected"
@@ -354,10 +374,45 @@ def test_a_nested_claude_leaves_its_parent_alone(
         assert guard.run() == 0
         assert guard.state() == "archived"
     else:
+        # The parent was /clear'ed; the child starts, or is /clear'ed itself (review F-004).
         assert sessions.write_cleared_session(guard.directory, SID, CLEARED)
         guard.set_state("connected")
-        assert guard.run("SessionStart", source="startup") == 0
+        claim.touch()
+        assert guard.run("SessionStart", source="startup" if case == "parent cleared" else "clear") == 0
+        guard.connected(False)
+        assert guard.run() == 0
         assert guard.state() == "connected"
+        assert claim.exists()
         assert guard.cleared() == CLEARED
+    assert guard.process() == PID
     assert guard.removed == []
     assert capsys.readouterr().err == ""
+
+
+def test_a_recorded_session_records_its_process(guard: Guard) -> None:
+    """Review F-004: every hook of the session records its ``CLAUDE_PID``, written only when it changes."""
+    guard.connected(True)
+    assert guard.run() == 0
+    assert guard.process() == PID
+    path = guard.directory / "guard" / f"{SID}.pid"
+    stamp = path.stat().st_mtime_ns, path.stat().st_ino
+    assert guard.run("Stop") == 0
+    assert (path.stat().st_mtime_ns, path.stat().st_ino) == stamp
+    guard.monkeypatch.setenv("CLAUDE_PID", "64999")  # the session woken in its job, in a new process
+    assert guard.run() == 0
+    assert guard.process() == "64999"
+    path.unlink()
+    guard.monkeypatch.delenv("CLAUDE_PID")
+    assert guard.run() == 0
+    assert guard.process() is None
+
+
+def test_a_clear_before_any_recorded_process_registers_nothing(guard: Guard) -> None:
+    """Review F-004: with no process recorded for the session, a /clear in its job is taken for a nested one."""
+    guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)
+    guard.monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLEARED)
+    guard.set_state("connected")
+    assert guard.run("SessionStart", source="clear") == 0
+    assert guard.cleared() is None
+    assert guard.state() == "connected"
+    assert guard.files() == [SID]

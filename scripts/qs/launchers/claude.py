@@ -740,6 +740,20 @@ def is_guarded_session(short_id: str, directory: Path) -> bool:
     return by_job and bool(current) and sessions.read_cleared_session(directory, short_id) == current
 
 
+def is_clearing_session(short_id: str, directory: Path) -> bool:
+    """A ``/clear`` (``SessionStart`` with ``source: clear``) is the pipeline session ``short_id``'s own (QS-510 C3).
+
+    ``$CLAUDE_JOB_DIR`` is named ``short_id`` and ``CLAUDE_PID`` is set and
+    is the process the session's hooks recorded in
+    ``directory/guard/<short_id>.pid``: a ``/clear`` keeps the session's
+    process, and a ``claude`` started from its shell runs in another one
+    (review F-004). Never raises.
+    """
+    by_job, _by_id, _current = _session_match(short_id)
+    process = os.environ.get("CLAUDE_PID", "")
+    return by_job and bool(process) and sessions.read_session_process(directory, short_id) == process
+
+
 def ghosts(main_dir: str | Path, entries: list[dict[str, Any]]) -> list[tuple[dict[str, Any], int]]:
     """The entries of ``entries`` that are ghosts (QS-498 C1), each with its issue.
 

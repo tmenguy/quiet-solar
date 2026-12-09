@@ -177,20 +177,24 @@ that starts its phase again while the phase is not over. Limits:
 - A session that is not recorded (started by hand with the manual line,
   or started but not recorded) is not guarded.
 - `/clear` gives a session a new session id but keeps its job
-  (`$CLAUDE_JOB_DIR`, `~/.claude/jobs/<id>`). The guard knows a session
-  by its session id: at a `/clear` (`SessionStart` with
-  `source: clear`) it records the new id in `guard/<id>.cleared`, and
-  from then on knows the session by that id (QS-510). A session
-  `/clear`ed before its worktree had this rule recorded nothing: it is
-  unguarded until its next `/clear`.
+  (`$CLAUDE_JOB_DIR`, `~/.claude/jobs/<id>`) and its process
+  (`CLAUDE_PID`). The guard knows a session by its session id. Each of
+  the session's hooks records its process in `guard/<id>.pid`; at a
+  `/clear` (`SessionStart` with `source: clear`) in the session's job and
+  from that process, the guard records the new id in
+  `guard/<id>.cleared`, and from then on knows the session by that id
+  (QS-510). A session `/clear`ed before its worktree had this rule, or
+  before any of its hooks ran with it, recorded nothing: it is unguarded
+  until its next `/clear`.
 - A `claude` started from a pipeline session's shell (`claude -p …`, or
   an interactive `claude`) inherits that session's job directory, but
-  has its own session id and recorded none: the guard does not take it
-  for that session. Limit: a nested interactive `claude` that is itself
-  `/clear`ed records its id and is then taken for its parent — it can
-  reset the parent's guard state, remove the parent, and overwrite the
-  `.cleared` record of a parent that was `/clear`ed itself (that parent
-  is then unguarded).
+  has its own session id and its own process: the guard does not take
+  it for that session, even when it is `/clear`ed. Limit: a nested
+  `claude --resume <the session's id>` or `claude --continue` (without
+  `--fork-session`) resumes the session's own conversation and is
+  expected to keep its id (not checked): the guard takes it for the
+  session — it can reset the session's guard state, write `connected`
+  over `archived`, or remove the session when it lacks Remote Control.
 - The sweep and the finish know a session by its job: a cleared session
   stays the finish's own and is not swept. A finish or a sweep run from
   a nested `claude` takes its parent for its own session and spares it;

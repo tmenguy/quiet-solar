@@ -591,3 +591,27 @@ def test_is_guarded_session(
         path.parent.mkdir(parents=True)
         path.write_text(cleared + "\n", encoding="utf-8")
     assert _launcher().is_guarded_session("aaaa1111", tmp_path) is expected
+
+
+@pytest.mark.parametrize(
+    ("job", "pid", "recorded", "expected"),
+    [
+        ("/u/.claude/jobs/aaaa1111", "64004", "64004", True),  # the session's own /clear
+        ("/u/.claude/jobs/aaaa1111", "70001", "64004", False),  # a nested claude's /clear
+        ("/u/.claude/jobs/aaaa1111", "64004", None, False),  # no process recorded yet
+        ("/u/.claude/jobs/aaaa1111", "", "", False),  # no process at all
+        ("/u/.claude/jobs/bbbb2222", "64004", "64004", False),  # another job
+        ("", "64004", "64004", False),  # no job
+    ],
+)
+def test_is_clearing_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, job: str, pid: str, recorded: str | None, expected: bool
+) -> None:
+    """Review F-004: a /clear is the session's own when its job is the session's and its process the recorded one."""
+    monkeypatch.setenv("CLAUDE_JOB_DIR", job)
+    monkeypatch.setenv("CLAUDE_PID", pid)
+    if recorded is not None:
+        path = tmp_path / "guard" / "aaaa1111.pid"
+        path.parent.mkdir(parents=True)
+        path.write_text(recorded, encoding="utf-8")
+    assert _launcher().is_clearing_session("aaaa1111", tmp_path) is expected

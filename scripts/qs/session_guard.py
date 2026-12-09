@@ -18,8 +18,13 @@ recorded at a ``/clear`` of that job (``guard/<id>.cleared``):
 from the session's shell inherits the job but not the id, and registered
 none: it is not the session (``launchers.claude.is_guarded_session``).
 On ``SessionStart`` with ``source: clear``, the session is the one whose
-``id`` is the name of ``$CLAUDE_JOB_DIR``. Then:
+``id`` is the name of ``$CLAUDE_JOB_DIR`` and whose recorded process
+(``guard/<id>.pid``) is ``CLAUDE_PID``: a ``/clear`` keeps the process, a
+nested ``claude`` has its own (``launchers.claude.is_clearing_session``).
+Then:
 
+- every hook of the session records its ``CLAUDE_PID`` in
+  ``guard/<id>.pid`` when it changed;
 - ``SessionStart`` with ``source: clear`` records the new session id in
   ``guard/<id>.cleared``, which no ``SessionStart`` deletes;
 - ``SessionStart`` (but after a compaction) forgets the session's guard
@@ -82,14 +87,8 @@ def main() -> int:
     directory = path.parent  # the guard's files sit beside the records
     hook = event.get("hook_event_name")
     cleared = hook == "SessionStart" and event.get("source") == "clear"
-    if cleared:
-        job = os.environ.get("CLAUDE_JOB_DIR", "")
-        entry = next((entry for entry in record["sessions"] if job and entry["id"] == Path(job).name), None)
-    else:
-        entry = next(
-            (entry for entry in record["sessions"] if claude_launcher.is_guarded_session(entry["id"], directory)),
-            None,
-        )
+    matches = claude_launcher.is_clearing_session if cleared else claude_launcher.is_guarded_session
+    entry = next((entry for entry in record["sessions"] if matches(entry["id"], directory)), None)
     if entry is None:
         return 0
     sid = entry["id"]
@@ -98,6 +97,10 @@ def main() -> int:
             sessions.write_cleared_session(directory, sid, session)
         if event.get("source") != "compact":
             sessions.forget_guard_state(directory, sid, cleared=False)
+    process = os.environ.get("CLAUDE_PID", "")
+    if process and sessions.read_session_process(directory, sid) != process:
+        sessions.write_session_process(directory, sid, process)
+    if hook == "SessionStart":
         return 0
 
     state = sessions.read_guard_state(directory, sid)
