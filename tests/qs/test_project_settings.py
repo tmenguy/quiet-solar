@@ -1,9 +1,9 @@
 """Tests for ``scripts/qs/project_settings.py`` (QS-514): the project's settings, ``.qs/settings.json``.
 
 The settings are read in a temporary main checkout. The git calls of
-``unignored_problem`` run with an isolated git configuration: ``HOME`` and
-``XDG_CONFIG_HOME`` point at a temporary directory, so the developer's
-global excludes are never read (finding F11 of QS-311).
+``unignored_problem`` run in ``git_main`` (``tests/qs/conftest.py``), under an
+isolated git configuration: the developer's global excludes are never read
+(finding F11 of QS-311).
 """
 
 from __future__ import annotations
@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+from tests.qs.conftest import write_settings
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -33,31 +35,16 @@ def main(tmp_path: Path) -> Path:
     return repo
 
 
-def _write(main: Path, name: str, content: str | bytes | dict) -> Path:
-    path = main / ".qs" / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if isinstance(content, dict):
-        content = json.dumps(content)
-    if isinstance(content, bytes):
-        path.write_bytes(content)
-    else:
-        path.write_text(content, encoding="utf-8")
-    return path
-
-
 # --------------------------------------------------------------------------- #
 # AC-1 — the shipped file keeps today's directory
 # --------------------------------------------------------------------------- #
 
 
 def test_shipped_settings_keep_todays_directory(main: Path) -> None:
-    import utils  # type: ignore[import-not-found]
-
     shipped = REPO_ROOT / ".qs" / "settings.json"
     assert json.loads(shipped.read_text(encoding="utf-8")) == {"worktrees_dir": "../{project}-worktrees"}
-    _write(main, "settings.json", shipped.read_text(encoding="utf-8"))
+    write_settings(main, shipped.read_text(encoding="utf-8"))
     assert _ps().worktrees_dir(main) == main.parent / "repo-worktrees"
-    assert utils.get_worktree_dir(7, main=main) == main.parent / "repo-worktrees" / "QS_7"
 
 
 def test_no_settings_file_gives_the_default(main: Path) -> None:
@@ -70,13 +57,13 @@ def test_no_settings_file_gives_the_default(main: Path) -> None:
 
 def test_a_relative_main_is_made_absolute(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(main.parent)
-    _write(main, "settings.json", {"worktrees_dir": "wt"})
+    write_settings(main, {"worktrees_dir": "wt"})
     assert _ps().worktrees_dir("repo") == main / "wt"
     assert _ps().default_worktrees_dir("repo/") == main.parent / "repo-worktrees"
 
 
 def test_the_default_reads_no_file(main: Path) -> None:
-    _write(main, "settings.json", "not json")
+    write_settings(main, "not json")
     assert _ps().default_worktrees_dir(main) == main.parent / "repo-worktrees"
 
 
@@ -102,7 +89,7 @@ def test_the_default_reads_no_file(main: Path) -> None:
 def test_worktrees_dir_forms(main: Path, monkeypatch: pytest.MonkeyPatch, value: str, expected: str) -> None:
     home = main.parent.parent / "home"
     monkeypatch.setenv("HOME", str(home))
-    _write(main, "settings.json", {"worktrees_dir": value})
+    write_settings(main, {"worktrees_dir": value})
     want = expected.replace("<parent>", str(main.parent)).replace("<home>", str(home)).replace("<main>", str(main))
     assert _ps().worktrees_dir(main) == Path(want)
 
@@ -114,21 +101,21 @@ def test_worktrees_dir_forms(main: Path, monkeypatch: pytest.MonkeyPatch, value:
 
 def test_local_file_overrides_the_tracked_one(main: Path) -> None:
     ps = _ps()
-    _write(main, "settings.json", {"worktrees_dir": "/tracked", "other": 1})
+    write_settings(main, {"worktrees_dir": "/tracked", "other": 1})
     assert ps.worktrees_dir(main) == Path("/tracked")
-    _write(main, "settings.local.json", {"worktrees_dir": "/local", "unknown": [1]})
+    write_settings(main, {"worktrees_dir": "/local", "unknown": [1]}, "settings.local.json")
     assert ps.load(main) == {"worktrees_dir": "/local", "other": 1, "unknown": [1]}
     assert ps.worktrees_dir(main) == Path("/local")
 
 
 def test_a_local_file_alone_is_read(main: Path) -> None:
-    _write(main, "settings.local.json", {"worktrees_dir": "/local"})
+    write_settings(main, {"worktrees_dir": "/local"}, "settings.local.json")
     assert _ps().worktrees_dir(main) == Path("/local")
 
 
 def test_a_local_file_without_the_key_keeps_the_tracked_value(main: Path) -> None:
-    _write(main, "settings.json", {"worktrees_dir": "/tracked"})
-    _write(main, "settings.local.json", {})
+    write_settings(main, {"worktrees_dir": "/tracked"})
+    write_settings(main, {}, "settings.local.json")
     assert _ps().worktrees_dir(main) == Path("/tracked")
 
 
@@ -150,13 +137,15 @@ def test_a_local_file_without_the_key_keeps_the_tracked_value(main: Path) -> Non
         ({"worktrees_dir": 3}, "worktrees_dir"),
         ({"worktrees_dir": ["/a"]}, "worktrees_dir"),
         ({"worktrees_dir": "/a\u0000b"}, "worktrees_dir"),
+        ({"worktrees_dir": "/a\ud800b"}, "worktrees_dir"),
+        ("[" * 1_000_000 + "]" * 1_000_000, "JSON"),  # RecursionError in json.loads
     ],
 )
 def test_bad_settings_name_the_file(main: Path, name: str, content: Any, what: str) -> None:
     ps = _ps()
     if name == "settings.local.json":
-        _write(main, "settings.json", {"worktrees_dir": "/ok"})
-    path = _write(main, name, content)
+        write_settings(main, {"worktrees_dir": "/ok"})
+    path = write_settings(main, content, name)
     for call in (ps.load, ps.worktrees_dir):
         with pytest.raises(ps.SettingsError) as exc:
             call(main)
@@ -174,7 +163,7 @@ def test_a_settings_path_that_cannot_be_read_names_the_file(main: Path) -> None:
 
 
 def test_a_byte_order_mark_is_read(main: Path) -> None:
-    _write(main, "settings.json", b"\xef\xbb\xbf" + json.dumps({"worktrees_dir": "/bom"}).encode())
+    write_settings(main, b"\xef\xbb\xbf" + json.dumps({"worktrees_dir": "/bom"}).encode())
     assert _ps().worktrees_dir(main) == Path("/bom")
 
 
@@ -183,28 +172,11 @@ def test_a_byte_order_mark_is_read(main: Path) -> None:
 # --------------------------------------------------------------------------- #
 
 
-@pytest.fixture
-def git_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A real git main checkout ``repo``, with no global or system git configuration."""
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.delenv("GIT_CONFIG_GLOBAL", raising=False)
-    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
-        monkeypatch.delenv(key, raising=False)
-    repo = tmp_path / "real" / "repo"
-    repo.mkdir(parents=True)
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    return repo
-
-
-def test_directory_inside_the_repository(git_repo: Path, tmp_path: Path) -> None:
+def test_directory_inside_the_repository(git_main: Path, tmp_path: Path) -> None:
     ps = _ps()
     alias = tmp_path / "alias"
-    alias.symlink_to(git_repo.parent)
-    for main in (git_repo, alias / "repo"):
+    alias.symlink_to(git_main.parent)
+    for main in (git_main, alias / "repo"):
         # The main checkout itself, and its .git: refused, each with its own text.
         itself = ps.unignored_problem(main, main)
         in_git = ps.unignored_problem(main, main / ".git" / "wt")
@@ -218,19 +190,51 @@ def test_directory_inside_the_repository(git_repo: Path, tmp_path: Path) -> None
         nested = ps.unignored_problem(main, main / "a" / "b")
         assert nested is not None and "/a/b/" in nested
 
-    (git_repo / ".gitignore").write_text("/.worktrees/\n")
-    (git_repo / ".git" / "info").mkdir(exist_ok=True)
-    (git_repo / ".git" / "info" / "exclude").write_text("/a/\n")
-    for main in (git_repo, alias / "repo"):
+    (git_main / ".gitignore").write_text("/.worktrees/\n")
+    (git_main / ".git" / "info").mkdir(exist_ok=True)
+    (git_main / ".git" / "info" / "exclude").write_text("/a/\n")
+    for main in (git_main, alias / "repo"):
         assert ps.unignored_problem(main, main / ".worktrees") is None
         assert ps.unignored_problem(main, main / "a" / "b") is None
 
 
-def test_the_global_excludes_count(git_repo: Path) -> None:
+def test_a_directory_whose_name_starts_with_a_dash(git_main: Path) -> None:
+    """F-001: the path is given to git after ``--``, never read as an option."""
+    ps = _ps()
+    problem = ps.unignored_problem(git_main, git_main / "-wt")
+    assert problem is not None and "/-wt/" in problem
+    (git_main / ".gitignore").write_text("/-wt/\n")
+    assert ps.unignored_problem(git_main, git_main / "-wt") is None
+
+
+def _case_insensitive(path: Path) -> bool:
+    probe = path / "CaseProbe"
+    probe.mkdir()
+    try:
+        return (path / "caseprobe").exists()
+    finally:
+        probe.rmdir()
+
+
+def test_paths_written_in_another_case(git_main: Path) -> None:
+    """F-004: on a case-insensitive volume (macOS), the checks compare the directories, not their spelling."""
+    if not _case_insensitive(git_main.parent):
+        pytest.skip("the volume is case-sensitive")
+    ps = _ps()
+    (git_main / ".gitignore").write_text("/.GIT/wt/\n/wt/\n")
+    other_case = git_main.parent / git_main.name.upper()
+    assert "main checkout's .git" in (ps.unignored_problem(git_main, git_main / ".GIT" / "wt") or "")
+    assert "main checkout itself" in (ps.unignored_problem(git_main, other_case) or "")
+    nested = ps.unignored_problem(git_main, other_case / "tasks")
+    assert nested is not None and "/tasks/" in nested
+    assert ps.unignored_problem(git_main, other_case / "wt") is None
+
+
+def test_the_global_excludes_count(git_main: Path) -> None:
     ignore = Path(os.environ["XDG_CONFIG_HOME"]) / "git" / "ignore"
     ignore.parent.mkdir(parents=True)
     ignore.write_text(".wt/\n")
-    assert _ps().unignored_problem(git_repo, git_repo / ".wt") is None
+    assert _ps().unignored_problem(git_main, git_main / ".wt") is None
 
 
 def test_a_directory_outside_needs_no_git_call(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:

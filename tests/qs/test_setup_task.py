@@ -14,6 +14,8 @@ from typing import Any
 
 import pytest
 
+from tests.qs.conftest import write_settings
+
 
 @pytest.fixture(autouse=True)
 def _records(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -748,7 +750,7 @@ def test_auto_sets_up_the_pick(
     import setup_task
 
     monkeypatch.setattr(setup_task.subprocess, "run", lambda cmd, **_k: subprocess.CompletedProcess(cmd, 0, "", ""))
-    monkeypatch.setattr(setup_task, "get_worktree_dir", lambda n, main=None: tmp_path / f"QS_{n}")
+    monkeypatch.setattr(setup_task, "check_worktrees_dir", lambda _main: tmp_path)
     seen = _main(monkeypatch, tmp_path, github, _TASK, ["--auto"])
     assert seen["issue"] == 42
     assert json.loads(capsys.readouterr().out)["message"].startswith("Auto-picked #42 — unblocked by #41")
@@ -776,7 +778,7 @@ def _worktree_setup(
         return subprocess.CompletedProcess(cmd, returncode, stdout, "")
 
     monkeypatch.setattr(setup_task.subprocess, "run", fake_subprocess_run)
-    monkeypatch.setattr(setup_task, "get_worktree_dir", lambda n, main=None: tmp_path / f"QS_{n}")
+    monkeypatch.setattr(setup_task, "check_worktrees_dir", lambda _main: tmp_path)
     return tmp_path / "QS_42"
 
 
@@ -1278,20 +1280,18 @@ def test_a_sweep_that_cannot_list_does_not_fail_the_setup(
 # ---------------------------------------------------------------------------
 
 
-def _settings(main: Path, content: str, name: str = "settings.json") -> Path:
-    path = main / ".qs" / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
-    return path
-
-
 def _nothing_runs(monkeypatch: pytest.MonkeyPatch, main: Path) -> None:
-    """Only ``get_main_worktree`` answers (``main``); any other command, gh or git, fails the test."""
+    """Only ``get_main_worktree`` answers (``main``) and ``git … check-ignore`` (the settings check) runs for real;
+    any other command, gh or git, fails the test."""
     import setup_task
 
     import utils
 
-    def no_call(cmd: list[str], **_kwargs: Any) -> Any:
+    real_run = subprocess.run
+
+    def no_call(cmd: list[str], **kwargs: Any) -> Any:
+        if cmd[:1] == ["git"] and "check-ignore" in cmd:
+            return real_run(cmd, **kwargs)
         raise AssertionError(f"a command ran before the settings check: {cmd}")
 
     monkeypatch.setattr(utils, "run", no_call)
@@ -1310,7 +1310,7 @@ def test_bad_settings_stop_before_anything_is_created(
     """AC-4: exit 2 naming the file, before any issue, branch or worktree — a re-run on an existing task included."""
     import setup_task
 
-    path = _settings(tmp_path, '{"worktrees_dir": null}', name)
+    path = write_settings(tmp_path, {"worktrees_dir": None}, name)
     _nothing_runs(monkeypatch, tmp_path)
     monkeypatch.setattr("sys.argv", ["setup_task.py", *argv])
     with pytest.raises(SystemExit) as exc:
@@ -1322,25 +1322,13 @@ def test_bad_settings_stop_before_anything_is_created(
 
 
 def test_unusable_directory_stops_the_setup(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], git_main: Path
 ) -> None:
     """AC-8: a directory inside the main checkout that git does not ignore stops the setup, with the line to add."""
     import setup_task
 
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.delenv("GIT_CONFIG_GLOBAL", raising=False)
-    main = tmp_path / "repo"
-    subprocess.run(["git", "init", "-q", str(main)], check=True)
-    _settings(main, '{"worktrees_dir": "tasks/{project}"}')
-    import project_settings
-
-    real_run = subprocess.run
-    _nothing_runs(monkeypatch, main)
-    monkeypatch.setattr(project_settings.subprocess, "run", real_run)  # the check-ignore call is real
+    write_settings(git_main, {"worktrees_dir": "tasks/{project}"})
+    _nothing_runs(monkeypatch, git_main)
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42"])
     with pytest.raises(SystemExit) as exc:
         setup_task.main()
@@ -1383,10 +1371,8 @@ def test_setup_uses_the_configured_worktrees_dir(
 ) -> None:
     """AC-5: the script gets the directory the settings give; the worktree reported is in it."""
     github.add(42, labels=_TASK)
-    _settings(tmp_path, '{"worktrees_dir": "../wt/{project}"}')
-    _settings(
-        tmp_path, json.dumps({"worktrees_dir": str(tmp_path.parent / "local" / "{project}")}), "settings.local.json"
-    )
+    write_settings(tmp_path, {"worktrees_dir": "../wt/{project}"})
+    write_settings(tmp_path, {"worktrees_dir": str(tmp_path.parent / "local" / "{project}")}, "settings.local.json")
     calls = _script_calls(monkeypatch)
     _main(monkeypatch, tmp_path, github, _TASK, ["42"])
     expected = tmp_path.parent / "local" / tmp_path.name
@@ -1396,17 +1382,23 @@ def test_setup_uses_the_configured_worktrees_dir(
     assert f"  Worktree:  {expected / 'QS_42'}" in out["message"]
 
 
-def test_no_worktree_reads_no_settings(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any
+@pytest.mark.parametrize("content", ["not json", {"worktrees_dir": None}, "[" * 1_000_000 + "]" * 1_000_000])
+def test_bad_settings_never_stop_a_branch_only_setup(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any, content: Any
 ) -> None:
-    """AC-5: a branch-only setup never reads the settings, so a bad file does not stop it."""
-    import project_settings
+    """AC-5 (review F-009): a branch-only setup does not check the settings, and its sweep, which reads them,
+    falls back on the default directory instead of stopping."""
+    import setup_task
 
     github.add(42, labels=_TASK)
-    _settings(tmp_path, "not json")
-    monkeypatch.setattr(project_settings, "load", lambda *_a: (_ for _ in ()).throw(AssertionError("read")))
+    write_settings(tmp_path, content, "settings.local.json")
+    monkeypatch.setattr(
+        setup_task, "check_worktrees_dir", lambda _main: (_ for _ in ()).throw(AssertionError("checked"))
+    )
     _main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
-    assert json.loads(capsys.readouterr().out)["worktree_path"] == str(tmp_path)
+    out = json.loads(capsys.readouterr().out)
+    assert out["worktree_path"] == str(tmp_path)
+    assert "sweep of the ghost sessions stopped" not in out["message"]
 
 
 @pytest.mark.parametrize(("listed_name", "kept"), [("QS_42", True), ("other-name", False)])
@@ -1426,7 +1418,7 @@ def test_existing_worktree_wins_over_the_settings(
         f"worktree {old / 'QS_41'}\nHEAD abc\nbranch refs/heads/QS_41\n\n"
         f"worktree {old / listed_name}\nHEAD abc\nbranch refs/heads/QS_42\n"
     )
-    _settings(tmp_path, json.dumps({"worktrees_dir": str(tmp_path.parent / "new-place")}))
+    write_settings(tmp_path, {"worktrees_dir": str(tmp_path.parent / "new-place")})
     calls = _script_calls(monkeypatch)
     _main(monkeypatch, tmp_path, github, _TASK, ["42"], run=_with_worktree_list(github, _TASK, listing))
     expected = old if kept else tmp_path.parent / "new-place"

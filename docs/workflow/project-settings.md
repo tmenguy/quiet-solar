@@ -22,15 +22,18 @@ are the main checkout's. To try a new value, edit the files of the main
 checkout.
 
 A file that cannot be read or decoded, is not JSON or not an object, or
-holds a `worktrees_dir` that is not a non-empty string (`null`
+holds a `worktrees_dir` that is not a valid value (below; `null`
 included), stops every setup that needs a worktree, before anything is
 created: `setup_task.py` exits 2 with `"error": "bad project settings"`
-and a `detail` that names the file to fix. A branch-only setup
-(`--no-worktree`) never reads the settings.
+and a `detail` that names the file to fix. Bad settings never stop a
+branch-only setup (`--no-worktree`): it does not check them, and its
+sweep of ghost sessions falls back on the default directory.
 
 ## `worktrees_dir`
 
-The directory in which the worktree of issue `<N>` is `QS_<N>`.
+The directory in which the worktree of issue `<N>` is `QS_<N>`: a
+non-empty string that a path can hold — no NUL character, no lone
+surrogate (a JSON `\ud800` escape alone).
 
 - Every `{project}` in the value is replaced by **the project's name**:
   the name of the directory that holds `.qs/`, in the main checkout — the
@@ -88,7 +91,9 @@ session are lost.
 
 ### A directory inside the repository
 
-Accepted once git ignores it. The setup checks it with `git
+Accepted once git ignores it. The directories are compared by
+identity, not by spelling: on a case-insensitive volume (macOS),
+`.GIT/wt` is inside `.git`. The setup checks it with `git
 check-ignore`, so any ignore source git reads counts: `.gitignore`,
 `.git/info/exclude`, the user's global excludes. When git does not
 ignore it, the setup exits 2 with `"error": "worktrees directory not

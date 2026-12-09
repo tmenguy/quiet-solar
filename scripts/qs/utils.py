@@ -15,8 +15,6 @@ import os
 import subprocess
 from pathlib import Path
 
-import project_settings  # type: ignore[import-not-found]
-
 # ---------------------------------------------------------------------------
 # Process helpers
 # ---------------------------------------------------------------------------
@@ -133,16 +131,6 @@ def git_common_dir(path: Path) -> Path | None:
     if not common.is_absolute():
         common = path / common
     return Path(os.path.realpath(common))
-
-
-def get_worktree_dir(issue_number: int, main: str | Path | None = None) -> Path:
-    """The worktree path of an issue: ``QS_<N>`` in the directory the settings of ``main`` give (QS-514).
-
-    ``main`` defaults to this repository's main checkout. Raises
-    :class:`project_settings.SettingsError` on settings that cannot be used.
-    """
-    main = Path(main) if main is not None else get_main_worktree()
-    return project_settings.worktrees_dir(main) / f"QS_{issue_number}"
 
 
 def worktree_of_branch(branch: str, main: str | Path) -> Path | None:

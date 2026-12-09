@@ -47,9 +47,9 @@ case "$2" in
         exit 1
         ;;
 esac
-WORKTREES_ARG="$2"
-while [ "${#WORKTREES_ARG}" -gt 1 ] && [ "${WORKTREES_ARG%/}" != "$WORKTREES_ARG" ]; do
-    WORKTREES_ARG="${WORKTREES_ARG%/}"
+WORKTREES_DIR="$2"
+while [ "${#WORKTREES_DIR}" -gt 1 ] && [ "${WORKTREES_DIR%/}" != "$WORKTREES_DIR" ]; do
+    WORKTREES_DIR="${WORKTREES_DIR%/}"
 done
 
 BRANCH="QS_${ISSUE}"
@@ -57,8 +57,7 @@ BRANCH="QS_${ISSUE}"
 # P1: Resolve main worktree reliably (works even if run from inside a worktree)
 MAIN_DIR="$(git worktree list --porcelain | head -1 | sed 's/^worktree //')"
 
-WORKTREES_DIR_RAW="$WORKTREES_ARG"
-mkdir -p "$WORKTREES_DIR_RAW"
+mkdir -p "$WORKTREES_DIR"
 # Use the verbatim form for `git worktree add` — git records this exact
 # path in `worktree list --porcelain`. Also compute the canonical form
 # (`pwd -P` resolves symlinks like macOS's /var → /private/var). The
@@ -67,8 +66,7 @@ mkdir -p "$WORKTREES_DIR_RAW"
 # `pwd -P` alone diverges from `git worktree add`'s recorded path on
 # macOS, breaking the membership match and triggering an unsafe
 # `rm -rf` against a live tracked worktree.
-WORKTREES_DIR="$WORKTREES_DIR_RAW"
-WORKTREES_DIR_CANON="$(cd "$WORKTREES_DIR_RAW" && pwd -P)"
+WORKTREES_DIR_CANON="$(cd "$WORKTREES_DIR" && pwd -P)"
 # `%/`: a worktrees directory of "/" gives "/QS_<N>", not "//QS_<N>".
 WORKTREE_DIR="${WORKTREES_DIR%/}/${BRANCH}"
 WORKTREE_DIR_CANON="${WORKTREES_DIR_CANON%/}/${BRANCH}"

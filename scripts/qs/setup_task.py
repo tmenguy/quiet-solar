@@ -17,10 +17,11 @@ lane, unless ``--next-cmd`` names one.
 An unknown ``--next-cmd`` is refused before any ``gh`` or git call.
 With a worktree, the project settings (``.qs/settings.json``, QS-514) are
 read and the worktrees directory checked next, before any issue, branch
-or worktree is created; ``--no-worktree`` never reads them. The worktree
-is ``QS_<N>`` in the directory the settings give, unless git already
-lists one for branch ``QS_<N>`` in a directory of that name: that one is
-kept, wherever it is.
+or worktree is created. Bad settings never stop a branch-only setup
+(``--no-worktree``): it does not check them, and its sweep falls back on
+the default worktrees directory. The worktree is ``QS_<N>`` in the
+directory the settings give, unless git already lists one for branch
+``QS_<N>`` in a directory of that name: that one is kept, wherever it is.
 Before any branch or worktree, the issue's blockers are checked: an open
 blocker, or one closed as "not planned", stops the setup for the user's
 decision, unless ``--despite-blockers``.
@@ -76,7 +77,6 @@ from launchers.phases import (  # type: ignore[import-not-found]
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
     get_main_worktree,
-    get_worktree_dir,
     output_json,
     read_issue,
     run_git,
@@ -186,9 +186,10 @@ def check_links(issue: int, despite: bool) -> str:
     return ""
 
 
-def check_worktrees_dir(main_dir: Path) -> None:
-    """Stop with exit 2 when the settings of ``main_dir`` cannot be read, or name a directory that cannot hold
-    the worktrees (QS-514); called before anything is created."""
+def check_worktrees_dir(main_dir: Path) -> Path:
+    """The worktrees directory the settings of ``main_dir`` give, checked (QS-514); called before anything is
+    created. Stops with exit 2 when the settings cannot be read, or name a directory that cannot hold the
+    worktrees."""
     try:
         directory = project_settings.worktrees_dir(main_dir)
     except project_settings.SettingsError as exc:
@@ -198,6 +199,7 @@ def check_worktrees_dir(main_dir: Path) -> None:
     if problem is not None:
         output_json({"error": "worktrees directory not usable", "detail": problem})
         sys.exit(2)
+    return directory
 
 
 def pick_auto() -> tuple[int, str]:
@@ -418,9 +420,10 @@ def main() -> None:
 
     # QS-514: bad settings stop every setup that needs a worktree, before anything is created.
     main_dir: Path | None = None
+    worktrees: Path | None = None
     if not args.no_worktree:
         main_dir = get_main_worktree()
-        check_worktrees_dir(main_dir)
+        worktrees = check_worktrees_dir(main_dir)
 
     header: list[str] = []
     if args.auto:
@@ -453,9 +456,11 @@ def main() -> None:
         work_dir = str(main_dir)
     else:
         # A worktree git already lists for the branch, under its own name, is the
-        # task's wherever it is: the settings only place the new ones (QS-514).
+        # task's wherever it is: the settings only place the new ones (QS-514),
+        # in the directory checked before anything was created.
+        assert worktrees is not None  # set with main_dir when a worktree is wanted
         listed = worktree_of_branch(branch, main_dir)
-        work = listed if listed is not None and listed.name == branch else get_worktree_dir(issue, main=main_dir)
+        work = listed if listed is not None and listed.name == branch else worktrees / branch
         # Absent before the run, the worktree is fresh whatever the script answers.
         # A failed run also made it fresh when it had removed it to rebuild it.
         worktree_absent = not work.exists()

@@ -18,7 +18,8 @@ from typing import Any
 
 import pytest
 
-from tests.qs.conftest import FakeClaude
+from tests.qs._gitrepo import make_repo
+from tests.qs.conftest import FakeClaude, write_settings
 
 
 def _launcher() -> Any:
@@ -459,16 +460,9 @@ def test_remove_session_detached_really_runs(fake_claude: FakeClaude) -> None:
     assert ["rm", "aaaa1111"] in fake_claude.calls()
 
 
-def test_get_worktree_dir_from_a_given_main_checkout(tmp_path: Path) -> None:
-    import utils  # type: ignore[import-not-found]
-
-    assert utils.get_worktree_dir(7, main=tmp_path / "repo") == tmp_path / "repo-worktrees" / "QS_7"
-
-
 def test_ghosts_in_the_known_worktrees_dirs(main: Path, tmp_path: Path, fake_claude: FakeClaude) -> None:
     """QS-514 AC-10: a gone QS_<N> under the default directory or the one the settings give is a ghost; elsewhere it is not."""
-    (main / ".qs").mkdir()
-    (main / ".qs" / "settings.json").write_text('{"worktrees_dir": "../custom/{project}"}')
+    write_settings(main, {"worktrees_dir": "../custom/{project}"})
     fake_claude.agents(
         [
             _entry(main, 42, sid="aaaa1111"),
@@ -481,44 +475,34 @@ def test_ghosts_in_the_known_worktrees_dirs(main: Path, tmp_path: Path, fake_cla
     assert sorted(_removed(fake_claude)) == ["aaaa1111", "bbbb2222"]
 
 
-@pytest.mark.parametrize("content", ["not json", '{"worktrees_dir": null}'])
+@pytest.mark.parametrize(
+    "content",
+    [
+        "not json",
+        '{"worktrees_dir": null}',
+        '{"worktrees_dir": "../wt\\ud800"}',  # review F-006: a lone surrogate
+        "[" * 1_000_000 + "]" * 1_000_000,  # review F-010: RecursionError in json.loads
+    ],
+)
 def test_unreadable_settings_keep_the_default_dir(main: Path, fake_claude: FakeClaude, content: str) -> None:
     """QS-514 AC-10: settings that cannot be read leave the default directory; the sweep does not raise."""
-    (main / ".qs").mkdir()
-    (main / ".qs" / "settings.json").write_text(content)
+    write_settings(main, content)
     fake_claude.agents([_entry(main, 42)])
     result = _launcher().sweep(main)
     assert _removed(fake_claude) == ["aaaa1111"]
     assert result["listing_error"] is None
 
 
-def test_get_worktree_dir_follows_the_settings(tmp_path: Path) -> None:
-    """QS-514: the directory comes from the main checkout's settings; a bad file raises SettingsError."""
-    import project_settings  # type: ignore[import-not-found]
-    import utils  # type: ignore[import-not-found]
-
-    main = tmp_path / "repo"
-    (main / ".qs").mkdir(parents=True)
-    (main / ".qs" / "settings.json").write_text('{"worktrees_dir": "../wt/{project}"}')
-    assert utils.get_worktree_dir(7, main=main) == tmp_path / "wt" / "repo" / "QS_7"
-    (main / ".qs" / "settings.local.json").write_text("null")
-    with pytest.raises(project_settings.SettingsError):
-        utils.get_worktree_dir(7, main=main)
-
-
-def test_worktree_of_branch(main: Path, tmp_path: Path) -> None:
+def test_worktree_of_branch(tmp_path: Path) -> None:
     """QS-514 AC-9: the worktree git lists for a branch, wherever it is; the main checkout is never one."""
     import utils  # type: ignore[import-not-found]
 
-    ident = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
-    subprocess.run(["git", "-C", str(main), *ident, "commit", "-q", "--allow-empty", "-m", "base"], check=True)
-    branch = subprocess.run(
-        ["git", "-C", str(main), "branch", "--show-current"], capture_output=True, text=True, check=True
-    ).stdout.strip()
+    repo = make_repo(tmp_path)
+    main = repo.clone
     elsewhere = tmp_path / "elsewhere" / "QS_5"
     renamed = tmp_path / "elsewhere" / "other-name"
     for path, name in ((elsewhere, "QS_5"), (renamed, "QS_6")):
-        subprocess.run(["git", "-C", str(main), "worktree", "add", "-q", "-b", name, str(path)], check=True)
+        repo.git("worktree", "add", "-q", "-b", name, str(path))
 
     def real(path: Path | None) -> str | None:
         return None if path is None else os.path.realpath(path)
@@ -527,7 +511,7 @@ def test_worktree_of_branch(main: Path, tmp_path: Path) -> None:
     assert real(utils.worktree_of_branch("QS_6", main)) == os.path.realpath(renamed)
     assert utils.worktree_of_branch("QS_7", main) is None
     assert utils.worktree_of_branch("QS_", main) is None
-    assert utils.worktree_of_branch(branch, main) is None  # the main checkout's branch
+    assert utils.worktree_of_branch("main", main) is None  # the main checkout's branch
     # A worktree whose directory is gone is still listed by git, so still returned.
     shutil.rmtree(elsewhere)
     assert real(utils.worktree_of_branch("QS_5", main)) == os.path.realpath(elsewhere)
