@@ -655,6 +655,8 @@ def build_payload(
 # The sweep runs at the end of a finish, under the caller's 300 s command
 # timeout (R2-23): its listing and its removals get less than the usual 30 s.
 SWEEP_TIMEOUT_S = 15
+# At most this many ``claude rm`` at once: a sweep may find dozens of ghosts (F-003).
+REMOVE_WORKERS = 6
 _GHOST_NAME = re.compile(r"QS_([0-9]+) (\S+)(?: |$)")
 
 
@@ -687,10 +689,10 @@ def background_sessions(timeout: int = CLAUDE_TIMEOUT_S) -> tuple[list[dict[str,
 
 
 def remove_sessions(ids: Sequence[str], timeout: int = CLAUDE_TIMEOUT_S) -> list[str | None]:
-    """``claude rm`` on each id, in parallel; one answer of :func:`remove_session` per id, in order."""
+    """``claude rm`` on each id, at most :data:`REMOVE_WORKERS` at once; one answer per id, in order."""
     if not ids:
         return []
-    with ThreadPoolExecutor(max_workers=len(ids)) as pool:
+    with ThreadPoolExecutor(max_workers=min(len(ids), REMOVE_WORKERS)) as pool:
         # Through the module's name, so that a test that patches ``remove_session`` sees its fake.
         return list(pool.map(lambda session: remove_session(session, timeout=timeout), ids))
 
@@ -723,7 +725,13 @@ def ghosts(main_dir: str | Path, entries: list[dict[str, Any]]) -> list[tuple[di
 
 
 def _notice_line(main_dir: str | Path, notice: dict[str, Any]) -> str:
-    """C2's third line: the archived session, and the command that starts its phase again while it is not over."""
+    """C2's third line: the archived session, and the command that starts its phase again while it is not over.
+
+    The phase is over when the worktree is gone, or when the task's record
+    does not end with this session: it is gone (the task was finished), it
+    cannot be read, it no longer holds the session, or a later session of
+    the task was launched.
+    """
     when = datetime.fromisoformat(notice["at"]).astimezone().strftime("%Y-%m-%d %H:%M")
     line = (
         f"{notice['title']} ({notice['id']}) was archived on {when} while its task was running: "
@@ -733,13 +741,24 @@ def _notice_line(main_dir: str | Path, notice: dict[str, Any]) -> str:
         return line
     record, _problem = sessions.read(sessions.record_path(main_dir, notice["issue"]))
     ids = [entry["id"] for entry in record["sessions"]]
-    if notice["id"] in ids and ids[-1] != notice["id"]:
+    if not ids or ids[-1] != notice["id"]:
         return line
     command = [
         "python", "scripts/qs/next_step.py", "--next-cmd", notice["phase"], "--work-dir", notice["worktree"],
         "--issue", str(notice["issue"]), "--title", notice["short_name"] or notice["title"], "--launch",
     ]  # fmt: skip
     return f"{line} To start that phase again: {shlex.join(command)}"
+
+
+def _notice_lines(main_dir: str | Path, notices: list[dict[str, Any]]) -> list[str]:
+    """The notices' lines; one that cannot be written out (a date out of range) is skipped with a warning (F-012)."""
+    lines = []
+    for notice in notices:
+        try:
+            lines.append(_notice_line(main_dir, notice))
+        except (OverflowError, ValueError, OSError) as exc:
+            print(f"warning: a notice of an archived session could not be shown ({exc}): {notice}", file=sys.stderr)
+    return lines
 
 
 def sweep(main_dir: str | Path | None) -> dict[str, Any]:
@@ -775,7 +794,7 @@ def sweep(main_dir: str | Path | None) -> dict[str, Any]:
         sessions.drop_sessions(sessions.record_path(main_dir, issue), ids)
     notices = sessions.take_notices(directory) if directory is not None else []
     return {
-        "lines": [*removed, *failed, *(_notice_line(main_dir, notice) for notice in notices)],
+        "lines": [*removed, *failed, *_notice_lines(main_dir, notices)],
         "listing_error": listing_error,
     }
 

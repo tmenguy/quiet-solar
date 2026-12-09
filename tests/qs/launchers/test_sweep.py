@@ -281,9 +281,46 @@ def test_a_notice_without_a_short_name_uses_the_title(
     main: Path, fake_claude: FakeClaude, _record_under_tmp: Path
 ) -> None:
     _worktree(main, 42).mkdir(parents=True)
+    _record_ids(_record_under_tmp, "bbbb2222")
     _write_notice(main, short_name=None)
     [line] = _launcher().sweep(main)["lines"]
     assert line.endswith("--title 'QS_42 implem a b' --launch")
+
+
+@pytest.mark.parametrize("record", ["gone", "unreadable", "without the session"])
+def test_a_notice_of_a_session_no_longer_recorded_has_no_command(
+    main: Path, fake_claude: FakeClaude, _record_under_tmp: Path, record: str
+) -> None:
+    """F-002: the record is gone (a finish with --keep-worktree), unreadable, or no longer holds the session."""
+    _worktree(main, 42).mkdir(parents=True)
+    if record == "unreadable":
+        (_record_under_tmp / "QS_42.json").write_text("{truncated", encoding="utf-8")
+    elif record == "without the session":
+        _record_ids(_record_under_tmp, "aaaa1111")
+    _write_notice(main)
+    [line] = _launcher().sweep(main)["lines"]
+    assert line.endswith("the pipeline stopped it and started its removal.")
+
+
+@pytest.mark.parametrize(
+    ("zone", "at"), [("America/New_York", "0001-01-01T00:00:00+00:00"), ("Asia/Tokyo", "9999-12-31T23:59:59+00:00")]
+)
+def test_a_notice_whose_date_cannot_be_shown_is_skipped(
+    main: Path, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    zone: str, at: str,
+) -> None:
+    """F-012: the sweep never raises: a notice it cannot write out is skipped, with a warning on stderr."""
+    monkeypatch.setenv("TZ", zone)
+    time.tzset()
+    try:
+        _write_notice(main, at=at)
+        _write_notice(main, id="cccc3333")
+        lines = _launcher().sweep(main)["lines"]
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert [line.split()[4] for line in lines] == ["(cccc3333)"]
+    assert "warning: a notice of an archived session could not be shown" in capsys.readouterr().err
 
 
 @pytest.mark.usefixtures("paris")
@@ -335,6 +372,29 @@ def test_background_sessions_keeps_the_background_ones_with_an_id(fake_claude: F
         ]
     )
     assert _launcher().background_sessions() == ([{"kind": "background", "id": "aaaa1111"}], None)
+
+
+def test_remove_sessions_runs_at_most_a_few_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """F-003: dozens of ghosts never start dozens of ``claude`` processes at once."""
+    import threading
+
+    claude_launcher = _launcher()
+    lock = threading.Lock()
+    running = [0, 0]  # now, most
+
+    def remove_session(session: str, timeout: int = 0) -> str | None:
+        with lock:
+            running[0] += 1
+            running[1] = max(running[1], running[0])
+        time.sleep(0.02)
+        with lock:
+            running[0] -= 1
+        return None
+
+    monkeypatch.setattr(claude_launcher, "remove_session", remove_session)
+    ids = [f"{n:08d}" for n in range(40)]
+    assert claude_launcher.remove_sessions(ids) == [None] * 40
+    assert 1 < running[1] <= claude_launcher.REMOVE_WORKERS
 
 
 def test_remove_sessions_runs_in_parallel_and_keeps_the_order(monkeypatch: pytest.MonkeyPatch) -> None:
