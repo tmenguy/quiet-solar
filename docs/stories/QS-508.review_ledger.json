@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "45fd55a9e4304bcb1a751920b906b19b2c7807f0",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/adversarial-review.md:238-253",
+      "title": "[discuss] Rosters paragraph omits the PLAUSIBLE grave_if_true case among what a delta round loses",
+      "note": "The claim is true: _bucket sends a PLAUSIBLE + grave_if_true finding to 'Grave if true' at any round (review_ledger.py:1138), and the loss list at adversarial-review.md:245-253 does not name it. The list follows the story's Risks, which also leave it out. Graded nice-to-have: the paragraph only describes, and no agent that follows it does anything wrong. The 'rare must-fix' bullet arguably covers an unproven would-be must-fix already. Decision: (a) add a third loss, or widen the 'rare must-fix' bullet to say 'or probable must-fix (PLAUSIBLE, grave_if_true)'; or (b) keep the list as the story's Risks have it (skip).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1138",
+      "reproduces_when": "round 3 or later, delta round: a fix adds a probable rule breach that the verifier would have marked PLAUSIBLE with grave_if_true. Before this PR it reached the user as 'Grave if true'. Now no reviewer reports it, and docs/workflow/adversarial-review.md:245-253 does not list this loss",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    }
+  ]
+}
