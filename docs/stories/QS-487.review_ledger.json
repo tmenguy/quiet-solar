@@ -20,6 +20,25 @@
         "F-009": "new",
         "F-010": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "b49cf46d284553d4e190abe6fdaa864b17a7a359",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-011": "flip-flop",
+        "F-012": "new",
+        "F-013": "new",
+        "F-001": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-010": "resolved",
+        "F-008": "duplicate",
+        "F-003": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -39,7 +58,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -54,6 +73,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: the owner is product when the first column is product, factory otherwise; target:<owner> is product or factory"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_planner.md.j2:239-241 (owner is `product` or `factory`, `neutral`/`unknown` count as factory); docs/workflow/project-rules.md:105-111 (target:product or target:factory)"
         }
       ]
     },
@@ -122,6 +147,12 @@
           "from": "open",
           "to": "rejected",
           "note": "verifier: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-3)"
         }
       ]
     },
@@ -141,7 +172,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -156,6 +187,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/agents/test_prompts_match_code.py:212"
         }
       ]
     },
@@ -175,7 +212,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -190,6 +227,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_planner.md.j2:242-243; docs/workflow/project-rules.md:106"
         }
       ]
     },
@@ -292,6 +335,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-2)"
         }
       ]
     },
@@ -345,7 +394,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -360,6 +409,117 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: assert **Docs to maintain.** is absent from a factory render"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/agents/test_planner_variants.py:105"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_planner_variants.py:82",
+      "title": "[discuss] Altitude: the repo-relative caveat patches a targets.py CLI that does not normalise its argument",
+      "note": "Deeper fix: the cause is in scripts/qs/targets.py:198, where main() passes each argument to classify() as given. Normalising it there (strip a leading `./`, make an absolute path relative to the repo root) would let the repo-relative caveat at _planner.md.j2:242-243 and project-rules.md:106, and the assertion at test_planner_variants.py:82, be removed. That undoes F-005's accepted text fix (it replaces it, it does not bring back the bug) and modifies targets.py, which AC-10 and Out of scope keep unchanged. Decision: (a) normalise in targets.py here and amend AC-10; (b) keep the caveat and file a target:factory follow-up for targets.py; (c) keep the caveat as is.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/targets.py:198-199",
+      "reproduces_when": "a planner runs `python scripts/qs/targets.py ./docs/product/x.md` or an absolute path without following the repo-relative caveat: main() passes the argument to classify() unchanged, which prints `unknown`, so a product decision is routed to a factory follow-up",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": {
+        "kind": "FLIP-FLOP",
+        "ref": "F-005"
+      },
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:244-256",
+      "title": "[discuss] A qs-create-plan rendered for kind:bug,target:product records a durable decision in its own story, against the bug-product rule of project-rules.md",
+      "note": "Real, but only off the pipeline: setup_task.next_phase (setup_task.py:103-105) always sends bug-product to /diagnose-task. It is harmless: the user reviews the plan before anything happens, and the decision is still recorded, only in this PR instead of a follow-up. Decision: (a) add `and lane != \"bug-product\"` to the plan branch; (b) qualify the project-rules.md:111 sentence as a diagnosed task; (c) accept as is.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:244-247",
+      "reproduces_when": "a qs-create-plan session rendered with labels kind:bug,target:product (labels changed after setup chose /create-plan, or a hand-run unlabelled plan where the user declares kind:bug + target:product); the `[% if plan %]` branch tests only the planner, not the lane",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/product/failure-mode-catalog.md:336",
+      "title": "[discuss] The catalog's 'How to Add a New Failure Mode' step 6 prescribes its own commit message",
+      "note": "Step 6 predates this PR, and the factory agent could already edit the file. The worst outcome is one extra, differently named commit: nothing is lost, and the gate still runs before the task's commit. Decision: (a) a target:product follow-up that drops step 6 or rewords it to 'in the task's commit'; (b) leave it (D1 limits this PR to the title fix).",
+      "verdict": "PLAUSIBLE",
+      "evidence": "docs/product/failure-mode-catalog.md:336",
+      "reproduces_when": "a product task's story adds an FM entry and the implement agent follows the catalog's step 6 literally instead of _implement.md.j2:103-108",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
         }
       ]
     }
