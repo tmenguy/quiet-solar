@@ -116,6 +116,40 @@ review, the story path, and the ledger path to ignore.
   walks the boundaries of every function the change touches, and skips
   agent text (`docs/`, `scripts/qs/agent_templates/`): "walk every
   boundary" always finds one more unspecified case in prose.
+- **`qs-review-correctness-hunter`** — the diff plus the repo, and the
+  story for intent only (what the change means to do, which choices are
+  deliberate): what only shows against the repo. Five angles — a
+  cross-file tracer (callers and readers of every changed signature,
+  key, flag or state), removed behaviour (the guard a deleted line
+  carried), API use and the pitfalls of Python and Home Assistant,
+  wrappers that forward less than their callers use, and the enclosing
+  function of each hunk. A bug already there that the change — the
+  whole PR, not the round's diff — neither adds nor re-exposes is
+  reported as `[discuss] Pre-existing:`, at most
+  `should-fix`, and asked as "follow-up" / "fix here". Every finding
+  carries a `Reproduces when:` scenario. Agent text is read in full
+  rounds only, for a statement the code contradicts (a command, flag,
+  path or key the script does not have); never the prose, never
+  `docs/stories/`.
+- **`qs-review-fit-auditor`** — the diff plus the repo, the story for
+  intent only, and the three rule sources: `CLAUDE.md`,
+  `docs/workflow/project-rules.md`, `docs/workflow/project-context.md`.
+  Code only, tests included, in full rounds only (see "Rosters");
+  never agent text. Six
+  checks, each with its evidence line in place of a runtime scenario:
+  a written rule broken (`Rule:`, the sentence quoted — the layer
+  boundary, a bypassed single source of truth, the async and error
+  rules, an added suppression, the test infrastructure rule), an
+  existing mechanism re-implemented (`Duplicates:`), code left without a
+  user (`Leftover:`), needless complexity (`Simpler:`), wasted work
+  outside test code (`Cheaper:`), and a symptom patched where the cause
+  sits elsewhere (`Deeper fix:`, always `[discuss] Altitude:`, asked as
+  "fix" / "follow-up" / "skip"). An added `# pragma: no cover`,
+  `# type: ignore` or `noqa` is a `[discuss]` question; a routine one
+  passes — a `# type: ignore[<code>]` or `# noqa: <code>` the repo
+  already carries, with the same code, on the same kind of statement,
+  as the `# type: ignore[import-not-found]` of a sibling import in
+  `scripts/qs/` or `tests/qs/`. A `# pragma: no cover` is always asked.
 - **`qs-review-acceptance-auditor`** — the diff plus the story: a
   traceability matrix of the acceptance criteria (implemented? tested?),
   and any deviation from a `Contracts` entry — a must-fix, a contract
@@ -193,13 +227,30 @@ lane, read from the issue's labels; it fails when they cannot be read.
 
 | Round | Roster | `bug-product` lane |
 |---|---|---|
-| full | blind-hunter, edge-case-hunter, acceptance-auditor | edge-case-hunter, regression-proof |
-| delta | edge-case-hunter, blind-hunter | edge-case-hunter |
+| full | blind-hunter, edge-case-hunter, correctness-hunter, fit-auditor, acceptance-auditor | edge-case-hunter, correctness-hunter, fit-auditor, regression-proof |
+| delta | edge-case-hunter, blind-hunter, correctness-hunter | edge-case-hunter, correctness-hunter |
 | check | no reviewer | no reviewer |
 
-In the `bug-product` lane the edge-case hunter is the only reviewer of
-a delta round, and it skips agent text there: a text change in such a
-round is read by no reviewer.
+In a delta round the edge-case hunter and the correctness hunter skip
+agent text: a text change in such a round is read by the blind hunter
+only, and by no reviewer in the `bug-product` lane.
+
+The fit auditor runs in every full round, a late one included, and in
+no delta round: the roster follows the round's mode, not its number. A
+delta round is always round 3 or later, where a `should-fix` is neither
+fixed nor asked about — and a confirmed fit-auditor finding is
+`should-fix` unless it meets the grid's `must-fix` row. What a delta
+round no longer reports, on the fix it reviews:
+
+- a follow-up candidate — a rule the fix breaks, a duplicate or a
+  leftover it adds, a simpler or cheaper form, an altitude question;
+- the rare `must-fix` — a rule breach that also fails in normal use (a
+  blocking call in the event loop, a cycle that overruns). It now rests
+  on the correctness hunter (API use, the pitfalls of Python and Home
+  Assistant) and the edge-case hunter, neither of which looks for rule
+  breaches.
+
+Both are caught again if a later round is full.
 
 ### The finding verifier grades
 
@@ -220,8 +271,23 @@ round it runs alone: its checks are the round.
 prompt (`severity_grid` in `scripts/qs/agent_templates/_macros.md.j2`).
 `add` enforces what follows from the grid: `must-fix` requires the
 verdict `CONFIRMED`, and a finding without a verdict or without a
-scenario is `nice-to-have` (the acceptance auditor's and the
-regression-proof reviewer's findings need no scenario).
+scenario is `nice-to-have` (the findings of the acceptance auditor, the
+regression-proof reviewer and the fit auditor need no scenario).
+
+- A `CONFIRMED` finding of the fit auditor is `should-fix`, with or
+  without a scenario — `must-fix` only by the grid's `must-fix` row,
+  and never lowered as "harmless". One that is `PLAUSIBLE` or `REFUTED`
+  and has no scenario is `nice-to-have`: its evidence is readable.
+- A pre-existing bug (a title that starts with `Pre-existing:`, after an
+  optional `[discuss] `) is at most
+  `should-fix`, and a question for the user unless it is refuted.
+- The **source of a merged entry** is the first of its reviewers, in
+  roster order, whose findings need no scenario; when none is, the
+  first in roster order. The verifier can then confirm the rule or the
+  gap while refuting another reviewer's scenario, and `add` still
+  accepts the entry above `nice-to-have`. A `Pre-existing:` finding is
+  never merged with one that says the change introduced the bug: both
+  go to the verifier.
 
 - `needs_user` marks a decision rather than a fix: the reviewer tagged
   it `[discuss]`, fixing it would add or change a story Contract or an
@@ -264,6 +330,14 @@ and a `nice-to-have` to `Nice-to-have`. In rounds 1 and 2 a
 listed first; one that is a flip-flop or a re-raised rejection is
 rejected without asking.
 
+Two kinds of question have their own options. A pre-existing bug is
+asked "follow-up" (listed first) / "fix here", an altitude finding
+"fix" / "follow-up" / "skip"; in a `bug-product` task both are asked
+"follow-up" / "skip" only. "Follow-up" is recorded with
+`set --to rejected --by user --followup`. A flip-flop or a re-raised
+rejection recommends keeping the earlier decision: "follow-up" when the
+user had left the finding for a follow-up, "skip" otherwise.
+
 ### The ledger
 
 `docs/stories/QS-<N>.review_ledger.json`, written only by
@@ -285,7 +359,8 @@ sends back through `triage`.
 
 `followups` lists what the loop leaves behind: the late should-fix
 findings, the findings accepted and left unfixed when the user stopped
-the loop, and the story's discovery lines (`D-<n>` under
+the loop, the findings the user left for a follow-up (`set --followup`,
+`why: "user-follow-up"`), and the story's discovery lines (`D-<n>` under
 `### Found during implementation`; a line that does not parse is listed
 in `malformed`). The agent recommends what to file, group or drop; the
 user decides. Each candidate then gets one of two final outcomes:
@@ -309,7 +384,8 @@ it.
 
 The plan reviewers and the code reviewers are **disjoint sets**. The
 plan reviewers never see the PR; the code reviewers never see the plan
-draft (the acceptance-auditor sees the *final* story file, not the
-draft). This separation prevents the plan reviewers from drifting into
+draft (the acceptance auditor, `qs-review-regression-proof`, the
+correctness hunter and the fit auditor see the *final* story file, not
+the draft). This separation prevents the plan reviewers from drifting into
 implementation suggestions and the code reviewers from re-litigating
 design.

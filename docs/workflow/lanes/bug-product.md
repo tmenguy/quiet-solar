@@ -62,9 +62,21 @@ start-round` reads the lane from the issue's labels and returns it
 (`--bug-product` / `--no-bug-product` override it):
 
 - **full round**: `qs-review-edge-case-hunter` (regression is the main
-  risk) and `qs-review-regression-proof` (the recorded red output, root
-  cause against symptom, diff against plan);
-- **delta round**: `qs-review-edge-case-hunter` alone.
+  risk), `qs-review-correctness-hunter` (what the fix breaks elsewhere
+  in the repo), `qs-review-fit-auditor` (the project rules, duplicates,
+  leftovers, simplification, efficiency, altitude) and
+  `qs-review-regression-proof` (the recorded red output, root cause
+  against symptom, diff against plan);
+- **delta round**: `qs-review-edge-case-hunter` and
+  `qs-review-correctness-hunter` — the fit auditor runs in full rounds
+  only (see "Rosters" in
+  [adversarial-review.md](../adversarial-review.md)).
+
+The fix is at the diagnosed scope, so a pre-existing bug (the
+correctness hunter) and an altitude finding (the fit auditor) are asked
+as "follow-up" / "skip" only: neither is fixed in the bug's PR. A
+finding on the fix's own code — a duplicate, a simplification, an
+efficiency finding — is fixed by default, as in every lane.
 
 `qs-review-blind-hunter` and `qs-review-acceptance-auditor` do not run:
 for a bug, acceptance is the red test, which `qs-review-regression-proof`

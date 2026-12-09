@@ -109,11 +109,14 @@ sessions. A stopped session is woken with
 agent, its name and Remote Control (with flags, it starts a copy or
 loses the agent's model). No pipeline command does it. A hand-off holds
 the record's lock (`flock` on `QS_<N>.json.lock`) from its load to its
-save, so two hand-offs of one task run one after the other. A setup
-first sweeps (below): the sessions of an earlier setup of the issue,
-whose worktree was removed without the finish, are removed then. Those
-the sweep could not remove are forgotten by a setup that creates a
-fresh worktree, each named with its `claude rm <id>` in a warning.
+save, so two hand-offs of one task run one after the other. The lock
+is best-effort: on a filesystem without `flock` (some SMB, NFS or FUSE
+mounts) the hand-off runs unlocked, and two hand-offs of one task are
+not serialised. A setup first sweeps (below): the sessions of an
+earlier setup of the issue, whose worktree was removed without the
+finish, are removed then. Those the sweep could not remove are
+forgotten by a setup that creates a fresh worktree, each named with its
+`claude rm <id>` in a warning.
 
 When the finish ends `done`, it removes every recorded session but the
 one it runs in (`claude rm <id>`, which never touches the worktree) and

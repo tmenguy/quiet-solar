@@ -1,0 +1,174 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "73664745c75ef471839a586ab10feb4a4fa1b24b",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "2e91097bcef3bacbe9d8a8dee301e8bc1bed6fc9",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/launchers/test_claude_launcher.py:2200",
+      "title": "test_a_launch_runs_unlocked_when_flock_fails may use os without importing it",
+      "note": "Refuted: line 12 of test_claude_launcher.py imports os at module level, so os.strerror resolves and no NameError can happen.",
+      "verdict": "REFUTED",
+      "evidence": "tests/qs/launchers/test_claude_launcher.py:12",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/harness.md:108",
+      "title": "[discuss] harness.md ties the unlocked run to filesystems without flock, but any flock OSError runs unlocked",
+      "note": "Decision on doc wording only. The code (sessions.py:116-118) runs unlocked on any OSError, which is the accepted risk. The doc text at harness.md:109 matches AC-4 and the Decisions row ('where flock is not supported'). Options: keep the current wording, or widen it to 'where flock fails (for example a mount without it)'.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/launchers/test_sessions.py:147",
+      "title": "ENOTSUP and EOPNOTSUPP are the same value on Linux: one case runs twice",
+      "note": "Harmless: on Linux one parametrized case runs twice. The cases were added on purpose for macOS (plan review R1-11).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/sessions.py:118",
+      "title": "Contract C-1 clause 'a body exception still propagates' is untested on the new fallback",
+      "note": "The code meets the clause: the exception thrown at the yield on sessions.py:118 is not caught. But no test in tests/ raises inside sessions.locked(...); the only locked() uses are test_sessions.py:139, 162, 170 and 174. A test that does is cheap and guards a stated Contract clause.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/launchers/test_sessions.py:162",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/launchers/test_sessions.py:168"
+        }
+      ]
+    }
+  ]
+}

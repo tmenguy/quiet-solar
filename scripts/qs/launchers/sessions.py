@@ -121,7 +121,8 @@ def locked(path: Path | None) -> Iterator[None]:
 
     Two hand-offs of one task then run one after the other, and the second
     sees the session the first one started. Best-effort: with no record
-    path, or a lock file that cannot be opened, it runs unlocked.
+    path, a lock file that cannot be opened, or a filesystem where ``flock``
+    fails, it runs unlocked.
     """
     if path is None:
         yield
@@ -133,7 +134,11 @@ def locked(path: Path | None) -> Iterator[None]:
         yield
         return
     with handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        except OSError:
+            yield
+            return
         try:
             yield
         finally:
