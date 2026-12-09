@@ -28,6 +28,39 @@
         "F-017": "new",
         "F-018": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "3cc79d73cd1cbc9064db2a12e505388095ec862b",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-024": "new",
+        "F-025": "new",
+        "F-008": "challenged",
+        "F-026": "new",
+        "F-027": "new",
+        "F-001": "resolved",
+        "F-004": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-016": "resolved",
+        "F-017": "resolved",
+        "F-002": "duplicate",
+        "F-014": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -47,7 +80,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -62,6 +95,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_settings.py:135"
         }
       ]
     },
@@ -96,6 +135,12 @@
           "from": "open",
           "to": "rejected",
           "note": "user: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-1)"
         }
       ]
     },
@@ -149,7 +194,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -164,6 +209,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Compare with os.path.samefile on the existing ancestors."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_settings.py:119"
         }
       ]
     },
@@ -217,7 +268,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -232,6 +283,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_settings.py:81"
         }
       ]
     },
@@ -251,7 +308,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -266,6 +323,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:463"
         }
       ]
     },
@@ -274,20 +337,20 @@
       "round": 1,
       "source": "qs-review-edge-case-hunter",
       "reported_severity": "nice-to-have",
-      "severity_action": "keep",
-      "severity": "nice-to-have",
-      "where": "scripts/qs/setup_task.py:457-458",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:462",
       "title": "[discuss] worktree_of_branch takes a prunable entry (directory gone) as the task's worktree",
-      "note": "Behaves as specified: the worktree_of_branch Contract says 'whether or not its directory still exists', and the story puts a hand-deleted worktree without prune Out of scope ('the setup fails on git's error, as today'). The failure is the same as with B. The user decides: keep it (default), skip `prunable` entries, or prune first. Either fix changes the Contract.",
+      "note": "This re-raises F-008, which the user rejected, and the story keeps a hand-deleted worktree without prune out of scope (story:404-405). The only new effect: mkdir -p recreates the old parent A, empty, before git fails (worktree-setup.sh:60). Decide: keep the user's F-008 decision, or skip a listed worktree whose directory is missing (after git worktree prune) and use the settings directory instead, which changes the worktree_of_branch and setup Contracts.",
       "verdict": "CONFIRMED",
-      "evidence": "scripts/qs/utils.py:161",
-      "reproduces_when": "QS_N created under A, A deleted by hand without `git worktree prune`, worktrees_dir set to B, setup re-run for N: A is passed to the script and git fails with 'already used by worktree'",
+      "evidence": "scripts/qs/setup_task.py:463",
+      "reproduces_when": "QS_N created under non-default A, setting changed to B, A deleted by hand without git worktree prune, setup re-run for N: work = A/QS_N, mkdir -p recreates A, git worktree add fails",
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
       "state": "rejected",
       "rejected_by": "user",
-      "decided_round": 1,
+      "decided_round": 2,
       "history": [
         {
           "round": 1,
@@ -300,6 +363,24 @@
           "from": "open",
           "to": "rejected",
           "note": "user: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "open",
+          "note": "challenged: qs-review-edge-case-hunter (C-10); previous: {\"reported_severity\": \"nice-to-have\", \"severity_action\": \"keep\", \"severity\": \"nice-to-have\", \"where\": \"scripts/qs/setup_task.py:457-458\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/utils.py:161\", \"reproduces_when\": \"QS_N created under A, A deleted by hand without `git worktree prune`, worktrees_dir set to B, setup re-run for N: A is passed to the script and git fails with 'already used by worktree'\", \"note\": \"Behaves as specified: the worktree_of_branch Contract says 'whether or not its directory still exists', and the story puts a hand-deleted worktree without prune Out of scope ('the setup fails on git's error, as today'). The failure is the same as with B. The user decides: keep it (default), skip `prunable` entries, or prune first. Either fix changes the Contract.\", \"needs_user\": true, \"grave_if_true\": false}"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "merged: FLIP-FLOP from qs-review-correctness-hunter (C-11), FLIP-FLOP applied"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: left for a follow-up"
         }
       ]
     },
@@ -319,7 +400,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -334,6 +415,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Reword C-10/AC-5, project-settings.md, phase-protocols.md and the setup_task docstring to 'bad settings never stop a branch-only setup'; the test fails if they do (stop or break the sweep)."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_setup_task.py:1401"
         }
       ]
     },
@@ -353,7 +440,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -368,6 +455,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_settings.py:65"
         }
       ]
     },
@@ -387,7 +480,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -402,6 +495,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Write the NUL rule into Contract C-2 and project-settings.md."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/project-settings.md:35"
         }
       ]
     },
@@ -421,7 +520,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -436,6 +535,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/conftest.py:188"
         }
       ]
     },
@@ -455,7 +560,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -470,6 +575,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/launchers/test_sweep.py:500"
         }
       ]
     },
@@ -504,6 +615,12 @@
           "from": "open",
           "to": "rejected",
           "note": "verifier: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-fit-auditor (C-2)"
         }
       ]
     },
@@ -557,7 +674,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -572,6 +689,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/worktree-setup.sh:50"
         }
       ]
     },
@@ -591,7 +714,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -606,6 +729,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Make _nothing_runs install one fake that passes only git check-ignore to the real run."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_setup_task.py:1292"
         }
       ]
     },
@@ -640,6 +769,312 @@
           "from": "open",
           "to": "rejected",
           "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/conftest.py:189",
+      "title": "The new git_main fixture duplicates the sweep tests' main fixture",
+      "note": "Duplicates: the sweep tests' `main` fixture (test_sweep.py:37-43) builds the same `<tmp>/real/repo` with `git init -q` as the new `git_main` (conftest.py:188-207). Keep one builder: have test_sweep's `main` use the isolated conftest fixture (for example return git_main) rather than its own unisolated git init, and check that the sweep tests still pass under the changed HOME.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/launchers/test_sweep.py:38",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_setup_task.py:1341",
+      "title": "The new _script_calls helper duplicates _worktree_setup's fake of subprocess.run",
+      "note": "Duplicates: _worktree_setup (test_setup_task.py:764-782) already installs the same fake setup_task.subprocess.run (claude agents lists [], the script succeeds). Give it an option to record the bash calls and one to leave check_worktrees_dir unpatched, then drop _script_calls (:1341-1355).",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_setup_task.py:771",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:422",
+      "title": "main_dir and worktrees are two Optionals mirroring args.no_worktree, with a second resolution site and an assert",
+      "note": "Simpler form refuted, as F-015 was. Resolving main_dir once before the blocker check changes a behaviour: a git call would run before the stop of a branch-only setup. _run_setup (test_setup_task.py:442-448) pins that order, and the story's decision (story:56) moves the call earlier only for setups that need a worktree. Related NEW rather than DUPLICATE because the region changed since F-015 (`worktrees` and its assert were added).",
+      "verdict": "REFUTED",
+      "evidence": "tests/qs/test_setup_task.py:447",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/claude.py:742",
+      "title": "The try catching SettingsError in _worktrees_dirs wraps the processing of the result too",
+      "note": "Rule refuted for this code. 'Keep try blocks to the call that can raise; process the result after' (project-context.md:101) is one of Quiet Solar's product code rules (project-context.md:3; project-rules.md:127-130 'Product rules'), not a rule for the factory scripts. Also, only project_settings.worktrees_dir can raise SettingsError inside that try (claude.py:742), so nothing is masked.",
+      "verdict": "REFUTED",
+      "evidence": "docs/workflow/project-rules.md:129",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:189",
+      "title": "A worktrees directory that cannot be created passes the check, so an issue is filed before the setup fails",
+      "note": "Traced: a directory outside the main checkout passes unignored_problem with no check (project_settings.py:128-129). create_new then files the issue (setup_task.py:433), and worktree-setup.sh stops at mkdir -p (:60, set -e). This needs an unwritable or unmounted directory, which the story does not claim to handle (its Risks cover only the sweep side). Re-running with the issue number recovers. Decide: add a check to check_worktrees_dir that the deepest existing ancestor is a writable directory (a new exit-2 refusal under the setup Contract), or keep the behaviour and add this case to the Risks and the doc.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:128",
+      "reproduces_when": ".qs/settings.local.json = {\"worktrees_dir\": \"/Volumes/fast/wt\"} with the drive not mounted (or any unwritable directory), then setup_task.py --new …: the issue is filed, then worktree-setup.sh fails at mkdir -p",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Check in check_worktrees_dir that the deepest existing ancestor is a writable directory; exit 2 otherwise."
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:134",
+      "title": "A directory name starting with ':' is read by git check-ignore as pathspec magic, so the wrong path is checked",
+      "note": "Re-graded up from nice-to-have. The probe path goes to git without a prefix (project_settings.py:135), and a leading ':' starts git's pathspec magic, so an unignored nested directory is accepted. Like F-001, it needs an unusual directory name. Fix: pass f'./{relative}/QS_0'.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:135",
+      "reproduces_when": "worktrees_dir \":wt\" with only /wt/ in .gitignore: git check-ignore reads ':wt/QS_0' as 'wt/QS_0', exits 0, and an unignored <main>/:wt is accepted",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:77",
+      "title": "_is_path lets the lone surrogates \\udc80-\\udcff through (os.fsencode uses surrogateescape on POSIX), against the contract",
+      "note": "Re-graded up from nice-to-have. On POSIX, os.fsencode uses surrogateescape, so the lone surrogates \\udc80-\\udcff encode and pass _is_path (project_settings.py:81-84). That breaks the Contract's 'no lone surrogate' (story:68-69). It needs a hand-written escape, so should-fix. Fix: value.encode('utf-8') (strict). F-006's own case (\\ud800) is resolved.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:82",
+      "reproduces_when": "settings hold {\"worktrees_dir\": \"/tmp/a\\udc80\"}: _is_path accepts it, and on APFS mkdir -p in worktree-setup.sh fails after a --new issue is filed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/phase-protocols.md:106-109",
+      "title": "[discuss] phase-protocols.md still gives the implement-setup-task edit scope without .qs/",
+      "note": "phase-protocols.md:107-109 lists the factory edit scope without .qs/, unlike _implement.md.j2:61 and project-rules.md:50. No agent goes wrong in normal use: the implement agent follows its rendered prompt, which includes .qs/. It is a one-word fix. Decide whether to add it in this PR.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/phase-protocols.md:107",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Add .qs/ to the factory edit scope in phase-protocols.md."
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-514.story.md:450-456",
+      "title": "[discuss] The story's Notes for the implementer still describe get_worktree_dir as kept, against its contract that removes it",
+      "note": "The Notes for the implementer (story:450-456) still mention get_worktree_dir, which the Contract removes (story:131). The code follows the Contract and the implementation is done, so no agent is misled. Decide: strike the two notes, or leave the story as is.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/QS-514.story.md:450",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Strike the stale get_worktree_dir notes in the story."
         }
       ]
     }
