@@ -35,6 +35,10 @@ which you ignore (review bookkeeping, not code).
    | 2    | <text>    | file.py:60–75         | (missing)              | ❌     |
    | 3    | <text>    | (missing)             | test_y.py:200          | ⚠️     |
 
+   A criterion whose `Verified by:` is a named manual check has no test:
+   do that check on the diff, and write the check's name under
+   `Tested in`. It is not untested.
+
 5. Produce findings for anything not ✅:
    - `❌` → must-fix (AC not implemented OR not tested)
    - `⚠️` → must-fix (tested without implementation = test asserts old

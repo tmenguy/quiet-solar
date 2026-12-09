@@ -151,8 +151,9 @@ review, the story path, and the ledger path to ignore.
   as the `# type: ignore[import-not-found]` of a sibling import in
   `scripts/qs/` or `tests/qs/`. A `# pragma: no cover` is always asked.
 - **`qs-review-acceptance-auditor`** — the diff plus the story: a
-  traceability matrix of the acceptance criteria (implemented? tested?),
-  and any deviation from a `Contracts` entry — a must-fix, a contract
+  traceability matrix of the acceptance criteria (implemented? tested?
+  — a criterion verified by a named manual check is audited by doing
+  that check on the diff), and any deviation from a `Contracts` entry — a must-fix, a contract
   being binding. It does not re-litigate the design.
 - **`qs-review-regression-proof`** (bug × product lane) — the diff plus
   the diagnosis story: does the fix remove the diagnosed cause, with a

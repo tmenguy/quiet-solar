@@ -1,0 +1,536 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "ec923d8dbd2f642235520c1e43d83c915ee49155",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "b49cf46d284553d4e190abe6fdaa864b17a7a359",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-011": "flip-flop",
+        "F-012": "new",
+        "F-013": "new",
+        "F-001": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-010": "resolved",
+        "F-008": "duplicate",
+        "F-003": "duplicate"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:239",
+      "title": "[discuss] The owner of a doc can be read as neutral/unknown, producing a target:neutral or target:unknown follow-up label",
+      "note": "Lines 239-241 set 'the owner' to the first column of targets.py, which can be neutral/unknown (targets.py:73-74, :99). Lines 244 and 252-254 then compare that owner with the task's target and build target:<owner> from it; project-rules.md:105-111 has the same wording. Decision: (a) reword both docs to say the owner is `product` when the first column is `product` and `factory` otherwise, and write target:<owner> as (`product` or `factory`); or (b) keep the current text. Rare in practice: the default durable docs all classify product or factory.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:239-254",
+      "reproduces_when": "a feature-factory plan whose durable decision belongs to README.md (targets.py prints `neutral`) or a new doc directly under docs/ (`unknown`): the planner reads owner = `neutral`/`unknown`, which is not `factory`, and offers a follow-up labelled kind:feature,target:neutral|unknown instead of recording the decision in its own story",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: the owner is product when the first column is product, factory otherwise; target:<owner> is product or factory"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_planner.md.j2:239-241 (owner is `product` or `factory`, `neutral`/`unknown` count as factory); docs/workflow/project-rules.md:105-111 (target:product or target:factory)"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:79",
+      "title": "'Docs to maintain' manual-check rule reaches factory plans, contradicting the product-only rule elsewhere",
+      "note": "The whole 'Docs to maintain' section, including the plan bullet at line 79, sits under `[% if target != \"factory\" %]` (line 67). A factory render has no such section.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:67",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/product/failure-mode-catalog.md",
+      "title": "References to the old catalog path may not be updated",
+      "note": "A search of the worktree for 'failure-mode-catalog' outside docs/stories/ finds nothing. Only story records name the old path, and the story treats them as history.",
+      "verdict": "REFUTED",
+      "evidence": "docs/product/failure-mode-catalog.md:1",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-3)"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_prompts_match_code.py:212",
+      "title": "test_the_factory_implement_agent_keeps_docs re-implements _section with its own regex",
+      "note": "Duplicates: _section (test_prompts_match_code.py:89) already returns the text from one marker line to the next and asserts that it exists. In the rendered qs-implement-setup-task, '**Discoveries.**' starts the paragraph after 'Edit scope' (.claude/agents/qs-implement-setup-task.md:68/75). So the ad-hoc re.search plus its own assert at lines 212-213 can be replaced by _section(text, \"**Edit scope.**\", \"**Discoveries.**\"), as the product test at line 202 does.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_prompts_match_code.py:89",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/agents/test_prompts_match_code.py:212"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:239-241",
+      "title": "Owner lookup does not require a repo-relative path; an absolute or ./ path prints unknown and silently routes to the factory",
+      "note": "targets.main passes the argument unchanged to classify(), which matches prefixes only (targets.py:77-99). Neither _planner.md.j2:239-241 nor project-rules.md:105 says the path must be repo-relative. It only goes wrong when the agent passes a path that is not repo-relative (the examples in the mark are repo-relative). Fix: say 'the repo-relative doc path of the (durable → <doc path>) mark'.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/targets.py:198-199",
+      "reproduces_when": "a product-task planner runs `python scripts/qs/targets.py /abs/path/docs/product/architecture.md` (or `./docs/agents/...`): classify() does no normalisation and prints `unknown`, which the rule maps to a factory task, so a product decision goes to a factory follow-up",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_planner.md.j2:242-243; docs/workflow/project-rules.md:106"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-review-acceptance-auditor.md.j2:38-40",
+      "title": "Auditor rule covers only a pure manual check, not a Verified by mixing a command and a manual check, nor command-only criteria",
+      "note": "A mixed criterion contains a named manual check, so the new sentence applies to it. The command-only gap existed before this PR. This round's auditor ran every command and did every manual check of AC-7 to AC-12 correctly, so no misbehaviour was observed. 'The text does not say what happens when…' is not a concrete scenario.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/qs-review-acceptance-auditor.md.j2:38-43",
+      "reproduces_when": "an auditor reads a command-only Verified by literally as 'no test' and marks it ❌ (must-fix 'not tested')",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-review-acceptance-auditor.md.j2:38-39",
+      "title": "[discuss] A manual check may need more of the doc than the diff shows",
+      "note": "The doc named by a check is a file of the PR, not 'unrelated source' (line 83). This round's auditor read project-rules.md at HEAD for AC-8 ('section spans 96-112'). Decision: (a) let the auditor read the doc named by the check, at HEAD; (b) require planners to word manual checks so the diff alone can judge them; (c) leave the text as is.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/qs-review-acceptance-auditor.md.j2:83-84",
+      "reproduces_when": "a manual check about a whole doc section whose relevant lines are not in the diff hunk, with the auditor refusing to read the doc at HEAD",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:243-244",
+      "title": "Bound render 'The owner is this task's target (`product`) →' can read as a statement rather than a condition",
+      "note": null,
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-2)"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_prompts_match_code.py:187-197",
+      "title": "[discuss] Pre-existing: product basenames (hacs.json) are outside the product agent's edit scope and staging line, and the new guard checks prefixes only",
+      "note": "Raised to should-fix: real but rare, and the story does not claim to handle basenames. It predates the PR. Decision: (a) add the product basenames to the product agent's scope and staging line, and extend the AC-1 test to targets._PRODUCT_BASENAMES; (b) leave it to a target:factory follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/targets.py:60",
+      "reproduces_when": "a product task must edit hacs.json: it is outside the edit scope (_implement.md.j2:52-54) and outside the git add line (_implement.md.j2:107), so after the user's yes the commit leaves it out",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: left for a follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_planner_variants.py:94-100",
+      "title": "[discuss] AC-6 'a factory render holds neither' — the test does not assert the factory render has no manual-check 'Docs to maintain'",
+      "note": "The factory branch asserts only that 'a doc is not code' is absent, then returns. The behaviour holds today because of _planner.md.j2:67, but the test that verifies AC-6 does not pin it. Decision: (a) add one assertion that '**Docs to maintain.**' is not in a factory render; (b) keep the test as the story's test 6 specifies.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_planner_variants.py:99-101",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: assert **Docs to maintain.** is absent from a factory render"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/agents/test_planner_variants.py:105"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_planner_variants.py:82",
+      "title": "[discuss] Altitude: the repo-relative caveat patches a targets.py CLI that does not normalise its argument",
+      "note": "Deeper fix: the cause is in scripts/qs/targets.py:198, where main() passes each argument to classify() as given. Normalising it there (strip a leading `./`, make an absolute path relative to the repo root) would let the repo-relative caveat at _planner.md.j2:242-243 and project-rules.md:106, and the assertion at test_planner_variants.py:82, be removed. That undoes F-005's accepted text fix (it replaces it, it does not bring back the bug) and modifies targets.py, which AC-10 and Out of scope keep unchanged. Decision: (a) normalise in targets.py here and amend AC-10; (b) keep the caveat and file a target:factory follow-up for targets.py; (c) keep the caveat as is.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/targets.py:198-199",
+      "reproduces_when": "a planner runs `python scripts/qs/targets.py ./docs/product/x.md` or an absolute path without following the repo-relative caveat: main() passes the argument to classify() unchanged, which prints `unknown`, so a product decision is routed to a factory follow-up",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": {
+        "kind": "FLIP-FLOP",
+        "ref": "F-005"
+      },
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:244-256",
+      "title": "[discuss] A qs-create-plan rendered for kind:bug,target:product records a durable decision in its own story, against the bug-product rule of project-rules.md",
+      "note": "Real, but only off the pipeline: setup_task.next_phase (setup_task.py:103-105) always sends bug-product to /diagnose-task. It is harmless: the user reviews the plan before anything happens, and the decision is still recorded, only in this PR instead of a follow-up. Decision: (a) add `and lane != \"bug-product\"` to the plan branch; (b) qualify the project-rules.md:111 sentence as a diagnosed task; (c) accept as is.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:244-247",
+      "reproduces_when": "a qs-create-plan session rendered with labels kind:bug,target:product (labels changed after setup chose /create-plan, or a hand-run unlabelled plan where the user declares kind:bug + target:product); the `[% if plan %]` branch tests only the planner, not the lane",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/product/failure-mode-catalog.md:336",
+      "title": "[discuss] The catalog's 'How to Add a New Failure Mode' step 6 prescribes its own commit message",
+      "note": "Step 6 predates this PR, and the factory agent could already edit the file. The worst outcome is one extra, differently named commit: nothing is lost, and the gate still runs before the task's commit. Decision: (a) a target:product follow-up that drops step 6 or rewords it to 'in the task's commit'; (b) leave it (D1 limits this PR to the title fix).",
+      "verdict": "PLAUSIBLE",
+      "evidence": "docs/product/failure-mode-catalog.md:336",
+      "reproduces_when": "a product task's story adds an FM entry and the implement agent follows the catalog's step 6 literally instead of _implement.md.j2:103-108",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-009"
+      ],
+      "outcome": "dropped",
+      "reason": "speculative: hacs.json holds only the integration name and changed once ever; a missed staging would show at once as an uncommitted file"
+    }
+  ]
+}

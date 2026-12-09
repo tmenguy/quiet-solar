@@ -16,6 +16,7 @@ import pytest
 from tests.qs.agents._rendered import REPO_ROOT, agents_dir
 
 import review_ledger  # type: ignore[import-not-found]  # isort: skip
+import targets  # type: ignore[import-not-found]  # isort: skip
 
 IMPLEMENT_AGENTS = ("qs-implement-task", "qs-implement-setup-task")
 VERIFIER = "qs-review-finding-verifier"
@@ -26,6 +27,8 @@ _PATH_RE = re.compile(r"(?<![\w./-])((?:scripts|docs)/[\w./-]+\.(?:py|sh|md))(?!
 # A script call and the rest of its command, up to the end of the line or of the command.
 _CALL_RE = re.compile(r"scripts/qs/(\w+)\.py((?:\\\n|[^\n`|;&)#])*)")
 _FLAG_RE = re.compile(r"(?<![\w-])--[a-z][a-z0-9-]*")
+# The paths an implement agent commits: the one ``git add`` line of its step 4.
+_STAGING_RE = re.compile(r"^git add (.*?) ':\(exclude\)", re.MULTILINE)
 
 
 def _prompts() -> dict[str, str]:
@@ -171,6 +174,42 @@ def test_the_finish_states_its_answer_format() -> None:
     assert "## Run as a sub-agent" in text
     assert "fenced `json` block" in text
     assert "Never\nask the user" in text or "Never ask the user" in text
+
+
+def _staged_paths(stem: str) -> list[str]:
+    """The paths of the one ``git add`` line of an implement agent."""
+    text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
+    lines = _STAGING_RE.findall(text)
+    assert len(lines) == 1, f"{stem}: expected one staging line, found {lines}"
+    return lines[0].split()
+
+
+def test_the_product_implement_agent_stages_every_product_tree() -> None:
+    """QS-487 AC-1: the product agent stages product or neutral paths, and every product tree of ``targets.py``."""
+    staged = _staged_paths("qs-implement-task")
+    assert not [path for path in staged if targets.classify(path) not in ("product", "neutral")]
+    missing = [
+        prefix
+        for prefix in targets._PRODUCT_PREFIXES
+        if not any(path.startswith(prefix) or prefix.startswith(path) for path in staged)
+    ]
+    assert not missing, f"product trees not staged by qs-implement-task: {missing}"
+
+
+def test_the_product_implement_agent_may_edit_what_it_stages() -> None:
+    """QS-487 AC-2: every product tree the product agent stages is in its edit scope."""
+    text = (agents_dir() / "qs-implement-task.md").read_text(encoding="utf-8")
+    scope = _section(text, "**Edit scope.**", "**Docs.**")
+    staged = [path for path in _staged_paths("qs-implement-task") if targets.classify(path) == "product"]
+    assert staged, "no product path staged: the scan is broken"
+    assert not [path for path in staged if f"`{path}`" not in scope]
+
+
+def test_the_factory_implement_agent_keeps_docs() -> None:
+    """QS-487 AC-3: the factory agent still stages ``docs/`` and still may edit it."""
+    assert "docs/" in _staged_paths("qs-implement-setup-task")
+    text = (agents_dir() / "qs-implement-setup-task.md").read_text(encoding="utf-8")
+    assert "`docs/`" in _section(text, "**Edit scope.**", "**Discoveries.**")
 
 
 def test_keep_it_open_says_when_the_session_goes() -> None:
