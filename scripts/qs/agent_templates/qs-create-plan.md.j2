@@ -65,6 +65,10 @@ they have content: `Out of scope`, `Open questions`, `Follow-ups`,
   audits each entry, and changing one later is the user's decision.
 - Each acceptance criterion is `AC-<n>` and ends with `Verified by:` — a
   test id, a command, or a named manual check.
+[% if target != "factory" %]
+  In a product story, a criterion about the content of a doc is verified
+  by a named manual check: a doc is not code.
+[% endif %]
 [% endblock %]
 [% block roster %]
 - `qs-plan-critic`, `qs-plan-concrete-planner`, `qs-plan-dev-proxy` —

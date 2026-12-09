@@ -1,4 +1,4 @@
-in# Failure Mode Catalog
+# Failure Mode Catalog
 
 Living document per NFR20. Updated whenever a new failure mode is discovered or an existing response changes.
 

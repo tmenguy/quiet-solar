@@ -76,8 +76,8 @@ nor declared:
 
 [% if plan %]
 - it must change → an acceptance criterion saying what the doc must
-  state, with its `Verified by:` (the code review's acceptance auditor
-  checks it);
+  state, its `Verified by:` a named manual check (the code review's
+  acceptance auditor reads the doc against it);
 [% else %]
 - it must change → an entry of `Acceptance` saying what the doc must
   state, and the doc in the fix plan's list of files;
@@ -236,17 +236,23 @@ rule), `docs/product/architecture.md` (an architectural direction) or
 `docs/agents/principles/` (a domain principle). One that appears during
 the check, from an integrated answer, is marked and routed without a
 new question.
-[% if plan and target == "factory" %]
-Route it in this task: a task that updates that doc, and an acceptance
-criterion that the doc states the decision.
-[% elif plan and not target %]
-Route it by the task's target (ask the user when it has none, and use
-the answer for the next phase too): `factory` → a task that updates
-that doc, and an acceptance criterion that the doc states the decision;
-`product` → a follow-up labelled `kind:feature,target:factory`.
+The owner of that doc is the first column of
+`python scripts/qs/targets.py <doc path>`: `product` is a product task,
+anything else a factory task.
+[% if plan %]
+[% if target %]
+The owner is this task's target (`[[ target ]]`) → a task that updates
+that doc, and an acceptance criterion that the doc states the decision.
 [% else %]
-Route it as a follow-up labelled `kind:feature,target:factory`: a
-product task does not edit those docs.
+The owner is this task's target (the `target` of
+`python scripts/qs/context.py`; ask the user when it has none, and use
+the answer for the next phase too) → a task that updates that doc, and
+an acceptance criterion that the doc states the decision.
+[% endif %]
+Any other owner → a follow-up labelled `kind:feature,target:<owner>`.
+[% else %]
+Route it as a follow-up labelled `kind:feature,target:<owner>`, never
+in the fix, which stays minimal.
 [% endif %]
 
 **Follow-ups.** Growth the user keeps out of this task is an entry

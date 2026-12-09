@@ -58,7 +58,8 @@ when a review ran (findings, their state, the alignment answers). May
 write explanation pages under `.qs/explain/` (gitignored). On the user's
 yes: follow-up issues, and a split ([split.md](split.md)).
 **Output**: a story with `Problem`, `Goal`, `Decisions`, `Contracts`,
-`Design`, `Acceptance criteria` (each `AC-<n>` with a `Verified by:`),
+`Design`, `Acceptance criteria` (each `AC-<n>` with a `Verified by:`;
+in a product story, a criterion about a doc is a named manual check),
 `Task breakdown`, and `Notes for the implementer` when a review left
 any. Each `docs/agents/` doc the plan makes stale gets an acceptance
 criterion to update it or a `Doc-OK: <doc> — <reason>` line.
@@ -99,7 +100,7 @@ record and `.qs/explain/`.
 **Runs on**: the worktree.
 **Input**: the story.
 **Edit scope**: `implement-task` — `custom_components/quiet_solar/`,
-`tests/`, `docs/agents/` and the story; `implement-setup-task` — `scripts/`, `.claude/`,
+`tests/`, `docs/agents/`, `docs/product/` and the story; `implement-setup-task` — `scripts/`, `.claude/`,
 `docs/`, `.github/`, the harness tests (`tests/qs/`,
 `tests/test_quality_gate.py`), top-level config and the story. The
 review ledger is written only by `review_ledger.py`.

@@ -50,8 +50,8 @@ python scripts/qs/quality_gate.py --quick <test files or directories>
 
 [% if product %]
 **Edit scope.** `custom_components/quiet_solar/`, `tests/`, the docs
-under `docs/agents/`, and the story file for progress notes. Ask the
-user before you edit anything else.
+under `docs/agents/` and `docs/product/`, and the story file for
+progress notes. Ask the user before you edit anything else.
 
 **Docs.** The story says what happens to each doc under `docs/agents/`
 that the plan found concerned: an acceptance criterion to update it, or
@@ -104,7 +104,7 @@ On a green gate, commit and open the PR without asking — the workflow
 authorizes both:
 
 ```bash
-git add [[ "custom_components/quiet_solar/ tests/ docs/agents/ docs/stories/" if product else "scripts/ .claude/ .github/ docs/ tests/qs/ tests/test_quality_gate.py tests/test_qs_utils.py CLAUDE.md" ]] ':(exclude)docs/stories/*.review_ledger.json'
+git add [[ "custom_components/quiet_solar/ tests/ docs/agents/ docs/product/ docs/stories/" if product else "scripts/ .claude/ .github/ docs/ tests/qs/ tests/test_quality_gate.py tests/test_qs_utils.py CLAUDE.md" ]] ':(exclude)docs/stories/*.review_ledger.json'
 git commit -m "QS-[[ task_issue ]]: <short summary>"
 python scripts/qs/create_pr.py \
     --title "QS-[[ task_issue ]]: {{title}}" \
