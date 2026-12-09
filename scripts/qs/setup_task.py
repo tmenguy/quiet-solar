@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Set a task up: issue, branch, worktree, agents, launcher.
+"""Set a task up: issue, branch, worktree, agents, and the next phase's session.
 
 Usage::
 
     python scripts/qs/setup_task.py <issue_number> [--title "..."]
     python scripts/qs/setup_task.py --new --title "..." --body-file F --labels kind:K,target:T
     python scripts/qs/setup_task.py --auto
-        [--no-worktree] [--next-cmd "/create-plan"] [--despite-blockers]
+        [--short-name "two or three words"] [--no-worktree] [--next-cmd "/create-plan"] [--despite-blockers]
 
 The issue is an existing one, a new one (``--new``: the body is read
 from ``--body-file``, the labels must declare the lane), or the one
@@ -19,10 +19,19 @@ Before any branch or worktree, the issue's blockers are checked: an open
 blocker, or one closed as "not planned", stops the setup for the user's
 decision, unless ``--despite-blockers``.
 
+Once the worktree exists, the next phase's session is started in the
+background (``launchers/claude.py``): running this script is the user's
+yes to it. Its title ends with ``--short-name`` (else the name stored for
+the task, else the issue title's first three words), which is stored for
+the later hand-offs. ``--no-worktree`` starts nothing.
+
 Output: JSON. Every outcome but a failure carries ``message``, the text
 to show the user as it is. On success it also carries the worktree path,
 the branch, ``links_warning`` (``""``, or why the issue's links could
-not be read: no blocker was checked) and the launcher payload.
+not be read: no blocker was checked) and the launcher's keys:
+``agent``, ``phase_agent_pinned``, ``phase_model``, ``launch_error``
+(why the session did not start, else ``null``: a failed launch is still
+exit 0).
 
 Exit codes: 0 = done; 1 = a failure (a JSON ``error``, an incomplete
 lane declaration included, with its ``missing`` axes); 2 = bad
@@ -44,6 +53,7 @@ import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import what_next  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     UnknownPhaseError,
     phase_name,
@@ -200,12 +210,23 @@ def create_new(title: str, body_file: str, labels: list[str]) -> int:
     return out["issue_number"]
 
 
-def _fail_render(exc: Exception, work_dir: str, issue: int, title: str, next_cmd: str) -> None:
+def _fail_render(
+    exc: Exception,
+    work_dir: str,
+    issue: int,
+    title: str,
+    next_cmd: str,
+    *,
+    launch: bool = True,
+    warnings: list[str] | None = None,
+) -> None:
     """Emit the JSON render-failure error and exit 1.
 
     The branch/worktree already exist, so the remedy is to render by hand
-    and then rebuild the launcher payload from the existing worktree; the
-    ``detail`` names both commands, with the real next phase.
+    and then hand off from the existing worktree; the ``detail`` names both
+    commands, with the real next phase. The hand-off carries ``--launch``
+    (the user already agreed to the session), except for a branch-only
+    setup, which starts none.
     """
     phase = phase_name(next_cmd)
     output_json(
@@ -215,11 +236,91 @@ def _fail_render(exc: Exception, work_dir: str, issue: int, title: str, next_cmd
                 f"{exc}. Remedy: python scripts/qs/render_agents.py --work-dir "
                 f"{work_dir}, then python scripts/qs/next_step.py --next-cmd "
                 f"{phase} --work-dir {work_dir} --issue {issue} --title "
-                f"{title!r} for the launcher"
+                f"{title!r}"
+                + (" --launch" if launch else "")
+                + "".join(f". Warning: {line}" for line in warnings or [])
             ),
         }
     )
     sys.exit(1)
+
+
+def _prepare_record(work_dir: str, issue: int, given: str | None, title: str, *, new_worktree: bool) -> list[str]:
+    """Store the task's short name before the render, so a remedy run after a failed render still has it.
+
+    A new worktree means that the sessions still recorded belong to an
+    earlier setup of the issue, whose worktree was removed without the
+    finish: they are forgotten — otherwise the launch would take one of
+    them for this task's — and returned as warning lines, with the command
+    that removes each. Nothing is removed here.
+    """
+    path = sessions.record_path(work_dir, issue)
+    if path is None:
+        return []
+    with sessions.locked(path):
+        record = sessions.load(path)
+        sessions.resolve_short_name(record, given, title)
+        stale = record["sessions"] if new_worktree else []
+        if stale:
+            record["sessions"] = []
+        sessions.save(path, record)
+    return _stale_warnings(issue, stale)
+
+
+def _forget_sessions(work_dir: str, issue: int) -> list[str]:
+    """Forget the sessions still recorded for ``issue`` and return their warning lines.
+
+    For a failed setup whose worktree was absent before the run, or removed
+    by the run to rebuild it: those sessions are an earlier setup's, and a
+    re-run after a fix by hand would find the worktree "already set up" and
+    keep them. The short name is left as it is; with nothing to forget,
+    nothing is written.
+    """
+    path = sessions.record_path(work_dir, issue)
+    if path is None or not path.exists():
+        return []
+    with sessions.locked(path):
+        record = sessions.load(path)
+        stale = record["sessions"]
+        if stale:
+            record["sessions"] = []
+            sessions.save(path, record)
+    return _stale_warnings(issue, stale)
+
+
+def _stale_warnings(issue: int, stale: list[dict]) -> list[str]:
+    return [
+        f"an earlier setup of #{issue} left a session that may still run: {entry['title']} (claude rm {entry['id']})"
+        for entry in stale
+    ]
+
+
+def _worktree_kept(stdout: str, branch: str) -> bool:
+    """worktree-setup.sh left the worktree as it was: it printed its early-return line.
+
+    A whole line is matched: on the create and rebuild paths git prints
+    commit subjects to stdout (``HEAD is now at <sha> <subject>``).
+    """
+    suffix = f" already set up on {branch} tracking origin/{branch}."
+    return any(line.startswith("Worktree ") and line.endswith(suffix) for line in _lines(stdout))
+
+
+_RECOVERY_LINES = ("Removing tracked worktree to recover...", "Removing stale directory to recover...")
+
+
+def _worktree_rebuilt(stdout: str) -> bool:
+    """worktree-setup.sh removed the existing worktree to rebuild it: it printed one of its recovery lines.
+
+    Read on a failed run: once removed, the worktree is fresh even if the
+    script then fails, so the recorded sessions are an earlier setup's.
+    """
+    return any(line in _RECOVERY_LINES for line in _lines(stdout))
+
+
+def _lines(stdout: str) -> list[str]:
+    """The lines of the script's output. Split on "\n" only: splitlines() also splits on separators a
+    commit subject can hold."""
+    return [line.removesuffix("\r") for line in stdout.split("\n")]
 
 
 def _usage_error(args: argparse.Namespace) -> str | None:
@@ -235,14 +336,19 @@ def _usage_error(args: argparse.Namespace) -> str | None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Set a task up: issue, branch, worktree, launcher")
+    parser = argparse.ArgumentParser(description="Set a task up: issue, branch, worktree, next phase's session")
     parser.add_argument("issue_number", type=int, nargs="?", default=None, help="An existing GitHub issue")
     parser.add_argument("--new", action="store_true", help="File a new issue first")
     parser.add_argument("--auto", action="store_true", help="Set up the issue what_next.py picks")
     parser.add_argument("--title", default=None, help="Issue title")
     parser.add_argument("--body-file", default=None, help="With --new: the issue body")
     parser.add_argument("--labels", default="", help="With --new: comma-separated labels, the lane included")
-    parser.add_argument("--no-worktree", action="store_true", help="Branch only, no worktree")
+    parser.add_argument("--no-worktree", action="store_true", help="Branch only, no worktree, no session")
+    parser.add_argument(
+        "--short-name",
+        default=None,
+        help="Two or three words that end the task's session titles (QS_<N> <phase word> <short name>)",
+    )
     parser.add_argument("--next-cmd", default=None, help="The next phase; by default it follows the lane")
     parser.add_argument(
         "--despite-blockers",
@@ -287,6 +393,7 @@ def main() -> None:
     main_dir = get_main_worktree()
     run_git(["fetch", "origin"], cwd=str(main_dir))
 
+    worktree_kept = False
     if args.no_worktree:
         result = run_git(["branch", branch, "origin/main"], cwd=str(main_dir), check=False)
         if result.returncode != 0 and "already exists" not in result.stderr:
@@ -294,6 +401,9 @@ def main() -> None:
             sys.exit(1)
         work_dir = str(main_dir)
     else:
+        # Absent before the run, the worktree is fresh whatever the script answers.
+        # A failed run also made it fresh when it had removed it to rebuild it.
+        worktree_absent = not get_worktree_dir(issue).exists()
         setup_script = main_dir / "scripts" / "worktree-setup.sh"
         result = subprocess.run(
             ["bash", str(setup_script), str(issue)],
@@ -302,16 +412,24 @@ def main() -> None:
             cwd=str(main_dir),
         )
         if result.returncode != 0:
+            fresh = worktree_absent or _worktree_rebuilt(result.stdout)
+            stale_sessions = _forget_sessions(str(main_dir), issue) if fresh else []
             output_json(
                 {
                     "error": "Worktree setup failed",
-                    "detail": result.stderr.strip() or result.stdout.strip(),
+                    "detail": (result.stderr.strip() or result.stdout.strip())
+                    + "".join(f". Warning: {line}" for line in stale_sessions),
                 }
             )
             sys.exit(1)
+        # The script keeps a worktree only when it is already set up; every
+        # other exit 0 built a new one, so the recorded sessions are an earlier setup's.
+        worktree_kept = _worktree_kept(result.stdout, branch)
         work_dir = str(get_worktree_dir(issue))
 
     title = args.title or issue_title or f"Issue #{issue}"
+    new_worktree = not args.no_worktree and not worktree_kept
+    stale_sessions = _prepare_record(work_dir, issue, args.short_name, title, new_worktree=new_worktree)
 
     # The branch and worktree exist now, so a render failure is fatal: a
     # session would open with no or stale agents. The import is local so a
@@ -328,13 +446,21 @@ def main() -> None:
         )
         render_agents.render_all(work_dir, context=render_context)
     except ImportError as exc:
-        _fail_render(exc, work_dir, issue, title, next_cmd)
+        _fail_render(exc, work_dir, issue, title, next_cmd, launch=not args.no_worktree, warnings=stale_sessions)
     except render_agents.RenderError as exc:
-        _fail_render(exc, work_dir, issue, title, next_cmd)
+        _fail_render(exc, work_dir, issue, title, next_cmd, launch=not args.no_worktree, warnings=stale_sessions)
 
-    # The lane feeds the pin's effortLevel; ``handoff_text`` is the
-    # launcher text the user reads.
-    launcher_payload = claude_launcher.build_payload(work_dir, issue, title, next_cmd=next_cmd, lane=lane)
+    # The lane feeds the pin's effortLevel. A branch-only setup starts no
+    # session and prints no launch text.
+    launcher_payload = claude_launcher.build_payload(
+        work_dir,
+        issue,
+        title,
+        next_cmd=next_cmd,
+        lane=lane,
+        short_name=args.short_name,
+        launch=not args.no_worktree,
+    )
 
     header += [
         f"Task #{issue} set up.",
@@ -343,9 +469,10 @@ def main() -> None:
     ]
     if links_warning:
         header.append(f"  Warning:   {links_warning}")
+    header += [f"  Warning:   {line}" for line in stale_sessions]
     message = "\n".join(header)
-    if launcher_payload.get("handoff_text"):
-        message += "\n\n" + launcher_payload["handoff_text"]
+    if not args.no_worktree:
+        message += "\n\n" + launcher_payload["message"]
 
     output_json(
         {

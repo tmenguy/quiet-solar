@@ -12,8 +12,8 @@ grep-able. The ``qs-<phase>`` convention (every value is
 the mapping stays as an explicit dict so that adding a new phase
 remains a single-line, reviewable change.
 
-Public names (``PHASE_TO_AGENT``, ``phase_name``, ``resolve_agent_for_next_cmd``,
-``UnknownPhaseError``) are intentional — they are imported across modules (``claude.py``,
+Public names (``PHASE_TO_AGENT``, ``PHASE_WORD``, ``phase_name``,
+``phase_word``, ``resolve_agent_for_next_cmd``, ``UnknownPhaseError``) are intentional — they are imported across modules (``claude.py``,
 ``next_step.py``, tests). Ruff's ``PLC2701`` would
 flag underscore-prefixed names as private-import violations.
 """
@@ -126,4 +126,27 @@ def resolve_agent_for_next_cmd(next_cmd: str) -> str:
         return PHASE_TO_AGENT[phase]
     # Pass ``phase`` explicitly so the exception's ``.phase`` attribute
     # records the post-normalization lookup key.
+    raise UnknownPhaseError(next_cmd, sorted(PHASE_TO_AGENT), phase=phase)
+
+
+# QS-466 C2 — the word a session title and a hand-off button use for a phase
+# (``QS_<N> <word> <short name>``, "Start the implem session?"). The mapping
+# is total over ``PHASE_TO_AGENT`` so that no caller needs a "no word"
+# branch; ``setup``, ``finish`` and ``release`` never appear in a title.
+PHASE_WORD: dict[str, str] = {
+    "setup-task": "setup",
+    "create-plan": "plan",
+    "diagnose-task": "diag",
+    "implement-task": "implem",
+    "implement-setup-task": "implem",
+    "finish-task": "finish",
+    "release": "release",
+}
+
+
+def phase_word(next_cmd: str) -> str:
+    """The word of C2 for a ``--next-cmd`` value; ``UnknownPhaseError`` like ``resolve_agent_for_next_cmd``."""
+    phase = phase_name(next_cmd)
+    if phase in PHASE_WORD:
+        return PHASE_WORD[phase]
     raise UnknownPhaseError(next_cmd, sorted(PHASE_TO_AGENT), phase=phase)

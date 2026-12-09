@@ -1,0 +1,1272 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "4cce5b0f570b57cf973f550e0ece5893710934cd",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "21dd30b6371bb63dd6d041b5bd7ba49b611f05c5",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-024": "new",
+        "F-025": "new",
+        "F-026": "new",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-007": "resolved",
+        "F-009": "resolved",
+        "F-011": "resolved",
+        "F-001": "duplicate",
+        "F-006": "duplicate"
+      }
+    },
+    {
+      "n": 3,
+      "head": "b9e629a9ee88ccbb9ef51e1d9594c560982f04d9",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-027": "new",
+        "F-028": "new",
+        "F-029": "new",
+        "F-030": "new",
+        "F-031": "new",
+        "F-032": "new",
+        "F-012": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-016": "resolved",
+        "F-021": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/claude.py:remove_session / scripts/qs/finish_task.py:_close_sessions",
+      "title": "claude rm runs with the inherited cwd, possibly the removed worktree",
+      "note": "_remove_worktree does os.chdir(task.main_dir) before it removes the worktree (finish_task.py:293), so _close_sessions, called afterwards at :481 and :522, inherits the main checkout as its cwd. With --keep-worktree the worktree still exists.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/finish_task.py:293",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-2)"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/claude.py:launch_session",
+      "title": "backgrounded line searched in stdout only; an exit-0 launch without it is reported as not started and offers a relaunch",
+      "note": "The code does what C1 and AC-5 say: success is exit 0 plus a stdout line starting with backgrounded. The story checked that the CLI prints this line on stdout (story:237), so the scenario is hypothetical. Decide: keep C1 as written, or change C1/AC-5 to also search stderr and, on exit 0 with no id, say the session may have started.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/launchers/claude.py:494",
+      "reproduces_when": "a claude CLI that prints the backgrounded line on stderr, or exits 0 with empty stdout (the 2.1.335 CLI probed in the story prints it on stdout)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/finish_task.py:_close_sessions (scripts/qs/launchers/sessions.py:load)",
+      "title": "An unusable session record is deleted silently, leaving its sessions running",
+      "note": "load returns an empty record with only a stderr warning (sessions.py:74-76). _close_sessions then removes nothing and unlinks the file (finish_task.py:435), and done has no warning. It needs a hand-edited file: save() is atomic (os.replace), so a crash mid-write does not truncate the file.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/finish_task.py:422",
+      "reproduces_when": "QS_<N>.json is hand-edited so that one entry has an extra or missing key (sessions.py:50), and the task then finishes with done",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/finish_task.py:421"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/claude.py:641-646 (build_payload)",
+      "title": "[discuss] The D21 already-running guard fails open when `claude agents --json` cannot be read",
+      "note": "listed_sessions() returns {} on failure (claude.py:505-512), so running is None and launch_session runs (claude.py:603-605). C5 allows 'empty on any failure'. Decide: keep this (fail open, so a second session can start), or refuse the launch with a launch_error when the record holds a session of this phase but the listing could not be read (this changes C5).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/claude.py:602",
+      "reproduces_when": "the record holds a live implement-task session, next_step.py --launch runs again, and `claude agents --json` times out or exits non-zero",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Refuse the launch when the record holds a session of this phase and the listing cannot be read: launch_error says the state is unknown, plus the manual line; C5 gains this case"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/launchers/claude.py:609"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/claude.py:642 (build_payload)",
+      "title": "Already-running check compares exact phase names, not phase words",
+      "note": "Raised: the check compares entry['phase'] == phase, and C2 maps both implement phases to implem, so a second implement session on the same worktree starts. That is the case D21 exists to prevent. A target change between hand-offs is a situation the story does not claim to handle, hence should-fix and not must-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/claude.py:601",
+      "reproduces_when": "an implement-setup-task session is recorded and still listed, the task's target changes, and the planner hands off again to implement-task",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/launchers/claude.py:607"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/claude.py:475-476, scripts/qs/utils.py:last_line",
+      "title": "launch_error may be 'Starting background service…' from stderr",
+      "note": "This follows the design's error order (story:324, stderr first). Only the error text gets worse: the manual command is still printed.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/utils.py:58",
+      "reproduces_when": "claude --bg exits non-zero with only 'Starting background service…' on stderr and the real reason on stdout",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-9)"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/claude.py:641-646, scripts/qs/setup_task.py:342",
+      "title": "A stale record makes a re-setup point at an old session",
+      "note": "Raised: only finish_task.py deletes the record, which lives in the git common dir. The old session keeps running after its worktree is removed (story:257-259), so the re-setup answers 'already running' and starts nothing. A cleanup without the finish is not a path the story claims to handle.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/claude.py:603",
+      "reproduces_when": "the task is removed with cleanup_worktree.py (no finish) while its plan session is still listed, then setup_task.py <N> runs again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:251"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:226-230 (_fail_render)",
+      "title": "Render remedy command uses repr quoting, now executed with --launch",
+      "note": "Real but harmless: the short name is stored before the render (setup_task.py:342), so a mangled --title changes nothing in the session, and a parse error is visible to the agent before anything starts. The quoting predates this PR.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:230",
+      "reproduces_when": "the agent render fails for an issue whose title holds both ' and \", or ' and $VAR",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/finish_task.py:519, 158-169",
+      "title": "Sequential claude rm calls (30 s each) can push the finish past the 300 s Bash timeout",
+      "note": "The removals run one after another with a 30 s timeout each (claude.py:523), inside the 300000 ms command timeout set by qs-finish-task.md.j2:47. A rerun goes through the merged path, so nothing is lost. It needs a hung service, which the story does not claim to handle.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/finish_task.py:426",
+      "reproduces_when": "the background service hangs, 3 or more sessions are recorded, and CI turns green late in the 180 s wait of the run that merges",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/finish_task.py:439"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-finish-task.md.j2 (The loop, done bullet)",
+      "title": "[discuss] qs-finish-task's done bullet asks 'Close this session?', in tension with C8 and AC-10",
+      "note": "The bullet exists but has no harmful scenario. In sub-agent mode, lines 40-41 say 'Never ask the user', so the sub-agent only returns the JSON. A by-hand session is never recorded, so close_session is null and the bullet never fires. The tools stay Bash and Read (AC-10 holds). Decide: keep the bullet, limit it to runs outside sub-agent mode, or drop it and leave the closing question to the parent (C8).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/qs-finish-task.md.j2:59",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_finish_task.py:915 (test_a_session_already_gone_is_fine)",
+      "title": "AC-14's 'already gone' test never exercises 'No session matching'",
+      "note": "The fixture's fake remove_session returns None for any id (lines 300-304), so the test named for AC-14 checks only the success path. 'No session matching' is covered only at test_claude_launcher.py:2086-2087, which AC-14 does not name. The fix that leaves the AC unchanged: send this test through the real remove_session with a faked `claude rm` answer.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_finish_task.py:300",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_finish_task.py:928"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/qs/setup_task.py:356 (_prepare_record, new_worktree=not args.no_worktree)",
+      "title": "A setup re-run on an existing worktree forgets the live sessions and starts a second one",
+      "note": "Traced: new_worktree is true for every setup that is not --no-worktree. _prepare_record then empties sessions (setup_task.py:251-254), and build_payload starts a second session (claude.py:607-617). This breaks C5/D21, and the Design (story:366) says the forgetting happens only 'when it creates a worktree'. It came in with the F-007 fix. F-007's own scenario is resolved, so this is a new defect, not a reopen.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:356",
+      "reproduces_when": "setup_task.py 466 --short-name x runs again while the QS_466 worktree is healthy (worktree-setup.sh:131-133 exits 0 'already set up') and its recorded plan session is still listed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:372"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/finish_task.py:_close_sessions",
+      "title": "Without CLAUDE_CODE_SESSION_ID the finish removes the session it runs in",
+      "note": "The code path is real, but it is the behaviour C6/AC-13 specify ('otherwise every session is removed'). Only claude --bg sessions are recorded, and in them the variable is set: story facts:257-259, and V7 passed in the PR description. No concrete trigger is shown. Decision: keep AC-13 as written, or change C6/AC-13 so the finish skips removal, or falls back to session_id, when the variable is missing.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/finish_task.py:429",
+      "reproduces_when": "a recorded (claude --bg) implem session whose Bash environment lacks CLAUDE_CODE_SESSION_ID",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:356-375 (_prepare_record + _fail_render)",
+      "title": "The stale-session ids are lost when the render fails",
+      "note": "The cleared record is saved at :254. _fail_render (:213-234) prints no stale lines. It needs a cleanup without the finish plus a render failure: neither is a path the story claims to handle. The ids can still be found with claude agents.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:254",
+      "reproduces_when": "the record holds sessions of an earlier setup whose worktree was removed without the finish, the worktree is recreated, and render_agents raises RenderError or jinja2 is missing",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:390"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/claude.py:launch_session/_claude (LAUNCH_TIMEOUT_S)",
+      "title": "[discuss] A launch that times out or fails after the session was created leaves it unrecorded, and the manual line starts a second one",
+      "note": "On a timeout or non-zero exit, nothing is recorded and the fourth form offers the manual line (:480-494, :550), as AC-5 specifies. Whether claude --bg can create the session and still fail is not provable here: the story measured a return in about 1 s. This is a sibling of F-002 (exit 0 with no id), which the user skipped. Decision: (a) after a failed launch, look in claude agents --json for a new session in work_dir or with the title, and record it; (b) keep the behaviour and change the fourth form to say 'check claude agents before running this'. Both change C5/AC-5.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/launchers/claude.py:490",
+      "reproduces_when": "claude --bg creates the session but is killed by the 60 s timeout, or exits non-zero after spawning it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Option (b): keep the behaviour; the failed-launch form tells the user to check claude agents before running the manual line (C5/AC-5 text)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "accepted",
+          "note": "duplicate: qs-review-edge-case-hunter (C-5)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/launchers/claude.py:551"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/claude.py:build_payload (load -> launch -> save)",
+      "title": "No lock on the session record: two concurrent launches can both start and one entry is lost",
+      "note": "Raised from nice-to-have: there is no lock between load and save. Two concurrent runs can start two implem sessions on one worktree, and the last save drops one entry. Concurrent runs are a situation the story does not claim to handle, so this is should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/claude.py:597",
+      "reproduces_when": "two next_step.py --launch runs for the same issue overlap between load (:597) and save (:621)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/launchers/claude.py:600"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/finish_task.py:_close_sessions (ThreadPoolExecutor)",
+      "title": "Parallel claude rm has no upper bound on workers",
+      "note": "No concrete failure: a record usually holds two or three entries.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/claude.py:_launch_message (running branch)",
+      "title": "'Already running' gives no way into an archived session",
+      "note": "Harmless: nothing starts and nothing is lost, harness.md says how to find such a session, and ghost sessions are follow-up F2 (#498). Adding the claude attach line changes the text of C5's second form. Decision: keep the form, or add 'In a terminal: claude attach <id>'.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/claude.py:539",
+      "reproduces_when": "the recorded implem session was archived from the phone (still listed), then the planner hands off with --launch again",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/finish_task.py:_close_sessions (rerun after --keep-worktree)",
+      "title": "A finish rerun after --keep-worktree no longer offers 'Close this session?'",
+      "note": "Harmless: the user already answered the question on the first run and nothing is lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/finish_task.py:419",
+      "reproduces_when": "finish_task.py --keep-worktree ends done, the user answers Keep it open, then runs the finish again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/sessions.py:116-119 (resolve_short_name)",
+      "title": "[discuss] The short name has a fourth fallback ('task') that C3 does not list",
+      "note": "Lowered from must-fix: C3 does not define the empty-title case, so the fallback breaks no stated rule, and without it the title would end in a space. Decision: add 'else task' to C3, or drop the fallback.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/sessions.py:118",
+      "reproduces_when": "next_step.py --title '' (or whitespace) with no --short-name and no stored name; setup_task.py never passes an empty title (setup_task.py:355)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_setup_task.py (AC-9)",
+      "title": "AC-9 'prints C5's keys' is asserted for three of the five keys",
+      "note": "No setup test asserts phase_agent_pinned or phase_model. The code passes them through (setup_task.py:408), so this is a test gap, like F-011.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_setup_task.py:776",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_setup_task.py:857"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-466.story.md (Design, scripts/qs/launchers/claude.py) vs claude.py:486",
+      "title": "[discuss] The Design names launch(work_dir, argv); the code names it launch_session",
+      "note": "Lowered: the mismatch is a name in the Design section only, and behaviour and error order match claude.py:486-500. Decision: rename it in the story text to launch_session, or leave it.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/QS-466.story.md:323",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 2,
+      "source": "code-review",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/finish_task.py:423 (_close_sessions)",
+      "title": "The finish identifies its own session by id prefix, not the stored full session_id",
+      "note": "Hypothetical CLI change. The prefix test is what C6 specifies, and the story checked that id is the first eight characters of sessionId (story:245-246).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 2,
+      "source": "code-review",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/finish_task.py:435 (_close_sessions)",
+      "title": "The record is deleted even when some claude rm failed, so a rerun cannot retry",
+      "note": "Matches AC-12/AC-14: the failure is a warning in done that names claude rm <id> (:445-448), so nothing is lost. Keeping failed entries would change AC-12 ('the record file is deleted'). Decision: keep it, or keep the entries whose removal failed and delete the file only when it is empty.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/finish_task.py:450",
+      "reproduces_when": "claude rm of the plan session times out during a done run",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 2,
+      "source": "code-review",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/claude.py:600 (build_payload launch=True)",
+      "title": "launch=True starts a background session for any phase, finish-task and release included",
+      "note": "The setup prompt never passes --next-cmd, so this needs a deliberate command. On a fresh worktree a finish with no PR only abandons an empty task, and 'starting this phase by hand' is a merge authorization the story already lists. Refusing other phases changes C5 ('always launches the next phase's session'). Decision: keep it, or allow only the plan, diag and implement phases.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/claude.py:604",
+      "reproduces_when": "setup_task.py <N> --next-cmd finish-task typed by hand",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 2,
+      "source": "code-review",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:307",
+      "title": "Diagnosis exits 2/3 always print 'committed and pushed', even after an early exit with no story",
+      "note": "This contradicts planner-issues.md:83-86, but the only effect is a wrong status line before the finish offer: nothing is lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:307",
+      "reproduces_when": "a diagnosis ends at exit 3 early with no story file written",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/sessions.py:113-114 (locked)",
+      "title": "An OSError from flock escapes locked() and fails the hand-off and the setup",
+      "note": "Traced: only mkdir/open sit in the try at sessions.py:107-112. flock at :114 is outside it, which goes against the docstring and the Design rule that a record that cannot be located or saved never fails the call. It needs a filesystem the story does not claim to handle, so should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/sessions.py:114",
+      "reproduces_when": "the git common dir that holds qs-sessions/ is on a filesystem where flock raises OSError (ENOTSUP/ENOLCK, e.g. some SMB/NFS/FUSE mounts); build_payload or _prepare_record then raises instead of running unlocked",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-028",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:240 (_fail_render)",
+      "title": "The render-failure warnings are glued to the remedy command with '. Warning:'",
+      "note": "Lowered: warnings are non-empty only when new_worktree is true, and so is launch, so only the '--launch.' case can happen. The setup agent runs the commands of detail (qs-setup-task.md.j2:114). A copied '--launch.' gets a visible argparse error before anything starts, and nothing is lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:241",
+      "reproduces_when": "render_agents raises RenderError/ImportError on a newly created worktree while the record held earlier sessions; detail ends '... --launch. Warning: an earlier setup ...'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:353 (worktree_existed)",
+      "title": "A worktree that existed but is rebuilt by worktree-setup.sh keeps the stale sessions",
+      "note": "Traced: exists() is true for a directory that worktree-setup.sh then rebuilds (rm -rf / worktree remove --force). The code's own comment (:351-352) and the Design say only an 'already set up' exit keeps the sessions. F-012 and F-007's own scenarios still hold, so this is new. It needs a hand-changed branch or upstream in the worktree, so should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:353",
+      "reproduces_when": "the record holds an earlier plan session that is still listed, and the clean QS_<N> worktree is on another branch or has no upstream. setup_task.py <N> runs again: worktree-setup.sh:230-251 removes and rebuilds it and exits 0, but new_worktree is False (setup_task.py:372), so build_payload answers 'already running'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-030",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/claude.py:600 (build_payload lock)",
+      "title": "The record lock can be held ~120 s and a second caller waits without a bound",
+      "note": "Real (blocking LOCK_EX, no timeout) but harmless: it needs concurrent hand-offs. The first one starts and records its session, and the killed second one would only have answered 'already running'.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/sessions.py:114",
+      "reproduces_when": "two next_step.py --launch for one issue overlap while claude agents --json / claude --bg are slow",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-031",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:260 + scripts/qs/launchers/claude.py:600",
+      "title": "Two parallel setups of one new issue can wipe each other's session",
+      "note": "Only a millisecond race reaches it. Otherwise both `git worktree add` calls collide and one setup exits 1 before _prepare_record (setup_task.py:361). B would also warn about A's session with its claude rm line.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/setup_task.py:353",
+      "reproduces_when": "setup B's exists() sees no worktree, yet milliseconds later its worktree-setup.sh:75-133 finds setup A's worktree fully set up and pushed, and A's build_payload saves before B's _prepare_record",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-032",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/finish_task.py:418-450 (_close_sessions)",
+      "title": "The finish reads and deletes the record without the lock; the .lock file is never removed",
+      "note": "Real, but it needs a hand-off running during the finish. The record that comes back still lists the session, and a later re-setup warns about it with claude rm. The leftover .lock file is clutter only.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/finish_task.py:421",
+      "reproduces_when": "a next_step.py --launch for the task saves the record while the finish's done run is between read (:421) and unlink (:450)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-027"
+      ],
+      "outcome": "filed",
+      "issue": 500,
+      "title": "The session record lock fails the hand-off on a filesystem without flock"
+    },
+    {
+      "keys": [
+        "F-029"
+      ],
+      "outcome": "filed",
+      "issue": 501,
+      "title": "A setup that rebuilds an existing worktree keeps the earlier setup sessions"
+    }
+  ]
+}

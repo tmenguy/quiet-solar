@@ -7,9 +7,13 @@ what it hands to the next phase. Every lane follows this file except
 [harness.md](harness.md); the pipeline's shape is in
 [overview.md](overview.md).
 
-Every phase that ends in a worktree hands off with
-`scripts/qs/next_step.py` and prints its `handoff_text`; the user opens
-the next phase in a new session.
+A task runs in two sessions the pipeline starts: the planner's and the
+implement agent's. Each hand-off is one question with a button ("Start
+the implem session?"); on yes, `scripts/qs/next_step.py --launch` starts
+the next phase's session in the background, and it starts working at
+once. On no it starts nothing, and the planner prints the `message` that
+says how to start it by hand. The finish is not a session: the implement
+session runs it as a sub-agent ([harness.md](harness.md)).
 
 ---
 
@@ -18,13 +22,19 @@ the next phase in a new session.
 **Runs on**: the main checkout.
 **Input**: free text, a plan file (`--plan <path>`), an existing issue
 (`--issue N`), or `--auto` (the issue `what_next.py` picks).
-**Does**: the agent writes the issue title and chooses the lane (asking
-the user when the request does not name it), then
-`python scripts/qs/setup_task.py` does the rest: files the issue
-(`--new`, with the lane labels), checks its blockers, creates and pushes
-branch `QS_<N>`, creates the worktree `<repo>-worktrees/QS_<N>/` with
-copies of the main checkout's caches, renders the agents and pins the
-next phase.
+**Does**: `/setup-task` runs in the session that receives it, not as a
+sub-agent, so that setup can ask. Before anything is created the agent
+proposes the lane (from the request, or from the issue's labels) and a
+short name of two or three words, in one question: "Set up as `<kind>` ·
+`<target>`, sessions named "`<short name>`", and start the `<phase
+word>` session?". The yes covers the setup and the launch; "Change
+something" asks what to change, then goes on. Then
+`python scripts/qs/setup_task.py --short-name …` does the rest: files
+the issue (`--new`, with the lane labels), checks its blockers, creates
+and pushes branch `QS_<N>`, creates the worktree
+`<repo>-worktrees/QS_<N>/` with copies of the main checkout's caches,
+renders the agents, pins the next phase and starts its session (not
+with `--no-worktree`).
 **Stops** (exit 3, nothing created) on an open blocker or one closed as
 "not planned", unless `--despite-blockers`; or when `--auto` finds
 nothing to start. See [issue-links.md](issue-links.md).
@@ -77,7 +87,7 @@ The planner drives a loop the user steers:
   plan does in concrete cases); if the plan changed since the last review
   or critical findings are open, the planner says so and the user decides
   whether to review again; file the split, if any; commit and push the
-  story; hand off.
+  story; ask "Start the implem session?".
 
 The planner writes no code. Its edit scope is the story, its review
 record and `.qs/explain/`.
@@ -96,7 +106,7 @@ review ledger is written only by `review_ledger.py`.
 **Output**: a PR (summary, quality checklist, risk assessment), reviewed
 and fixed, its follow-ups offered, and one PR comment summarising the
 review.
-**Next phase**: `finish-task`.
+**Next phase**: none — the finish runs inside this session.
 
 1. Read the story. When the branch already has an open PR, go straight
    to the review loop (step 5): it resumes from the ledger.
@@ -119,13 +129,20 @@ review.
    A fix that would change a `Contracts` entry or an acceptance criterion
    is the user's decision. The loop ends with the follow-up offer and
    `review_ledger.py finish`.
-6. Hand off to `finish-task`.
+6. Ask "Finish the task? It merges the PR as soon as CI is green." On
+   yes, spawn the `qs-finish-task` sub-agent; it returns the JSON of
+   `finish_task.py`'s last run. On `done` print the report and, when
+   `close_session` is set, ask "Close this session?"; on `blocked` fix
+   what blocks here and ask again; on `question` ask it and spawn the
+   sub-agent again with the chosen `run` command; on `error` stop.
 
 ---
 
 ## `finish-task` (`qs-finish-task`)
 
-**Runs on**: the worktree, which it removes.
+**Runs on**: the worktree, which it removes — as a sub-agent of the
+implement session (or of a diagnosis that leaves the bug without a fix),
+or by hand with `/finish-task`.
 **Input**: the task's PR, if any.
 **Does**: a script owns the sequence. With an open PR it waits for CI,
 checks that the PR is ready (every check green or skipped, not a draft,
@@ -133,15 +150,19 @@ no conflict, nothing in the worktree that is not in the PR), merges the
 head it validated, updates the main checkout, re-renders its agents and
 refreshes its testmon baseline; then it deletes the remote branch and
 removes the worktree. Without a PR, or with a closed one, it only cleans
-up.
+up. A run that ends `done` also removes the sessions the pipeline
+started for the task, but the one it runs in, and deletes their record;
+its `close_session` is the command that removes that last one, which
+the session runs on the user's yes to "Close this session?".
 **Output**: what was merged and removed; after a merge, the issues it
 unblocked (`what_next.py --unblocked-by <N>`) with the command to start
 one, and a reminder to release when production code changed.
 **Next phase**: none. `release` is a separate decision, from the main
 checkout.
 
-Launching `finish-task` is the authorization to merge: the agent does
-not ask again when CI is green. It stops and asks when CI is red, the PR
+The user's yes to "Finish the task?", their later request to finish it,
+or starting `finish-task` by hand, is the authorization to merge: the
+agent does not ask again when CI is green. It stops and asks when CI is red, the PR
 cannot merge, the worktree holds local work, or GitHub cannot be read;
 it merges past a check only on the user's explicit words.
 

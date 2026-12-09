@@ -292,7 +292,21 @@ Skip the second line when no review was run: the record does not exist.
 When there is nothing to commit — FINALIZE run again after a failed
 push — skip the commit and still push.
 
+[% if plan %]
 [% call m.handoff(next_phase) %]
-✅ [[ "Story" if plan else "Diagnosis" ]] committed and pushed to [[ task_branch ]].
+✅ Story committed and pushed to [[ task_branch ]].
 [% endcall %]
+[% else %]
+**Exit 1, a fix.** Hand off to the fix:
+
+[% call m.handoff(next_phase) %]
+✅ Diagnosis committed and pushed to [[ task_branch ]].
+[% endcall %]
+
+**Exits 2 and 3, no fix.** There is no session to start: print
+`✅ Diagnosis committed and pushed to [[ task_branch ]].`, then offer the
+finish, which removes the worktree and the remote branch.
+
+[[ m.finish_offer("cleanup") ]]
+[% endif %]
 [% endblock %]

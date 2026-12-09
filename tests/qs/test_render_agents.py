@@ -731,3 +731,13 @@ def test_render_parent_load_error_wrapped(tmp_path: Path) -> None:
             tmp_path, context=_synthetic_context(tmp_path),
             out_root=tmp_path / "o", templates_dir=tdir,
         )
+
+
+def test_render_context_carries_the_phase_words(tmp_path) -> None:
+    """QS-466: the templates name a phase's session with the launcher's own word."""
+    import render_agents
+    from launchers.phases import PHASE_WORD
+
+    ctx = render_agents.build_render_context(tmp_path, bound=False, fetch=False)
+    assert ctx["phase_words"] == PHASE_WORD
+    assert ctx["phase_words"] is not PHASE_WORD

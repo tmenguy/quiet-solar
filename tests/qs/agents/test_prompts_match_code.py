@@ -119,3 +119,55 @@ def test_verifier_judges_every_evidence_line_of_the_fit_auditor() -> None:
     text = (agents_dir() / f"{VERIFIER}.md").read_text(encoding="utf-8")
     verdicts = _section(text, "2. **Verdicts.**", "3. **Grade.**")
     assert not [label for label in labels if f"`{label}:`" not in verdicts]
+
+
+PLANNERS = ("qs-create-plan", "qs-diagnose-task")
+FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "qs-diagnose-task")
+
+
+def test_the_planners_can_launch_the_implement_phase() -> None:
+    """QS-466 AC-11: each planner asks the implem question and calls next_step.py, with --launch on a yes."""
+    from launchers.phases import PHASE_WORD  # type: ignore[import-not-found]
+
+    source = (REPO_ROOT / "scripts" / "qs" / "next_step.py").read_text(encoding="utf-8")
+    assert '"--launch"' in source  # the flag scan reads only the command line, not the prose
+    for stem in PLANNERS:
+        text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
+        assert "scripts/qs/next_step.py" in text, stem
+        assert "--launch" in text, stem
+        assert f"Start the {PHASE_WORD['implement-task']} session?" in text, stem
+
+
+def test_the_finish_is_offered_not_handed_off() -> None:
+    """QS-466 AC-11: no prompt hands off to finish-task with next_step.py; the finish runs as a sub-agent."""
+    handing_off = sorted(
+        name for name, text in _prompts().items() if re.search(r'--next-cmd\s+"?/?finish-task', text)
+    )
+    assert not handing_off, handing_off
+    for stem in FINISH_OFFERERS:
+        text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
+        assert "Finish the task?" in text, stem
+        assert "`qs-finish-task`" in text, stem
+        assert "scripts/qs/finish_task.py" in text, stem
+
+
+@pytest.mark.parametrize("stem", FINISH_OFFERERS)
+def test_the_finish_statuses_are_known_to_its_callers(stem: str) -> None:
+    """QS-466 AC-21: every status finish_task.py ends a sub-agent's run on is acted on by the caller."""
+    import finish_task  # type: ignore[import-not-found]
+
+    final = set(finish_task.EXIT_CODES) - {"waiting"}
+    assert final == {"done", "question", "blocked", "error"}
+    text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
+    for status in final:
+        assert f"- **`{status}`**" in text, (stem, status)
+    for key in ("`answers`", "`run`", "`close_session`", "Close this session?"):
+        assert key in text, (stem, key)
+
+
+def test_the_finish_states_its_answer_format() -> None:
+    """QS-466 AC-21: qs-finish-task, run as a sub-agent, ends with the JSON object in one fenced block."""
+    text = (agents_dir() / "qs-finish-task.md").read_text(encoding="utf-8")
+    assert "## Run as a sub-agent" in text
+    assert "fenced `json` block" in text
+    assert "Never\nask the user" in text or "Never ask the user" in text

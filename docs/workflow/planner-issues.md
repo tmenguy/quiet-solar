@@ -57,8 +57,10 @@ another task — is ignored.
 
 ## Leaving a bug without a fix
 
-`qs-diagnose-task` ends without a fix in two cases. Both hand off to
-`finish-task`, which then only cleans up.
+`qs-diagnose-task` ends without a fix in two cases. Both offer the
+finish ("Finish the task? It removes the worktree and the remote
+branch."), run as a `qs-finish-task` sub-agent on the user's yes, which
+then only cleans up.
 
 - **Superseded** — the Iceberg issue replaces this bug. Close this issue
   with a comment that links the superseding one
@@ -72,13 +74,13 @@ another task — is ignored.
 
 **An open fix PR.** A fix may already have been tried, the user coming
 back to diagnose after its review. Run `python scripts/qs/context.py`:
-when `pr_number` is not null, close that PR before the hand-off —
+when `pr_number` is not null, close that PR before offering the finish —
 `gh pr close <pr_number> --comment "superseded — see issue"` — because
 `finish-task` merges an open PR as soon as its CI is green. If the close
 fails, tell the user that the PR is still open and would be merged, and
-stop before the hand-off.
+stop before offering the finish.
 
 **The commit.** When no story was written (an early exit), skip the
 commit: the issue comment, or the superseding issue, is the record. The
-first line of the hand-off report is then
+line printed before the finish offer is then
 `✅ Diagnosis posted to the issue (no story file).`

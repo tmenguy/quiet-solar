@@ -114,7 +114,7 @@ def test_next_step_exits_zero_on_happy_path(monkeypatch: pytest.MonkeyPatch, cap
     import next_step  # type: ignore[import-not-found]
 
     def build_payload(*_args: object, **_kwargs: object) -> dict:
-        return {"same_context": "x", "new_context": "y"}
+        return {"launch_error": None, "message": "y"}
 
     monkeypatch.setattr(next_step.claude_launcher, "build_payload", build_payload)
     _set_argv(monkeypatch)
@@ -123,4 +123,4 @@ def test_next_step_exits_zero_on_happy_path(monkeypatch: pytest.MonkeyPatch, cap
         next_step.main()
     assert excinfo.value.code == 0
 
-    assert json.loads(capsys.readouterr().out) == {"same_context": "x", "new_context": "y"}
+    assert json.loads(capsys.readouterr().out) == {"launch_error": None, "message": "y"}

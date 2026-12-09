@@ -43,7 +43,7 @@ import context as context_mod  # type: ignore[import-not-found]
 import jinja2
 import models  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
-from launchers.phases import PHASE_TO_AGENT  # type: ignore[import-not-found]
+from launchers.phases import PHASE_TO_AGENT, PHASE_WORD  # type: ignore[import-not-found]
 
 from utils import get_issue_from_branch, run_git  # type: ignore[import-not-found]
 
@@ -224,6 +224,9 @@ def build_render_context(
         "task_story": f"docs/stories/QS-{issue}.story.md" if bound_task else "docs/stories/QS-<N>.story.md",
         "model": model,
         "facts_state": facts_state,
+        # QS-466: the word of a phase in session titles and hand-off buttons.
+        # A template indexes it with a phase name written in the template.
+        "phase_words": dict(PHASE_WORD),
     }
 
 

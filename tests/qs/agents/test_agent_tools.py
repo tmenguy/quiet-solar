@@ -17,7 +17,9 @@ import render_agents  # type: ignore[import-not-found]  # isort: skip
 PLANNERS = ("qs-create-plan", "qs-diagnose-task")
 IMPLEMENT_AGENTS = ("qs-implement-task", "qs-implement-setup-task")
 # The agents that talk to the user: they hold the question tool, nobody else does.
-INTERACTIVE_AGENTS = (*PLANNERS, *IMPLEMENT_AGENTS)
+# QS-466: setup asks its one question too; qs-finish-task, which usually runs as a
+# sub-agent, the reviewers and qs-release do not hold it.
+INTERACTIVE_AGENTS = (*PLANNERS, *IMPLEMENT_AGENTS, "qs-setup-task")
 VERIFIER = "qs-review-finding-verifier"
 # Sub-agents that read the repository and must not change it.
 READ_ONLY_REVIEWERS = (
@@ -49,6 +51,7 @@ def test_reviewers_that_read_the_repo_cannot_change_it(stem: str) -> None:
 
 def test_question_tool_is_held_by_the_interactive_agents_only() -> None:
     assert set(INTERACTIVE_AGENTS) <= render_agents.ORCHESTRATORS
+    assert {"qs-finish-task", "qs-release"} <= render_agents.ORCHESTRATORS - set(INTERACTIVE_AGENTS)
     for stem in ALL_AGENTS:
         assert ("AskUserQuestion" in _claude_tools(stem)) is (stem in INTERACTIVE_AGENTS), stem
 

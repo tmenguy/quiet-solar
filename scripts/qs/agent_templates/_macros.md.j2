@@ -18,11 +18,32 @@ lane follows the default flow, the one this prompt describes. An empty
 user. [[ "This phase can go on without them." if tail == "readonly" else "The quality gate fails until they are set; its message gives the\ncommands, and the lane is the user's choice." ]]
 [%- endif -%]
 [%- endmacro -%]
-{#- The phase handoff. Call it as `[% call m.handoff("<next_cmd>") %]` with
-    the banner lines as the body. The user-facing block is the launcher's
-    `handoff_text` (scripts/qs/launchers/claude.py), printed verbatim. -#}
+{#- The hand-off of a planner to an implement phase (QS-466). Call it as
+    `[% call m.handoff("<next_cmd>") %]` with the banner lines as the body.
+    The question is "Start the implem session?" whatever `next_cmd` is, a
+    runtime placeholder included: both planners hand off to an implement
+    phase. The command is written once (the tests count it). -#}
 [% macro handoff(next_cmd) %]
 [% set banner = caller() | trim %]
+[% if banner %]
+Print:
+
+```text
+[[ banner ]]
+```
+
+[% endif %]
+Then ask one question with the question tool, options `Start it` ·
+`Not now`:
+**"Start the [[ phase_words["implement-task"] ]] session?"**
+
+On `Start it`, run the command below with `--launch` added at
+its end: it starts the next phase's session in the background, in the
+worktree, as the phase's agent, with Remote Control on, and that session
+starts working at once. On `Not now`, or in a session without the
+question tool, run it as it is: it renders the agents and pins the phase,
+and starts nothing. Give it a timeout of 300000 ms.
+
 ```bash
 python scripts/qs/next_step.py \
     --next-cmd "[[ next_cmd ]]" \
@@ -32,17 +53,61 @@ python scripts/qs/next_step.py \
 ```
 
 `{{title}}` is the issue's current title[[ (", and `" ~ next_cmd ~ "` the phase you resolved above") if next_cmd.startswith("{{") else "" ]].
-Print the report below, with the `handoff_text` of the JSON in place of
-`<handoff_text>`, unchanged. When the command fails, or its JSON has no
-`handoff_text`, show its raw output instead.
+Print the `message` of its JSON as it is: it says whether the session
+started, is already running, or how to start it by hand. When the
+command fails, or its JSON has no `message`, show its raw output
+instead. After a `Not now`, tell the user that "start the next phase"
+starts it later: you then run the command again with `--launch`.
+[% endmacro %]
+{#- The finish, offered at the end of a phase and run as a sub-agent of
+    this session (QS-466 C7, C8). `kind` is "merge" for the implement
+    agents and "cleanup" for a diagnosis that leaves the bug without a
+    fix. -#}
+[% macro finish_offer(kind) %]
+[% set question = "Finish the task? It merges the PR as soon as CI is green." if kind == "merge" else "Finish the task? It removes the worktree and the remote branch." %]
+Ask one question with the question tool, options `Finish it` ·
+`Not now`:
+**"[[ question ]]"**
+
+The user's yes — or their later "finish the
+task" — is the authorization to [[ "merge the PR once CI is green" if kind == "merge" else "remove the worktree and the remote branch" ]]:
+never run the finish without it. On `Not now`, stop, and tell the user
+that "finish the task" runs it later. In a session without the question
+tool, print `/finish-task` for the user to run, and stop.
+
+**The finish runs as a sub-agent.** On the yes, spawn `qs-finish-task`
+with the `Agent` tool and this prompt, `<command>` being
+`python scripts/qs/finish_task.py --work-dir "[[ task_worktree ]]"` the
+first time:
 
 ```text
-[% if banner %]
-[[ banner ]]
-
-[% endif %]
-<handoff_text>
+Run the finish of this task: <command>
+Give each run a timeout of 300000 ms, and run its `run` command again
+while it answers `waiting`. Stop at the first `done`, `question`,
+`blocked` or `error`. Never ask the user, and never edit, commit or push
+yourself: every change is made by finish_task.py. End your answer with
+that last JSON object, unchanged, in one fenced `json` block; for
+`blocked`, say above the block what failed and what would fix it.
 ```
+
+Act on the `status` of that JSON:
+
+- **`done`** — print `message` as it is, outside any code fence. When
+  `close_session` is not `null`, ask **"Close this session?"**, options
+  `Close it` · `Keep it open`; on `Close it`, run `close_session`. The
+  worktree is gone by then: the first Bash command is refused
+  ("Working directory … no longer exists") and the shell moves to the
+  home directory, so run `close_session` again, unchanged.
+- **`blocked`** — nothing was merged or removed. Say what blocks, from
+  the sub-agent's answer, and fix it in this session[[ ": as a review fix is fixed, a failing test first when code changes, the gate, a commit, a push" if kind == "merge" else "" ]].
+  Then ask "Finish the task?" again.
+- **`question`** — ask the user `question`, with the `answers` as the
+  options. Then spawn the sub-agent again with the `run` command of the
+  answer chosen as `<command>`; a `null` command means stop and leave
+  everything as it is.
+- **`error`** — print `message` and stop.
+
+An answer with no JSON block: show it to the user and stop.
 [% endmacro %]
 {#- How an interactive agent asks the user: one channel, the question
     tool. Used by the review loop and by the two planners. -#}
@@ -365,7 +430,7 @@ python scripts/qs/review_ledger.py followups --issue [[ task_issue ]]
    python scripts/qs/review_ledger.py finish --issue [[ task_issue ]]
    ```
 
-   Then hand off to `finish-task` (the hand-off section below).
+   Then offer the finish (the section below).
 
 #### On the user's request
 
