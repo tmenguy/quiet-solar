@@ -15,9 +15,10 @@ task's worktree until the finish deletes it::
 
 The same directory (QS-498 C5; ``QS_SESSIONS_DIR`` replaces it, for the
 tests) holds, never committed, the archive guard's files:
-``guard/<id>``, one word per session (``connected`` or ``archived``), and
-``notices.jsonl``, one line per session the guard found archived, taken
-by the next sweep.
+``guard/<id>``, one word per session (``connected`` or ``archived``);
+``guard/<id>.cleared``, the session id the session ``<id>`` got at its
+last ``/clear`` (QS-510 C2); and ``notices.jsonl``, one line per session
+the guard found archived, taken by the next sweep.
 
 Nothing here knows about Claude Code: ``launchers/claude.py`` starts the
 sessions and sweeps the ghosts, ``finish_task.py`` removes them,
@@ -266,9 +267,44 @@ def claim_archive(directory: Path, session: str) -> bool:
     return True
 
 
-def forget_guard_state(directory: Path, session: str) -> None:
-    """Delete the guard's files of ``session``."""
-    for path in (_guard_path(directory, session), _claim_path(directory, session)):
+def _cleared_path(directory: Path, session: str) -> Path:
+    """The session id ``session`` got at its last ``/clear`` (QS-510 C2)."""
+    return directory / "guard" / f"{session}.cleared"
+
+
+def read_cleared_session(directory: Path, session: str) -> str | None:
+    """The session id recorded at the last ``/clear`` of ``session``, or ``None`` (none, or one that cannot be read)."""
+    try:
+        return _cleared_path(directory, session).read_text(encoding="utf-8").strip()
+    except OSError, ValueError:
+        return None
+
+
+def write_cleared_session(directory: Path, session: str, session_id: str) -> bool:
+    """Record ``session_id`` as the id ``session`` got at its ``/clear``; ``False`` when it cannot be written."""
+    path = _cleared_path(directory, session)
+    tmp = path.with_name(f"{session}.cleared.{os.getpid()}.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(session_id + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        return False
+    return True
+
+
+def forget_guard_state(directory: Path, session: str, *, cleared: bool = True) -> None:
+    """Delete the guard's files of ``session``; its ``.cleared`` file only when ``cleared`` is true.
+
+    The guard's ``SessionStart`` passes ``cleared=False``: the id recorded
+    at a ``/clear`` outlives a restart of the session in its job.
+    """
+    paths = [_guard_path(directory, session), _claim_path(directory, session)]
+    if cleared:
+        paths.append(_cleared_path(directory, session))
+    for path in paths:
         with contextlib.suppress(OSError):
             path.unlink(missing_ok=True)
 

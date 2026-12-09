@@ -10,12 +10,21 @@ a hook while Remote Control is connected and gone after an archive.
 
 It acts only in a session the pipeline started: the name of
 ``$CLAUDE_PROJECT_DIR`` is ``QS_<N>`` and the record of ``<N>``
-(``launchers/sessions.py``) holds this session — its listing ``id`` is
-the name of ``$CLAUDE_JOB_DIR``, which ``/clear`` keeps, or the start of
-``CLAUDE_CODE_SESSION_ID``, which ``/clear`` changes. Then:
+(``launchers/sessions.py``) holds this session — its listing ``id`` starts
+``CLAUDE_CODE_SESSION_ID``, or (QS-510) it is the name of
+``$CLAUDE_JOB_DIR`` and ``CLAUDE_CODE_SESSION_ID`` is the id the guard
+recorded at a ``/clear`` of that job (``guard/<id>.cleared``):
+``/clear`` keeps the job and changes the session id. A ``claude`` started
+from the session's shell inherits the job but not the id, and registered
+none: it is not the session (``launchers.claude.is_guarded_session``).
+On ``SessionStart`` with ``source: clear``, the session is the one whose
+``id`` is the name of ``$CLAUDE_JOB_DIR``. Then:
 
+- ``SessionStart`` with ``source: clear`` records the new session id in
+  ``guard/<id>.cleared``, which no ``SessionStart`` deletes;
 - ``SessionStart`` (but after a compaction) forgets the session's guard
-  state: a session that starts or is woken has not connected yet;
+  state and its archive claim: a session that starts or is woken has not
+  connected yet;
 - the variable set: the state becomes ``connected``;
 - the variable gone, the state ``connected``: the session was archived.
   The state becomes ``archived`` and a notice is written for the next
@@ -68,15 +77,27 @@ def main() -> int:
     # Read without the lock: the launcher replaces the file atomically.
     path = sessions.record_path(project, issue)
     record, problem = sessions.read(path)
-    entry = next((entry for entry in record["sessions"] if claude_launcher.is_current_session(entry["id"])), None)
-    if path is None or problem is not None or entry is None:
+    if path is None or problem is not None:
         return 0
     directory = path.parent  # the guard's files sit beside the records
-    sid = entry["id"]
     hook = event.get("hook_event_name")
+    cleared = hook == "SessionStart" and event.get("source") == "clear"
+    if cleared:
+        job = os.environ.get("CLAUDE_JOB_DIR", "")
+        entry = next((entry for entry in record["sessions"] if job and entry["id"] == Path(job).name), None)
+    else:
+        entry = next(
+            (entry for entry in record["sessions"] if claude_launcher.is_guarded_session(entry["id"], directory)),
+            None,
+        )
+    if entry is None:
+        return 0
+    sid = entry["id"]
     if hook == "SessionStart":
+        if cleared:
+            sessions.write_cleared_session(directory, sid, session)
         if event.get("source") != "compact":
-            sessions.forget_guard_state(directory, sid)
+            sessions.forget_guard_state(directory, sid, cleared=False)
         return 0
 
     state = sessions.read_guard_state(directory, sid)

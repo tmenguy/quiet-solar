@@ -177,9 +177,24 @@ that starts its phase again while the phase is not over. Limits:
 - A session that is not recorded (started by hand with the manual line,
   or started but not recorded) is not guarded.
 - `/clear` gives a session a new session id but keeps its job
-  (`$CLAUDE_JOB_DIR`, `~/.claude/jobs/<id>`): the guard, the sweep and
-  the finish know a session by its job, so a cleared session stays
-  guarded and is still the finish's own.
+  (`$CLAUDE_JOB_DIR`, `~/.claude/jobs/<id>`). The guard knows a session
+  by its session id: at a `/clear` (`SessionStart` with
+  `source: clear`) it records the new id in `guard/<id>.cleared`, and
+  from then on knows the session by that id (QS-510). A session
+  `/clear`ed before its worktree had this rule recorded nothing: it is
+  unguarded until its next `/clear`.
+- A `claude` started from a pipeline session's shell (`claude -p …`, or
+  an interactive `claude`) inherits that session's job directory, but
+  has its own session id and recorded none: the guard does not take it
+  for that session. Limit: a nested interactive `claude` that is itself
+  `/clear`ed records its id and is then taken for its parent — it can
+  reset the parent's guard state, remove the parent, and overwrite the
+  `.cleared` record of a parent that was `/clear`ed itself (that parent
+  is then unguarded).
+- The sweep and the finish know a session by its job: a cleared session
+  stays the finish's own and is not swept. A finish or a sweep run from
+  a nested `claude` takes its parent for its own session and spares it;
+  a later sweep removes it.
 - The hooks are in the worktree's `.claude/settings.json`: a worktree
   set up before the guard existed has no guard until its branch takes
   `main`. Its running sessions then pick the hooks up without a restart

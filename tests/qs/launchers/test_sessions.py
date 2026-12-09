@@ -275,6 +275,43 @@ def test_the_move_to_archived_is_made_once(tmp_path: Path) -> None:
     assert list((tmp_path / "guard").iterdir()) == []
 
 
+def test_the_cleared_id_round_trips(tmp_path: Path) -> None:
+    """QS-510 AC-4: written then read gives the id back, with no temporary file left; missing reads ``None``."""
+    sessions = _sessions()
+    assert sessions.read_cleared_session(tmp_path, "abcd1234") is None
+    assert sessions.write_cleared_session(tmp_path, "abcd1234", "8106c72e-de71")
+    assert sessions.read_cleared_session(tmp_path, "abcd1234") == "8106c72e-de71"
+    assert sessions.write_cleared_session(tmp_path, "abcd1234", "9999ffff-newer")
+    assert sessions.read_cleared_session(tmp_path, "abcd1234") == "9999ffff-newer"
+    assert sorted(path.name for path in (tmp_path / "guard").iterdir()) == ["abcd1234.cleared"]
+
+
+def test_a_cleared_id_that_cannot_be_written_or_read_is_silent(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """QS-510 AC-4: a ``.cleared`` path that is a directory reads ``None`` and cannot be written; no temporary left."""
+    sessions = _sessions()
+    (tmp_path / "guard" / "abcd1234.cleared").mkdir(parents=True)
+    assert sessions.read_cleared_session(tmp_path, "abcd1234") is None
+    assert sessions.write_cleared_session(tmp_path, "abcd1234", "8106c72e-de71") is False
+    assert sorted(path.name for path in (tmp_path / "guard").iterdir()) == ["abcd1234.cleared"]
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    assert sessions.write_cleared_session(blocker, "abcd1234", "8106c72e-de71") is False
+    assert capsys.readouterr().err == ""
+
+
+def test_forget_guard_state_keeps_the_cleared_id_on_request(tmp_path: Path) -> None:
+    """QS-510 AC-4: ``cleared=False`` keeps the ``.cleared`` file; the default deletes it with the rest."""
+    sessions = _sessions()
+    sessions.write_guard_state(tmp_path, "abcd1234", "connected")
+    assert sessions.claim_archive(tmp_path, "abcd1234")
+    assert sessions.write_cleared_session(tmp_path, "abcd1234", "8106c72e-de71")
+    sessions.forget_guard_state(tmp_path, "abcd1234", cleared=False)
+    assert sorted(path.name for path in (tmp_path / "guard").iterdir()) == ["abcd1234.cleared"]
+    assert sessions.read_cleared_session(tmp_path, "abcd1234") == "8106c72e-de71"
+    sessions.forget_guard_state(tmp_path, "abcd1234")
+    assert list((tmp_path / "guard").iterdir()) == []
+
+
 def test_a_move_that_cannot_be_recorded_is_still_made(tmp_path: Path) -> None:
     """C4: a state that cannot be written does not stop the archive from being reported."""
     sessions = _sessions()
