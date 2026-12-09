@@ -10,8 +10,9 @@ launcher or the model policy.
   `.claude/commands/`. An agent's tools are the `tools:` line of its
   frontmatter.
 - What is deterministic is a Python script with JSON output; what is
-  specific to Claude Code is in one module,
-  `scripts/qs/launchers/claude.py`; prompts keep only judgment.
+  specific to Claude Code is in `scripts/qs/launchers/claude.py` and in
+  the hook script `scripts/qs/session_guard.py`; prompts keep only
+  judgment.
 
 ## A task in two sessions
 
@@ -99,17 +100,20 @@ the manual line in a terminal). This case was not tested.
 Every session started is recorded in
 `<git common dir>/qs-sessions/QS_<N>.json` (`scripts/qs/launchers/sessions.py`,
 never committed): the short name, and per session its phase, its short
-id, its full session id and its title. `claude agents` lists the running
+id, its full session id and its title. The same directory holds the
+archive guard's files (below). `QS_SESSIONS_DIR`, when set, replaces
+that directory: it exists for the tests, which must never touch the
+real one. `claude agents` lists the running
 sessions. A stopped session is woken with
 `claude --bg --resume <session id>` and no other flag: it keeps its
 agent, its name and Remote Control (with flags, it starts a copy or
 loses the agent's model). No pipeline command does it. A hand-off holds
 the record's lock (`flock` on `QS_<N>.json.lock`) from its load to its
 save, so two hand-offs of one task run one after the other. A setup
-that creates a fresh worktree forgets the sessions still recorded for
-the issue — they belong to an earlier setup whose worktree was removed
-without the finish — and names each with its `claude rm <id>`; it
-removes nothing itself.
+first sweeps (below): the sessions of an earlier setup of the issue,
+whose worktree was removed without the finish, are removed then. Those
+the sweep could not remove are forgotten by a setup that creates a
+fresh worktree, each named with its `claude rm <id>` in a warning.
 
 When the finish ends `done`, it removes every recorded session but the
 one it runs in (`claude rm <id>`, which never touches the worktree) and
@@ -117,17 +121,60 @@ deletes the record. A removal that fails is a warning in the report,
 with its `claude rm <id>`; a record that cannot be read is kept, and the
 report says that no session was removed. Its JSON then carries
 `close_session`, the command that removes that last session; the
-session asks "Close this session?" after printing the report, and
-without an answer it stays listed. A session started by hand with the
-manual line is not recorded: the finish does not remove it.
+session asks "Close this session?" after printing the report. Kept open
+(the answer "Keep it open", or no answer), it stays listed until the
+next setup, hand-off or finish of any task, whose sweep removes it —
+the session says so; when the finish kept the worktree
+(`--keep-worktree`), until `claude rm <id>`. A session started by hand
+with the manual line is not recorded: the sweep removes it once its
+worktree is gone, and the archive guard does not cover it.
 
-**Never archive a session the pipeline started.** Archiving it from the
-phone or the app hides it — it leaves the phone and the app's sidebar,
-and its Remote Control is cut ("Remote Control disconnected … code
-4090") — but its process keeps running, and only `claude rm <id>` stops
-it. Close it with the "Close this session?" button, or let the finish
-remove it. A session that became invisible this way is still listed by
-`claude agents`: find its id there, then `claude rm <id>`.
+**The sweep.** At every setup (after the fetch, before the worktree),
+every hand-off (`next_step.py`, with or without `--launch`) and every
+finish that ends `done`, the pipeline removes the background sessions
+it started whose worktree is gone, and says which ones. On demand:
+
+```bash
+python scripts/qs/sweep_sessions.py
+```
+
+A session is a ghost when, in `claude agents --json --all` (stopped
+sessions included), it is a background session named
+`QS_<N> <phase word> …`, its directory is the worktree
+`<main>-worktrees/QS_<N>` of this repository and no longer exists, and
+it is not the session the sweep runs in. Each ghost is removed with
+`claude rm <id>` and leaves its task's record. A session of another
+kind, another name or another directory is never touched; a session the
+user renamed no longer matches. A listing that cannot be read removes
+nothing (a warning). The sweep also prints, once, the notices of the
+archive guard.
+
+**Archiving a session** from the phone or the desktop app hides it — it
+leaves the phone and the app's sidebar, and its Remote Control is cut
+("Remote Control disconnected … code 4090") — but its process keeps
+running. The archive guard stops it: `scripts/qs/session_guard.py`, run
+by the hooks of `.claude/settings.json` when a session starts, before
+each shell command and at the end of each turn. Its one signal is
+`CLAUDE_CODE_BRIDGE_SESSION_ID`, set while Remote Control is connected
+and gone after an archive (a 3-minute network cut kept it). A recorded
+session that had it and lost it removes itself (`claude rm`, detached)
+before its next shell command — which is blocked — or at the end of its
+turn; until then it may still edit files, never commit or push. Its
+commits, its worktree and its conversation stay. The next pipeline
+message (setup, hand-off, finish, or `sweep_sessions.py`) says which
+session was stopped, when, and the `next_step.py … --launch` command
+that starts its phase again while the phase is not over. Limits:
+
+- A session archived while idle runs no hook: it stays listed, idle,
+  until it works again, its task is finished, or its worktree is gone.
+  A new launch of its phase then answers "already running", with the
+  `claude rm <id>` that clears the way.
+- Turning Remote Control off by hand in a pipeline session counts as an
+  archive: the session removes itself the same way.
+- A session that is not recorded (started by hand with the manual line,
+  or started but not recorded) is not guarded.
+- Hooks are read when a session starts: a worktree set up before the
+  guard existed has no guard until its branch takes `main`.
 
 ## The finish
 

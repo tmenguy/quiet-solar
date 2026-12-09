@@ -28,6 +28,8 @@
       "Bash(python **/scripts/qs/targets.py:*)",
       "Bash(python scripts/qs/next_step.py:*)",
       "Bash(python **/scripts/qs/next_step.py:*)",
+      "Bash(python scripts/qs/sweep_sessions.py:*)",
+      "Bash(python **/scripts/qs/sweep_sessions.py:*)",
       "Bash(python scripts/qs/render_agents.py:*)",
       "Bash(python **/scripts/qs/render_agents.py:*)",
       "Bash(python scripts/qs/cleanup_worktree.py:*)",
@@ -75,5 +77,10 @@
       "Bash(mypy:*)",
       "Bash(source venv/bin/activate)"
     ]
+  },
+  "hooks": {
+    "SessionStart": [{"hooks": [{"type": "command", "command": "if [ -x \"$CLAUDE_PROJECT_DIR/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/scripts/qs/session_guard.py\"; fi", "timeout": 10}]}],
+    "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "if [ -x \"$CLAUDE_PROJECT_DIR/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/scripts/qs/session_guard.py\"; fi", "timeout": 10}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "if [ -x \"$CLAUDE_PROJECT_DIR/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/scripts/qs/session_guard.py\"; fi", "timeout": 10}]}]
   }
 }

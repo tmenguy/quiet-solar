@@ -19,6 +19,10 @@ can run by hand. The output parsed (``backgrounded · <id>``,
 ``claude agents --json``, ``No session matching``) is that of Claude Code
 2.1.335; it is read here only.
 
+The sweep (QS-498) removes the background sessions the pipeline started
+whose worktree is gone, and gives back the notices of the sessions the
+archive guard (``session_guard.py``) found archived.
+
 The pin — ``agent`` and ``effortLevel`` in the worktree's
 ``.claude/settings.local.json`` — is still written at every hand-off, so a
 session opened by hand in the desktop app runs as the phase's agent.
@@ -34,7 +38,11 @@ import shlex
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import models  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
@@ -50,7 +58,7 @@ from launchers.phases import (  # type: ignore[import-not-found]
 # ``I001`` violation — verify with ``ruff check --select I001`` before
 # "fixing" it. (``models`` is a sibling too, but isort sorts it into the
 # block above.)
-from utils import is_worktree, last_line  # type: ignore[import-not-found]
+from utils import get_worktree_dir, is_worktree, last_line  # type: ignore[import-not-found]
 
 # Mode for a freshly created pin file. Owner-only because this file can
 # carry an ``env`` block with a token, and because a fresh worktree has no
@@ -433,7 +441,7 @@ LAUNCH_TIMEOUT_S = 60
 CLAUDE_TIMEOUT_S = 30
 _BACKGROUNDED = re.compile(r"^backgrounded\s+·\s+(\S+)")
 _NO_SESSION = "No session matching"
-_BY_HAND = "To start it by hand (the finish will not remove a session started this way):"
+_BY_HAND = "To start it by hand (such a session is not recorded: archiving it does not stop it):"
 _MAY_HAVE_STARTED = "It may have started anyway: look for it with claude agents before starting it by hand."
 
 
@@ -523,9 +531,9 @@ def listed_sessions() -> dict[str, str | None] | None:
     return listed
 
 
-def remove_session(session: str) -> str | None:
+def remove_session(session: str, timeout: int = CLAUDE_TIMEOUT_S) -> str | None:
     """``claude rm <id>``: ``None`` when it is gone (removed now, or already); else why it failed."""
-    result = _claude(["claude", "rm", session], CLAUDE_TIMEOUT_S)
+    result = _claude(["claude", "rm", session], timeout)
     if isinstance(result, str):
         return result
     if result.returncode == 0 or _NO_SESSION in f"{result.stdout}\n{result.stderr}":
@@ -537,14 +545,17 @@ def _launch_message(
     *, title: str, manual: str, started: str | None, running: str | None, error: str | None, recorded: bool
 ) -> str:
     if running is not None:
-        return f'"{title}" is already running (session {running}). Open it and tell it to go on.'
+        return (
+            f'"{title}" is already running (session {running}). Open it and tell it to go on.\n'
+            f"If you archived it, it cannot be opened: remove it with claude rm {running}, then start it again."
+        )
     if started is not None:
         lines = [
             f'Started "{title}" (session {started}). It is in the desktop app\'s sidebar and on the phone.',
             f"In a terminal: claude attach {started}",
         ]
         if not recorded:
-            lines.append(f"Not recorded: the finish will not remove it (claude rm {started}).")
+            lines.append(f"Not recorded: archiving it does not stop it (claude rm {started}).")
         return "\n".join(lines)
     if error is None:
         return f"Not started. {_BY_HAND}\n  {manual}"
@@ -635,3 +646,163 @@ def build_payload(
             title=title_shown, manual=manual, started=started, running=running, error=error, recorded=recorded
         ),
     }
+
+
+# --------------------------------------------------------------------------- #
+# QS-498 — the sweep of the ghost sessions, and the guard's removal
+# --------------------------------------------------------------------------- #
+
+# The sweep runs at the end of a finish, under the caller's 300 s command
+# timeout (R2-23): its listing and its removals get less than the usual 30 s.
+SWEEP_TIMEOUT_S = 15
+_GHOST_NAME = re.compile(r"QS_([0-9]+) (\S+)(?: |$)")
+
+
+def background_sessions(timeout: int = CLAUDE_TIMEOUT_S) -> tuple[list[dict[str, Any]] | None, str | None]:
+    """The background sessions of ``claude agents --json --all``, stopped ones included, that have an ``id``.
+
+    ``(entries, None)``, or ``(None, why the listing could not be read)``.
+    ``listed_sessions`` stays without ``--all``: the launch check must not
+    count a stopped session as running.
+    """
+    result = _claude(["claude", "agents", "--json", "--all"], timeout)
+    if isinstance(result, str):
+        return None, result
+    if result.returncode != 0:
+        return None, last_line(result)
+    try:
+        entries = json.loads(result.stdout)
+    except ValueError:
+        return None, "its output is not JSON"
+    if not isinstance(entries, list):
+        return None, "its output is not a list"
+    return [
+        entry
+        for entry in entries
+        if isinstance(entry, dict)
+        and entry.get("kind") == "background"
+        and isinstance(entry.get("id"), str)
+        and entry["id"]
+    ], None
+
+
+def remove_sessions(ids: Sequence[str], timeout: int = CLAUDE_TIMEOUT_S) -> list[str | None]:
+    """``claude rm`` on each id, in parallel; one answer of :func:`remove_session` per id, in order."""
+    if not ids:
+        return []
+    with ThreadPoolExecutor(max_workers=len(ids)) as pool:
+        # Through the module's name, so that a test that patches ``remove_session`` sees its fake.
+        return list(pool.map(lambda session: remove_session(session, timeout=timeout), ids))
+
+
+def ghosts(main_dir: str | Path, entries: list[dict[str, Any]]) -> list[tuple[dict[str, Any], int]]:
+    """The entries of ``entries`` that are ghosts (QS-498 C1), each with its issue.
+
+    A background session named ``QS_<N> <phase word> …`` whose ``cwd`` is
+    the worktree of ``<N>`` under ``main_dir``, a directory that no longer
+    exists, and that is not the session this runs in. The directories are
+    compared through their parent, resolved: the worktree itself is gone.
+    """
+    current = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    words = set(PHASE_WORD.values())
+    found = []
+    for entry in entries:
+        name, cwd = entry.get("name"), entry.get("cwd")
+        match = _GHOST_NAME.match(name) if isinstance(name, str) else None
+        if match is None or match.group(2) not in words or not isinstance(cwd, str) or not cwd:
+            continue
+        issue = int(match.group(1))
+        expected = get_worktree_dir(issue, main=main_dir)
+        where = Path(cwd)
+        if where.name != expected.name or os.path.realpath(where.parent) != os.path.realpath(expected.parent):
+            continue
+        if where.exists() or current.startswith(entry["id"]):
+            continue
+        found.append((entry, issue))
+    return found
+
+
+def _notice_line(main_dir: str | Path, notice: dict[str, Any]) -> str:
+    """C2's third line: the archived session, and the command that starts its phase again while it is not over."""
+    when = datetime.fromisoformat(notice["at"]).astimezone().strftime("%Y-%m-%d %H:%M")
+    line = (
+        f"{notice['title']} ({notice['id']}) was archived on {when} while its task was running: "
+        "the pipeline stopped it and started its removal."
+    )
+    if not Path(notice["worktree"]).is_dir():
+        return line
+    record, _problem = sessions.read(sessions.record_path(main_dir, notice["issue"]))
+    ids = [entry["id"] for entry in record["sessions"]]
+    if notice["id"] in ids and ids[-1] != notice["id"]:
+        return line
+    command = [
+        "python", "scripts/qs/next_step.py", "--next-cmd", notice["phase"], "--work-dir", notice["worktree"],
+        "--issue", str(notice["issue"]), "--title", notice["short_name"] or notice["title"], "--launch",
+    ]  # fmt: skip
+    return f"{line} To start that phase again: {shlex.join(command)}"
+
+
+def sweep(main_dir: str | Path | None) -> dict[str, Any]:
+    """Remove the ghost sessions of the repository of ``main_dir`` and take the pending notices (QS-498 C2).
+
+    Returns ``lines`` (C2's lines, in order: removed, not removed, notices)
+    and ``listing_error`` (why the listing could not be read, else
+    ``None``). Each session removed leaves its task's record and loses its
+    guard state. With no ``main_dir`` nothing runs. Never raises.
+    """
+    if main_dir is None:
+        return {"lines": [], "listing_error": None}
+    entries, listing_error = background_sessions(SWEEP_TIMEOUT_S)
+    found = ghosts(main_dir, entries or [])
+    errors = remove_sessions([entry["id"] for entry, _issue in found], timeout=SWEEP_TIMEOUT_S)
+    directory = sessions.sessions_dir(main_dir)
+    removed: list[str] = []
+    failed: list[str] = []
+    dropped: dict[int, list[str]] = {}
+    for (entry, issue), error in zip(found, errors, strict=True):
+        name, session = entry["name"], entry["id"]
+        if error is not None:
+            failed.append(
+                f"Warning: the session {name} ({session}) could not be removed ({error}): "
+                f"its worktree is gone; remove it with claude rm {session}."
+            )
+            continue
+        removed.append(f"Removed a session whose worktree is gone: {name} ({session}).")
+        dropped.setdefault(issue, []).append(session)
+        if directory is not None:
+            sessions.forget_guard_state(directory, session)
+    for issue, ids in dropped.items():
+        sessions.drop_sessions(sessions.record_path(main_dir, issue), ids)
+    notices = sessions.take_notices(directory) if directory is not None else []
+    return {
+        "lines": [*removed, *failed, *(_notice_line(main_dir, notice) for notice in notices)],
+        "listing_error": listing_error,
+    }
+
+
+def sweep_and_warn(main_dir: str | Path | None) -> list[str]:
+    """:func:`sweep` for a script (QS-498 C7): its lines; a listing that cannot be read is a ``warning:`` on stderr."""
+    result = sweep(main_dir)
+    if result["listing_error"] is not None:
+        print(
+            f"warning: the running sessions could not be read ({result['listing_error']}): "
+            "no ghost session was looked for",
+            file=sys.stderr,
+        )
+    return result["lines"]
+
+
+def remove_session_detached(session: str) -> None:
+    """``claude rm <id>`` in its own process session, every stream closed, not waited for; never raises.
+
+    The archive guard runs it from a hook of the session it removes: a
+    child of that session would die with it and leave it listed as stopped.
+    """
+    with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
+        subprocess.Popen(
+            ["claude", "rm", session],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )

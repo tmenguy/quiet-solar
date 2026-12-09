@@ -133,11 +133,16 @@ def git_common_dir(path: Path) -> Path | None:
     return Path(os.path.realpath(common))
 
 
-def get_worktree_dir(issue_number: int) -> Path:
-    """Return the conventional worktree path for an issue."""
-    main = get_main_worktree()
-    basename = main.name
-    return main.parent / f"{basename}-worktrees" / f"QS_{issue_number}"
+def get_worktree_dir(issue_number: int, main: str | Path | None = None) -> Path:
+    """Return the conventional worktree path for an issue, under ``main`` (default: this repository's main checkout)."""
+    main = Path(main) if main is not None else get_main_worktree()
+    return main.parent / f"{main.name}-worktrees" / f"QS_{issue_number}"
+
+
+def main_checkout_of(path: str | Path) -> Path | None:
+    """The main checkout of the repository ``path`` is in: the parent of its git common dir; else ``None``."""
+    common = git_common_dir(Path(path))
+    return None if common is None else common.parent
 
 
 def is_worktree(work_dir: str | Path) -> bool:

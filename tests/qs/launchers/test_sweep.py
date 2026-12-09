@@ -1,0 +1,397 @@
+"""QS-498 C1/C2 — the sweep of the sessions whose worktree is gone.
+
+``claude`` is the fake on ``PATH`` (``tests/qs/conftest.py``): the sweep runs
+its real commands against it. The records go to ``_record_under_tmp``, the
+guard's files and the notices to ``$QS_SESSIONS_DIR``.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tests.qs.conftest import FakeClaude
+
+
+def _launcher() -> Any:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    return claude_launcher
+
+
+def _sessions() -> Any:
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    return sessions
+
+
+@pytest.fixture
+def main(tmp_path: Path) -> Path:
+    """A main checkout, ``<tmp>/real/repo``: its worktrees go to ``<tmp>/real/repo-worktrees``."""
+    repo = tmp_path / "real" / "repo"
+    repo.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    return repo
+
+
+def _worktree(main: Path, issue: int) -> Path:
+    return main.parent / f"{main.name}-worktrees" / f"QS_{issue}"
+
+
+def _entry(main: Path, issue: int = 42, *, sid: str = "aaaa1111", word: str = "plan", **changes: Any) -> dict:
+    entry = {
+        "id": sid,
+        "sessionId": f"{sid}-4003-8f18-00aa9692ed24",
+        "kind": "background",
+        "name": f"QS_{issue} {word} a b",
+        "cwd": str(_worktree(main, issue)),
+        "state": "running",
+        "startedAt": 1765227723000,
+    }
+    entry.update(changes)
+    return entry
+
+
+def _removed(fake_claude: FakeClaude) -> list[str]:
+    return [call[1] for call in fake_claude.calls() if call[:1] == ["rm"]]
+
+
+def _ghost_case(case: str, main: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[dict, Path]:
+    """The listing entry of ``case``, and the main checkout given to the sweep."""
+    if case == "ghost":
+        return _entry(main), main
+    if case == "ghost through a link":
+        alias = tmp_path / "alias"
+        alias.symlink_to(main.parent)
+        return _entry(main), alias / main.name
+    if case == "interactive":
+        return _entry(main, kind="interactive"), main
+    if case == "another name":
+        return _entry(main, name="QS_42 review a b"), main
+    if case == "another number":
+        return _entry(main, name="QS_43 plan a b"), main
+    if case == "outside the worktrees":
+        return _entry(main, cwd=str(tmp_path / "elsewhere" / "QS_42")), main
+    if case == "worktree exists":
+        _worktree(main, 42).mkdir(parents=True)
+        return _entry(main), main
+    assert case == "own session"
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "aaaa1111-4003-8f18-00aa9692ed24")
+    return _entry(main), main
+
+
+@pytest.mark.parametrize(
+    ("case", "ghost"),
+    [
+        ("ghost", True),
+        ("ghost through a link", True),
+        ("interactive", False),
+        ("another name", False),
+        ("another number", False),
+        ("outside the worktrees", False),
+        ("worktree exists", False),
+        ("own session", False),
+    ],
+)
+def test_only_a_pipeline_session_whose_worktree_is_gone_is_removed(
+    main: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude, case: str, ghost: bool
+) -> None:
+    """AC-1."""
+    entry, given = _ghost_case(case, main, tmp_path, monkeypatch)
+    fake_claude.agents([entry])
+    result = _launcher().sweep(given)
+    assert _removed(fake_claude) == (["aaaa1111"] if ghost else [])
+    expected = ["Removed a session whose worktree is gone: QS_42 plan a b (aaaa1111)."] if ghost else []
+    assert result == {"lines": expected, "listing_error": None}
+
+
+@pytest.mark.parametrize("name", ["QS_42 plan", "QS_42 diag x", "QS_42 implem y z"])
+def test_the_name_may_end_after_the_phase_word(main: Path, fake_claude: FakeClaude, name: str) -> None:
+    fake_claude.agents([_entry(main, name=name)])
+    _launcher().sweep(main)
+    assert _removed(fake_claude) == ["aaaa1111"]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"name": "QS_42 planning a b"}, {"name": "QS_x plan a b"}, {"name": None}, {"cwd": None}, {"id": ""}],
+)
+def test_an_entry_that_does_not_match_is_left(main: Path, fake_claude: FakeClaude, changes: dict) -> None:
+    fake_claude.agents([_entry(main, **changes), "garbage"])
+    assert _launcher().sweep(main)["lines"] == []
+    assert _removed(fake_claude) == []
+
+
+def test_a_stopped_ghost_is_removed(main: Path, fake_claude: FakeClaude) -> None:
+    """AC-2: the listing includes the stopped sessions, and a stopped ghost is removed like a running one."""
+    fake_claude.agents([_entry(main, state="stopped")])
+    _launcher().sweep(main)
+    assert fake_claude.calls() == [["agents", "--json", "--all"], ["rm", "aaaa1111"]]
+
+
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [
+        ("{not json", "its output is not JSON"),
+        ('{"id": "x"}', "its output is not a list"),
+        ("process", "error: unknown option '--all'"),
+        ("not found", "claude was not found"),
+    ],
+)
+def test_an_unreadable_listing_removes_nothing(
+    main: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude, answer: str, error: str
+) -> None:
+    """AC-3: nothing removed, nothing raised, ``listing_error`` says why; the notices are still taken."""
+    claude_launcher = _launcher()
+    if answer == "process":
+        failed = subprocess.CompletedProcess(["claude"], 1, "", "error: unknown option '--all'\n")
+        monkeypatch.setattr(claude_launcher, "_claude", lambda *_a, **_k: failed)
+    elif answer == "not found":
+        monkeypatch.setattr(claude_launcher, "_claude", lambda *_a, **_k: "claude was not found")
+    else:
+        fake_claude.agents(answer)
+    _write_notice(main)
+    result = claude_launcher.sweep(main)
+    assert result["listing_error"] == error
+    assert _removed(fake_claude) == []
+    [line] = result["lines"]
+    assert line.startswith("QS_42 implem a b (bbbb2222) was archived on ")
+
+
+def test_without_a_main_checkout_nothing_runs(fake_claude: FakeClaude) -> None:
+    """AC-3: no main checkout, no ``claude`` command, no line."""
+    assert _launcher().sweep(None) == {"lines": [], "listing_error": None}
+    assert fake_claude.calls() == []
+
+
+def test_a_failed_removal_is_a_warning_line(main: Path, fake_claude: FakeClaude) -> None:
+    """AC-4: the second line of C2, after the removed ones; the other ghosts are still removed."""
+    fake_claude.agents([_entry(main, 42, sid="aaaa1111"), _entry(main, 43, sid="bbbb2222", word="implem")])
+    fake_claude.fail_rm("aaaa1111")
+    result = _launcher().sweep(main)
+    assert sorted(_removed(fake_claude)) == ["aaaa1111", "bbbb2222"]
+    assert result["lines"] == [
+        "Removed a session whose worktree is gone: QS_43 implem a b (bbbb2222).",
+        "Warning: the session QS_42 plan a b (aaaa1111) could not be removed (error: the removal failed): "
+        "its worktree is gone; remove it with claude rm aaaa1111.",
+    ]
+
+
+def test_a_removed_session_leaves_the_record(main: Path, fake_claude: FakeClaude, _record_under_tmp: Path) -> None:
+    """AC-5: the record keeps its short name and its other sessions; the guard state is deleted."""
+    sessions = _sessions()
+    path = _record_under_tmp / "QS_42.json"
+    record = sessions.empty()
+    record["short_name"] = "a b"
+    sessions.add_session(record, phase="create-plan", id="aaaa1111", session_id=None, title="QS_42 plan a b")
+    sessions.add_session(record, phase="implement-task", id="bbbb2222", session_id=None, title="QS_42 implem a b")
+    sessions.save(path, record)
+    directory = sessions.sessions_dir(main)
+    sessions.write_guard_state(directory, "aaaa1111", "connected")
+    sessions.write_guard_state(directory, "bbbb2222", "connected")
+    fake_claude.agents([_entry(main)])
+    _launcher().sweep(main)
+    assert sessions.load(path) == {
+        "short_name": "a b",
+        "sessions": [{"phase": "implement-task", "id": "bbbb2222", "session_id": None, "title": "QS_42 implem a b"}],
+    }
+    assert sessions.read_guard_state(directory, "aaaa1111") is None
+    assert sessions.read_guard_state(directory, "bbbb2222") == "connected"
+
+
+def test_a_ghost_without_a_record_is_removed_and_creates_no_file(
+    main: Path, fake_claude: FakeClaude, _record_under_tmp: Path
+) -> None:
+    """AC-5: neither a record nor a lock file is created for it."""
+    fake_claude.agents([_entry(main)])
+    assert _launcher().sweep(main)["lines"] == ["Removed a session whose worktree is gone: QS_42 plan a b (aaaa1111)."]
+    assert list(_record_under_tmp.iterdir()) == []
+
+
+def test_a_main_checkout_outside_a_repository_still_sweeps(tmp_path: Path, fake_claude: FakeClaude) -> None:
+    """No sessions directory: the ghosts are removed, there is no notice to take."""
+    main = tmp_path / "repo"
+    main.mkdir()
+    fake_claude.agents([_entry(main)])
+    assert _launcher().sweep(main)["lines"] == ["Removed a session whose worktree is gone: QS_42 plan a b (aaaa1111)."]
+
+
+# --------------------------------------------------------------------------- #
+# The notices (C2's third line)
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture
+def paris(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("TZ", "Europe/Paris")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def _write_notice(main: Path, **changes: Any) -> dict:
+    notice = {
+        "at": "2026-12-08T21:02:03+00:00",
+        "issue": 42,
+        "id": "bbbb2222",
+        "phase": "implement-task",
+        "title": "QS_42 implem a b",
+        "short_name": "a b",
+        "worktree": str(_worktree(main, 42)),
+    }
+    notice.update(changes)
+    sessions = _sessions()
+    assert sessions.append_notice(sessions.sessions_dir(main), notice)
+    return notice
+
+
+def _record_ids(records: Path, *ids: str) -> None:
+    sessions = _sessions()
+    record = sessions.empty()
+    record["short_name"] = "a b"
+    for sid in ids:
+        sessions.add_session(record, phase="implement-task", id=sid, session_id=None, title=f"QS_42 implem {sid}")
+    sessions.save(records / "QS_42.json", record)
+
+
+@pytest.mark.usefixtures("paris")
+def test_a_notice_is_printed_once(main: Path, fake_claude: FakeClaude, _record_under_tmp: Path) -> None:
+    """AC-14: the third line of C2, with the command that starts the phase again; the next sweep prints nothing."""
+    worktree = _worktree(main, 42)
+    worktree.mkdir(parents=True)
+    _record_ids(_record_under_tmp, "aaaa1111", "bbbb2222")
+    _write_notice(main, short_name="ghost sessions")
+    first = _launcher().sweep(main)["lines"]
+    assert first == [
+        "QS_42 implem a b (bbbb2222) was archived on 2026-12-08 22:02 while its task was running: "
+        "the pipeline stopped it and started its removal. To start that phase again: "
+        f"python scripts/qs/next_step.py --next-cmd implement-task --work-dir {worktree} --issue 42 "
+        "--title 'ghost sessions' --launch"
+    ]
+    assert _launcher().sweep(main)["lines"] == []
+
+
+def test_a_notice_without_a_short_name_uses_the_title(
+    main: Path, fake_claude: FakeClaude, _record_under_tmp: Path
+) -> None:
+    _worktree(main, 42).mkdir(parents=True)
+    _write_notice(main, short_name=None)
+    [line] = _launcher().sweep(main)["lines"]
+    assert line.endswith("--title 'QS_42 implem a b' --launch")
+
+
+@pytest.mark.usefixtures("paris")
+def test_a_notice_of_a_task_that_is_gone_has_no_command(
+    main: Path, fake_claude: FakeClaude, _record_under_tmp: Path
+) -> None:
+    """AC-14: the worktree no longer exists: the line ends after "removal."."""
+    _record_ids(_record_under_tmp, "bbbb2222")
+    _write_notice(main)
+    assert _launcher().sweep(main)["lines"] == [
+        "QS_42 implem a b (bbbb2222) was archived on 2026-12-08 22:02 while its task was running: "
+        "the pipeline stopped it and started its removal."
+    ]
+
+
+def test_a_notice_of_a_phase_that_is_over_has_no_command(
+    main: Path, fake_claude: FakeClaude, _record_under_tmp: Path
+) -> None:
+    """AC-14: the record holds a session launched after this one."""
+    _worktree(main, 42).mkdir(parents=True)
+    _record_ids(_record_under_tmp, "bbbb2222", "cccc3333")
+    _write_notice(main)
+    [line] = _launcher().sweep(main)["lines"]
+    assert line.endswith("the pipeline stopped it and started its removal.")
+
+
+def test_the_lines_come_in_order(main: Path, fake_claude: FakeClaude) -> None:
+    """C2: the removed sessions, then the failed removals, then the notices."""
+    fake_claude.agents([_entry(main, 42, sid="aaaa1111"), _entry(main, 43, sid="cccc3333")])
+    fake_claude.fail_rm("aaaa1111")
+    _write_notice(main)
+    lines = _launcher().sweep(main)["lines"]
+    assert [line.split()[0] for line in lines] == ["Removed", "Warning:", "QS_42"]
+
+
+# --------------------------------------------------------------------------- #
+# The pieces
+# --------------------------------------------------------------------------- #
+
+
+def test_background_sessions_keeps_the_background_ones_with_an_id(fake_claude: FakeClaude) -> None:
+    fake_claude.agents(
+        [
+            {"kind": "interactive", "sessionId": "i", "pid": 1},
+            {"kind": "background", "id": "aaaa1111"},
+            {"kind": "background"},
+            {"kind": "background", "id": 3},
+            "garbage",
+        ]
+    )
+    assert _launcher().background_sessions() == ([{"kind": "background", "id": "aaaa1111"}], None)
+
+
+def test_remove_sessions_runs_in_parallel_and_keeps_the_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """R2-31: through the module's ``remove_session``, so that a test that patches it sees its fake."""
+    import threading
+
+    claude_launcher = _launcher()
+    barrier = threading.Barrier(2, timeout=5)
+    seen: list[tuple[str, int]] = []
+
+    def remove_session(session: str, timeout: int = 0) -> str | None:
+        barrier.wait()
+        seen.append((session, timeout))
+        return None if session == "aaaa1111" else "boom"
+
+    monkeypatch.setattr(claude_launcher, "remove_session", remove_session)
+    assert claude_launcher.remove_sessions(["aaaa1111", "bbbb2222"], timeout=7) == [None, "boom"]
+    assert sorted(seen) == [("aaaa1111", 7), ("bbbb2222", 7)]
+    assert claude_launcher.remove_sessions([]) == []
+
+
+def test_remove_session_detached(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``claude rm <id>`` in its own process session, every stream closed, not waited for."""
+    claude_launcher = _launcher()
+    seen: dict = {}
+
+    class Popen:
+        def __init__(self, argv: list[str], **kwargs: Any) -> None:
+            seen.update(argv=argv, **kwargs)
+
+    monkeypatch.setattr(claude_launcher.subprocess, "Popen", Popen)
+    claude_launcher.remove_session_detached("aaaa1111")
+    assert seen["argv"] == ["claude", "rm", "aaaa1111"]
+    assert seen["start_new_session"] is True
+    for stream in ("stdin", "stdout", "stderr"):
+        assert seen[stream] is subprocess.DEVNULL
+
+
+def test_remove_session_detached_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    claude_launcher = _launcher()
+
+    def popen(*_a: Any, **_k: Any) -> None:
+        raise FileNotFoundError("claude")
+
+    monkeypatch.setattr(claude_launcher.subprocess, "Popen", popen)
+    claude_launcher.remove_session_detached("aaaa1111")
+
+
+def test_remove_session_detached_really_runs(fake_claude: FakeClaude) -> None:
+    _launcher().remove_session_detached("aaaa1111")
+    deadline = time.monotonic() + 10
+    while ["rm", "aaaa1111"] not in fake_claude.calls() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert ["rm", "aaaa1111"] in fake_claude.calls()
+
+
+def test_get_worktree_dir_from_a_given_main_checkout(tmp_path: Path) -> None:
+    import utils  # type: ignore[import-not-found]
+
+    assert utils.get_worktree_dir(7, main=tmp_path / "repo") == tmp_path / "repo-worktrees" / "QS_7"
