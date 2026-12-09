@@ -81,6 +81,18 @@
         "F-026": "resolved",
         "F-027": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "cde88118009952fafc5579202f8773443d4e6bbe",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-031": "new",
+        "F-023": "resolved"
+      }
     }
   ],
   "findings": [
@@ -956,7 +968,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -989,6 +1001,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_settings.py:164"
         }
       ]
     },
@@ -1251,6 +1269,40 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-031",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:164",
+      "title": "uncreatable_problem: lexists swallows every error, so a path component it cannot stat (ENAMETOOLONG) is skipped",
+      "note": "Graded up from nice-to-have. The ENAMETOOLONG case is real: os.path.lexists returns False on any OSError, so with a name-too-long component the check passes, the issue is filed, and the setup fails afterwards. That is the same effect F-023 was fixed for, and it needs a hand-edited setting, so it is should-fix. The NUL half is refuted: _is_path (project_settings.py:80) rejects NUL when the settings are read. Fix: in the walk, call os.lstat and treat only FileNotFoundError/NotADirectoryError as 'missing'. Any other error should be the ancestor that gets reported.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:164",
+      "reproduces_when": ".qs/settings.local.json worktrees_dir with one component longer than 255 bytes under a writable parent: lexists (lstat raises ENAMETOOLONG) is False for it, the walk stops at the writable parent, uncreatable_problem returns None, setup_task --new files the issue (setup_task.py:433), then worktree-setup.sh:60 mkdir -p fails",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
