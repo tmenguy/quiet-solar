@@ -138,6 +138,7 @@ def test_a_local_file_without_the_key_keeps_the_tracked_value(main: Path) -> Non
         ({"worktrees_dir": ["/a"]}, "worktrees_dir"),
         ({"worktrees_dir": "/a\u0000b"}, "worktrees_dir"),
         ({"worktrees_dir": "/a\ud800b"}, "worktrees_dir"),
+        ({"worktrees_dir": "/a\udc80b"}, "worktrees_dir"),  # review F-025: surrogateescape's range too
         ("[" * 1_000_000 + "]" * 1_000_000, "JSON"),  # RecursionError in json.loads
     ],
 )
@@ -205,6 +206,35 @@ def test_a_directory_whose_name_starts_with_a_dash(git_main: Path) -> None:
     assert problem is not None and "/-wt/" in problem
     (git_main / ".gitignore").write_text("/-wt/\n")
     assert ps.unignored_problem(git_main, git_main / "-wt") is None
+
+
+def test_a_directory_whose_name_starts_with_a_colon(git_main: Path) -> None:
+    """F-024: ``:wt`` is not read as pathspec magic (which would check ``wt``)."""
+    ps = _ps()
+    (git_main / ".gitignore").write_text("/wt/\n")
+    problem = ps.unignored_problem(git_main, git_main / ":wt")
+    assert problem is not None and "/:wt/" in problem
+    assert ps.unignored_problem(git_main, git_main / "wt") is None
+
+
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root writes anywhere")
+def test_a_directory_that_cannot_be_created(tmp_path: Path) -> None:
+    """F-023: the deepest existing ancestor must be a writable directory."""
+    ps = _ps()
+    assert ps.uncreatable_problem(tmp_path / "a" / "b") is None
+    assert ps.uncreatable_problem(tmp_path) is None
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    problem = ps.uncreatable_problem(blocker / "wt")
+    assert problem is not None and str(blocker) in problem
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0o500)
+    try:
+        problem = ps.uncreatable_problem(locked / "wt" / "repo")
+        assert problem is not None and str(locked) in problem
+    finally:
+        locked.chmod(0o700)
 
 
 def _case_insensitive(path: Path) -> bool:

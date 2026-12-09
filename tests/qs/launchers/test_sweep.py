@@ -35,12 +35,9 @@ def _sessions() -> Any:
 
 
 @pytest.fixture
-def main(tmp_path: Path) -> Path:
-    """A main checkout, ``<tmp>/real/repo``: its worktrees go to ``<tmp>/real/repo-worktrees``."""
-    repo = tmp_path / "real" / "repo"
-    repo.mkdir(parents=True)
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    return repo
+def main(git_main: Path) -> Path:
+    """A main checkout, ``<tmp>/real/repo`` (``git_main``): its worktrees go to ``<tmp>/real/repo-worktrees``."""
+    return git_main
 
 
 def _worktree(main: Path, issue: int) -> Path:

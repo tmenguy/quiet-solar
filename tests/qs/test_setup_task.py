@@ -8,6 +8,7 @@ follows the lane, and the script prints the text the user reads.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -762,10 +763,18 @@ def test_auto_sets_up_the_pick(
 
 
 def _worktree_setup(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Any, claude: Any = None, *, stdout: str = "", returncode: int = 0
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
+    claude: Any = None,
+    *,
+    stdout: str = "",
+    returncode: int = 0,
+    calls: list[list[str]] | None = None,
+    settings: bool = False,
 ) -> Path:
     """``worktree-setup.sh`` exits ``returncode`` printing ``stdout`` and the worktree is ``tmp_path/QS_<N>``;
-    ``claude`` answers ``claude`` calls."""
+    ``claude`` answers ``claude`` calls. ``calls`` records the script's command lines; with ``settings`` the
+    worktrees directory comes from the real settings check (QS-514), not ``tmp_path``."""
     import setup_task
 
     def fake_subprocess_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -775,10 +784,13 @@ def _worktree_setup(
             if cmd[1:2] == ["agents"]:  # QS-498: the sweep's listing, with nothing listed
                 return subprocess.CompletedProcess(cmd, 0, "[]", "")
             raise AssertionError(f"unexpected claude call {cmd}")
+        if calls is not None and cmd[:1] == ["bash"]:
+            calls.append(list(cmd))
         return subprocess.CompletedProcess(cmd, returncode, stdout, "")
 
     monkeypatch.setattr(setup_task.subprocess, "run", fake_subprocess_run)
-    monkeypatch.setattr(setup_task, "check_worktrees_dir", lambda _main: tmp_path)
+    if not settings:
+        monkeypatch.setattr(setup_task, "check_worktrees_dir", lambda _main: tmp_path)
     return tmp_path / "QS_42"
 
 
@@ -1338,21 +1350,28 @@ def test_unusable_directory_stops_the_setup(
     assert "/tasks/repo/" in out["detail"]
 
 
-def _script_calls(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
-    """The calls of ``worktree-setup.sh``, which succeeds; ``claude`` lists nothing, any other command succeeds."""
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root writes anywhere")
+def test_a_directory_that_cannot_be_created_stops_the_setup(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Review F-023: an unwritable worktrees directory stops the setup before any issue is filed."""
     import setup_task
 
-    calls: list[list[str]] = []
-
-    def fake_subprocess_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if cmd[:1] == ["claude"]:
-            return subprocess.CompletedProcess(cmd, 0, "[]", "")
-        if cmd[:1] == ["bash"]:
-            calls.append(list(cmd))
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-
-    monkeypatch.setattr(setup_task.subprocess, "run", fake_subprocess_run)
-    return calls
+    main = tmp_path / "repo"
+    main.mkdir()
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    write_settings(main, {"worktrees_dir": str(blocker / "wt")})
+    _nothing_runs(monkeypatch, main)
+    monkeypatch.setattr(
+        "sys.argv", ["setup_task.py", "--new", "--title", "T", "--body-file", "b.md", "--labels", ",".join(_TASK)]
+    )
+    with pytest.raises(SystemExit) as exc:
+        setup_task.main()
+    assert exc.value.code == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "worktrees directory not usable"
+    assert str(blocker) in out["detail"]
 
 
 def _with_worktree_list(gh: Any, labels: list[str], listing: str):
@@ -1373,7 +1392,8 @@ def test_setup_uses_the_configured_worktrees_dir(
     github.add(42, labels=_TASK)
     write_settings(tmp_path, {"worktrees_dir": "../wt/{project}"})
     write_settings(tmp_path, {"worktrees_dir": str(tmp_path.parent / "local" / "{project}")}, "settings.local.json")
-    calls = _script_calls(monkeypatch)
+    calls: list[list[str]] = []
+    _worktree_setup(monkeypatch, tmp_path, calls=calls, settings=True)
     _main(monkeypatch, tmp_path, github, _TASK, ["42"])
     expected = tmp_path.parent / "local" / tmp_path.name
     assert calls == [["bash", str(tmp_path / "scripts" / "worktree-setup.sh"), "42", str(expected)]]
@@ -1419,7 +1439,8 @@ def test_existing_worktree_wins_over_the_settings(
         f"worktree {old / listed_name}\nHEAD abc\nbranch refs/heads/QS_42\n"
     )
     write_settings(tmp_path, {"worktrees_dir": str(tmp_path.parent / "new-place")})
-    calls = _script_calls(monkeypatch)
+    calls: list[list[str]] = []
+    _worktree_setup(monkeypatch, tmp_path, calls=calls, settings=True)
     _main(monkeypatch, tmp_path, github, _TASK, ["42"], run=_with_worktree_list(github, _TASK, listing))
     expected = old if kept else tmp_path.parent / "new-place"
     assert calls[-1][-1] == str(expected)

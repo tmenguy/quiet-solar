@@ -55,9 +55,12 @@ location: `<main checkout>/../<repo>-worktrees/QS_<N>`. Examples:
 | `~/worktrees/{project}` | `~/worktrees/quiet-solar/QS_7` |
 | `/Volumes/fast/wt` | `/Volumes/fast/wt/QS_7` |
 
-A directory that does not exist is created, with its parents, by the
-setup (`scripts/worktree-setup.sh`, which receives the resolved
-directory from `setup_task.py`: the script does not read the settings).
+A directory that does not exist is created, with its parents, by
+`scripts/worktree-setup.sh`, which receives the resolved directory from
+`setup_task.py` (the script does not read the settings). One that cannot
+be created — a volume that is not mounted, a read-only parent, a file on
+the way — stops the setup before anything is created: exit 2,
+`"error": "worktrees directory not usable"`.
 
 ### Changing it
 

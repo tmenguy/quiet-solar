@@ -38,8 +38,8 @@ the main checkout's caches,
 renders the agents, pins the next phase and starts its session (not
 with `--no-worktree`).
 **Refuses** (exit 2, nothing created) project settings that cannot be
-used, or a worktrees directory inside the repository that git does not
-ignore; bad settings never stop a branch-only setup (`--no-worktree`).
+used, a worktrees directory that cannot be created, or one inside the
+repository that git does not ignore; bad settings never stop a branch-only setup (`--no-worktree`).
 **Stops** (exit 3, nothing created) on an open blocker or one closed as
 "not planned", unless `--despite-blockers`; or when `--auto` finds
 nothing to start. See [issue-links.md](issue-links.md).
@@ -105,7 +105,7 @@ record and `.qs/explain/`.
 **Input**: the story.
 **Edit scope**: `implement-task` — `custom_components/quiet_solar/`,
 `tests/`, `docs/agents/` and the story; `implement-setup-task` — `scripts/`, `.claude/`,
-`docs/`, `.github/`, the harness tests (`tests/qs/`,
+`.qs/`, `docs/`, `.github/`, the harness tests (`tests/qs/`,
 `tests/test_quality_gate.py`), top-level config and the story. The
 review ledger is written only by `review_ledger.py`.
 **Output**: a PR (summary, quality checklist, risk assessment), reviewed

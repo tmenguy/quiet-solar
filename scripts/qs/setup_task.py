@@ -189,13 +189,13 @@ def check_links(issue: int, despite: bool) -> str:
 def check_worktrees_dir(main_dir: Path) -> Path:
     """The worktrees directory the settings of ``main_dir`` give, checked (QS-514); called before anything is
     created. Stops with exit 2 when the settings cannot be read, or name a directory that cannot hold the
-    worktrees."""
+    worktrees: inside the main checkout and not ignored, or one that cannot be created."""
     try:
         directory = project_settings.worktrees_dir(main_dir)
     except project_settings.SettingsError as exc:
         output_json({"error": "bad project settings", "detail": str(exc)})
         sys.exit(2)
-    problem = project_settings.unignored_problem(main_dir, directory)
+    problem = project_settings.unignored_problem(main_dir, directory) or project_settings.uncreatable_problem(directory)
     if problem is not None:
         output_json({"error": "worktrees directory not usable", "detail": problem})
         sys.exit(2)

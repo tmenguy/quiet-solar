@@ -75,11 +75,12 @@ def _read(path: Path) -> dict[str, Any]:
 
 
 def _is_path(value: Any) -> bool:
-    """A non-empty string the filesystem calls accept: no NUL, and encodable (a JSON ``\\ud800`` is not)."""
+    """A non-empty string the filesystem calls accept: no NUL, and strict UTF-8 (no lone surrogate, which a
+    JSON ``\\ud800`` or ``\\udc80`` escape gives; ``os.fsencode`` would let the second through)."""
     if not isinstance(value, str) or not value or "\0" in value:
         return False
     try:
-        os.fsencode(value)
+        value.encode("utf-8")
     except UnicodeEncodeError:
         return False
     return True
@@ -132,7 +133,8 @@ def unignored_problem(main: str | Path, directory: Path) -> str | None:
     relative = Path(os.path.relpath(where, inside)).as_posix()
     try:
         result = subprocess.run(
-            ["git", "-C", root, "check-ignore", "-q", "--", f"{relative}/QS_0"],
+            # "./": a leading ":" would be read as pathspec magic, even after "--".
+            ["git", "-C", root, "check-ignore", "-q", "--", f"./{relative}/QS_0"],
             capture_output=True,
             text=True,
             check=False,
@@ -148,6 +150,22 @@ def unignored_problem(main: str | Path, directory: Path) -> str | None:
         )
     reason = (result.stderr or "").strip() or f"git check-ignore exited {result.returncode}"
     return f"could not check that git ignores the worktrees directory {directory}: {reason}"
+
+
+def uncreatable_problem(directory: Path) -> str | None:
+    """``None`` when ``directory`` exists or can be created, else the text to show (review F-023).
+
+    Its deepest existing ancestor must be a directory this process can
+    write into: an unmounted volume, a read-only parent or a regular file
+    on the way fails here, before anything is created.
+    """
+    # The root always exists, so there is always one.
+    ancestor = next(path for path in _ancestors(os.path.abspath(directory)) if os.path.exists(path))
+    if os.path.isdir(ancestor) and os.access(ancestor, os.W_OK | os.X_OK):
+        return None
+    return (
+        f"the worktrees directory {directory} cannot be created: {ancestor} is not a directory this user can write into"
+    )
 
 
 def _ancestors(path: str) -> list[str]:
