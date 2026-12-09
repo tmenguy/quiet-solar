@@ -327,9 +327,10 @@ questions. From round 3 on the first three hold only `must-fix`
 findings: a `should-fix` goes to `Late should-fix` whatever else it is,
 and a `nice-to-have` to `Nice-to-have`. In rounds 1 and 2 a
 `nice-to-have` that carries a question is still asked, with "skip"
-listed first; one that is a flip-flop or a re-raised rejection is
-rejected without asking — a re-raised finding the user had left for a
-follow-up stays a follow-up candidate.
+listed first — "follow-up" when it re-raises a finding the user left for
+a follow-up. Any other `nice-to-have`, a flip-flop or a re-raised
+rejection included, is rejected without asking; a re-raised finding the
+user had left for a follow-up stays a follow-up candidate.
 
 Two kinds of question have their own options. A pre-existing bug is
 asked "follow-up" (listed first) / "fix here", an altitude finding
