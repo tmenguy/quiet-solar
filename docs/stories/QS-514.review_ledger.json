@@ -61,6 +61,26 @@
         "F-002": "duplicate",
         "F-014": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "48e3031b56073da3145c8432ee0e5e44246e8356",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-023": "reopened",
+        "F-028": "new",
+        "F-029": "new",
+        "F-030": "new",
+        "F-019": "resolved",
+        "F-020": "resolved",
+        "F-024": "resolved",
+        "F-025": "resolved",
+        "F-026": "resolved",
+        "F-027": "resolved"
+      }
     }
   ],
   "findings": [
@@ -788,7 +808,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -803,6 +823,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/launchers/test_sweep.py:38"
         }
       ]
     },
@@ -822,7 +848,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -837,6 +863,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_setup_task.py:765"
         }
       ]
     },
@@ -912,21 +944,21 @@
       "id": "F-023",
       "round": 2,
       "source": "qs-review-edge-case-hunter",
-      "reported_severity": "should-fix",
+      "reported_severity": "must-fix",
       "severity_action": "keep",
-      "severity": "should-fix",
-      "where": "scripts/qs/setup_task.py:189",
+      "severity": "must-fix",
+      "where": "scripts/qs/project_settings.py:163",
       "title": "A worktrees directory that cannot be created passes the check, so an issue is filed before the setup fails",
-      "note": "Traced: a directory outside the main checkout passes unignored_problem with no check (project_settings.py:128-129). create_new then files the issue (setup_task.py:433), and worktree-setup.sh stops at mkdir -p (:60, set -e). This needs an unwritable or unmounted directory, which the story does not claim to handle (its Risks cover only the sweep side). Re-running with the issue number recovers. Decide: add a check to check_worktrees_dir that the deepest existing ancestor is a writable directory (a new exit-2 refusal under the setup Contract), or keep the behaviour and add this case to the Risks and the doc.",
+      "note": "The F-023 fix landed and catches a bare /Volumes/x path. The case it misses breaks the new Contract (story:114-118): uncreatable_problem must return text when the directory cannot be created, an unmounted volume included, and the doc promises the setup stops before anything is created. Fix: use os.path.lexists in the ancestor walk, so the dangling link is the deepest existing ancestor and isdir() fails. Add a dangling-symlink test.",
       "verdict": "CONFIRMED",
-      "evidence": "scripts/qs/project_settings.py:128",
-      "reproduces_when": ".qs/settings.local.json = {\"worktrees_dir\": \"/Volumes/fast/wt\"} with the drive not mounted (or any unwritable directory), then setup_task.py --new …: the issue is filed, then worktree-setup.sh fails at mkdir -p",
-      "needs_user": true,
+      "evidence": "scripts/qs/project_settings.py:163",
+      "reproduces_when": "worktrees_dir \"~/wt\" (or \"~/wt/{project}\") where ~/wt is a symlink to /Volumes/fast/wt and the volume is not mounted: os.path.abspath keeps the link, os.path.exists(~/wt) is False, the walk stops at the writable ~, and the check returns None. setup_task --new then files the issue, and worktree-setup.sh:60 `mkdir -p` fails (exit 1, 'Worktree setup failed')",
+      "needs_user": false,
       "grave_if_true": false,
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
-      "decided_round": 2,
+      "decided_round": 3,
       "history": [
         {
           "round": 2,
@@ -939,6 +971,24 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Check in check_worktrees_dir that the deepest existing ancestor is a writable directory; exit 2 otherwise."
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-1); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/setup_task.py:189\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/project_settings.py:128\", \"reproduces_when\": \".qs/settings.local.json = {\\\"worktrees_dir\\\": \\\"/Volumes/fast/wt\\\"} with the drive not mounted (or any unwritable directory), then setup_task.py --new …: the issue is filed, then worktree-setup.sh fails at mkdir -p\", \"note\": \"Traced: a directory outside the main checkout passes unignored_problem with no check (project_settings.py:128-129). create_new then files the issue (setup_task.py:433), and worktree-setup.sh stops at mkdir -p (:60, set -e). This needs an unwritable or unmounted directory, which the story does not claim to handle (its Risks cover only the sweep side). Re-running with the issue number recovers. Decide: add a check to check_worktrees_dir that the deepest existing ancestor is a writable directory (a new exit-2 refusal under the setup Contract), or keep the behaviour and add this case to the Risks and the doc.\", \"needs_user\": true, \"grave_if_true\": false}"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     },
@@ -958,7 +1008,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -973,6 +1023,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_settings.py:137"
         }
       ]
     },
@@ -992,7 +1048,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -1007,6 +1063,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_settings.py:83"
         }
       ]
     },
@@ -1026,7 +1088,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -1041,6 +1103,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Add .qs/ to the factory edit scope in phase-protocols.md."
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/phase-protocols.md:108"
         }
       ]
     },
@@ -1060,7 +1128,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -1075,6 +1143,114 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Strike the stale get_worktree_dir notes in the story."
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-514.story.md:455"
+        }
+      ]
+    },
+    {
+      "id": "F-028",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:198",
+      "title": "[discuss] The uncreatable check refuses a re-run whose worktree git already lists elsewhere, though that run never touches the settings directory",
+      "note": "Real. The story's plan runs check_worktrees_dir before worktree_of_branch (story:187-188), and it takes a settings change plus an existing worktree elsewhere. Nothing is lost: the setup stops with a clear message. Decide: (a) keep the early check for every worktree setup, as the story's plan has it; or (b) call worktree_of_branch first (a read-only git call) and run uncreatable_problem only when the worktree will be worktrees/branch. Option (b) changes the setup Contract's order.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:426",
+      "reproduces_when": "QS_42 already listed by git at ../repo-worktrees/QS_42, then worktrees_dir set to a directory on an unmounted volume or under a read-only parent: setup_task.py 42 exits 2 'worktrees directory not usable' at line 426, although line 463 would reuse the listed worktree and never create the settings directory",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/project_settings.py:149",
+      "title": "The suggested ignore line /{relative}/ is not escaped for gitignore syntax",
+      "note": "Real but harmless: the setup refuses again before anything is created, and nothing is lost. Line 149 is not changed in this delta.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:149",
+      "reproduces_when": "worktrees_dir \"wt[1]\" inside the main checkout, not ignored: the advised line /wt[1]/ is a glob that matches wt1, so after adding it the setup refuses again with the same text",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-030",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/project_settings.py:164",
+      "title": "uncreatable_problem's os.access does not see a full disk or a quota limit",
+      "note": "The reviewer says no fix is needed: a full disk fails later in the script with a clear error.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
