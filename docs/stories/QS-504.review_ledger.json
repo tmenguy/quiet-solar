@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "2968a9c22f86544ab3c15453f61a483e1495efe1",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_worktree_setup.py:86",
+      "title": "Real-git test re-types the recovery phrase and re-splits stdout instead of using setup_task's _RECOVERY_LINES and _lines",
+      "note": "Duplicates: tests/qs/test_worktree_setup.py:86 has its own copy of 'Removing tracked worktree to recover...' and splits the output with stdout.split(\"\\n\"). The test already imports setup_task, which owns both: _RECOVERY_LINES (scripts/qs/setup_task.py:308) and _lines (:326). Fix: assert setup_task._RECOVERY_LINES[0] in setup_task._lines(again.stdout). This still guards against a vacuous run, still meets AC-3 as written, and follows Decisions row 4 ('a test that reads the contract, not one holding its own copy of the phrase'). No Contract or AC changes.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_worktree_setup.py:86",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_worktree_setup.py:87",
+      "title": "Worktree-still-listed check is a substring match on the porcelain output",
+      "note": "No concrete scenario: the fixture creates one worktree (QS_42), so a QS_420-style path cannot appear. Matching the exact 'worktree <path>' line is optional hardening.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ]
+}
