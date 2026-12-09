@@ -39,6 +39,21 @@
         "F-004": "resolved",
         "F-006": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "4f3be2e3ffc7c3fa6e0b250d1199f88ee3425cc6",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-015": "new",
+        "F-016": "new",
+        "F-009": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved"
+      }
     }
   ],
   "findings": [
@@ -360,7 +375,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -375,6 +390,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix the wording: 'unguarded until it ends' in harness.md, D7, Risks and the implementer note"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/harness.md:186-188; docs/stories/QS-510.story.md:62 (D7), :349-350 (Risks), :366-368 (implementer note) now say 'unguarded until it ends'"
         }
       ]
     },
@@ -462,7 +483,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -477,6 +498,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/launchers/sessions.py:320-322 (the .pid file is deleted only when cleared=True, so the guard's SessionStart at scripts/qs/session_guard.py:99 keeps it); tests/qs/test_session_guard.py::test_a_session_start_never_loses_the_process"
         }
       ]
     },
@@ -496,7 +523,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -511,6 +538,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/harness.md:198-201; docs/stories/QS-510.story.md:56 (D2 names code review F-013)"
         }
       ]
     },
@@ -545,6 +578,74 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/sessions.py:316-318",
+      "title": "forget_guard_state's docstring says the recorded process is 'never missing', untrue at cold start or after a finish/sweep",
+      "note": "Only the docstring's wording is wrong. In context it describes the guard's SessionStart, and the code at sessions.py:320-322 is correct. Suggested wording: 'is never deleted by the guard's SessionStart'.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/session_guard.py:99-102",
+      "title": "[discuss] A failed .pid rewrite now leaves the previous process's pid, which a reused PID could match",
+      "note": "Raised from nice-to-have. The path is traced, and the effect is not harmless: the child is then taken for the session (it can reset its state or remove it), and the parent's own .cleared id is overwritten. It needs a full disk plus an exact PID reuse, which the story does not claim to handle. Decision ([discuss]): (a) accept the trade-off of F-012 and leave the code as it is; or (b) when CLAUDE_PID differs from the recorded process and the rewrite fails, delete the stale .pid (fail closed). Option (b) keeps F-012's fix, because at a /clear the process is unchanged and no rewrite happens.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/session_guard.py:98-102",
+      "reproduces_when": "the session is woken in a new process P2 (SessionStart startup/resume). forget_guard_state(cleared=False) keeps guard/<id>.pid = P1 (sessions.py:320-322). Every write_session_process call fails (disk full). A nested claude started from P2's shell gets the dead P1's PID and runs /clear. is_clearing_session (claude.py:752-754) then matches on the job and CLAUDE_PID == P1, and session_guard.py:97 records the child's id in guard/<id>.cleared",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
