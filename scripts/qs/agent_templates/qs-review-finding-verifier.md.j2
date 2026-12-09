@@ -71,6 +71,21 @@ the worktree.
      unless its text describes a concrete runtime scenario that you
      verify; only then give it a verdict, its `reproduces_when`, and
      grade it by the grid.
+   - a finding of `qs-review-fit-auditor` carries one evidence line,
+     which you judge from the doc and the code it cites:
+
+     | Line | `CONFIRMED` | `REFUTED` |
+     |---|---|---|
+     | `Rule:` | the doc states the rule and the changed code breaks it | the doc does not say that, or the code does not do it — or the line is a routine suppression: a `# type: ignore[<code>]` or `# noqa: <code>` the repo already carries, with the same code, on the same kind of statement |
+     | `Duplicates:` | the cited code does the job the new code re-implements, and could be called, extended or imported in its place | the new code needs a behaviour the cited one lacks |
+     | `Leftover:` | no user is left in the repo, its own tests aside | a user is left — code that the framework or a convention calls counts: Home Assistant platform and entity hooks, dunder methods, callbacks registered by name, pytest fixtures, script entry points |
+     | `Simpler:` | the named form does the same job, and what the finding calls needless is | it changes a behaviour, or the complexity is needed |
+     | `Cheaper:` | the work is repeated or run in series as the finding says, and the alternative gives the same result; heavy work sits on the named start-up or hot path and the alternative moves it off without changing the result; a closure holds the named object for the lifetime of the long-lived one | the work is not repeated, or the alternative changes the result — or operations to run in parallel share state, an order or their error handling, or reach the same device or API |
+     | `Deeper fix:` | the cause, or the shared mechanism, is where the finding says | it is not there, or the story states the cause or the fix plan |
+
+     `PLAUSIBLE` is for the rare case reading cannot settle.
+     `reproduces_when` is `null` when there is no runtime scenario;
+     `evidence` is the `file:line` you read.
 3. **Grade.** `graded` is the finding's final severity — yours, not the
    reviewer's, in both directions: raise a finding the reviewer
    under-rated, lower one it over-rated. Apply this grid, first row that
@@ -79,7 +94,9 @@ the worktree.
    [[ m.severity_grid() | indent(3) ]]
 
    A harmless finding is `nice-to-have` whatever the reviewer reported:
-   check that case before the `should-fix` row. On agent text
+   check that case before the `should-fix` row — except for a
+   `CONFIRMED` finding of `qs-review-fit-auditor`, to which it does not
+   apply. On agent text
    (templates, docs, the story) a concrete scenario is an agent
    following the text as written and doing something wrong in normal
    use — "the text does not say what happens when…" is no concrete
@@ -88,8 +105,22 @@ the worktree.
    `add` enforces three consequences of the grid: `must-fix` requires
    the verdict `CONFIRMED`; a finding with no verdict is `nice-to-have`;
    and so is one whose `reproduces_when` is `null` — except from
-   `qs-review-acceptance-auditor` and `qs-review-regression-proof`,
-   whose findings are about the story or the PR, not a runtime input.
+   `qs-review-acceptance-auditor`, `qs-review-regression-proof` and
+   `qs-review-fit-auditor`, whose findings are about the story or the
+   PR, or about a written rule or the existing code, not a runtime
+   input.
+
+   Three more rules:
+   - a finding of `qs-review-fit-auditor` with the verdict `CONFIRMED`
+     is `should-fix`, with or without a runtime scenario. It is
+     `must-fix` only by the `must-fix` row, which still comes first;
+   - a finding of that reviewer with the verdict `PLAUSIBLE` or
+     `REFUTED` and no runtime scenario is `nice-to-have`: its evidence
+     is readable, so one you cannot confirm by reading is not a fix;
+   - a pre-existing bug — a `title` that starts with `Pre-existing:`,
+     after an optional `[discuss] ` — is at most `should-fix`, and `needs_user: true` unless its verdict
+     is `REFUTED`: it is outside what the story delivers, so the user
+     decides whether it is fixed here or left for a follow-up.
 
    A `PLAUSIBLE` finding cannot be `must-fix`, because you could not
    prove it. When it would be `must-fix` if it were true, set
@@ -128,6 +159,10 @@ the worktree.
    ledger is left out on purpose.
 7. `note` — one line shown to the user (why you refuted or re-graded
    the finding, how you related it, or the decision to take), or `null`.
+   For a finding of `qs-review-fit-auditor`, it restates the evidence
+   line — the rule quoted, the code duplicated, the simpler form, the
+   cheaper alternative, the deeper fix: the fix and a follow-up issue
+   receive your `note`, not the reviewer's text.
 
 ## Output
 

@@ -596,6 +596,7 @@ def test_add_validation_check_errors(led: Ledger) -> None:
         {**_finding(severity="should-fix", verdict="PLAUSIBLE"), "grave_if_true": True},
         _finding(reproduces_when=None, source="qs-review-acceptance-auditor"),
         _finding(reproduces_when=None, source="qs-review-regression-proof"),
+        _finding(severity="should-fix", reproduces_when=None, source="qs-review-fit-auditor"),
         _finding(reproduces_when=None, graded="nice-to-have"),
         _finding(severity="nice-to-have", verdict=None, evidence=None, reproduces_when=None),
         _finding(severity="nice-to-have", graded="should-fix"),
@@ -609,6 +610,7 @@ def test_add_validation_check_errors(led: Ledger) -> None:
         "grave-if-true",
         "acceptance-exempt",
         "regression-exempt",
+        "fit-exempt",
         "demoted",
         "nice-unverified",
         "promoted",
@@ -623,6 +625,15 @@ def test_add_validation_accepts_verified(led: Ledger, finding: dict[str, Any]) -
     led.start()
     led.add(_obj([finding]))
     assert led.data()["rounds"][-1]["added"] is True
+
+
+def test_scenario_exempt_reviewers(mod: ModuleType) -> None:
+    """Only the reviewers whose findings are about the story, the PR or a written rule skip the scenario."""
+    assert {
+        "qs-review-acceptance-auditor",
+        "qs-review-regression-proof",
+        "qs-review-fit-auditor",
+    } == mod.SCENARIO_EXEMPT
 
 
 def test_add_fallback_accepts_unverified_and_skips_check_cover(led: Ledger) -> None:
@@ -1134,6 +1145,8 @@ def test_start_round_first_round_is_full(led: Ledger) -> None:
         "roster": [
             "qs-review-blind-hunter",
             "qs-review-edge-case-hunter",
+            "qs-review-correctness-hunter",
+            "qs-review-fit-auditor",
             "qs-review-acceptance-auditor",
         ],
         "brief": out["brief"],
@@ -1802,6 +1815,7 @@ def test_fix08_f059_recovery_hint_points_to_next_round_without_restating_routing
 
 _BLIND, _EDGE, _ACCEPT = "qs-review-blind-hunter", "qs-review-edge-case-hunter", "qs-review-acceptance-auditor"
 _REGRESSION = "qs-review-regression-proof"
+_CORRECT, _FIT = "qs-review-correctness-hunter", "qs-review-fit-auditor"
 
 
 @pytest.mark.parametrize("bug", [False, True])
@@ -1809,8 +1823,8 @@ def test_start_round_roster_follows_the_lane(led: Ledger, mod: ModuleType, bug: 
     """The reviewers of a full and of a delta round come from the issue's lane — no flag."""
     lane = "bug-product" if bug else "feature-product"
     led.monkeypatch.setattr(mod, "_task_axes", lambda issue: {"kind": "x", "target": "product", "lane": lane})
-    full = [_EDGE, _REGRESSION] if bug else [_BLIND, _EDGE, _ACCEPT]
-    delta = [_EDGE] if bug else [_EDGE, _BLIND]
+    full = [_EDGE, _CORRECT, _FIT, _REGRESSION] if bug else [_BLIND, _EDGE, _CORRECT, _FIT, _ACCEPT]
+    delta = [_EDGE, _CORRECT, _FIT] if bug else [_EDGE, _BLIND, _CORRECT, _FIT]
     for text, mode, roster in (("one", "full", full), ("two", "full", full), ("three", "delta", delta)):
         _commit(led.repo, "a.py", f"{text}, again\n")
         out = led.start()
@@ -1821,7 +1835,11 @@ def test_start_round_roster_follows_the_lane(led: Ledger, mod: ModuleType, bug: 
 
 
 @pytest.mark.parametrize(
-    ("flag", "full"), [("--bug-product", [_EDGE, _REGRESSION]), ("--no-bug-product", [_BLIND, _EDGE, _ACCEPT])]
+    ("flag", "full"),
+    [
+        ("--bug-product", [_EDGE, _CORRECT, _FIT, _REGRESSION]),
+        ("--no-bug-product", [_BLIND, _EDGE, _CORRECT, _FIT, _ACCEPT]),
+    ],
 )
 def test_start_round_roster_flag_overrides_the_lane(led: Ledger, mod: ModuleType, flag: str, full: list[str]) -> None:
     def unread(issue: int) -> dict[str, str]:
@@ -2005,6 +2023,21 @@ def _t_challenged(led: Ledger) -> None:
     led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001")]))
 
 
+def _t_challenged_follow_up(needs_user: bool) -> Callable[[Ledger], None]:
+    """A re-raise of a finding the user left for a follow-up (``set --followup``) in round 1."""
+
+    def build(led: Ledger) -> None:
+        led.start()
+        led.add(_obj([_finding(needs_user=True)]))
+        led.ok("set", "--id", "F-001", "--to", "rejected", "--by", "user", "--followup")
+        led.ok("close-round")
+        _commit(led.repo, "a.py", "two\n")
+        led.start()
+        led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001", needs_user=needs_user or None)]))
+
+    return build
+
+
 def _t_flip_flop(led: Ledger) -> None:
     _accepted_round1(led)
     led.start()
@@ -2137,6 +2170,9 @@ _TRIAGE_CASES: dict[str, tuple[Callable[[Ledger], None], str, str, tuple[str, ..
     # option keeps the earlier decision, as for any flip-flop.
     "needs-user-outranks-flip-flop": (_t_needs_user_flip_flop, "F-002", "Discuss", ("user", "skip")),
     "needs-user-outranks-challenged": (_t_needs_user_challenged, "F-001", "Discuss", ("user", "skip")),
+    # Review fix F-011: keeping an earlier follow-up decision is "follow-up", not "skip".
+    "challenged-follow-up": (_t_challenged_follow_up(False), "F-001", "FLIP-FLOP", ("user", "follow-up")),
+    "needs-user-challenged-follow-up": (_t_challenged_follow_up(True), "F-001", "Discuss", ("user", "follow-up")),
     "fallback-must-fix": (_t_fallback("must-fix"), "F-001", "Unverified", ("user", "fix")),
     "fallback-should-fix": (_t_fallback("should-fix"), "F-001", "Unverified", ("user", "skip")),
     "fallback-nice-to-have": (
@@ -2818,6 +2854,8 @@ def test_followups_lists_late_should_fix(led: Ledger) -> None:
             "title": "late one",
             "blocked": True,
             "round": 3,
+            "source": "qs-review-edge-case-hunter",
+            "verdict": "CONFIRMED",
             "severity": "should-fix",
             "where": "a.py:3",
             "note": None,
@@ -2843,6 +2881,48 @@ def test_followups_unfixed_at_stop(led: Ledger) -> None:
     out = _fu(led)
     assert out["closed"] == {"round": 4, "note": "good enough"}
     assert [(c["key"], c["why"], c["blocked"]) for c in out["candidates"]] == [("F-004", "unfixed-at-stop", True)]
+
+
+def _left_for_a_followup(led: Ledger) -> None:
+    """Round 1: F-001 is a pre-existing bug the user leaves for a follow-up, F-002 a plain skip; committed."""
+    led.start()
+    pre = _finding("C-1", severity="should-fix", title="[discuss] Pre-existing: stale lock", needs_user=True)
+    led.add(_obj([pre, _finding("C-2", severity="should-fix", title="other", needs_user=True)]))
+    led.ok("set", "--id", "F-001", "--to", "rejected", "--by", "user", "--followup")
+    led.set("F-002", "rejected", "user")
+    led.ok("close-round")
+
+
+def test_set_followup_makes_a_user_rejection_a_candidate(led: Ledger) -> None:
+    _left_for_a_followup(led)
+    f = led.finding("F-001")
+    assert (f["state"], f["rejected_by"]) == ("rejected", "user")
+    assert f["history"][-1]["note"] == "user: left for a follow-up"
+    out = _fu(led)
+    assert [(c["key"], c["why"]) for c in out["candidates"]] == [("F-001", "user-follow-up")]
+    _commit(led.repo, "a.py", "after the fix\n")
+    led.round(_obj())  # a clean delta round: the loop is done
+    err = led.fail("finish")
+    assert err["keys"] == ["F-001"]
+    _drop(led, "F-001", "tracked elsewhere")
+    assert _fu(led)["candidates"] == []
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--to", "accepted", "--followup"],
+        ["--to", "rejected", "--by", "verifier", "--followup"],
+        ["--to", "rejected", "--by", "user", "--followup", "--note", "later"],
+    ],
+    ids=["accepted", "by-verifier", "with-note"],
+)
+def test_set_followup_needs_a_user_rejection(led: Ledger, args: list[str]) -> None:
+    led.start()
+    led.add(_obj([_finding(severity="should-fix", needs_user=True)]))
+    err = led.fail("set", "--id", "F-001", *args)
+    assert "--followup" in err["error"]
+    assert led.finding("F-001")["state"] == "open"
 
 
 def test_followups_excludes_unverified_stop(led: Ledger) -> None:

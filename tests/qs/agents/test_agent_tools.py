@@ -30,6 +30,8 @@ READ_ONLY_REVIEWERS = (
     "qs-plan-slice-auditor",
     VERIFIER,
 )
+# The code reviewers that read the repo around the diff: ``Bash`` runs the brief's diff command.
+REPO_CODE_REVIEWERS = ("qs-review-correctness-hunter", "qs-review-fit-auditor")
 ALL_AGENTS = sorted(render_agents.ORCHESTRATORS | render_agents.SUBAGENTS)
 
 
@@ -62,3 +64,9 @@ def test_artifact_tool_is_held_by_the_planners_only() -> None:
 @pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
 def test_implement_agents_can_spawn_the_reviewers(stem: str) -> None:
     assert "Agent" in _claude_tools(stem)
+
+
+@pytest.mark.parametrize("stem", REPO_CODE_REVIEWERS)
+def test_new_code_reviewers_hold_the_hunters_tools(stem: str) -> None:
+    assert _claude_tools(stem) == {"Bash", "Read", "Grep", "Glob"}
+    assert _claude_tools(stem) == _claude_tools("qs-review-edge-case-hunter")

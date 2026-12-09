@@ -211,8 +211,8 @@ review loop offers the discoveries to the user as linked issues.
 | Severity | Criterion |
 |---|---|
 | `must-fix` | traced in the code (verdict `CONFIRMED`) **and** it happens in normal use of what the story delivers — wrong result, crash, lost data, blocked pipeline step — or an acceptance criterion or Contract is not met. A situation the story explicitly handles (a resume, a retry) is normal use |
-| `should-fix` | real, but needs a situation the story does not claim to handle (hand-edited file, concurrent runs), or its effect disappears without user action and without data loss |
-| `nice-to-have` | no concrete scenario — or a harmless one: the user is asked before anything happens and nothing is lost |
+| `should-fix` | real, but needs a situation the story does not claim to handle (hand-edited file, concurrent runs), or its effect disappears without user action and without data loss — or a finding of `qs-review-fit-auditor` with the verdict `CONFIRMED` |
+| `nice-to-have` | no concrete scenario and not a confirmed fit-auditor finding — or a harmless one: the user is asked before anything happens and nothing is lost |
 [%- endmacro -%]
 {#- The review loop, run by the implement agent on its own PR; one macro
     for both implement templates. Every deterministic step is a
@@ -265,9 +265,19 @@ python scripts/qs/review_ledger.py next-round --issue [[ task_issue ]]
 3. **Consolidate.** Merge the findings that report the same problem at
    the same place into one entry. Every reviewer finding ends up in an
    entry: you do not drop one because you disagree with it — the
-   verifier judges. A merged entry keeps the first reviewer as `source`
-   and names the others in its `body`; a `[discuss]` prefix stays in the
-   `title`. Pipe the entries as a JSON list, `[]` when there is none:
+   verifier judges. A merged entry names its other reviewers in its
+   `body`. Its `source` is the first of its reviewers, in `roster` order,
+   that is `qs-review-acceptance-auditor`, `qs-review-regression-proof`
+   or `qs-review-fit-auditor` — their findings need no runtime scenario,
+   so the verifier can confirm the gap or the rule even when it refutes
+   another reviewer's scenario; when none of them is, the first of its
+   reviewers in `roster` order. Its `severity` is the highest among the
+   findings merged. A `[discuss]` prefix and the `Pre-existing:` and
+   `Altitude:` markers stay in the `title`. Never merge a
+   `Pre-existing:` finding with one that says the change introduced the
+   bug: they disagree on who owns it, so both go to the verifier as
+   separate entries. Pipe the entries as a JSON
+   list, `[]` when there is none:
 
    ```bash
    python scripts/qs/review_ledger.py consolidate --issue [[ task_issue ]] <<'QS_FINDINGS'
@@ -305,13 +315,30 @@ It applies the default decisions (`applied`) and lists in `user` the
 findings that are the user's to decide. Ask those in one batch (decision
 format): per finding its `title`, `severity`, `bucket` and `note`, with
 the option `recommended` first. The options are "fix" and "skip"; when
-`note` names several fixes, each fix is its own option. Record each
-answer, the `FLIP-FLOP` findings first — accepting one supersedes the
-finding it undoes, so a later `set` on that one is refused, as expected:
+`note` names several fixes, each fix is its own option. A `recommended`
+of "follow-up" — a finding re-raised after the user left it for a
+follow-up — adds "follow-up" to the options. Two kinds of finding have
+their own options, told by the start of the `title`, after an optional
+`[discuss] `:
+
+- `Pre-existing:` (a bug the change neither adds nor re-exposes):
+  "follow-up" — listed first, whatever `recommended` says — and
+  "fix here";
+- `Altitude:` (a symptom patched where the cause sits elsewhere): "fix",
+  "follow-up" and "skip".
+
+In a task of the `bug-product` lane, both kinds are asked as
+"follow-up" / "skip" only: neither is fixed in the bug's PR.
+
+Record each answer, the `FLIP-FLOP` findings first — accepting one
+supersedes the finding it undoes, so a later `set` on that one is
+refused, as expected. "Fix" and "fix here" are the first line, "skip"
+the second, "follow-up" the third:
 
 ```bash
 python scripts/qs/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to accepted --note "<the option chosen>"
 python scripts/qs/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user
+python scripts/qs/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user --followup
 ```
 
 Then close the round, which commits the ledger:
@@ -348,7 +375,8 @@ round. Then do the `then` of the option chosen.
 
 The loop is over. What it leaves behind — should-fix findings found too
 late to be fixed, findings left unfixed when the user stopped the loop,
-the discoveries of the story — is offered as follow-up issues:
+findings the user left for a follow-up, the discoveries of the story —
+is offered as follow-up issues:
 
 ```bash
 python scripts/qs/review_ledger.py followups --issue [[ task_issue ]]
@@ -361,7 +389,11 @@ python scripts/qs/review_ledger.py followups --issue [[ task_issue ]]
    one-line reason, the cosmetic and speculative ones and those an open
    issue already covers
    (`gh issue list --state open --search '<keywords>' --json number,title`
-   → "tracked by #Y").
+   → "tracked by #Y"). A `user-follow-up` candidate is recommended for
+   filing: the user already chose it. So is a candidate whose `source`
+   is `qs-review-fit-auditor` and whose `verdict` is `CONFIRMED`, found
+   from round 3 on (a broken rule, a duplicate, a leftover, a simpler
+   or cheaper form): it is neither cosmetic nor speculative.
 2. **Show the drafts, then ask once.** For each issue to file: its
    title, its kind (`bug` when an item is a defect, else `feature`) and
    a body that is understood without opening QS-[[ task_issue ]] —

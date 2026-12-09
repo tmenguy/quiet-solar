@@ -37,6 +37,8 @@ _FLAT_TABLE = [
     ("qs-implement-setup-task", "deep"),
     ("qs-review-blind-hunter", "deep"),
     ("qs-review-edge-case-hunter", "deep"),
+    ("qs-review-correctness-hunter", "deep"),
+    ("qs-review-fit-auditor", "frontier"),
     ("qs-review-acceptance-auditor", "frontier"),
     ("qs-review-regression-proof", "frontier"),
     ("qs-review-finding-verifier", "deep"),
