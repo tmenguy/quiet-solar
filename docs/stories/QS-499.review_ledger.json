@@ -565,5 +565,15 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-012"
+      ],
+      "outcome": "filed",
+      "issue": 507,
+      "title": "Review ledger: a re-raised finding the user left for a follow-up loses its follow-up when a triage default decides it"
+    }
   ]
 }
