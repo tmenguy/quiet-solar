@@ -1,0 +1,437 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "fae22d48796232ed14e18b87e3d3272ba09abeb3",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/session_guard.py:66",
+      "title": "Guard touches record and calls read() before checking path None / problem",
+      "note": "read(None) returns (empty(), None) at sessions.py:94-95, and an unreadable record also returns empty() (sessions.py:99,101). So record['sessions'] is always [], entry is None, and session_guard.py:69 exits 0. The order is cosmetic and nothing can raise here.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/launchers/sessions.py:94",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/claude.py:333",
+      "title": "Notice offers a restart command for a task whose record is gone",
+      "note": "The code follows C2 as written: the command is dropped only when the worktree is gone or a later session is recorded. The fix changes C2's rule, so the user decides. Option (a): also treat 'the notice's session is not in the record (record gone or unreadable)' as phase over, with no command. Option (b): keep C2 as written. Nothing runs without the user typing the command.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/claude.py:734",
+      "reproduces_when": "A recorded session of task N is archived while working, so a notice is pending. Then finish_task.py --keep-worktree runs for N: _close_sessions unlinks the record (finish_task.py:466) before sweep_and_warn (finish_task.py:555). The worktree still exists and ids == [], so the line ends with the next_step.py --launch command for a merged task.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: a notice whose session is not in the record (record gone or unreadable) gets no restart command; C2 updated"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/claude.py:284",
+      "title": "remove_sessions starts one claude process per ghost with no cap",
+      "note": "max_workers=len(ids) is unbounded. Whether the processes time out under load cannot be shown without running it. The 'first sweep after merge' premise does not hold on the maintainer's Mac: per the PR description, the D9 listing had no ghost candidate. The effect is warning lines, and the next sweep retries.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/launchers/claude.py:693",
+      "reproduces_when": "One sweep finds dozens of ghosts at once, for example 30+ pipeline worktrees removed by hand before the next setup, hand-off or finish. That starts 30+ concurrent `claude rm`, each with the 15 s SWEEP_TIMEOUT_S.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/finish_task.py:151",
+      "title": "A recorded session whose removal failed is retried by the sweep, giving contradictory lines",
+      "note": "Harmless. The second line reports a successful retry, or repeats the warning; nothing is lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/finish_task.py:453",
+      "reproduces_when": "`claude rm` of a recorded session fails in _close_sessions after the worktree was removed. The sweep at finish_task.py:513/555 then lists it as a ghost and runs rm again.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/sessions.py:475",
+      "title": "drop_sessions can re-create a record deleted by a concurrent finish",
+      "note": "This is a real race against C2's 'no file is created', but the only result is an empty record left behind. The story's Out of scope already accepts records with no session.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/sessions.py:189",
+      "reproduces_when": "Task M's sweep passes the path.exists() check of QS_N.json (sessions.py:189). N's finish then unlinks it (finish_task.py:466, with no lock). The sweep's read under the lock (sessions.py:192) returns (empty(), None), and save writes an empty record.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/sessions.py:593",
+      "title": "take_notices loses notices if killed between rename and unlink",
+      "note": "The window is a kill between two adjacent system calls. The story's Risks already accept losing a notice in a window of that size.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/sweep_sessions.py:38",
+      "title": "sweep_sessions.py crashes when its current directory was deleted",
+      "note": "Harmless. That directory is in no repository, so the result would be exit 1 anyway. Only a traceback replaces the C3 error JSON.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/sweep_sessions.py:39",
+      "reproduces_when": "sweep_sessions.py is run by absolute path from a shell whose cwd is a removed worktree.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/sessions.py:537",
+      "title": "claim_archive with an unwritable guard dir reports the archive at every hook",
+      "note": "The stated trigger (guard/ cannot be created) never writes the state 'connected' (sessions.py:232-238). The guard then exits at session_guard.py:84 and never reaches the claim. The duplicates need guard/ to become unwritable after 'connected' was written.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "PR #506 description (AC-25, M3)",
+      "title": "[discuss] M3 sleep check did not run as the story writes it",
+      "note": "AC-25/M3 asks for 15 minutes asleep and a probe 'still working' two minutes after the wake. The run had 14 minutes and a probe that had stopped, for reasons unrelated to the guard. The guard's signal itself held: a Stop hook ran after the wake, the state stayed connected and no notice was written. The user decides: (a) accept M3 as passed and say 'passed with deviations' in the PR, or (b) rerun M3 with a sleep of 15 minutes or more and a probe that runs shell commands after the wake.",
+      "verdict": "CONFIRMED",
+      "evidence": "pr_body.md:31 — \"the Mac slept 10:10 → 10:24 (lid closed, with maintenance dark-wakes) … The probe itself had stopped working: its `sleep 20` commands hung through the system sleep, timed out (exit 143), and Haiku stopped to ask\"",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: rerun M3 with a sleep of 15 minutes or more and a probe that runs shell commands after the wake"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_setup_task.py:1120",
+      "title": "AC-10 'removals fail' half untested in the three scripts",
+      "note": "Lowered: the code meets AC-10. A failed removal is only one more line of sweep()'s lines (claude.py:764-778), returned through the same path the script-level tests already cover. The named Verified-by tests exist and cover the listing half. Only the test is missing.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_setup_task.py:1120",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_setup_task.py:1003",
+      "title": "AC-7 'after the fetch' not asserted",
+      "note": "Lowered: the code meets AC-7, with the fetch at setup_task.py:353 and the sweep at :356. The test's `order` records only the claude and bash calls, so it would not catch a reorder. This is a gap in the test's strength, with no behaviour wrong.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_setup_task.py:1022",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/claude.py:745",
+      "title": "[discuss] sweep() 'never raises' rests on each helper; out-of-range notice date raises",
+      "note": "This is real, but only after a hand edit: the guard writes datetime.now(UTC). No raise path was found in normal use. The user decides between (a) a catch at sweep()'s boundary, or a stricter _valid_notice, and (b) keeping the per-helper construction.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/claude.py:727",
+      "reproduces_when": "notices.jsonl is hand-edited or corrupted with a valid tz-aware 'at' at the edge of the range. Examples: '0001-01-01T00:00:00+00:00' west of UTC, or '9999-12-31T23:59:59+00:00' east of UTC. It passes _valid_notice (sessions.py:290), then .astimezone() raises in the next sweep after take_notices deleted the file.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: sweep() never raises at its boundary (a notice line that cannot be formatted is skipped with a warning)"
+        }
+      ]
+    }
+  ]
+}
