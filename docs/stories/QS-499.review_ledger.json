@@ -1,0 +1,227 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "2b6198120b35ad364093cfd5b002ae8940535f80",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1510",
+      "title": "user-follow-up candidate is detected by matching the note text, not a dedicated flag",
+      "note": "Traced (decision note 'user: left for a follow-up' is matched at review_ledger.py:1514), but this is what the story chose. Its implementer notes say a plain rejection with that note 'makes a candidate too: it says the same thing, and no guard is needed'. It is also harmless: finish lists the candidate, the user can drop it, and nothing is lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1514",
+      "reproduces_when": "set --id F-001 --to rejected --by user --note \"left for a follow-up\" (no --followup), then followups lists F-001 as user-follow-up",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1510",
+      "title": "user-follow-up branch of _left_behind duplicates the late-should-fix branch",
+      "note": "Duplicates: review_ledger.py:1502 (the late-should-fix branch). Refuted: that branch is a sibling elif of _left_behind's per-source dispatch and matches a different (rejected_by, note) pair, so it is not a mechanism that could be called in place of the new code. The story's Design asks for exactly this: 'a fourth source next to late-should-fix', matched on the note `_decide` writes. A (rejected_by, note) -> why table would only reshape the same two conditions, and the story counts a mechanism as a duplicate, not 'a line or two'.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/review_ledger.py:1502",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1516",
+      "title": "[discuss] user-follow-up candidate is always filed blocked by the task and only in the task's own target area",
+      "note": "Decision for the user (tagged [discuss]): keep today's rule (recommended) or file user-follow-up candidates unblocked and let them pick their target. Keeping it is what the story already chose: its Risks say 'A follow-up for a pre-existing bug is filed as blocked by this task ... the link is removed by hand when it is wrong', and docs/workflow/issue-links.md:55 already says 'A finding is blocked by the task'. The blocked link clears when the task merges, and nothing is filed without the user's yes. The target refusal needs a pre-existing bug in the other area, which a factory diff's enclosing functions and callers rarely reach.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1475",
+      "reproduces_when": "user answers follow-up on a [discuss] Pre-existing: finding (set --to rejected --by user --followup), then followup --keys F-001 files it with --blocked-by <task>; --target other than the task's area exits 1 (review_ledger.py:1603)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1141",
+      "title": "a late altitude finding graded nice-to-have is skipped and never becomes a follow-up candidate",
+      "note": "The code path is as described, but it is what C-6 says: a fit-auditor finding that is PLAUSIBLE with no scenario is nice-to-have, because reading could not confirm it. The story's 'From round 3 on either is a Late should-fix' is about a confirmed (should-fix) altitude finding.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1131",
+      "reproduces_when": "round 3, fit-auditor [discuss] Altitude: finding verified PLAUSIBLE, graded nice-to-have, needs_user true: _bucket skips Discuss (early false, asks false), lands in Nice-to-have (default-skip, no follow-up note), _left_behind does not list it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1131",
+      "title": "[discuss] in bug-product, D14 relies only on the verifier setting needs_user",
+      "note": "This only happens if the verifier breaks its step-4 rule ('[discuss]' sets needs_user). Altitude and Pre-existing findings always carry [discuss] (C-2, C-3), and the title keeps it (C-7). The story leaves the triage buckets untouched on purpose (Out of scope). In normal use this does not occur.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1131",
+      "reproduces_when": "bug-product task, round 1, a verified [discuss] Altitude: finding returned CONFIRMED, should-fix, with needs_user omitted: _bucket sends it to Blocking and it is auto-accepted",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:321",
+      "title": "done step 1 asks to recognise a confirmed fit-auditor finding, but followups prints no source or verdict",
+      "note": "_finding_item (review_ledger.py:1469-1482) prints no source and no verdict, yet _macros.md.j2:322-325 asks the agent to recommend filing 'a confirmed qs-review-fit-auditor finding found from round 3 on'. An agent following the step, especially in a resumed session, cannot tell which late candidate that is and may recommend dropping it. Fix: add source and verdict to _finding_item, or reword the step around a field followups prints.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1469",
+      "reproduces_when": "round 3: the fit auditor reports a Duplicates: should-fix and the verifier confirms it; triage defaults it to Late should-fix; at done, followups lists it as {key, why: late-should-fix, ...} with no source or verdict, the same as a hunter's late should-fix",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ]
+}
