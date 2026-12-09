@@ -304,15 +304,18 @@ def test_a_cleared_id_that_cannot_be_written_or_read_is_silent(tmp_path: Path, c
 
 
 def test_the_session_process_round_trips(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Review F-004: ``guard/<id>.pid`` holds the session's process; ``forget_guard_state`` always deletes it."""
+    """Review F-004, F-012: ``guard/<id>.pid`` holds the session's process; kept with ``cleared=False``."""
     sessions = _sessions()
     assert sessions.read_session_process(tmp_path, "abcd1234") is None
     assert sessions.write_session_process(tmp_path, "abcd1234", "64004")
     assert sessions.read_session_process(tmp_path, "abcd1234") == "64004"
     assert sorted(path.name for path in (tmp_path / "guard").iterdir()) == ["abcd1234.pid"]
     assert sessions.write_cleared_session(tmp_path, "abcd1234", "8106c72e-de71")
+    assert sessions.write_guard_state(tmp_path, "abcd1234", "connected")
     sessions.forget_guard_state(tmp_path, "abcd1234", cleared=False)
-    assert sorted(path.name for path in (tmp_path / "guard").iterdir()) == ["abcd1234.cleared"]
+    assert sorted(path.name for path in (tmp_path / "guard").iterdir()) == ["abcd1234.cleared", "abcd1234.pid"]
+    sessions.forget_guard_state(tmp_path, "abcd1234")
+    assert list((tmp_path / "guard").iterdir()) == []
     (tmp_path / "guard" / "abcd1234.pid").mkdir()
     assert sessions.read_session_process(tmp_path, "abcd1234") is None
     assert sessions.write_session_process(tmp_path, "abcd1234", "64004") is False

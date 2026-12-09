@@ -185,7 +185,7 @@ that starts its phase again while the phase is not over. Limits:
   `guard/<id>.cleared`, and from then on knows the session by that id
   (QS-510). A session `/clear`ed before its worktree had this rule, or
   before any of its hooks ran with it, recorded nothing: it is unguarded
-  until its next `/clear`.
+  until it ends — a later `/clear` does not bring the guard back.
 - A `claude` started from a pipeline session's shell (`claude -p …`, or
   an interactive `claude`) inherits that session's job directory, but
   has its own session id and its own process: the guard does not take
@@ -195,6 +195,10 @@ that starts its phase again while the phase is not over. Limits:
   expected to keep its id (not checked): the guard takes it for the
   session — it can reset the session's guard state, write `connected`
   over `archived`, or remove the session when it lacks Remote Control.
+  Its hooks also record its own process in `guard/<id>.pid`: a `/clear`
+  of the session made before one of the session's own hooks records its
+  process again registers nothing, and the session is then unguarded
+  until it ends.
 - The sweep and the finish know a session by its job: a cleared session
   stays the finish's own and is not swept. A finish or a sweep run from
   a nested `claude` takes its parent for its own session and spares it;

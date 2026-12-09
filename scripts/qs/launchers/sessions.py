@@ -310,15 +310,16 @@ def write_session_process(directory: Path, session: str, process: str) -> bool:
 
 
 def forget_guard_state(directory: Path, session: str, *, cleared: bool = True) -> None:
-    """Delete the guard's files of ``session``; its ``.cleared`` file only when ``cleared`` is true.
+    """Delete the guard's files of ``session``; its ``.cleared`` and ``.pid`` files only when ``cleared`` is true.
 
     The guard's ``SessionStart`` passes ``cleared=False``: the id recorded
-    at a ``/clear`` outlives a restart of the session in its job. The
-    process file is always deleted; the guard records it again at once.
+    at a ``/clear`` outlives a restart of the session in its job, and the
+    recorded process is never missing — the guard rewrites it when it
+    changed, and a rewrite that fails leaves the last one (review F-012).
     """
-    paths = [_guard_path(directory, session), _claim_path(directory, session), _process_path(directory, session)]
+    paths = [_guard_path(directory, session), _claim_path(directory, session)]
     if cleared:
-        paths.append(_cleared_path(directory, session))
+        paths += [_cleared_path(directory, session), _process_path(directory, session)]
     for path in paths:
         with contextlib.suppress(OSError):
             path.unlink(missing_ok=True)

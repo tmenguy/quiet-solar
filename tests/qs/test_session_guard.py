@@ -407,6 +407,20 @@ def test_a_recorded_session_records_its_process(guard: Guard) -> None:
     assert guard.process() is None
 
 
+@pytest.mark.parametrize("source", ["startup", "resume", "clear"])
+def test_a_session_start_never_loses_the_process(guard: Guard, source: str) -> None:
+    """Review F-012: a ``SessionStart`` keeps ``guard/<id>.pid`` even when its rewrite fails, so a later /clear matches."""
+    guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)
+    guard.record_process()
+    guard.monkeypatch.setattr(_sessions(), "write_session_process", lambda *_a: False)  # the disk is full
+    if source == "clear":
+        guard.monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLEARED)
+    guard.set_state("connected")
+    assert guard.run("SessionStart", source=source) == 0
+    assert guard.state() is None  # the session was recognized: its state is forgotten
+    assert guard.process() == PID
+
+
 def test_a_clear_before_any_recorded_process_registers_nothing(guard: Guard) -> None:
     """Review F-004: with no process recorded for the session, a /clear in its job is taken for a nested one."""
     guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)
