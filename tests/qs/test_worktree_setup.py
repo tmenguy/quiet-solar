@@ -83,7 +83,7 @@ def test_a_locked_partial_worktree_is_not_reported_rebuilt(repo: Repo) -> None:
     repo.git("worktree", "lock", str(wt))
     again = repo.setup("42")
     assert again.returncode != 0, again.stdout + again.stderr
-    assert "Removing tracked worktree to recover..." in again.stdout.split("\n")
+    assert setup_task._RECOVERY_LINES[0] in setup_task._lines(again.stdout)
     assert str(wt) in repo.git("worktree", "list", "--porcelain").stdout
     assert not setup_task._worktree_rebuilt(again.stdout)
 
