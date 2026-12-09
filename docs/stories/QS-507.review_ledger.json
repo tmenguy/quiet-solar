@@ -1,0 +1,233 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "c8ce2e25366319792778e6a424f746c460ecfaa2",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "0f9f257868845f934cd48b7934ce7be15093341f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-001": "resolved",
+        "F-002": "duplicate"
+      }
+    },
+    {
+      "n": 3,
+      "head": "b80a7edc84d4c7dc0cae80e75139455779ed9861",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_review_ledger.py:2911",
+      "title": "New helper _follow_up_then_reraise duplicates _t_challenged_follow_up",
+      "note": "Duplicates: _t_challenged_follow_up(needs_user) at tests/qs/test_review_ledger.py:2026-2038 runs the same seven steps as the new _follow_up_then_reraise. Those steps are start, add with needs_user=True, set --followup, close-round, _commit, start, and add of a FLIP-FLOP on F-001 with needs_user=needs_user or None. Give it defaulted `empty=0` (an _empty_rounds prefix) and `severity` parameters, as _t_challenged_in(round_n, severity) at :2122 does. The new tests can then call that builder. Its two _TRIAGE_CASES callers (:2174-2175) keep their behaviour, because _empty_rounds(led, 0) does nothing and the default severity is must-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_review_ledger.py:2026",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_review_ledger.py:2026"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1537",
+      "title": "[discuss] user-follow-up candidate after a default skip carries the re-raise's content the user never saw",
+      "note": "Confirmed: _retarget (:797-809) overwrites severity/verdict/where/evidence/note, and _finding_item (:1494-1509) reads them. Graded nice-to-have because it does no harm: the done step shows the candidate and the user decides what to file, and the original fields stay in the history's previous JSON. Decision for you: (a) accept the re-raise's fields, or (b) have the user-follow-up candidate read the fields from before the challenge.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:797",
+      "reproduces_when": "round 1: F-001 should-fix/CONFIRMED, then set --followup. Round 2: a nice-to-have/PLAUSIBLE FLIP-FLOP on F-001 with a different where/evidence is default-skipped. followups then lists F-001 with severity nice-to-have, verdict PLAUSIBLE and the re-raise's where/evidence.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-1)"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/adversarial-review.md:330",
+      "title": "Triage buckets clause is attached to a rounds-1-and-2-only sentence",
+      "note": "Wording only. The code applies the behaviour with no round limit, so no agent acts on this sentence. The Follow-ups section (:366-368) already states it with no round limit.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_review_ledger.py:2911",
+      "title": "No test walks past a default-skip onto a user plain skip (D2)",
+      "note": "A test gap, not a bug. The walk at review_ledger.py:1488-1491 skips the default-skip and stops on 'user: skip', which returns False, so the code already handles the case.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/adversarial-review.md:329",
+      "title": "[discuss] Pre-existing: Triage buckets says a round<=2 flip-flop nice-to-have with a question is rejected without asking; the code asks it",
+      "note": "Pre-existing wording: the sentence predates this PR, which only appended a clause. It contradicts the code only if 'one' is read as 'a nice-to-have with a question'. _bucket sends every round<=2 needs_user finding to Discuss, and the table row 1 just above (adversarial-review.md:316) already says so. Agents act on triage output, not on this sentence, so no agent goes wrong: graded nice-to-have. Decision: (a) reword to 'a nice-to-have without a question that is a flip-flop…' here, or (b) leave it, or file a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1133",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix here"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/adversarial-review.md:329"
+        }
+      ]
+    }
+  ]
+}

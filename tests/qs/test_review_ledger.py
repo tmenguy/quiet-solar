@@ -2023,17 +2023,20 @@ def _t_challenged(led: Ledger) -> None:
     led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001")]))
 
 
-def _t_challenged_follow_up(needs_user: bool) -> Callable[[Ledger], None]:
-    """A re-raise of a finding the user left for a follow-up (``set --followup``) in round 1."""
+def _t_challenged_follow_up(
+    needs_user: bool, *, empty: int = 0, severity: str = "must-fix"
+) -> Callable[[Ledger], None]:
+    """A re-raise of a finding the user left for a follow-up (``set --followup``) after ``empty`` clean rounds."""
 
     def build(led: Ledger) -> None:
+        _empty_rounds(led, empty)
         led.start()
         led.add(_obj([_finding(needs_user=True)]))
         led.ok("set", "--id", "F-001", "--to", "rejected", "--by", "user", "--followup")
         led.ok("close-round")
         _commit(led.repo, "a.py", "two\n")
         led.start()
-        led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001", needs_user=needs_user or None)]))
+        led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001", severity=severity, needs_user=needs_user or None)]))
 
     return build
 
@@ -2906,6 +2909,44 @@ def test_set_followup_makes_a_user_rejection_a_candidate(led: Ledger) -> None:
     assert err["keys"] == ["F-001"]
     _drop(led, "F-001", "tracked elsewhere")
     assert _fu(led)["candidates"] == []
+
+
+@pytest.mark.parametrize(
+    ("empty", "needs_user"),
+    [(0, False), (1, False), (1, True)],
+    ids=["round-2", "round-3", "round-3-needs-user"],
+)
+def test_followups_keeps_a_challenged_follow_up_skipped_by_default(
+    led: Ledger, empty: int, needs_user: bool
+) -> None:
+    _t_challenged_follow_up(needs_user, empty=empty, severity="nice-to-have")(led)
+    led.ok("triage")
+    f = led.finding("F-001")
+    assert (f["state"], f["rejected_by"]) == ("rejected", "default-skip")
+    assert f["history"][-1]["note"] == "default-skip: skip"
+    assert [(c["key"], c["why"]) for c in _fu(led)["candidates"]] == [("F-001", "user-follow-up")]
+    led.ok("close-round")
+    _commit(led.repo, "a.py", "after the fix\n")
+    led.round(_obj())  # a clean round: the loop is done
+    err = led.fail("finish")
+    assert err["keys"] == ["F-001"]
+    _drop(led, "F-001", "not yet")
+    assert _fu(led)["candidates"] == []
+
+
+def test_followups_drops_a_challenged_follow_up_the_user_skips(led: Ledger) -> None:
+    """The user's own later "skip" ends the follow-up (D2)."""
+    _t_challenged_follow_up(False, severity="should-fix")(led)
+    assert led.ok("triage")["user"][0]["bucket"] == "FLIP-FLOP"
+    led.set("F-001", "rejected", "user")
+    assert _fu(led)["candidates"] == []
+
+
+def test_followups_lists_a_late_challenged_follow_up_once(led: Ledger) -> None:
+    """A round 3 should-fix re-raise keeps its ``late-should-fix`` why (D3)."""
+    _t_challenged_follow_up(False, empty=1, severity="should-fix")(led)
+    led.ok("triage")
+    assert [(c["key"], c["why"]) for c in _fu(led)["candidates"]] == [("F-001", "late-should-fix")]
 
 
 @pytest.mark.parametrize(
