@@ -236,9 +236,11 @@ rule), `docs/product/architecture.md` (an architectural direction) or
 `docs/agents/principles/` (a domain principle). One that appears during
 the check, from an integrated answer, is marked and routed without a
 new question.
-The owner of that doc is the first column of
-`python scripts/qs/targets.py <doc path>`: `product` is a product task,
-anything else a factory task.
+The owner of that doc is `product` or `factory`: `product` when
+`python scripts/qs/targets.py <doc path>` prints `product` in its first
+column, `factory` for anything else (`neutral` and `unknown` included).
+`<doc path>` is repo-relative, as in the mark: an absolute path
+classifies `unknown`.
 [% if plan %]
 [% if target %]
 The owner is this task's target (`[[ target ]]`) → a task that updates

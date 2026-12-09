@@ -209,6 +209,4 @@ def test_the_factory_implement_agent_keeps_docs() -> None:
     """QS-487 AC-3: the factory agent still stages ``docs/`` and still may edit it."""
     assert "docs/" in _staged_paths("qs-implement-setup-task")
     text = (agents_dir() / "qs-implement-setup-task.md").read_text(encoding="utf-8")
-    scope = re.search(r"^\*\*Edit scope\.\*\*.*?(?=\n\n)", text, re.DOTALL | re.MULTILINE)
-    assert scope, "no edit scope paragraph"
-    assert "`docs/`" in scope.group(0)
+    assert "`docs/`" in _section(text, "**Edit scope.**", "**Discoveries.**")

@@ -103,12 +103,13 @@ the same for a stale doc the plan did not foresee. The gate's doc-drift
 check, locally and in CI, fails a change that leaves one unsettled.
 
 A doc belongs to the target that `python scripts/qs/targets.py <path>`
-prints in its first column for it: `product` is the product, anything
-else counts as the factory. A product task updates a product doc in its
-own PR. A durable decision is recorded by a task of its doc's target:
-the task that takes it when it has that target, else a follow-up
-labelled with that target. A `bug-product` task always uses a
-follow-up: its fix stays minimal.
+prints in its first column for its repo-relative path: `product` is the
+product, anything else counts as the factory. A product task updates a
+product doc in its own PR. A durable decision is recorded by a task of
+its doc's target: the task that takes it when it has that target, else
+a follow-up labelled with that target (`target:product` or
+`target:factory`). A `bug-product` task always uses a follow-up: its
+fix stays minimal.
 
 ## Issues from a task
 

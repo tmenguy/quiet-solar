@@ -76,6 +76,10 @@ def test_a_durable_decision_goes_to_the_owner_of_its_doc(tmp_path: Path, labels:
     for stem, text in _render(tmp_path, labels).items():
         section = _durable(text)
         assert "scripts/qs/targets.py" in section, stem
+        # The first column may be `neutral` or `unknown`: the owner is mapped to a declarable target,
+        # and classify() matches by prefix, so the path is repo-relative.
+        assert "`product` or `factory`" in section, stem
+        assert "repo-relative" in section, stem
         assert "target:factory" not in section, stem
         assert "target:product" not in section, stem
 
@@ -98,6 +102,7 @@ def test_a_doc_criterion_is_a_manual_check_in_a_product_story(tmp_path: Path, la
     text = _render(tmp_path, labels)["qs-create-plan"]
     if "target:factory" in labels:
         assert "a doc is not code" not in _collapsed(text)
+        assert "**Docs to maintain.**" not in text
         return
     assert "a doc is not code" in _collapsed(text)
     assert "manual check" in _collapsed(_section(text, "**Docs to maintain.**", "**Status line.**"))
