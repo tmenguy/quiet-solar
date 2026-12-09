@@ -134,7 +134,8 @@ review, the story path, and the ledger path to ignore.
 - **`qs-review-fit-auditor`** — the diff plus the repo, the story for
   intent only, and the three rule sources: `CLAUDE.md`,
   `docs/workflow/project-rules.md`, `docs/workflow/project-context.md`.
-  Code only, tests included, in every round; never agent text. Six
+  Code only, tests included, in full rounds only (see "Rosters");
+  never agent text. Six
   checks, each with its evidence line in place of a runtime scenario:
   a written rule broken (`Rule:`, the sentence quoted — the layer
   boundary, a bypassed single source of truth, the async and error
@@ -227,13 +228,29 @@ lane, read from the issue's labels; it fails when they cannot be read.
 | Round | Roster | `bug-product` lane |
 |---|---|---|
 | full | blind-hunter, edge-case-hunter, correctness-hunter, fit-auditor, acceptance-auditor | edge-case-hunter, correctness-hunter, fit-auditor, regression-proof |
-| delta | edge-case-hunter, blind-hunter, correctness-hunter, fit-auditor | edge-case-hunter, correctness-hunter, fit-auditor |
+| delta | edge-case-hunter, blind-hunter, correctness-hunter | edge-case-hunter, correctness-hunter |
 | check | no reviewer | no reviewer |
 
 In a delta round the edge-case hunter and the correctness hunter skip
-agent text, and the fit auditor never reads it: a text change in such a
-round is read by the blind hunter only, and by no reviewer in the
-`bug-product` lane.
+agent text: a text change in such a round is read by the blind hunter
+only, and by no reviewer in the `bug-product` lane.
+
+The fit auditor runs in every full round, a late one included, and in
+no delta round: the roster follows the round's mode, not its number. A
+delta round is always round 3 or later, where a `should-fix` is neither
+fixed nor asked about — and a confirmed fit-auditor finding is
+`should-fix` unless it meets the grid's `must-fix` row. What a delta
+round no longer reports, on the fix it reviews:
+
+- a follow-up candidate — a rule the fix breaks, a duplicate or a
+  leftover it adds, a simpler or cheaper form, an altitude question;
+- the rare `must-fix` — a rule breach that also fails in normal use (a
+  blocking call in the event loop, a cycle that overruns). It now rests
+  on the correctness hunter (API use, the pitfalls of Python and Home
+  Assistant) and the edge-case hunter, neither of which looks for rule
+  breaches.
+
+Both are caught again if a later round is full.
 
 ### The finding verifier grades
 

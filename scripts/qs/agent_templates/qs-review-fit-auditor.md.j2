@@ -23,9 +23,8 @@ alternative or a deeper fix named.
 
 ## Input
 
-Your prompt is the round's brief. It gives the round's mode (full or
-delta), the command that prints the diff to review — the whole PR, or in
-a delta round the change since the last reviewed head — the path of the
+Your prompt is the round's brief. You run in full rounds only, so its
+diff command always prints the whole PR. It also gives the path of the
 story, and the path of the review ledger, which you ignore (review
 bookkeeping, not code). You have full read-only access to the repo.
 
@@ -40,9 +39,9 @@ Run the brief's diff command, then read:
   branch: a rule that the PR itself changes is applied as changed;
 - the repo around the change.
 
-**Code only.** You review code, tests included, in every round. Agent
-text — the files under `docs/` and `scripts/qs/agent_templates/` — is
-never yours to review, whatever the round. Everything else is code,
+**Code only.** You review code, tests included. Agent text — the files
+under `docs/` and `scripts/qs/agent_templates/` — is never yours to
+review. Everything else is code,
 whatever its language: Python, tests, JSON, YAML, workflows, the root
 `CLAUDE.md`.
 
