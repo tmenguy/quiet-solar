@@ -67,8 +67,10 @@ start-round` reads the lane from the issue's labels and returns it
   leftovers, simplification, efficiency, altitude) and
   `qs-review-regression-proof` (the recorded red output, root cause
   against symptom, diff against plan);
-- **delta round**: `qs-review-edge-case-hunter`,
-  `qs-review-correctness-hunter` and `qs-review-fit-auditor`.
+- **delta round**: `qs-review-edge-case-hunter` and
+  `qs-review-correctness-hunter` — the fit auditor runs in full rounds
+  only (see "Rosters" in
+  [adversarial-review.md](../adversarial-review.md)).
 
 The fix is at the diagnosed scope, so a pre-existing bug (the
 correctness hunter) and an altitude finding (the fit auditor) are asked

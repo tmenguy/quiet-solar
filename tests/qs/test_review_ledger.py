@@ -1824,7 +1824,7 @@ def test_start_round_roster_follows_the_lane(led: Ledger, mod: ModuleType, bug: 
     lane = "bug-product" if bug else "feature-product"
     led.monkeypatch.setattr(mod, "_task_axes", lambda issue: {"kind": "x", "target": "product", "lane": lane})
     full = [_EDGE, _CORRECT, _FIT, _REGRESSION] if bug else [_BLIND, _EDGE, _CORRECT, _FIT, _ACCEPT]
-    delta = [_EDGE, _CORRECT, _FIT] if bug else [_EDGE, _BLIND, _CORRECT, _FIT]
+    delta = [_EDGE, _CORRECT] if bug else [_EDGE, _BLIND, _CORRECT]  # no fit auditor in a delta round
     for text, mode, roster in (("one", "full", full), ("two", "full", full), ("three", "delta", delta)):
         _commit(led.repo, "a.py", f"{text}, again\n")
         out = led.start()

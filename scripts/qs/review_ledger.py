@@ -352,9 +352,10 @@ def _roster(bug_product: bool, mode: str) -> list[str]:
     if mode == "check":
         return []
     if mode == "delta":
+        # No fit auditor: its findings are should-fix, and a should-fix of round 3 or later is neither fixed nor asked.
         if bug_product:
-            return ["qs-review-edge-case-hunter", *repo]
-        return ["qs-review-edge-case-hunter", "qs-review-blind-hunter", *repo]
+            return ["qs-review-edge-case-hunter", "qs-review-correctness-hunter"]
+        return ["qs-review-edge-case-hunter", "qs-review-blind-hunter", "qs-review-correctness-hunter"]
     if bug_product:
         return ["qs-review-edge-case-hunter", *repo, "qs-review-regression-proof"]
     return ["qs-review-blind-hunter", "qs-review-edge-case-hunter", *repo, "qs-review-acceptance-auditor"]
