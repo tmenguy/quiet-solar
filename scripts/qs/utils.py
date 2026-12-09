@@ -133,10 +133,23 @@ def git_common_dir(path: Path) -> Path | None:
     return Path(os.path.realpath(common))
 
 
-def get_worktree_dir(issue_number: int, main: str | Path | None = None) -> Path:
-    """Return the conventional worktree path for an issue, under ``main`` (default: this repository's main checkout)."""
-    main = Path(main) if main is not None else get_main_worktree()
-    return main.parent / f"{main.name}-worktrees" / f"QS_{issue_number}"
+def worktree_of_branch(branch: str, main: str | Path) -> Path | None:
+    """The worktree git lists for ``branch`` in the repository of ``main``, the main checkout excluded.
+
+    Whether or not its directory still exists. ``None`` when there is none
+    or git fails.
+    """
+    try:
+        result = run_git(["-C", str(main), "worktree", "list", "--porcelain"], check=False)
+    except OSError:
+        return None
+    if result.returncode != 0:
+        return None
+    blocks = [block.splitlines() for block in result.stdout.split("\n\n")]
+    for lines in blocks[1:]:
+        if f"branch refs/heads/{branch}" in lines and lines and lines[0].startswith("worktree "):
+            return Path(lines[0].removeprefix("worktree "))
+    return None
 
 
 def main_checkout_of(path: str | Path) -> Path | None:

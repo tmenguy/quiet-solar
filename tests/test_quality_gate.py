@@ -6295,6 +6295,7 @@ class TestImpactedExtraTests:
             (["scripts/qs/agent_templates/qs-implement-task.md.j2"], ["tests/qs"]),
             ([".claude/commands/implement-task.md"], ["tests/qs"]),
             ([".claude/settings.json"], ["tests/qs"]),
+            ([".qs/settings.json"], ["tests/qs"]),
             (["docs/workflow/project-rules.md"], ["tests/qs"]),
             ([".github/workflows/pr-quality.yml"], ["tests/qs"]),
             (["scripts/worktree-setup.sh"], ["tests/qs"]),

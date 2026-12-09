@@ -38,6 +38,7 @@ def targets_fixture():
         (".github/workflows/pr-quality.yml", "factory"),
         ("docs/workflow/project-rules.md", "factory"),
         ("docs/workflow/lanes/bug-product.md", "factory"),
+        (".qs/settings.json", "factory"),
         # --- factory carve-out by the purpose rule (review CR-1) ---
         ("tests/test_quality_gate.py", "factory"),
         # --- factory basenames (top-level only) ---

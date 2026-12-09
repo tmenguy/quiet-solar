@@ -1,0 +1,185 @@
+"""The project's settings: ``.qs/settings.json`` and its per-machine override (QS-514).
+
+Two files, both optional, both read in the **main checkout** only, never
+in a worktree's copy (which may be at an older commit):
+
+- ``.qs/settings.json``, tracked;
+- ``.qs/settings.local.json``, ignored by git: a key it holds replaces
+  the same key of the tracked file.
+
+Each is a JSON object, read as UTF-8 (a byte order mark is accepted). A
+key the pipeline does not know is ignored. The one key read today is
+``worktrees_dir``: the directory in which the worktree of issue ``<N>``
+is ``QS_<N>``. Every ``{project}`` in it is replaced by the project's
+name, the name of the main checkout's directory. Then ``~`` is expanded
+and a relative path is resolved against the main checkout; the result is
+normalized, symlinks left as they are. Absent from both files, it is
+:data:`DEFAULT_WORKTREES_DIR`. The user's doc is
+``docs/workflow/project-settings.md``.
+
+Standard library only.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+DEFAULT_WORKTREES_DIR = "../{project}-worktrees"
+
+SETTINGS_FILES = (".qs/settings.json", ".qs/settings.local.json")
+
+
+class SettingsError(Exception):
+    """A settings file cannot be used; the message names the file and what is wrong with it."""
+
+
+def load(main: str | Path) -> dict[str, Any]:
+    """The merged settings of the main checkout ``main``: the local file's keys over the tracked file's.
+
+    Raises :class:`SettingsError`, naming the file, on a file that cannot
+    be read or decoded, is not JSON, is not a JSON object, or whose
+    ``worktrees_dir`` is not a non-empty string.
+    """
+    root = Path(os.path.abspath(main))
+    merged: dict[str, Any] = {}
+    for name in SETTINGS_FILES:
+        merged.update(_read(root / name))
+    return merged
+
+
+def _read(path: Path) -> dict[str, Any]:
+    try:
+        text = path.read_bytes().decode("utf-8-sig")
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        raise SettingsError(f"{path}: cannot be read ({exc})") from None
+    except ValueError as exc:
+        raise SettingsError(f"{path}: cannot be decoded as UTF-8 ({exc})") from None
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError) as exc:
+        raise SettingsError(f"{path}: not valid JSON ({exc})") from None
+    if not isinstance(data, dict):
+        raise SettingsError(f"{path}: not a JSON object")
+    if "worktrees_dir" in data and not _is_path(data["worktrees_dir"]):
+        raise SettingsError(
+            f"{path}: worktrees_dir must be a non-empty string that a path can hold (no NUL, no lone surrogate), "
+            f"not {json.dumps(data['worktrees_dir'])}"
+        )
+    return data
+
+
+def _is_path(value: Any) -> bool:
+    """A non-empty string the filesystem calls accept: no NUL, and strict UTF-8 (no lone surrogate, which a
+    JSON ``\\ud800`` or ``\\udc80`` escape gives; ``os.fsencode`` would let the second through)."""
+    if not isinstance(value, str) or not value or "\0" in value:
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def worktrees_dir(main: str | Path) -> Path:
+    """The directory of the worktrees, as the settings of ``main`` give it; raises what :func:`load` raises."""
+    return _resolve(main, load(main).get("worktrees_dir", DEFAULT_WORKTREES_DIR))
+
+
+def default_worktrees_dir(main: str | Path) -> Path:
+    """:data:`DEFAULT_WORKTREES_DIR`, resolved for ``main``, whatever the files say; reads no file, never raises."""
+    return _resolve(main, DEFAULT_WORKTREES_DIR)
+
+
+def _resolve(main: str | Path, value: str) -> Path:
+    root = os.path.abspath(main)
+    path = os.path.expanduser(value.replace("{project}", os.path.basename(root)))
+    return Path(os.path.normpath(os.path.join(root, path)))
+
+
+def unignored_problem(main: str | Path, directory: Path) -> str | None:
+    """``None`` when ``directory`` may hold the worktrees of the main checkout ``main``, else the text to show.
+
+    Both paths are resolved, and the directories compared by identity
+    (``os.path.samefile`` on the existing ancestors of ``directory``), not
+    by spelling: on a case-insensitive volume ``.GIT`` is ``.git``. A
+    directory outside the main checkout is fine, with no git call. The
+    main checkout itself and its ``.git`` are refused. Elsewhere inside the
+    main checkout, git must ignore the worktree paths under the directory
+    (``git check-ignore``, which reads every ignore source git reads);
+    otherwise the text gives the line to add.
+    """
+    root = os.path.realpath(main)
+    where = os.path.realpath(directory)
+    git_dir = os.path.join(root, ".git")
+    inside = None
+    for ancestor in _ancestors(where):
+        if _same(ancestor, git_dir):
+            return (
+                f"the worktrees directory {directory} is inside the main checkout's .git: choose another worktrees_dir"
+            )
+        if _same(ancestor, root):
+            inside = ancestor
+            break
+    if inside is None:
+        return None
+    if inside == where:
+        return f"the worktrees directory {directory} is the main checkout itself: choose another worktrees_dir"
+    relative = Path(os.path.relpath(where, inside)).as_posix()
+    try:
+        result = subprocess.run(
+            # "./": a leading ":" would be read as pathspec magic, even after "--".
+            ["git", "-C", root, "check-ignore", "-q", "--", f"./{relative}/QS_0"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        return f"could not check that git ignores the worktrees directory {directory}: {exc}"
+    if result.returncode == 0:
+        return None
+    if result.returncode == 1:
+        return (
+            f"the worktrees directory {directory} is inside the main checkout and git does not ignore it: "
+            f"add the line /{relative}/ to .gitignore or to .git/info/exclude, then run the setup again"
+        )
+    reason = (result.stderr or "").strip() or f"git check-ignore exited {result.returncode}"
+    return f"could not check that git ignores the worktrees directory {directory}: {reason}"
+
+
+def uncreatable_problem(directory: Path) -> str | None:
+    """``None`` when ``directory`` exists or can be created, else the text to show (review F-023).
+
+    Its deepest existing ancestor must be a directory this process can
+    write into: an unmounted volume, a read-only parent or a regular file
+    on the way fails here, before anything is created.
+    """
+    # lexists: a dangling link (an unmounted volume) is the ancestor, and not a directory. The root always
+    # exists, so there is always one.
+    ancestor = next(path for path in _ancestors(os.path.abspath(directory)) if os.path.lexists(path))
+    if os.path.isdir(ancestor) and os.access(ancestor, os.W_OK | os.X_OK):
+        return None
+    return (
+        f"the worktrees directory {directory} cannot be created: {ancestor} is not a directory this user can write into"
+    )
+
+
+def _ancestors(path: str) -> list[str]:
+    """``path``, then each of its parents up to the root."""
+    found = [path]
+    while (parent := os.path.dirname(found[-1])) != found[-1]:
+        found.append(parent)
+    return found
+
+
+def _same(path: str, other: str) -> bool:
+    """``path`` and ``other`` are the same existing directory; ``False`` when either cannot be looked at."""
+    try:
+        return os.path.samefile(path, other)
+    except OSError:
+        return False

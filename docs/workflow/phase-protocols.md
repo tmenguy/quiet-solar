@@ -31,10 +31,15 @@ word>` session?". The yes covers the setup and the launch; "Change
 something" asks what to change, then goes on. Then
 `python scripts/qs/setup_task.py --short-name …` does the rest: files
 the issue (`--new`, with the lane labels), checks its blockers, creates
-and pushes branch `QS_<N>`, creates the worktree
-`<repo>-worktrees/QS_<N>/` with copies of the main checkout's caches,
+and pushes branch `QS_<N>`, creates the worktree `QS_<N>/` in the
+worktrees directory of the project settings (`<repo>-worktrees/` as
+shipped, see [project-settings.md](project-settings.md)) with copies of
+the main checkout's caches,
 renders the agents, pins the next phase and starts its session (not
 with `--no-worktree`).
+**Refuses** (exit 2, nothing created) project settings that cannot be
+used, a worktrees directory that cannot be created, or one inside the
+repository that git does not ignore; bad settings never stop a branch-only setup (`--no-worktree`).
 **Stops** (exit 3, nothing created) on an open blocker or one closed as
 "not planned", unless `--despite-blockers`; or when `--auto` finds
 nothing to start. See [issue-links.md](issue-links.md).
@@ -101,7 +106,7 @@ record and `.qs/explain/`.
 **Input**: the story.
 **Edit scope**: `implement-task` — `custom_components/quiet_solar/`,
 `tests/`, `docs/agents/`, `docs/product/` and the story; `implement-setup-task` — `scripts/`, `.claude/`,
-`docs/`, `.github/`, the harness tests (`tests/qs/`,
+`.qs/`, `docs/`, `.github/`, the harness tests (`tests/qs/`,
 `tests/test_quality_gate.py`), top-level config and the story. The
 review ledger is written only by `review_ledger.py`.
 **Output**: a PR (summary, quality checklist, risk assessment), reviewed

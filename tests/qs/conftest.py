@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator
@@ -170,3 +171,43 @@ class FakeClaude:
 @pytest.fixture
 def fake_claude(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> FakeClaude:
     return FakeClaude(tmp_path_factory.mktemp("fake-claude"), monkeypatch)
+
+
+# ---------------------------------------------------------------------------
+# QS-514 — the project settings and a real main checkout
+# ---------------------------------------------------------------------------
+
+
+def write_settings(main: Path, content: str | bytes | dict, name: str = "settings.json") -> Path:
+    """Write ``<main>/.qs/<name>``: a dict as JSON, a str as UTF-8 text, bytes as they are."""
+    path = main / ".qs" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(content, dict):
+        content = json.dumps(content)
+    if isinstance(content, bytes):
+        path.write_bytes(content)
+    else:
+        path.write_text(content, encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def git_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A real git main checkout ``<tmp>/real/repo``, under an isolated git configuration.
+
+    ``HOME`` and ``XDG_CONFIG_HOME`` point at a temporary directory, so the
+    developer's global excludes and config are never read (finding F11 of
+    QS-311); the system config is skipped and the ``GIT_*`` overrides are
+    cleared.
+    """
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for key in ("GIT_CONFIG_GLOBAL", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
+        monkeypatch.delenv(key, raising=False)
+    repo = tmp_path / "real" / "repo"
+    repo.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    return repo

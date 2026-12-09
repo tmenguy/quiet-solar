@@ -58,7 +58,7 @@ that the plan found concerned: an acceptance criterion to update it, or
 a line `Doc-OK: <doc path> — <reason>`. When the gate reports a stale
 doc the plan did not foresee, update it, or add that line to the story.
 [% else %]
-**Edit scope.** `scripts/`, `.claude/`, `.github/`, `docs/`, the harness
+**Edit scope.** `scripts/`, `.claude/`, `.qs/`, `.github/`, `docs/`, the harness
 tests (`tests/qs/`, `tests/test_quality_gate.py`,
 `tests/test_qs_utils.py`) and the top-level config (`pyproject.toml`,
 `requirements*.txt`, `CLAUDE.md`, `.gitignore`, `setup.cfg`). When the
@@ -104,7 +104,7 @@ On a green gate, commit and open the PR without asking — the workflow
 authorizes both:
 
 ```bash
-git add [[ "custom_components/quiet_solar/ tests/ docs/agents/ docs/product/ docs/stories/" if product else "scripts/ .claude/ .github/ docs/ tests/qs/ tests/test_quality_gate.py tests/test_qs_utils.py CLAUDE.md" ]] ':(exclude)docs/stories/*.review_ledger.json'
+git add [[ "custom_components/quiet_solar/ tests/ docs/agents/ docs/product/ docs/stories/" if product else "scripts/ .claude/ .qs/ .github/ docs/ tests/qs/ tests/test_quality_gate.py tests/test_qs_utils.py CLAUDE.md" ]] ':(exclude)docs/stories/*.review_ledger.json'
 git commit -m "QS-[[ task_issue ]]: <short summary>"
 python scripts/qs/create_pr.py \
     --title "QS-[[ task_issue ]]: {{title}}" \

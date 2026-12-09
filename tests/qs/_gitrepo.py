@@ -41,7 +41,12 @@ class Repo:
             check=check,
         )
 
-    def setup(self, *args: str) -> subprocess.CompletedProcess[str]:
+    def setup(self, issue: str, directory: Path | str | None = None) -> subprocess.CompletedProcess[str]:
+        """The script for ``issue``, in ``directory`` (by default :attr:`worktrees`, today's location)."""
+        return self.run(issue, str(self.worktrees if directory is None else directory))
+
+    def run(self, *args: str) -> subprocess.CompletedProcess[str]:
+        """The script with raw arguments."""
         return subprocess.run(
             [BASH, str(self.clone / "scripts" / "worktree-setup.sh"), *args],
             cwd=str(self.clone),

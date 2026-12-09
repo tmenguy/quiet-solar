@@ -15,6 +15,13 @@ from ``--body-file``, the labels must declare the lane), or the one
 lane, unless ``--next-cmd`` names one.
 
 An unknown ``--next-cmd`` is refused before any ``gh`` or git call.
+With a worktree, the project settings (``.qs/settings.json``, QS-514) are
+read and the worktrees directory checked next, before any issue, branch
+or worktree is created. Bad settings never stop a branch-only setup
+(``--no-worktree``): it does not check them, and its sweep falls back on
+the default worktrees directory. The worktree is ``QS_<N>`` in the
+directory the settings give, unless git already lists one for branch
+``QS_<N>`` in a directory of that name: that one is kept, wherever it is.
 Before any branch or worktree, the issue's blockers are checked: an open
 blocker, or one closed as "not planned", stops the setup for the user's
 decision, unless ``--despite-blockers``.
@@ -40,7 +47,8 @@ exit 0).
 
 Exit codes: 0 = done; 1 = a failure (a JSON ``error``, an incomplete
 lane declaration included, with its ``missing`` axes); 2 = bad
-arguments; 3 = stopped for the user's decision (a JSON ``{"stop",
+arguments or project settings (``bad project settings``, ``worktrees
+directory not usable``); 3 = stopped for the user's decision (a JSON ``{"stop",
 "message", ...}``: ``open_blockers`` and ``abandoned_blockers`` carry
 ``issue`` and ``blockers``; ``nothing_to_start`` is an ``--auto`` with
 no pick).
@@ -55,6 +63,7 @@ from pathlib import Path
 
 import create_issue  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
+import project_settings  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import what_next  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
@@ -68,10 +77,10 @@ from launchers.phases import (  # type: ignore[import-not-found]
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
     get_main_worktree,
-    get_worktree_dir,
     output_json,
     read_issue,
     run_git,
+    worktree_of_branch,
 )
 
 _LINK_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
@@ -154,7 +163,7 @@ def _stop(kind: str, issue: int, blockers: list[dict]) -> None:
 
 
 def check_links(issue: int, despite: bool) -> str:
-    """Check the issue's blockers, before any git command; return ``links_warning``.
+    """Check the issue's blockers, before anything is created; return ``links_warning``.
 
     When the links cannot be read, the warning says why and setup goes
     on: no blocker was checked. Otherwise the warning is ``""`` and,
@@ -175,6 +184,22 @@ def check_links(issue: int, despite: bool) -> str:
         if abandoned:
             _stop("abandoned_blockers", issue, abandoned)
     return ""
+
+
+def check_worktrees_dir(main_dir: Path) -> Path:
+    """The worktrees directory the settings of ``main_dir`` give, checked (QS-514); called before anything is
+    created. Stops with exit 2 when the settings cannot be read, or name a directory that cannot hold the
+    worktrees: inside the main checkout and not ignored, or one that cannot be created."""
+    try:
+        directory = project_settings.worktrees_dir(main_dir)
+    except project_settings.SettingsError as exc:
+        output_json({"error": "bad project settings", "detail": str(exc)})
+        sys.exit(2)
+    problem = project_settings.unignored_problem(main_dir, directory) or project_settings.uncreatable_problem(directory)
+    if problem is not None:
+        output_json({"error": "worktrees directory not usable", "detail": problem})
+        sys.exit(2)
+    return directory
 
 
 def pick_auto() -> tuple[int, str]:
@@ -393,6 +418,13 @@ def main() -> None:
             )
             sys.exit(1)
 
+    # QS-514: bad settings stop every setup that needs a worktree, before anything is created.
+    main_dir: Path | None = None
+    worktrees: Path | None = None
+    if not args.no_worktree:
+        main_dir = get_main_worktree()
+        worktrees = check_worktrees_dir(main_dir)
+
     header: list[str] = []
     if args.auto:
         issue, why = pick_auto()
@@ -408,7 +440,8 @@ def main() -> None:
     lane = targets.parse_axes(labels)["lane"] or None
     next_cmd = args.next_cmd or next_phase(lane)
 
-    main_dir = get_main_worktree()
+    if main_dir is None:
+        main_dir = get_main_worktree()
     run_git(["fetch", "origin"], cwd=str(main_dir))
     # Before the worktree: a session left by an earlier setup of this issue
     # is removed and leaves the record, so it is not taken for this task's.
@@ -422,12 +455,18 @@ def main() -> None:
             sys.exit(1)
         work_dir = str(main_dir)
     else:
+        # A worktree git already lists for the branch, under its own name, is the
+        # task's wherever it is: the settings only place the new ones (QS-514),
+        # in the directory checked before anything was created.
+        assert worktrees is not None  # set with main_dir when a worktree is wanted
+        listed = worktree_of_branch(branch, main_dir)
+        work = listed if listed is not None and listed.name == branch else worktrees / branch
         # Absent before the run, the worktree is fresh whatever the script answers.
         # A failed run also made it fresh when it had removed it to rebuild it.
-        worktree_absent = not get_worktree_dir(issue).exists()
+        worktree_absent = not work.exists()
         setup_script = main_dir / "scripts" / "worktree-setup.sh"
         result = subprocess.run(
-            ["bash", str(setup_script), str(issue)],
+            ["bash", str(setup_script), str(issue), str(work.parent)],
             capture_output=True,
             text=True,
             cwd=str(main_dir),
@@ -449,7 +488,7 @@ def main() -> None:
         # The script keeps a worktree only when it is already set up; every
         # other exit 0 built a new one, so the recorded sessions are an earlier setup's.
         worktree_kept = _worktree_kept(result.stdout, branch)
-        work_dir = str(get_worktree_dir(issue))
+        work_dir = str(work)
 
     title = args.title or issue_title or f"Issue #{issue}"
     new_worktree = not args.no_worktree and not worktree_kept

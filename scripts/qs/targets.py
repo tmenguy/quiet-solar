@@ -38,6 +38,7 @@ _FACTORY_PREFIXES = (
     ".claude/",
     ".github/",
     "docs/workflow/",
+    ".qs/",
 )
 
 # Repo-root files that configure the development environment, not the

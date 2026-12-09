@@ -45,6 +45,7 @@ from pathlib import Path
 from typing import Any
 
 import models  # type: ignore[import-not-found]
+import project_settings  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     PHASE_WORD,
@@ -56,9 +57,9 @@ from launchers.phases import (  # type: ignore[import-not-found]
 # Separate import block on purpose: ``utils`` is a sibling top-level module
 # under ``scripts/qs/``, not part of the ``launchers`` package. Not an isort
 # ``I001`` violation — verify with ``ruff check --select I001`` before
-# "fixing" it. (``models`` is a sibling too, but isort sorts it into the
-# block above.)
-from utils import get_worktree_dir, is_worktree, last_line  # type: ignore[import-not-found]
+# "fixing" it. (``models`` and ``project_settings`` are siblings too, but
+# isort sorts them into the block above.)
+from utils import is_worktree, last_line  # type: ignore[import-not-found]
 
 # Mode for a freshly created pin file. Owner-only because this file can
 # carry an ``env`` block with a token, and because a fresh worktree has no
@@ -758,16 +759,18 @@ def ghosts(main_dir: str | Path, entries: list[dict[str, Any]]) -> list[tuple[di
     """The entries of ``entries`` that are ghosts (QS-498 C1), each with its issue.
 
     A background session named ``QS_<N> <phase word> …`` whose ``cwd`` is
-    the worktree of ``<N>`` under ``main_dir``, a directory that no longer
-    exists, and that is not the session this runs in. The directories are
-    compared through their parent, resolved: the worktree itself is gone.
-    An entry that cannot be read (a number too long, a path with a NUL) is
-    no ghost (review F-012).
+    a directory named ``QS_<N>`` that no longer exists, in one of the
+    worktrees directories of ``main_dir`` (:func:`_worktrees_dirs`), and
+    that is not the session this runs in. The directories are compared
+    through their parent, resolved: the worktree itself is gone. An entry
+    that cannot be read (a number too long, a path with a NUL) is no ghost
+    (review F-012).
     """
+    known = _worktrees_dirs(main_dir)
     found = []
     for entry in entries:
         try:
-            issue = _ghost_issue(main_dir, entry)
+            issue = _ghost_issue(known, entry)
         except ValueError, OSError:
             continue
         if issue is not None and not is_current_session(entry["id"]):
@@ -775,16 +778,26 @@ def ghosts(main_dir: str | Path, entries: list[dict[str, Any]]) -> list[tuple[di
     return found
 
 
-def _ghost_issue(main_dir: str | Path, entry: dict[str, Any]) -> int | None:
-    """The issue of ``entry`` when it is a pipeline session whose worktree is gone, else ``None``."""
+def _worktrees_dirs(main_dir: str | Path) -> set[str]:
+    """The worktrees directories of ``main_dir``, resolved (QS-514): the default one, where the worktrees made
+    before the settings are, and the one the settings give now — left out when they cannot be read."""
+    known = {os.path.realpath(project_settings.default_worktrees_dir(main_dir))}
+    try:
+        known.add(os.path.realpath(project_settings.worktrees_dir(main_dir)))
+    except project_settings.SettingsError:
+        pass
+    return known
+
+
+def _ghost_issue(known: set[str], entry: dict[str, Any]) -> int | None:
+    """The issue of ``entry`` when it is a pipeline session whose worktree, under one of ``known``, is gone."""
     name, cwd = entry.get("name"), entry.get("cwd")
     match = _GHOST_NAME.match(name) if isinstance(name, str) else None
     if match is None or match.group(2) not in PHASE_WORD.values() or not isinstance(cwd, str) or not cwd:
         return None
     issue = int(match.group(1))
-    expected = get_worktree_dir(issue, main=main_dir)
     where = Path(cwd)
-    if where.name != expected.name or os.path.realpath(where.parent) != os.path.realpath(expected.parent):
+    if where.name != f"QS_{issue}" or os.path.realpath(where.parent) not in known:
         return None
     return issue if _gone(where) else None
 

@@ -7,9 +7,11 @@ Usage::
 
 No argument: it sweeps the repository of the current directory, whose
 main checkout is the parent of its git common dir. A ghost is a
-background session named ``QS_<N> <phase word> …`` whose directory is the
-worktree of issue ``<N>`` and no longer exists; the session this command
-runs in is never one. Each ghost is removed (``claude rm``) and leaves its
+background session named ``QS_<N> <phase word> …`` whose directory is
+named ``QS_<N>``, no longer exists, and sits in the default worktrees
+directory or in the one the project settings give now
+(``docs/workflow/project-settings.md``); the session this command runs in
+is never one. Each ghost is removed (``claude rm``) and leaves its
 task's record. The notices of the sessions the archive guard found
 archived (``session_guard.py``) are printed once. The setup, the
 hand-offs and the finish run the same sweep.
