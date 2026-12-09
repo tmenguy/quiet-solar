@@ -60,8 +60,8 @@ the PR.
 
 A ``done`` run also removes the sessions the pipeline started for the
 task (``claude rm``, the record of ``launchers/sessions.py``), except the
-one this run is in — the session whose id starts
-``CLAUDE_CODE_SESSION_ID``: ``close_session`` is then the command that
+one this run is in (``launchers.claude.is_current_session``, which
+holds across ``/clear``): ``close_session`` is then the command that
 removes it (``claude rm <id>``), for the user's "Close this session?";
 else ``null``. A removal that fails is a warning in ``done``. The guard
 states of the record's sessions are deleted, that one's included. Then
@@ -422,9 +422,9 @@ def _touches_product(task: Task, pr: dict[str, Any]) -> bool:
 def _close_sessions(task: Task, done: list[str]) -> str | None:
     """Remove the sessions the pipeline started for the task, but the one this run is in; delete the record.
 
-    The session whose ``id`` starts ``CLAUDE_CODE_SESSION_ID`` is this run's
-    own: it is kept, for the user's "Close this session?", and its id is
-    returned. Each removal, or why it failed, is a line of ``done``. The
+    The session this run is in (``launchers.claude.is_current_session``:
+    its job directory, or ``CLAUDE_CODE_SESSION_ID``) is kept, for the
+    user's "Close this session?", and its id is returned. Each removal, or why it failed, is a line of ``done``. The
     guard state of every session of the record is deleted, the own one's
     included (QS-498 C9). Never stops the run: the merge and the clean-up
     are done.
@@ -440,11 +440,10 @@ def _close_sessions(task: Task, done: list[str]) -> str | None:
             "list the task's sessions with claude agents and remove each with claude rm <id>."
         )
         return None
-    current = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     own = None
     others = []
     for entry in record["sessions"]:
-        if current and current.startswith(entry["id"]):
+        if claude_launcher.is_current_session(entry["id"]):
             own = entry["id"]
         else:
             others.append(entry)

@@ -173,6 +173,10 @@ that starts its phase again while the phase is not over. Limits:
   archive: the session removes itself the same way.
 - A session that is not recorded (started by hand with the manual line,
   or started but not recorded) is not guarded.
+- `/clear` gives a session a new session id but keeps its job
+  (`$CLAUDE_JOB_DIR`, `~/.claude/jobs/<id>`): the guard, the sweep and
+  the finish know a session by its job, so a cleared session stays
+  guarded and is still the finish's own.
 - The hooks are in the worktree's `.claude/settings.json`: a worktree
   set up before the guard existed has no guard until its branch takes
   `main`. Its running sessions then pick the hooks up without a restart

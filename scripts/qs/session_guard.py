@@ -10,8 +10,9 @@ a hook while Remote Control is connected and gone after an archive.
 
 It acts only in a session the pipeline started: the name of
 ``$CLAUDE_PROJECT_DIR`` is ``QS_<N>`` and the record of ``<N>``
-(``launchers/sessions.py``) holds a session whose ``id``
-``CLAUDE_CODE_SESSION_ID`` starts with. Then:
+(``launchers/sessions.py``) holds this session — its listing ``id`` is
+the name of ``$CLAUDE_JOB_DIR``, which ``/clear`` keeps, or the start of
+``CLAUDE_CODE_SESSION_ID``, which ``/clear`` changes. Then:
 
 - ``SessionStart`` (but after a compaction) forgets the session's guard
   state: a session that starts or is woken has not connected yet;
@@ -59,13 +60,15 @@ def main() -> int:
     if not isinstance(event, dict):
         return 0
 
-    from launchers import sessions  # type: ignore[import-not-found]  # noqa: PLC0415 — only for a task's session
+    # Only for a task's session, past the cheap checks.
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]  # noqa: PLC0415
+    from launchers import sessions  # type: ignore[import-not-found]  # noqa: PLC0415
 
     issue = int(task.group(1))
     # Read without the lock: the launcher replaces the file atomically.
     path = sessions.record_path(project, issue)
     record, problem = sessions.read(path)
-    entry = next((entry for entry in record["sessions"] if session.startswith(entry["id"])), None)
+    entry = next((entry for entry in record["sessions"] if claude_launcher.is_current_session(entry["id"])), None)
     if path is None or problem is not None or entry is None:
         return 0
     directory = path.parent  # the guard's files sit beside the records
@@ -96,8 +99,6 @@ def main() -> int:
                 "worktree": project,
             },
         )
-
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]  # noqa: PLC0415
 
     claude_launcher.remove_session_detached(sid)
     print(ARCHIVED, file=sys.stderr)

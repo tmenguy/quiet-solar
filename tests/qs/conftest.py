@@ -94,7 +94,7 @@ def _add_scripts_qs_to_syspath() -> Iterator[None]:
 # --------------------------------------------------------------------------- #
 
 FAKE_CLAUDE_MARK = "QS-498 fake claude"
-SESSION_VARIABLES = ("CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_BRIDGE_SESSION_ID", "CLAUDE_PROJECT_DIR")
+SESSION_VARIABLES = ("CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_BRIDGE_SESSION_ID", "CLAUDE_PROJECT_DIR", "CLAUDE_JOB_DIR")
 _FAKE_CLAUDE = f'''#!{sys.executable}
 """{FAKE_CLAUDE_MARK}: logs its call, answers ``agents`` and ``rm``, does nothing else."""
 import json, os, sys

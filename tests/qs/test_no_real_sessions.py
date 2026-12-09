@@ -50,4 +50,4 @@ def test_the_sessions_directory_is_temporary_also_in_a_child_process() -> None:
 
 def test_the_session_variables_are_cleared() -> None:
     code = f"import os; print([os.environ.get(name) for name in {list(SESSION_VARIABLES)!r}])"
-    assert _child(code) == "[None, None, None]"
+    assert _child(code) == "[None, None, None, None]"

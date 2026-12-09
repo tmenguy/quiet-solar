@@ -697,6 +697,19 @@ def remove_sessions(ids: Sequence[str], timeout: int = CLAUDE_TIMEOUT_S) -> list
         return list(pool.map(lambda session: remove_session(session, timeout=timeout), ids))
 
 
+def is_current_session(short_id: str) -> bool:
+    """The session this runs in is the one whose listing ``id`` is ``short_id``.
+
+    A background session's ``$CLAUDE_JOB_DIR`` ends with that id and keeps
+    it across ``/clear``, which gives the session a new
+    ``CLAUDE_CODE_SESSION_ID`` (review F-017); otherwise that id starts the
+    session id, as it does until a ``/clear``.
+    """
+    job = os.environ.get("CLAUDE_JOB_DIR", "")
+    current = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    return (bool(job) and Path(job).name == short_id) or (bool(current) and current.startswith(short_id))
+
+
 def ghosts(main_dir: str | Path, entries: list[dict[str, Any]]) -> list[tuple[dict[str, Any], int]]:
     """The entries of ``entries`` that are ghosts (QS-498 C1), each with its issue.
 
@@ -707,14 +720,13 @@ def ghosts(main_dir: str | Path, entries: list[dict[str, Any]]) -> list[tuple[di
     An entry that cannot be read (a number too long, a path with a NUL) is
     no ghost (review F-012).
     """
-    current = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     found = []
     for entry in entries:
         try:
             issue = _ghost_issue(main_dir, entry)
         except ValueError, OSError:
             continue
-        if issue is not None and not current.startswith(entry["id"]):
+        if issue is not None and not is_current_session(entry["id"]):
             found.append((entry, issue))
     return found
 

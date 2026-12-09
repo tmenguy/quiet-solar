@@ -1104,3 +1104,13 @@ def test_a_sweep_that_cannot_list_does_not_fail_the_finish(env: Env, fake_claude
     assert "Session removed: QS_42 plan a b." in out["done"]
     assert not any("worktree is gone" in line for line in out["done"])
     assert "warning: the running sessions could not be read (its output is not JSON)" in captured.err
+
+
+def test_a_cleared_session_is_still_the_own_one(env: Env, capsys, monkeypatch) -> None:
+    """F-017: run from a session whose id changed with /clear, the finish keeps it for "Close this session?"."""
+    _record_sessions(env, PLAN, IMPLEM)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "8106c72e-de71-482b-b6ff-f23244229314")
+    monkeypatch.setenv("CLAUDE_JOB_DIR", "/Users/x/.claude/jobs/bbbb2222")
+    out = finish(env, capsys)
+    assert env.removed == ["aaaa1111"]
+    assert out["close_session"] == "claude rm bbbb2222"

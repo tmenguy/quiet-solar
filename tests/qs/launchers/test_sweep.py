@@ -81,6 +81,10 @@ def _ghost_case(case: str, main: Path, tmp_path: Path, monkeypatch: pytest.Monke
     if case == "worktree exists":
         _worktree(main, 42).mkdir(parents=True)
         return _entry(main), main
+    if case == "own session after /clear":  # F-017: a new session id, the same job
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "8106c72e-de71-482b-b6ff-f23244229314")
+        monkeypatch.setenv("CLAUDE_JOB_DIR", str(tmp_path / "jobs" / "aaaa1111"))
+        return _entry(main), main
     assert case == "own session"
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "aaaa1111-4003-8f18-00aa9692ed24")
     return _entry(main), main
@@ -97,6 +101,7 @@ def _ghost_case(case: str, main: Path, tmp_path: Path, monkeypatch: pytest.Monke
         ("outside the worktrees", False),
         ("worktree exists", False),
         ("own session", False),
+        ("own session after /clear", False),
     ],
 )
 def test_only_a_pipeline_session_whose_worktree_is_gone_is_removed(
@@ -540,3 +545,20 @@ def test_only_a_worktree_that_does_not_exist_is_gone(
     fake_claude.agents([_entry(main)])
     claude_launcher.sweep(main)
     assert _removed(fake_claude) == (["aaaa1111"] if gone else [])
+
+
+@pytest.mark.parametrize(
+    ("job", "current", "short", "expected"),
+    [
+        ("/u/.claude/jobs/aaaa1111", "8106c72e-x", "aaaa1111", True),
+        ("", "aaaa1111-x", "aaaa1111", True),
+        ("/u/.claude/jobs/bbbb2222", "aaaa1111-x", "aaaa1111", True),
+        ("/u/.claude/jobs/bbbb2222", "8106c72e-x", "aaaa1111", False),
+        ("", "", "aaaa1111", False),
+    ],
+)
+def test_is_current_session(monkeypatch: pytest.MonkeyPatch, job: str, current: str, short: str, expected: bool) -> None:
+    """F-017: a background session keeps its job (``$CLAUDE_JOB_DIR``) across /clear, not its session id."""
+    monkeypatch.setenv("CLAUDE_JOB_DIR", job)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", current)
+    assert _launcher().is_current_session(short) is expected

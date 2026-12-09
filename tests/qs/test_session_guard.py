@@ -254,3 +254,16 @@ def test_the_script_runs_as_a_hook(guard: Guard, fake_claude: FakeClaude) -> Non
     assert result.returncode == 2
     assert result.stderr.strip() == ARCHIVED_TEXT
     assert result.stdout == ""
+
+
+def test_a_cleared_session_is_still_guarded(guard: Guard) -> None:
+    """F-017: after /clear the session id is new; the job directory still names the recorded session."""
+    guard.monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "8106c72e-de71-482b-b6ff-f23244229314")
+    guard.monkeypatch.setenv("CLAUDE_JOB_DIR", f"/Users/x/.claude/jobs/{SID}")
+    guard.connected(True)
+    assert guard.run("SessionStart", source="clear") == 0
+    assert guard.run() == 0
+    assert guard.state() == "connected"
+    guard.connected(False)
+    assert guard.run() == 2
+    assert guard.removed == [SID]
