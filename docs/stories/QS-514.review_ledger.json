@@ -1306,5 +1306,24 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-008"
+      ],
+      "outcome": "filed",
+      "issue": 517,
+      "title": "Setup: recover a task whose worktree git still lists but whose directory was deleted"
+    },
+    {
+      "keys": [
+        "F-028",
+        "F-031"
+      ],
+      "outcome": "filed",
+      "issue": 518,
+      "title": "Setup: the worktrees-directory pre-check refuses too much and misses a too-long name"
+    }
   ]
 }
