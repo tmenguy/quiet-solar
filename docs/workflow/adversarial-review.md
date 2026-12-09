@@ -328,7 +328,8 @@ findings: a `should-fix` goes to `Late should-fix` whatever else it is,
 and a `nice-to-have` to `Nice-to-have`. In rounds 1 and 2 a
 `nice-to-have` that carries a question is still asked, with "skip"
 listed first; one that is a flip-flop or a re-raised rejection is
-rejected without asking.
+rejected without asking — a re-raised finding the user had left for a
+follow-up stays a follow-up candidate.
 
 Two kinds of question have their own options. A pre-existing bug is
 asked "follow-up" (listed first) / "fix here", an altitude finding
@@ -362,7 +363,9 @@ findings, the findings accepted and left unfixed when the user stopped
 the loop, the findings the user left for a follow-up (`set --followup`,
 `why: "user-follow-up"`), and the story's discovery lines (`D-<n>` under
 `### Found during implementation`; a line that does not parse is listed
-in `malformed`). The agent recommends what to file, group or drop; the
+in `malformed`). A finding left for a follow-up stays a candidate when a
+later round re-raises it and triage rejects it by default; a later
+"skip" or "fix" from the user ends it. The agent recommends what to file, group or drop; the
 user decides. Each candidate then gets one of two final outcomes:
 
 - **`filed`** — `followup --keys … --title … --kind …`, the body on
