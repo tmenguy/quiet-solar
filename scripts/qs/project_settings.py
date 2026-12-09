@@ -159,8 +159,9 @@ def uncreatable_problem(directory: Path) -> str | None:
     write into: an unmounted volume, a read-only parent or a regular file
     on the way fails here, before anything is created.
     """
-    # The root always exists, so there is always one.
-    ancestor = next(path for path in _ancestors(os.path.abspath(directory)) if os.path.exists(path))
+    # lexists: a dangling link (an unmounted volume) is the ancestor, and not a directory. The root always
+    # exists, so there is always one.
+    ancestor = next(path for path in _ancestors(os.path.abspath(directory)) if os.path.lexists(path))
     if os.path.isdir(ancestor) and os.access(ancestor, os.W_OK | os.X_OK):
         return None
     return (

@@ -227,6 +227,10 @@ def test_a_directory_that_cannot_be_created(tmp_path: Path) -> None:
     blocker.write_text("x")
     problem = ps.uncreatable_problem(blocker / "wt")
     assert problem is not None and str(blocker) in problem
+    dangling = tmp_path / "link"  # review round 3: a link to an unmounted volume
+    dangling.symlink_to(tmp_path / "nowhere" / "wt")
+    problem = ps.uncreatable_problem(dangling / "repo")
+    assert problem is not None and str(dangling) in problem
     locked = tmp_path / "locked"
     locked.mkdir()
     locked.chmod(0o500)
