@@ -866,5 +866,22 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-018"
+      ],
+      "outcome": "filed",
+      "issue": 510,
+      "title": "The archive guard can take a nested claude for its parent session"
+    },
+    {
+      "keys": [
+        "F-021"
+      ],
+      "outcome": "dropped",
+      "reason": "speculative: needs flock to fail (e.g. git common dir on NFS), not a setup the pipeline runs on"
+    }
   ]
 }
