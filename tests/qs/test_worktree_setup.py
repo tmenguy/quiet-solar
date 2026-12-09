@@ -73,6 +73,21 @@ def test_a_partial_worktree_is_reported_rebuilt(repo: Repo) -> None:
     assert not setup_task._worktree_kept(again.stdout, "QS_42")
 
 
+def test_a_locked_partial_worktree_is_not_reported_rebuilt(repo: Repo) -> None:
+    """QS-504: a locked worktree survives the failed `git worktree remove --force`, so it was not rebuilt."""
+    import setup_task  # scripts/qs is on sys.path only through the autouse fixture
+
+    assert repo.setup("42").returncode == 0
+    wt = repo.worktrees / "QS_42"
+    repo.git("branch", "--unset-upstream", cwd=wt)
+    repo.git("worktree", "lock", str(wt))
+    again = repo.setup("42")
+    assert again.returncode != 0, again.stdout + again.stderr
+    assert setup_task._RECOVERY_LINES[0] in setup_task._lines(again.stdout)
+    assert str(wt) in repo.git("worktree", "list", "--porcelain").stdout
+    assert not setup_task._worktree_rebuilt(again.stdout)
+
+
 def test_a_stale_directory_is_reported_rebuilt(repo: Repo) -> None:
     """QS-501 F-003: setup_task.py reads the recovery line of a directory that is not a worktree."""
     import setup_task  # scripts/qs is on sys.path only through the autouse fixture

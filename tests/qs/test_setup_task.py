@@ -1028,6 +1028,11 @@ def test_a_failed_worktree_setup_forgets_the_sessions_only_when_the_worktree_was
         ("Directory /w/QS_42 exists but is not a tracked git worktree.\nRemoving stale directory to recover...\n", True),
         ("Error: /w/QS_42 has uncommitted changes, stashes, or non-git content.\n", False),
         ("HEAD is now at abc1234 Removing stale directory to recover...\n", False),
+        (
+            "Worktree /w/QS_42 exists but is in a partial state\nRemoving tracked worktree to recover...\n"
+            "Error: 'git worktree remove --force' failed on /w/QS_42.\n",
+            False,
+        ),
     ],
 )
 def test_a_failed_setup_that_rebuilt_an_existing_worktree_forgets_the_sessions(
@@ -1040,7 +1045,8 @@ def test_a_failed_setup_that_rebuilt_an_existing_worktree_forgets_the_sessions(
     forgotten: bool,
 ) -> None:
     """QS-501 F-003: the worktree existed, the script removed it to rebuild it, then failed (a push): the
-    sessions are an earlier setup's. A refusal that leaves the worktree alone keeps them."""
+    sessions are an earlier setup's. A refusal, or a failed `git worktree remove --force` (QS-504), leaves
+    the worktree alone and keeps them."""
     from launchers import sessions
 
     old = sessions.empty()

@@ -318,15 +318,21 @@ def _worktree_kept(stdout: str, branch: str) -> bool:
 
 
 _RECOVERY_LINES = ("Removing tracked worktree to recover...", "Removing stale directory to recover...")
+_REMOVAL_FAILED = ("Error: 'git worktree remove --force' failed on ", ".")
 
 
 def _worktree_rebuilt(stdout: str) -> bool:
-    """worktree-setup.sh removed the existing worktree to rebuild it: it printed one of its recovery lines.
+    """worktree-setup.sh removed the existing worktree to rebuild it: it printed one of its recovery lines,
+    and not the line saying the removal failed (the worktree may then still be there).
 
     Read on a failed run: once removed, the worktree is fresh even if the
     script then fails, so the recorded sessions are an earlier setup's.
     """
-    return any(line in _RECOVERY_LINES for line in _lines(stdout))
+    lines = _lines(stdout)
+    prefix, suffix = _REMOVAL_FAILED
+    if any(line.startswith(prefix) and line.endswith(suffix) for line in lines):
+        return False
+    return any(line in _RECOVERY_LINES for line in lines)
 
 
 def _lines(stdout: str) -> list[str]:
