@@ -1929,7 +1929,7 @@ def test_a_failed_launch_gives_the_manual_command(
     assert payload["message"] == (
         f"The session did not start: {payload['launch_error']}\n"
         "It may have started anyway: look for it with claude agents before starting it by hand.\n"
-        "To start it by hand (the finish will not remove a session started this way):\n"
+        "To start it by hand (such a session is not recorded: archiving it does not stop it):\n"
         f"  {claude_launcher.manual_command(str(work_dir), argv)}"
     )
     assert _record(_record_under_tmp, 5)["sessions"] == []
@@ -1950,7 +1950,7 @@ def test_without_launch_nothing_is_started(tmp_path: Path, monkeypatch: pytest.M
     assert payload["launch_error"] is None
     argv = claude_launcher.launch_argv("qs-create-plan", "QS_5 plan s n", "create-plan")
     assert payload["message"] == (
-        "Not started. To start it by hand (the finish will not remove a session started this way):\n"
+        "Not started. To start it by hand (such a session is not recorded: archiving it does not stop it):\n"
         f"  {claude_launcher.manual_command(str(work_dir), argv)}"
     )
 
@@ -1999,7 +1999,8 @@ def test_a_phase_already_running_is_not_started_twice(
     assert fake.bg_calls() == []
     assert payload["launch_error"] is None
     assert payload["message"] == (
-        '"QS_6 implem s n" is already running (session d689aff2). Open it and tell it to go on.'
+        '"QS_6 implem s n" is already running (session d689aff2). Open it and tell it to go on.\n'
+        "If you archived it, it cannot be opened: remove it with claude rm d689aff2, then start it again."
     )
     assert len(_record(_record_under_tmp, 6)["sessions"]) == 2
 
@@ -2035,7 +2036,7 @@ def test_a_session_started_but_not_recorded_says_so(
     _Claude(monkeypatch)
     payload = claude_launcher.build_payload(str(tmp_path), 1, "T", next_cmd="create-plan", launch=True)
     assert payload["launch_error"] is None
-    assert payload["message"].endswith("Not recorded: the finish will not remove it (claude rm d689aff2).")
+    assert payload["message"].endswith("Not recorded: archiving it does not stop it (claude rm d689aff2).")
 
 
 @pytest.mark.parametrize(

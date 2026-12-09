@@ -766,9 +766,11 @@ def _worktree_setup(
 
     def fake_subprocess_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         if cmd[:1] == ["claude"]:
-            if claude is None:
-                raise AssertionError(f"unexpected claude call {cmd}")
-            return claude(cmd, **kwargs)
+            if claude is not None:
+                return claude(cmd, **kwargs)
+            if cmd[1:2] == ["agents"]:  # QS-498: the sweep's listing, with nothing listed
+                return subprocess.CompletedProcess(cmd, 0, "[]", "")
+            raise AssertionError(f"unexpected claude call {cmd}")
         return subprocess.CompletedProcess(cmd, returncode, stdout, "")
 
     monkeypatch.setattr(setup_task.subprocess, "run", fake_subprocess_run)
@@ -1109,3 +1111,155 @@ def test_the_stale_sessions_are_named_when_the_render_fails(
         setup_task.main()
     detail = json.loads(capsys.readouterr().out)["detail"]
     assert "an earlier setup of #42 left a session that may still run: QS_42 plan old (claude rm aaaa1111)" in detail
+
+
+# ---------------------------------------------------------------------------
+# QS-498 — the setup sweeps the sessions whose worktree is gone
+# ---------------------------------------------------------------------------
+
+
+def _old_session(tmp_path: Any) -> dict:
+    """A session of an earlier setup of #42, whose worktree (under the main checkout ``tmp_path``) was removed."""
+    worktree = tmp_path.parent / f"{tmp_path.name}-worktrees" / "QS_42"
+    return {"id": "aaaa1111", "kind": "background", "name": "QS_42 plan old name", "cwd": str(worktree)}
+
+
+def _claude_listing(entries: Any, seen: list[list[str]]):
+    def claude(cmd: list[str], **_k: Any) -> subprocess.CompletedProcess[str]:
+        seen.append(list(cmd))
+        if cmd[1:2] == ["agents"]:
+            return subprocess.CompletedProcess(cmd, 0, entries if isinstance(entries, str) else json.dumps(entries), "")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    return claude
+
+
+def test_setup_sweeps_before_the_worktree_is_created(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    """AC-7: after the fetch, before ``worktree-setup.sh``; the lines are ``Sessions:`` header lines."""
+    import setup_task
+
+    github.add(42, labels=_TASK)
+    order: list[str] = []
+    listing = _claude_listing([_old_session(tmp_path)], [])
+    _worktree_setup(monkeypatch, tmp_path, claude=lambda cmd, **_k: order.append(" ".join(cmd[:2])) or listing(cmd))
+    real_fake = setup_task.subprocess.run
+
+    def tracking(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:1] == ["bash"]:
+            order.append("worktree-setup.sh")
+        return real_fake(cmd, **kwargs)
+
+    monkeypatch.setattr(setup_task.subprocess, "run", tracking)
+    _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "a b"])
+    assert order[:3] == ["claude agents", "claude rm", "worktree-setup.sh"]
+    message = json.loads(capsys.readouterr().out)["message"]
+    assert "\n  Sessions:  Removed a session whose worktree is gone: QS_42 plan old name (aaaa1111).\n" in message
+
+
+def test_a_branch_only_setup_sweeps_too(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, fake_claude: Any
+) -> None:
+    fake_claude.agents([_old_session(tmp_path)])
+    github.add(42, labels=_TASK)
+    _main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
+    assert ["rm", "aaaa1111"] in fake_claude.calls()
+    assert "  Sessions:  Removed a session" in json.loads(capsys.readouterr().out)["message"]
+
+
+def test_an_earlier_session_is_removed_and_not_warned_about(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
+) -> None:
+    """AC-7: the session of an earlier setup is removed and leaves the record: no "may still run" warning."""
+    from launchers import sessions
+
+    old = sessions.empty()
+    old["short_name"] = "old name"
+    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="QS_42 plan old name")
+    sessions.save(_records / "QS_42.json", old)
+    github.add(42, labels=_TASK)
+    seen: list[list[str]] = []
+    _worktree_setup(monkeypatch, tmp_path, claude=_claude_listing([_old_session(tmp_path)], seen))
+    _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "new name"])
+    assert ["claude", "rm", "aaaa1111"] in seen
+    assert json.loads((_records / "QS_42.json").read_text()) == {"short_name": "new name", "sessions": []}
+    message = json.loads(capsys.readouterr().out)["message"]
+    assert "may still run" not in message
+    assert "Sessions:  Removed a session whose worktree is gone: QS_42 plan old name (aaaa1111)." in message
+
+
+def test_a_failed_render_still_shows_the_sweep_lines(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    """AC-7: the render fails after the sweep: its lines are in the error's ``detail``."""
+    import sys
+
+    import setup_task
+
+    import utils
+
+    github.add(42, labels=_TASK)
+    _worktree_setup(monkeypatch, tmp_path, claude=_claude_listing([_old_session(tmp_path)], []))
+    monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
+    monkeypatch.setitem(sys.modules, "render_agents", None)
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42"])
+    with pytest.raises(SystemExit):
+        setup_task.main()
+    detail = json.loads(capsys.readouterr().out)["detail"]
+    assert detail.endswith("\nSessions: Removed a session whose worktree is gone: QS_42 plan old name (aaaa1111).")
+
+
+@pytest.mark.parametrize("failure", ["branch", "worktree"])
+def test_the_other_failures_show_the_sweep_lines(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, failure: str
+) -> None:
+    """R2-15: "Failed to create branch" and "Worktree setup failed" carry the lines too."""
+    import render_agents
+    import setup_task
+
+    import utils
+
+    github.add(42, labels=_TASK)
+    _worktree_setup(monkeypatch, tmp_path, claude=_claude_listing([_old_session(tmp_path)], []))
+    world = _fake_world(github, _TASK)
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:2] == ["git", "branch"]:
+            return subprocess.CompletedProcess(cmd, 128, "", "fatal: not a valid object name")
+        return world(cmd, **kwargs)
+
+    def worktree_setup(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:1] == ["bash"]:
+            return subprocess.CompletedProcess(cmd, 1, "", "worktree-setup.sh: no origin/main")
+        return claude_run(cmd, **kwargs)
+
+    claude_run = setup_task.subprocess.run
+    monkeypatch.setattr(setup_task.subprocess, "run", worktree_setup)
+    monkeypatch.setattr(utils, "run", run)
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
+    monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", *(["--no-worktree"] if failure == "branch" else [])])
+    with pytest.raises(SystemExit) as exc:
+        setup_task.main()
+    assert exc.value.code == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == ("Failed to create branch" if failure == "branch" else "Worktree setup failed")
+    assert out["detail"].endswith(
+        "\nSessions: Removed a session whose worktree is gone: QS_42 plan old name (aaaa1111)."
+    )
+
+
+def test_a_sweep_that_cannot_list_does_not_fail_the_setup(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    """AC-10: exit 0, the same keys, no ``Sessions:`` line; the listing is a ``warning:`` on stderr."""
+    github.add(42, labels=_TASK)
+    _worktree_setup(monkeypatch, tmp_path, claude=_claude_listing("{not json", []))
+    _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "a b"])  # no SystemExit: exit 0
+    captured = capsys.readouterr()
+    out = json.loads(captured.out)
+    assert "Sessions:" not in out["message"]
+    assert out["message"].endswith("\n\nHANDOFF")
+    assert "warning: the running sessions could not be read (its output is not JSON)" in captured.err

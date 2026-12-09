@@ -1,0 +1,269 @@
+"""QS-498 C4 — the archive guard, ``scripts/qs/session_guard.py``.
+
+The guard runs in this process, with its stdin and its environment set by
+the test; the detached ``claude rm`` is replaced by a recorder. The record,
+the guard state and the notices live in ``$QS_SESSIONS_DIR`` (temporary).
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tests.qs.conftest import FakeClaude
+
+SID = "aaaa1111"
+FULL = f"{SID}-394c-4003-8f18-00aa9692ed24"
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "qs" / "session_guard.py"
+ARCHIVED_TEXT = (
+    "This session was archived (its Remote Control was ended): the pipeline removes it. "
+    "Its commits and its worktree stay."
+)
+
+
+def _sessions() -> Any:
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    return sessions
+
+
+class Guard:
+    """One pipeline session of #42, recorded, in the worktree ``project``."""
+
+    def __init__(self, project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+        self.project = project
+        self.monkeypatch = monkeypatch
+        self.removed: list[str] = []
+        sessions = _sessions()
+        self.path = sessions.record_path(project, 42)
+        self.directory = self.path.parent
+        record = sessions.empty()
+        record["short_name"] = "a b"
+        sessions.add_session(record, phase="create-plan", id="0000aaaa", session_id=None, title="QS_42 plan a b")
+        sessions.add_session(record, phase="implement-task", id=SID, session_id=FULL, title="QS_42 implem a b")
+        sessions.save(self.path, record)
+        monkeypatch.setattr(claude_launcher, "remove_session_detached", self.removed.append)
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", FULL)
+        monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
+
+    def connected(self, yes: bool) -> None:
+        if yes:
+            self.monkeypatch.setenv("CLAUDE_CODE_BRIDGE_SESSION_ID", "session_01Ec2BDhr2jmgC6UJHEee1Ur")
+        else:
+            self.monkeypatch.delenv("CLAUDE_CODE_BRIDGE_SESSION_ID", raising=False)
+
+    def state(self) -> str | None:
+        return _sessions().read_guard_state(self.directory, SID)
+
+    def set_state(self, state: str) -> None:
+        assert _sessions().write_guard_state(self.directory, SID, state)
+
+    def notices(self) -> list[dict]:
+        path = self.directory / "notices.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def run(self, event: str = "PreToolUse", stdin: str | None = None, **fields: Any) -> int:
+        import session_guard  # type: ignore[import-not-found]
+
+        payload = {"hook_event_name": event, "session_id": FULL, **fields}
+        if event == "PreToolUse":
+            payload.update(tool_name="Bash", tool_input={"command": "git push"})
+        self.monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload) if stdin is None else stdin))
+        return session_guard.main()
+
+
+@pytest.fixture
+def guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Guard:
+    project = tmp_path / "repo-worktrees" / "QS_42"
+    project.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(project)], check=True)
+    return Guard(project, monkeypatch)
+
+
+@pytest.mark.parametrize("event", ["PreToolUse", "Stop"])
+def test_a_connected_session_is_marked(guard: Guard, capsys: pytest.CaptureFixture[str], event: str) -> None:
+    """AC-11."""
+    guard.connected(True)
+    assert guard.run(event) == 0
+    assert guard.state() == "connected"
+    assert guard.run(event) == 0  # already connected: nothing changes
+    assert guard.state() == "connected"
+    assert guard.removed == []
+    assert capsys.readouterr().err == ""
+
+
+def test_a_reconnected_session_is_connected_again(guard: Guard) -> None:
+    """AC-11: a state ``archived`` becomes ``connected`` again."""
+    guard.set_state("archived")
+    guard.connected(True)
+    assert guard.run() == 0
+    assert guard.state() == "connected"
+    assert guard.removed == []
+
+
+@pytest.mark.parametrize(("event", "code"), [("PreToolUse", 2), ("Stop", 0)])
+def test_an_archived_session_removes_itself(
+    guard: Guard, capsys: pytest.CaptureFixture[str], event: str, code: int
+) -> None:
+    """AC-12: the state ``archived``, one notice, the detached removal, the text on stderr; 2 blocks the command."""
+    guard.set_state("connected")
+    guard.connected(False)
+    assert guard.run(event) == code
+    assert guard.state() == "archived"
+    assert guard.removed == [SID]
+    assert capsys.readouterr().err.strip() == ARCHIVED_TEXT
+    [notice] = guard.notices()
+    at = notice.pop("at")
+    assert at.endswith("+00:00")
+    assert notice == {
+        "issue": 42,
+        "id": SID,
+        "phase": "implement-task",
+        "title": "QS_42 implem a b",
+        "short_name": "a b",
+        "worktree": str(guard.project),
+    }
+
+
+@pytest.fixture
+def read_only(guard: Guard) -> Iterator[None]:
+    """The guard's directory and the sessions directory can be read, not written."""
+    guard.set_state("connected")
+    dirs = [guard.directory / "guard", guard.directory]
+    for directory in dirs:
+        directory.chmod(0o500)
+    yield
+    for directory in dirs:
+        directory.chmod(0o700)
+
+
+@pytest.mark.usefixtures("read_only")
+def test_the_removal_needs_neither_the_state_nor_the_notice(guard: Guard, capsys: pytest.CaptureFixture[str]) -> None:
+    """AC-12: a state or a notice that cannot be written does not stop the removal."""
+    guard.connected(False)
+    assert guard.run() == 2
+    assert guard.state() == "connected"  # could not be written
+    assert guard.notices() == []
+    assert guard.removed == [SID]
+    assert ARCHIVED_TEXT in capsys.readouterr().err
+
+
+def test_a_second_command_after_the_archive_is_blocked_too(guard: Guard) -> None:
+    """AC-22: every later shell command is blocked and starts the removal again; one notice only."""
+    guard.set_state("connected")
+    guard.connected(False)
+    assert guard.run() == 2
+    assert guard.run() == 2
+    assert guard.run("Stop") == 0
+    assert guard.removed == [SID, SID, SID]
+    assert len(guard.notices()) == 1
+
+
+def test_two_hooks_at_once_write_one_notice(guard: Guard) -> None:
+    """R2-25: two sub-agents both read ``connected``; only the hook that moves the state writes the notice."""
+    sessions = _sessions()
+    guard.set_state("connected")
+    guard.connected(False)
+    real_read = sessions.read_guard_state
+    guard.monkeypatch.setattr(sessions, "read_guard_state", lambda *_a: "connected")  # both saw it before the move
+    assert guard.run() == 2
+    assert guard.run() == 2
+    guard.monkeypatch.setattr(sessions, "read_guard_state", real_read)
+    assert len(guard.notices()) == 1
+    assert guard.state() == "archived"
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["not a task directory", "no session id", "not recorded", "unreadable record", "stdin not JSON", "no state"],
+)
+def test_the_guard_leaves_every_other_session_alone(
+    guard: Guard, tmp_path: Path, capsys: pytest.CaptureFixture[str], case: str
+) -> None:
+    """AC-13: exit 0, nothing written, nothing removed."""
+    guard.connected(case != "no state")
+    stdin = None
+    if case == "not a task directory":
+        other = tmp_path / "repo"
+        other.mkdir()
+        subprocess.run(["git", "init", "-q", str(other)], check=True)
+        guard.monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(other))
+    elif case == "no session id":
+        guard.monkeypatch.delenv("CLAUDE_CODE_SESSION_ID")
+    elif case == "not recorded":
+        guard.monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "ffff9999-started-by-hand")
+    elif case == "unreadable record":
+        guard.path.write_text("{truncated", encoding="utf-8")
+    elif case == "stdin not JSON":
+        stdin = "not json"
+    before = sorted(path.relative_to(guard.directory) for path in guard.directory.rglob("*"))
+    assert guard.run(stdin=stdin) == 0
+    assert guard.run("Stop", stdin=stdin) == 0
+    assert sorted(path.relative_to(guard.directory) for path in guard.directory.rglob("*")) == before
+    assert guard.removed == []
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("stdin", ["[]", ""])
+def test_a_hook_input_that_is_not_an_object_is_ignored(guard: Guard, stdin: str) -> None:
+    guard.set_state("connected")
+    guard.connected(False)
+    assert guard.run(stdin=stdin) == 0
+    assert guard.removed == []
+
+
+@pytest.mark.parametrize("source", ["startup", "resume", "clear"])
+def test_a_resumed_session_is_not_taken_for_archived(guard: Guard, source: str) -> None:
+    """AC-21: ``SessionStart`` forgets the state; the first command without the variable then removes nothing."""
+    guard.set_state("connected")
+    guard.connected(False)
+    assert guard.run("SessionStart", source=source) == 0
+    assert guard.state() is None
+    assert guard.run() == 0
+    assert guard.removed == []
+    assert guard.notices() == []
+
+
+def test_a_compaction_keeps_the_state(guard: Guard) -> None:
+    """AC-21: ``SessionStart`` with ``source: compact`` keeps the state."""
+    guard.set_state("connected")
+    guard.connected(False)
+    assert guard.run("SessionStart", source="compact") == 0
+    assert guard.state() == "connected"
+    assert guard.removed == []
+
+
+def test_the_script_runs_as_a_hook(guard: Guard, fake_claude: FakeClaude) -> None:
+    """The file itself, as the hook command runs it: stdin, environment, exit code, stderr, a real (fake) removal."""
+    guard.set_state("connected")
+    guard.connected(False)
+    payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}})
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT)], input=payload, capture_output=True, text=True, env=dict(os.environ)
+    )
+    assert result.returncode == 2
+    assert result.stderr.strip() == ARCHIVED_TEXT
+    assert result.stdout == ""
+
+
+def test_a_cleared_session_is_still_guarded(guard: Guard) -> None:
+    """F-017: after /clear the session id is new; the job directory still names the recorded session."""
+    guard.monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "8106c72e-de71-482b-b6ff-f23244229314")
+    guard.monkeypatch.setenv("CLAUDE_JOB_DIR", f"/Users/x/.claude/jobs/{SID}")
+    guard.connected(True)
+    assert guard.run("SessionStart", source="clear") == 0
+    assert guard.run() == 0
+    assert guard.state() == "connected"
+    guard.connected(False)
+    assert guard.run() == 2
+    assert guard.removed == [SID]

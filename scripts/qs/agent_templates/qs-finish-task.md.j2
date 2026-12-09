@@ -59,7 +59,11 @@ It prints one JSON object. Act on its `status`:
   runs in: when `close_session` is not `null`, ask "Close this session?"
   (`Close it` · `Keep it open`) if you can ask, and on `Close it` run
   `close_session` — twice if the first Bash command is refused because
-  the worktree is gone.
+  the worktree is gone. On `Keep it open`, print one line: when `done`
+  has `Worktree removed: …`, "It stays listed until the next setup,
+  hand-off or finish of any task, which removes it."; when it has
+  `Worktree kept, …`, "It stays listed until you remove it: claude rm
+  <id>.", `<id>` being the one in `close_session`.
 - **`waiting`**: say in one line where CI stands, from `message`, then
   run the command in `run`. The script is the wait: do not watch CI by
   any other means.

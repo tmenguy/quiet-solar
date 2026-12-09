@@ -18,7 +18,12 @@ it is. When the JSON at the end of that message carries a
 `close_session` that is not `null`, ask the user "Close this session?"
 (`Close it` · `Keep it open`); on `Close it`, run `close_session`. The
 worktree may be gone by then: the first Bash command is refused and the
-shell moves to the home directory, so run it again, unchanged.
+shell moves to the home directory, so run it again, unchanged. On
+`Keep it open`, print one line: when `done` has `Worktree removed: …`,
+"It stays listed until the next setup, hand-off or finish of any task,
+which removes it."; when it has `Worktree kept, …`, "It stays listed
+until you remove it: claude rm <id>.", `<id>` being the one in
+`close_session`.
 
 User request:
 $ARGUMENTS

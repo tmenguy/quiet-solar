@@ -17,11 +17,17 @@ def _sessions():
     return sessions
 
 
-def test_record_path_is_under_the_git_common_dir(tmp_path: Path) -> None:
-    sessions = _sessions()
+def _repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    return repo
+
+
+def test_record_path_is_under_the_git_common_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("QS_SESSIONS_DIR")
+    sessions = _sessions()
+    repo = _repo(tmp_path)
     assert sessions.record_path(str(repo), 466) == (repo / ".git").resolve() / "qs-sessions" / "QS_466.json"
 
 
@@ -189,3 +195,188 @@ def test_locked_without_a_path_or_a_usable_directory_does_not_lock(tmp_path: Pat
     blocker.write_text("x")
     with sessions.locked(blocker / "QS_1.json"):  # the directory cannot be made: no lock, no error
         pass
+
+
+# --------------------------------------------------------------------------- #
+# QS-498 C5 — the sessions directory, the guard state, the notices
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("value", ["", None])
+def test_the_sessions_directory_is_under_the_git_common_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    if value is None:
+        monkeypatch.delenv("QS_SESSIONS_DIR")
+    else:
+        monkeypatch.setenv("QS_SESSIONS_DIR", value)
+    repo = _repo(tmp_path)
+    assert _sessions().sessions_dir(repo) == (repo / ".git").resolve() / "qs-sessions"
+
+
+def test_the_sessions_directory_can_be_set(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """AC-23: ``QS_SESSIONS_DIR`` holds the records, the guard states and the notices; not outside a repository."""
+    sessions = _sessions()
+    chosen = tmp_path / "chosen"
+    monkeypatch.setenv("QS_SESSIONS_DIR", str(chosen))
+    repo = _repo(tmp_path)
+    assert sessions.sessions_dir(repo) == chosen
+    assert sessions.record_path(repo, 498) == chosen / "QS_498.json"
+    assert sessions.write_guard_state(chosen, "abcd1234", "connected")
+    assert (chosen / "guard" / "abcd1234").read_text(encoding="utf-8") == "connected"
+    assert sessions.append_notice(chosen, _notice())
+    assert (chosen / "notices.jsonl").exists()
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    assert sessions.sessions_dir(plain) is None
+    assert sessions.record_path(plain, 1) is None
+
+
+def test_the_guard_state(tmp_path: Path) -> None:
+    sessions = _sessions()
+    assert sessions.read_guard_state(tmp_path, "abcd1234") is None
+    for state in ("connected", "archived", "connected"):
+        assert sessions.write_guard_state(tmp_path, "abcd1234", state)
+        assert sessions.read_guard_state(tmp_path, "abcd1234") == state
+    assert sorted(path.name for path in (tmp_path / "guard").iterdir()) == ["abcd1234"]  # no temporary file left
+    sessions.forget_guard_state(tmp_path, "abcd1234")
+    assert sessions.read_guard_state(tmp_path, "abcd1234") is None
+    sessions.forget_guard_state(tmp_path, "abcd1234")  # already gone: nothing to do
+
+
+def test_a_guard_state_that_cannot_be_used(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    sessions = _sessions()
+    (tmp_path / "guard").mkdir()
+    (tmp_path / "guard" / "abcd1234").write_text("something else", encoding="utf-8")
+    assert sessions.read_guard_state(tmp_path, "abcd1234") is None
+    (tmp_path / "guard" / "abcd1234").unlink()
+    (tmp_path / "guard" / "abcd1234").mkdir()  # a directory: it cannot be read, written or deleted as a file
+    assert sessions.read_guard_state(tmp_path, "abcd1234") is None
+    assert sessions.write_guard_state(tmp_path, "abcd1234", "connected") is False
+    sessions.forget_guard_state(tmp_path, "abcd1234")
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    assert sessions.write_guard_state(blocker, "abcd1234", "connected") is False
+    assert capsys.readouterr().err == ""
+
+
+def test_the_move_to_archived_is_made_once(tmp_path: Path) -> None:
+    """R2-25: of two hooks that both saw ``connected``, only the first one moves the state (and writes the notice)."""
+    sessions = _sessions()
+    sessions.write_guard_state(tmp_path, "abcd1234", "connected")
+    assert sessions.claim_archive(tmp_path, "abcd1234") is True
+    assert sessions.read_guard_state(tmp_path, "abcd1234") == "archived"
+    assert sessions.claim_archive(tmp_path, "abcd1234") is False
+    # Connected again, then archived again: a new move.
+    sessions.write_guard_state(tmp_path, "abcd1234", "connected")
+    assert sessions.claim_archive(tmp_path, "abcd1234") is True
+    # A session that starts again forgets everything.
+    sessions.forget_guard_state(tmp_path, "abcd1234")
+    assert list((tmp_path / "guard").iterdir()) == []
+
+
+def test_a_move_that_cannot_be_recorded_is_still_made(tmp_path: Path) -> None:
+    """C4: a state that cannot be written does not stop the archive from being reported."""
+    sessions = _sessions()
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    assert sessions.claim_archive(blocker, "abcd1234") is True
+
+
+def _notice(**changes: object) -> dict:
+    notice = {
+        "at": "2026-12-08T21:02:03+00:00",
+        "issue": 498,
+        "id": "7e61b548",
+        "phase": "implement-setup-task",
+        "title": "QS_498 implem ghost sessions sweep",
+        "short_name": "ghost sessions sweep",
+        "worktree": "/x/quiet-solar-worktrees/QS_498",
+    }
+    notice.update(changes)
+    return notice
+
+
+def test_the_notices_are_taken_once(tmp_path: Path) -> None:
+    sessions = _sessions()
+    assert sessions.take_notices(tmp_path) == []
+    first, second = _notice(), _notice(id="aaaa1111", short_name=None)
+    assert sessions.append_notice(tmp_path, first)
+    assert sessions.append_notice(tmp_path, second)
+    assert sessions.take_notices(tmp_path) == [first, second]
+    assert sessions.take_notices(tmp_path) == []
+    assert list(tmp_path.iterdir()) == []  # the file is deleted, and nothing is left
+
+
+def test_a_notice_that_cannot_be_written(tmp_path: Path) -> None:
+    sessions = _sessions()
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    assert sessions.append_notice(blocker, _notice()) is False
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "{not json",
+        "[]",
+        json.dumps({**_notice(), "issue": "498"}),
+        json.dumps({**_notice(), "id": ""}),
+        json.dumps({**_notice(), "short_name": 3}),
+        json.dumps({**_notice(), "at": "yesterday"}),
+        json.dumps({**_notice(), "at": "2026-12-08T21:02:03"}),
+        json.dumps({key: value for key, value in _notice().items() if key != "phase"}),
+    ],
+)
+def test_a_broken_notice_line_is_skipped(tmp_path: Path, capsys: pytest.CaptureFixture[str], line: str) -> None:
+    """AC-14: a line that does not parse is skipped, with a warning on stderr; the others are taken."""
+    sessions = _sessions()
+    good = _notice()
+    (tmp_path / "notices.jsonl").write_text(f"{json.dumps(good)}\n{line}\n\n", encoding="utf-8")
+    assert sessions.take_notices(tmp_path) == [good]
+    assert "warning: a notice" in capsys.readouterr().err
+
+
+def test_a_notice_file_that_cannot_be_read(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    sessions = _sessions()
+    (tmp_path / "notices.jsonl").write_bytes(b"\xff\xfe not utf-8\n")
+    assert sessions.take_notices(tmp_path) == []
+    assert "warning: the notices" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_notice_file_that_cannot_be_taken(tmp_path: Path) -> None:
+    sessions = _sessions()
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    assert sessions.take_notices(blocker) == []
+
+
+def test_drop_sessions_keeps_the_rest_of_the_record(tmp_path: Path) -> None:
+    """AC-5, in part: the removed ids leave the record; the short name and the other sessions stay."""
+    sessions = _sessions()
+    path = tmp_path / "QS_42.json"
+    record = sessions.empty()
+    record["short_name"] = "a b"
+    for sid in ("aaaa1111", "bbbb2222", "cccc3333"):
+        sessions.add_session(record, phase="create-plan", id=sid, session_id=None, title=f"QS_42 plan {sid}")
+    sessions.save(path, record)
+    sessions.drop_sessions(path, ["aaaa1111", "cccc3333"])
+    assert sessions.load(path) == {
+        "short_name": "a b",
+        "sessions": [{"phase": "create-plan", "id": "bbbb2222", "session_id": None, "title": "QS_42 plan bbbb2222"}],
+    }
+
+
+def test_drop_sessions_creates_no_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """AC-5, in part: no record, a record that cannot be used, no path: nothing is written, no lock either."""
+    sessions = _sessions()
+    sessions.drop_sessions(None, ["aaaa1111"])
+    sessions.drop_sessions(tmp_path / "QS_1.json", ["aaaa1111"])
+    assert list(tmp_path.iterdir()) == []
+    broken = tmp_path / "QS_2.json"
+    broken.write_text("{not json", encoding="utf-8")
+    sessions.drop_sessions(broken, ["aaaa1111"])
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["QS_2.json"]
+    assert broken.read_text(encoding="utf-8") == "{not json"
+    assert capsys.readouterr().err == ""

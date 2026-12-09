@@ -124,3 +124,140 @@ def test_next_step_exits_zero_on_happy_path(monkeypatch: pytest.MonkeyPatch, cap
     assert excinfo.value.code == 0
 
     assert json.loads(capsys.readouterr().out) == {"launch_error": None, "message": "y"}
+
+
+# --------------------------------------------------------------------------- #
+# QS-498 C7 — the hand-off sweeps the repository of --work-dir
+# --------------------------------------------------------------------------- #
+
+
+def _repo(tmp_path) -> object:
+    import subprocess
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    return repo
+
+
+def _sweep_returns(monkeypatch: pytest.MonkeyPatch, lines: list[str], seen: list) -> None:
+    import next_step  # type: ignore[import-not-found]
+
+    def sweep(main_dir: object) -> dict:
+        seen.append(main_dir)
+        return {"lines": lines, "listing_error": None}
+
+    monkeypatch.setattr(next_step.claude_launcher, "sweep", sweep)
+
+
+def _main_with(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], work_dir: object, *extra: str
+) -> dict:
+    import json
+
+    import next_step  # type: ignore[import-not-found]
+
+    monkeypatch.setattr(
+        next_step.claude_launcher, "build_payload", lambda *_a, **_k: {"launch_error": None, "message": "LAUNCH TEXT"}
+    )
+    argv = [
+        "next_step.py",
+        "--next-cmd",
+        "create-plan",
+        "--work-dir",
+        str(work_dir),
+        "--issue",
+        "1",
+        "--title",
+        "T",
+        *extra,
+    ]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit) as excinfo:
+        next_step.main()
+    assert excinfo.value.code == 0
+    return json.loads(capsys.readouterr().out)
+
+
+@pytest.mark.parametrize("launch", [False, True])
+def test_the_sweep_lines_follow_the_launch_text(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path, launch: bool
+) -> None:
+    """AC-8: with and without ``--launch``, the lines follow the launch text after a blank line."""
+    seen: list = []
+    _sweep_returns(monkeypatch, ["Removed a session whose worktree is gone: QS_9 plan x (aaaa1111).", "second"], seen)
+    out = _main_with(monkeypatch, capsys, _repo(tmp_path), *(["--launch"] if launch else []))
+    assert out["message"] == (
+        "LAUNCH TEXT\n\nRemoved a session whose worktree is gone: QS_9 plan x (aaaa1111).\nsecond"
+    )
+    assert len(seen) == 1
+
+
+def test_no_sweep_line_leaves_the_message_as_it_is(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path
+) -> None:
+    _sweep_returns(monkeypatch, [], [])
+    assert _main_with(monkeypatch, capsys, _repo(tmp_path))["message"] == "LAUNCH TEXT"
+
+
+def test_the_sweep_uses_the_repository_of_the_work_dir(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path
+) -> None:
+    """AC-8: the main checkout of ``--work-dir``, whatever the current directory; none outside a repository."""
+    repo = _repo(tmp_path)
+    (repo / "sub").mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    seen: list = []
+    _sweep_returns(monkeypatch, [], seen)
+    _main_with(monkeypatch, capsys, repo / "sub")
+    _main_with(monkeypatch, capsys, elsewhere)
+    assert [None if main is None else main.resolve() for main in seen] == [repo.resolve(), None]
+
+
+def test_an_unknown_phase_runs_no_sweep(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path
+) -> None:
+    import next_step  # type: ignore[import-not-found]
+
+    seen: list = []
+    _sweep_returns(monkeypatch, ["x"], seen)
+    argv = ["next_step.py", "--next-cmd", "bogus", "--work-dir", str(_repo(tmp_path)), "--issue", "1", "--title", "T"]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit) as excinfo:
+        next_step.main()
+    assert excinfo.value.code == 1
+    assert seen == []
+
+
+def test_a_sweep_that_cannot_list_does_not_fail_the_hand_off(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path, fake_claude
+) -> None:
+    """AC-10: exit 0, the message unchanged; the listing is a ``warning:`` on stderr."""
+    import json
+
+    import next_step  # type: ignore[import-not-found]
+
+    fake_claude.agents("{not json")
+    monkeypatch.setattr(
+        next_step.claude_launcher, "build_payload", lambda *_a, **_k: {"launch_error": None, "message": "LAUNCH TEXT"}
+    )
+    argv = [
+        "next_step.py",
+        "--next-cmd",
+        "create-plan",
+        "--work-dir",
+        str(_repo(tmp_path)),
+        "--issue",
+        "1",
+        "--title",
+        "T",
+    ]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit) as excinfo:
+        next_step.main()
+    assert excinfo.value.code == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == {"launch_error": None, "message": "LAUNCH TEXT"}
+    assert "warning: the running sessions could not be read (its output is not JSON)" in captured.err

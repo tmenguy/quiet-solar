@@ -19,6 +19,12 @@ Output: JSON with ``agent``, ``phase_agent_pinned``, ``phase_model``,
 ``launch_error`` (why the launch failed, else ``null``) and ``message``
 (the text to show the user as it is). A failed launch is exit 0.
 
+With or without ``--launch``, a hand-off then sweeps the repository of
+``--work-dir`` (QS-498): the background sessions whose worktree is gone
+are removed, and the lines that say so, and the notices of the sessions
+found archived, follow the launch text after a blank line. A listing that
+cannot be read is a ``warning:`` on stderr. An error exit sweeps nothing.
+
 ``--next-cmd`` accepts both ``/create-plan`` and ``create-plan``; it is
 resolved through ``launchers/phases.py`` (a static dict, so this script
 works from any CWD).
@@ -42,7 +48,7 @@ from launchers import claude as claude_launcher  # type: ignore[import-not-found
 from launchers.phases import UnknownPhaseError  # type: ignore[import-not-found]
 from models import ModelPolicyError  # type: ignore[import-not-found]
 
-from utils import output_json  # type: ignore[import-not-found]
+from utils import main_checkout_of, output_json  # type: ignore[import-not-found]
 
 
 def main() -> None:
@@ -140,6 +146,9 @@ def main() -> None:
             }
         )
         sys.exit(1)
+    swept = claude_launcher.sweep_and_warn(main_checkout_of(args.work_dir))
+    if swept:
+        payload["message"] = "\n\n".join([payload["message"], "\n".join(swept)])
     output_json(payload)
     sys.exit(0)
 

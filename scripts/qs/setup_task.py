@@ -19,6 +19,11 @@ Before any branch or worktree, the issue's blockers are checked: an open
 blocker, or one closed as "not planned", stops the setup for the user's
 decision, unless ``--despite-blockers``.
 
+After the fetch, before any branch or worktree, the repository is swept
+(QS-498): the background sessions whose worktree is gone are removed,
+each said by a ``Sessions:`` line of the message (of an error's
+``detail`` on a failure that follows).
+
 Once the worktree exists, the next phase's session is started in the
 background (``launchers/claude.py``): running this script is the user's
 yes to it. Its title ends with ``--short-name`` (else the name stored for
@@ -210,6 +215,11 @@ def create_new(title: str, body_file: str, labels: list[str]) -> int:
     return out["issue_number"]
 
 
+def _with_sessions(detail: str, swept: list[str]) -> str:
+    """An error's ``detail``, followed by the sweep's lines."""
+    return "\n".join([detail, *(f"Sessions: {line}" for line in swept)])
+
+
 def _fail_render(
     exc: Exception,
     work_dir: str,
@@ -219,6 +229,7 @@ def _fail_render(
     *,
     launch: bool = True,
     warnings: list[str] | None = None,
+    swept: list[str] | None = None,
 ) -> None:
     """Emit the JSON render-failure error and exit 1.
 
@@ -232,13 +243,14 @@ def _fail_render(
     output_json(
         {
             "error": "agent render failed",
-            "detail": (
+            "detail": _with_sessions(
                 f"{exc}. Remedy: python scripts/qs/render_agents.py --work-dir "
                 f"{work_dir}, then python scripts/qs/next_step.py --next-cmd "
                 f"{phase} --work-dir {work_dir} --issue {issue} --title "
                 f"{title!r}"
                 + (" --launch" if launch else "")
-                + "".join(f". Warning: {line}" for line in warnings or [])
+                + "".join(f". Warning: {line}" for line in warnings or []),
+                swept or [],
             ),
         }
     )
@@ -392,12 +404,15 @@ def main() -> None:
 
     main_dir = get_main_worktree()
     run_git(["fetch", "origin"], cwd=str(main_dir))
+    # Before the worktree: a session left by an earlier setup of this issue
+    # is removed and leaves the record, so it is not taken for this task's.
+    swept = claude_launcher.sweep_and_warn(main_dir)
 
     worktree_kept = False
     if args.no_worktree:
         result = run_git(["branch", branch, "origin/main"], cwd=str(main_dir), check=False)
         if result.returncode != 0 and "already exists" not in result.stderr:
-            output_json({"error": "Failed to create branch", "detail": result.stderr.strip()})
+            output_json({"error": "Failed to create branch", "detail": _with_sessions(result.stderr.strip(), swept)})
             sys.exit(1)
         work_dir = str(main_dir)
     else:
@@ -417,8 +432,11 @@ def main() -> None:
             output_json(
                 {
                     "error": "Worktree setup failed",
-                    "detail": (result.stderr.strip() or result.stdout.strip())
-                    + "".join(f". Warning: {line}" for line in stale_sessions),
+                    "detail": _with_sessions(
+                        (result.stderr.strip() or result.stdout.strip())
+                        + "".join(f". Warning: {line}" for line in stale_sessions),
+                        swept,
+                    ),
                 }
             )
             sys.exit(1)
@@ -446,9 +464,13 @@ def main() -> None:
         )
         render_agents.render_all(work_dir, context=render_context)
     except ImportError as exc:
-        _fail_render(exc, work_dir, issue, title, next_cmd, launch=not args.no_worktree, warnings=stale_sessions)
+        _fail_render(
+            exc, work_dir, issue, title, next_cmd, launch=not args.no_worktree, warnings=stale_sessions, swept=swept
+        )
     except render_agents.RenderError as exc:
-        _fail_render(exc, work_dir, issue, title, next_cmd, launch=not args.no_worktree, warnings=stale_sessions)
+        _fail_render(
+            exc, work_dir, issue, title, next_cmd, launch=not args.no_worktree, warnings=stale_sessions, swept=swept
+        )
 
     # The lane feeds the pin's effortLevel. A branch-only setup starts no
     # session and prints no launch text.
@@ -470,6 +492,7 @@ def main() -> None:
     if links_warning:
         header.append(f"  Warning:   {links_warning}")
     header += [f"  Warning:   {line}" for line in stale_sessions]
+    header += [f"  Sessions:  {line}" for line in swept]
     message = "\n".join(header)
     if not args.no_worktree:
         message += "\n\n" + launcher_payload["message"]
