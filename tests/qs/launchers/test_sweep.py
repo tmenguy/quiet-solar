@@ -200,6 +200,7 @@ def test_a_removed_session_leaves_the_record(main: Path, fake_claude: FakeClaude
     directory = sessions.sessions_dir(main)
     sessions.write_guard_state(directory, "aaaa1111", "connected")
     sessions.write_guard_state(directory, "bbbb2222", "connected")
+    assert sessions.write_cleared_session(directory, "aaaa1111", "8106c72e-x")  # QS-510 C2
     fake_claude.agents([_entry(main)])
     _launcher().sweep(main)
     assert sessions.load(path) == {
@@ -207,6 +208,7 @@ def test_a_removed_session_leaves_the_record(main: Path, fake_claude: FakeClaude
         "sessions": [{"phase": "implement-task", "id": "bbbb2222", "session_id": None, "title": "QS_42 implem a b"}],
     }
     assert sessions.read_guard_state(directory, "aaaa1111") is None
+    assert sessions.read_cleared_session(directory, "aaaa1111") is None
     assert sessions.read_guard_state(directory, "bbbb2222") == "connected"
 
 
@@ -615,3 +617,54 @@ def test_is_current_session(monkeypatch: pytest.MonkeyPatch, job: str, current: 
     monkeypatch.setenv("CLAUDE_JOB_DIR", job)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", current)
     assert _launcher().is_current_session(short) is expected
+
+
+@pytest.mark.parametrize(
+    ("job", "current", "cleared", "expected"),
+    [
+        ("", "aaaa1111-x", None, True),  # the session id starts with the id
+        ("/u/.claude/jobs/aaaa1111", "8106c72e-x", "8106c72e-x", True),  # /clear'ed, registered
+        ("/u/.claude/jobs/aaaa1111", "8106c72e-x", None, False),  # a nested claude
+        ("/u/.claude/jobs/aaaa1111", "8106c72e-x", "9999ffff-y", False),  # registered for another id
+        ("/u/.claude/jobs/aaaa1111", "", "", False),  # an empty file, no session id
+        ("/u/.claude/jobs/aaaa1111", "8106c72e-x", "<dir>", False),  # cannot be read
+        ("", "", None, False),  # neither variable
+    ],
+)
+def test_is_guarded_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, job: str, current: str, cleared: str | None, expected: bool
+) -> None:
+    """QS-510 AC-1: the job directory counts only for the id registered at a ``/clear`` of that job."""
+    monkeypatch.setenv("CLAUDE_JOB_DIR", job)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", current)
+    path = tmp_path / "guard" / "aaaa1111.cleared"
+    if cleared == "<dir>":
+        path.mkdir(parents=True)
+    elif cleared is not None:
+        path.parent.mkdir(parents=True)
+        path.write_text(cleared + "\n", encoding="utf-8")
+    assert _launcher().is_guarded_session("aaaa1111", tmp_path) is expected
+
+
+@pytest.mark.parametrize(
+    ("job", "pid", "recorded", "expected"),
+    [
+        ("/u/.claude/jobs/aaaa1111", "64004", "64004", True),  # the session's own /clear
+        ("/u/.claude/jobs/aaaa1111", "70001", "64004", False),  # a nested claude's /clear
+        ("/u/.claude/jobs/aaaa1111", "64004", None, False),  # no process recorded yet
+        ("/u/.claude/jobs/aaaa1111", "", "", False),  # no process at all
+        ("/u/.claude/jobs/bbbb2222", "64004", "64004", False),  # another job
+        ("", "64004", "64004", False),  # no job
+    ],
+)
+def test_is_clearing_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, job: str, pid: str, recorded: str | None, expected: bool
+) -> None:
+    """Review F-004: a /clear is the session's own when its job is the session's and its process the recorded one."""
+    monkeypatch.setenv("CLAUDE_JOB_DIR", job)
+    monkeypatch.setenv("CLAUDE_PID", pid)
+    if recorded is not None:
+        path = tmp_path / "guard" / "aaaa1111.pid"
+        path.parent.mkdir(parents=True)
+        path.write_text(recorded, encoding="utf-8")
+    assert _launcher().is_clearing_session("aaaa1111", tmp_path) is expected

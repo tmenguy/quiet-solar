@@ -55,6 +55,9 @@ Purpose settles the cases a flat path list gets wrong:
 - `docs/agents/` is product: it describes the product, and the drift
   checker ties it to product source.
 - A path that keeps warning wrongly earns a `targets.py` carve-out.
+- A product prefix added to `targets.py` also joins the edit scope and
+  the staging line of the product implement agent: a test fails until
+  it does.
 
 The factory holds two different things:
 

@@ -698,6 +698,17 @@ def remove_sessions(ids: Sequence[str], timeout: int = CLAUDE_TIMEOUT_S) -> list
         return list(pool.map(lambda session: remove_session(session, timeout=timeout), ids))
 
 
+def _session_match(short_id: str) -> tuple[bool, bool, str]:
+    """``(the job directory is named short_id, the session id starts with it, the session id)``.
+
+    The two tests of :func:`is_current_session` and :func:`is_guarded_session`,
+    in one place so that the two rules cannot drift.
+    """
+    job = os.environ.get("CLAUDE_JOB_DIR", "")
+    current = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    return bool(job) and Path(job).name == short_id, bool(current) and current.startswith(short_id), current
+
+
 def is_current_session(short_id: str) -> bool:
     """The session this runs in is the one whose listing ``id`` is ``short_id``.
 
@@ -705,10 +716,43 @@ def is_current_session(short_id: str) -> bool:
     it across ``/clear``, which gives the session a new
     ``CLAUDE_CODE_SESSION_ID`` (review F-017); otherwise that id starts the
     session id, as it does until a ``/clear``.
+
+    A ``claude`` started from that session's shell inherits its
+    ``$CLAUDE_JOB_DIR`` and is taken for the session too, on purpose: the
+    finish and the sweep then spare its parent (QS-510 D5). The archive
+    guard uses the stricter :func:`is_guarded_session`.
     """
-    job = os.environ.get("CLAUDE_JOB_DIR", "")
-    current = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
-    return (bool(job) and Path(job).name == short_id) or (bool(current) and current.startswith(short_id))
+    by_job, by_id, _current = _session_match(short_id)
+    return by_job or by_id
+
+
+def is_guarded_session(short_id: str, directory: Path) -> bool:
+    """The archive guard's test of "this process is the pipeline session ``short_id``" (QS-510 C1).
+
+    The session id starts with ``short_id``; or ``$CLAUDE_JOB_DIR`` is named
+    ``short_id`` and ``directory/guard/<short_id>.cleared`` holds the
+    session id, which the guard recorded at a ``/clear`` of that job. A
+    ``claude`` started from the session's shell shares the job but has
+    another id, and registered none: it is not the session. Never raises.
+    """
+    by_job, by_id, current = _session_match(short_id)
+    if by_id:
+        return True
+    return by_job and bool(current) and sessions.read_cleared_session(directory, short_id) == current
+
+
+def is_clearing_session(short_id: str, directory: Path) -> bool:
+    """A ``/clear`` (``SessionStart`` with ``source: clear``) is the pipeline session ``short_id``'s own (QS-510 C3).
+
+    ``$CLAUDE_JOB_DIR`` is named ``short_id`` and ``CLAUDE_PID`` is set and
+    is the process the session's hooks recorded in
+    ``directory/guard/<short_id>.pid``: a ``/clear`` keeps the session's
+    process, and a ``claude`` started from its shell runs in another one
+    (review F-004). Never raises.
+    """
+    by_job, _by_id, _current = _session_match(short_id)
+    process = os.environ.get("CLAUDE_PID", "")
+    return by_job and bool(process) and sessions.read_session_process(directory, short_id) == process
 
 
 def ghosts(main_dir: str | Path, entries: list[dict[str, Any]]) -> list[tuple[dict[str, Any], int]]:

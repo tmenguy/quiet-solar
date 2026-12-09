@@ -151,8 +151,9 @@ review, the story path, and the ledger path to ignore.
   as the `# type: ignore[import-not-found]` of a sibling import in
   `scripts/qs/` or `tests/qs/`. A `# pragma: no cover` is always asked.
 - **`qs-review-acceptance-auditor`** — the diff plus the story: a
-  traceability matrix of the acceptance criteria (implemented? tested?),
-  and any deviation from a `Contracts` entry — a must-fix, a contract
+  traceability matrix of the acceptance criteria (implemented? tested?
+  — a criterion verified by a named manual check is audited by doing
+  that check on the diff), and any deviation from a `Contracts` entry — a must-fix, a contract
   being binding. It does not re-litigate the design.
 - **`qs-review-regression-proof`** (bug × product lane) — the diff plus
   the diagnosis story: does the fix remove the diagnosed cause, with a
@@ -327,8 +328,10 @@ questions. From round 3 on the first three hold only `must-fix`
 findings: a `should-fix` goes to `Late should-fix` whatever else it is,
 and a `nice-to-have` to `Nice-to-have`. In rounds 1 and 2 a
 `nice-to-have` that carries a question is still asked, with "skip"
-listed first; one that is a flip-flop or a re-raised rejection is
-rejected without asking.
+listed first — "follow-up" when it re-raises a finding the user left for
+a follow-up. Any other `nice-to-have`, a flip-flop or a re-raised
+rejection included, is rejected without asking; a re-raised finding the
+user had left for a follow-up stays a follow-up candidate.
 
 Two kinds of question have their own options. A pre-existing bug is
 asked "follow-up" (listed first) / "fix here", an altitude finding
@@ -362,7 +365,9 @@ findings, the findings accepted and left unfixed when the user stopped
 the loop, the findings the user left for a follow-up (`set --followup`,
 `why: "user-follow-up"`), and the story's discovery lines (`D-<n>` under
 `### Found during implementation`; a line that does not parse is listed
-in `malformed`). The agent recommends what to file, group or drop; the
+in `malformed`). A finding left for a follow-up stays a candidate when a
+later round re-raises it and triage rejects it by default; a later
+"skip" or "fix" from the user ends it. The agent recommends what to file, group or drop; the
 user decides. Each candidate then gets one of two final outcomes:
 
 - **`filed`** — `followup --keys … --title … --kind …`, the body on

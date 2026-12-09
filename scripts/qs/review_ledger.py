@@ -49,6 +49,7 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn
@@ -1458,18 +1459,31 @@ def _late_note() -> str:
 _FOLLOWUP_NOTE = "left for a follow-up"
 
 
-def _decision(f: dict[str, Any]) -> dict[str, Any] | None:
-    """The finding's latest decision entry (``open`` → ``accepted`` / ``rejected``)."""
+def _decisions(f: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    """The finding's decision entries (``open`` → ``accepted`` / ``rejected``), newest first."""
     for entry in reversed(f["history"]):
         if entry.get("from") == "open" and entry.get("to") in ("accepted", "rejected"):
-            return entry
-    return None
+            yield entry
+
+
+def _decision(f: dict[str, Any]) -> dict[str, Any] | None:
+    """The finding's latest decision entry (``open`` → ``accepted`` / ``rejected``)."""
+    return next(_decisions(f), None)
 
 
 def _left_for_a_follow_up(f: dict[str, Any]) -> bool:
-    """Whether the finding's latest decision is a user rejection kept for a follow-up."""
-    decision = _decision(f)
-    return decision is not None and decision["note"] == f"user: {_FOLLOWUP_NOTE}"
+    """Whether the finding's last decision by someone is a user rejection kept for a follow-up.
+
+    The walk skips the ``default-skip`` decisions, and only them, to reach
+    that decision: a triage default that rejects a re-raise of the finding
+    confirms the user's follow-up, while a later "skip" or "fix" by the
+    user ends it. The ``late-should-fix`` source of ``_left_behind`` still
+    reads the latest decision.
+    """
+    for entry in _decisions(f):
+        if entry["note"].partition(": ")[0] != "default-skip":
+            return bool(entry["note"] == f"user: {_FOLLOWUP_NOTE}")
+    return False
 
 
 def _key_order(key: str) -> tuple[int, int]:
@@ -1501,8 +1515,9 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
     Four sources: a should-fix found too late to be fixed
     (``late-should-fix``), a finding accepted then left unfixed when the
     user stopped the loop (``unfixed-at-stop``), a finding the user
-    rejected for a follow-up (``user-follow-up``, ``set --followup``), and
-    the story's discovery entries (``discovery``).
+    rejected for a follow-up (``user-follow-up``, ``set --followup``; a
+    later triage default that rejects a re-raise of it keeps it), and the
+    story's discovery entries (``discovery``).
     """
     rounds = data["rounds"]
     closed = data.get("closed")
@@ -1519,7 +1534,7 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
             and decision["note"] == late
         ):
             items[f["id"]] = _finding_item(f, "late-should-fix")
-        elif f["state"] == "rejected" and f["rejected_by"] == "user" and _left_for_a_follow_up(f):
+        elif f["state"] == "rejected" and _left_for_a_follow_up(f):
             items[f["id"]] = _finding_item(f, "user-follow-up")
         elif stopped and f["state"] == "accepted" and f["decided_round"] == closed["round"]:
             items[f["id"]] = _finding_item(f, "unfixed-at-stop")
