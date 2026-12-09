@@ -523,5 +523,14 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-009"
+      ],
+      "outcome": "dropped",
+      "reason": "speculative: hacs.json holds only the integration name and changed once ever; a missed staging would show at once as an uncommitted file"
+    }
   ]
 }
