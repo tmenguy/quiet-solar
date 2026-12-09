@@ -33,6 +33,23 @@
         "F-006": "resolved",
         "F-002": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "6c7f7e3fc75ed1e8aae1c1c9256acdb908e0fe03",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-011": "resolved"
+      }
     }
   ],
   "findings": [
@@ -268,7 +285,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -283,6 +300,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: a bug is Pre-existing only when the whole PR diff (gh pr diff) leaves its line unchanged; the hunter may run gh pr diff for that check"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-review-correctness-hunter.md.j2:87"
         }
       ]
     },
@@ -302,7 +325,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -317,6 +340,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:120"
         }
       ]
     },
@@ -336,7 +365,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -351,6 +380,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: consolidation never merges a Pre-existing: finding with one that says the change introduced the bug"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:211"
         }
       ]
     },
@@ -404,7 +439,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -419,6 +454,114 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: _recommended returns follow-up for a challenged finding last left for a follow-up"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:1162"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1520",
+      "title": "[discuss] a challenged follow-up finding decided by a triage default loses its follow-up",
+      "note": "Traced on the nice-to-have path. The correctness hunter's REFUTED path cannot happen: add refuses a REFUTED FLIP-FLOP (review_ledger.py:683). should-fix: the loss needs the verifier to regrade the follow-up finding to nice-to-have. The re-raise the story describes (story:513-518) stays a [discuss] should-fix: it is asked in rounds 1-2, and from round 3 it is a Late should-fix, which followups still lists. The F-011 fix the user chose (_recommended) landed, but it never reaches a default decision. F-011's option (b) was not chosen. Decision: (a) _left_behind looks back past a default decision taken after a challenge; (b) triage's automatic default keeps the follow-up note when it rejects a challenged finding last left for a follow-up; or (c) keep as is.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1521",
+      "reproduces_when": "round 1: set --id F-001 --to rejected --by user --followup, close-round; round 2: a FLIP-FLOP ref F-001 graded nice-to-have without needs_user (or from round 3 with needs_user) is retargeted and reopened as challenged (874-875), _bucket gives Nice-to-have (1145), triage writes rejected/default-skip 'default-skip: skip', and _left_behind (1521, rejected_by == user) no longer lists F-001: followups returns candidates []",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1163",
+      "title": "a challenged follow-up finding in Grave if true is recommended fix, with no follow-up option",
+      "note": "recommended is 'fix' there (review_ledger.py:1163-1164), but the user is still offered follow-up. A finding can only be left for a follow-up through a Pre-existing:/Altitude: title, or through a recommended 'follow-up' that itself needs an earlier follow-up. _retarget never changes the title (review_ledger.py:795-807), so the triage step still offers 'follow-up' by title (_macros.md.j2:259-263). The user is asked, so this is harmless in any case.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:259",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:120",
+      "title": "start-anchored Pre-existing:/Altitude: rule misses a title that still carries the [file:line] location",
+      "note": "Consolidation as written puts the location in `where` and the text in `title` (_macros.md.j2:219), so an agent that follows it never writes '[file:line]' into a title. No title in this PR's ledger (F-003, F-005, F-007) or in this round's findings.json carries a location. The reviewer says itself that the finding is an assumption made without repo context.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:219",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
         }
       ]
     }
