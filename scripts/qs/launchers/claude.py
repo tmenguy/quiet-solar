@@ -704,24 +704,44 @@ def ghosts(main_dir: str | Path, entries: list[dict[str, Any]]) -> list[tuple[di
     the worktree of ``<N>`` under ``main_dir``, a directory that no longer
     exists, and that is not the session this runs in. The directories are
     compared through their parent, resolved: the worktree itself is gone.
+    An entry that cannot be read (a number too long, a path with a NUL) is
+    no ghost (review F-012).
     """
     current = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
-    words = set(PHASE_WORD.values())
     found = []
     for entry in entries:
-        name, cwd = entry.get("name"), entry.get("cwd")
-        match = _GHOST_NAME.match(name) if isinstance(name, str) else None
-        if match is None or match.group(2) not in words or not isinstance(cwd, str) or not cwd:
+        try:
+            issue = _ghost_issue(main_dir, entry)
+        except ValueError, OSError:
             continue
-        issue = int(match.group(1))
-        expected = get_worktree_dir(issue, main=main_dir)
-        where = Path(cwd)
-        if where.name != expected.name or os.path.realpath(where.parent) != os.path.realpath(expected.parent):
-            continue
-        if where.exists() or current.startswith(entry["id"]):
-            continue
-        found.append((entry, issue))
+        if issue is not None and not current.startswith(entry["id"]):
+            found.append((entry, issue))
     return found
+
+
+def _ghost_issue(main_dir: str | Path, entry: dict[str, Any]) -> int | None:
+    """The issue of ``entry`` when it is a pipeline session whose worktree is gone, else ``None``."""
+    name, cwd = entry.get("name"), entry.get("cwd")
+    match = _GHOST_NAME.match(name) if isinstance(name, str) else None
+    if match is None or match.group(2) not in PHASE_WORD.values() or not isinstance(cwd, str) or not cwd:
+        return None
+    issue = int(match.group(1))
+    expected = get_worktree_dir(issue, main=main_dir)
+    where = Path(cwd)
+    if where.name != expected.name or os.path.realpath(where.parent) != os.path.realpath(expected.parent):
+        return None
+    return issue if _gone(where) else None
+
+
+def _gone(path: Path) -> bool:
+    """``path`` does not exist; one that cannot be looked at (EACCES, an I/O error) is not gone (review F-014)."""
+    try:
+        os.stat(path)
+    except FileNotFoundError, NotADirectoryError:
+        return True
+    except OSError:
+        return False
+    return False
 
 
 def _notice_line(main_dir: str | Path, notice: dict[str, Any]) -> str:
@@ -756,7 +776,7 @@ def _notice_lines(main_dir: str | Path, notices: list[dict[str, Any]]) -> list[s
     for notice in notices:
         try:
             lines.append(_notice_line(main_dir, notice))
-        except (OverflowError, ValueError, OSError) as exc:
+        except Exception as exc:  # noqa: BLE001 — a notice must never stop the sweep (review F-012)
             print(f"warning: a notice of an archived session could not be shown ({exc}): {notice}", file=sys.stderr)
     return lines
 
@@ -767,10 +787,21 @@ def sweep(main_dir: str | Path | None) -> dict[str, Any]:
     Returns ``lines`` (C2's lines, in order: removed, not removed, notices)
     and ``listing_error`` (why the listing could not be read, else
     ``None``). Each session removed leaves its task's record and loses its
-    guard state. With no ``main_dir`` nothing runs. Never raises.
+    guard state. With no ``main_dir`` nothing runs. Never raises: what
+    goes wrong inside is a warning line (review F-012).
     """
     if main_dir is None:
         return {"lines": [], "listing_error": None}
+    try:
+        return _sweep(main_dir)
+    except Exception as exc:  # noqa: BLE001 — the sweep never fails the script that calls it (C2)
+        return {
+            "lines": [f"Warning: the sweep of the ghost sessions stopped ({type(exc).__name__}: {exc})."],
+            "listing_error": None,
+        }
+
+
+def _sweep(main_dir: str | Path) -> dict[str, Any]:
     entries, listing_error = background_sessions(SWEEP_TIMEOUT_S)
     found = ghosts(main_dir, entries or [])
     errors = remove_sessions([entry["id"] for entry, _issue in found], timeout=SWEEP_TIMEOUT_S)

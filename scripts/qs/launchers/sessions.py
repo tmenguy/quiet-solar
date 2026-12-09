@@ -284,7 +284,7 @@ def _valid_notice(notice: Any) -> bool:
         return False
     if not all(isinstance(notice.get(key), str) and notice[key] for key in ("at", "id", "phase", "title", "worktree")):
         return False
-    if not (notice.get("short_name") is None or isinstance(notice["short_name"], str)):
+    if "short_name" not in notice or not (notice["short_name"] is None or isinstance(notice["short_name"], str)):
         return False
     try:
         return datetime.fromisoformat(notice["at"]).tzinfo is not None

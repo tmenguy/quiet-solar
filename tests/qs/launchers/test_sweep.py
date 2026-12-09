@@ -7,6 +7,7 @@ guard's files and the notices to ``$QS_SESSIONS_DIR``.
 
 from __future__ import annotations
 
+import json
 import subprocess
 import time
 from collections.abc import Iterator
@@ -455,3 +456,87 @@ def test_get_worktree_dir_from_a_given_main_checkout(tmp_path: Path) -> None:
     import utils  # type: ignore[import-not-found]
 
     assert utils.get_worktree_dir(7, main=tmp_path / "repo") == tmp_path / "repo-worktrees" / "QS_7"
+
+
+# --------------------------------------------------------------------------- #
+# Review round 2 — the sweep never raises (F-012), "gone" means gone (F-014)
+# --------------------------------------------------------------------------- #
+
+
+def test_a_malformed_listing_entry_is_skipped(main: Path, fake_claude: FakeClaude) -> None:
+    """F-012: a name too long for ``int`` or a ``cwd`` with a NUL is skipped; the real ghost is still removed."""
+    fake_claude.agents(
+        [
+            _entry(main, sid="bbbb2222", name=f"QS_{'9' * 5000} plan x"),
+            _entry(main, sid="cccc3333", cwd=str(main.parent / "bad\x00dir" / "QS_42")),
+            _entry(main),
+        ]
+    )
+    assert _launcher().sweep(main)["lines"] == ["Removed a session whose worktree is gone: QS_42 plan a b (aaaa1111)."]
+    assert _removed(fake_claude) == ["aaaa1111"]
+
+
+def test_a_notice_without_a_short_name_key_is_skipped(
+    main: Path, fake_claude: FakeClaude, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """F-012: the key must be there (``null`` is allowed); a notice without it is a broken line."""
+    notice = _write_notice(main)
+    sessions = _sessions()
+    directory = sessions.sessions_dir(main)
+    (directory / "notices.jsonl").write_text(
+        json.dumps({key: value for key, value in notice.items() if key != "short_name"}) + "\n", encoding="utf-8"
+    )
+    assert _launcher().sweep(main)["lines"] == []
+    assert "warning: a notice of an archived session was skipped" in capsys.readouterr().err
+
+
+def test_a_notice_that_breaks_its_line_is_skipped(
+    main: Path, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    claude_launcher = _launcher()
+
+    def broken(*_a: Any) -> str:
+        raise KeyError("short_name")
+
+    monkeypatch.setattr(claude_launcher, "_notice_line", broken)
+    _write_notice(main)
+    assert claude_launcher.sweep(main)["lines"] == []
+    assert "could not be shown" in capsys.readouterr().err
+
+
+def test_the_sweep_never_raises(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """F-012: whatever goes wrong inside, the sweep gives back a warning line, never an exception."""
+    claude_launcher = _launcher()
+
+    def boom(*_a: Any, **_k: Any) -> Any:
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(claude_launcher, "background_sessions", boom)
+    assert claude_launcher.sweep(main) == {
+        "lines": ["Warning: the sweep of the ghost sessions stopped (RuntimeError: unexpected)."],
+        "listing_error": None,
+    }
+
+
+@pytest.mark.parametrize(
+    ("error", "gone"), [(FileNotFoundError, True), (NotADirectoryError, True), (PermissionError, False), (OSError, False)]
+)
+def test_only_a_worktree_that_does_not_exist_is_gone(
+    main: Path, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch, error: type, gone: bool
+) -> None:
+    """F-014: a worktree that cannot be looked at (EACCES, an I/O error) is not taken for gone."""
+    import os as real_os
+
+    claude_launcher = _launcher()
+    worktree = str(_worktree(main, 42))
+    real_stat = real_os.stat
+
+    def stat(path: Any, *a: Any, **k: Any) -> Any:
+        if str(path) == worktree:
+            raise error(5, "stat failed")
+        return real_stat(path, *a, **k)
+
+    monkeypatch.setattr(claude_launcher.os, "stat", stat)
+    fake_claude.agents([_entry(main)])
+    claude_launcher.sweep(main)
+    assert _removed(fake_claude) == (["aaaa1111"] if gone else [])
