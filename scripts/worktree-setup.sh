@@ -237,6 +237,7 @@ if [ -d "$WORKTREE_DIR" ]; then
         # fails (locked worktree, corrupted .git file, permission). Without
         # this, `set -e` aborts with no actionable hint.
         if ! git -C "$MAIN_DIR" worktree remove --force "$WORKTREE_DIR"; then
+            # setup_task.py (_worktree_rebuilt) reads this line: keep its wording in step.
             echo "Error: 'git worktree remove --force' failed on ${WORKTREE_DIR}."
             echo "The worktree may be locked. Try:"
             echo "  git worktree unlock ${WORKTREE_DIR}"

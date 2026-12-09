@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 
 from tests.qs._fake_github import FakeGitHub
+from tests.qs.conftest import FakeClaude
 
 ISSUE = 42
 BRANCH = "QS_42"
@@ -305,8 +306,10 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
     )
     # QS-466: no test removes a real session, and none runs as the session that runs the tests.
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    # QS-498: the records and the guard's files stay inside the throwaway repository's directory.
+    monkeypatch.setenv("QS_SESSIONS_DIR", str(world.root / "qs-sessions"))
 
-    def remove_session(session: str) -> str | None:
+    def remove_session(session: str, timeout: int = 0) -> str | None:
         env.removed.append(session)
         return env.rm_errors.get(session)
 
@@ -1001,7 +1004,7 @@ def test_the_sessions_are_removed_in_parallel(env: Env, capsys, monkeypatch) -> 
     _record_sessions(env, PLAN, IMPLEM)
     barrier = threading.Barrier(2, timeout=5)
 
-    def remove_session(session: str) -> str | None:
+    def remove_session(session: str, timeout: int = 0) -> str | None:
         barrier.wait()  # raises BrokenBarrierError when the calls run one after another
         env.removed.append(session)
         return None
@@ -1012,3 +1015,102 @@ def test_the_sessions_are_removed_in_parallel(env: Env, capsys, monkeypatch) -> 
     # The lines keep the order of the record.
     lines = [line for line in out["done"] if line.startswith("Session removed")]
     assert lines == ["Session removed: QS_42 plan a b.", "Session removed: QS_42 implem a b."]
+
+
+# --------------------------------------------------------------------------- #
+# QS-498 — a finish that is done sweeps the sessions whose worktree is gone
+# --------------------------------------------------------------------------- #
+
+BY_HAND = "dddd4444"
+
+
+def _listed_by_hand(env: Env, fake_claude: FakeClaude) -> None:
+    """A session of the task started by hand with the manual line: in the worktree, in no record."""
+    entry = {"id": BY_HAND, "kind": "background", "name": "QS_42 implem a b", "cwd": str(env.world.work)}
+    fake_claude.agents([entry])
+
+
+@pytest.mark.parametrize("path_name", ["merge", "abandon"])
+def test_a_done_finish_sweeps_the_sessions_left(env: Env, capsys, fake_claude: FakeClaude, path_name: str) -> None:
+    """AC-9: the worktree removed, a session of the task started by hand is removed after the recorded ones."""
+    _record_sessions(env, PLAN)
+    _listed_by_hand(env, fake_claude)
+    out = finish(env, capsys, *_ready_for(env, path_name))
+    assert out["status"] == "done"
+    assert env.removed == ["aaaa1111", BY_HAND]
+    line = f"Removed a session whose worktree is gone: QS_42 implem a b ({BY_HAND})."
+    assert out["done"][-1] == line
+    assert line in out["message"]
+
+
+def test_the_finish_never_sweeps_its_own_session(
+    env: Env, capsys, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _listed_by_hand(env, fake_claude)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", f"{BY_HAND}-394c-4003-8f18-00aa9692ed24")
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert env.removed == []
+    assert ["agents", "--json", "--all"] in fake_claude.calls()
+
+
+def test_a_kept_worktree_keeps_its_sessions(env: Env, capsys, fake_claude: FakeClaude) -> None:
+    """AC-9: with ``--keep-worktree`` the sweep runs and removes nothing of this task."""
+    _listed_by_hand(env, fake_claude)
+    out = finish(env, capsys, *_ready_for(env, "keep-worktree"))
+    assert out["status"] == "done"
+    assert env.removed == []
+    assert ["agents", "--json", "--all"] in fake_claude.calls()
+
+
+@pytest.mark.parametrize("state", ["waiting", "question", "blocked", "error"])
+def test_no_sweep_before_the_finish_is_done(env: Env, capsys, fake_claude: FakeClaude, state: str) -> None:
+    if state == "waiting":
+        env.gh.checks = [ok(PENDING)]
+    elif state == "question":
+        env.gh.exists = False
+        (env.world.work / "notes.txt").write_text("not committed\n")
+    elif state == "blocked":
+        env.gh.checks = [ok(RED)]
+    else:
+        env.gh.refuse = {"view"}
+    assert finish(env, capsys)["status"] == state
+    assert fake_claude.calls() == []
+
+
+def test_the_finish_forgets_the_guard_states(env: Env, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
+    """C9: the guard state of every recorded session is deleted, the own session's included."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    directory = _record_sessions(env, PLAN, IMPLEM).parent
+    for entry in (PLAN, IMPLEM):
+        sessions.write_guard_state(directory, entry["id"], "connected")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bbbb2222-full")
+    out = finish(env, capsys)
+    assert out["close_session"] == "claude rm bbbb2222"
+    assert sessions.read_guard_state(directory, "aaaa1111") is None
+    assert sessions.read_guard_state(directory, "bbbb2222") is None
+
+
+def test_a_sweep_that_cannot_list_does_not_fail_the_finish(env: Env, fake_claude: FakeClaude, capsys) -> None:
+    """AC-10: the finish is ``done`` all the same; the listing is a ``warning:`` on stderr."""
+    _record_sessions(env, PLAN)
+    fake_claude.agents("{not json")
+    rc = env.module.main(["--work-dir", str(env.world.work)])
+    captured = capsys.readouterr()
+    out = json.loads(captured.out)
+    assert rc == 0 and out["status"] == "done"
+    assert set(out) == KEYS
+    assert "Session removed: QS_42 plan a b." in out["done"]
+    assert not any("worktree is gone" in line for line in out["done"])
+    assert "warning: the running sessions could not be read (its output is not JSON)" in captured.err
+
+
+def test_a_cleared_session_is_still_the_own_one(env: Env, capsys, monkeypatch) -> None:
+    """F-017: run from a session whose id changed with /clear, the finish keeps it for "Close this session?"."""
+    _record_sessions(env, PLAN, IMPLEM)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "8106c72e-de71-482b-b6ff-f23244229314")
+    monkeypatch.setenv("CLAUDE_JOB_DIR", "/Users/x/.claude/jobs/bbbb2222")
+    out = finish(env, capsys)
+    assert env.removed == ["aaaa1111"]
+    assert out["close_session"] == "claude rm bbbb2222"

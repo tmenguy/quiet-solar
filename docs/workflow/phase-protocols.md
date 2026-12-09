@@ -154,7 +154,11 @@ removes the worktree. Without a PR, or with a closed one, it only cleans
 up. A run that ends `done` also removes the sessions the pipeline
 started for the task, but the one it runs in, and deletes their record;
 its `close_session` is the command that removes that last one, which
-the session runs on the user's yes to "Close this session?".
+the session runs on the user's yes to "Close this session?". It then
+sweeps the sessions whose worktree is gone, this task's started by hand
+included; a session kept open is removed by the next setup, hand-off or
+finish of any task, as it says after "Keep it open" (see
+[harness.md](harness.md) "The record, and the sessions' end").
 **Output**: what was merged and removed; after a merge, the issues it
 unblocked (`what_next.py --unblocked-by <N>`) with the command to start
 one, and a reminder to release when production code changed.

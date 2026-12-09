@@ -21,6 +21,8 @@ already popped the entry can't raise ``ValueError`` here.
 
 from __future__ import annotations
 
+import json
+import os
 import sys
 import tempfile
 from collections.abc import Iterator
@@ -76,7 +78,7 @@ def _add_scripts_qs_to_syspath() -> Iterator[None]:
             # string (review fix #01 should-fix #16).
             try:
                 mod_path = Path(mod_file).resolve()
-            except (OSError, RuntimeError):
+            except OSError, RuntimeError:
                 continue
             if mod_path.is_relative_to(scripts_qs_resolved):
                 sys.modules.pop(name, None)
@@ -85,3 +87,80 @@ def _add_scripts_qs_to_syspath() -> Iterator[None]:
         # ``ValueError`` and aborts teardown.
         if added and path_str in sys.path:
             sys.path.remove(path_str)
+
+
+# --------------------------------------------------------------------------- #
+# QS-498 AC-17 — no test reaches a real session or the real sessions directory
+# --------------------------------------------------------------------------- #
+
+FAKE_CLAUDE_MARK = "QS-498 fake claude"
+SESSION_VARIABLES = ("CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_BRIDGE_SESSION_ID", "CLAUDE_PROJECT_DIR", "CLAUDE_JOB_DIR")
+_FAKE_CLAUDE = f'''#!{sys.executable}
+"""{FAKE_CLAUDE_MARK}: logs its call, answers ``agents`` and ``rm``, does nothing else."""
+import json, os, sys
+
+log = os.environ.get("QS_FAKE_CLAUDE_LOG")
+if log:
+    with open(log, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(sys.argv[1:]) + "\\n")
+args = sys.argv[1:]
+if args[:1] == ["agents"]:
+    answer = os.environ.get("QS_FAKE_CLAUDE_AGENTS")
+    print(open(answer, encoding="utf-8").read() if answer else "[]")
+elif args[:1] == ["rm"] and args[1:2] and args[1] in os.environ.get("QS_FAKE_CLAUDE_RM_FAIL", "").split(","):
+    print("error: the removal failed", file=sys.stderr)
+    sys.exit(1)
+'''
+
+
+@pytest.fixture(scope="session")
+def _fake_claude_bin(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    bin_dir = tmp_path_factory.mktemp("fake-claude-bin")
+    script = bin_dir / "claude"
+    script.write_text(_FAKE_CLAUDE, encoding="utf-8")
+    script.chmod(0o755)
+    return bin_dir
+
+
+@pytest.fixture(autouse=True)
+def _no_real_sessions(
+    _fake_claude_bin: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``claude`` is a fake first on ``PATH``, the sessions directory is temporary, the session variables are unset.
+
+    All through the environment, so that a script a test starts inherits it.
+    """
+    monkeypatch.setenv("PATH", f"{_fake_claude_bin}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setenv("QS_SESSIONS_DIR", str(tmp_path_factory.mktemp("qs-sessions-dir")))
+    for name in SESSION_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    for name in ("QS_FAKE_CLAUDE_LOG", "QS_FAKE_CLAUDE_AGENTS", "QS_FAKE_CLAUDE_RM_FAIL"):
+        monkeypatch.delenv(name, raising=False)
+
+
+class FakeClaude:
+    """What the fake ``claude`` on ``PATH`` answers, and the calls it received."""
+
+    def __init__(self, directory: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        self._log = directory / "claude-calls.jsonl"
+        self._agents = directory / "claude-agents.json"
+        self._monkeypatch = monkeypatch
+        monkeypatch.setenv("QS_FAKE_CLAUDE_LOG", str(self._log))
+
+    def agents(self, answer: object) -> None:
+        """``claude agents`` prints ``answer``: JSON for anything but a string, printed as it is."""
+        self._agents.write_text(answer if isinstance(answer, str) else json.dumps(answer), encoding="utf-8")
+        self._monkeypatch.setenv("QS_FAKE_CLAUDE_AGENTS", str(self._agents))
+
+    def fail_rm(self, *ids: str) -> None:
+        self._monkeypatch.setenv("QS_FAKE_CLAUDE_RM_FAIL", ",".join(ids))
+
+    def calls(self) -> list[list[str]]:
+        if not self._log.exists():
+            return []
+        return [json.loads(line) for line in self._log.read_text(encoding="utf-8").splitlines()]
+
+
+@pytest.fixture
+def fake_claude(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> FakeClaude:
+    return FakeClaude(tmp_path_factory.mktemp("fake-claude"), monkeypatch)

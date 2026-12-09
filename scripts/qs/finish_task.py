@@ -60,10 +60,16 @@ the PR.
 
 A ``done`` run also removes the sessions the pipeline started for the
 task (``claude rm``, the record of ``launchers/sessions.py``), except the
-one this run is in — the session whose id starts
-``CLAUDE_CODE_SESSION_ID``: ``close_session`` is then the command that
+one this run is in (``launchers.claude.is_current_session``, which
+holds across ``/clear``): ``close_session`` is then the command that
 removes it (``claude rm <id>``), for the user's "Close this session?";
-else ``null``. A removal that fails is a warning in ``done``.
+else ``null``. A removal that fails is a warning in ``done``. The guard
+states of the record's sessions are deleted, that one's included. Then
+the run sweeps the repository (QS-498): every background session whose
+worktree is gone is removed — this task's sessions started by hand
+included, once its worktree is removed — and each is a line of ``done``.
+After "Keep it open", the session prints :data:`KEPT_OPEN` for the
+worktree removed, or kept.
 
 Exit codes: 0 done · 1 blocked · 2 error · 3 question · 4 waiting.
 """
@@ -78,7 +84,6 @@ import subprocess
 import sys
 import time
 from collections.abc import Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -101,6 +106,13 @@ ASK_AFTER_S = 1800
 EXIT_CODES = {"done": 0, "blocked": 1, "error": 2, "question": 3, "waiting": 4}
 PROTECTED_BRANCHES = ("main", "master")
 PRODUCT_PREFIX = "custom_components/quiet_solar/"
+
+# QS-498 C10: what the session says after the answer "Keep it open" to
+# "Close this session?" — by whether the finish removed the worktree.
+KEPT_OPEN = {
+    "removed": "It stays listed until the next setup, hand-off or finish of any task, which removes it.",
+    "kept": "It stays listed until you remove it: claude rm <id>.",
+}
 
 _BLOCKER_ADVICE = {
     "uncommitted": "commit and push the local files, or drop them",
@@ -410,10 +422,12 @@ def _touches_product(task: Task, pr: dict[str, Any]) -> bool:
 def _close_sessions(task: Task, done: list[str]) -> str | None:
     """Remove the sessions the pipeline started for the task, but the one this run is in; delete the record.
 
-    The session whose ``id`` starts ``CLAUDE_CODE_SESSION_ID`` is this run's
-    own: it is kept, for the user's "Close this session?", and its id is
-    returned. Each removal, or why it failed, is a line of ``done``. Never
-    stops the run: the merge and the clean-up are done.
+    The session this run is in (``launchers.claude.is_current_session``:
+    its job directory, or ``CLAUDE_CODE_SESSION_ID``) is kept, for the
+    user's "Close this session?", and its id is returned. Each removal, or why it failed, is a line of ``done``. The
+    guard state of every session of the record is deleted, the own one's
+    included (QS-498 C9). Never stops the run: the merge and the clean-up
+    are done.
     """
     path = sessions.record_path(task.main_dir, task.issue)
     if path is None or not path.exists():
@@ -426,19 +440,20 @@ def _close_sessions(task: Task, done: list[str]) -> str | None:
             "list the task's sessions with claude agents and remove each with claude rm <id>."
         )
         return None
-    current = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     own = None
     others = []
     for entry in record["sessions"]:
-        if current and current.startswith(entry["id"]):
+        if claude_launcher.is_current_session(entry["id"]):
             own = entry["id"]
         else:
             others.append(entry)
     # In parallel: each ``claude rm`` may take its whole timeout, and the
     # finish runs under the caller's command timeout.
-    with ThreadPoolExecutor(max_workers=max(1, len(others))) as pool:
-        errors = list(pool.map(lambda entry: claude_launcher.remove_session(entry["id"]), others))
-    for entry, error in zip(others, errors):
+    errors = claude_launcher.remove_sessions([entry["id"] for entry in others])
+    for entry in record["sessions"]:
+        # The guard's files sit beside the record (``sessions.sessions_dir``).
+        sessions.forget_guard_state(path.parent, entry["id"])
+    for entry, error in zip(others, errors, strict=True):
         if error is None:
             done.append(f"Session removed: {entry['title']}.")
         else:
@@ -494,6 +509,7 @@ def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None) -> 
     except Stop as stop:
         return _stopped(stop, [facts[0], *done], pr, done)
     own = _close_sessions(task, done)
+    done.extend(claude_launcher.sweep_and_warn(task.main_dir))
     return _result(
         "done",
         "\n".join([facts[0], *done, f"The local branch {task.branch} is kept."]),
@@ -535,6 +551,7 @@ def after_merge(
         return _stopped(stop, [merged, *done], pr, done)
 
     own = _close_sessions(task, done)
+    done.extend(claude_launcher.sweep_and_warn(task.main_dir))
     parts = ["\n".join([merged, *done]), unblocked]
     if release:
         parts.append(

@@ -15,13 +15,17 @@ SCRIPTS = (
     "pr_ready.py",
     "review_ledger.py",
     "split_task.py",
+    "sweep_sessions.py",
     "what_next.py",
 )
 
 
+def _settings() -> dict:
+    return json.loads((REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+
+
 def _allow() -> list[str]:
-    settings = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
-    return settings["permissions"]["allow"]
+    return _settings()["permissions"]["allow"]
 
 
 @pytest.mark.parametrize("script", SCRIPTS)
@@ -36,3 +40,20 @@ def test_settings_allow_the_script_from_any_directory(script: str) -> None:
 def test_settings_allow_git_show() -> None:
     """A planner reads its parent task's story from ``main`` with ``git show``."""
     assert "Bash(git show:*)" in _allow()
+
+
+GUARD = (
+    'if [ -x "$CLAUDE_PROJECT_DIR/venv/bin/python" ]; then exec "$CLAUDE_PROJECT_DIR/venv/bin/python" '
+    '"$CLAUDE_PROJECT_DIR/scripts/qs/session_guard.py"; fi'
+)
+
+
+def test_the_archive_guard_is_declared() -> None:
+    """QS-498 AC-15: one command, the same for the three events; ``PreToolUse`` on ``Bash`` only."""
+    assert (REPO_ROOT / "scripts" / "qs" / "session_guard.py").is_file()
+    hooks = _settings()["hooks"]
+    assert set(hooks) == {"SessionStart", "PreToolUse", "Stop"}
+    for event, groups in hooks.items():
+        [group] = groups
+        assert group.get("matcher") == ("Bash" if event == "PreToolUse" else None), event
+        assert group["hooks"] == [{"type": "command", "command": GUARD, "timeout": 10}], event

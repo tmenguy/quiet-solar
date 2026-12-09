@@ -13,8 +13,15 @@ task's worktree until the finish deletes it::
       ]
     }
 
+The same directory (QS-498 C5; ``QS_SESSIONS_DIR`` replaces it, for the
+tests) holds, never committed, the archive guard's files:
+``guard/<id>``, one word per session (``connected`` or ``archived``), and
+``notices.jsonl``, one line per session the guard found archived, taken
+by the next sweep.
+
 Nothing here knows about Claude Code: ``launchers/claude.py`` starts the
-sessions and ``finish_task.py`` removes them.
+sessions and sweeps the ghosts, ``finish_task.py`` removes them,
+``session_guard.py`` writes the guard's files.
 """
 
 from __future__ import annotations
@@ -24,24 +31,39 @@ import fcntl
 import json
 import os
 import sys
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from utils import git_common_dir  # type: ignore[import-not-found]
 
 SHORT_NAME_MAX = 40
+SESSIONS_DIR_ENV = "QS_SESSIONS_DIR"
+GUARD_STATES = ("connected", "archived")
 _SESSION_KEYS = ("phase", "id", "session_id", "title")
+_NOTICES = "notices.jsonl"
 
 
-def record_path(work_dir: str | Path, issue: int | str) -> Path | None:
-    """Where the record of ``issue`` lives, or ``None`` when ``work_dir`` is not in a repository."""
+def sessions_dir(work_dir: str | Path) -> Path | None:
+    """The directory of the records and of the guard's files, or ``None`` when ``work_dir`` is not in a repository.
+
+    ``<git common dir>/qs-sessions``, or ``$QS_SESSIONS_DIR`` when it is set
+    and not empty: the variable replaces the directory, not the check.
+    """
     if not Path(work_dir).is_dir():
         return None
     common = git_common_dir(Path(work_dir))
     if common is None:
         return None
-    return common / "qs-sessions" / f"QS_{issue}.json"
+    chosen = os.environ.get(SESSIONS_DIR_ENV, "")
+    return Path(chosen) if chosen else common / "qs-sessions"
+
+
+def record_path(work_dir: str | Path, issue: int | str) -> Path | None:
+    """Where the record of ``issue`` lives, or ``None`` when ``work_dir`` is not in a repository."""
+    directory = sessions_dir(work_dir)
+    return None if directory is None else directory / f"QS_{issue}.json"
 
 
 def empty() -> dict[str, Any]:
@@ -161,3 +183,148 @@ def resolve_short_name(record: dict[str, Any], given: str | None, title: str) ->
 def add_session(record: dict[str, Any], *, phase: str, id: str, session_id: str | None, title: str) -> None:
     """Append one launched session to ``record``."""
     record["sessions"].append({"phase": phase, "id": id, "session_id": session_id, "title": title})
+
+
+def drop_sessions(path: Path | None, ids: Collection[str]) -> None:
+    """Take the sessions ``ids`` out of the record at ``path``, under its lock.
+
+    A record that does not exist or cannot be used is left alone, and no
+    file is created for it: neither the record nor its lock.
+    """
+    if path is None or not path.exists() or read(path)[1] is not None:
+        return
+    with locked(path):
+        record, problem = read(path)
+        if problem is not None:
+            return
+        record["sessions"] = [entry for entry in record["sessions"] if entry["id"] not in ids]
+        save(path, record)
+
+
+# --------------------------------------------------------------------------- #
+# The archive guard's files (QS-498 C5). Every function here is silent and
+# never raises: the guard runs before every shell command of every session.
+# --------------------------------------------------------------------------- #
+
+
+def _guard_path(directory: Path, session: str) -> Path:
+    return directory / "guard" / session
+
+
+def _claim_path(directory: Path, session: str) -> Path:
+    """Created (``O_EXCL``) by the one hook that moves the state to ``archived``."""
+    return directory / "guard" / f"{session}.archived"
+
+
+def read_guard_state(directory: Path, session: str) -> str | None:
+    """``connected``, ``archived``, or ``None`` (no state, or one that cannot be read)."""
+    try:
+        state = _guard_path(directory, session).read_text(encoding="utf-8").strip()
+    except OSError, ValueError:
+        return None
+    return state if state in GUARD_STATES else None
+
+
+def write_guard_state(directory: Path, session: str, state: str) -> bool:
+    """Write ``state`` through a temporary sibling; ``False`` when it cannot be written.
+
+    ``connected`` also forgets an earlier move to ``archived``, so that a
+    later archive is reported again.
+    """
+    path = _guard_path(directory, session)
+    tmp = path.with_name(f"{session}.{os.getpid()}.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(state, encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        return False
+    if state == "connected":
+        with contextlib.suppress(OSError):
+            _claim_path(directory, session).unlink(missing_ok=True)
+    return True
+
+
+def claim_archive(directory: Path, session: str) -> bool:
+    """Move the state of ``session`` from ``connected`` to ``archived``: ``True`` for the one call that does it.
+
+    Two hooks of one session (two sub-agents) can find it archived at the
+    same time; only the one that creates the claim file reports it. When
+    the claim cannot be written at all, the archive is reported all the same.
+    """
+    claim = _claim_path(directory, session)
+    try:
+        claim.parent.mkdir(parents=True, exist_ok=True)
+        os.close(os.open(claim, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    except FileExistsError:
+        return False
+    except OSError:
+        return True
+    write_guard_state(directory, session, "archived")
+    return True
+
+
+def forget_guard_state(directory: Path, session: str) -> None:
+    """Delete the guard's files of ``session``."""
+    for path in (_guard_path(directory, session), _claim_path(directory, session)):
+        with contextlib.suppress(OSError):
+            path.unlink(missing_ok=True)
+
+
+def append_notice(directory: Path, notice: dict[str, Any]) -> bool:
+    """Append ``notice`` as one line of ``notices.jsonl``; ``False`` when it cannot be written."""
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        with open(directory / _NOTICES, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(notice) + "\n")
+    except OSError:
+        return False
+    return True
+
+
+def _valid_notice(notice: Any) -> bool:
+    if not isinstance(notice, dict) or not isinstance(notice.get("issue"), int):
+        return False
+    if not all(isinstance(notice.get(key), str) and notice[key] for key in ("at", "id", "phase", "title", "worktree")):
+        return False
+    if "short_name" not in notice or not (notice["short_name"] is None or isinstance(notice["short_name"], str)):
+        return False
+    try:
+        return datetime.fromisoformat(notice["at"]).tzinfo is not None
+    except ValueError:
+        return False
+
+
+def take_notices(directory: Path) -> list[dict[str, Any]]:
+    """The pending notices, each given once: the file is renamed to a name of this run, read, then deleted.
+
+    No file is no notice. A line that does not parse is skipped, with a
+    warning on stderr.
+    """
+    taken = directory / f"{_NOTICES}.{os.getpid()}.taken"
+    try:
+        os.replace(directory / _NOTICES, taken)
+    except OSError:
+        return []
+    try:
+        text = taken.read_text(encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        print(f"warning: the notices of archived sessions could not be read ({exc})", file=sys.stderr)
+        text = ""
+    with contextlib.suppress(OSError):
+        taken.unlink()
+    notices = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        try:
+            notice = json.loads(line)
+        except ValueError:
+            notice = None
+        if _valid_notice(notice):
+            notices.append(notice)
+        else:
+            print(f"warning: a notice of an archived session was skipped: {line}", file=sys.stderr)
+    return notices

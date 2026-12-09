@@ -210,3 +210,17 @@ def test_the_factory_implement_agent_keeps_docs() -> None:
     assert "docs/" in _staged_paths("qs-implement-setup-task")
     text = (agents_dir() / "qs-implement-setup-task.md").read_text(encoding="utf-8")
     assert "`docs/`" in _section(text, "**Edit scope.**", "**Discoveries.**")
+
+
+def test_keep_it_open_says_when_the_session_goes() -> None:
+    """QS-498 AC-24: where "Close this session?" is asked, "Keep it open" prints the sentence of the finish's case."""
+    import finish_task  # type: ignore[import-not-found]
+
+    prompts = _prompts()
+    askers = [f"{stem}.md" for stem in (*FINISH_OFFERERS, "qs-finish-task")] + ["commands/finish-task.md"]
+    assert set(finish_task.KEPT_OPEN) == {"removed", "kept"}
+    for name in askers:
+        text = " ".join(prompts[name].split())
+        assert "Close this session?" in text, name
+        for sentence in finish_task.KEPT_OPEN.values():
+            assert sentence in text, (name, sentence)
