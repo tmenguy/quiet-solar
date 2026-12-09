@@ -27,6 +27,17 @@
         "F-001": "resolved",
         "F-002": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "b80a7edc84d4c7dc0cae80e75139455779ed9861",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "resolved"
+      }
     }
   ],
   "findings": [
@@ -194,7 +205,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -209,6 +220,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix here"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/adversarial-review.md:329"
         }
       ]
     }
