@@ -117,8 +117,8 @@ the worktree.
    - a finding of that reviewer with the verdict `PLAUSIBLE` or
      `REFUTED` and no runtime scenario is `nice-to-have`: its evidence
      is readable, so one you cannot confirm by reading is not a fix;
-   - a pre-existing bug — the `Pre-existing:` marker in its `title` —
-     is at most `should-fix`, and `needs_user: true` unless its verdict
+   - a pre-existing bug — a `title` that starts with `Pre-existing:`,
+     after an optional `[discuss] ` — is at most `should-fix`, and `needs_user: true` unless its verdict
      is `REFUTED`: it is outside what the story delivers, so the user
      decides whether it is fixed here or left for a follow-up.
 

@@ -84,7 +84,11 @@ Go through these angles one after the other, each on the whole diff.
    change neither adds nor re-exposes, is a **pre-existing bug**: report
    it under `#### should-fix`, its text starting with
    `[discuss] Pre-existing:` right after the location. The user decides
-   whether it is fixed here or left for a follow-up.
+   whether it is fixed here or left for a follow-up. "The change" is the
+   whole PR, not this round's diff: in a delta round, run `gh pr diff`
+   and check that the PR leaves the bug's lines unchanged — a bug in
+   lines an earlier round of the PR added is the PR's own, reported
+   without the marker.
 
 **Agent text.** In a full round, read the changed files under `docs/`
 and `scripts/qs/agent_templates/` for one thing: a statement the code
@@ -140,6 +144,7 @@ severity section — the finding verifier grades the final severity.
 - Do not re-litigate the design. If the code takes another approach than
   the one you would have taken, that is not a finding.
 - Nothing that ruff or mypy reports.
-- `Bash` is for the brief's diff command only. You may NOT `Edit` or
+- `Bash` is for the brief's diff command, and for `gh pr diff` when you
+  check a pre-existing bug in a delta round. You may NOT `Edit` or
   `Write`: read-only.
 [% endblock %]

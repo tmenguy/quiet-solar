@@ -1148,16 +1148,18 @@ def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
 _FLIP_EFFECTS = ("flip-flop", "challenged")
 
 
-def _recommended(bucket: str, severity: str, effect: str | None) -> str:
+def _recommended(bucket: str, severity: str, effect: str | None, followed_up: bool = False) -> str:
     """The option listed first for a finding the user decides.
 
     A flip-flop or a challenge — in its own bucket, or in ``Discuss`` because
-    it also needs the user — recommends keeping the earlier decision. So does
-    a ``nice-to-have`` that carries a question: a point with no consequence
-    does not cost a round by default.
+    it also needs the user — recommends keeping the earlier decision:
+    "follow-up" when the user left the finding for a follow-up
+    (``followed_up``), "skip" otherwise. So does a ``nice-to-have`` that
+    carries a question: a point with no consequence does not cost a round
+    by default.
     """
     if bucket == "FLIP-FLOP" or (bucket == "Discuss" and effect in _FLIP_EFFECTS):
-        return "skip"
+        return "follow-up" if followed_up else "skip"
     if bucket == "Grave if true":
         return "fix"
     if bucket == "Discuss":
@@ -1187,7 +1189,9 @@ def cmd_triage(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
                     "severity": f["severity"],
                     "title": f["title"],
                     "note": f["note"],
-                    "recommended": _recommended(bucket, f["severity"], rnd["effects"].get(f["id"])),
+                    "recommended": _recommended(
+                        bucket, f["severity"], rnd["effects"].get(f["id"]), _left_for_a_follow_up(f)
+                    ),
                 }
             )
             continue
@@ -1461,6 +1465,12 @@ def _decision(f: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+def _left_for_a_follow_up(f: dict[str, Any]) -> bool:
+    """Whether the finding's latest decision is a user rejection kept for a follow-up."""
+    decision = _decision(f)
+    return decision is not None and decision["note"] == f"user: {_FOLLOWUP_NOTE}"
+
+
 def _key_order(key: str) -> tuple[int, int]:
     kind, _, num = key.partition("-")
     return (0 if kind == "F" else 1, int(num) if num.isdigit() else 0)
@@ -1497,7 +1507,6 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
     closed = data.get("closed")
     stopped = isinstance(closed, dict) and bool(rounds) and closed.get("round") == rounds[-1]["n"]
     late = _late_note()
-    kept = f"user: {_FOLLOWUP_NOTE}"
     items: dict[str, dict[str, Any]] = {}
     for f in data["findings"]:
         decision = _decision(f)
@@ -1509,12 +1518,7 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
             and decision["note"] == late
         ):
             items[f["id"]] = _finding_item(f, "late-should-fix")
-        elif (
-            f["state"] == "rejected"
-            and f["rejected_by"] == "user"
-            and decision is not None
-            and decision["note"] == kept
-        ):
+        elif f["state"] == "rejected" and f["rejected_by"] == "user" and _left_for_a_follow_up(f):
             items[f["id"]] = _finding_item(f, "user-follow-up")
         elif stopped and f["state"] == "accepted" and f["decided_round"] == closed["round"]:
             items[f["id"]] = _finding_item(f, "unfixed-at-stop")

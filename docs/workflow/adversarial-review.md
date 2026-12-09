@@ -123,8 +123,9 @@ review, the story path, and the ledger path to ignore.
   key, flag or state), removed behaviour (the guard a deleted line
   carried), API use and the pitfalls of Python and Home Assistant,
   wrappers that forward less than their callers use, and the enclosing
-  function of each hunk. A bug already there that the change neither
-  adds nor re-exposes is reported as `[discuss] Pre-existing:`, at most
+  function of each hunk. A bug already there that the change — the
+  whole PR, not the round's diff — neither adds nor re-exposes is
+  reported as `[discuss] Pre-existing:`, at most
   `should-fix`, and asked as "follow-up" / "fix here". Every finding
   carries a `Reproduces when:` scenario. Agent text is read in full
   rounds only, for a statement the code contradicts (a command, flag,
@@ -260,13 +261,16 @@ regression-proof reviewer and the fit auditor need no scenario).
   without a scenario — `must-fix` only by the grid's `must-fix` row,
   and never lowered as "harmless". One that is `PLAUSIBLE` or `REFUTED`
   and has no scenario is `nice-to-have`: its evidence is readable.
-- A pre-existing bug (`Pre-existing:` in its title) is at most
+- A pre-existing bug (a title that starts with `Pre-existing:`, after an
+  optional `[discuss] `) is at most
   `should-fix`, and a question for the user unless it is refuted.
 - The **source of a merged entry** is the first of its reviewers, in
   roster order, whose findings need no scenario; when none is, the
   first in roster order. The verifier can then confirm the rule or the
   gap while refuting another reviewer's scenario, and `add` still
-  accepts the entry above `nice-to-have`.
+  accepts the entry above `nice-to-have`. A `Pre-existing:` finding is
+  never merged with one that says the change introduced the bug: both
+  go to the verifier.
 
 - `needs_user` marks a decision rather than a fix: the reviewer tagged
   it `[discuss]`, fixing it would add or change a story Contract or an
@@ -313,7 +317,9 @@ Two kinds of question have their own options. A pre-existing bug is
 asked "follow-up" (listed first) / "fix here", an altitude finding
 "fix" / "follow-up" / "skip"; in a `bug-product` task both are asked
 "follow-up" / "skip" only. "Follow-up" is recorded with
-`set --to rejected --by user --followup`.
+`set --to rejected --by user --followup`. A flip-flop or a re-raised
+rejection recommends keeping the earlier decision: "follow-up" when the
+user had left the finding for a follow-up, "skip" otherwise.
 
 ### The ledger
 

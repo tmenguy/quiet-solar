@@ -2023,6 +2023,21 @@ def _t_challenged(led: Ledger) -> None:
     led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001")]))
 
 
+def _t_challenged_follow_up(needs_user: bool) -> Callable[[Ledger], None]:
+    """A re-raise of a finding the user left for a follow-up (``set --followup``) in round 1."""
+
+    def build(led: Ledger) -> None:
+        led.start()
+        led.add(_obj([_finding(needs_user=True)]))
+        led.ok("set", "--id", "F-001", "--to", "rejected", "--by", "user", "--followup")
+        led.ok("close-round")
+        _commit(led.repo, "a.py", "two\n")
+        led.start()
+        led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001", needs_user=needs_user or None)]))
+
+    return build
+
+
 def _t_flip_flop(led: Ledger) -> None:
     _accepted_round1(led)
     led.start()
@@ -2155,6 +2170,9 @@ _TRIAGE_CASES: dict[str, tuple[Callable[[Ledger], None], str, str, tuple[str, ..
     # option keeps the earlier decision, as for any flip-flop.
     "needs-user-outranks-flip-flop": (_t_needs_user_flip_flop, "F-002", "Discuss", ("user", "skip")),
     "needs-user-outranks-challenged": (_t_needs_user_challenged, "F-001", "Discuss", ("user", "skip")),
+    # Review fix F-011: keeping an earlier follow-up decision is "follow-up", not "skip".
+    "challenged-follow-up": (_t_challenged_follow_up(False), "F-001", "FLIP-FLOP", ("user", "follow-up")),
+    "needs-user-challenged-follow-up": (_t_challenged_follow_up(True), "F-001", "Discuss", ("user", "follow-up")),
     "fallback-must-fix": (_t_fallback("must-fix"), "F-001", "Unverified", ("user", "fix")),
     "fallback-should-fix": (_t_fallback("should-fix"), "F-001", "Unverified", ("user", "skip")),
     "fallback-nice-to-have": (
