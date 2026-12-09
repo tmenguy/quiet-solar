@@ -22,6 +22,29 @@
         "F-011": "new",
         "F-012": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "99746abcf93e7edbbe28a0d31c6a7354bb65aaa3",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-013": "new",
+        "F-012": "reopened",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "flip-flop",
+        "F-017": "new",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-009": "resolved",
+        "F-001": "duplicate",
+        "F-005": "duplicate",
+        "F-007": "duplicate",
+        "F-010": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -56,6 +79,12 @@
           "from": "open",
           "to": "rejected",
           "note": "verifier: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-2)"
         }
       ]
     },
@@ -75,7 +104,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -90,6 +119,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: a notice whose session is not in the record (record gone or unreadable) gets no restart command; C2 updated"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/launchers/claude.py:744"
         }
       ]
     },
@@ -109,7 +144,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -124,6 +159,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/launchers/claude.py:695"
         }
       ]
     },
@@ -192,6 +233,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-4)"
         }
       ]
     },
@@ -260,6 +307,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-8)"
         }
       ]
     },
@@ -313,7 +366,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -328,6 +381,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: rerun M3 with a sleep of 15 minutes or more and a probe that runs shell commands after the wake"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: pr_body.md:31 — \"M3 — sleep (run first, D13): passed (rerun after review finding F-009). A recorded probe, `connected`, running a `sleep 10 && date` loop; the Mac slept 10:55 → 11:17 (22 min). Two minutes after the wake the probe was listed, working, still `connected`, no notice; its transcript shows a `date` every ~11 s from 11:18:33 on.\""
         }
       ]
     },
@@ -362,6 +421,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-acceptance-auditor (C-11)"
         }
       ]
     },
@@ -406,18 +471,18 @@
       "reported_severity": "should-fix",
       "severity_action": "keep",
       "severity": "should-fix",
-      "where": "scripts/qs/launchers/claude.py:745",
+      "where": "scripts/qs/launchers/claude.py:_notice_line",
       "title": "[discuss] sweep() 'never raises' rests on each helper; out-of-range notice date raises",
-      "note": "This is real, but only after a hand edit: the guard writes datetime.now(UTC). No raise path was found in normal use. The user decides between (a) a catch at sweep()'s boundary, or a stricter _valid_notice, and (b) keeping the per-helper construction.",
+      "note": "The guard always writes short_name (session_guard.py:95), so this needs a hand-edited file. It breaks the F-012 decision that sweep() never raises at its boundary, because the catch covers only OverflowError/ValueError/OSError.",
       "verdict": "CONFIRMED",
-      "evidence": "scripts/qs/launchers/claude.py:727",
-      "reproduces_when": "notices.jsonl is hand-edited or corrupted with a valid tz-aware 'at' at the edge of the range. Examples: '0001-01-01T00:00:00+00:00' west of UTC, or '9999-12-31T23:59:59+00:00' east of UTC. It passes _valid_notice (sessions.py:290), then .astimezone() raises in the next sweep after take_notices deleted the file.",
-      "needs_user": true,
+      "evidence": "scripts/qs/launchers/claude.py:748",
+      "reproduces_when": "notices.jsonl (hand-edited) has a line with no short_name key whose worktree exists and whose id is the last id of the task's record. _valid_notice lets it through (sessions.py:287) and the KeyError at claude.py:748 is not caught by _notice_lines (claude.py:759)",
+      "needs_user": false,
       "grave_if_true": false,
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
-      "decided_round": 1,
+      "decided_round": 2,
       "history": [
         {
           "round": 1,
@@ -430,6 +495,203 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: sweep() never raises at its boundary (a notice line that cannot be formatted is skipped with a warning)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-3); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/launchers/claude.py:745\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/launchers/claude.py:727\", \"reproduces_when\": \"notices.jsonl is hand-edited or corrupted with a valid tz-aware 'at' at the edge of the range. Examples: '0001-01-01T00:00:00+00:00' west of UTC, or '9999-12-31T23:59:59+00:00' east of UTC. It passes _valid_notice (sessions.py:290), then .astimezone() raises in the next sweep after take_notices deleted the file.\", \"note\": \"This is real, but only after a hand edit: the guard writes datetime.now(UTC). No raise path was found in normal use. The user decides between (a) a catch at sweep()'s boundary, or a stricter _valid_notice, and (b) keeping the per-helper construction.\", \"needs_user\": true, \"grave_if_true\": false}"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "merged: REOPENS from qs-review-acceptance-auditor (C-10), REOPENS applied"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "merged: STILL-PRESENT from check, REOPENS applied"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/sessions.py:take_notices",
+      "title": "A notice can be lost when an append races the sweep's take",
+      "note": "Real, but the story's Risks (QS-498.story.md:632) already accept exactly this loss. The session still removes itself; only the notice line is lost. The kill-between-rename-and-unlink variant restates F-006 (rejected, sessions.py unchanged).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/sessions.py:303",
+      "reproduces_when": "a guard's append_notice has opened notices.jsonl (sessions.py:275) when a concurrent sweep's os.replace (sessions.py:303) renames it, and the write lands after the read at sessions.py:307",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/claude.py:ghosts",
+      "title": "A worktree that cannot be stat'ed is taken for gone",
+      "note": "Raised: if it happens, the result is destructive (a live session is removed), and the fix is cheap (only FileNotFoundError/NotADirectoryError from os.stat means gone). It needs an unusual environment, so it is not must-fix.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/launchers/claude.py:721",
+      "reproduces_when": "stat of <main>-worktrees/QS_N fails with EACCES/EPERM, or a transient I/O error, while realpath of its parent succeeds; Path.exists() (Python 3.14) returns False and a live session is removed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:main",
+      "title": "Setup takes the notices before steps that can crash",
+      "note": "This needs a setup crash, which is itself the failure. The archived session was already removed, so only the informational line is lost. AC-7 places the sweep there on purpose.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:356",
+      "reproduces_when": "a notice is pending and setup_task.py raises an uncaught exception after line 356 (e.g. an OSError in build_payload at :415)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/claude.py:remove_sessions",
+      "title": "REMOVE_WORKERS cap can push a finish or a hand-off past its caller timeout",
+      "note": "It argues against F-003's cap. With 7-12 recorded sessions all hanging, the worst case goes from 30 s to 60 s, far from 300 s. Passing the timeout needs dozens of sessions that all hang.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/launchers/claude.py:695",
+      "reproduces_when": "a task's record holds well over 6 sessions and every claude rm hangs to its 30 s timeout in finish_task._close_sessions (finish_task.py:453)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": {
+        "kind": "FLIP-FLOP",
+        "ref": "F-003"
+      },
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/session_guard.py:main",
+      "title": "[discuss] /clear may change the session id: the session becomes unguarded and the finish would remove it",
+      "note": "The story handles SessionStart source=clear (C4 step 2), so /clear is in scope, but nobody checked whether it keeps the id. Decide: (a) add a manual check M5 (/clear in a recorded session, then archive, then check the guard) and handle an id change if one shows up; or (b) accept it as a documented risk in the story and harness.md.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/session_guard.py:68",
+      "reproduces_when": "the user types /clear in a recorded pipeline background session; if CLAUDE_CODE_SESSION_ID changes, session_guard.py:68 no longer matches the record entry, and a later archive leaves the session running. Also, finish_task.py:447 no longer recognises it as its own session and puts it in 'others' to remove",
+      "needs_user": true,
+      "grave_if_true": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: add manual check M5 (/clear in a recorded probe, then archive); handle an id change if one shows up"
         }
       ]
     }
