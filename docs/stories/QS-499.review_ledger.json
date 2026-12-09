@@ -16,6 +16,23 @@
         "F-005": "new",
         "F-006": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "6b9213bf10494d60ba0a3e15e74c1dfa476c1815",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-006": "resolved",
+        "F-002": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -84,6 +101,12 @@
           "from": "open",
           "to": "rejected",
           "note": "verifier: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-fit-auditor (C-6)"
         }
       ]
     },
@@ -205,7 +228,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -220,6 +243,182 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:1477"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/qs/agent_templates/qs-review-correctness-hunter.md.j2:82",
+      "title": "[discuss] in a delta round, a bug this PR added earlier is reported as Pre-existing",
+      "note": "Decision: how 'already there' is defined in a delta round. Options: (a) define it against the PR base (main) in the hunter and the verifier, e.g. give the hunter the PR base for this check; (b) have the verifier REFUTE the pre-existing claim (or grade without the cap) when the defect sits in lines the PR added. Either way the D9/C-2 wording is refined. Graded must-fix: delta rounds are normal use (D1), and from round 3 on, or in the bug-product lane at any round, a bug the PR introduced is deferred to a follow-up instead of fixed.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/qs-review-correctness-hunter.md.j2:83",
+      "reproduces_when": "delta round (round 2+): the brief's diff is `git diff <last head>..<head>` (review_ledger.py:407); a fix hunk sits in a function the PR added in round 1 with a defect round 1 missed; the hunter, whose Bash is limited to the brief's diff command (line 143), cannot tell PR-added lines from main and tags the defect `[discuss] Pre-existing:`, which the verifier then caps at should-fix with needs_user (verifier.md.j2:120)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: a bug is Pre-existing only when the whole PR diff (gh pr diff) leaves its line unchanged; the hunter may run gh pr diff for that check"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:120",
+      "title": "Pre-existing / Altitude marker is matched anywhere in the title, not at its start",
+      "note": "Neither the verifier's step 3 nor the triage step says where the marker sits; only the hunter's prompt and C-2/C-3 say it opens the text right after the optional `[discuss] `. Whether an agent actually misreads a quoted marker depends on its reading, so PLAUSIBLE. It only arises in reviews of the review pipeline, which the story does not address, so should-fix. Fix: anchor the marker ('a title that starts with `Pre-existing:`, after an optional `[discuss] `') in both places.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:253",
+      "reproduces_when": "a factory task touching the review pipeline produces a finding whose title quotes the marker, e.g. this round's C-3 ('consolidation keeps the Pre-existing: marker ...'); an agent applying 'a title with `Pre-existing:`' literally offers follow-up / fix here (follow-up / skip in bug-product), and a verifier applying the cap literally lowers a must-fix to should-fix",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:202",
+      "title": "consolidation keeps the Pre-existing: marker when merging a finding that says the diff introduced the bug",
+      "note": "Consolidation keeps the marker unconditionally (_macros.md.j2:210-211), as Contract C-7 states, so fixing this changes C-7. Decision: (a) keep C-7 as is; the user is still asked in rounds 1-2 and can answer 'fix here'; (b) amend C-7 so the `Pre-existing:` marker is dropped when another merged reviewer says the diff introduced the bug, or so such findings are not merged. Needs a reviewer to mislabel the bug, which the story does not cover, so should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:210",
+      "reproduces_when": "the blind hunter reports [x.py:40] must-fix ('the new call passes None') and the correctness hunter reports the same line as `[discuss] Pre-existing:`; the consolidator merges them and keeps the marker as instructed, so the verifier caps the entry at should-fix with needs_user and triage offers follow-up first",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: consolidation never merges a Pre-existing: finding with one that says the change introduced the bug"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:321",
+      "title": "done step 1 keys on 'found from round 3 on', but a candidate's round is its first round",
+      "note": "Traced, but harmless: the agent only recommends, the user sees every draft and decides before anything is filed or dropped, and step 1's general rule already recommends filing a broken rule. Keying the sentence on why == late-should-fix would close it.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1476",
+      "reproduces_when": "a fit-auditor Duplicates: finding auto-accepted in round 1, its check STILL-PRESENT in round 3 (state back to open, severity should-fix, review_ledger.py:883), then _bucket gives Late should-fix (1141) and followups lists it with round 1, so done step 1 (_macros.md.j2:323-325) does not recommend filing it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1512",
+      "title": "a FLIP-FLOP re-raise of a finding left for a follow-up loses the follow-up choice",
+      "note": "'skip' is recommended as 'keeping the earlier decision', but here the earlier decision was a follow-up, and the triage item does not show it. The story handles this re-raise ('What the user sees'), but the loss needs the user to pick skip, or a nice-to-have regrade from round 3, so should-fix. Decision: (a) when a challenged finding's previous decision was a follow-up, recommend 'follow-up' (or show it in the triage item); this touches _recommended, which the Design leaves untouched. (b) Make _left_behind keep any finding with an earlier user follow-up decision that was never later accepted; this would override a later explicit skip.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1159",
+      "reproduces_when": "round 1: user answers follow-up on [discuss] Altitude: F-001 (set --to rejected --by user --followup). Round 2: a fix changes that region, the fit auditor re-raises it, the verifier relates FLIP-FLOP F-001; _resolve targets it (788-789) and _reconcile reopens it as challenged (875); triage puts it in Discuss with recommended 'skip' (1159-1160); the user takes the recommended option, so the note becomes 'user: skip' and _left_behind (1516) no longer lists it. From round 3 a re-raise graded nice-to-have is default-skipped with no question, with the same loss",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: _recommended returns follow-up for a challenged finding last left for a follow-up"
         }
       ]
     }
