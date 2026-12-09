@@ -1,0 +1,647 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "8cb227f35471a0427323600c54d05a59063480cb",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:116",
+      "title": "git check-ignore has no -- before the path: a directory whose name starts with - is read as an option",
+      "note": "Traced: the argv at line 115 has no `--`. This needs an unusual directory name. The setup refuses safely, and the one-token fix is `--` before the path.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:115",
+      "reproduces_when": ".qs/settings.local.json = {\"worktrees_dir\": \"-wt\"} with /-wt/ in .gitignore: git gets `check-ignore -q -wt/QS_0`, exits 129, and the setup exits 2 'could not check…'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/launchers/claude.py:_worktrees_dirs",
+      "title": "The sweep only knows the default and the current directory: ghosts under an earlier non-default setting are never swept",
+      "note": "The code does what the ghost Contract says (default dir plus current dir). The story's Risks ('Ghosts after a second change of directory', with `claude rm` as the remedy) and its Out of scope ('A record of the directories used in the past') already accept this limit. Nothing is lost. Changing it would change a Contract, so the user decides: keep the recorded decision (default), or record past directories.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/claude.py:740",
+      "reproduces_when": "worktrees_dir /A when QS_42 was set up, then changed to /B, then /A/QS_42 deleted by hand: its session is not swept",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/utils.py:get_worktree_dir",
+      "title": "get_worktree_dir now raises SettingsError and follows the current settings; callers outside setup_task get neither the catch nor the worktree_of_branch fallback",
+      "note": "Under scripts/, the only caller of get_worktree_dir is setup_task.py:458 (grep), which has the worktree_of_branch fallback and runs after check_worktrees_dir. finish_task, cleanup_worktree and the sweep do not call it; claude.py no longer imports it.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/setup_task.py:458",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:93-110",
+      "title": "[discuss] unignored_problem compares paths case-sensitively on a case-insensitive filesystem (macOS APFS)",
+      "note": "Traced: realpath keeps the case as written, and commonpath (lines 105 and 110) compares strings exactly. This needs a path written in the wrong case, which the story does not claim to handle. Decide the fix, since the options behave differently: os.path.samefile on the existing ancestors, case-folding on case-insensitive volumes, or asking git (rev-parse --show-toplevel) about the nearest existing ancestor.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:103",
+      "reproduces_when": "macOS APFS: worktrees_dir \".GIT/wt\" with /.GIT/wt/ added to .gitignore (worktrees created inside the real .git), or an absolute worktrees_dir that writes the main checkout's path in another case (an unignored nested dir accepted with no git call)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Compare with os.path.samefile on the existing ancestors."
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/project_settings.py:112",
+      "title": "A directory-only ignore rule at the QS_* level (/wt/QS_*/) does not match the probe path <dir>/QS_0",
+      "note": "Real, but harmless: the setup stops before creating anything and gives a line (/wt/) that works. Nothing is lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:115",
+      "reproduces_when": "worktrees_dir \"wt\" with only `/wt/QS_*/` in .gitignore: the probe wt/QS_0 does not exist, the dir-only pattern does not match, and the setup refuses",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:69-73",
+      "title": "A worktrees_dir holding a lone surrogate passes validation and later raises UnicodeEncodeError, not SettingsError",
+      "note": "Re-graded up from nice-to-have. The validation at line 71 rejects NUL for this very reason but lets a lone surrogate through. realpath then raises a ValueError that is not caught at claude.py:742, against the ghost Contract ('settings that cannot be read leave default_worktrees_dir'). It needs a crafted hand-edited file, so should-fix and not must-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:71",
+      "reproduces_when": ".qs/settings.local.json = {\"worktrees_dir\": \"../wt\\ud800\"}: setup_task dies with a traceback in unignored_problem's realpath, and the sweep stops in _worktrees_dirs (claude.py:742, only SettingsError caught), so no ghost of the default dir is removed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:458",
+      "title": "The setup reads the settings twice: the validated directory is thrown away and re-read later outside any try",
+      "note": "Cheaper: check_worktrees_dir (setup_task.py:189) resolves the directory at line 193 and discards it, and line 458 reads both files again via get_worktree_dir. Have check_worktrees_dir return the directory it validated and use `directory / branch` at line 458: one read, and the value unignored_problem checked is the one used.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:193",
+      "reproduces_when": ".qs/settings.local.json edited during a --new/--auto setup, between check_worktrees_dir (line 423) and get_worktree_dir (line 458): an uncaught SettingsError after the issue is created, or an unchecked directory passed to worktree-setup.sh",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:457-458",
+      "title": "[discuss] worktree_of_branch takes a prunable entry (directory gone) as the task's worktree",
+      "note": "Behaves as specified: the worktree_of_branch Contract says 'whether or not its directory still exists', and the story puts a hand-deleted worktree without prune Out of scope ('the setup fails on git's error, as today'). The failure is the same as with B. The user decides: keep it (default), skip `prunable` entries, or prune first. Either fix changes the Contract.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/utils.py:161",
+      "reproduces_when": "QS_N created under A, A deleted by hand without `git worktree prune`, worktrees_dir set to B, setup re-run for N: A is passed to the script and git fails with 'already used by worktree'",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/qs/setup_task.py:445",
+      "title": "[discuss] A --no-worktree setup does read the settings, through its sweep; the AC-5 test cannot see it",
+      "note": "AC-5 and the setup Contract ('with --no-worktree, the settings are never read') are not met on every branch-only setup. test_no_worktree_reads_no_settings (test_setup_task.py:1407) stays green only because the sweep swallows the planted error. The ghost Contract makes the sweep read the settings, so the two Contracts conflict. Decide: either the branch-only sweep skips the settings, or C-10/AC-5, project-settings.md, phase-protocols.md and the setup_task docstring are reworded to 'bad settings never stop a branch-only setup'. Either way the test must fail on a read.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/launchers/claude.py:742",
+      "reproduces_when": "`python scripts/qs/setup_task.py 42 --no-worktree`: sweep_and_warn (setup_task.py:445) → _sweep → ghosts → _worktrees_dirs → project_settings.worktrees_dir → load. In the test, the AssertionError planted in load is swallowed by sweep()'s catch-all (claude.py:822)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Reword C-10/AC-5, project-settings.md, phase-protocols.md and the setup_task docstring to 'bad settings never stop a branch-only setup'; the test fails if they do (stop or break the sweep)."
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:65",
+      "title": "Deeply nested JSON raises RecursionError, which escapes SettingsError: setup traceback, and the sweep removes no ghost at all",
+      "note": "Traced: line 65 catches only ValueError. The edge-case hunter's 'deep nesting becomes a SettingsError' holds only for a nesting that parses, which then fails 'not a JSON object'. This needs a pathological file, so should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:65",
+      "reproduces_when": ".qs/settings.local.json holding '[' * 100000: json.loads raises RecursionError (a RuntimeError), so setup_task prints a traceback, and _worktrees_dirs (claude.py:743) lets it escape, so the sweep removes no ghost of the default dir",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:71",
+      "title": "[discuss] worktrees_dir is refused when it contains a NUL, a rule the contract does not state",
+      "note": "Re-graded down from must-fix. The extra rule only refuses strings that no filesystem accepts as a path; no normal-use value behaves differently, and it guards _worktrees_dirs' realpath. Decide: write the NUL rule into Contract C-2 and project-settings.md (recommended), or drop the check.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:71",
+      "reproduces_when": "worktrees_dir \"a\\u0000b\" in either file: SettingsError, where the load Contract lists only 'not a non-empty string'",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Write the NUL rule into Contract C-2 and project-settings.md."
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_setup_task.py:1330",
+      "title": "The isolated-git set-up and the settings writer are re-typed in three test files instead of shared",
+      "note": "Duplicates: the git_repo fixture (test_project_settings.py:187) already builds an isolated real repo, and it also clears GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE/GIT_COMMON_DIR, which the copy at test_setup_task.py:1330-1337 omits. _write (test_project_settings.py:36) already writes .qs/<name>, re-typed as _settings (test_setup_task.py:1281) and inline at test_sweep.py:470, :487 and :501. Move both into tests/qs/conftest.py.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_project_settings.py:187",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/launchers/test_sweep.py:513",
+      "title": "test_worktree_of_branch builds its own repository under the developer's global git configuration",
+      "note": "Duplicates: make_repo (tests/qs/_gitrepo.py:60) already gives a real repo with a base commit on main under an isolated git config (GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM). Its Repo.git('worktree', 'add', …) and Repo.clone as main replace the -c identity, the `branch --show-current` call and the main fixture's unisolated `git init`.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/launchers/test_sweep.py:514",
+      "reproduces_when": "a developer whose global git config sets commit.gpgsign=true or core.hooksPath runs the test: the base commit is signed or hooked",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/utils.py:148",
+      "title": "worktree_of_branch is one more inline parser of git worktree list --porcelain",
+      "note": "Duplicates claim refuted. _registered_branch answers the reverse question (path → branch, resolved paths). It calls subprocess.run directly, which the story's implementer notes rule out for this lookup (the setup tests fake utils.run), and it does not exclude the main checkout. It cannot be called in place. A shared parser would be a refactor of three modules outside this story.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/cleanup_worktree.py:116",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:420",
+      "title": "main_dir is an Optional resolved in two places only to keep a read-only call after the blocker check",
+      "note": "Simpler form refuted: calling get_main_worktree once before the blocker check changes a behaviour. In a branch-only setup, the git call would run before the blocker stop, which test_setup_task.py:445-446 asserts against. The story moved that call earlier only for setups that need a worktree.",
+      "verdict": "REFUTED",
+      "evidence": "tests/qs/test_setup_task.py:445",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/worktree-setup.sh:50",
+      "title": "WORKTREES_ARG is a third name for one string (WORKTREES_ARG -> WORKTREES_DIR_RAW -> WORKTREES_DIR)",
+      "note": "Simpler: WORKTREES_ARG (line 50) is copied unchanged to WORKTREES_DIR_RAW (line 60), then to WORKTREES_DIR (line 70). Strip the trailing slashes straight into WORKTREES_DIR and use it for `mkdir -p` and `cd … && pwd -P`; drop WORKTREES_ARG and WORKTREES_DIR_RAW. Same behaviour.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:60",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_setup_task.py:1343",
+      "title": "[discuss] Altitude: the test restores the real subprocess.run globally, undoing the guard _nothing_runs set",
+      "note": "Deeper fix: project_settings.subprocess and setup_task.subprocess are the same module, so line 1343 undoes the no_call guard that _nothing_runs set at line 1298. In this test, a direct subprocess.run (the worktree-setup.sh or claude call) would run for real instead of failing. Make _nothing_runs (line 1288) install one fake that passes only `git … check-ignore` to the real run. Tagged [discuss]: confirm this test-helper change.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_setup_task.py:1343",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Make _nothing_runs install one fake that passes only git check-ignore to the real run."
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/project_settings.py:54",
+      "title": "_read is a third copy of 'read an optional JSON-object file'",
+      "note": "Duplicates claim refuted. _read_settings warns and returns None, while the Contract requires load to raise a SettingsError that names the file and to check worktrees_dir per file. project_settings must also stay standard-library-only and is imported by utils, so it cannot import claude.py. Reuse would mean rewriting claude.py's reader, not calling it.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/launchers/claude.py:210",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    }
+  ]
+}
