@@ -2836,6 +2836,8 @@ def test_followups_lists_late_should_fix(led: Ledger) -> None:
             "title": "late one",
             "blocked": True,
             "round": 3,
+            "source": "qs-review-edge-case-hunter",
+            "verdict": "CONFIRMED",
             "severity": "should-fix",
             "where": "a.py:3",
             "note": None,

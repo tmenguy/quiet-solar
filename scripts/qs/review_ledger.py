@@ -1474,6 +1474,8 @@ def _finding_item(f: dict[str, Any], why: str) -> dict[str, Any]:
         "title": f["title"],
         "blocked": True,
         "round": f["round"],
+        "source": f["source"],
+        "verdict": f["verdict"],
         "severity": f["severity"],
         "where": f["where"],
         "note": f["note"],

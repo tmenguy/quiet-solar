@@ -319,10 +319,10 @@ python scripts/qs/review_ledger.py followups --issue [[ task_issue ]]
    issue already covers
    (`gh issue list --state open --search '<keywords>' --json number,title`
    → "tracked by #Y"). A `user-follow-up` candidate is recommended for
-   filing: the user already chose it. So is a confirmed
-   `qs-review-fit-auditor` finding found from round 3 on (a broken
-   rule, a duplicate, a leftover, a simpler or cheaper form): it is
-   neither cosmetic nor speculative.
+   filing: the user already chose it. So is a candidate whose `source`
+   is `qs-review-fit-auditor` and whose `verdict` is `CONFIRMED`, found
+   from round 3 on (a broken rule, a duplicate, a leftover, a simpler
+   or cheaper form): it is neither cosmetic nor speculative.
 2. **Show the drafts, then ask once.** For each issue to file: its
    title, its kind (`bug` when an item is a defect, else `feature`) and
    a body that is understood without opening QS-[[ task_issue ]] —
