@@ -63,7 +63,8 @@ commits nothing and never switches the main checkout's branch.
 **Writes**: the story, `docs/stories/QS-<N>.story.md` — written as soon as
 the first discussion converges, rewritten on every change, committed at
 FINALIZE; the review record, `docs/stories/QS-<N>.plan-review.md`,
-when a review ran (findings, their state, the alignment answers). May
+when a review or the alignment check ran (findings, their state, the
+alignment answers). May
 write explanation pages under `.qs/explain/` (gitignored). On the user's
 yes: follow-up issues, and a split ([split.md](split.md)).
 **Output**: a story with `Problem`, `Goal`, `Decisions`, `Contracts`,

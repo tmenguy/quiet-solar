@@ -17,7 +17,7 @@ loop runs a bug roster.
 **Runs on**: the worktree.
 **Input**: the issue (from the task facts).
 **Writes**: the diagnosis story, `docs/stories/QS-<N>.story.md`, and its
-review record when a review ran; on the user's yes, an Iceberg issue
+review record when a review or the alignment check ran; on the user's yes, an Iceberg issue
 (`kind:feature,target:product`, a sub-issue carrying
 `Supersedes #<N>`) and follow-up issues.
 **Output**: root cause, fix plan (the files it expects to touch, its
