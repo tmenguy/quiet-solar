@@ -1,0 +1,447 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "2a67b64b7327c0f05314ef7fa04c19a8f43cc620",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "12868d11e713aa4abf1980c1747cf62e9092031e",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/qs/project_settings.py:173",
+      "title": "[discuss] A name too long still passes when a directory above it does not exist yet",
+      "note": "Traced: _MISSING includes FileNotFoundError, so the walk at project_settings.py:173-174 climbs past the long name when an earlier part of the path is missing, and the issue is filed before the late failure that QS-518 set out to remove. project-settings.md now says a too-long name is refused. This is the user's call because the obvious fix, comparing each missing name's length with os.pathconf(ancestor, 'PC_NAME_MAX'), is the alternative that Decision 5 rejected. The options are: (a) add that length check and a test with a missing parent; (b) keep Decision 5 and limit the doc and story claim to a too-long name under an existing directory.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:173",
+      "reproduces_when": "worktrees_dir = <writable dir>/missing/<'x'*256>/wt with <writable dir>/missing absent: lstat stops with ENOENT at 'missing' on every ancestor up to <writable dir>, so uncreatable_problem returns None; setup_task --new files the issue, then mkdir -p fails in worktree-setup.sh",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Add the name-length check: compare each missing name's length with os.pathconf(ancestor, 'PC_NAME_MAX'), plus a test with a missing parent"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_settings.py:185"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:465",
+      "title": "[discuss] A kept worktree that worktree-setup.sh rebuilds in place skips the check on its parent",
+      "note": "Real but rare: it needs a partial worktree and a parent that cannot be written at the same time. The cleanliness gate at worktree-setup.sh:163-246 means only a clean checkout is lost; the commits stay on the branch. Before this PR the same case was refused up front. The fix changes the Contracts entry 'skipped only when kept and its folder exists'. The options are: (a) always run check_creatable(work.parent), which keeps AC-1 but also refuses a healthy kept worktree under a read-only parent; (b) keep the skip and accept this late failure.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:147",
+      "reproduces_when": "QS_42 is listed at <settings dir>/QS_42 with no upstream (an earlier push -u failed) and a clean tree, and <settings dir> is mode 0o500: setup_task.py 42 skips check_creatable (setup_task.py:465), fetches and sweeps, then worktree-setup.sh:255 runs 'git worktree remove --force', which empties the folder but cannot remove it from the read-only parent, and the setup exits 1",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Always run check_creatable(work.parent) for an issue number or --auto, a kept worktree included"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:465"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:465",
+      "title": "A kept path that exists but is not a folder skips the check",
+      "note": "Not verified. The check would not catch this case anyway: check_creatable looks at work.parent, which exists and can usually be written. The late failure comes from the file named QS_42, not from the skipped check.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/project_settings.py:158",
+      "title": "The total path length of the worktree itself is not checked",
+      "note": "Not verified: a worktrees path of about 1020 bytes is not something the story claims to handle (it covers a name over 255 bytes, not PATH_MAX).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_setup_task.py:1405",
+      "title": "test_a_name_too_long_stops_a_new_setup duplicates the test above it",
+      "note": "Duplicates: test_a_directory_that_cannot_be_created_stops_the_setup (tests/qs/test_setup_task.py:1382-1402) has the same body: main checkout, _nothing_runs, --new argv, exit 2 and the error. Only worktrees_dir and the detail substring differ. Merge them into one parametrized test with a 'file' case that carries the root skip as marks=, as _UNUSABLE_CASES does, and a 'name too long' case without it, so AC-5 keeps 'without the root skip'.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_setup_task.py:1382",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_setup_task.py:1381"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:462",
+      "title": "kept and listed is not None are tested twice to narrow the type",
+      "note": "Simpler: at setup_task.py:463-465 the 'listed is not None' test is repeated only to narrow the type for mypy. Write kept = listed if listed is not None and listed.name == branch else None; work = kept or worktrees / branch; if not args.new and not (kept is not None and work.exists()): check_creatable(work.parent). A Path is always truthy, so the behaviour is the same.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:463",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:464"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "AC-7",
+      "title": "[discuss] quality_gate.py --impacted is not green, from a test this PR does not touch",
+      "note": "AC-7 is not met as written, so the grid makes this must-fix. The cause is main commit 868b7e16 (models.py:39-40 set frontier to Opus), not this PR, and fixing it here would be outside QS-518's scope. The options are: (a) accept AC-7 as met for this change set (the PR body already flags the known failure); (b) fix models.py or test_models.py on main first, then re-run the gate.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/models.py:40",
+      "reproduces_when": "python scripts/qs/quality_gate.py --impacted at head 2a67b64b: extra_tests runs tests/qs/test_models.py:122, which fails because MODELS['frontier'] == MODELS['deep'] == 'claude-opus-5-5'",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: The user fixes models.py or test_models.py on main first, then the gate is re-run"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_models.py:120"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:183",
+      "title": "[discuss] The name-length check counts bytes, but APFS counts PC_NAME_MAX in characters",
+      "note": "The code compares UTF-8 bytes (len(os.fsencode(name))) with PC_NAME_MAX. The reviewer's mkdir test on this Mac shows the APFS limit counts characters. I could not run it, so the verdict is PLAUSIBLE. This is a new false refusal caused by the F-001 fix. It needs a non-ASCII name of 256 bytes or more below a missing directory. Nothing is created before the stop, and creating the directory by hand works around it. Decision for the user: (a) count characters on darwin and bytes elsewhere; (b) refuse only when the name is over the limit in both bytes and characters (a non-ASCII name over the byte limit on Linux then fails late, as before the PR); (c) keep the byte count and accept the rare false refusal on macOS. Options (a) and (b) need a non-ASCII test case.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/project_settings.py:185",
+      "reproduces_when": "on macOS (APFS), worktrees_dir = <writable dir>/missing/<'中' * 100>/wt with 'missing' absent: the 300-byte, 100-character name is refused as longer than 255 bytes, although mkdir -p would create it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-518.story.md:154",
+      "title": "The story's Design pseudo-code still skips the check for a kept worktree that exists",
+      "note": "The contradiction is real but involves no runtime scenario: the Design line still says 'not (kept and work.exists())', while the Contracts and setup_task.py:465 run the check whenever not args.new. Editing that one line fixes it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:846",
+      "title": "check_creatable looks at the parent only, so a whole path over PATH_MAX passes",
+      "note": "Not verified. This re-raises F-004 (total path length, default-skipped in round 1). It counts as NEW only because project_settings.py changed in that region since then (the F-001 name check), and that change does not touch path length. It needs a worktrees_dir of about 1020 bytes, which the story does not claim to handle. The proposed guard would not cover files deeper in the checkout either.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:213",
+      "title": "check_creatable repeats the stop block of check_worktrees_dir",
+      "note": "Duplicates: the repeated code is the two-line output_json({...}); sys.exit(2) stop that setup_task.py uses at :204, :208, :217, :245, :250 and :421. It is the file's idiom, not a mechanism. The cited copy is inline in check_worktrees_dir, so nothing could be called in its place. The fit-auditor's own rule excludes a duplicate of 'a line or two'.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/setup_task.py:208",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    }
+  ]
+}

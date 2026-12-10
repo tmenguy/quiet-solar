@@ -39,8 +39,11 @@ the main checkout's caches,
 renders the agents, pins the next phase and starts its session (not
 with `--no-worktree`).
 **Refuses** (exit 2, nothing created) project settings that cannot be
-used, a worktrees directory that cannot be created, or one inside the
-repository that git does not ignore; bad settings never stop a branch-only setup (`--no-worktree`).
+used, a worktrees directory inside the repository that git does not
+ignore, or a directory the task's worktree cannot be created in: the
+settings directory, or the parent of a worktree git already lists for
+the task, which a re-run keeps (the settings directory is then not
+checked); bad settings never stop a branch-only setup (`--no-worktree`).
 **Stops** (exit 3, nothing created) on an open blocker or one closed as
 "not planned", unless `--despite-blockers`; or when `--auto` finds
 nothing to start. See [issue-links.md](issue-links.md).

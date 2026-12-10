@@ -117,9 +117,9 @@ def test_every_class_has_a_model() -> None:
     assert set(models.MODELS) == models.CLASSES
 
 
-def test_frontier_is_not_the_deep_model() -> None:
-    """The judgment agents and the hunters do not share a model."""
-    assert models.MODELS["frontier"] != models.MODELS["deep"]
+def test_frontier_names_a_model() -> None:
+    """The frontier class holds a model id, any one: it may be the deep model too (QS-518, the user's choice)."""
+    assert isinstance(models.MODELS["frontier"], str) and models.MODELS["frontier"].strip()
     assert models.CLAUDE_CLI_FLOOR == (2, 1, 280)
 
 
