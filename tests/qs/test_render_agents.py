@@ -17,7 +17,6 @@ passes an explicit ``templates_dir``.
 
 from __future__ import annotations
 
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -38,6 +37,8 @@ sys.path.insert(0, str(REPO_ROOT / "scripts" / "qs"))
 import models  # type: ignore[import-not-found]  # noqa: E402
 import render_agents as r  # type: ignore[import-not-found]  # noqa: E402
 import task_names  # type: ignore[import-not-found]  # noqa: E402
+
+from tests.qs.test_task_names import STANDALONE  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Synthetic-template helpers
@@ -569,19 +570,21 @@ def test_registry_invariants() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _render_real(tmp_path: Path, *, bound: bool, labels: list[str] | None = None) -> Path:
+def _render_real(
+    tmp_path: Path, *, bound: bool, labels: list[str] | None = None, issue: int = 42, names=None
+) -> Path:
     if bound and labels is not None:
         out = tmp_path / ("bound-" + "-".join(lbl.replace(":", "_") for lbl in labels))
     else:
         out = tmp_path / ("bound" if bound else "unbound")
     if bound:
         ctx = r.build_render_context(
-            tmp_path, bound=True, issue=42, title="A title",
+            tmp_path, bound=True, issue=issue, title="A title",
             labels=labels if labels is not None else ["kind:feature", "target:factory"],
-            fetch=False,
+            fetch=False, names=names,
         )
     else:
-        ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
+        ctx = r.build_render_context(tmp_path, bound=False, fetch=False, names=names)
     r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
     return out
 
@@ -679,29 +682,17 @@ def test_render_with_another_prefix_writes_no_qs(tmp_path: Path, monkeypatch) ->
     """
     monkeypatch.setattr(r, "_current_branch", lambda wd: None)
     zz = task_names.TaskNames("ZZ")
-    work = tmp_path / "work"
-    work.mkdir()
-    contexts = {
-        "unbound": r.build_render_context(work, bound=False, fetch=False, names=zz),
-        "bound": r.build_render_context(
-            work, bound=True, issue=7, title="A title", labels=["kind:feature", "target:factory"],
-            fetch=False, names=zz,
-        ),
-    }
-    standalone = re.compile(r"(?<![A-Za-z0-9])QS(?![A-Za-z0-9])")
-    for mode, ctx in contexts.items():
-        out = tmp_path / mode
-        r.render_all(work, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
-        agents = out / ".claude" / "agents"
+    plans = {}
+    for bound in (False, True):
+        agents = _render_real(tmp_path, bound=bound, issue=7, names=zz) / ".claude" / "agents"
         texts = {f.name: f.read_text() for f in agents.glob("*.md")}
         assert texts
-        assert {name: standalone.findall(text) for name, text in texts.items() if standalone.search(text)} == {}
+        assert {name: STANDALONE.findall(text) for name, text in texts.items() if STANDALONE.search(text)} == {}
         assert "the ZZ pipeline" in texts["qs-create-plan.md"]
         assert "ZZ_FINDINGS" in texts["qs-implement-setup-task.md"]
-    plan = (tmp_path / "bound" / ".claude" / "agents" / "qs-create-plan.md").read_text()
-    assert "git add docs/stories/ZZ-7.story.md" in plan
-    plan = (tmp_path / "unbound" / ".claude" / "agents" / "qs-create-plan.md").read_text()
-    assert "git add docs/stories/ZZ-<N>.story.md" in plan
+        plans[bound] = texts["qs-create-plan.md"]
+    assert "git add docs/stories/ZZ-7.story.md" in plans[True]
+    assert "git add docs/stories/ZZ-<N>.story.md" in plans[False]
 
 
 def test_unbound_render_prints_placeholders(tmp_path: Path) -> None:

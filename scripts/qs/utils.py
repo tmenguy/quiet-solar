@@ -244,10 +244,6 @@ def read_issue(issue: int, fields: str = "labels", *, stdin: int | None = None) 
 # ---------------------------------------------------------------------------
 
 
-# Stories live under docs/stories/ (owned by ``task_names``; re-exported).
-STORY_DIR = task_names.STORY_DIR
-
-
 def find_story_file(issue: int) -> Path | None:
     """Return the story file for an issue, or ``None`` if not found."""
     root = get_repo_root()

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import ast
 import re
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -83,10 +85,27 @@ def test_another_prefix_gives_every_name_with_it() -> None:
     assert names.story_path(7) == "docs/stories/ZZ-7.story.md"
 
 
+def test_task_names_loads_only_re() -> None:
+    """The session guard imports it before its cheap checks, on every shell command: no heavy import."""
+    probe = (
+        "import sys; sys.path.insert(0, sys.argv[1]); import task_names; "
+        "print(sorted(m for m in ('dataclasses', 'inspect', 'typing') if m in sys.modules))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-I", "-S", "-c", probe, str(SCRIPTS_QS)], capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == "[]"
+
+
 def test_task_names_is_immutable() -> None:
     names = _tn().TaskNames("ZZ")
     with pytest.raises(AttributeError):
-        names.prefix = "QS"  # type: ignore[misc]
+        names.prefix = "QS"
+    with pytest.raises(AttributeError):
+        names._prefix = "QS"
+    with pytest.raises(AttributeError):
+        names.other = 1
+    assert names.prefix == "ZZ"
 
 
 # --------------------------------------------------------------------------- #
@@ -180,6 +199,8 @@ def script_offences(path: Path) -> list[str]:
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
             if STANDALONE.search(EXEMPT.sub("", node.value)):
                 offences.append(f"{path.name}:{node.lineno}: writes the prefix in {node.value[:60]!r}")
+        elif isinstance(node, ast.ImportFrom) and any(alias.name == "PROJECT_PREFIX" for alias in node.names):
+            offences.append(f"{path.name}:{node.lineno}: imports PROJECT_PREFIX")
         elif isinstance(node, ast.Name) and node.id == "PROJECT_PREFIX":
             offences.append(f"{path.name}:{node.lineno}: reads PROJECT_PREFIX")
         elif isinstance(node, ast.Attribute) and node.attr == "PROJECT_PREFIX":
@@ -212,7 +233,9 @@ def test_no_script_writes_the_prefix() -> None:
         ('x = "QS_SESSIONS_DIR"', False),
         ('x = "(QS-332: a past task)"', False),
         ('x = "QSDataHandler qs-sessions"', False),
-        ("from task_names import PROJECT_PREFIX", False),
+        ("from task_names import PROJECT_PREFIX", True),
+        ("from task_names import PROJECT_PREFIX as P\nx = P + '_7'", True),
+        ("from task_names import names", False),
         ("x = PROJECT_PREFIX", True),
         ("x = task_names.PROJECT_PREFIX", True),
         ("x = names.prefix", True),

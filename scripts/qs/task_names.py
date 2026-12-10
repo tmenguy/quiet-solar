@@ -21,7 +21,6 @@ launchers and the per-command session guard import it.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
 
 PROJECT_PREFIX = "QS"
 STORY_DIR = "docs/stories"
@@ -36,23 +35,27 @@ def _number(text: str) -> int | None:
         return None
 
 
-@dataclass(frozen=True)
 class TaskNames:
-    """The task names of a project whose prefix is ``prefix``.
+    """The task names of a project whose prefix is ``prefix``; immutable.
 
     An ``issue`` is a number, or a placeholder such as ``"<N>"``: the names
     are then the forms a message or a template writes. The prefix is not
-    validated here; it is escaped in the patterns.
+    validated here; it is escaped in the patterns. A plain class, not a
+    dataclass: the session guard imports this module on every shell command.
     """
 
-    prefix: str
-    _branch: re.Pattern[str] = field(init=False, repr=False, compare=False)
-    _session: re.Pattern[str] = field(init=False, repr=False, compare=False)
+    __slots__ = ("_prefix",)
 
-    def __post_init__(self) -> None:
-        escaped = re.escape(self.prefix)
-        object.__setattr__(self, "_branch", re.compile(rf"{escaped}_([0-9]+)"))
-        object.__setattr__(self, "_session", re.compile(rf"{escaped}_([0-9]+) (\S+)(?: |$)"))
+    def __init__(self, prefix: str) -> None:
+        object.__setattr__(self, "_prefix", prefix)
+
+    def __setattr__(self, name: str, value: object) -> None:
+        raise AttributeError(f"TaskNames is immutable: cannot set {name}")
+
+    @property
+    def prefix(self) -> str:
+        """The project's prefix."""
+        return self._prefix
 
     # -- built ---------------------------------------------------------------
 
@@ -108,7 +111,7 @@ class TaskNames:
 
     def issue_from_branch(self, name: str) -> int | None:
         """The issue of the task branch ``name``, matched in full, or ``None``."""
-        match = self._branch.fullmatch(name)
+        match = re.fullmatch(rf"{re.escape(self._prefix)}_([0-9]+)", name)
         return None if match is None else _number(match.group(1))
 
     def issue_from_dir(self, name: str) -> int | None:
@@ -121,7 +124,7 @@ class TaskNames:
         The branch name, a space, a word without spaces, then a space or the
         end of the name; any text may follow.
         """
-        match = self._session.match(name)
+        match = re.match(rf"{re.escape(self._prefix)}_([0-9]+) (\S+)(?: |$)", name)
         if match is None:
             return None
         issue = _number(match.group(1))
