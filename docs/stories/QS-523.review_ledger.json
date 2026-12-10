@@ -59,6 +59,24 @@
         "F-014": "duplicate",
         "F-005": "duplicate"
       }
+    },
+    {
+      "n": 4,
+      "head": "3ce88482f636a118f5cef8d76c1de98998e371a6",
+      "added": true,
+      "mode": "full",
+      "flags": [
+        "force-full"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-021": "new",
+        "F-022": "new",
+        "F-012": "duplicate",
+        "F-019": "duplicate",
+        "F-005": "duplicate",
+        "F-014": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -259,6 +277,12 @@
           "from": "rejected",
           "to": "rejected",
           "note": "duplicate: qs-review-edge-case-hunter (C-8)"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-4)"
         }
       ]
     },
@@ -509,6 +533,12 @@
           "from": "rejected",
           "to": "rejected",
           "note": "duplicate: qs-review-correctness-hunter (C-1)"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-1)"
         }
       ]
     },
@@ -589,6 +619,12 @@
           "from": "rejected",
           "to": "rejected",
           "note": "duplicate: qs-review-edge-case-hunter (C-6)"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-5)"
         }
       ]
     },
@@ -759,6 +795,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-2)"
         }
       ]
     },
@@ -790,6 +832,74 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:317-321",
+      "title": "[discuss] The alignment check's own bookkeeping edits cancel the D8 advisory skip",
+      "note": "This is the Contract as written: story:121-123 says 'a change made during the alignment check cancels the skip'. Harmless: the cost is one advisory question (yes / ship anyway), and nothing is lost. In a plan, a durable routing that adds a task and an AC arguably deserves the review offer. Changing it would change that Contract entry. Decide: only an answer that differs from the story cancels the skip, or every edit does (today). For the record, commit 3ce88482 resolves F-018: :237-240 now reads 'no follow-up question … a durable decision is still marked and routed, and the story's Follow-ups entries are still offered', and story:130-135 matches.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:320-321",
+      "reproduces_when": "The user picks Finalize from the next-step question on a story with a durable decision. The alignment check writes '(durable → <doc>)' on its Decisions row (:239, :272), and in a plan also adds a task and an AC (:285-286). That is a new version, so the skip is cancelled (:320-321) and 'run a review before shipping?' is asked.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/phase-protocols.md:65-66, docs/workflow/lanes/bug-product.md:19-20",
+      "title": "Docs still say the review record exists or is committed only 'when a review ran' (stale after F-017)",
+      "note": "True, but it is documentation only, with no runtime scenario: no agent decides from these lines, and the planner follows _planner.md.j2:266-267 and :341-342. phase-protocols.md:65-66 and bug-product.md:20 still say 'when a review ran'. A one-phrase fix: 'when a review or the alignment check ran'. For the record, commit 3ce88482 resolves F-017: :341-342 now skips 'git add <record>' only when the record does not exist (no review run and the alignment check skipped).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
