@@ -1,0 +1,262 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "80deb2e5ef8fcdc2c9693fbdfb35180933f13997",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/worktree-setup.sh:282-288",
+      "title": "[discuss] Two registrations on the branch make STALE_WORKTREE a multi-line path: wrong failure and a bogus unlock hint",
+      "note": "Real: the awk at :284 prints one line per matching block. It needs a hand-run `git worktree add -f`, which the story does not claim to handle, and before this PR that state also failed (only the message is now misleading), so it is should-fix. Tagged [discuss]. Options: (a) loop over the paths and remove each missing one, (b) act on the first missing match only, (c) stop with a message that names the duplicate registrations.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:284",
+      "reproduces_when": "A/QS_5 deleted with rm -rf, then `git worktree add -f /elsewhere/QS_5 QS_5` by hand (the story's own probe says this leaves the stale registration listed on the branch), then setup_task.py 5 with the settings pointing at B (not /elsewhere): the awk prints both paths, `[ ! -e \"A/QS_5\\n/elsewhere/QS_5\" ]` is true, `git worktree remove --force` on the two-line string fails, and the script exits 1 with the locked-volume hint and a two-line `git worktree unlock` path",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: loop over the listed paths and remove each missing one"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_setup_task.py:1484",
+      "title": "`assert not old.exists()` in test_a_listed_worktree_whose_path_is_gone_follows_the_settings can never fail",
+      "note": "The assertion is vacuous even against the code before the fix. The fake script creates nothing, render_all is faked, and sessions.sessions_dir (launchers/sessions.py:58) writes nothing into a missing work_dir, so `old` never exists. The assertions on calls[-1][-1] and worktree_path still check AC-5, so there is no runtime scenario and this is nice-to-have.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_setup_task.py:1485",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_setup_task.py:1472",
+      "title": "test_a_listed_worktree_whose_path_is_gone_follows_the_settings duplicates test_existing_worktree_wins_over_the_settings",
+      "note": "Duplicates: test_existing_worktree_wins_over_the_settings (tests/qs/test_setup_task.py:1448) has the same setup (main/old/new, write_settings, _worktree_setup(settings=True), _listed_elsewhere, _main with _with_worktree_list) and the same two assertions. A third parametrized case (listed 'QS_42', directory not created -> new), with the mkdir at :1461 gated on it, covers the path-gone branch. AC-5 names the separate test as its 'Verified by', so merging the tests changes an acceptance criterion. Options: merge and update AC-5, or keep the separate test as the story names it.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_setup_task.py:1448-1469",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: merge into test_existing_worktree_wins_over_the_settings as a third case, update AC-5"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/worktree-setup.sh:285",
+      "title": "[discuss] 'Gone' is tested as 'path does not exist', while git counts a worktree prunable when <path>/.git is missing",
+      "note": "Traced: a recreated directory without .git is kept by setup_task and fails in the tracked-worktree arm, as it did before this PR. A directory recreated after deletion is a case the story does not claim, so this is should-fix. The '[ ! -e ]' test is written into the Contracts and a Decision (R1-10), so changing it is the user's call. Options: keep 'path exists' as decided, or test '<path>/.git' (or the porcelain 'prunable' line) in both setup_task.py and the script, with the dirty-directory guard applied to the recreated directory.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:124",
+      "reproduces_when": "A/QS_42 deleted with rm -rf, then the directory is recreated without its .git file (e.g. a process still running in it writes A/QS_42/.claude/...), then setup_task.py 42: listed.exists() is true (setup_task.py:469), so the script gets A. The existing-directory arm sees a tracked worktree, rev-parse fails, and the script exits 1 with 'metadata may be corrupted' (worktree-setup.sh:124-131). The new step at :285 is never reached",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: gone = <path>/.git missing, in setup_task.py and the script"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/worktree-setup.sh:205-271 with 285-300",
+      "title": "[discuss] A worktree moved by hand (not deleted) is destroyed and rebuilt instead of repaired",
+      "note": "Raised from nice-to-have: gitignored files (.env, local configs) are lost with no error. Before this PR, setup_task passed A (the listed path), so B was never touched. The reviewer's 'the rm -rf happened before too' holds only for a by-hand script run. A hand-moved worktree is not a case the story claims, so this is should-fix. Tagged [discuss]. Options: run `git worktree repair` when B/<branch>/.git points at this branch's registration, refuse with a message naming `git worktree repair`, or accept the rebuild.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:269",
+      "reproduces_when": "worktrees_dir changed from A to B, then `mv A/QS_42 B/QS_42` with a clean tree and no stash, then setup_task.py 42: setup_task passes B because listed A/QS_42 is missing (setup_task.py:469). In the script, B/QS_42 is not in the porcelain (IS_TRACKED no) and its .git file works, so the dirty check passes. `rm -rf B/QS_42` at :269 drops its gitignored files, and the new step then rebuilds with exit 0",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: git worktree repair when the directory's .git file points at this repository"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/worktree-setup.sh:297-300",
+      "title": "Comment claims a registration on the branch proves the local branch is the real one: false when refs/heads/<branch> was deleted",
+      "note": "Traced, but harmless. It needs a ref deleted under a registration (`git branch -D` refuses a branch a worktree uses). The script stops before the push, nothing is lost (origin keeps the commits), and the next run recovers through the partial-state arm.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:311",
+      "reproduces_when": "refs/heads/QS_42 removed with `git update-ref -d` while its deleted worktree is still registered, and origin/QS_42 has commits: show-ref fails (:311), the branch is recreated from origin/main (:320), WORKTREE_RECOVERED=no skips the reset, and the script exits 1 at :533",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:484-486",
+      "title": "[discuss] Pre-existing: the failure detail prefers stderr, so the script's stdout error after `git worktree add` is lost",
+      "note": "Pre-existing, so at most should-fix, and the user decides. The Contracts also fix 'detail unchanged: stderr, or stdout when stderr is empty', so a fix changes a Contract. Options: fix it here (e.g. join stdout and stderr in the detail, or send the script's own error lines to stderr), or open a follow-up issue.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:487",
+      "reproduces_when": "setup_task.py 42 after rm -rf <dir>/QS_42 with no prune, local QS_42 holding a commit and origin/QS_42 a different one: `git worktree add` (worktree-setup.sh:317) writes 'Preparing worktree ...' to stderr, the divergence error goes to stdout (:533-539), and the detail at setup_task.py:487 keeps only the stderr",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: left for a follow-up"
+        }
+      ]
+    }
+  ]
+}
