@@ -1,0 +1,297 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "458f2cae850c04598dfb7595b52c13550d8c27dd",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "tests/qs/test_models.py:122",
+      "title": "[discuss] AC-6 not met: the pre-commit gate is red",
+      "note": "AC-6 is not met as written, but this PR did not cause it: the failing test comes from main (868b7e16, models.py:39-40). The diff touches neither models.py nor test_models.py, and the PR body says QS-518 fixes it. Decide: wait for QS-518 and rebase, fix or mark the models test here, or accept a red AC-6 for a reason outside this PR.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_models.py:122",
+      "reproduces_when": "python scripts/qs/quality_gate.py --impacted on this branch: scripts/qs/models.py:39-40 set both 'deep' and 'frontier' to claude-opus-5-5 (main commit 868b7e16), so test_frontier_is_not_the_deep_model fails",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Rebase after QS-518 merges and rerun the gate"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:186-190",
+      "title": "[discuss] TRIAGE contract: the next-step sentence is not placed after the round-2 paragraph",
+      "note": "Graded down from must-fix. The sentence is the last one of the round-2 paragraph, not a paragraph of its own. It still comes after all the round-2 text, as Design's 'A new sentence after it' says, and AC-3 holds. An agent behaves the same either way, so it is harmless. Decide: add a paragraph break before 'Every review ends with the next-step question' (one-line edit), or leave it.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:186-190",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:36",
+      "title": "[discuss] Hand-off launches the implement session even when the FINALIZE commit or push failed",
+      "note": "The text has no stop on a failed commit or push. The removed Start it / Not now question was the only pause before the launch. A failed push is not normal use, and the session still runs in the same worktree with the local commit, so nothing is lost: should-fix. Decide (tagged [discuss]): add 'When the commit or the push fails, show the error and stop: no banner, no hand-off' before the banner, or keep the launch and report the push failure next to it.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:338-345",
+      "reproduces_when": "At FINALIZE, git push -u origin QS_<N> is rejected (non-fast-forward, offline, expired auth) or the commit fails. The prompt has no stop rule, and the handoff macro (_macros.md.j2:36) runs next_step.py --launch 'without asking' after the 'committed and pushed' banner.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Stop on failure: on a failed commit or push, show the error and stop, no banner, no launch"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/phase-protocols.md:11",
+      "title": "phase-protocols.md says setup's hand-off uses next_step.py --launch with a no-launch opt-out; setup has neither",
+      "note": "Graded down to nice-to-have. The 'Either way' sentence is false for setup, but no agent acts on it: qs-setup-task.md.j2 follows setup_task.py and --no-worktree, and the same doc's setup section (lines 33-40) is correct. The old text was already loose here. Fix: say the plan's hand-off runs next_step.py --launch (or omits --launch on an opt-out) and setup_task.py starts setup's session itself.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/phase-protocols.md:11-16",
+      "reproduces_when": "A reader of phase-protocols.md looks for setup's next_step.py --launch call or its 'without --launch' opt-out. Setup launches through setup_task.py (scripts/qs/setup_task.py:516-532), which has no --launch flag; its only opt-out is --no-worktree (:392).",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:39-42",
+      "title": "[discuss] Opt-out window limited to the finalize request or FINALIZE; an earlier 'don't start it' is ignored",
+      "note": "This follows D12 as written, and nothing is lost: an unwanted background session starts. Decide (tagged [discuss]): keep D12's window, or extend the opt-out to any earlier statement in the session.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:39-42",
+      "reproduces_when": "In DISCUSS the user says 'finalize tonight, implement tomorrow', then later picks Finalize. The opt-out covers only 'in their request to finalize or during FINALIZE', so the session launches.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2 (Advisory questions / Next-step question)",
+      "title": "[discuss] A 'finalize' typed as the free answer to the next-step question: advisory skip ambiguous",
+      "note": "The prompt settles this. A free answer 'is read as plain language' (:127), and the skip needs Finalize to be 'picked' from the question (:314-315). A typed 'finalize' is therefore a plain-language finalize, which per D8 still gets the advisory questions. At worst one extra question is asked.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:127",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2 (Next-step question)",
+      "title": "Order sentence names three labels for two slots without 'the recommended one removed'",
+      "note": "'The two others follow in the order Review, keep, Finalize' already excludes the recommended option: 'the two others' are the two not placed first. The question also has exactly three options (:107-108), so Finalize cannot be listed twice.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:121-124",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/agents/test_planner_variants.py (_in_order)",
+      "title": "_in_order docstring promises first-occurrence order; code checks a weaker property",
+      "note": "The docstring promises more than the code checks. The current rendered text is unaffected. Fix: reword the docstring, or also assert text.index(fragment) == found.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_planner_variants.py:121-125",
+      "reproduces_when": "A future edit puts one AC-2 fragment before an earlier rule and again after it. text.find(fragment, position + 1) finds the later copy, so the test passes while AC-2's first-occurrence order is broken.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ]
+}
