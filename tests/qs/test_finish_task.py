@@ -1339,3 +1339,27 @@ def test_bad_settings_stop_the_finish_before_anything(env: Env, capsys, name: st
     assert captured.err == ""
     assert env.gh.gh == []
     assert_untouched(env)
+
+
+@pytest.mark.real_task_names
+def test_a_session_added_meanwhile_stays_in_the_kept_record(zz_env: Env, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review F-001: the record is trimmed under its lock from its current content, not from the copy read first."""
+    import cleanup_worktree  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    env = zz_env
+    record = _zz_record(env)
+    late = {"phase": "implement-task", "id": "dddd4444", "session_id": "dddd4444-full", "title": "ZZ_7 implem late"}
+    remove_session = env.module.claude_launcher.remove_session
+
+    def remove_and_hand_off(session: str, timeout: int = 0) -> str | None:
+        with sessions.locked(record):
+            current = sessions.load(record)
+            current["sessions"].append(late)
+            sessions.save(record, current)
+        return remove_session(session, timeout)
+
+    monkeypatch.setattr(env.module.claude_launcher, "remove_session", remove_and_hand_off)
+    monkeypatch.setattr(cleanup_worktree, "remove_worktree", lambda work_dir: "refusing to remove it: no proof")
+    assert finish(env, capsys)["status"] == "error"
+    assert [entry["id"] for entry in sessions.read(record)[0]["sessions"]] == ["bbbb2222", "dddd4444"]

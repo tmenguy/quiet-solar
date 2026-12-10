@@ -565,3 +565,49 @@ def test_the_fixture_answers_qs_without_reads(monkeypatch: pytest.MonkeyPatch, t
     _no_git(monkeypatch)
     assert _tn().names(tmp_path / "anything").prefix == "QS"
     assert _tn().names(main=tmp_path).prefix == "QS"
+
+
+# --------------------------------------------------------------------------- #
+# QS-521 review round 1
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.real_task_names
+def test_every_reader_takes_the_main_checkout_git_lists(tmp_path: Path, git_main: Path) -> None:
+    """F-003: the main checkout is the first worktree git lists, as the setup and the finish find it, not the
+    parent of the git common dir. In a --separate-git-dir layout git lists the git directory itself."""
+    project = tmp_path / "proj"
+    (tmp_path / "elsewhere").mkdir()
+    git_dir = tmp_path / "elsewhere" / "x.git"
+    subprocess.run(["git", "init", "-q", f"--separate-git-dir={git_dir}", str(project)], check=True)
+    (project / "sub").mkdir()
+    listed = subprocess.run(
+        ["git", "-C", str(project), "worktree", "list", "--porcelain"], capture_output=True, text=True, check=True
+    ).stdout.splitlines()[0].removeprefix("worktree ")
+    assert _ps().main_checkout_of(project / "sub") == Path(listed).resolve() == git_dir.resolve()
+    write_settings(git_dir, {"project_prefix": "ZZ"})
+    assert _tn().names(project / "sub").prefix == "ZZ"
+    assert _tn().names(main=Path(listed)).prefix == "ZZ"
+
+
+@pytest.mark.real_task_names
+def test_an_empty_path_is_the_current_directory(zz_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """F-004: "" is ".", as ``Path("")`` is: not a directory that does not exist."""
+    monkeypatch.chdir(zz_repo)
+    assert _tn().names("").prefix == "ZZ"
+    assert _tn().names(main="").prefix == "ZZ"
+
+
+@pytest.mark.real_task_names
+def test_an_existing_file_is_not_a_directory_not_found(zz_repo: Path) -> None:
+    """F-004: only a path that does not exist is ``DirectoryNotFound``; a file is in no repository git can name."""
+    path = zz_repo / "a-file"
+    path.write_text("x")
+    assert _tn().names(path).prefix == "QS"
+
+
+def test_stop_fields_label_the_two_errors() -> None:
+    """F-008: one place chooses the stop's label."""
+    ps = _ps()
+    assert _tn().stop_fields(ps.SettingsError("x: bad")) == {"error": "bad project settings", "detail": "x: bad"}
+    assert _tn().stop_fields(ps.DirectoryNotFound("y: gone")) == {"error": "directory not found", "detail": "y: gone"}

@@ -444,8 +444,9 @@ def main(argv: list[str] | None = None) -> int:
         help="Worktree to render into (default: current working directory).",
     )
     args = parser.parse_args(argv)
+    # Without --work-dir, the current directory; one that is gone stops here (QS-521 D14), before os.getcwd().
+    names = task_names.require_names(args.work_dir or None)
     work_dir = args.work_dir or os.getcwd()
-    names = task_names.require_names(work_dir)
 
     try:
         written = render_all(work_dir, context=build_render_context(work_dir, names=names))

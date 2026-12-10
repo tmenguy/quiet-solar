@@ -159,12 +159,11 @@ class Stop(Exception):
 
 class SettingsStop(Stop):
     """The project settings cannot give the task's names (QS-521): the run ends ``error`` with ``error`` and
-    ``detail``, the two keys of the stop the other scripts print."""
+    ``detail``, the two keys of the stop the other scripts print (``task_names.stop_fields``)."""
 
-    def __init__(self, error: str, detail: str) -> None:
-        super().__init__("error", f"{error}: {detail}. Nothing was touched.")
-        self.error = error
-        self.detail = detail
+    def __init__(self, exc: Exception) -> None:
+        self.fields = task_names.stop_fields(exc)
+        super().__init__("error", f"{self.fields['error']}: {self.fields['detail']}. Nothing was touched.")
 
 
 class _BadArguments(Exception):
@@ -236,7 +235,10 @@ def _command(task: Task, args: argparse.Namespace, *extra: str) -> str:
 
 def resolve_task(work_dir: str | None) -> Task:
     """The worktree, its branch and the main checkout; refuse what is not a task's worktree."""
-    start = Path(work_dir or os.getcwd())
+    try:
+        start = Path(work_dir or os.getcwd())
+    except FileNotFoundError:
+        raise SettingsStop(project_settings.DirectoryNotFound("the current directory no longer exists")) from None
     top = _git(start, "rev-parse", "--show-toplevel") if start.is_dir() else None
     if top is None or top.returncode != 0 or not top.stdout.strip():
         raise Stop("error", f"{start} is not a git work tree")
@@ -252,8 +254,7 @@ def resolve_task(work_dir: str | None) -> Task:
     try:
         names = task_names.names(main=main_dir)
     except project_settings.SettingsError as exc:
-        error = "directory not found" if isinstance(exc, project_settings.DirectoryNotFound) else "bad project settings"
-        raise SettingsStop(error, str(exc)) from None
+        raise SettingsStop(exc) from None
     branch = _git(worktree, "branch", "--show-current").stdout.strip()
     issue = names.issue_from_branch(branch) if branch else None
     if branch in PROTECTED_BRANCHES or issue is None:
@@ -501,10 +502,8 @@ def _remove_sessions(task: Task, done: list[str]) -> tuple[Path | None, str | No
                 f"Warning: the session {entry['title']} could not be removed ({error}); "
                 f"remove it with claude rm {entry['id']}."
             )
-    if removed:
-        with sessions.locked(path):
-            record["sessions"] = [entry for entry in record["sessions"] if entry["id"] not in removed]
-            sessions.save(path, record)
+    # Under the record's lock, from its current content: a hand-off may have added a session meanwhile.
+    sessions.drop_sessions(path, removed)
     return path, own
 
 
@@ -743,7 +742,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         result = finish(args)
     except SettingsStop as stop:
-        result = {**_result(stop.status, stop.message), "error": stop.error, "detail": stop.detail}
+        result = {**_result(stop.status, stop.message), **stop.fields}
     except Stop as stop:
         result = _result(stop.status, stop.message)
     except Exception as exc:  # noqa: BLE001 — every outcome is a JSON object

@@ -44,8 +44,8 @@ for each agent (its `model` replaces the context's override). A
 | `task_ledger` | the review ledger path, `docs/stories/QS-519.review_ledger.json`; placeholder with `<N>` |
 | `task_review_record` | the plan-review record path, `docs/stories/QS-519.plan-review.md`; placeholder with `<N>` |
 | `project_prefix` | the project's prefix (`project_prefix` of `.qs/settings.json`, `QS` here): the name of the pipeline, and of heredoc markers (`[[ project_prefix ]]_LEDGER`) |
-| `branch_form`, `ref_form` | always the placeholders `QS_<N>` and `QS-<N>`, for prose about any task |
-| `parent_story_form` | always `docs/stories/QS-<parent>.story.md` |
+| `branch_form`, `ref_form` | the placeholders `<prefix>_<N>` and `<prefix>-<N>` built from the project's prefix (`QS_<N>`, `QS-<N>` here), for prose about any task |
+| `parent_story_form` | `docs/stories/<prefix>-<parent>.story.md`, from the project's prefix |
 | `model` | per agent, the model id the policy resolves (or the caller's override) |
 | `effort` | per agent, the thinking effort of its model class, or `None` |
 | `stem`, `template` | the agent's name (`qs-<name>`) and its template's file name |

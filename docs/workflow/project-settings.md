@@ -63,10 +63,19 @@ are built by `scripts/qs/task_names.py` from this value.
   stops before an issue, a branch or a worktree is created, with or
   without `--no-worktree`. `finish_task.py` ends `error` with the same
   `error` and `detail` keys in its object, and touches nothing. A
-  directory given to a script that no longer exists (a removed
-  worktree, a `--work-dir` or `--root` that is gone) stops it the same
-  way with `"error": "directory not found"`, whose detail names the
-  directory.
+  directory a script works on that no longer exists — a `--work-dir` or
+  `--root` that is gone, or a current directory that was removed — stops
+  it the same way with `"error": "directory not found"`, whose detail
+  names the directory. Two scripts check their `--work-dir` first and
+  keep their own message: `cleanup_worktree.py` ("Worktree directory
+  does not exist", exit 0) and `finish_task.py` ("… is not a git work
+  tree"); the finish stops with `directory not found` for a current
+  directory that is gone.
+- **The main checkout** is the first worktree `git worktree list`
+  gives, for every script, from any of the repository's directories. In
+  a `--separate-git-dir` layout git lists the git directory there, not
+  the working tree: the settings are then looked for in the git
+  directory, and such a layout is not supported.
 - **The exceptions**:
   - the archive guard (`session_guard.py`) reads the settings only in a
     directory named like a task worktree, and with a file that cannot

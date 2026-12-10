@@ -210,3 +210,43 @@ def test_the_help_works_with_a_broken_settings_file(repo: Repo, script: str) -> 
     result = repo.run(script, "--help")
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith("usage:")
+
+
+def _gone_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    gone = tmp_path / "gone-cwd"
+    gone.mkdir()
+    monkeypatch.chdir(gone)
+    gone.rmdir()
+
+
+@pytest.mark.real_task_names
+@pytest.mark.parametrize("script", ["render_agents", "sweep_sessions"])
+def test_a_gone_current_directory_stops_the_script(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], script: str
+) -> None:
+    """Review F-005 (D14): the stop, not a traceback, when the script's directory is the current one and it is gone."""
+    import importlib
+
+    module = importlib.import_module(script)
+    monkeypatch.setattr(sys, "argv", [f"{script}.py"])
+    _gone_cwd(tmp_path, monkeypatch)
+    with pytest.raises(SystemExit) as exc:
+        module.main([]) if script == "render_agents" else module.main()
+    assert exc.value.code == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "directory not found"
+    assert "current directory" in out["detail"]
+
+
+@pytest.mark.real_task_names
+def test_a_gone_current_directory_stops_the_finish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import finish_task  # type: ignore[import-not-found]
+
+    _gone_cwd(tmp_path, monkeypatch)
+    assert finish_task.main(["--wait", "0"]) == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["status"] == "error"
+    assert out["error"] == "directory not found"
+    assert "current directory" in out["detail"]

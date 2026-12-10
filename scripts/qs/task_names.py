@@ -163,14 +163,14 @@ def names(where: str | os.PathLike[str] | None = None, *, main: str | os.PathLik
     import project_settings  # type: ignore[import-not-found]  # noqa: PLC0415 - keep the import of this module light
 
     if main is not None:
-        root: str | os.PathLike[str] | None = _existing(main, project_settings)
+        root: str | os.PathLike[str] | None = _existing(main)
     else:
         if where is None:
             try:
                 where = os.getcwd()
             except FileNotFoundError:
                 raise project_settings.DirectoryNotFound("the current directory no longer exists") from None
-        root = project_settings.main_checkout_of(_existing(where, project_settings))
+        root = project_settings.main_checkout_of(_existing(where))
     prefix = None if root is None else project_settings.project_prefix(root)
     found = TaskNames(prefix or PROJECT_PREFIX)
     if _project is None:
@@ -178,11 +178,23 @@ def names(where: str | os.PathLike[str] | None = None, *, main: str | os.PathLik
     return found
 
 
-def _existing(directory: str | os.PathLike[str], project_settings: object) -> str | os.PathLike[str]:
-    """``directory``, or ``DirectoryNotFound`` naming it when it is not an existing directory."""
-    if not os.path.isdir(directory):
-        raise project_settings.DirectoryNotFound(f"{directory}: directory not found")  # type: ignore[attr-defined]
-    return directory
+def _existing(directory: str | os.PathLike[str]) -> str:
+    """``directory`` (``""`` is ``"."``, as for :class:`pathlib.Path`), or ``DirectoryNotFound`` naming it when
+    nothing exists there; an existing path that is not a directory is left to git, which places it nowhere."""
+    import project_settings  # type: ignore[import-not-found]  # noqa: PLC0415 - already loaded by names()
+
+    path = os.fspath(directory) or "."
+    if not os.path.exists(path):
+        raise project_settings.DirectoryNotFound(f"{path}: directory not found")
+    return path
+
+
+def stop_fields(exc: Exception) -> dict[str, str]:
+    """The ``error`` and ``detail`` of the stop for the ``project_settings.SettingsError`` ``exc``."""
+    import project_settings  # type: ignore[import-not-found]  # noqa: PLC0415
+
+    error = "directory not found" if isinstance(exc, project_settings.DirectoryNotFound) else "bad project settings"
+    return {"error": error, "detail": str(exc)}
 
 
 def require_names(
@@ -203,9 +215,9 @@ def require_names(
         import json  # noqa: PLC0415
         import sys  # noqa: PLC0415
 
-        error = "directory not found" if isinstance(exc, project_settings.DirectoryNotFound) else "bad project settings"
-        print(json.dumps({"error": error, "detail": str(exc)}, indent=2))
-        print(f"error: {error}: {exc}", file=sys.stderr)
+        fields = stop_fields(exc)
+        print(json.dumps(fields, indent=2))  # as utils.output_json prints it: utils imports this module
+        print(f"error: {fields['error']}: {fields['detail']}", file=sys.stderr)
         raise SystemExit(2) from None
 
 

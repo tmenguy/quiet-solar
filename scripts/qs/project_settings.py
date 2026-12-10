@@ -185,9 +185,28 @@ def git_common_dir(path: Path) -> Path | None:
 
 
 def main_checkout_of(path: str | Path) -> Path | None:
-    """The main checkout of the repository ``path`` is in: the parent of its git common dir; else ``None``."""
-    common = git_common_dir(Path(path))
-    return None if common is None else common.parent
+    """The main checkout of the repository ``path`` is in, resolved; else ``None`` (git fails or cannot run).
+
+    The first worktree ``git worktree list --porcelain`` gives, as the setup
+    and the finish find it: in a ``--separate-git-dir`` layout the parent of
+    the git common dir is not the main checkout (review F-003 of QS-521).
+    ``git -C`` names the directory, so no ``cwd=``.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(path), "worktree", "list", "--porcelain"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    if result.returncode != 0:
+        return None
+    for line in result.stdout.splitlines():
+        if line.startswith("worktree "):
+            return Path(os.path.realpath(line.removeprefix("worktree ")))
+    return None
 
 
 def unignored_problem(main: str | Path, directory: Path, probe: str) -> str | None:

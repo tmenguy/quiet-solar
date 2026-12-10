@@ -41,12 +41,13 @@ from utils import main_checkout_of, output_json  # type: ignore[import-not-found
 
 def main() -> None:
     argparse.ArgumentParser(description="Remove the background sessions whose worktree is gone.").parse_args()
+    # The project of the current directory; a current directory that is gone stops here (QS-521 D14).
+    task_names.require_names()
     here = os.getcwd()
     main_dir = main_checkout_of(here)
     if main_dir is None:
         output_json({"error": "not in a git repository", "detail": f"{here} is in no git repository"})
         sys.exit(1)
-    task_names.require_names(main=main_dir)
     result = claude_launcher.sweep(main_dir)
     lines = list(result["lines"])
     if result["listing_error"] is not None:
