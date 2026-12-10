@@ -28,7 +28,10 @@ a branch-only setup (``--no-worktree``): it does not check the worktrees
 directory, and its sweep falls back on the default one. The worktree is
 ``QS_<N>`` in the
 directory the settings give, unless git already lists one for branch
-``QS_<N>`` in a directory of that name: that one is kept, wherever it is.
+``QS_<N>`` in a directory of that name: that one is kept, wherever it is,
+while it holds its ``.git`` (QS-517: one deleted, or recreated without it,
+is rebuilt in the settings' directory, ``worktree-setup.sh`` clearing its
+registration).
 Whether the directory the worktree is in, or will be created in, can be
 created is checked on that directory only (QS-518): with ``--new`` on the
 settings directory, before the issue is filed; otherwise right after git
@@ -70,6 +73,7 @@ no pick).
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -365,6 +369,14 @@ def _worktree_kept(stdout: str, branch: str) -> bool:
     return any(line.startswith("Worktree ") and line.endswith(suffix) for line in _lines(stdout))
 
 
+def _holds_git(path: Path) -> bool:
+    """Whether ``path`` holds a worktree: its ``.git`` exists (QS-517). An unreadable directory cannot be told
+    and counts as holding one: ``worktree-setup.sh`` stops on its permissions, and nothing is taken for gone."""
+    if path.is_dir() and not os.access(path, os.R_OK | os.X_OK):
+        return True
+    return (path / ".git").exists()
+
+
 _RECOVERY_LINES = ("Removing tracked worktree to recover...", "Removing stale directory to recover...")
 _REMOVAL_FAILED = ("Error: 'git worktree remove --force' failed on ", ".")
 
@@ -470,11 +482,14 @@ def main() -> None:
     if main_dir is not None and worktrees is not None:
         assert names is not None  # read with main_dir when a worktree is wanted
         branch = names.branch(issue)
-        # A worktree git already lists for the branch, under its own name, is the task's wherever it is: the
-        # settings only place the new ones (QS-514). Asked here, read-only, before anything is created: the
-        # directory the worktree is in, or will be created or rebuilt in, must be creatable (QS-518).
+        # A worktree git already lists for the branch, under its own name, is the task's wherever it is, while
+        # it holds its .git: the settings place the new ones (QS-514) and those that lost it (QS-517: deleted,
+        # or recreated since). Asked here, read-only, before anything is created: the directory the worktree
+        # is in, or will be created or rebuilt in, must be creatable (QS-518).
         listed = worktree_of_branch(branch, main_dir)
-        work = listed if listed is not None and listed.name == branch else worktrees / branch
+        work = worktrees / branch
+        if listed is not None and listed.name == branch and _holds_git(listed):
+            work = listed
         if not args.new:
             check_creatable(work.parent)
 
@@ -504,9 +519,11 @@ def main() -> None:
     else:
         # The worktree worked out, and its directory checked, before anything was created.
         assert work is not None  # set with main_dir when a worktree is wanted
-        # Absent before the run, the worktree is fresh whatever the script answers.
-        # A failed run also made it fresh when it had removed it to rebuild it.
-        worktree_absent = not work.exists()
+        # Absent before the run, the worktree is fresh whatever the script answers:
+        # a path without .git held none (QS-517 F-011: the script may remove a
+        # directory recreated there). A failed run also made it fresh when it had
+        # removed it to rebuild it.
+        worktree_absent = not _holds_git(work)
         setup_script = main_dir / "scripts" / "worktree-setup.sh"
         result = subprocess.run(
             ["bash", str(setup_script), branch, str(work.parent)],
