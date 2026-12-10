@@ -44,8 +44,9 @@ trap _qs_cleanup_tmpfiles EXIT
 # Do NOT exclude `.gitignore`, `.gitattributes`, `.gitmodules` —
 # if those are loose in a stale directory, the operator probably
 # wants to know before we wipe them.
-# QS-517 F-010: `|| true` — under pipefail, `head` closing the pipe early
-# makes `find` die of SIGPIPE, which would abort the script with no message.
+# QS-517 F-010: under pipefail, `head` closing the pipe early makes `find`
+# die of SIGPIPE (status 141), which is not a failure here. Any other `find`
+# failure fails the function (F-019): the check fails closed before an rm -rf.
 _qs_visible_content() {
     local skip=(.git .DS_Store __pycache__ .pytest_cache .mypy_cache .ruff_cache .tox)
     if [ "${2:-}" != "strict" ]; then
@@ -55,7 +56,7 @@ _qs_visible_content() {
     for name in "${skip[@]}"; do
         args+=(! -name "$name")
     done
-    { find "$1" -mindepth 1 -maxdepth 1 "${args[@]}" -print 2>/dev/null || true; } | head -5
+    { find "$1" -mindepth 1 -maxdepth 1 "${args[@]}" -print 2>/dev/null || [ $? -eq 141 ]; } | head -5
 }
 
 if [ $# -ne 2 ]; then
@@ -207,8 +208,9 @@ while IFS= read -r entry; do
         [ "${entry%% *}" = "L" ] && _qs_unlock_hint "$listed"
         if [ ! -d "$listed" ]; then
             CONTENT="(not a readable directory)"
-        else
-            CONTENT="$(_qs_visible_content "$listed" strict)"
+        elif ! CONTENT="$(_qs_visible_content "$listed" strict)"; then
+            echo "Error: could not list the content of ${listed}." >&2
+            exit 1
         fi
         if [ -n "$CONTENT" ]; then
             {

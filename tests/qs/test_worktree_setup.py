@@ -394,3 +394,23 @@ def test_a_moved_worktree_with_relative_paths_is_repaired(repo: Repo, deeper: bo
     assert "was moved here by hand" in res.stdout
     assert (b / "QS_42" / "config" / "local.yaml").read_text() == "mine\n"
     assert _listed(repo, "QS_42") == [str(b / "QS_42")]
+
+
+def test_a_failed_content_check_removes_nothing(repo: Repo) -> None:
+    """QS-517 F-019: the content check before `rm -rf` fails closed: a `find` that fails (not a SIGPIPE) stops the
+    setup with a message, and the recreated directory is left as it is."""
+    assert repo.setup("QS_42").returncode == 0
+    old = repo.worktrees / "QS_42"
+    (listed,) = _listed(repo, "QS_42")
+    shutil.rmtree(old)
+    (old / "__pycache__").mkdir(parents=True)
+    shim = repo.root / "shim"
+    shim.mkdir()
+    (shim / "find").write_text("#!/bin/sh\nexit 1\n")
+    (shim / "find").chmod(0o755)
+    repo.env = {**repo.env, "PATH": f"{shim}:{repo.env['PATH']}"}
+    res = repo.setup("QS_42")
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert f"Error: could not list the content of {listed}." in res.stderr.splitlines(), res.stderr
+    assert (old / "__pycache__").is_dir()
+    assert _listed(repo, "QS_42") == [listed]
