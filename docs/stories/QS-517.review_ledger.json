@@ -820,5 +820,24 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-019"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this PR after the review loop (commit e6941df1): only SIGPIPE is tolerated, test_a_failed_content_check_removes_nothing"
+    },
+    {
+      "keys": [
+        "F-007",
+        "F-017",
+        "F-018",
+        "F-020"
+      ],
+      "outcome": "dropped",
+      "reason": "the user chose to fix only what must be fixed now and leave the rest: pre-existing (F-007, F-018), an exotic permission state (F-017), speculative (F-020)"
+    }
   ]
 }
