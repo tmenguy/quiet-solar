@@ -25,6 +25,12 @@ directory the settings give, unless git already lists one for branch
 while it holds its ``.git`` (QS-517: one deleted, or recreated without it,
 is rebuilt in the settings' directory, ``worktree-setup.sh`` clearing its
 registration).
+Whether the directory the worktree is in, or will be created in, can be
+created is checked on that directory only (QS-518): with ``--new`` on the
+settings directory, before the issue is filed; otherwise right after git
+is asked for the listed worktree, still before anything is created, on
+the kept worktree's parent when there is one, since the script may
+rebuild it there.
 Before any branch or worktree, the issue's blockers are checked: an open
 blocker, or one closed as "not planned", stops the setup for the user's
 decision, unless ``--despite-blockers``.
@@ -193,20 +199,27 @@ def check_links(issue: int, despite: bool) -> str:
 
 def check_worktrees_dir(main_dir: Path) -> Path:
     """The worktrees directory the settings of ``main_dir`` give, checked (QS-514); called before anything is
-    created. Stops with exit 2 when the settings cannot be read, or name a directory that cannot hold the
-    worktrees: inside the main checkout and not ignored, or one that cannot be created."""
+    created. Stops with exit 2 when the settings cannot be read, or name a directory inside the main checkout
+    that git does not ignore. Whether it can be created is checked only when a worktree is created in it
+    (:func:`check_creatable`, QS-518)."""
     try:
         directory = project_settings.worktrees_dir(main_dir)
     except project_settings.SettingsError as exc:
         output_json({"error": "bad project settings", "detail": str(exc)})
         sys.exit(2)
-    problem = project_settings.unignored_problem(
-        main_dir, directory, task_names.names().branch(0)
-    ) or project_settings.uncreatable_problem(directory)
+    problem = project_settings.unignored_problem(main_dir, directory, task_names.names().branch(0))
     if problem is not None:
         output_json({"error": "worktrees directory not usable", "detail": problem})
         sys.exit(2)
     return directory
+
+
+def check_creatable(directory: Path) -> None:
+    """Stop with exit 2 when ``directory``, where a worktree will be created, cannot be created (review F-023)."""
+    problem = project_settings.uncreatable_problem(directory)
+    if problem is not None:
+        output_json({"error": "worktrees directory not usable", "detail": problem})
+        sys.exit(2)
 
 
 def pick_auto() -> tuple[int, str]:
@@ -433,7 +446,8 @@ def main() -> None:
             )
             sys.exit(1)
 
-    # QS-514: bad settings stop every setup that needs a worktree, before anything is created.
+    # QS-514: bad settings stop every setup that needs a worktree, before anything is created. Whether the
+    # directory can be created is checked below, only where a worktree will be created (QS-518).
     main_dir: Path | None = None
     worktrees: Path | None = None
     if not args.no_worktree:
@@ -445,10 +459,26 @@ def main() -> None:
         issue, why = pick_auto()
         header.append(f"Auto-picked #{issue} — {why}")
     elif args.new:
+        if worktrees is not None:
+            # A brand-new issue has no worktree yet: its directory is checked once, before the issue is filed.
+            check_creatable(worktrees)
         issue = create_new(args.title, args.body_file, args.labels.split(","))
     else:
         issue = args.issue_number
     branch = task_names.names().branch(issue)
+
+    work: Path | None = None
+    if main_dir is not None and worktrees is not None:
+        # A worktree git already lists for the branch, under its own name, is the task's wherever it is, while
+        # it holds its .git: the settings place the new ones (QS-514) and those that lost it (QS-517: deleted,
+        # or recreated since). Asked here, read-only, before anything is created: the directory the worktree
+        # is in, or will be created or rebuilt in, must be creatable (QS-518).
+        listed = worktree_of_branch(branch, main_dir)
+        work = worktrees / branch
+        if listed is not None and listed.name == branch and _holds_git(listed):
+            work = listed
+        if not args.new:
+            check_creatable(work.parent)
 
     labels, issue_title = check_declaration(issue)
     links_warning = check_links(issue, args.despite_blockers)
@@ -470,15 +500,8 @@ def main() -> None:
             sys.exit(1)
         work_dir = str(main_dir)
     else:
-        # A worktree git already lists for the branch, under its own name, is the
-        # task's wherever it is, while it holds its .git: the settings place the new
-        # ones (QS-514) and those that lost it (QS-517: deleted, or recreated since),
-        # in the directory checked before anything was created.
-        assert worktrees is not None  # set with main_dir when a worktree is wanted
-        listed = worktree_of_branch(branch, main_dir)
-        work = worktrees / branch
-        if listed is not None and listed.name == branch and _holds_git(listed):
-            work = listed
+        # The worktree worked out, and its directory checked, before anything was created.
+        assert work is not None  # set with main_dir when a worktree is wanted
         # Absent before the run, the worktree is fresh whatever the script answers:
         # a path without .git held none (QS-517 F-011: the script may remove a
         # directory recreated there). A failed run also made it fresh when it had
