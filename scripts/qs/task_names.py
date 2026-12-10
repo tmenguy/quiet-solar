@@ -44,18 +44,14 @@ class TaskNames:
     dataclass: the session guard imports this module on every shell command.
     """
 
-    __slots__ = ("_prefix",)
+    __slots__ = ("prefix",)
+    prefix: str
 
     def __init__(self, prefix: str) -> None:
-        object.__setattr__(self, "_prefix", prefix)
+        object.__setattr__(self, "prefix", prefix)
 
     def __setattr__(self, name: str, value: object) -> None:
         raise AttributeError(f"TaskNames is immutable: cannot set {name}")
-
-    @property
-    def prefix(self) -> str:
-        """The project's prefix."""
-        return self._prefix
 
     # -- built ---------------------------------------------------------------
 
@@ -111,7 +107,7 @@ class TaskNames:
 
     def issue_from_branch(self, name: str) -> int | None:
         """The issue of the task branch ``name``, matched in full, or ``None``."""
-        match = re.fullmatch(rf"{re.escape(self._prefix)}_([0-9]+)", name)
+        match = re.fullmatch(rf"{re.escape(self.prefix)}_([0-9]+)", name)
         return None if match is None else _number(match.group(1))
 
     def issue_from_dir(self, name: str) -> int | None:
@@ -124,7 +120,7 @@ class TaskNames:
         The branch name, a space, a word without spaces, then a space or the
         end of the name; any text may follow.
         """
-        match = re.match(rf"{re.escape(self._prefix)}_([0-9]+) (\S+)(?: |$)", name)
+        match = re.match(rf"{re.escape(self.prefix)}_([0-9]+) (\S+)(?: |$)", name)
         if match is None:
             return None
         issue = _number(match.group(1))

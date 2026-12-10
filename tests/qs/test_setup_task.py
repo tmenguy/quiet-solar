@@ -1350,6 +1350,20 @@ def test_unusable_directory_stops_the_setup(
     assert "/tasks/repo/" in out["detail"]
 
 
+def test_the_ignore_check_asks_about_a_task_worktree(git_main: Path) -> None:
+    """QS-519 D7: git is asked about the worktree of a task (the branch of issue 0), so a rule for the task
+    directories alone is enough; a rule for another prefix is not."""
+    import setup_task
+
+    write_settings(git_main, {"worktrees_dir": "wt"})
+    (git_main / ".gitignore").write_text("/wt/QS_*\n")
+    assert setup_task.check_worktrees_dir(git_main) == git_main / "wt"
+    (git_main / ".gitignore").write_text("/wt/ZZ_*\n")
+    with pytest.raises(SystemExit) as exc:
+        setup_task.check_worktrees_dir(git_main)
+    assert exc.value.code == 2
+
+
 @pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root writes anywhere")
 def test_a_directory_that_cannot_be_created_stops_the_setup(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path

@@ -102,8 +102,6 @@ def test_task_names_is_immutable() -> None:
     with pytest.raises(AttributeError):
         names.prefix = "QS"
     with pytest.raises(AttributeError):
-        names._prefix = "QS"
-    with pytest.raises(AttributeError):
         names.other = 1
     assert names.prefix == "ZZ"
 

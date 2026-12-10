@@ -76,6 +76,10 @@ def _ghost_case(case: str, main: Path, tmp_path: Path, monkeypatch: pytest.Monke
         return _entry(main, name="QS_42 review a b"), main
     if case == "another number":
         return _entry(main, name="QS_43 plan a b"), main
+    if case == "a zero-padded directory":  # QS-519: QS_07 is not the directory of issue 7
+        return _entry(main, 7, cwd=str(_worktree(main, 7).with_name("QS_07"))), main
+    if case == "a zero-padded name and directory":
+        return _entry(main, 7, name="QS_07 plan a b", cwd=str(_worktree(main, 7).with_name("QS_07"))), main
     if case == "outside the worktrees":
         return _entry(main, cwd=str(tmp_path / "elsewhere" / "QS_42")), main
     if case == "worktree exists":
@@ -98,6 +102,8 @@ def _ghost_case(case: str, main: Path, tmp_path: Path, monkeypatch: pytest.Monke
         ("interactive", False),
         ("another name", False),
         ("another number", False),
+        ("a zero-padded directory", False),
+        ("a zero-padded name and directory", False),
         ("outside the worktrees", False),
         ("worktree exists", False),
         ("own session", False),
