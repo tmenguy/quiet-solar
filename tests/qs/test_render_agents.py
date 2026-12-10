@@ -36,6 +36,9 @@ sys.path.insert(0, str(REPO_ROOT / "scripts" / "qs"))
 
 import models  # type: ignore[import-not-found]  # noqa: E402
 import render_agents as r  # type: ignore[import-not-found]  # noqa: E402
+import task_names  # type: ignore[import-not-found]  # noqa: E402
+
+from tests.qs.test_task_names import STANDALONE  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Synthetic-template helpers
@@ -130,6 +133,60 @@ def test_context_branch_qs_number(tmp_path: Path, monkeypatch) -> None:
     assert ctx["issue"] == 42
     assert ctx["facts_state"] == "bound"
     assert ctx["lane"] == "bug-product"
+
+
+def test_context_names_read_their_own_branches(tmp_path: Path, monkeypatch) -> None:
+    """QS-519: the issue is read from the branch by the names given, so another prefix binds its own branch only."""
+    zz = task_names.TaskNames("ZZ")
+    monkeypatch.setattr(r, "_current_branch", lambda wd: "ZZ_7")
+    ctx = r.build_render_context(tmp_path, fetch=False, names=zz)
+    assert ctx["issue"] == 7
+    assert ctx["facts_state"] == "bound"
+    assert ctx["task_branch"] == "ZZ_7"
+    monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_7")
+    ctx = r.build_render_context(tmp_path, fetch=False, names=zz)
+    assert ctx["issue"] is None
+    assert ctx["facts_state"] == "unbound"
+
+
+def test_context_carries_every_task_name(tmp_path: Path) -> None:
+    """QS-519: the seven name variables, bound and unbound, with the project's names by default."""
+    bound = r.build_render_context(tmp_path, bound=True, issue=519, title="T", labels=[], fetch=False)
+    unbound = r.build_render_context(tmp_path, bound=False, fetch=False)
+    assert {key: bound[key] for key in _NAME_KEYS} == {
+        "project_prefix": "QS",
+        "task_ref": "QS-519",
+        "task_ledger": "docs/stories/QS-519.review_ledger.json",
+        "task_review_record": "docs/stories/QS-519.plan-review.md",
+        "branch_form": "QS_<N>",
+        "ref_form": "QS-<N>",
+        "parent_story_form": "docs/stories/QS-<parent>.story.md",
+    }
+    assert {key: unbound[key] for key in _NAME_KEYS} == {
+        "project_prefix": "QS",
+        "task_ref": "QS-<N>",
+        "task_ledger": "docs/stories/QS-<N>.review_ledger.json",
+        "task_review_record": "docs/stories/QS-<N>.plan-review.md",
+        "branch_form": "QS_<N>",
+        "ref_form": "QS-<N>",
+        "parent_story_form": "docs/stories/QS-<parent>.story.md",
+    }
+    assert (bound["task_branch"], bound["task_story"], bound["story_file"]) == (
+        "QS_519",
+        "docs/stories/QS-519.story.md",
+        "docs/stories/QS-519.story.md",
+    )
+
+
+_NAME_KEYS = (
+    "project_prefix",
+    "task_ref",
+    "task_ledger",
+    "task_review_record",
+    "branch_form",
+    "ref_form",
+    "parent_story_form",
+)
 
 
 def test_context_branch_main_is_unbound(tmp_path: Path, monkeypatch) -> None:
@@ -513,19 +570,21 @@ def test_registry_invariants() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _render_real(tmp_path: Path, *, bound: bool, labels: list[str] | None = None) -> Path:
+def _render_real(
+    tmp_path: Path, *, bound: bool, labels: list[str] | None = None, issue: int = 42, names=None
+) -> Path:
     if bound and labels is not None:
         out = tmp_path / ("bound-" + "-".join(lbl.replace(":", "_") for lbl in labels))
     else:
         out = tmp_path / ("bound" if bound else "unbound")
     if bound:
         ctx = r.build_render_context(
-            tmp_path, bound=True, issue=42, title="A title",
+            tmp_path, bound=True, issue=issue, title="A title",
             labels=labels if labels is not None else ["kind:feature", "target:factory"],
-            fetch=False,
+            fetch=False, names=names,
         )
     else:
-        ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
+        ctx = r.build_render_context(tmp_path, bound=False, fetch=False, names=names)
     r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
     return out
 
@@ -613,6 +672,27 @@ def test_implement_prompts_fit_their_line_budget(tmp_path: Path, labels: list[st
     for stem in ("qs-implement-task", "qs-implement-setup-task"):
         count = len((out / ".claude" / "agents" / f"{stem}.md").read_text().splitlines())
         assert count <= 500, f"{stem}: {count} lines"
+
+
+def test_render_with_another_prefix_writes_no_qs(tmp_path: Path, monkeypatch) -> None:
+    """QS-519 AC-5: with another prefix, every rendered agent writes it, and none writes ``QS``.
+
+    ``work_dir`` is outside any repository and the branch is patched away, so
+    no real branch name reaches the render.
+    """
+    monkeypatch.setattr(r, "_current_branch", lambda wd: None)
+    zz = task_names.TaskNames("ZZ")
+    plans = {}
+    for bound in (False, True):
+        agents = _render_real(tmp_path, bound=bound, issue=7, names=zz) / ".claude" / "agents"
+        texts = {f.name: f.read_text() for f in agents.glob("*.md")}
+        assert texts
+        assert {name: STANDALONE.findall(text) for name, text in texts.items() if STANDALONE.search(text)} == {}
+        assert "the ZZ pipeline" in texts["qs-create-plan.md"]
+        assert "ZZ_FINDINGS" in texts["qs-implement-setup-task.md"]
+        plans[bound] = texts["qs-create-plan.md"]
+    assert "git add docs/stories/ZZ-7.story.md" in plans[True]
+    assert "git add docs/stories/ZZ-<N>.story.md" in plans[False]
 
 
 def test_unbound_render_prints_placeholders(tmp_path: Path) -> None:

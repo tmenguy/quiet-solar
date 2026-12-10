@@ -20,6 +20,42 @@ model never substitutes them itself. Values that change during the task
 come from `python scripts/qs/context.py` at runtime. Outside a task branch
 the facts render as placeholders (`<N>`, `QS_<N>`, `<worktree>`).
 
+## Render variables
+
+Every template can use these variables. `build_render_context` resolves
+them once per render, except the last four rows, which `render_all` sets
+for each agent (its `model` replaces the context's override). A
+"placeholder" is what an unbound render prints.
+
+| Variable | Holds |
+|---|---|
+| `branch` | the worktree's current branch, or `None` |
+| `issue`, `title`, `labels` | the bound task's issue number, title and labels, or `None` |
+| `lane`, `kind`, `target` | the lane and its two axes, from the labels, or `None` |
+| `worktree` | the absolute path of the worktree rendered for |
+| `story_file` | the bound task's story path, or `None` |
+| `facts_state` | `bound`, `unbound`, or `lookup_failed` (the issue's labels could not be read) |
+| `phase_words` | the word of each phase in session titles and hand-off buttons, by phase name |
+| `task_issue` | the issue number; placeholder `<N>` |
+| `task_branch` | the task branch, `QS_519`; placeholder `QS_<N>` |
+| `task_worktree` | the worktree path; placeholder `<worktree>` |
+| `task_story` | the story path, `docs/stories/QS-519.story.md`; placeholder with `<N>` |
+| `task_ref` | the task's reference, `QS-519`, as in commit subjects and PR titles; placeholder `QS-<N>` |
+| `task_ledger` | the review ledger path, `docs/stories/QS-519.review_ledger.json`; placeholder with `<N>` |
+| `task_review_record` | the plan-review record path, `docs/stories/QS-519.plan-review.md`; placeholder with `<N>` |
+| `project_prefix` | the project's prefix, `QS`: the name of the pipeline, and of heredoc markers (`[[ project_prefix ]]_LEDGER`) |
+| `branch_form`, `ref_form` | always the placeholders `QS_<N>` and `QS-<N>`, for prose about any task |
+| `parent_story_form` | always `docs/stories/QS-<parent>.story.md` |
+| `model` | per agent, the model id the policy resolves (or the caller's override) |
+| `effort` | per agent, the thinking effort of its model class, or `None` |
+| `stem`, `template` | the agent's name (`qs-<name>`) and its template's file name |
+| `orchestrator`, `lane_aware` | whether the agent is a phase's orchestrator, and whether its protocol varies by lane |
+
+A template never writes the project's prefix: every task name comes
+from `scripts/qs/task_names.py` through these variables (the values
+above are this project's). `tests/qs/test_task_names.py` fails on a
+standalone `QS` outside a Jinja comment.
+
 ## Delimiters
 
 The renderer uses `[[ ]]` for variables and `[% %]` for blocks, so the

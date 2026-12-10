@@ -72,6 +72,7 @@ from typing import Any
 import create_issue  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
+import task_names  # type: ignore[import-not-found]
 
 from utils import find_story_file, output_json  # type: ignore[import-not-found]
 
@@ -103,7 +104,7 @@ class SplitError(Exception):
 
 def marker(issue: int) -> str:
     """The line put on top of the body of a task narrowed to its slice 1 (D11)."""
-    return f"{MARKER_START}the later slices are its sub-issues (story QS-{issue}, section Split)."
+    return f"{MARKER_START}the later slices are its sub-issues (story {task_names.names().ref(issue)}, section Split)."
 
 
 # ---------------------------------------------------------------------------
@@ -298,7 +299,7 @@ def _brief(lines: list[str], flags: list[bool], k: int, issue: int) -> tuple[lis
     text = "\n".join(
         line[2:] if not flags[i] and line.startswith("#### ") else line for i, line in enumerate(lines) if i >= index
     )
-    body = f"Slice {k} of QS-{issue}\n\n{text.strip()}"
+    body = f"{task_names.names().slice_opening(k, issue)}\n\n{text.strip()}"
     return labels, body
 
 
@@ -493,7 +494,7 @@ def _not_the_slice(links: dict[str, Any], entry: dict[str, Any], issue: int) -> 
     parent = links["parent"]
     if parent is not None and parent["number"] != issue:
         return f"#{links['issue']} is a sub-issue of #{parent['number']}, not of #{issue}"
-    wanted = f"Slice {entry['slice']} of QS-{issue}"
+    wanted = task_names.names().slice_opening(entry["slice"], issue)
     if links["title"] != entry["title"] and _opening(links["body"])[1].rstrip() != wanted:
         return f"#{links['issue']} has neither the title of slice {entry['slice']} nor the first line `{wanted}`"
     return ""
@@ -521,7 +522,9 @@ def _resolve(run: _Run, open_issues: list[dict[str, Any]]) -> tuple[dict[int, in
             else:
                 numbers[k] = entry["issue"]
             continue
-        qualifying, failed = issue_links.filed_already(open_issues, entry["title"], f"Slice {k} of QS-{issue}", issue)
+        qualifying, failed = issue_links.filed_already(
+            open_issues, entry["title"], task_names.names().slice_opening(k, issue), issue
+        )
         for number, exc in failed:
             run.fail("read", _detail(exc), k=k, issue=number)
             complete = False

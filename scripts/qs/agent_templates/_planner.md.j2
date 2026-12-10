@@ -8,7 +8,7 @@
 [% set plan = planner == "plan" %]
 [% set mode = "DISCUSS" if plan else "DIAGNOSE" %]
 [% set can_split = plan and kind != "bug" %]
-[% set record = "docs/stories/QS-" ~ task_issue ~ ".plan-review.md" %]
+[% set record = task_review_record %]
 [% block body %]
 [% block intro %][% endblock %]
 
@@ -37,7 +37,7 @@ Take `story_exists`, `parent`, `parent_story`, `links_state` and
 [% block start_cases %][% endblock %]
 - **A parent task** (`parent` is not null) → read its story before
   scoping: `git fetch origin main` (say so if it fails, and go on), then
-  `git show origin/main:docs/stories/QS-<parent>.story.md`; failing
+  `git show origin/main:[[ parent_story_form ]]`; failing
   that, the worktree copy `parent_story`; failing that, this task's
   issue body is the brief.
 - **Links unknown, or open blockers** (`links_state` is `unknown`, or
@@ -211,7 +211,7 @@ first"; in a batch, settle the clear answers first. For several moving
 parts, or whenever the user asks, build a self-contained interactive
 HTML page instead (a diagram of the parts, a step-through of the case,
 a toggle between the options; inline CSS and JS, no network): write it
-to `.qs/explain/QS-[[ task_issue ]]-<slug>.html`, give its path, and publish it
+to `.qs/explain/[[ task_ref ]]-<slug>.html`, give its path, and publish it
 with the artifact tool when the session has one.
 
 **An answer that differs from the story** is a signal to understand,
@@ -263,8 +263,8 @@ under the story's `Follow-ups`, then an issue offered in one question
 title, labels (`kind:*`, `target:*`), links and body. It is a sub-issue
 of this task, blocked by an issue only when it cannot start before that
 issue is closed — typically this task, when it builds on the unmerged
-change. Its body is understood without opening QS-[[ task_issue ]]:
-`Follow-up of QS-[[ task_issue ]]` on the first line, then `## Why this exists`,
+change. Its body is understood without opening [[ task_ref ]]:
+`Follow-up of [[ task_ref ]]` on the first line, then `## Why this exists`,
 `## Scope`, `## Done when`. On the user's yes, file it as
 `docs/workflow/planner-issues.md` says ("Filing an issue"), and write
 its number next to the entry.
@@ -292,7 +292,7 @@ ask.
 ```bash
 git add [[ task_story ]]
 git add [[ record ]]
-git commit -m "QS-[[ task_issue ]]: [[ "create plan" if plan else "diagnose" ]]"
+git commit -m "[[ task_ref ]]: [[ "create plan" if plan else "diagnose" ]]"
 git push -u origin [[ task_branch ]]
 ```
 

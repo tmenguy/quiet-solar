@@ -15,6 +15,8 @@ import os
 import subprocess
 from pathlib import Path
 
+import task_names  # type: ignore[import-not-found]
+
 # ---------------------------------------------------------------------------
 # Process helpers
 # ---------------------------------------------------------------------------
@@ -103,9 +105,7 @@ def get_issue_from_branch(branch: str | None = None) -> int | None:
     fix ``quality_gate.py`` already carries.
     """
     branch = branch or get_current_branch()
-    if not branch.startswith("QS_") or not branch[3:].isdigit():
-        return None
-    return int(branch[3:])
+    return task_names.names().issue_from_branch(branch)
 
 
 def git_common_dir(path: Path) -> Path | None:
@@ -244,14 +244,10 @@ def read_issue(issue: int, fields: str = "labels", *, stdin: int | None = None) 
 # ---------------------------------------------------------------------------
 
 
-# Stories live under docs/stories/.
-STORY_DIR = "docs/stories"
-
-
 def find_story_file(issue: int) -> Path | None:
     """Return the story file for an issue, or ``None`` if not found."""
     root = get_repo_root()
-    direct = root / STORY_DIR / f"QS-{issue}.story.md"
+    direct = root / task_names.names().story_path(issue)
     if direct.is_file():
         return direct
     return None

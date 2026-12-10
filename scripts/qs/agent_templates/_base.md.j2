@@ -9,8 +9,8 @@ effort: [[ effort ]]
 [% if orchestrator %]
 ## Task facts (rendered)
 [% if facts_state == "unbound" %]
-No task bound (branch `[[ branch or "unknown" ]]` is not `QS_<N>`). Below,
-`<N>`, `QS_<N>`, `<worktree>` and `docs/stories/QS-<N>.story.md` stand
+No task bound (branch `[[ branch or "unknown" ]]` is not `[[ branch_form ]]`). Below,
+`<N>`, `[[ branch_form ]]`, `<worktree>` and `docs/stories/[[ ref_form ]].story.md` stand
 for the task's issue number, branch, worktree and story file: run
 `python scripts/qs/context.py` from a task worktree to get them.
 [% else %]

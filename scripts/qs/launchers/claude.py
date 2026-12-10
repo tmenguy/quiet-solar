@@ -46,6 +46,7 @@ from typing import Any
 
 import models  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
+import task_names  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     PHASE_WORD,
@@ -448,7 +449,7 @@ _MAY_HAVE_STARTED = "It may have started anyway: look for it with claude agents 
 
 def session_title(issue: int | str, next_cmd: str, short_name: str) -> str:
     """``QS_<N> <phase word> <short name>`` (QS-466 C2, C3)."""
-    return f"QS_{issue} {phase_word(next_cmd)} {short_name}"
+    return task_names.names().session_name(issue, phase_word(next_cmd), short_name)
 
 
 def launch_argv(agent: str, title: str, next_cmd: str) -> list[str]:
@@ -658,7 +659,6 @@ def build_payload(
 SWEEP_TIMEOUT_S = 15
 # At most this many ``claude rm`` at once: a sweep may find dozens of ghosts (F-003).
 REMOVE_WORKERS = 6
-_GHOST_NAME = re.compile(r"QS_([0-9]+) (\S+)(?: |$)")
 
 
 def background_sessions(timeout: int = CLAUDE_TIMEOUT_S) -> tuple[list[dict[str, Any]] | None, str | None]:
@@ -792,12 +792,13 @@ def _worktrees_dirs(main_dir: str | Path) -> set[str]:
 def _ghost_issue(known: set[str], entry: dict[str, Any]) -> int | None:
     """The issue of ``entry`` when it is a pipeline session whose worktree, under one of ``known``, is gone."""
     name, cwd = entry.get("name"), entry.get("cwd")
-    match = _GHOST_NAME.match(name) if isinstance(name, str) else None
-    if match is None or match.group(2) not in PHASE_WORD.values() or not isinstance(cwd, str) or not cwd:
+    names = task_names.names()
+    parsed = names.parse_session(name) if isinstance(name, str) else None
+    if parsed is None or parsed[1] not in PHASE_WORD.values() or not isinstance(cwd, str) or not cwd:
         return None
-    issue = int(match.group(1))
+    issue = parsed[0]
     where = Path(cwd)
-    if where.name != f"QS_{issue}" or os.path.realpath(where.parent) not in known:
+    if where.name != names.branch(issue) or os.path.realpath(where.parent) not in known:
         return None
     return issue if _gone(where) else None
 

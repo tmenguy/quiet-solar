@@ -38,7 +38,6 @@ done; 2 = bad arguments, or the issues could not be read — both print an
 from __future__ import annotations
 
 import argparse
-import re
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -47,12 +46,12 @@ from typing import Any
 
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
+import task_names  # type: ignore[import-not-found]
 
 from utils import output_json, run_git, table_cell  # type: ignore[import-not-found]
 
 ROOTS_CAP = 5
 _READ_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
-_BRANCH_RE = re.compile(r"QS_(\d+)")
 _SEPARATOR = " · "
 
 
@@ -68,8 +67,9 @@ def in_progress_branches() -> tuple[set[int] | None, str | None]:
     whose ``<N>`` is not all digits is skipped. A non-zero exit, or an
     exception of the call, gives ``None`` and the warning to print.
     """
+    names = task_names.names()
     try:
-        result = run_git(["ls-remote", "--heads", "origin", "refs/heads/QS_*"], check=False)
+        result = run_git(["ls-remote", "--heads", "origin", f"refs/heads/{names.branch_glob()}"], check=False)
     except _READ_ERRORS as exc:
         reason = str(exc) or repr(exc)
     else:
@@ -77,9 +77,9 @@ def in_progress_branches() -> tuple[set[int] | None, str | None]:
             numbers: set[int] = set()
             for line in result.stdout.splitlines():
                 _sha, tab, ref = line.partition("\t")
-                match = _BRANCH_RE.fullmatch(ref.strip().removeprefix("refs/heads/")) if tab else None
-                if match:
-                    numbers.add(int(match.group(1)))
+                issue = names.issue_from_branch(ref.strip().removeprefix("refs/heads/")) if tab else None
+                if issue is not None:
+                    numbers.add(issue)
             return numbers, None
         reason = result.stderr.strip() or f"git ls-remote exited {result.returncode}"
     return None, f"could not read the branches on origin: {reason}; nothing is marked in progress"
@@ -118,7 +118,7 @@ def _entry(
         parts = [f"{prefix} {_date(issue['created_at'])}"]
     parts += [f"⚠ blocker #{n} closed as not planned" for n in abandoned]
     if in_progress:
-        parts.append(f"🔧 in progress (branch QS_{number})")
+        parts.append(f"🔧 in progress (branch {task_names.names().branch(number)})")
     return {
         "number": number,
         "title": issue["title"],

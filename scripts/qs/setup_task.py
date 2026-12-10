@@ -65,6 +65,7 @@ import create_issue  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
+import task_names  # type: ignore[import-not-found]
 import what_next  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
@@ -195,7 +196,9 @@ def check_worktrees_dir(main_dir: Path) -> Path:
     except project_settings.SettingsError as exc:
         output_json({"error": "bad project settings", "detail": str(exc)})
         sys.exit(2)
-    problem = project_settings.unignored_problem(main_dir, directory) or project_settings.uncreatable_problem(directory)
+    problem = project_settings.unignored_problem(
+        main_dir, directory, task_names.names().branch(0)
+    ) or project_settings.uncreatable_problem(directory)
     if problem is not None:
         output_json({"error": "worktrees directory not usable", "detail": problem})
         sys.exit(2)
@@ -390,7 +393,7 @@ def main() -> None:
     parser.add_argument(
         "--short-name",
         default=None,
-        help="Two or three words that end the task's session titles (QS_<N> <phase word> <short name>)",
+        help=f"Two or three words that end the task's session titles ({task_names.names().session_name('<N>', '<phase word>', '<short name>')})",
     )
     parser.add_argument("--next-cmd", default=None, help="The next phase; by default it follows the lane")
     parser.add_argument(
@@ -433,7 +436,7 @@ def main() -> None:
         issue = create_new(args.title, args.body_file, args.labels.split(","))
     else:
         issue = args.issue_number
-    branch = f"QS_{issue}"
+    branch = task_names.names().branch(issue)
 
     labels, issue_title = check_declaration(issue)
     links_warning = check_links(issue, args.despite_blockers)
@@ -466,7 +469,7 @@ def main() -> None:
         worktree_absent = not work.exists()
         setup_script = main_dir / "scripts" / "worktree-setup.sh"
         result = subprocess.run(
-            ["bash", str(setup_script), str(issue), str(work.parent)],
+            ["bash", str(setup_script), branch, str(work.parent)],
             capture_output=True,
             text=True,
             cwd=str(main_dir),

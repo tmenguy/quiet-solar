@@ -44,6 +44,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+import task_names  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 from launchers.phases import UnknownPhaseError  # type: ignore[import-not-found]
 from models import ModelPolicyError  # type: ignore[import-not-found]
@@ -104,7 +105,7 @@ def main() -> None:
         if render_context["facts_state"] == "unbound":
             print(
                 "warning: agent render is task-agnostic (branch does not "
-                "resolve to a QS_<N> issue); run python scripts/qs/context.py",
+                f"resolve to a {task_names.names().branch('<N>')} issue); run python scripts/qs/context.py",
                 file=sys.stderr,
             )
         elif render_context["facts_state"] == "lookup_failed":

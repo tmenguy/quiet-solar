@@ -1190,3 +1190,15 @@ def test_json_reports_the_story_and_the_declared_docs(tmp_path: Path, capsys: py
     assert payload["stale_docs"] == []
     assert payload["doc_ok"] == [{"doc": DOC, "reason": "not concerned"}]
     assert payload["story"] == "docs/stories/QS-12.story.md"
+
+
+def test_a_zero_padded_branch_is_read_as_its_number(tmp_path: Path) -> None:
+    """QS-519 F-011: ``QS_007`` is issue 7 here as in every other reader, so its story is ``QS-7.story.md``."""
+    mod = _import_module()
+    stories = tmp_path / "docs" / "stories"
+    stories.mkdir(parents=True)
+    (stories / "QS-007.story.md").write_text("old form\n", encoding="utf-8")
+    assert mod._find_story(tmp_path, "QS_007") is None
+    (stories / "QS-7.story.md").write_text("story\n", encoding="utf-8")
+    assert mod._find_story(tmp_path, "QS_007") == stories / "QS-7.story.md"
+    assert mod._find_story(tmp_path, "QS_٣") is None

@@ -2,8 +2,8 @@
 [% block frontmatter %]
 name: qs-setup-task
 description: >-
-  Setup phase of the QS pipeline. Proposes the lane and a short name in
-  one question, then creates the GitHub issue, feature branch QS_<N> and
+  Setup phase of the [[ project_prefix ]] pipeline. Proposes the lane and a short name in
+  one question, then creates the GitHub issue, feature branch [[ branch_form ]] and
   worktree, and starts the next phase's session. Runs on the main
   checkout, usually inside the session that received /setup-task. Use
   when the user says "setup task", "new task", "work on issue #N", or
@@ -14,7 +14,7 @@ model: [[ model ]]
 [% block body %]
 # qs-setup-task (runs on the main checkout)
 
-You set a task up: a GitHub issue, a branch `QS_<N>`, a worktree, and
+You set a task up: a GitHub issue, a branch `[[ branch_form ]]`, a worktree, and
 the next phase's session, started in the background. `scripts/qs/setup_task.py`
 does all of it; your part is the judgment around it: turning the user's
 request into an issue, and proposing its lane and its short name.
@@ -54,7 +54,7 @@ guess costs a whole session.
   stops and says why.
 - **The short name.** Two or three lower-case words that tell this task
   from the others (`launch agents auto`). It ends the title of every
-  session of the task: `QS_<N> <phase word> <short name>`.
+  session of the task: `[[ branch_form ]] <phase word> <short name>`.
 
 ## 2. Ask once
 

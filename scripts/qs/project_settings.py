@@ -102,7 +102,7 @@ def _resolve(main: str | Path, value: str) -> Path:
     return Path(os.path.normpath(os.path.join(root, path)))
 
 
-def unignored_problem(main: str | Path, directory: Path) -> str | None:
+def unignored_problem(main: str | Path, directory: Path, probe: str) -> str | None:
     """``None`` when ``directory`` may hold the worktrees of the main checkout ``main``, else the text to show.
 
     Both paths are resolved, and the directories compared by identity
@@ -110,9 +110,11 @@ def unignored_problem(main: str | Path, directory: Path) -> str | None:
     by spelling: on a case-insensitive volume ``.GIT`` is ``.git``. A
     directory outside the main checkout is fine, with no git call. The
     main checkout itself and its ``.git`` are refused. Elsewhere inside the
-    main checkout, git must ignore the worktree paths under the directory
-    (``git check-ignore``, which reads every ignore source git reads);
-    otherwise the text gives the line to add.
+    main checkout, git must ignore the worktree paths under the directory:
+    ``git check-ignore``, which reads every ignore source git reads, tests
+    ``<directory>/<probe>``, ``probe`` being the name of a worktree
+    directory (the caller builds it); otherwise the text gives the line to
+    add.
     """
     root = os.path.realpath(main)
     where = os.path.realpath(directory)
@@ -134,7 +136,7 @@ def unignored_problem(main: str | Path, directory: Path) -> str | None:
     try:
         result = subprocess.run(
             # "./": a leading ":" would be read as pathspec magic, even after "--".
-            ["git", "-C", root, "check-ignore", "-q", "--", f"./{relative}/QS_0"],
+            ["git", "-C", root, "check-ignore", "-q", "--", f"./{relative}/{probe}"],
             capture_output=True,
             text=True,
             check=False,

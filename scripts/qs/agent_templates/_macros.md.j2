@@ -168,7 +168,7 @@ user yourself: the planner does.
 [% if record %]
 
 From round 2 on, your prompt also names the review record
-(`docs/stories/QS-<N>.plan-review.md`). Read it: a finding it marks
+(`docs/stories/[[ ref_form ]].plan-review.md`). Read it: a finding it marks
 `rejected` or `resolved (note)` is settled — raise it again only with
 evidence the record does not have.
 [% endif %]
@@ -230,7 +230,7 @@ the code, so you neither review it nor judge a finding: reviewer
 sub-agents report, the finding verifier grades, the ledger script
 applies the default decisions, and the user decides the rest.
 
-**The ledger.** `docs/stories/QS-[[ task_issue ]].review_ledger.json` records
+**The ledger.** `[[ task_ledger ]]` records
 every finding and decision of this review. Only
 `python scripts/qs/review_ledger.py` writes it; every subcommand takes
 `--issue [[ task_issue ]]` and prints JSON. A `hint` in an answer is the next
@@ -285,9 +285,9 @@ python scripts/qs/review_ledger.py next-round --issue [[ task_issue ]]
    list, `[]` when there is none:
 
    ```bash
-   python scripts/qs/review_ledger.py consolidate --issue [[ task_issue ]] <<'QS_FINDINGS'
+   python scripts/qs/review_ledger.py consolidate --issue [[ task_issue ]] <<'[[ project_prefix ]]_FINDINGS'
    [{"source": "<reviewer agent>", "severity": "<the reviewer's>", "where": "<path:line>", "title": "<title>", "body": "<body>"}]
-   QS_FINDINGS
+   [[ project_prefix ]]_FINDINGS
    ```
 
 4. **Verify.** Spawn `qs-review-finding-verifier` once. Its prompt is
@@ -299,9 +299,9 @@ python scripts/qs/review_ledger.py next-round --issue [[ task_issue ]]
    never edit the verifier's answer to make `add` accept it:
 
    ```bash
-   python scripts/qs/review_ledger.py add --issue [[ task_issue ]] <<'QS_LEDGER'
+   python scripts/qs/review_ledger.py add --issue [[ task_issue ]] <<'[[ project_prefix ]]_LEDGER'
    <the JSON object>
-   QS_LEDGER
+   [[ project_prefix ]]_LEDGER
    ```
 
    When the verifier crashed or returned no JSON block, spawn it once
@@ -363,7 +363,7 @@ dirty tree outside the ledger when you arrive here is this fix, in
 progress: finish it.
 
 Commit with the implementation's `git add` line (it leaves the ledger
-out), message `QS-[[ task_issue ]]: fix review round <round>`; the next round
+out), message `[[ task_ref ]]: fix review round <round>`; the next round
 pushes it. A fix that leaves no commit — an edit of the PR description,
 or a finding that turns out to need no change — would be asked for
 again: do the action `review` now, opening the round with
@@ -401,7 +401,7 @@ python scripts/qs/review_ledger.py followups --issue [[ task_issue ]]
    or cheaper form): it is neither cosmetic nor speculative.
 2. **Show the drafts, then ask once.** For each issue to file: its
    title, its kind (`bug` when an item is a defect, else `feature`) and
-   a body that is understood without opening QS-[[ task_issue ]] —
+   a body that is understood without opening [[ task_ref ]] —
    `## Why this exists` (the facts of each item: for a finding its
    round, `where`, `evidence`, `reproduces_when` and `note`; for a
    discovery its `line`), `## Scope`, `## Done when`. Then the
@@ -415,14 +415,14 @@ python scripts/qs/review_ledger.py followups --issue [[ task_issue ]]
 3. **Record every candidate** as the user answered, one command per
    issue and one per group of drops; on "not yet", the issues you would
    have filed are dropped with that reason. The first command files the
-   issue as a sub-issue of QS-[[ task_issue ]], or adopts the one an
+   issue as a sub-issue of [[ task_ref ]], or adopts the one an
    interrupted run already filed; add `--target <product|factory>` when
    discoveries land outside this task's area:
 
    ```bash
-   python scripts/qs/review_ledger.py followup --issue [[ task_issue ]] --keys <K1,K2> --title '<title>' --kind <bug|feature> <<'QS_BODY'
+   python scripts/qs/review_ledger.py followup --issue [[ task_issue ]] --keys <K1,K2> --title '<title>' --kind <bug|feature> <<'[[ project_prefix ]]_BODY'
    <body>
-   QS_BODY
+   [[ project_prefix ]]_BODY
    python scripts/qs/review_ledger.py followup --issue [[ task_issue ]] --keys <K3,K4> --drop '<reason>'
    ```
 
