@@ -18,6 +18,27 @@
         "F-007": "new",
         "F-008": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "7106bdf7f0dbb8ec25d16c98077e93ce8b7a2949",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-001": "resolved",
+        "F-003": "resolved",
+        "F-006": "duplicate",
+        "F-004": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -37,7 +58,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -52,6 +73,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Rebase after QS-518 merges and rerun the gate"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_models.py:120-123"
         }
       ]
     },
@@ -105,7 +132,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -120,6 +147,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Stop on failure: on a failed commit or push, show the error and stop, no banner, no launch"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_planner.md.j2:340-342"
         }
       ]
     },
@@ -154,6 +187,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-correctness-hunter (C-9)"
         }
       ]
     },
@@ -222,6 +261,12 @@
           "from": "open",
           "to": "rejected",
           "note": "verifier: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-8)"
         }
       ]
     },
@@ -290,6 +335,244 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2 (Commit and hand off)",
+      "title": "Nothing-to-commit retry collides with the new stop-on-failed-commit rule",
+      "note": "The prompt covers this case just before the stop rule: 'When there is nothing to commit — FINALIZE run again after a failed push — skip the commit and still push' (:339-340). So the retry does not run git commit. Even if the block ran as written, bash would go on to git push after the commit exits 1, because the block has no set -e.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:339-342",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/agents/test_prompts_match_code.py (test_the_planners_can_launch_the_implement_phase)",
+      "title": "AC-9 test dropped the check that next_step.py defines --launch",
+      "note": "A rename is still caught: test_flags_passed_to_the_scripts_exist (:52-67) checks that every flag after scripts/qs/next_step.py is a string next_step.py defines. _CALL_RE (:28) follows backslash continuations, so it sees --launch on the last line. The test now does exactly what AC-9 specifies (story:268-274).",
+      "verdict": "REFUTED",
+      "evidence": "tests/qs/agents/test_prompts_match_code.py:52-67",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/agents/test_planner_variants.py (test_triage_ends_with_the_next_step_question, test_a_failed_commit_or_push_stops_before_the_launch)",
+      "title": "Extra str.index order asserts duplicate or contradict _in_order",
+      "note": "The first-occurrence check at :170 is what AC-3 states: 'its first occurrence comes after ...' (story:241-243). _in_order does not check that, because it searches from the previous match (see F-008). Under AC-3, an earlier 'next-step question' would be a real failure, not a false one. The check at :204 matches the template's order (:340-346) and only restates the _in_order result.",
+      "verdict": "REFUTED",
+      "evidence": "tests/qs/agents/test_planner_variants.py:170",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:314-318 with 109-118",
+      "title": "Advisory skip after Finalize: rule 1's reason hides rule 2's fact (story changed)",
+      "note": "A message that ends with the next-step question keeps the status block's first line, the state (:93-95, D5). That line shows both 'changed since last review: yes' and 'open criticals: N' (:98). So when the user picks Finalize, they have already seen the story-changed fact, even when rule 1's reason is the one shown. The skip itself is the Contract (D8, story:116-121).",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:93-98",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:91-94, 109-118, 314-318",
+      "title": "[discuss] Rule 2 and the advisory skip after a cold start: 'changed since its last review' cannot be computed",
+      "note": "Real, but this gap existed before this PR: the old advisory question used the same uncomputable 'changed since last review' fact, so it already missed this case. Fixing it changes rule 2 of the Contract. Decide: (a) in a session that did not run the last review, count the story as changed (Review is recommended, and the advisory question is asked); (b) keep the skip but do not skip the advisory questions in such a session; or (c) leave it as is.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:89-93",
+      "reproduces_when": "The user edits the story after round 1, closes the plan session and reopens it (qs-create-plan.md.j2:26-27, 'resume from them'). The story stays uncommitted, and the new session has neither the version counter nor the reviewed text (:141-142). Rule 2 cannot fire, so Finalize is recommended, and picking it skips 'run a review before shipping?'.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) a session that did not run the last review counts the story as changed: Review recommended, advisory question asked"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:338-342",
+      "title": "[discuss] Retry after a failed commit or push: what the next 'finalize' re-runs, and whether an earlier opt-out holds",
+      "note": "'Runs this step again' points to the commit step only, but whether an opt-out given in the stopped FINALIZE still holds is open to reading. At worst a session starts in the background or one advisory question is repeated, and nothing is lost. Decide: reword it as 'the user's next \"finalize\" resumes at this step and keeps an opt-out given earlier', or leave it (the opt-out window is the one D12/F-005 kept).",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:339-342",
+      "reproduces_when": "The user says 'finalize, but don't start the implem yet'. git push fails and the agent stops (:340-342). The user then types 'finalize', and the agent may read it as a new request: it re-asks the advisory questions and runs next_step.py with --launch.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:186-190",
+      "title": "Automatic round 2 now waits for discuss answers: a session that cannot take answers never runs it",
+      "note": "This is the TRIAGE Contract as written (story:112-115: the discuss answers are integrated before an automatic round 2). A one-shot planner cannot answer the intake or alignment questions either, so it never reaches FINALIZE anyway. Decide: keep the Contract, or let round 2 run without the answers, leaving those discuss findings open for rule 1.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:186-189",
+      "reproduces_when": "The planner runs as a one-shot /create-plan sub-agent; round 1 accepts a critical and raises a discuss finding; the sub-agent cannot get the answer, so round 2 does not run.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
         }
       ]
     }
