@@ -39,6 +39,26 @@
         "F-006": "duplicate",
         "F-004": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "bb2634d269670d21fc34cf14919561fa249ae73f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-013": "resolved",
+        "F-012": "duplicate",
+        "F-004": "duplicate",
+        "F-014": "duplicate",
+        "F-005": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -193,6 +213,12 @@
           "from": "rejected",
           "to": "rejected",
           "note": "duplicate: qs-review-correctness-hunter (C-9)"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-correctness-hunter (C-2)"
         }
       ]
     },
@@ -227,6 +253,12 @@
           "from": "open",
           "to": "rejected",
           "note": "user: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-8)"
         }
       ]
     },
@@ -471,6 +503,12 @@
           "from": "open",
           "to": "rejected",
           "note": "verifier: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-correctness-hunter (C-1)"
         }
       ]
     },
@@ -490,7 +528,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -505,6 +543,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (a) a session that did not run the last review counts the story as changed: Review recommended, advisory question asked"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_planner.md.j2:91-93 (a story in a session that did not run the last review counts as changed), used by rule 2 at :116 ('as the status line counts it') and in the story Contract docs/stories/QS-523.story.md:94-97"
         }
       ]
     },
@@ -539,6 +583,12 @@
           "from": "open",
           "to": "rejected",
           "note": "user: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-6)"
         }
       ]
     },
@@ -573,6 +623,176 @@
           "from": "open",
           "to": "rejected",
           "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 3,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/next_step.py:68",
+      "title": "next_step.py --launch help still says '(the user said yes)'",
+      "note": "Help text only (next_step.py:68), with no runtime effect. The request to finalize is still the user's go.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 3,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:339",
+      "title": "[discuss] Pre-existing: alignment notes go to a review record that the no-review commit path leaves untracked",
+      "note": "Pre-existing: both sentences predate this PR, which only adds the 'follows the plan' notes to the same record. Decide: fix here (make the skip rule 'skip the second line when the record does not exist', or add the record whenever it exists), or leave it for a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:264-265",
+      "reproduces_when": "A plan is finalized with no review run ('ship anyway'). The alignment check writes its questions and answers to the review record (:264-265). The commit step then skips 'git add <record>' because 'no review was run: the record does not exist' (:339). The record stays untracked and is lost when the worktree is removed.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:233-237",
+      "title": "'Don't care, follow the plan': 'no follow-up' can be read as 'file no follow-up issue'",
+      "note": "'No follow-up' sits next to the follow-up routing of durable decisions (:291-294) and the Follow-ups offer (:297-307), so the two readings are close. D11 means 'answers as the story does', so the fix is a wording change only: 'no follow-up question', plus a sentence saying a durable decision is still marked and routed and the story's Follow-ups entries are still offered. Apply the same words to the Contract line, story:130-133.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:236-239",
+      "reproduces_when": "On a [Durable decision] alignment question whose owner is not this task's target (routed as a follow-up labelled kind:feature,target:<owner>, :291/:293), or on a question where the story's choice is a Follow-ups entry, the user picks 'Don't care, follow the plan'. The agent reads 'no follow-up' and does not route or offer that follow-up.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:113-116, 126-127",
+      "title": "[discuss] Rule 1 can recommend Keep forever: a dismissed discuss finding is never re-asked",
+      "note": "This is rule 1 of the Contract (story:90-93, D6) as written. It only sets the recommendation: the reason names the finding ids (:123-124), and the user can answer it in DISCUSS or pick Finalize or Review. Harmless. Decide: have Keep ask the open discuss findings again, or leave it.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:112-115",
+      "reproduces_when": "The user dismisses round 1's discuss question. Every later next-step question recommends Keep for that open finding, and the Keep answer (:127-128) does not ask it again.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:330-343",
+      "title": "Commit failure masked by the block's exit status when run as one Bash call",
+      "note": "The stop rule (:341-343) is about the commit failing, not about the exit status, and the commit's error text is in the same output the agent reads. If it is missed, the story stays uncommitted in the same worktree the implement session opens, so nothing is lost. Speculative and harmless.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:332-343",
+      "reproduces_when": "The four lines run as one Bash call, git commit fails (no user.email, signing failure) and git push prints 'Everything up-to-date' with exit 0.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
