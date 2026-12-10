@@ -918,6 +918,14 @@
       ],
       "outcome": "dropped",
       "reason": "the user chose to fix only what must be fixed now and leave the rest: pre-existing (F-007, F-018), an exotic permission state (F-017), speculative (F-020)"
+    },
+    {
+      "keys": [
+        "F-021",
+        "F-022"
+      ],
+      "outcome": "dropped",
+      "reason": "the user chose to fix only what must be fixed now: both fail closed (nothing deleted), F-021 as main already did, F-022 only outside setup_task.py (SIGPIPE ignored by a by-hand parent)"
     }
   ]
 }
