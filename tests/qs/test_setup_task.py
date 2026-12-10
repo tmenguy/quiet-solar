@@ -768,11 +768,12 @@ def _worktree_setup(
     claude: Any = None,
     *,
     stdout: str = "",
+    stderr: str = "",
     returncode: int = 0,
     calls: list[list[str]] | None = None,
     settings: bool = False,
 ) -> Path:
-    """``worktree-setup.sh`` exits ``returncode`` printing ``stdout`` and the worktree is ``tmp_path/QS_<N>``;
+    """``worktree-setup.sh`` exits ``returncode`` printing ``stdout`` and ``stderr``, and the worktree is ``tmp_path/QS_<N>``;
     ``claude`` answers ``claude`` calls. ``calls`` records the script's command lines; with ``settings`` the
     worktrees directory comes from the real settings check (QS-514), not ``tmp_path``."""
     import setup_task
@@ -786,7 +787,7 @@ def _worktree_setup(
             raise AssertionError(f"unexpected claude call {cmd}")
         if calls is not None and cmd[:1] == ["bash"]:
             calls.append(list(cmd))
-        return subprocess.CompletedProcess(cmd, returncode, stdout, "")
+        return subprocess.CompletedProcess(cmd, returncode, stdout, stderr)
 
     monkeypatch.setattr(setup_task.subprocess, "run", fake_subprocess_run)
     if not settings:
@@ -1435,6 +1436,15 @@ def test_bad_settings_never_stop_a_branch_only_setup(
     assert "sweep of the ghost sessions stopped" not in out["message"]
 
 
+def _listed_elsewhere(main: Path, old: Path, listed_name: str) -> str:
+    """The porcelain listing of ``main``, ``QS_41`` and a worktree on ``QS_42`` at ``old/listed_name``."""
+    return (
+        f"worktree {main}\nHEAD abc\nbranch refs/heads/main\n\n"
+        f"worktree {old / 'QS_41'}\nHEAD abc\nbranch refs/heads/QS_41\n\n"
+        f"worktree {old / listed_name}\nHEAD abc\nbranch refs/heads/QS_42\n"
+    )
+
+
 @pytest.mark.parametrize(("listed_name", "kept"), [("QS_42", True), ("other-name", False)])
 def test_existing_worktree_wins_over_the_settings(
     monkeypatch: pytest.MonkeyPatch,
@@ -1444,18 +1454,54 @@ def test_existing_worktree_wins_over_the_settings(
     listed_name: str,
     kept: bool,
 ) -> None:
-    """AC-9: a worktree git lists for QS_<N>, in a directory named QS_<N>, stays the task's whatever the settings say."""
+    """AC-9: a worktree git lists for QS_<N>, in a directory named QS_<N>, stays the task's whatever the settings
+    say — while its path exists (QS-517)."""
     github.add(42, labels=_TASK)
-    old = tmp_path.parent / "old-place"
-    listing = (
-        f"worktree {tmp_path}\nHEAD abc\nbranch refs/heads/main\n\n"
-        f"worktree {old / 'QS_41'}\nHEAD abc\nbranch refs/heads/QS_41\n\n"
-        f"worktree {old / listed_name}\nHEAD abc\nbranch refs/heads/QS_42\n"
-    )
-    write_settings(tmp_path, {"worktrees_dir": str(tmp_path.parent / "new-place")})
+    main, old, new = tmp_path / "main", tmp_path / "old-place", tmp_path / "new-place"
+    (old / listed_name).mkdir(parents=True)
+    write_settings(main, {"worktrees_dir": str(new)})
     calls: list[list[str]] = []
-    _worktree_setup(monkeypatch, tmp_path, calls=calls, settings=True)
-    _main(monkeypatch, tmp_path, github, _TASK, ["42"], run=_with_worktree_list(github, _TASK, listing))
-    expected = old if kept else tmp_path.parent / "new-place"
+    _worktree_setup(monkeypatch, main, calls=calls, settings=True)
+    listing = _listed_elsewhere(main, old, listed_name)
+    _main(monkeypatch, main, github, _TASK, ["42"], run=_with_worktree_list(github, _TASK, listing))
+    expected = old if kept else new
     assert calls[-1][-1] == str(expected)
     assert json.loads(capsys.readouterr().out)["worktree_path"] == str(expected / "QS_42")
+
+
+def test_a_listed_worktree_whose_path_is_gone_follows_the_settings(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any
+) -> None:
+    """QS-517 AC-5: a worktree git lists for QS_<N> whose directory was deleted is rebuilt where the settings say."""
+    github.add(42, labels=_TASK)
+    main, old, new = tmp_path / "main", tmp_path / "old-place", tmp_path / "new-place"
+    write_settings(main, {"worktrees_dir": str(new)})
+    calls: list[list[str]] = []
+    _worktree_setup(monkeypatch, main, calls=calls, settings=True)
+    listing = _listed_elsewhere(main, old, "QS_42")
+    _main(monkeypatch, main, github, _TASK, ["42"], run=_with_worktree_list(github, _TASK, listing))
+    assert calls[-1][-1] == str(new)
+    assert json.loads(capsys.readouterr().out)["worktree_path"] == str(new / "QS_42")
+    assert not old.exists()
+
+
+def test_the_unlock_hint_reaches_the_detail(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    """QS-517 AC-5: the script refuses a locked deleted worktree; its stderr hint is the error's detail."""
+    github.add(42, labels=_TASK)
+    hint = (
+        "fatal: cannot remove a locked working tree\n"
+        "Error: could not remove the registration of worktree /x/QS_42.\n"
+        "If it is locked because its volume is not mounted, mount it and re-run the setup.\n"
+        "Otherwise unlock it, and the re-run will drop it and rebuild the worktree:\n"
+        "  git worktree unlock /x/QS_42\n"
+    )
+    stdout = "Worktree /x/QS_42 is listed by git but its directory is gone.\nRemoving its registration to recover...\n"
+    _worktree_setup(monkeypatch, tmp_path, stdout=stdout, stderr=hint, returncode=1)
+    with pytest.raises(SystemExit) as exc:
+        _main(monkeypatch, tmp_path, github, _TASK, ["42"])
+    assert exc.value.code == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "Worktree setup failed"
+    assert "  git worktree unlock /x/QS_42" in out["detail"]

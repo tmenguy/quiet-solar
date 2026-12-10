@@ -271,6 +271,35 @@ if [ -d "$WORKTREE_DIR" ]; then
     fi
 fi
 
+# QS-517: a worktree git lists on refs/heads/<branch> whose directory was
+# deleted by hand (no prune) makes `git worktree add` refuse the branch,
+# here or in any other directory. Its registration is removed — for this
+# branch only, with the path exactly as the porcelain prints it — so the
+# worktree is rebuilt in the directory given. A locked one is refused by
+# `git worktree remove --force`, and stays: its volume may only be unmounted.
+# The awk reads the porcelain in paragraph mode, one block per worktree, and
+# matches a whole `branch` line, so a branch X_17 never matches X_173.
+STALE_WORKTREE="$(git -C "$MAIN_DIR" worktree list --porcelain | awk -v b="branch refs/heads/${BRANCH}" '
+    BEGIN { RS = ""; FS = "\n" }
+    { for (i = 2; i <= NF; i++) if ($i == b) { sub(/^worktree /, "", $1); print $1 } }')"
+if [ -n "$STALE_WORKTREE" ] && [ ! -e "$STALE_WORKTREE" ]; then
+    echo "Worktree ${STALE_WORKTREE} is listed by git but its directory is gone."
+    echo "Removing its registration to recover..."
+    if ! git -C "$MAIN_DIR" worktree remove --force "$STALE_WORKTREE"; then
+        {
+            echo "Error: could not remove the registration of worktree ${STALE_WORKTREE}."
+            echo "If it is locked because its volume is not mounted, mount it and re-run the setup."
+            echo "Otherwise unlock it, and the re-run will drop it and rebuild the worktree:"
+            echo "  git worktree unlock ${STALE_WORKTREE}"
+        } >&2
+        exit 1
+    fi
+    # The local branch survived the deleted directory and may hold unpushed
+    # commits: no reset to origin/<branch>, even when a stale directory was
+    # removed above.
+    WORKTREE_RECOVERED="no"
+fi
+
 # Fetch latest so origin/main is up to date (safe even if main is not checked out)
 echo "Fetching latest from origin..."
 git -C "$MAIN_DIR" fetch origin

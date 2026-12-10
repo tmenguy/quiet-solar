@@ -68,7 +68,22 @@ The new value applies to the worktrees created afterwards. **A worktree
 that exists stays where it is** until its task is finished: nothing
 moves it, and a session running in it is tied to its directory. A
 setup re-run on a task whose worktree git already lists, under the name
-`QS_<N>`, keeps that worktree wherever it is. The finish, the cleanup
+`QS_<N>`, keeps that worktree wherever it is — **while its path exists**.
+
+A worktree whose directory was deleted by hand (`rm -rf`, no
+`git worktree prune`) is still listed by git. A setup re-run of its
+task removes that registration (`git worktree remove --force`, for the
+task's branch only) and rebuilds the worktree in the directory the
+settings give now; no manual git command is needed. The local branch
+and its unpushed commits are kept. A **locked** worktree is never
+removed: the setup stops and says how to get out — mount its volume
+and re-run, or `git worktree unlock <path>` and re-run, which then
+drops it and rebuilds it. Lock a worktree that lives on a removable
+volume: unlocked and unmounted, a setup re-run of its task deregisters
+it, and its directory, once remounted, is an orphan whose uncommitted
+files must be copied out by hand.
+
+The finish, the cleanup
 and the hand-offs start from the worktree's own path or from git, so
 they work wherever the worktree is.
 

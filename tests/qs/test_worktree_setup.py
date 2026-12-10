@@ -10,6 +10,7 @@ exists (macOS bash 3.2), else ``bash``.
 
 from __future__ import annotations
 
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -165,3 +166,99 @@ def test_worktree_in_a_given_directory(repo: Repo) -> None:
     assert res.returncode == 0, res.stdout + res.stderr
     _links_to_main(repo, inside / "QS_43")
     assert repo.git("status", "--porcelain").stdout == ""
+
+
+# ---------------------------------------------------------------------------
+# QS-517 — a worktree git still lists but whose directory was deleted
+# ---------------------------------------------------------------------------
+
+
+def _listed(repo: Repo, branch: str) -> list[str]:
+    """The paths git lists, in porcelain form, for a worktree on ``branch``."""
+    paths = []
+    for block in repo.git("worktree", "list", "--porcelain").stdout.split("\n\n"):
+        lines = block.splitlines()
+        if f"branch refs/heads/{branch}" in lines:
+            paths.append(lines[0].removeprefix("worktree "))
+    return paths
+
+
+def _commit(repo: Repo, wt: Path, name: str) -> str:
+    (wt / name).write_text(f"{name}\n")
+    repo.git("add", name, cwd=wt)
+    repo.git("commit", "-q", "-m", name, cwd=wt)
+    return repo.git("rev-parse", "HEAD", cwd=wt).stdout.strip()
+
+
+@pytest.mark.parametrize("branch", ["QS_42", "XY_42"])
+def test_a_deleted_worktree_is_rebuilt(repo: Repo, branch: str) -> None:
+    """QS-517 AC-1: the directory removed by hand, no prune: a re-run rebuilds the worktree."""
+    assert repo.setup(branch).returncode == 0
+    wt = repo.worktrees / branch
+    shutil.rmtree(wt)
+    res = repo.setup(branch)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "is listed by git but its directory is gone." in res.stdout
+    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == branch
+    assert upstream(repo, wt) == f"origin/{branch}"
+    assert_seeded(wt)
+    assert len(_listed(repo, branch)) == 1
+
+
+def test_a_deleted_worktree_is_rebuilt_elsewhere(repo: Repo) -> None:
+    """QS-517 AC-2: the whole old directory A deleted, the re-run given B: the worktree is in B, A is gone."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup("QS_42", a).returncode == 0
+    shutil.rmtree(a)
+    res = repo.setup("QS_42", b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = b / "QS_42"
+    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == "QS_42"
+    assert upstream(repo, wt) == "origin/QS_42"
+    assert _listed(repo, "QS_42") == [str(wt)]
+    assert str(a) not in repo.git("worktree", "list", "--porcelain").stdout
+    assert not a.exists()
+
+
+@pytest.mark.parametrize("reason", [None, "on an external volume"])
+def test_a_deleted_locked_worktree_is_refused(repo: Repo, reason: str | None) -> None:
+    """QS-517 AC-3: a locked registration is never removed: exit 1 with the unlock hint."""
+    assert repo.setup("QS_42").returncode == 0
+    wt = repo.worktrees / "QS_42"
+    repo.git("worktree", "lock", *(["--reason", reason] if reason else []), str(wt))
+    (listed,) = _listed(repo, "QS_42")
+    shutil.rmtree(wt)
+    res = repo.setup("QS_42")
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert f"  git worktree unlock {listed}" in res.stderr.splitlines()
+    assert _listed(repo, "QS_42") == [listed]
+
+
+@pytest.mark.parametrize("case", ["ahead", "stale-directory", "diverged"])
+def test_a_deleted_worktree_keeps_local_commits(repo: Repo, case: str) -> None:
+    """QS-517 AC-4: the local branch survives the deleted directory; its commits are never reset away."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup("QS_42", a).returncode == 0
+    old = a / "QS_42"
+    base = repo.git("rev-parse", "HEAD", cwd=old).stdout.strip()
+    if case == "diverged":
+        tree = repo.git("rev-parse", f"{base}^{{tree}}").stdout.strip()
+        other = repo.git("commit-tree", tree, "-p", base, "-m", "elsewhere").stdout.strip()
+        repo.git("push", "-q", "origin", f"{other}:refs/heads/QS_42")
+    tip = _commit(repo, old, "local.txt")
+    shutil.rmtree(old)
+    target = a
+    if case == "stale-directory":
+        target = b
+        (b / "QS_42").mkdir(parents=True)
+    res = repo.setup("QS_42", target)
+    assert repo.git("rev-parse", "refs/heads/QS_42").stdout.strip() == tip
+    if case == "diverged":
+        assert res.returncode == 1, res.stdout + res.stderr
+        assert "has commits not in local" in res.stdout
+        return
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = target / "QS_42"
+    assert repo.git("rev-parse", "HEAD", cwd=wt).stdout.strip() == tip
+    assert repo.git("ls-remote", "--heads", str(repo.origin), "QS_42").stdout.split()[0] == tip
+    assert "resetting local" not in res.stdout

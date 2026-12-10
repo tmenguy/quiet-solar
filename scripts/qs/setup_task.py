@@ -21,7 +21,9 @@ or worktree is created. Bad settings never stop a branch-only setup
 (``--no-worktree``): it does not check them, and its sweep falls back on
 the default worktrees directory. The worktree is ``QS_<N>`` in the
 directory the settings give, unless git already lists one for branch
-``QS_<N>`` in a directory of that name: that one is kept, wherever it is.
+``QS_<N>`` in a directory of that name: that one is kept, wherever it is,
+while its path exists (QS-517: a deleted one is rebuilt in the settings'
+directory, ``worktree-setup.sh`` clearing its registration).
 Before any branch or worktree, the issue's blockers are checked: an open
 blocker, or one closed as "not planned", stops the setup for the user's
 decision, unless ``--despite-blockers``.
@@ -459,11 +461,12 @@ def main() -> None:
         work_dir = str(main_dir)
     else:
         # A worktree git already lists for the branch, under its own name, is the
-        # task's wherever it is: the settings only place the new ones (QS-514),
-        # in the directory checked before anything was created.
+        # task's wherever it is, while its path exists: the settings place the new
+        # ones (QS-514) and those whose directory was deleted (QS-517), in the
+        # directory checked before anything was created.
         assert worktrees is not None  # set with main_dir when a worktree is wanted
         listed = worktree_of_branch(branch, main_dir)
-        work = listed if listed is not None and listed.name == branch else worktrees / branch
+        work = listed if listed is not None and listed.name == branch and listed.exists() else worktrees / branch
         # Absent before the run, the worktree is fresh whatever the script answers.
         # A failed run also made it fresh when it had removed it to rebuild it.
         worktree_absent = not work.exists()
