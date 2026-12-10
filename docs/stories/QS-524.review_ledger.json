@@ -607,5 +607,14 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-014"
+      ],
+      "outcome": "dropped",
+      "reason": "minor: the sibling agent tests already each declare these tuples; the user chose not to file it"
+    }
   ]
 }
