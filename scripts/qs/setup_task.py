@@ -60,6 +60,7 @@ no pick).
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -348,6 +349,14 @@ def _worktree_kept(stdout: str, branch: str) -> bool:
     return any(line.startswith("Worktree ") and line.endswith(suffix) for line in _lines(stdout))
 
 
+def _holds_git(path: Path) -> bool:
+    """Whether ``path`` holds a worktree: its ``.git`` exists (QS-517). An unreadable directory cannot be told
+    and counts as holding one: ``worktree-setup.sh`` stops on its permissions, and nothing is taken for gone."""
+    if path.is_dir() and not os.access(path, os.R_OK | os.X_OK):
+        return True
+    return (path / ".git").exists()
+
+
 _RECOVERY_LINES = ("Removing tracked worktree to recover...", "Removing stale directory to recover...")
 _REMOVAL_FAILED = ("Error: 'git worktree remove --force' failed on ", ".")
 
@@ -468,11 +477,13 @@ def main() -> None:
         assert worktrees is not None  # set with main_dir when a worktree is wanted
         listed = worktree_of_branch(branch, main_dir)
         work = worktrees / branch
-        if listed is not None and listed.name == branch and (listed / ".git").exists():
+        if listed is not None and listed.name == branch and _holds_git(listed):
             work = listed
-        # Absent before the run, the worktree is fresh whatever the script answers.
-        # A failed run also made it fresh when it had removed it to rebuild it.
-        worktree_absent = not work.exists()
+        # Absent before the run, the worktree is fresh whatever the script answers:
+        # a path without .git held none (QS-517 F-011: the script may remove a
+        # directory recreated there). A failed run also made it fresh when it had
+        # removed it to rebuild it.
+        worktree_absent = not _holds_git(work)
         setup_script = main_dir / "scripts" / "worktree-setup.sh"
         result = subprocess.run(
             ["bash", str(setup_script), branch, str(work.parent)],

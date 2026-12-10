@@ -1001,18 +1001,22 @@ def test_a_rebuilt_worktree_forgets_the_sessions_of_an_earlier_setup(
     ) in message
 
 
-@pytest.mark.parametrize("existed", [False, True])
+@pytest.mark.parametrize("state", ["absent", "worktree", "no-git", "unreadable"])
 def test_a_failed_worktree_setup_forgets_the_sessions_only_when_the_worktree_was_absent(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Any,
     github: Any,
     _records: Path,
-    existed: bool,
+    state: str,
 ) -> None:
     """QS-501 F-001: worktree-setup.sh exits 1 after it built a fresh worktree (a failed push): a worktree
     that was absent before the run makes the recorded sessions an earlier setup's, forgotten and named in
-    the error, so a re-run after a fix by hand does not keep them. A worktree that existed is left alone."""
+    the error, so a re-run after a fix by hand does not keep them. A worktree that existed is left alone.
+    QS-517 F-011: a directory without `.git` held no worktree, so it counts as absent; QS-517 F-012: an
+    unreadable one cannot be told, so it counts as a worktree."""
+    if state == "unreadable" and os.geteuid() == 0:
+        pytest.skip("root reads any directory")
     from launchers import sessions
 
     old = sessions.empty()
@@ -1021,16 +1025,24 @@ def test_a_failed_worktree_setup_forgets_the_sessions_only_when_the_worktree_was
     sessions.save(_records / "QS_42.json", old)
     github.add(42, labels=_TASK)
     work_dir = _worktree_setup(monkeypatch, tmp_path, stdout="Error: git push failed\n", returncode=1)
-    if existed:
+    if state != "absent":
         work_dir.mkdir()
-    with pytest.raises(SystemExit) as exc:
-        _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "new name"])
+    if state in ("worktree", "unreadable"):
+        (work_dir / ".git").write_text("gitdir: elsewhere\n")
+    if state == "unreadable":
+        work_dir.chmod(0)
+    try:
+        with pytest.raises(SystemExit) as exc:
+            _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "new name"])
+    finally:
+        if state == "unreadable":
+            work_dir.chmod(0o755)
     assert exc.value.code == 1
     out = json.loads(capsys.readouterr().out)
     assert out["error"] == "Worktree setup failed"
     record = json.loads((_records / "QS_42.json").read_text())
     warning = "an earlier setup of #42 left a session that may still run: QS_42 plan old (claude rm aaaa1111)"
-    if existed:
+    if state in ("worktree", "unreadable"):
         assert record == old
         assert "earlier setup" not in out["detail"]
     else:
@@ -1070,7 +1082,9 @@ def test_a_failed_setup_that_rebuilt_an_existing_worktree_forgets_the_sessions(
     sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="QS_42 plan old")
     sessions.save(_records / "QS_42.json", old)
     github.add(42, labels=_TASK)
-    _worktree_setup(monkeypatch, tmp_path, stdout=stdout + "Error: git push failed\n", returncode=1).mkdir()
+    work_dir = _worktree_setup(monkeypatch, tmp_path, stdout=stdout + "Error: git push failed\n", returncode=1)
+    work_dir.mkdir()
+    (work_dir / ".git").write_text("gitdir: elsewhere\n")  # a worktree (QS-517 F-011)
     with pytest.raises(SystemExit):
         _main(monkeypatch, tmp_path, github, _TASK, ["42"])
     detail = json.loads(capsys.readouterr().out)["detail"]
@@ -1452,6 +1466,7 @@ def _listed_elsewhere(main: Path, old: Path, listed_name: str) -> str:
         ("other-name", "worktree", False),
         ("QS_42", "gone", False),
         ("QS_42", "no-git", False),
+        ("QS_42", "unreadable", True),
     ],
 )
 def test_existing_worktree_wins_over_the_settings(
@@ -1464,18 +1479,27 @@ def test_existing_worktree_wins_over_the_settings(
     kept: bool,
 ) -> None:
     """AC-9: a worktree git lists for QS_<N>, in a directory named QS_<N>, stays the task's whatever the settings
-    say — while it holds its `.git` (QS-517 AC-5): one deleted, or recreated without it, follows the settings."""
+    say — while it holds its `.git` (QS-517 AC-5): one deleted, or recreated without it, follows the settings.
+    An unreadable one cannot be told and is kept (F-012): the script stops on its permissions."""
+    if state == "unreadable" and os.geteuid() == 0:
+        pytest.skip("root reads any directory")
     github.add(42, labels=_TASK)
     main, old, new = tmp_path / "main", tmp_path / "old-place", tmp_path / "new-place"
     if state != "gone":
         (old / listed_name).mkdir(parents=True)
-    if state == "worktree":
+    if state in ("worktree", "unreadable"):
         (old / listed_name / ".git").write_text("gitdir: elsewhere\n")
+    if state == "unreadable":
+        (old / listed_name).chmod(0)
     write_settings(main, {"worktrees_dir": str(new)})
     calls: list[list[str]] = []
     _worktree_setup(monkeypatch, main, calls=calls, settings=True)
     listing = _listed_elsewhere(main, old, listed_name)
-    _main(monkeypatch, main, github, _TASK, ["42"], run=_with_worktree_list(github, _TASK, listing))
+    try:
+        _main(monkeypatch, main, github, _TASK, ["42"], run=_with_worktree_list(github, _TASK, listing))
+    finally:
+        if state == "unreadable":
+            (old / listed_name).chmod(0o755)
     expected = old if kept else new
     assert calls[-1][-1] == str(expected)
     assert json.loads(capsys.readouterr().out)["worktree_path"] == str(expected / "QS_42")

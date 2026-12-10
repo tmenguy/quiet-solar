@@ -33,32 +33,29 @@ trap _qs_cleanup_tmpfiles EXIT
 # few offending names, one per line (empty when there is none).
 # Exclusions:
 #   - `.git` (exact): the tracked worktree's git dir/file.
-#   - `.DS_Store`, `.idea`, `.vscode`, `.envrc`, `.python-version`:
-#     common macOS/IDE/tool dotfiles that aren't user-meaningful.
-#   - FIX #05 SF-3: `.venv`, `__pycache__`, `.pytest_cache`,
-#     `.mypy_cache`, `.ruff_cache`, `.tox`, `node_modules`:
-#     transient build/cache directories from prior Python/Node
-#     sessions. A stale worktree dir is full of these and would
-#     otherwise false-positive the content check and block recovery.
+#   - `.DS_Store` and the caches `__pycache__`, `.pytest_cache`,
+#     `.mypy_cache`, `.ruff_cache`, `.tox` (FIX #05 SF-3): transient files
+#     a stale worktree dir is full of; they would otherwise false-positive
+#     the content check and block recovery.
+#   - Unless the second argument is `strict`: the tool dotfiles `.idea`,
+#     `.vscode`, `.envrc`, `.python-version`, and `.venv`, `node_modules`.
+#     QS-517 F-009: a directory recreated without `.git` is checked
+#     `strict` — a hand-written `.envrc` there is the user's, not clutter.
 # Do NOT exclude `.gitignore`, `.gitattributes`, `.gitmodules` —
 # if those are loose in a stale directory, the operator probably
 # wants to know before we wipe them.
+# QS-517 F-010: `|| true` — under pipefail, `head` closing the pipe early
+# makes `find` die of SIGPIPE, which would abort the script with no message.
 _qs_visible_content() {
-    find "$1" -mindepth 1 -maxdepth 1 \
-        ! -name '.git' \
-        ! -name '.DS_Store' \
-        ! -name '.idea' \
-        ! -name '.vscode' \
-        ! -name '.envrc' \
-        ! -name '.python-version' \
-        ! -name '.venv' \
-        ! -name '__pycache__' \
-        ! -name '.pytest_cache' \
-        ! -name '.mypy_cache' \
-        ! -name '.ruff_cache' \
-        ! -name '.tox' \
-        ! -name 'node_modules' \
-        -print 2>/dev/null | head -5
+    local skip=(.git .DS_Store __pycache__ .pytest_cache .mypy_cache .ruff_cache .tox)
+    if [ "${2:-}" != "strict" ]; then
+        skip+=(.idea .vscode .envrc .python-version .venv node_modules)
+    fi
+    local args=() name
+    for name in "${skip[@]}"; do
+        args+=(! -name "$name")
+    done
+    { find "$1" -mindepth 1 -maxdepth 1 "${args[@]}" -print 2>/dev/null || true; } | head -5
 }
 
 if [ $# -ne 2 ]; then
@@ -120,13 +117,27 @@ WORKTREE_RECOVERED="no"
 # below finds it set up instead of wiping it as a stale directory. Only when
 # the registration is this repository's, holds <branch>, and its old place
 # is gone (a copy, not a move, is left to the block below).
+# F-008: both paths may be relative (`worktree.useRelativePaths`, git 2.48+):
+# the `gitdir:` line to the worktree, the registration's `gitdir` to itself.
 if [ -f "${WORKTREE_DIR}/.git" ]; then
     MOVED_FROM="$(sed -n 's/^gitdir: //p' "${WORKTREE_DIR}/.git" | head -1)"
+    case "$MOVED_FROM" in
+        /* | "") ;;
+        *) MOVED_FROM="${WORKTREE_DIR}/${MOVED_FROM}" ;;
+    esac
+    OLD_PLACE=""
+    if [ -f "${MOVED_FROM}/gitdir" ]; then
+        OLD_PLACE="$(cat "${MOVED_FROM}/gitdir")"
+        case "$OLD_PLACE" in
+            /* | "") ;;
+            *) OLD_PLACE="${MOVED_FROM}/${OLD_PLACE}" ;;
+        esac
+    fi
     COMMON_DIR="$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)"
     if [ -n "$MOVED_FROM" ] && [ -d "$MOVED_FROM" ] \
         && [ "$(cd "${MOVED_FROM}/../.." && pwd -P)" = "$(cd "$COMMON_DIR" && pwd -P)" ] \
         && [ "$(cat "${MOVED_FROM}/HEAD" 2>/dev/null)" = "ref: refs/heads/${BRANCH}" ] \
-        && [ -f "${MOVED_FROM}/gitdir" ] && [ ! -e "$(cat "${MOVED_FROM}/gitdir")" ]; then
+        && [ -n "$OLD_PLACE" ] && [ ! -e "$OLD_PLACE" ]; then
         echo "Worktree ${WORKTREE_DIR} was moved here by hand: repairing its registration..."
         git -C "$MAIN_DIR" worktree repair "$WORKTREE_DIR"
     fi
@@ -137,9 +148,9 @@ fi
 # `git worktree add` refuse the branch, here or in any other directory. Each
 # such registration of this branch is removed, with its path exactly as the
 # porcelain prints it, so the worktree is rebuilt in the directory given.
-# A recreated directory goes first, when it holds nothing but tool clutter
-# (`git worktree remove` refuses a directory without `.git`); one holding
-# files stops the setup. A locked registration is never touched: its volume
+# A recreated directory goes first, when it holds nothing but `.DS_Store` and
+# caches (`git worktree remove` refuses a directory without `.git`); one
+# holding anything else stops the setup, as does an unreadable one. A locked registration is never touched: its volume
 # may only be unmounted — `git worktree remove --force` refuses it, and so
 # does the script before it empties a recreated directory. The awk reads the
 # porcelain in paragraph mode, one block per worktree, matches a whole
@@ -168,6 +179,16 @@ BRANCH_WORKTREES="$(git -C "$MAIN_DIR" worktree list --porcelain | awk -v b="bra
 while IFS= read -r entry; do
     [ -n "$entry" ] || continue
     listed="${entry#? }"
+    # F-012: an unreadable directory cannot tell whether it holds its `.git`.
+    if [ -d "$listed" ] && ! { [ -r "$listed" ] && [ -x "$listed" ]; }; then
+        {
+            echo "Error: worktree ${listed} is listed by git but cannot be read."
+            echo "Permission issue (possibly sudo-owned from a prior run). Resolve manually:"
+            echo "  ls -la ${listed}"
+            echo "  sudo chown -R \$(whoami) ${listed}   # if appropriate"
+        } >&2
+        exit 1
+    fi
     [ -e "${listed}/.git" ] && continue
     if [ ! -e "$listed" ]; then
         echo "Worktree ${listed} is listed by git but its directory is gone."
@@ -175,10 +196,10 @@ while IFS= read -r entry; do
         echo "Worktree ${listed} is listed by git but its .git is gone."
         # Emptied below before the remove: a locked one is refused first.
         [ "${entry%% *}" = "L" ] && _qs_unlock_hint "$listed"
-        if ! { [ -d "$listed" ] && [ -r "$listed" ] && [ -x "$listed" ]; }; then
+        if [ ! -d "$listed" ]; then
             CONTENT="(not a readable directory)"
         else
-            CONTENT="$(_qs_visible_content "$listed")"
+            CONTENT="$(_qs_visible_content "$listed" strict)"
         fi
         if [ -n "$CONTENT" ]; then
             {

@@ -10,6 +10,7 @@ exists (macOS bash 3.2), else ``bash``.
 
 from __future__ import annotations
 
+import os
 import shutil
 from collections.abc import Iterator
 from pathlib import Path
@@ -298,10 +299,11 @@ def test_a_recreated_directory_holding_only_clutter_is_rebuilt(repo: Repo, elsew
         assert not old.exists()
 
 
-@pytest.mark.parametrize("case", ["files", "a-file", "locked"])
+@pytest.mark.parametrize("case", ["files", "a-file", "locked", "dotfile", "many"])
 def test_a_recreated_directory_holding_files_is_refused(repo: Repo, case: str) -> None:
     """QS-517 F-004: the path recreated without its `.git` holds files, is not a directory, or its registration is
-    locked: exit 1 with the reason, nothing touched."""
+    locked: exit 1 with the reason, nothing touched. F-009: a user dotfile (`.envrc`) is not clutter there.
+    F-010: a directory with many entries is refused with its message, not killed by SIGPIPE."""
     assert repo.setup("QS_42").returncode == 0
     old = repo.worktrees / "QS_42"
     (listed,) = _listed(repo, "QS_42")
@@ -311,6 +313,16 @@ def test_a_recreated_directory_holding_files_is_refused(repo: Repo, case: str) -
     if case == "a-file":
         old.write_text("keep me\n")
         kept = old
+    elif case == "dotfile":
+        old.mkdir(parents=True)
+        kept = old / ".envrc"
+        kept.write_text("keep me\n")
+    elif case == "many":
+        old.mkdir(parents=True)
+        for i in range(3000):
+            (old / f"note-{i:04d}-{'x' * 40}.md").write_text("")
+        kept = old / "keep.md"
+        kept.write_text("keep me\n")
     else:
         (old / ".claude").mkdir(parents=True)
         kept = old / ".claude" / "notes.md"
@@ -321,6 +333,8 @@ def test_a_recreated_directory_holding_files_is_refused(repo: Repo, case: str) -
         "files": f"  {listed}/.claude",
         "a-file": "  (not a readable directory)",
         "locked": f"  git worktree unlock {listed}",
+        "dotfile": f"  {listed}/.envrc",
+        "many": f"Move these files out of {listed}, remove the directory, and re-run the setup.",
     }[case]
     assert expected in res.stderr.splitlines(), res.stderr
     assert kept.read_text() == "keep me\n"
@@ -338,5 +352,43 @@ def test_a_moved_worktree_is_repaired_not_rebuilt(repo: Repo) -> None:
     res = repo.setup("QS_42", b)
     assert res.returncode == 0, res.stdout + res.stderr
     assert "already set up" in res.stdout
+    assert (b / "QS_42" / "config" / "local.yaml").read_text() == "mine\n"
+    assert _listed(repo, "QS_42") == [str(b / "QS_42")]
+
+
+def test_an_unreadable_worktree_is_not_taken_for_a_deleted_one(repo: Repo) -> None:
+    """QS-517 F-012: a listed worktree that cannot be read stops the setup on its permissions; nothing is removed."""
+    if os.geteuid() == 0:
+        pytest.skip("root reads any directory")
+    assert repo.setup("QS_42").returncode == 0
+    wt = repo.worktrees / "QS_42"
+    (listed,) = _listed(repo, "QS_42")
+    wt.chmod(0)
+    try:
+        res = repo.setup("QS_42")
+    finally:
+        wt.chmod(0o755)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert f"Error: worktree {listed} is listed by git but cannot be read." in res.stderr.splitlines(), res.stderr
+    assert "Move these files" not in res.stderr
+    assert _listed(repo, "QS_42") == [listed]
+    assert (wt / ".git").exists()
+
+
+def test_a_moved_worktree_with_relative_paths_is_repaired(repo: Repo) -> None:
+    """QS-517 F-008: with `worktree.useRelativePaths` (git 2.48+) the `.git` file and the registration hold
+    relative paths; the moved worktree is still recognised and repaired."""
+    repo.git("config", "worktree.useRelativePaths", "true")
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup("QS_42", a).returncode == 0
+    gitfile = (a / "QS_42" / ".git").read_text()
+    if "gitdir: /" in gitfile:
+        pytest.skip("git older than 2.48 writes absolute paths")
+    (a / "QS_42" / "config" / "local.yaml").write_text("mine\n")
+    b.mkdir()
+    (a / "QS_42").rename(b / "QS_42")
+    res = repo.setup("QS_42", b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "was moved here by hand" in res.stdout
     assert (b / "QS_42" / "config" / "local.yaml").read_text() == "mine\n"
     assert _listed(repo, "QS_42") == [str(b / "QS_42")]

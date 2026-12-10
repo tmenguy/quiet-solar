@@ -77,17 +77,27 @@ task removes that registration (`git worktree remove --force`, for the
 task's branch only) and rebuilds the worktree in the directory the
 settings give now; no manual git command is needed. A directory
 recreated since without its `.git` is removed first when it holds only
-tool clutter (`.DS_Store`, caches); holding anything else, it stops the
-setup, which names the files to move out. A worktree moved by hand into
-the directory the settings give is relinked (`git worktree repair`), not
-rebuilt. The local branch
-and its unpushed commits are kept. A **locked** worktree is never
-removed: the setup stops and says how to get out — mount its volume
-and re-run, or `git worktree unlock <path>` and re-run, which then
-drops it and rebuilds it. Lock a worktree that lives on a removable
-volume: unlocked and unmounted, a setup re-run of its task deregisters
-it, and its directory, once remounted, is an orphan whose uncommitted
-files must be copied out by hand.
+`.DS_Store` and caches (`__pycache__`, `.pytest_cache`, `.mypy_cache`,
+`.ruff_cache`, `.tox`); holding anything else (a `.envrc` included), it
+stops the setup, which names the files to move out. An unreadable one
+stops it on its permissions. A worktree moved by hand into the
+directory the settings give is relinked (`git worktree repair`), not
+rebuilt. The local branch and its unpushed commits are kept. A
+**locked** worktree is never removed: the setup stops and says how to
+get out — mount its volume and re-run, or `git worktree unlock <path>`
+and re-run, which then drops it and rebuilds it.
+
+**A worktree directory that still exists elsewhere is cross-linked.**
+When the setup drops a registration whose directory is only out of
+sight — a worktree moved by hand anywhere but the directory the
+settings give, or one on an unmounted volume that is not locked — the
+rebuilt worktree takes the same administrative entry in git. The old
+directory's `.git` file then points at the new worktree: `git status`,
+`git add` or `git commit` run there read and change the new worktree's
+index and HEAD. Copy the uncommitted files out of the old directory,
+then delete it; do not run git in it. To avoid it, move a worktree only
+into the directory the settings give, and lock a worktree that lives on
+a removable volume (`git worktree lock <path>`).
 
 The finish, the cleanup
 and the hand-offs start from the worktree's own path or from git, so
