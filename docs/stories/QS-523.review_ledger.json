@@ -77,6 +77,15 @@
         "F-005": "duplicate",
         "F-014": "duplicate"
       }
+    },
+    {
+      "n": 5,
+      "head": "d1d7ec242b93b1e34bf88261cfb7c347c40f3b01",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {}
     }
   ],
   "findings": [
