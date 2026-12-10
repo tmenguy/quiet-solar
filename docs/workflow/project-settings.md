@@ -2,8 +2,8 @@
 
 What is specific to this project, as opposed to the generic pipeline,
 is read from a settings file (QS-514). Read this when you change where
-the task worktrees go, or add a setting. The one reader is
-`scripts/qs/project_settings.py`.
+the task worktrees go, the prefix of the task names, or add a setting.
+The one reader is `scripts/qs/project_settings.py`.
 
 ## The two files
 
@@ -14,7 +14,8 @@ the task worktrees go, or add a setting. The one reader is
 
 Both are optional. Each is a JSON object, read as UTF-8 (a byte order
 mark is accepted). A key of the local file replaces the same key of the
-tracked file; a key the pipeline does not know is ignored.
+tracked file — `worktrees_dir`, not `project_prefix`, which the local
+file may not hold (below); a key the pipeline does not know is ignored.
 
 Both are read **in the main checkout** only, never in a worktree's copy:
 a worktree may be at an older commit, and the settings of the project
@@ -25,9 +26,72 @@ A file that cannot be read or decoded, is not JSON or not an object, or
 holds a `worktrees_dir` that is not a valid value (below; `null`
 included), stops every setup that needs a worktree, before anything is
 created: `setup_task.py` exits 2 with `"error": "bad project settings"`
-and a `detail` that names the file to fix. Bad settings never stop a
-branch-only setup (`--no-worktree`): it does not check them, and its
-sweep of ghost sessions falls back on the default directory.
+and a `detail` that names the file to fix. A tracked file that cannot
+give the prefix (`project_prefix`, below) stops **every** setup, a
+branch-only one (`--no-worktree`) included. A bad `worktrees_dir`, or a
+broken local file, still does not stop a branch-only setup: it does not
+check the worktrees directory, and its sweep of ghost sessions falls
+back on the default directory.
+
+## `project_prefix`
+
+The prefix of every task name (QS-521): the branch and worktree
+directory `QS_<N>`, the story `docs/stories/QS-<N>.story.md`, the
+ledger, the commit subjects, the session names and records. The names
+are built by `scripts/qs/task_names.py` from this value.
+
+- **The value**: 1 to 16 ASCII letters and digits, starting with a
+  letter (`[A-Za-z][A-Za-z0-9]{0,15}`, matched in full: a trailing
+  newline is refused). Case is kept: `zz9` gives `zz9_7`. The shipped
+  file holds `"project_prefix": "QS"`.
+- **Absent**: with no key, or no tracked file, the prefix is `QS`. A
+  worktree that merged main may run against a main checkout that is not
+  pulled yet.
+- **Where it is read**: in the tracked `.qs/settings.json` of the main
+  checkout only — its copy in the main checkout's working tree,
+  committed or not; never a worktree's copy. The key is **refused in
+  `.qs/settings.local.json`**: the prefix is a fact of the project, not
+  of a machine. Every script that needs a task name stops on it, with
+  an error that names the local file.
+- **A file that cannot give it** — the tracked file cannot be read, is
+  not a JSON object, or holds a value that is not valid; or the key in
+  the local file — stops every script that needs a task name, before
+  its first side effect (an issue filed, a file written, a git command
+  that changes something): exit 2,
+  `{"error": "bad project settings", "detail": "<the file and what is wrong>"}`
+  on stdout and its line on stderr. No script guesses `QS`. The setup
+  stops before an issue, a branch or a worktree is created, with or
+  without `--no-worktree`. `finish_task.py` ends `error` with the same
+  `error` and `detail` keys in its object, and touches nothing. A
+  directory given to a script that no longer exists (a removed
+  worktree, a `--work-dir` or `--root` that is gone) stops it the same
+  way with `"error": "directory not found"`, whose detail names the
+  directory.
+- **The exceptions**:
+  - the archive guard (`session_guard.py`) reads the settings only in a
+    directory named like a task worktree, and with a file that cannot
+    give the prefix does nothing (exit 0): a session stays able to
+    repair the file, and an archived session is not removed until it is
+    fixed;
+  - the release goes on: its agent render fails with its usual warning,
+    which names the file;
+  - the quality gate fails its lane check (exit 1), with a text that
+    starts `lane check FAILED: bad project settings` and names the file,
+    only on a branch shaped like a task branch; on another branch it
+    reads no settings and skips the lane check, as before. The doc-drift
+    check reads them only to find a story.
+
+  The sweep of ghost sessions is no exception: `sweep_sessions.py`
+  stops like every script, and the setup, the hand-off and the finish
+  stop before they sweep.
+- **CI** has one checkout, which is its own main checkout: it reads the
+  settings of the PR itself. **A PR that changes the prefix** is accepted
+  as it is: its CI reads the new prefix, does not see the old-prefix
+  branch as a task's, and skips the lane check.
+- **Changing it** does not rename the tasks of a project that has some:
+  their branches, worktrees, stories and sessions keep their old names,
+  and the scripts no longer see them as tasks. Choose the prefix once,
+  before the first task.
 
 ## `worktrees_dir`
 
@@ -135,7 +199,10 @@ it look gone to the sweep, which then removes their sessions.
 
 ## Adding a setting
 
-Add the key to `project_settings.py` (its check in `load`, so that the
-error names the file), to this doc, and to the shipped file when it has
-a value to ship. A key every reader ignores today is ignored, not
+Add the key to `project_settings.py` with its own check, so that the
+error names the file — `worktrees_dir` is checked in `load`,
+`project_prefix` in `project_prefix()` — and say which file may hold
+it: both by default, the tracked one only for a fact of the project
+(`project_prefix`). Add it to this doc, and to the shipped file when it
+has a value to ship. A key every reader ignores today is ignored, not
 refused: a newer key in a file does not break an older checkout.

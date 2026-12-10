@@ -1459,3 +1459,110 @@ def test_existing_worktree_wins_over_the_settings(
     expected = old if kept else tmp_path.parent / "new-place"
     assert calls[-1][-1] == str(expected)
     assert json.loads(capsys.readouterr().out)["worktree_path"] == str(expected / "QS_42")
+
+
+# ---------------------------------------------------------------------------
+# QS-521 — the project's prefix
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.real_task_names
+def test_another_prefix_names_every_part_of_the_setup(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], git_main: Path, github: Any, _records: Path
+) -> None:
+    """AC-5: with ``ZZ`` settings and the real read, the branch, the worktree, the session and its record say ZZ."""
+    import render_agents
+    import setup_task
+    import task_names
+    from launchers import sessions
+
+    import utils
+    from tests.qs.test_task_names import EXEMPT, STANDALONE
+
+    write_settings(git_main, {"project_prefix": "ZZ"})
+    monkeypatch.setattr(sessions, "record_path", lambda _w, issue: _records / task_names.names().sessions_record(issue))
+    launched: list[list[str]] = []
+
+    def claude(cmd: list[str], **_k: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[1] == "--bg":
+            launched.append(list(cmd))
+            return subprocess.CompletedProcess(cmd, 0, "backgrounded · abcd1234 · ZZ_42 plan a b\n", "")
+        return subprocess.CompletedProcess(cmd, 0, "[]", "")
+
+    github.add(42, labels=_TASK)
+    calls: list[list[str]] = []
+    _worktree_setup(monkeypatch, git_main, claude=claude, calls=calls, settings=True)
+    worktrees = git_main.parent / "repo-worktrees"
+    (worktrees / "ZZ_42").mkdir(parents=True)
+    monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: git_main)
+    monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
+    monkeypatch.setattr(setup_task.claude_launcher, "_warn_if_cli_below_floor", lambda: None)
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--short-name", "a b"])
+    setup_task.main()
+    raw = capsys.readouterr().out
+    out = json.loads(raw)
+    assert calls == [["bash", str(git_main / "scripts" / "worktree-setup.sh"), "ZZ_42", str(worktrees)]]
+    assert out["branch"] == "ZZ_42"
+    assert out["worktree_path"].endswith("ZZ_42")
+    assert any("ZZ_42 plan a b" in arg for arg in launched[0])
+    assert json.loads((_records / "ZZ_42.json").read_text())["sessions"][0]["title"] == "ZZ_42 plan a b"
+    assert not STANDALONE.search(EXEMPT.sub("", raw))
+
+
+_BAD_PREFIX = [
+    pytest.param("settings.json", "not json", id="tracked-not-json"),
+    pytest.param("settings.json", {"project_prefix": "7x"}, id="tracked-bad-value"),
+    pytest.param("settings.local.json", {"project_prefix": "ZZ"}, id="local-key"),
+]
+
+
+@pytest.mark.real_task_names
+@pytest.mark.parametrize(("name", "content"), _BAD_PREFIX)
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["42"],
+        ["42", "--no-worktree"],
+        ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory"],
+        ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory", "--no-worktree"],
+        ["--auto"],
+    ],
+    ids=["issue", "issue-branch-only", "new", "new-branch-only", "auto"],
+)
+def test_a_prefix_the_settings_cannot_give_stops_every_setup(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    github: Any,
+    argv: list[str],
+    name: str,
+    content: Any,
+) -> None:
+    """AC-6: exit 2, the stop naming the file, no issue filed and no git command — a branch-only setup included."""
+    import setup_task
+
+    import utils
+
+    main = tmp_path / "repo"
+    main.mkdir()
+    path = write_settings(main, content, name)
+    github.add(42, labels=_TASK)
+    fake_run, git_seen = _composite_run(github, _TASK, git_ok=False)
+    monkeypatch.setattr(utils, "run", fake_run)
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: main)
+    monkeypatch.setattr(
+        setup_task.subprocess, "run", lambda cmd, **_k: (_ for _ in ()).throw(AssertionError(f"ran {cmd}"))
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["setup_task.py", *argv])
+    with pytest.raises(SystemExit) as exc:
+        setup_task.main()
+    assert exc.value.code == 2
+    out, err = capsys.readouterr()
+    data = json.loads(out)
+    assert data["error"] == "bad project settings"
+    assert data["detail"].startswith(str(path))
+    assert err.startswith("error: bad project settings: ")
+    assert git_seen == []
+    assert github.select("create") == []

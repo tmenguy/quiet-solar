@@ -1202,3 +1202,58 @@ def test_a_zero_padded_branch_is_read_as_its_number(tmp_path: Path) -> None:
     (stories / "QS-7.story.md").write_text("story\n", encoding="utf-8")
     assert mod._find_story(tmp_path, "QS_007") == stories / "QS-7.story.md"
     assert mod._find_story(tmp_path, "QS_٣") is None
+
+
+# ---------------------------------------------------------------------------
+# QS-521 AC-9 — the story of another prefix, and settings that cannot give it
+
+
+def _git_repo(tmp_path: Path, settings: str | None) -> Path:
+    """A stale repo that is a git main checkout, with ``settings`` as its tracked settings file."""
+    repo = _stale_repo(tmp_path)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    if settings is not None:
+        (repo / ".qs").mkdir()
+        (repo / ".qs" / "settings.json").write_text(settings, encoding="utf-8")
+    return repo
+
+
+@pytest.mark.real_task_names
+def test_another_prefix_finds_its_story(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    repo = _git_repo(tmp_path, json.dumps({"project_prefix": "ZZ"}))
+    story = repo / "docs" / "stories" / "ZZ-7.story.md"
+    story.parent.mkdir(parents=True)
+    story.write_text(f"Doc-OK: {DOC} — not concerned\n", encoding="utf-8")
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--branch", "ZZ_7", "--paths", SOURCE, "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["story"] == "docs/stories/ZZ-7.story.md"
+    assert mod.main(["--repo-root", str(repo), "--branch", "QS_7", "--paths", SOURCE]) == 1
+
+
+@pytest.mark.real_task_names
+def test_bad_settings_stop_the_story_lookup(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    repo = _git_repo(tmp_path, "not json")
+    mod = _import_module()
+    with pytest.raises(SystemExit) as exc:
+        mod.main(["--repo-root", str(repo), "--branch", "ZZ_7", "--paths", SOURCE])
+    assert exc.value.code == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "bad project settings"
+    assert str(repo / ".qs" / "settings.json") in out["detail"]
+
+
+@pytest.mark.real_task_names
+@pytest.mark.parametrize(
+    ("branch", "paths", "code"),
+    [("ZZ_7", [], 0), ("main", [SOURCE], 1)],
+    ids=["no-drift", "not-a-task-branch"],
+)
+def test_no_settings_are_read_without_a_story_lookup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, branch: str, paths: list[str], code: int
+) -> None:
+    import project_settings  # type: ignore[import-not-found]
+
+    repo = _git_repo(tmp_path, "not json")
+    monkeypatch.setattr(project_settings, "project_prefix", lambda _main: (_ for _ in ()).throw(AssertionError("read")))
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--branch", branch, "--paths", *paths]) == code

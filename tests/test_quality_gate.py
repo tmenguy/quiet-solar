@@ -5391,6 +5391,20 @@ class TestEmitLaneCheck:
         assert captured.out == "" and captured.err == ""
 
 
+@pytest.fixture
+def _lane_repo(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """QS-521: the gate's repository is a throwaway one with no settings (the `QS` names), and the process's
+    project is forgotten before and after the test: the real resolver reads the project settings."""
+    import task_names  # type: ignore[import-not-found]
+
+    repo = tmp_path_factory.mktemp("lane-repo")
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    monkeypatch.setattr(quality_gate, "REPO_ROOT", repo)
+    monkeypatch.setattr(task_names, "_project", None)
+    return repo
+
+
+@pytest.mark.usefixtures("_lane_repo")
 class TestResolveLaneIssue:
     """Branch → issue resolution, incl. the CI detached-HEAD fallback
     (review N-1: `git branch --show-current` is empty on a pull_request
@@ -5729,6 +5743,7 @@ class TestLaneCheckSubcommand:
         assert exc_info.value.code == 1
 
 
+@pytest.mark.usefixtures("_lane_repo")
 class TestResolveLaneIssueUnderscore:
     """Review-fix #01: `int()` accepts underscore digit-grouping, so a
     branch `QS_332_2` parsed as issue #3322 and the gate enforced the
@@ -6443,3 +6458,90 @@ class TestImpactedSideChecksWiring:
         err = capsys.readouterr().err
         assert "no Python files changed" in err
         assert err.splitlines()[-1] == "[impacted] FAIL (checks failed: extra_tests)"
+
+
+# --------------------------------------------------------------------------- #
+# QS-521 AC-9 / AC-12 — the lane check reads the project's prefix
+# --------------------------------------------------------------------------- #
+
+_SHIPPED_SETTINGS = Path(__file__).resolve().parent.parent / ".qs" / "settings.json"
+
+
+def _settings(repo: Path, text: str) -> Path:
+    path = repo / ".qs" / "settings.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _ci_branch(branch: str):
+    """A detached CI checkout: `git branch --show-current` is empty and `--branch` names the PR's branch."""
+
+    def fake_run(cmd, **kwargs):
+        assert cmd == ["git", "branch", "--show-current"]
+        return subprocess.CompletedProcess(cmd, 0, stdout="\n", stderr="")
+
+    return (
+        patch.object(quality_gate, "_run", side_effect=fake_run),
+        patch.object(quality_gate, "_is_ci", return_value=True),
+    )
+
+
+class TestLaneCheckPrefix:
+    def _resolve(self, branch: str):
+        run, ci = _ci_branch(branch)
+        with run, ci:
+            return _REAL_RESOLVE_LANE_ISSUE(branch)
+
+    def test_shipped_settings_resolve_a_qs_branch(self, _lane_repo: Path) -> None:
+        _settings(_lane_repo, _SHIPPED_SETTINGS.read_text(encoding="utf-8"))
+        assert self._resolve("QS_7") == (7, "QS_7")
+
+    def test_another_prefix_resolves_its_own_branches_only(self, _lane_repo: Path) -> None:
+        _settings(_lane_repo, json.dumps({"project_prefix": "ZZ"}))
+        assert self._resolve("ZZ_7") == (7, "ZZ_7")
+        assert self._resolve("QS_7") is None
+
+    def test_bad_settings_fail_the_lane_check_on_a_task_branch(self, _lane_repo: Path) -> None:
+        path = _settings(_lane_repo, "not json")
+        run, ci = _ci_branch("ZZ_7")
+        with run, ci, patch.object(quality_gate, "_resolve_lane_issue", _REAL_RESOLVE_LANE_ISSUE):
+            res = quality_gate._check_lane_targets("ZZ_7")
+        assert res.declaration_missing is not None
+        assert res.declaration_missing.startswith("lane check FAILED: bad project settings")
+        assert str(path) in res.declaration_missing
+        assert res.warning is None
+
+    def test_bad_settings_fail_locally_too(self, _lane_repo: Path) -> None:
+        path = _settings(_lane_repo, '{"project_prefix": "7x"}')
+
+        def fake_run(cmd, **kwargs):
+            return subprocess.CompletedProcess(cmd, 0, stdout="ZZ_7\n", stderr="")
+
+        with (
+            patch.object(quality_gate, "_run", side_effect=fake_run),
+            patch.object(quality_gate, "_is_ci", return_value=False),
+            patch.object(quality_gate, "_resolve_lane_issue", _REAL_RESOLVE_LANE_ISSUE),
+        ):
+            res = quality_gate._check_lane_targets()
+        assert res.declaration_missing is not None and str(path) in res.declaration_missing
+
+    def test_another_branch_reads_no_settings(self, _lane_repo: Path) -> None:
+        import project_settings  # type: ignore[import-not-found]
+
+        _settings(_lane_repo, "not json")
+        run, ci = _ci_branch("main")
+        with (
+            run,
+            ci,
+            patch.object(quality_gate, "_resolve_lane_issue", _REAL_RESOLVE_LANE_ISSUE),
+            patch.object(project_settings, "project_prefix", side_effect=AssertionError("read")),
+            patch.object(quality_gate, "_change_set") as files_mock,
+        ):
+            res = quality_gate._check_lane_targets("main")
+        assert res == quality_gate.LaneCheckResult(None, None, None)
+        files_mock.assert_not_called()
+
+
+def test_the_gate_sources_hold_the_settings_reader() -> None:
+    assert "scripts/qs/project_settings.py" in quality_gate._GATE_SOURCES

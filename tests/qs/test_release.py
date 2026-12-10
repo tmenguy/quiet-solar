@@ -206,3 +206,20 @@ def test_workflow_state(monkeypatch: pytest.MonkeyPatch, runs: str, expected: st
     repo.runs = runs
     monkeypatch.setattr(release, "run_gh", repo.gh)
     assert release.workflow_state("v1") == expected
+
+
+@pytest.mark.real_task_names
+def test_bad_project_settings_warn_and_the_release_goes_on(
+    monkeypatch: pytest.MonkeyPatch, git_main: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """QS-521 AC-8 (D7): the render fails with its warning, which names the file, and returns."""
+    import release
+
+    from tests.qs.conftest import write_settings
+
+    path = write_settings(git_main, "not json")
+    monkeypatch.setattr(release, "get_main_worktree", lambda: git_main)
+    release.render_agents_after_pull()
+    err = capsys.readouterr().err
+    assert err.startswith("warning: agent render failed (")
+    assert str(path) in err

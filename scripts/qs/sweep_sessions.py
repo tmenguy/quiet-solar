@@ -22,7 +22,9 @@ removed, not removed, or found archived; ``No ghost session.`` when there
 is none.
 
 Exit codes: 0 = swept (a listing that cannot be read included);
-1 = not in a git repository (a JSON ``error``); 2 = bad arguments.
+1 = not in a git repository (a JSON ``error``); 2 = bad arguments, or
+project settings that cannot give the prefix (QS-521: the JSON stop
+``bad project settings``, its line on stderr; nothing is swept).
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ import argparse
 import os
 import sys
 
+import task_names  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
 from utils import main_checkout_of, output_json  # type: ignore[import-not-found]
@@ -43,6 +46,7 @@ def main() -> None:
     if main_dir is None:
         output_json({"error": "not in a git repository", "detail": f"{here} is in no git repository"})
         sys.exit(1)
+    task_names.require_names(main=main_dir)
     result = claude_launcher.sweep(main_dir)
     lines = list(result["lines"])
     if result["listing_error"] is not None:

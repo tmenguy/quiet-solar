@@ -43,7 +43,7 @@ for each agent (its `model` replaces the context's override). A
 | `task_ref` | the task's reference, `QS-519`, as in commit subjects and PR titles; placeholder `QS-<N>` |
 | `task_ledger` | the review ledger path, `docs/stories/QS-519.review_ledger.json`; placeholder with `<N>` |
 | `task_review_record` | the plan-review record path, `docs/stories/QS-519.plan-review.md`; placeholder with `<N>` |
-| `project_prefix` | the project's prefix, `QS`: the name of the pipeline, and of heredoc markers (`[[ project_prefix ]]_LEDGER`) |
+| `project_prefix` | the project's prefix (`project_prefix` of `.qs/settings.json`, `QS` here): the name of the pipeline, and of heredoc markers (`[[ project_prefix ]]_LEDGER`) |
 | `branch_form`, `ref_form` | always the placeholders `QS_<N>` and `QS-<N>`, for prose about any task |
 | `parent_story_form` | always `docs/stories/QS-<parent>.story.md` |
 | `model` | per agent, the model id the policy resolves (or the caller's override) |

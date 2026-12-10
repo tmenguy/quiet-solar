@@ -1,0 +1,212 @@
+"""QS-521: every script stops on project settings that cannot give the prefix, before its first side effect.
+
+Each script runs as a subprocess in a throwaway repository: a main checkout
+``repo`` and its task worktree ``repo-worktrees/ZZ_7``, with a fake ``gh``
+first on ``PATH`` that logs its calls. The settings that cannot give the
+prefix are in the main checkout: a tracked file that is not JSON, or the key
+in the local file (AC-6). A directory that does not exist stops the scripts
+that are given one (D14). The helps work with a broken file (AC-10).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+from tests.qs.conftest import git_commit_all, write_settings
+
+SCRIPTS_QS = Path(__file__).resolve().parents[2] / "scripts" / "qs"
+SOURCE = "custom_components/quiet_solar/foo.py"
+
+_FAKE_GH = f"""#!{sys.executable}
+import json, os, sys
+with open(os.environ["QS_FAKE_GH_LOG"], "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(sys.argv[1:]) + "\\n")
+sys.exit(1)
+"""
+
+
+@dataclass
+class Repo:
+    main: Path
+    work: Path
+    gh_log: Path
+    env: dict[str, str]
+
+    def run(self, script: str, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(SCRIPTS_QS / script), *args],
+            cwd=str(cwd or self.work),
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(self.main), *args], env=self.env, capture_output=True, text=True, check=True
+        ).stdout
+
+    def state(self) -> list[str]:
+        """The branches, the worktrees and the working trees of the repository, and the pin of the worktree."""
+        pin = self.work / ".claude" / "settings.local.json"
+        return [
+            self.git("branch", "--list"),
+            self.git("worktree", "list", "--porcelain"),
+            self.git("status", "--porcelain", "--untracked-files=all", "--ignored"),
+            subprocess.run(
+                ["git", "-C", str(self.work), "status", "--porcelain", "--untracked-files=all", "--ignored"],
+                env=self.env,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout,
+            str(pin.exists()),
+        ]
+
+    def gh_calls(self) -> list[list[str]]:
+        if not self.gh_log.exists():
+            return []
+        return [json.loads(line) for line in self.gh_log.read_text(encoding="utf-8").splitlines()]
+
+
+@pytest.fixture
+def repo(git_main: Path, tmp_path: Path) -> Repo:
+    """``git_main`` with a commit, a doc of ``docs/agents/`` covering ``SOURCE``, and its worktree ``ZZ_7``."""
+    (git_main / "docs" / "agents" / "concepts").mkdir(parents=True)
+    (git_main / "docs" / "agents" / "concepts" / "foo.md").write_text(
+        f"---\ncovers:\n  - {SOURCE}\nlast_verified: 2026-12-01\n---\n# Foo\n", encoding="utf-8"
+    )
+    (git_main / SOURCE).parent.mkdir(parents=True)
+    (git_main / SOURCE).write_text("# source\n", encoding="utf-8")
+    git_commit_all(git_main)
+    work = git_main.parent / "repo-worktrees" / "ZZ_7"
+    subprocess.run(["git", "-C", str(git_main), "worktree", "add", "-q", "-b", "ZZ_7", str(work)], check=True)
+    bin_dir = tmp_path / "fake-gh-bin"
+    bin_dir.mkdir()
+    (bin_dir / "gh").write_text(_FAKE_GH, encoding="utf-8")
+    (bin_dir / "gh").chmod(0o755)
+    gh_log = tmp_path / "gh-calls.jsonl"
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "QS_FAKE_GH_LOG": str(gh_log)}
+    return Repo(main=git_main, work=work, gh_log=gh_log, env=env)
+
+
+BAD = [
+    pytest.param("settings.json", "not json", id="tracked-not-json"),
+    pytest.param("settings.local.json", {"project_prefix": "ZZ"}, id="local-key"),
+]
+
+
+def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
+    """Each script of the contract, with arguments that would make it work, and the directory it runs in."""
+    work = str(repo.work)
+    return [
+        ("create_issue.py", ["--title", "T"], None),
+        ("fetch_issue.py", ["--issue", "7"], None),
+        ("split_task.py", ["--issue", "7"], None),
+        ("next_step.py", ["--next-cmd", "/create-plan", "--work-dir", work, "--issue", "7", "--title", "T"], None),
+        ("context.py", [], None),
+        ("create_pr.py", ["--title", "T", "--summary", "S", "--issue", "7"], None),
+        ("review_ledger.py", ["start-round", "--issue", "7"], None),
+        ("cleanup_worktree.py", ["--work-dir", work, "--issue", "7", "--force"], repo.main),
+        ("sweep_sessions.py", [], None),
+        ("what_next.py", [], None),
+        ("render_agents.py", ["--work-dir", work], None),
+        ("check_doc_drift.py", ["--repo-root", str(repo.main), "--branch", "ZZ_7", "--paths", SOURCE], None),
+        ("finish_task.py", ["--work-dir", work, "--wait", "0"], None),
+    ]
+
+
+SCRIPT_NAMES = [
+    "create_issue.py",
+    "fetch_issue.py",
+    "split_task.py",
+    "next_step.py",
+    "context.py",
+    "create_pr.py",
+    "review_ledger.py",
+    "cleanup_worktree.py",
+    "sweep_sessions.py",
+    "what_next.py",
+    "render_agents.py",
+    "check_doc_drift.py",
+    "finish_task.py",
+]
+
+
+@pytest.mark.parametrize(("name", "content"), BAD)
+@pytest.mark.parametrize("script", SCRIPT_NAMES)
+def test_every_script_stops_before_its_first_side_effect(repo: Repo, script: str, name: str, content: object) -> None:
+    """AC-6, AC-8: exit 2, the stop naming the file, no ``gh`` call, nothing changed in the repository."""
+    path = write_settings(repo.main, content, name)
+    before = repo.state()
+    args, cwd = next((args, cwd) for each, args, cwd in _scripts(repo) if each == script)
+    result = repo.run(script, *args, cwd=cwd)
+    assert result.returncode == 2, (result.stdout, result.stderr)
+    out = json.loads(result.stdout)
+    assert out["error"] == "bad project settings"
+    assert str(path) in out["detail"]
+    if script == "finish_task.py":
+        assert out["status"] == "error"
+        assert str(path) in out["message"]
+        assert result.stderr == ""
+    else:
+        assert f"error: bad project settings: {out['detail']}" in result.stderr
+    assert repo.gh_calls() == []
+    assert repo.state() == before
+    assert repo.work.is_dir()
+
+
+def test_every_script_of_the_contract_is_run() -> None:
+    callers = sorted(
+        path.name
+        for path in SCRIPTS_QS.glob("*.py")
+        if "require_names(" in path.read_text(encoding="utf-8") and path.name != "task_names.py"
+    )
+    # setup_task.py is checked in-process (tests/qs/test_setup_task.py); finish_task.py reads the names itself.
+    assert sorted((set(SCRIPT_NAMES) - {"finish_task.py"}) | {"setup_task.py"}) == callers
+    assert "task_names.names(main=" in (SCRIPTS_QS / "finish_task.py").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("script", "args"),
+    [
+        ("next_step.py", ["--next-cmd", "/create-plan", "--work-dir", "{gone}", "--issue", "7", "--title", "T"]),
+        ("render_agents.py", ["--work-dir", "{gone}"]),
+        ("review_ledger.py", ["start-round", "--issue", "7", "--root", "{gone}"]),
+    ],
+)
+def test_a_directory_that_does_not_exist_stops_the_script(
+    repo: Repo, tmp_path: Path, script: str, args: list[str]
+) -> None:
+    """D14: ``directory not found``, whose detail names the directory."""
+    gone = str(tmp_path / "gone")
+    result = repo.run(script, *(arg.replace("{gone}", gone) for arg in args))
+    assert result.returncode == 2, (result.stdout, result.stderr)
+    out = json.loads(result.stdout)
+    assert out["error"] == "directory not found"
+    assert gone in out["detail"]
+    assert result.stderr.startswith("error: directory not found: ") or "\nerror: directory not found: " in result.stderr
+
+
+def test_an_empty_next_cmd_keeps_its_exit_1(repo: Repo) -> None:
+    write_settings(repo.main, "not json")
+    result = repo.run("next_step.py", "--next-cmd", " ", "--work-dir", str(repo.work), "--issue", "7", "--title", "T")
+    assert result.returncode == 1
+    assert json.loads(result.stdout)["error"] == "empty next-cmd"
+
+
+@pytest.mark.parametrize("script", ["check_doc_drift.py", "setup_task.py"])
+def test_the_help_works_with_a_broken_settings_file(repo: Repo, script: str) -> None:
+    """AC-10."""
+    write_settings(repo.main, "not json")
+    result = repo.run(script, "--help")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.startswith("usage:")

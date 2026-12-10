@@ -1,7 +1,9 @@
-"""Every task name of the pipeline, built from the project's prefix (QS-519).
+"""Every task name of the pipeline, built from the project's prefix (QS-519, QS-521).
 
 A task is GitHub issue ``#<N>``; its names come from the prefix of the
-project, ``QS`` here: the branch and worktree directory ``QS_<N>``, the
+project, the setting ``project_prefix`` of the tracked
+``.qs/settings.json`` of its main checkout, :data:`PROJECT_PREFIX` when
+it gives none: the branch and worktree directory ``QS_<N>``, the
 reference ``QS-<N>`` of its story, ledger and plan-review files, of its
 commit subjects and of its openings, the session name
 ``QS_<N> <phase word> <short name>`` and the sessions record
@@ -14,17 +16,30 @@ The reverse — the issue from a branch, a directory or a session name —
 never raises: a name that is not a task's gives ``None``. The number is
 ASCII digits only.
 
-Standard library only, and no sibling import: every script, both
-launchers and the per-command session guard import it.
+:func:`names` raises ``project_settings.SettingsError`` and never exits;
+only a script's ``main`` calls :func:`require_names`, which stops the
+script with exit 2 (the guard ``test_only_a_main_stops`` keeps it so).
+
+Standard library only. ``project_settings`` is its one sibling import,
+inside :func:`names` and :func:`require_names`: every script, both
+launchers and the per-command session guard import this module, which
+stays light to load.
 """
 
 from __future__ import annotations
 
+import os
 import re
 
 PROJECT_PREFIX = "QS"
 STORY_DIR = "docs/stories"
 REVIEW_DIR = ".qs/review"
+
+# The branch or worktree directory of a task under some prefix; project_settings checks a prefix the same way.
+_TASK_DIR_SHAPE = re.compile(r"[A-Za-z][A-Za-z0-9]{0,15}_[0-9]+")
+
+# The process's project: the names the first call of names() that returned gave.
+_project: TaskNames | None = None
 
 
 def _number(text: str) -> int | None:
@@ -127,6 +142,73 @@ class TaskNames:
         return None if issue is None else (issue, match.group(2))
 
 
-def names() -> TaskNames:
-    """The task names of this project."""
-    return TaskNames(PROJECT_PREFIX)
+def names(where: str | os.PathLike[str] | None = None, *, main: str | os.PathLike[str] | None = None) -> TaskNames:
+    """The task names of a project; raises ``project_settings.SettingsError``, never exits.
+
+    ``main`` given, it is the main checkout itself and no git command runs;
+    ``where`` given, the main checkout of the repository it is in. With
+    neither, the process's project: the names the first call of the
+    process that returned gave, whatever its arguments; before one
+    returned, the repository of the current directory. A directory that
+    does not exist (the current one included, before the process's
+    project is set) raises ``project_settings.DirectoryNotFound``. An
+    existing directory that git places in no repository gives
+    :data:`PROJECT_PREFIX`, with no file read; else the prefix is the one
+    the main checkout's settings give, :data:`PROJECT_PREFIX` when they
+    give none. A call that raised sets nothing.
+    """
+    global _project  # noqa: PLW0603 - one project per process
+    if where is None and main is None and _project is not None:
+        return _project
+    import project_settings  # type: ignore[import-not-found]  # noqa: PLC0415 - keep the import of this module light
+
+    if main is not None:
+        root: str | os.PathLike[str] | None = _existing(main, project_settings)
+    else:
+        if where is None:
+            try:
+                where = os.getcwd()
+            except FileNotFoundError:
+                raise project_settings.DirectoryNotFound("the current directory no longer exists") from None
+        root = project_settings.main_checkout_of(_existing(where, project_settings))
+    prefix = None if root is None else project_settings.project_prefix(root)
+    found = TaskNames(prefix or PROJECT_PREFIX)
+    if _project is None:
+        _project = found
+    return found
+
+
+def _existing(directory: str | os.PathLike[str], project_settings: object) -> str | os.PathLike[str]:
+    """``directory``, or ``DirectoryNotFound`` naming it when it is not an existing directory."""
+    if not os.path.isdir(directory):
+        raise project_settings.DirectoryNotFound(f"{directory}: directory not found")  # type: ignore[attr-defined]
+    return directory
+
+
+def require_names(
+    where: str | os.PathLike[str] | None = None, *, main: str | os.PathLike[str] | None = None
+) -> TaskNames:
+    """:func:`names`; on a ``SettingsError``, print the stop and exit 2. Only a script's ``main`` calls it.
+
+    The stop is ``{"error": "bad project settings", "detail": <message>}``
+    on stdout (``"directory not found"`` for a ``DirectoryNotFound``), as
+    ``utils.output_json`` prints it, and ``error: <error>: <message>`` on
+    stderr.
+    """
+    import project_settings  # type: ignore[import-not-found]  # noqa: PLC0415
+
+    try:
+        return names(where, main=main)
+    except project_settings.SettingsError as exc:
+        import json  # noqa: PLC0415
+        import sys  # noqa: PLC0415
+
+        error = "directory not found" if isinstance(exc, project_settings.DirectoryNotFound) else "bad project settings"
+        print(json.dumps({"error": error, "detail": str(exc)}, indent=2))
+        print(f"error: {error}: {exc}", file=sys.stderr)
+        raise SystemExit(2) from None
+
+
+def is_task_dir_shape(name: str) -> bool:
+    """``name`` could be the branch or the worktree directory of a task under some prefix; reads nothing."""
+    return _TASK_DIR_SHAPE.fullmatch(name) is not None

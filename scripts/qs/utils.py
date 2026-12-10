@@ -16,6 +16,10 @@ import subprocess
 from pathlib import Path
 
 import task_names  # type: ignore[import-not-found]
+from project_settings import (  # type: ignore[import-not-found]  # noqa: F401  # re-exported
+    git_common_dir,
+    main_checkout_of,
+)
 
 # ---------------------------------------------------------------------------
 # Process helpers
@@ -108,31 +112,6 @@ def get_issue_from_branch(branch: str | None = None) -> int | None:
     return task_names.names().issue_from_branch(branch)
 
 
-def git_common_dir(path: Path) -> Path | None:
-    """The git common dir of the repository ``path`` is in (``<main>/.git``), or ``None``.
-
-    ``None`` when git fails or cannot be run — a ``path`` that does not exist
-    or is outside any repository included. ``git -C`` names the directory, so
-    no ``cwd=``: the caller's own directory may already be gone. Calls
-    :func:`subprocess.run` directly, not :func:`run_git`.
-    """
-    try:
-        result = subprocess.run(
-            ["git", "-C", str(path), "rev-parse", "--git-common-dir"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError:
-        return None
-    if result.returncode != 0 or not result.stdout.strip():
-        return None
-    common = Path(result.stdout.strip())
-    if not common.is_absolute():
-        common = path / common
-    return Path(os.path.realpath(common))
-
-
 def worktree_of_branch(branch: str, main: str | Path) -> Path | None:
     """The worktree git lists for ``branch`` in the repository of ``main``, the main checkout excluded.
 
@@ -150,12 +129,6 @@ def worktree_of_branch(branch: str, main: str | Path) -> Path | None:
         if f"branch refs/heads/{branch}" in lines and lines and lines[0].startswith("worktree "):
             return Path(lines[0].removeprefix("worktree "))
     return None
-
-
-def main_checkout_of(path: str | Path) -> Path | None:
-    """The main checkout of the repository ``path`` is in: the parent of its git common dir; else ``None``."""
-    common = git_common_dir(Path(path))
-    return None if common is None else common.parent
 
 
 def is_worktree(work_dir: str | Path) -> bool:

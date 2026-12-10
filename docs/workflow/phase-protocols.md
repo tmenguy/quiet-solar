@@ -39,7 +39,10 @@ renders the agents, pins the next phase and starts its session (not
 with `--no-worktree`).
 **Refuses** (exit 2, nothing created) project settings that cannot be
 used, a worktrees directory that cannot be created, or one inside the
-repository that git does not ignore; bad settings never stop a branch-only setup (`--no-worktree`).
+repository that git does not ignore. A tracked settings file that cannot
+give the prefix (`project_prefix`) stops every setup, a branch-only one
+(`--no-worktree`) included; a bad `worktrees_dir` or a broken local file
+never stops a branch-only setup.
 **Stops** (exit 3, nothing created) on an open blocker or one closed as
 "not planned", unless `--despite-blockers`; or when `--auto` finds
 nothing to start. See [issue-links.md](issue-links.md).
@@ -156,12 +159,16 @@ no conflict, nothing in the worktree that is not in the PR), merges the
 head it validated, updates the main checkout, re-renders its agents and
 refreshes its testmon baseline; then it deletes the remote branch and
 removes the worktree. Without a PR, or with a closed one, it only cleans
-up. A run that ends `done` also removes the sessions the pipeline
-started for the task, but the one it runs in, and deletes their record;
-its `close_session` is the command that removes that last one, which
-the session runs on the user's yes to "Close this session?". It then
-sweeps the sessions whose worktree is gone, this task's started by hand
-included; a session kept open is removed by the next setup, hand-off or
+up. The clean-up runs in this order: the remote branch is deleted; the
+sessions the pipeline started for the task, but the one it runs in, are
+removed; the worktree is removed (or kept, `--keep-worktree`); their
+record is deleted; then the sweep. A run that ends `done` has its
+`close_session`, the command that removes that last session, which the
+session runs on the user's yes to "Close this session?". When the
+worktree cannot be removed the run ends `error` with the record kept: the
+rerun removes no session twice and still offers to close its own. The
+sweep removes the sessions whose worktree is gone, this task's started
+by hand included; a session kept open is removed by the next setup, hand-off or
 finish of any task, as it says after "Keep it open" (see
 [harness.md](harness.md) "The record, and the sessions' end").
 **Output**: what was merged and removed; after a merge, the issues it
