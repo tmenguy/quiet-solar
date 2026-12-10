@@ -38,6 +38,20 @@
         "F-003": "duplicate",
         "F-008": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "6a6b3cccab4961c4466dce48b95b44c26c76f807",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-014": "new",
+        "F-015": "new",
+        "F-010": "resolved",
+        "F-002": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -115,6 +129,12 @@
         },
         {
           "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-2)"
+        },
+        {
+          "round": 3,
           "from": "rejected",
           "to": "rejected",
           "note": "duplicate: qs-review-blind-hunter (C-2)"
@@ -393,7 +413,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -408,6 +428,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:1291-1294 (_entries helper next to _ASK_FIELDS at l.1288), used by both branches at l.1321 (fix-then-review, _FIX_FIELDS) and l.1324 (ask-user, _ASK_FIELDS); no inline by_id is left in cmd_next_round"
         }
       ]
     },
@@ -507,6 +533,74 @@
         },
         {
           "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 3,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_id_rule.py:14",
+      "title": "test_id_rule.py re-types the ASKING_AGENTS / IMPLEMENT_AGENTS tuples the sibling agent tests already define",
+      "note": "Duplicates: test_id_rule.py:15 IMPLEMENT_AGENTS is the same tuple as test_prompts_match_code.py:21 and test_agent_tools.py:18. ASKING_AGENTS (l.14) is PLANNERS (test_prompts_match_code.py:120, test_planner_variants.py:20, test_agent_tools.py:17) plus IMPLEMENT_AGENTS. Fix: define PLANNERS and IMPLEMENT_AGENTS once in tests/qs/agents/_rendered.py, the shared module this PR already uses for section/collapsed. Import them here as ASKING_AGENTS = (*PLANNERS, *IMPLEMENT_AGENTS), and in the sibling tests too if that is in scope. Mitigation: the sibling tests already re-declare these tuples in each module, so the new file follows that local habit.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_prompts_match_code.py:21",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:143-149",
+      "title": "ID rule: does not say that a code-review finding takes its line from where, not from grep -nF",
+      "note": "Not verified as a scenario: the rule maps each kind of ID to its line, and for a code-review finding it says the line comes from `where` (`path:N` gives `path#LN`, l.146-148). The misreading needs an agent that departs from that mapping, and even then the only effect is a missing link while the phrase is still shown. It is a harmless wording nit.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
