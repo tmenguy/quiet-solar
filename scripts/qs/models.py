@@ -37,7 +37,7 @@ LANES: tuple[str, ...] = tuple(f"{k}-{t}" for k in targets.KINDS for t in target
 # Code ≥ 2.1.280.
 MODELS: dict[str, str] = {
     "deep": "claude-opus-5-5",
-    "frontier": "claude-fable-5-2",  # model diversity across reviewers
+    "frontier": "claude-opus-5-5",  # "claude-fable-5-2" model diversity across reviewers
     "light": "claude-sonnet-5-5",
     "fast": "claude-haiku-5-5",
 }
