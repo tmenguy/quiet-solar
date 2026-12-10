@@ -1285,6 +1285,13 @@ def _next(ctx: _Ctx, data: dict[str, Any]) -> dict[str, Any]:
 
 
 _FIX_FIELDS = ("id", "severity", "where", "title", "note", "evidence", "reproduces_when")
+_ASK_FIELDS = ("id", "title", "where")
+
+
+def _entries(data: dict[str, Any], ids: list[str], fields: tuple[str, ...]) -> list[dict[str, Any]]:
+    """The findings ``ids``, in that order, each cut down to ``fields``."""
+    by_id = {f["id"]: f for f in data["findings"]}
+    return [{key: by_id[fid][key] for key in fields} for fid in ids]
 
 
 def _question(ctx: _Ctx, nxt: dict[str, Any]) -> dict[str, Any]:
@@ -1311,12 +1318,10 @@ def cmd_next_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     data = load(ctx.path)
     nxt = _next(ctx, data)
     if nxt["action"] == "fix-then-review":
-        by_id = {f["id"]: f for f in data["findings"]}
-        nxt["findings"] = [{key: by_id[fid][key] for key in _FIX_FIELDS} for fid in nxt["fix"]]
+        nxt["findings"] = _entries(data, nxt["fix"], _FIX_FIELDS)
     elif nxt["action"] == "ask-user":
-        by_id = {f["id"]: f for f in data["findings"]}
         named = nxt["fix"] if nxt["reason"] == "cap" else nxt["unchecked"]
-        nxt["findings"] = [{key: by_id[fid][key] for key in ("id", "title", "where")} for fid in named]
+        nxt["findings"] = _entries(data, named, _ASK_FIELDS)
         nxt["question"] = _question(ctx, nxt)
     elif nxt["action"] == "done":
         _require_clean_tree(ctx)
