@@ -1,0 +1,262 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "ea18aeca43474bb8b5eb6dc54b7fb1a67401b2f5",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_task_names.py:30",
+      "title": "[discuss] EXEMPT lets a task-name example in the reference form QS-<digits> pass (docs/stories/QS-17.story.md)",
+      "note": "Real, but this is the behaviour the Contract fixes: EXEMPT keeps its pattern QS_SESSIONS_DIR|QS-[0-9]+, and the story's Notes already say EXEMPT hides check_doc_drift.py 61. Narrowing the pattern changes a Contract entry. Decide: (a) narrow the reference form, e.g. QS-[0-9]+(?![0-9]|\\.[a-z]) (no script or template has QS-<digits>.<ext> today), or (b) keep the Contract and leave this to a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:30",
+      "reproduces_when": "a new docstring, comment, string or worktree-setup.sh line writes docs/stories/QS-17.story.md or QS-17.review_ledger.json: EXEMPT.sub strips QS-17, so _offending_lines (line 182) returns []",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: narrow EXEMPT so QS-<digits>.<ext> offends"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_task_names.py:189",
+      "title": "The line scan misses implicitly concatenated or escaped strings the old AST constant check caught",
+      "note": "Story D4 deliberately replaces the string-constant check with the line scan. The inputs that slip through (\"Q\" \"S_17\", \"\\x51S_17\") have to be written on purpose, so nobody would hit this by accident.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_task_names.py:179",
+      "title": "_offending_lines numbers lines with splitlines(), which splits on form feed and other separators the AST does not count",
+      "note": "This affects only the line number in the failure message, never whether the test passes. No current script contains such a separator.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/workflow/agent-templates.md:57",
+      "title": "The docs say QS-<digits> (and QS_SESSIONS_DIR) are allowed in a template, but outside a Jinja comment the render tests still fail on them",
+      "note": "The rendered agents are still checked strictly (STANDALONE with no EXEMPT, test_render_agents.py:690/845, story D4), so a past-task reference is only safe inside a template's Jinja comment. Say so in both agent-templates.md:56-58 and project-rules.md:42-43. agent-templates.md should also mention QS_SESSIONS_DIR. The gate catches the mistake, so this is should-fix, not must-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_render_agents.py:690",
+      "reproduces_when": "an agent follows agent-templates.md:57-58 or project-rules.md:42-43 and writes 'see QS-466' or '$QS_SESSIONS_DIR' in a template's prose outside {# #}: test_no_template_writes_the_prefix passes, then test_render_agents.py:690 and :845 (STANDALONE with no EXEMPT) fail the gate",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:1422",
+      "title": "[discuss] Pre-existing: --impacted never runs the script prefix guard when only a .py file under scripts/qs/ changes",
+      "note": "Pre-existing and outside what the story delivers; full CI still catches it. Decide: (a) fix it here by adding tests/qs/test_task_names.py to the extra tests when a scripts/qs/**/*.py path changes, or (b) leave it for a follow-up and reword project-rules.md:39-41 so it does not suggest the pre-commit gate enforces the rule.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1422",
+      "reproduces_when": "a commit only adds '# parse QS_<N>' to scripts/qs/what_next.py: _impacted_extra_test_paths adds tests/qs only for non-.py factory paths (lines 1422-1425), and testmon does not select the guard because it reads the scripts as text; --impacted passes and only full CI fails",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix here: --impacted runs tests/qs/test_task_names.py when a scripts/qs/**/*.py path changes"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "PR #533 body",
+      "title": "AC-3 asks for the code-unchanged check's output quoted in the PR body; the body summarises it",
+      "note": "AC-3 itself holds: the auditor re-ran the check and got the same result. But AC-3 asks for the check's output to be quoted, and pr_body.md:4 only summarises it. Paste the 14 'same <file>' lines and the two empty outputs into the PR body.",
+      "verdict": "CONFIRMED",
+      "evidence": "pr_body.md:4",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_task_names.py:189",
+      "title": "ruff format --check fails on tests/qs/test_task_names.py for two hunks this PR introduced",
+      "note": "Downgraded because nothing breaks. Both hunks are real: the comprehension at 189-191 fits on one line (117 chars, limit 120), and line 254 needs a second blank line before def. But the format check of CI and --impacted (_ruff_cmd, LINT_TARGETS at quality_gate.py:101) covers only the product package and scripts/, not tests/, so no gate blocks on it; the base already carries an unformatted hunk at line 578. Running ruff format on the file is optional tidying.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:101",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ]
+}
