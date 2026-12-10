@@ -202,3 +202,14 @@ def test_a_failed_commit_or_push_stops_before_the_launch(tmp_path: Path, labels:
         handoff = _collapsed(text[text.index("### Commit and hand off") :])
         _in_order(handoff, ["the commit or the push fails", "show the error and stop", "✅", "--launch"])
         assert handoff.index("show the error and stop") < handoff.index("✅"), stem
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_a_session_that_did_not_run_the_last_review_counts_the_story_as_changed(
+    tmp_path: Path, labels: list[str]
+) -> None:
+    """QS-523 review F-013: a resumed session cannot tell a change, so rule 2 and the advisory question still fire."""
+    for text in _render(tmp_path, labels).values():
+        status = _collapsed(_section(text, "**Status line.**", "**Next-step question.**"))
+        _in_order(status, ["A story never reviewed counts as changed", "did not run the last review"])
+        assert "as the status line counts it" in _collapsed(_section(text, "**Next-step question.**", "## REVIEW"))

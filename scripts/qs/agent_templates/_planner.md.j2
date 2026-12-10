@@ -88,8 +88,9 @@ nor declared:
 
 **Status line.** End every message that hands control back to the user
 with this block. `vN` is a label you bump at each visible change of the
-story. A story never reviewed counts as changed; correcting it for the
-findings of a review does not. When the story looks stable, ask the
+story. A story never reviewed counts as changed, and so does a story in
+a session that did not run the last review, which cannot tell;
+correcting it for the findings of a review does not. When the story looks stable, ask the
 next-step question (below) — once per version, no more. A message that
 ends with the next-step question keeps only its first line, the state:
 the question replaces the `next:` line.
