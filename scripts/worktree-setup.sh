@@ -98,7 +98,7 @@ mkdir -p "$WORKTREES_DIR"
 # macOS, breaking the membership match and triggering an unsafe
 # `rm -rf` against a live tracked worktree.
 WORKTREES_DIR_CANON="$(cd "$WORKTREES_DIR" && pwd -P)"
-# `%/`: a worktrees directory of "/" gives "/QS_<N>", not "//QS_<N>".
+# `%/`: a worktrees directory of "/" gives "/<prefix>_<N>", not "//<prefix>_<N>".
 WORKTREE_DIR="${WORKTREES_DIR%/}/${BRANCH}"
 WORKTREE_DIR_CANON="${WORKTREES_DIR_CANON%/}/${BRANCH}"
 
@@ -240,7 +240,7 @@ if [ -d "$WORKTREE_DIR" ]; then
     # whose HEAD is on $BRANCH AND whose upstream is origin/$BRANCH.
     # `grep -qxF` requires a full-line match (porcelain emits one entry per
     # line with the exact path) so a sibling prefix collision — e.g.
-    # checking QS_17 while QS_173 also exists — cannot false-positive.
+    # checking <prefix>_17 while <prefix>_173 also exists — cannot false-positive.
     IS_TRACKED_WORKTREE="no"
     # Accept either the verbatim or canonical form: `git worktree add`'s
     # recorded path may match either, depending on git version and
@@ -254,7 +254,7 @@ if [ -d "$WORKTREE_DIR" ]; then
     fi
     # FIX #04 MF-1: the cleanliness gate must run only on the destructive
     # arms, NOT before the happy-path no-op detection. A developer with
-    # uncommitted edits in a healthy QS_<N> worktree re-running setup
+    # uncommitted edits in a healthy <prefix>_<N> worktree re-running setup
     # (re-symlink, re-verify upstream) was previously blocked by the
     # cleanliness check before reaching the "already set up" early-return.
     # Resolve happy path / detached-HEAD first; only then gate destructive

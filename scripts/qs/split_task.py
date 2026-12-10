@@ -37,7 +37,7 @@ The section (story QS-472, contract C2)::
     #### Done when
 
 ``k`` is an id, not a position: the order is the ``Blocked by`` chain. A
-slice's issue body is ``Slice <k> of QS-<N>``, a blank line, then its
+slice's issue body is ``Slice <k> of <prefix>-<N>``, a blank line, then its
 brief with the three headings written ``##``. A filed brief is frozen:
 adoption never rewrites a slice's title, body or labels. A closed issue
 stays in the chain, but is never adopted as its last slice: the issues

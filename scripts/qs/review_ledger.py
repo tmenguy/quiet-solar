@@ -4,7 +4,7 @@
 The implement agents (``qs-implement-task``, ``qs-implement-setup-task``)
 run the review loop on their own PR and record every finding, decision
 and state change of its rounds in
-``docs/stories/QS-<N>.review_ledger.json`` through this script — the
+``docs/stories/<prefix>-<N>.review_ledger.json`` through this script — the
 single writer. Every subcommand takes ``--issue N [--root PATH]`` and
 prints JSON.
 

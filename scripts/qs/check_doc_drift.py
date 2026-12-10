@@ -20,8 +20,8 @@ script:
 
        Doc-OK: <doc path> — <reason>
 
-The story is ``--story``, or ``docs/stories/QS-<N>.story.md`` found from
-the ``QS_<N>`` branch (``--branch``, default the current branch), the
+The story is ``--story``, or ``docs/stories/<prefix>-<N>.story.md`` found from
+the ``<prefix>_<N>`` branch (``--branch``, default the current branch), the
 prefix being the project's (``task_names.py``). With no story, only a
 modified doc satisfies.
 
@@ -58,7 +58,7 @@ machine-readable schema:
       "doc_ok": [
         {"doc": "docs/agents/concepts/V.md", "reason": "..."}
       ],
-      "story": "docs/stories/QS-123.story.md",
+      "story": "docs/stories/<prefix>-123.story.md",
       "missing_covers": ["docs/agents/concepts/Y.md::custom_components/.../Z.py"],
       "malformed_frontmatter": ["docs/agents/concepts/W.md"]
     }
@@ -393,7 +393,7 @@ def _current_branch(repo_root: Path) -> str:
 
 
 def _find_story(repo_root: Path, branch: str) -> Path | None:
-    """The story of the task branch ``QS_<N>``, or None: not a task branch, or no story yet."""
+    """The story of the task branch ``<prefix>_<N>``, or None: not a task branch, or no story yet."""
     names = task_names.names()
     issue = names.issue_from_branch(branch.strip())
     if issue is None:

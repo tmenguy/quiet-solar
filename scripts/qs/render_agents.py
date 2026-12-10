@@ -26,7 +26,7 @@ The templates print a task value with ``[[ task_issue ]]``,
 ``[[ task_branch ]]``, ``[[ task_worktree ]]``, ``[[ task_story ]]``,
 ``[[ task_ref ]]``, ``[[ task_ledger ]]`` and ``[[ task_review_record ]]``:
 the real value when a task is bound, a readable placeholder (``<N>``,
-``QS_<N>``, ``<worktree>``, ``docs/stories/QS-<N>.story.md``) otherwise.
+``<prefix>_<N>``, ``<worktree>``, ``docs/stories/<prefix>-<N>.story.md``) otherwise.
 Every task name comes from ``task_names.py``; a template never writes the
 prefix: it uses ``[[ project_prefix ]]`` and the ``*_form`` placeholders.
 The variables are listed in ``docs/workflow/agent-templates.md``.

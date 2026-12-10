@@ -26,7 +26,7 @@ WORKTREE_SETUP = REPO_ROOT / "scripts" / "worktree-setup.sh"
 
 # A standalone ``QS``: not part of a longer word (``QSDataHandler``, ``qs-sessions``).
 STANDALONE = re.compile(r"(?<![A-Za-z0-9])QS(?![A-Za-z0-9])")
-# What a script may still write: the harness's own variable, and a past task.
+# What any guarded file may still write: the harness's own variable, and a past task.
 EXEMPT = re.compile(r"QS_SESSIONS_DIR|QS-[0-9]+")
 
 
@@ -176,31 +176,21 @@ def test_a_session_name_with_too_many_digits_gives_none() -> None:
 # --------------------------------------------------------------------------- #
 
 
-def _docstrings(tree: ast.AST) -> set[int]:
-    """The ids of the docstring nodes of ``tree``."""
-    found = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Module | ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) and node.body:
-            first = node.body[0]
-            if (
-                isinstance(first, ast.Expr)
-                and isinstance(first.value, ast.Constant)
-                and isinstance(first.value.value, str)
-            ):
-                found.add(id(first.value))
-    return found
+def _offending_lines(text: str) -> list[tuple[int, str]]:
+    """Every line of ``text`` — code, string, docstring or comment — that holds a standalone ``QS`` once
+    ``EXEMPT`` is removed, with its number."""
+    return [(n, line) for n, line in enumerate(text.splitlines(), 1) if STANDALONE.search(EXEMPT.sub("", line))]
 
 
 def script_offences(path: Path) -> list[str]:
-    """What ``path`` does that only ``task_names.py`` may do, one line each."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    docstrings = _docstrings(tree)
-    offences = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
-            if STANDALONE.search(EXEMPT.sub("", node.value)):
-                offences.append(f"{path.name}:{node.lineno}: writes the prefix in {node.value[:60]!r}")
-        elif isinstance(node, ast.ImportFrom) and any(alias.name == "PROJECT_PREFIX" for alias in node.names):
+    """What ``path`` does that only ``task_names.py`` may do, one line each: every line that writes the
+    prefix, docstrings and comments included, and every read of ``PROJECT_PREFIX`` or of a ``.prefix``."""
+    text = path.read_text(encoding="utf-8")
+    offences = [
+        f"{path.name}:{n}: writes the prefix in {line.strip()[:60]!r}" for n, line in _offending_lines(text)
+    ]
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, ast.ImportFrom) and any(alias.name == "PROJECT_PREFIX" for alias in node.names):
             offences.append(f"{path.name}:{node.lineno}: imports PROJECT_PREFIX")
         elif isinstance(node, ast.Name) and node.id == "PROJECT_PREFIX":
             offences.append(f"{path.name}:{node.lineno}: reads PROJECT_PREFIX")
@@ -229,8 +219,10 @@ def test_no_script_writes_the_prefix() -> None:
         ('x = "QS_" + str(n)', True),
         ('x = f"QS-{n}.story.md"', True),
         ('x = "the QS pipeline"', True),
-        ('"""A docstring with QS_<N>."""', False),
-        ("# a comment with QS_<N>\nx = 1", False),
+        ('"""A docstring with QS_<N>."""', True),
+        ("# a comment with QS_<N>\nx = 1", True),
+        ('"""Cites QS-466."""', False),
+        ("# reads QS_SESSIONS_DIR\nx = 1", False),
         ('x = "QS_SESSIONS_DIR"', False),
         ('x = "(QS-332: a past task)"', False),
         ('x = "QSDataHandler qs-sessions"', False),
@@ -260,17 +252,16 @@ def test_the_script_guard_lets_render_agents_read_the_prefix(tmp_path: Path) -> 
 # AC-5 — no template and no shell script writes the prefix
 # --------------------------------------------------------------------------- #
 
-_JINJA_COMMENT = re.compile(r"\{#.*?#\}", re.DOTALL)
-
-
 def template_offences(text: str) -> list[str]:
-    """The lines of a template, outside its Jinja comments, that hold a standalone ``QS``."""
-    return [line for line in _JINJA_COMMENT.sub("", text).splitlines() if STANDALONE.search(line)]
+    """Every line of a template, Jinja comments included, that holds a standalone ``QS`` once ``EXEMPT`` is
+    removed."""
+    return [line for _, line in _offending_lines(text)]
 
 
 def shell_offences(text: str) -> list[str]:
-    """The lines of a shell script, outside its comments, that hold a standalone ``QS``."""
-    return [line for line in text.splitlines() if not line.lstrip().startswith("#") and STANDALONE.search(line)]
+    """Every line of a shell script, comments included, that holds a standalone ``QS`` once ``EXEMPT`` is
+    removed."""
+    return [line for _, line in _offending_lines(text)]
 
 
 def test_no_template_writes_the_prefix() -> None:
@@ -290,6 +281,10 @@ def test_no_template_writes_the_prefix() -> None:
         ("QSDataHandler and qs-sessions", False),
         ("[[ project_prefix ]]_FINDINGS", False),
         ("QS_FINDINGS", True),
+        ("{# QS_<N> #}\nplain", True),
+        ("{#\n QS_<N>\n#}", True),
+        ("see QS-466", False),
+        ("{# reads QS_SESSIONS_DIR #}", False),
     ],
 )
 def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
@@ -299,8 +294,10 @@ def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
 @pytest.mark.parametrize(
     ("text", "offends"),
     [
-        ("# Usage: QS_<N>\necho ok", False),
-        ("  # QS_ in an indented comment", False),
+        ("# Usage: QS_<N>\necho ok", True),
+        ("  # QS_ in an indented comment", True),
+        ("# QS-514: history", False),
+        ("# $QS_SESSIONS_DIR", False),
         ('branch="QS_$1"', True),
     ],
 )

@@ -1,6 +1,6 @@
 """The record of the sessions the pipeline started for a task (QS-466 C4).
 
-One JSON file per task, ``<git common dir>/qs-sessions/QS_<N>.json``:
+One JSON file per task, ``<git common dir>/qs-sessions/<prefix>_<N>.json``:
 under the repository's shared git directory, so it is never committed, is
 the same file from every worktree of the repository, and outlives the
 task's worktree until the finish deletes it::
@@ -9,7 +9,7 @@ task's worktree until the finish deletes it::
       "short_name": "launch agents auto",
       "sessions": [
         {"phase": "create-plan", "id": "d689aff2",
-         "session_id": "d689aff2-…", "title": "QS_466 plan launch agents auto"}
+         "session_id": "d689aff2-…", "title": "<prefix>_466 plan launch agents auto"}
       ]
     }
 

@@ -1503,7 +1503,7 @@ class LaneCheckResult(NamedTuple):
 
 
 def _resolve_lane_issue(branch_override: str | None = None) -> tuple[int, str] | None:
-    """Resolve `(issue, branch)` from `QS_<N>`, or None (→ check skipped).
+    """Resolve `(issue, branch)` from `<prefix>_<N>`, or None (→ check skipped).
 
     CI fallback (review N-1, found independently by three reviewers): a
     `pull_request` checkout is a detached merge ref where
@@ -1523,7 +1523,7 @@ def _resolve_lane_issue(branch_override: str | None = None) -> tuple[int, str] |
     if not branch and _is_ci() and branch_override:
         branch = branch_override.strip()
     # ASCII digits only, matched in full (review-fix #01): `int()` accepts
-    # underscore digit-grouping, so `QS_332_2` (a plausible "second attempt"
+    # underscore digit-grouping, so `<prefix>_332_2` (a plausible "second attempt"
     # branch) parsed as issue #3322 and the gate enforced the WRONG issue's
     # declaration. Imported here, not at load time: a gate copied without its
     # siblings must still load (tests/test_quality_gate.py).
@@ -1617,7 +1617,7 @@ def _lane_unavailable(reason: str, fyi: str | None) -> LaneCheckResult:
 def _check_lane_targets(branch_override: str | None = None) -> LaneCheckResult:
     """Steps 0-4 of the QS-332 lane check. Never exits, never prints.
 
-    Skipped (all-None result) when no `QS_<N>` issue is resolvable —
+    Skipped (all-None result) when no `<prefix>_<N>` issue is resolvable —
     checked FIRST, so a non-task branch pays no git calls. The change
     set is tracked files only (`_change_set`); a git failure — `None` —
     gets exactly the `gh`-failure treatment: local warn + skip, CI fail
@@ -1784,7 +1784,7 @@ def _ensure_testmon_db_safe() -> None:
         # `_purge_testmon_db` unlinks the primary BEFORE its sidecars, so a
         # run killed mid-purge leaves exactly absent-primary + orphan-sidecar.
         # testmon would then reopen an empty DB against a stale WAL and select
-        # `0 tests` (the QS_281 dead end). Unlink the orphans so the next
+        # `0 tests` (the QS-281 dead end). Unlink the orphans so the next
         # `pytest --testmon` rebuilds cleanly (select-all). Reuse the same
         # suffix loop as `_purge_testmon_db`; `missing_ok=True` (N6) tolerates
         # a sidecar vanishing under a concurrent run.
@@ -1842,7 +1842,7 @@ def _clean_orphan_cov_shards() -> None:
     shards (`.coverage.<host>.<pid>.*`) that never got combined into the
     primary `.coverage`. The next `--cov-append` run would fold those STALE
     fragments into `coverage.xml`, so a line covered only by an old branch
-    state appears "covered" now ("partial coverage appears" in the QS_281
+    state appears "covered" now ("partial coverage appears" in the QS-281
     transcript). Reaping the orphan shards before the run removes that false
     signal while preserving the combined `.coverage` so the warm-baseline
     accumulation model (QS-278) still works.

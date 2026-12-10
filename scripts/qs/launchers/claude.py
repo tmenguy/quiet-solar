@@ -10,7 +10,7 @@ with the worktree as ``cwd`` and ``stdin`` closed. The session runs as the
 phase's agent, on that agent's model, in the user's own permission mode,
 with Remote Control on: it is listed in the desktop app's sidebar and on
 the phone, and starts working at once. ``<title>`` is
-``QS_<N> <phase word> <short name>``. Every session started is recorded
+``<prefix>_<N> <phase word> <short name>``. Every session started is recorded
 (``launchers/sessions.py``) so that the finish removes it.
 
 Every ``claude`` call in this module closes ``stdin``, has a timeout and
@@ -448,7 +448,7 @@ _MAY_HAVE_STARTED = "It may have started anyway: look for it with claude agents 
 
 
 def session_title(issue: int | str, next_cmd: str, short_name: str) -> str:
-    """``QS_<N> <phase word> <short name>`` (QS-466 C2, C3)."""
+    """``<prefix>_<N> <phase word> <short name>`` (QS-466 C2, C3)."""
     return task_names.names().session_name(issue, phase_word(next_cmd), short_name)
 
 
@@ -758,8 +758,8 @@ def is_clearing_session(short_id: str, directory: Path) -> bool:
 def ghosts(main_dir: str | Path, entries: list[dict[str, Any]]) -> list[tuple[dict[str, Any], int]]:
     """The entries of ``entries`` that are ghosts (QS-498 C1), each with its issue.
 
-    A background session named ``QS_<N> <phase word> …`` whose ``cwd`` is
-    a directory named ``QS_<N>`` that no longer exists, in one of the
+    A background session named ``<prefix>_<N> <phase word> …`` whose ``cwd`` is
+    a directory named ``<prefix>_<N>`` that no longer exists, in one of the
     worktrees directories of ``main_dir`` (:func:`_worktrees_dirs`), and
     that is not the session this runs in. The directories are compared
     through their parent, resolved: the worktree itself is gone. An entry
