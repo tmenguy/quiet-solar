@@ -10,6 +10,8 @@ exists (macOS bash 3.2), else ``bash``.
 
 from __future__ import annotations
 
+import os
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -165,3 +167,250 @@ def test_worktree_in_a_given_directory(repo: Repo) -> None:
     assert res.returncode == 0, res.stdout + res.stderr
     _links_to_main(repo, inside / "QS_43")
     assert repo.git("status", "--porcelain").stdout == ""
+
+
+# ---------------------------------------------------------------------------
+# QS-517 — a worktree git still lists but whose directory was deleted
+# ---------------------------------------------------------------------------
+
+
+def _listed(repo: Repo, branch: str) -> list[str]:
+    """The paths git lists, in porcelain form, for a worktree on ``branch``."""
+    paths = []
+    for block in repo.git("worktree", "list", "--porcelain").stdout.split("\n\n"):
+        lines = block.splitlines()
+        if f"branch refs/heads/{branch}" in lines:
+            paths.append(lines[0].removeprefix("worktree "))
+    return paths
+
+
+def _commit(repo: Repo, wt: Path, name: str) -> str:
+    (wt / name).write_text(f"{name}\n")
+    repo.git("add", name, cwd=wt)
+    repo.git("commit", "-q", "-m", name, cwd=wt)
+    return repo.git("rev-parse", "HEAD", cwd=wt).stdout.strip()
+
+
+@pytest.mark.parametrize("branch", ["QS_42", "XY_42"])
+def test_a_deleted_worktree_is_rebuilt(repo: Repo, branch: str) -> None:
+    """QS-517 AC-1: the directory removed by hand, no prune: a re-run rebuilds the worktree."""
+    assert repo.setup(branch).returncode == 0
+    wt = repo.worktrees / branch
+    shutil.rmtree(wt)
+    res = repo.setup(branch)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "is listed by git but its directory is gone." in res.stdout
+    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == branch
+    assert upstream(repo, wt) == f"origin/{branch}"
+    assert_seeded(wt)
+    assert len(_listed(repo, branch)) == 1
+
+
+def test_a_deleted_worktree_is_rebuilt_elsewhere(repo: Repo) -> None:
+    """QS-517 AC-2: the whole old directory A deleted, the re-run given B: the worktree is in B, A is gone."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup("QS_42", a).returncode == 0
+    shutil.rmtree(a)
+    res = repo.setup("QS_42", b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = b / "QS_42"
+    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == "QS_42"
+    assert upstream(repo, wt) == "origin/QS_42"
+    assert _listed(repo, "QS_42") == [str(wt)]
+    assert str(a) not in repo.git("worktree", "list", "--porcelain").stdout
+    assert not a.exists()
+
+
+@pytest.mark.parametrize("reason", [None, "on an external volume"])
+def test_a_deleted_locked_worktree_is_refused(repo: Repo, reason: str | None) -> None:
+    """QS-517 AC-3: a locked registration is never removed: exit 1 with the unlock hint."""
+    assert repo.setup("QS_42").returncode == 0
+    wt = repo.worktrees / "QS_42"
+    repo.git("worktree", "lock", *(["--reason", reason] if reason else []), str(wt))
+    (listed,) = _listed(repo, "QS_42")
+    shutil.rmtree(wt)
+    res = repo.setup("QS_42")
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert f"  git worktree unlock {listed}" in res.stderr.splitlines()
+    assert _listed(repo, "QS_42") == [listed]
+
+
+@pytest.mark.parametrize("case", ["ahead", "stale-directory", "diverged"])
+def test_a_deleted_worktree_keeps_local_commits(repo: Repo, case: str) -> None:
+    """QS-517 AC-4: the local branch survives the deleted directory; its commits are never reset away."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup("QS_42", a).returncode == 0
+    old = a / "QS_42"
+    base = repo.git("rev-parse", "HEAD", cwd=old).stdout.strip()
+    if case == "diverged":
+        tree = repo.git("rev-parse", f"{base}^{{tree}}").stdout.strip()
+        other = repo.git("commit-tree", tree, "-p", base, "-m", "elsewhere").stdout.strip()
+        repo.git("push", "-q", "origin", f"{other}:refs/heads/QS_42")
+    tip = _commit(repo, old, "local.txt")
+    shutil.rmtree(old)
+    target = a
+    if case == "stale-directory":
+        target = b
+        (b / "QS_42").mkdir(parents=True)
+    res = repo.setup("QS_42", target)
+    assert repo.git("rev-parse", "refs/heads/QS_42").stdout.strip() == tip
+    if case == "diverged":
+        assert res.returncode == 1, res.stdout + res.stderr
+        assert "has commits not in local" in res.stdout
+        return
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = target / "QS_42"
+    assert repo.git("rev-parse", "HEAD", cwd=wt).stdout.strip() == tip
+    assert repo.git("ls-remote", "--heads", str(repo.origin), "QS_42").stdout.split()[0] == tip
+    assert "resetting local" not in res.stdout
+
+
+def test_every_deleted_registration_of_the_branch_is_removed(repo: Repo) -> None:
+    """QS-517 F-001: two registrations on the branch (a `git worktree add -f` by hand), both deleted: each one is
+    removed, the worktree rebuilt."""
+    a, c = repo.root / "A", repo.root / "C"
+    assert repo.setup("QS_42", a).returncode == 0
+    shutil.rmtree(a / "QS_42")
+    repo.git("worktree", "add", "-q", "-f", str(c / "QS_42"), "QS_42")
+    assert len(_listed(repo, "QS_42")) == 2
+    shutil.rmtree(c / "QS_42")
+    res = repo.setup("QS_42", a)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, "QS_42") == [str(a / "QS_42")]
+    assert "git worktree unlock" not in res.stderr
+
+
+@pytest.mark.parametrize("elsewhere", [False, True])
+def test_a_recreated_directory_holding_only_clutter_is_rebuilt(repo: Repo, elsewhere: bool) -> None:
+    """QS-517 F-004: the directory deleted, then recreated without its `.git` holding only tool clutter: the
+    registration is removed and the worktree rebuilt, in the same directory or in another one."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup("QS_42", a).returncode == 0
+    old = a / "QS_42"
+    shutil.rmtree(old)
+    (old / "__pycache__").mkdir(parents=True)
+    (old / ".DS_Store").write_text("")
+    target = b if elsewhere else a
+    res = repo.setup("QS_42", target)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, "QS_42") == [str(target / "QS_42")]
+    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=target / "QS_42").stdout.strip() == "QS_42"
+    if elsewhere:
+        assert not old.exists()
+
+
+@pytest.mark.parametrize("case", ["files", "a-file", "locked", "dotfile", "many"])
+def test_a_recreated_directory_holding_files_is_refused(repo: Repo, case: str) -> None:
+    """QS-517 F-004: the path recreated without its `.git` holds files, is not a directory, or its registration is
+    locked: exit 1 with the reason, nothing touched. F-009: a user dotfile (`.envrc`) is not clutter there.
+    F-010: a directory with many entries is refused with its message, not killed by SIGPIPE."""
+    assert repo.setup("QS_42").returncode == 0
+    old = repo.worktrees / "QS_42"
+    (listed,) = _listed(repo, "QS_42")
+    if case == "locked":
+        repo.git("worktree", "lock", str(old))
+    shutil.rmtree(old)
+    if case == "a-file":
+        old.write_text("keep me\n")
+        kept = old
+    elif case == "dotfile":
+        old.mkdir(parents=True)
+        kept = old / ".envrc"
+        kept.write_text("keep me\n")
+    elif case == "many":
+        old.mkdir(parents=True)
+        for i in range(3000):
+            (old / f"note-{i:04d}-{'x' * 40}.md").write_text("")
+        kept = old / "keep.md"
+        kept.write_text("keep me\n")
+    else:
+        (old / ".claude").mkdir(parents=True)
+        kept = old / ".claude" / "notes.md"
+        kept.write_text("keep me\n")
+    res = repo.setup("QS_42")
+    assert res.returncode == 1, res.stdout + res.stderr
+    expected = {
+        "files": f"  {listed}/.claude",
+        "a-file": "  (not a readable directory)",
+        "locked": f"  git worktree unlock {listed}",
+        "dotfile": f"  {listed}/.envrc",
+        "many": f"Move these files out of {listed}, remove the directory, and re-run the setup.",
+    }[case]
+    assert expected in res.stderr.splitlines(), res.stderr
+    assert kept.read_text() == "keep me\n"
+    assert _listed(repo, "QS_42") == [listed]
+
+
+def test_a_moved_worktree_is_repaired_not_rebuilt(repo: Repo) -> None:
+    """QS-517 F-005: a worktree moved by hand into the directory given is relinked with `git worktree repair`;
+    its ignored files survive."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup("QS_42", a).returncode == 0
+    (a / "QS_42" / "config" / "local.yaml").write_text("mine\n")  # ignored: config/
+    b.mkdir()
+    (a / "QS_42").rename(b / "QS_42")
+    res = repo.setup("QS_42", b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "already set up" in res.stdout
+    assert (b / "QS_42" / "config" / "local.yaml").read_text() == "mine\n"
+    assert _listed(repo, "QS_42") == [str(b / "QS_42")]
+
+
+def test_an_unreadable_worktree_is_not_taken_for_a_deleted_one(repo: Repo) -> None:
+    """QS-517 F-012: a listed worktree that cannot be read stops the setup on its permissions; nothing is removed."""
+    if os.geteuid() == 0:
+        pytest.skip("root reads any directory")
+    assert repo.setup("QS_42").returncode == 0
+    wt = repo.worktrees / "QS_42"
+    (listed,) = _listed(repo, "QS_42")
+    wt.chmod(0)
+    try:
+        res = repo.setup("QS_42")
+    finally:
+        wt.chmod(0o755)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert f"Error: worktree {listed} is listed by git but cannot be read." in res.stderr.splitlines(), res.stderr
+    assert "Move these files" not in res.stderr
+    assert _listed(repo, "QS_42") == [listed]
+    assert (wt / ".git").exists()
+
+
+@pytest.mark.parametrize("deeper", [False, True])
+def test_a_moved_worktree_with_relative_paths_is_repaired(repo: Repo, deeper: bool) -> None:
+    """QS-517 F-008: with `worktree.useRelativePaths` (git 2.48+) the `.git` file and the registration hold
+    relative paths; the moved worktree is still recognised and repaired. F-016: moved to another depth, its
+    relative `gitdir:` no longer resolves, and its registration is found by name, as `git worktree repair` does."""
+    repo.git("config", "worktree.useRelativePaths", "true")
+    a, b = repo.root / "A", repo.root / ("B/sub" if deeper else "B")
+    assert repo.setup("QS_42", a).returncode == 0
+    gitfile = (a / "QS_42" / ".git").read_text()
+    if "gitdir: /" in gitfile:
+        pytest.skip("git older than 2.48 writes absolute paths")
+    (a / "QS_42" / "config" / "local.yaml").write_text("mine\n")
+    b.mkdir(parents=True)
+    (a / "QS_42").rename(b / "QS_42")
+    res = repo.setup("QS_42", b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "was moved here by hand" in res.stdout
+    assert (b / "QS_42" / "config" / "local.yaml").read_text() == "mine\n"
+    assert _listed(repo, "QS_42") == [str(b / "QS_42")]
+
+
+def test_a_failed_content_check_removes_nothing(repo: Repo) -> None:
+    """QS-517 F-019: the content check before `rm -rf` fails closed: a `find` that fails (not a SIGPIPE) stops the
+    setup with a message, and the recreated directory is left as it is."""
+    assert repo.setup("QS_42").returncode == 0
+    old = repo.worktrees / "QS_42"
+    (listed,) = _listed(repo, "QS_42")
+    shutil.rmtree(old)
+    (old / "__pycache__").mkdir(parents=True)
+    shim = repo.root / "shim"
+    shim.mkdir()
+    (shim / "find").write_text("#!/bin/sh\nexit 1\n")
+    (shim / "find").chmod(0o755)
+    repo.env = {**repo.env, "PATH": f"{shim}:{repo.env['PATH']}"}
+    res = repo.setup("QS_42")
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert f"Error: could not list the content of {listed}." in res.stderr.splitlines(), res.stderr
+    assert (old / "__pycache__").is_dir()
+    assert _listed(repo, "QS_42") == [listed]

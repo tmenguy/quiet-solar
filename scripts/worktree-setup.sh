@@ -29,6 +29,36 @@ _qs_cleanup_tmpfiles() {
 }
 trap _qs_cleanup_tmpfiles EXIT
 
+# FIX #04 MF-2 / SF-1 / SF-3: the visible content of a directory, the first
+# few offending names, one per line (empty when there is none).
+# Exclusions:
+#   - `.git` (exact): the tracked worktree's git dir/file.
+#   - `.DS_Store` and the caches `__pycache__`, `.pytest_cache`,
+#     `.mypy_cache`, `.ruff_cache`, `.tox` (FIX #05 SF-3): transient files
+#     a stale worktree dir is full of; they would otherwise false-positive
+#     the content check and block recovery.
+#   - Unless the second argument is `strict`: the tool dotfiles `.idea`,
+#     `.vscode`, `.envrc`, `.python-version`, and `.venv`, `node_modules`.
+#     QS-517 F-009: a directory recreated without `.git` is checked
+#     `strict` — a hand-written `.envrc` there is the user's, not clutter.
+# Do NOT exclude `.gitignore`, `.gitattributes`, `.gitmodules` —
+# if those are loose in a stale directory, the operator probably
+# wants to know before we wipe them.
+# QS-517 F-010: under pipefail, `head` closing the pipe early makes `find`
+# die of SIGPIPE (status 141), which is not a failure here. Any other `find`
+# failure fails the function (F-019): the check fails closed before an rm -rf.
+_qs_visible_content() {
+    local skip=(.git .DS_Store __pycache__ .pytest_cache .mypy_cache .ruff_cache .tox)
+    if [ "${2:-}" != "strict" ]; then
+        skip+=(.idea .vscode .envrc .python-version .venv node_modules)
+    fi
+    local args=() name
+    for name in "${skip[@]}"; do
+        args+=(! -name "$name")
+    done
+    { find "$1" -mindepth 1 -maxdepth 1 "${args[@]}" -print 2>/dev/null || [ $? -eq 141 ]; } | head -5
+}
+
 if [ $# -ne 2 ]; then
     echo "Usage: $0 <branch> <worktrees_dir>"
     exit 1
@@ -81,6 +111,123 @@ WORKTREE_DIR_CANON="${WORKTREES_DIR_CANON%/}/${BRANCH}"
 # `git worktree add` followed by an out-of-band manual push from another
 # checkout).
 WORKTREE_RECOVERED="no"
+
+# QS-517: the worktree of <branch> moved by hand into the directory given.
+# Its `.git` file still points at its registration in this repository, which
+# git lists at the old place: `git worktree repair` relinks it, so the block
+# below finds it set up instead of wiping it as a stale directory. Only when
+# the registration is this repository's, holds <branch>, and its old place
+# is gone (a copy, not a move, is left to the block below).
+# F-008: both paths may be relative (`worktree.useRelativePaths`, git 2.48+):
+# the `gitdir:` line to the worktree, the registration's `gitdir` to itself.
+# F-016: written relative to the old place, the `gitdir:` line no longer
+# resolves after a move to another depth; the registration is then found by
+# its name under this repository's worktrees, as `git worktree repair` does.
+if [ -f "${WORKTREE_DIR}/.git" ]; then
+    COMMON_DIR="$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)"
+    MOVED_FROM="$(sed -n 's/^gitdir: //p' "${WORKTREE_DIR}/.git" | head -1)"
+    case "$MOVED_FROM" in
+        /* | "") ;;
+        *)
+            if [ -d "${WORKTREE_DIR}/${MOVED_FROM}" ]; then
+                MOVED_FROM="${WORKTREE_DIR}/${MOVED_FROM}"
+            else
+                MOVED_FROM="${COMMON_DIR}/worktrees/$(basename "$MOVED_FROM")"
+            fi
+            ;;
+    esac
+    OLD_PLACE=""
+    if [ -f "${MOVED_FROM}/gitdir" ]; then
+        OLD_PLACE="$(cat "${MOVED_FROM}/gitdir")"
+        case "$OLD_PLACE" in
+            /* | "") ;;
+            *) OLD_PLACE="${MOVED_FROM}/${OLD_PLACE}" ;;
+        esac
+    fi
+    if [ -n "$MOVED_FROM" ] && [ -d "$MOVED_FROM" ] \
+        && [ "$(cd "${MOVED_FROM}/../.." && pwd -P)" = "$(cd "$COMMON_DIR" && pwd -P)" ] \
+        && [ "$(cat "${MOVED_FROM}/HEAD" 2>/dev/null)" = "ref: refs/heads/${BRANCH}" ] \
+        && [ -n "$OLD_PLACE" ] && [ ! -e "$OLD_PLACE" ]; then
+        echo "Worktree ${WORKTREE_DIR} was moved here by hand: repairing its registration..."
+        git -C "$MAIN_DIR" worktree repair "$WORKTREE_DIR"
+    fi
+fi
+
+# QS-517: a worktree git lists on refs/heads/<branch> that lost its `.git` —
+# its directory deleted by hand (no prune), or recreated since — makes
+# `git worktree add` refuse the branch, here or in any other directory. Each
+# such registration of this branch is removed, with its path exactly as the
+# porcelain prints it, so the worktree is rebuilt in the directory given.
+# A recreated directory goes first, when it holds nothing but `.DS_Store` and
+# caches (`git worktree remove` refuses a directory without `.git`); one
+# holding anything else stops the setup, as does an unreadable one. A locked registration is never touched: its volume
+# may only be unmounted — `git worktree remove --force` refuses it, and so
+# does the script before it empties a recreated directory. The awk reads the
+# porcelain in paragraph mode, one block per worktree, matches a whole
+# `branch` line (a branch X_17 never matches X_173), and prints `L <path>`
+# for a locked one, `- <path>` otherwise.
+REGISTRATION_CLEARED="no"
+_qs_unlock_hint() {
+    {
+        echo "Error: could not remove the registration of worktree $1."
+        echo "If it is locked because its volume is not mounted, mount it and re-run the setup."
+        echo "Otherwise unlock it, and the re-run will drop it and rebuild the worktree:"
+        echo "  git worktree unlock $1"
+    } >&2
+    exit 1
+}
+BRANCH_WORKTREES="$(git -C "$MAIN_DIR" worktree list --porcelain | awk -v b="branch refs/heads/${BRANCH}" '
+    BEGIN { RS = ""; FS = "\n" }
+    {
+        hit = 0; locked = "-"
+        for (i = 2; i <= NF; i++) {
+            if ($i == b) hit = 1
+            if ($i == "locked" || $i ~ /^locked /) locked = "L"
+        }
+        if (hit) { sub(/^worktree /, "", $1); print locked " " $1 }
+    }')"
+while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    listed="${entry#? }"
+    # F-012: an unreadable directory cannot tell whether it holds its `.git`.
+    if [ -d "$listed" ] && ! { [ -r "$listed" ] && [ -x "$listed" ]; }; then
+        {
+            echo "Error: worktree ${listed} is listed by git but cannot be read."
+            echo "Permission issue (possibly sudo-owned from a prior run). Resolve manually:"
+            echo "  ls -la ${listed}"
+            echo "  sudo chown -R \$(whoami) ${listed}   # if appropriate"
+        } >&2
+        exit 1
+    fi
+    [ -e "${listed}/.git" ] && continue
+    if [ ! -e "$listed" ]; then
+        echo "Worktree ${listed} is listed by git but its directory is gone."
+    else
+        echo "Worktree ${listed} is listed by git but its .git is gone."
+        # Emptied below before the remove: a locked one is refused first.
+        [ "${entry%% *}" = "L" ] && _qs_unlock_hint "$listed"
+        if [ ! -d "$listed" ]; then
+            CONTENT="(not a readable directory)"
+        elif ! CONTENT="$(_qs_visible_content "$listed" strict)"; then
+            echo "Error: could not list the content of ${listed}." >&2
+            exit 1
+        fi
+        if [ -n "$CONTENT" ]; then
+            {
+                echo "Error: worktree ${listed} is listed by git but its .git is gone, and it holds:"
+                echo "$CONTENT" | sed 's/^/  /'
+                echo "Move these files out of ${listed}, remove the directory, and re-run the setup."
+            } >&2
+            exit 1
+        fi
+        rm -rf "$listed"
+    fi
+    echo "Removing its registration to recover..."
+    git -C "$MAIN_DIR" worktree remove --force "$listed" || _qs_unlock_hint "$listed"
+    REGISTRATION_CLEARED="yes"
+done <<EOF_WORKTREES
+${BRANCH_WORKTREES}
+EOF_WORKTREES
 
 # Worktree directory present? Distinguish fully-set-up (idempotent no-op)
 # from partially-set-up (recover by removing and continuing). The previous
@@ -188,36 +335,8 @@ if [ -d "$WORKTREE_DIR" ]; then
             STASHES=""
         fi
     fi
-    # FIX #04 MF-2 / SF-1 / SF-3: detect visible content in the directory,
-    # capturing the first few offending filenames into the diagnostic.
-    # Exclusions:
-    #   - `.git` (exact): the tracked worktree's git dir/file.
-    #   - `.DS_Store`, `.idea`, `.vscode`, `.envrc`, `.python-version`:
-    #     common macOS/IDE/tool dotfiles that aren't user-meaningful.
-    #   - FIX #05 SF-3: `.venv`, `__pycache__`, `.pytest_cache`,
-    #     `.mypy_cache`, `.ruff_cache`, `.tox`, `node_modules`:
-    #     transient build/cache directories from prior Python/Node
-    #     sessions. A stale worktree dir is full of these and would
-    #     otherwise false-positive HAS_NONGIT_CONTENT and block recovery.
-    # Do NOT exclude `.gitignore`, `.gitattributes`, `.gitmodules` —
-    # if those are loose in a stale directory, the operator probably
-    # wants to know before we wipe them.
     if [ -d "$WORKTREE_DIR" ]; then
-        OFFENDING="$(find "$WORKTREE_DIR" -mindepth 1 -maxdepth 1 \
-            ! -name '.git' \
-            ! -name '.DS_Store' \
-            ! -name '.idea' \
-            ! -name '.vscode' \
-            ! -name '.envrc' \
-            ! -name '.python-version' \
-            ! -name '.venv' \
-            ! -name '__pycache__' \
-            ! -name '.pytest_cache' \
-            ! -name '.mypy_cache' \
-            ! -name '.ruff_cache' \
-            ! -name '.tox' \
-            ! -name 'node_modules' \
-            -print 2>/dev/null | head -5)"
+        OFFENDING="$(_qs_visible_content "$WORKTREE_DIR")"
         if [ -n "$OFFENDING" ]; then
             HAS_NONGIT_CONTENT="$OFFENDING"
         fi
@@ -269,6 +388,13 @@ if [ -d "$WORKTREE_DIR" ]; then
         rm -rf "$WORKTREE_DIR"
         WORKTREE_RECOVERED="yes"
     fi
+fi
+
+# QS-517: a registration cleared above proves the local branch is the one
+# the deleted worktree held, and it may hold unpushed commits: no reset to
+# origin/<branch>, even when a stale directory was removed above.
+if [ "$REGISTRATION_CLEARED" = "yes" ]; then
+    WORKTREE_RECOVERED="no"
 fi
 
 # Fetch latest so origin/main is up to date (safe even if main is not checked out)
