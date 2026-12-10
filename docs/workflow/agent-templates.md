@@ -35,7 +35,7 @@ for each agent (its `model` replaces the context's override). A
 | `worktree` | the absolute path of the worktree rendered for |
 | `story_file` | the bound task's story path, or `None` |
 | `facts_state` | `bound`, `unbound`, or `lookup_failed` (the issue's labels could not be read) |
-| `phase_words` | the word of each phase in session titles and hand-off buttons, by phase name |
+| `phase_words` | the word of each phase in session titles and setup's question, by phase name |
 | `task_issue` | the issue number; placeholder `<N>` |
 | `task_branch` | the task branch, `QS_519`; placeholder `QS_<N>` |
 | `task_worktree` | the worktree path; placeholder `<worktree>` |

@@ -23,8 +23,8 @@ review record when a review ran; on the user's yes, an Iceberg issue
 **Output**: root cause, fix plan (the files it expects to touch, its
 blast radius), red-test spec, or a `Fallback accepted: <reason>` line
 when no unit test can reproduce the bug.
-**Next phase**: `implement-task` (a fix: "Start the implem session?"),
-chosen at FINALIZE. When the bug is superseded by the Iceberg issue, or
+**Next phase**: `implement-task` (a fix: finalizing starts the implem
+session), chosen at FINALIZE. When the bug is superseded by the Iceberg issue, or
 is no defect, there is no next phase: the diagnosis offers the finish
 ("Finish the task? It removes the worktree and the remote branch.") and
 runs it as a `qs-finish-task` sub-agent. A bug never splits.

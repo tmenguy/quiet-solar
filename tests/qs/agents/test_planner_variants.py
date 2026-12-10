@@ -106,3 +106,90 @@ def test_a_doc_criterion_is_a_manual_check_in_a_product_story(tmp_path: Path, la
         return
     assert "a doc is not code" in _collapsed(text)
     assert "manual check" in _collapsed(_section(text, "**Docs to maintain.**", "**Status line.**"))
+
+
+_KEEP = {"qs-create-plan": "Keep discussing", "qs-diagnose-task": "Keep diagnosing"}
+_CONTRACT_RULE = {
+    "qs-create-plan": "a `discuss` answer of the last round changed a `Contracts` entry",
+    "qs-diagnose-task": (
+        "a `discuss` answer of the last round changed the `Root cause`, the `Fix plan` or an `Acceptance` entry"
+    ),
+}
+
+
+def _in_order(text: str, fragments: list[str]) -> None:
+    """Each fragment occurs, its first occurrence after the first occurrence of the one before."""
+    position = -1
+    for fragment in fragments:
+        found = text.find(fragment, position + 1)
+        assert found > position, (fragment, text)
+        position = found
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_planners_ask_the_next_step_with_a_recommendation(tmp_path: Path, labels: list[str]) -> None:
+    """QS-523 AC-1, AC-2, AC-4: the next step is one question whose recommendation follows fixed rules."""
+    for stem, text in _render(tmp_path, labels).items():
+        assert text.index("**Status line.**") < text.index("**Next-step question.**"), stem
+        section = _collapsed(_section(text, "**Next-step question.**", "## REVIEW"))
+        for label in ("Finalize", "Review", _KEEP[stem]):
+            assert f"`{label}`" in section, (stem, label)
+        other = next(keep for name, keep in _KEEP.items() if name != stem)
+        assert f"`{other}`" not in section, stem
+        _in_order(
+            section,
+            [
+                "a `critical` finding is still `open`",
+                "a `discuss` finding is still `open`",
+                "the story changed since its last review",
+                "accepted a `critical` or `redesign` finding",
+                _CONTRACT_RULE[stem],
+                "otherwise → `Finalize`",
+            ],
+        )
+        assert "(recommended)" in section, stem
+        status = _collapsed(_section(text, "**Status line.**", "**Next-step question.**"))
+        assert "next-step question" in status, stem
+        assert "only its first line" in status, stem
+        assert "offer a review" not in status, stem
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_triage_ends_with_the_next_step_question(tmp_path: Path, labels: list[str]) -> None:
+    """QS-523 AC-3: round 1's `discuss` questions are asked before round 2; every review ends on the question."""
+    for stem, text in _render(tmp_path, labels).items():
+        triage = _collapsed(_section(text, "## TRIAGE", "## FINALIZE"))
+        _in_order(
+            triage,
+            [
+                "When round 1 accepted a `critical` finding",
+                "ask round 1's `discuss` questions",
+                "next-step question",
+            ],
+        )
+        assert triage.index("next-step question") > triage.index("When round 1 accepted a `critical` finding"), stem
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_finalize_from_the_question_skips_the_advisory_repeat(tmp_path: Path, labels: list[str]) -> None:
+    """QS-523 AC-7: a `Finalize` picked from the next-step question skips the advisory repeat."""
+    for text in _render(tmp_path, labels).values():
+        advisory = _collapsed(_section(text, "### Advisory questions", "### Commit and hand off"))
+        _in_order(
+            advisory,
+            [
+                "picked `Finalize` from the next-step question",
+                "on the current story version",
+                "run a review before shipping?",
+            ],
+        )
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_every_alignment_question_can_follow_the_plan(tmp_path: Path, labels: list[str]) -> None:
+    """QS-523 AC-8: every alignment question ends with `Don't care, follow the plan`; `Explain first` is gone."""
+    for stem, text in _render(tmp_path, labels).items():
+        question = _collapsed(_section(text, "**The question.**", "**Explaining.**"))
+        for fragment in ("Don't care, follow the plan", "whatever it is", "2 to 3 options"):
+            assert fragment in question, (stem, fragment)
+        assert "Explain first" not in text, stem

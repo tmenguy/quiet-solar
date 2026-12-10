@@ -7,6 +7,7 @@
     steps: `intro`, `lane`, `start_cases`, `work`, `roster`, `exit`. -#}
 [% set plan = planner == "plan" %]
 [% set mode = "DISCUSS" if plan else "DIAGNOSE" %]
+[% set keep = "Keep discussing" if plan else "Keep diagnosing" %]
 [% set can_split = plan and kind != "bug" %]
 [% set record = task_review_record %]
 [% block body %]
@@ -88,13 +89,42 @@ nor declared:
 **Status line.** End every message that hands control back to the user
 with this block. `vN` is a label you bump at each visible change of the
 story. A story never reviewed counts as changed; correcting it for the
-findings of a review does not. When the story looks stable, offer a
-review — once per version, no more.
+findings of a review does not. When the story looks stable, ask the
+next-step question (below) — once per version, no more. A message that
+ends with the next-step question keeps only its first line, the state:
+the question replaces the `next:` line.
 
 ```text
 [[ "[" ~ mode ~ "]" ]] story vN · changed since last review: yes · last review: round 1 · open criticals: 1
 next: keep [[ "discussing" if plan else "diagnosing" ]] · "review" · "show [[ planner ]]" · "finalize"
 ```
+
+**Next-step question.** Ask it at the end of every review, once the
+round's `discuss` answers are integrated — when round 1 accepted a
+`critical` finding and round 2 runs by itself, after round 2 only — and,
+in place of offering a review, when the story looks stable: once per
+version, the end-of-review question counting as that version's offer.
+One question in the decision format, with three options: `Finalize`,
+`Review` and `[[ keep ]]`. The first rule that applies picks the
+recommended one:
+
+1. a `critical` finding is still `open` in the review record (deferred
+   ones included), or a `discuss` finding is still `open` there (a
+   question the user dismissed, or answered "not sure yet") →
+   `[[ keep ]]`;
+2. the story changed since its last review (as the status line counts
+   it), or the last round accepted a `critical` or `redesign` finding,
+   or a `discuss` answer of the last round changed
+   [[ "a `Contracts` entry" if plan else "the `Root cause`, the `Fix plan` or an `Acceptance` entry" ]] → `Review`;
+3. otherwise → `Finalize`.
+
+The recommended option comes first, " (recommended)" appended to its
+label, and its description gives the reason: the rule that fired, with
+its specifics (the finding ids, the round). The two others follow in
+the order `Review`, `[[ keep ]]`, `Finalize`, each with its consequence
+in one line. `Finalize` is the user's confirmed request for FINALIZE;
+`Review` starts the next round; `[[ keep ]]` goes back to [[ mode ]]
+and waits. A free answer is read as plain language.
 
 ## REVIEW
 
@@ -154,8 +184,10 @@ deferred); and the rejected findings with their reason — the user may
 reopen any of them.
 
 When round 1 accepted a `critical` finding, run round 2 right after
-correcting the story — without asking, and only once. Every other round
-is on the user's request. Then go back to [[ mode ]].
+correcting the story — without asking, and only once. Before it, ask
+round 1's `discuss` questions and integrate the answers. Every other
+round is on the user's request. Every review ends with the next-step
+question; its `[[ keep ]]` answer goes back to [[ mode ]].
 
 ## FINALIZE
 
@@ -191,23 +223,27 @@ tasks; drop one whose wrong answer would reveal no real
 misunderstanding.
 
 **The question.** State the decision and, in one sentence, why it
-matters. Give 2–4 options — the story's choice, and what a reasonable
-person could expect instead — each with its concrete consequence in one
-line: what happens, what can go wrong, for whom. Describe them all with
-the same care, with no recommended label and no shortcut. Order them by
-a rule that ignores which one the story chose (growing scope,
-reversibility…), and change the rule between questions so that the
-story's option moves. A complex question — a flow, an effect across
-modules, a rule change — gets a last option, **Explain first**. A
-durable decision starts with **[Durable decision]**.
+matters. Give 2 to 3 options — the story's choice, and what a
+reasonable person could expect instead — each with its concrete
+consequence in one line: what happens, what can go wrong, for whom.
+Describe them all with the same care, with no recommended label and no
+shortcut, except the fixed last option below. Order them by a rule that
+ignores which one the story chose (growing scope, reversibility…), and
+change the rule between questions so that the story's option moves.
+Every question ends with the fixed option `Don't care, follow the plan`,
+described "I follow your plan on this point, whatever it is.": a
+question holds at most 4 options. Picking it is an answer that matches
+the story: no follow-up, the story unchanged, noted "follows the plan"
+with the other alignment answers in the review record. A durable
+decision starts with **[Durable decision]**.
 
-**Explaining.** On "Explain first", or on an answer that is a doubt or
-a question, explain before anything else, and do not send the same
+**Explaining.** On an answer that is a doubt or a question, explain
+before anything else, and do not send the same
 options again: where the decision sits in the story, one concrete case
 walked step by step (input → what happens → result), and what each
 option changes in it — with the real names from the code and a small
-text diagram. Then ask that one question again, without "Explain
-first"; in a batch, settle the clear answers first. For several moving
+text diagram. Then ask that one question again, with the same fixed
+last option; in a batch, settle the clear answers first. For several moving
 parts, or whenever the user asks, build a self-contained interactive
 HTML page instead (a diagram of the parts, a step-through of the case,
 a toggle between the options; inline CSS and JS, no network): write it
@@ -275,8 +311,11 @@ follow-up.
 
 ### Advisory questions
 
-You ask, the user decides; nothing here blocks. The story changed since
-its last review → "run a review before shipping? (yes / ship anyway)".
+You ask, the user decides; nothing here blocks. When the user picked
+`Finalize` from the next-step question on the current story version, skip
+the next two questions — that question already showed the same facts;
+a change made during the alignment check is a new version and cancels
+the skip. The story changed since its last review → "run a review before shipping? (yes / ship anyway)".
 `critical` findings are still `open` → list them, and ask whether to
 proceed.
 [% if can_split %]

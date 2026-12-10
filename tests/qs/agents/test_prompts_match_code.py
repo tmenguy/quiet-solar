@@ -129,16 +129,17 @@ FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "qs-diagnose-task")
 
 
 def test_the_planners_can_launch_the_implement_phase() -> None:
-    """QS-466 AC-11: each planner asks the implem question and calls next_step.py, with --launch on a yes."""
+    """QS-466 AC-11, QS-523 AC-9: FINALIZE calls next_step.py with --launch, without asking; the user may opt out."""
     from launchers.phases import PHASE_WORD  # type: ignore[import-not-found]
 
-    source = (REPO_ROOT / "scripts" / "qs" / "next_step.py").read_text(encoding="utf-8")
-    assert '"--launch"' in source  # the flag scan reads only the command line, not the prose
     for stem in PLANNERS:
         text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
-        assert "scripts/qs/next_step.py" in text, stem
-        assert "--launch" in text, stem
-        assert f"Start the {PHASE_WORD['implement-task']} session?" in text, stem
+        calls = [rest for script, rest in _CALL_RE.findall(text) if script == "next_step"]
+        assert calls, stem
+        assert all("--launch" in _FLAG_RE.findall(rest) for rest in calls), stem
+        assert f"Start the {PHASE_WORD['implement-task']} session?" not in text, stem
+        handoff = " ".join(text[text.index("### Commit and hand off") :].split())
+        assert "start the next phase" in handoff, stem
 
 
 def test_the_finish_is_offered_not_handed_off() -> None:

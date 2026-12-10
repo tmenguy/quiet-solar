@@ -20,9 +20,9 @@ user. [[ "This phase can go on without them." if tail == "readonly" else "The qu
 [%- endmacro -%]
 {#- The hand-off of a planner to an implement phase (QS-466). Call it as
     `[% call m.handoff("<next_cmd>") %]` with the banner lines as the body.
-    The question is "Start the implem session?" whatever `next_cmd` is, a
-    runtime placeholder included: both planners hand off to an implement
-    phase. The command is written once (the tests count it). -#}
+    No question (QS-523): the user's request to finalize is the go, so
+    the command carries `--launch`; an opt-out drops it. The command is
+    written once (the tests count it). -#}
 [% macro handoff(next_cmd) %]
 [% set banner = caller() | trim %]
 [% if banner %]
@@ -33,31 +33,29 @@ Print:
 ```
 
 [% endif %]
-Then ask one question with the question tool, options `Start it` ·
-`Not now`:
-**"Start the [[ phase_words["implement-task"] ]] session?"**
-
-On `Start it`, run the command below with `--launch` added at
-its end: it starts the next phase's session in the background, in the
-worktree, as the phase's agent, with Remote Control on, and that session
-starts working at once. On `Not now`, or in a session without the
-question tool, run it as it is: it renders the agents and pins the phase,
-and starts nothing. Give it a timeout of 300000 ms.
+Then run the command below, without asking: the user's request to
+finalize is the go. `--launch` starts the next phase's session in the
+background, in the worktree, as the phase's agent, with Remote Control
+on, and that session starts working at once. When the user has said not
+to start the session yet — in their request to finalize or during
+FINALIZE — run it without `--launch`: it renders the agents and pins the
+phase, and starts nothing. Give it a timeout of 300000 ms.
 
 ```bash
 python scripts/qs/next_step.py \
     --next-cmd "[[ next_cmd ]]" \
     --work-dir "[[ task_worktree ]]" \
     --issue [[ task_issue ]] \
-    --title "{{title}}"
+    --title "{{title}}" \
+    --launch
 ```
 
 `{{title}}` is the issue's current title[[ (", and `" ~ next_cmd ~ "` the phase you resolved above") if next_cmd.startswith("{{") else "" ]].
 Print the `message` of its JSON as it is: it says whether the session
 started, is already running, or how to start it by hand. When the
 command fails, or its JSON has no `message`, show its raw output
-instead. After a `Not now`, tell the user that "start the next phase"
-starts it later: you then run the command again with `--launch`.
+instead. When you ran it without `--launch`, tell the user that "start
+the next phase" starts it later: you then run it again with the flag.
 [% endmacro %]
 {#- The finish, offered at the end of a phase and run as a sub-agent of
     this session (QS-466 C7, C8). `kind` is "merge" for the implement

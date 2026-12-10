@@ -15,9 +15,9 @@ A task runs in two sessions the pipeline starts, driven by buttons. Type
 `/setup-task …` in a session on the main checkout: setup proposes the
 lane and a short name in one question and, on yes, starts the plan
 session in the background (in the desktop app's sidebar and on the
-phone, already working). The plan ends on "Start the implem session?";
-the implementation ends on "Finish the task?", and the finish runs
-inside the implement session as a sub-agent. By hand, run
+phone, already working). The plan ends on its finalize, which starts
+the implem session; the implementation ends on "Finish the task?", and
+the finish runs inside the implement session as a sub-agent. By hand, run
 `claude --agent qs-<phase>` in the right directory. The other slash
 forms run the phase as a one-shot sub-agent, which cannot take your
 answers mid-way (see [docs/workflow/harness.md](docs/workflow/harness.md)).
@@ -27,8 +27,8 @@ answers mid-way (see [docs/workflow/harness.md](docs/workflow/harness.md)).
 | Setup task           | `/setup-task` (runs in the session)          | `claude --agent qs-setup-task`           | main checkout |
 | Create plan          | setup's question                             | `claude --agent qs-create-plan`          | worktree      |
 | Diagnose task        | setup's question                             | `claude --agent qs-diagnose-task`        | worktree      |
-| Implement (product)  | "Start the implem session?"                  | `claude --agent qs-implement-task`       | worktree      |
-| Implement (factory)  | "Start the implem session?"                  | `claude --agent qs-implement-setup-task` | worktree      |
+| Implement (product)  | the plan's finalize                          | `claude --agent qs-implement-task`       | worktree      |
+| Implement (factory)  | the plan's finalize                          | `claude --agent qs-implement-setup-task` | worktree      |
 | Finish task          | "Finish the task?" (a sub-agent)             | `/finish-task`                           | worktree      |
 | Release              | `/release` (runs in the session)             | `claude --agent qs-release`              | main checkout |
 | What next            | `/what-next`                                 | `python scripts/qs/what_next.py --text`  | any checkout  |

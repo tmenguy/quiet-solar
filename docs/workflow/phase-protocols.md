@@ -8,11 +8,12 @@ what it hands to the next phase. Every lane follows this file except
 [overview.md](overview.md).
 
 A task runs in two sessions the pipeline starts: the planner's and the
-implement agent's. Each hand-off is one question with a button ("Start
-the implem session?"); on yes, `scripts/qs/next_step.py --launch` starts
-the next phase's session in the background, and it starts working at
-once. On no it starts nothing, and the planner prints the `message` that
-says how to start it by hand. The finish is not a session: the implement
+implement agent's. Setup's hand-off is one question with a button; the
+plan's hand-off is the finalize itself, with no question. Either way
+`scripts/qs/next_step.py --launch` starts the next phase's session in
+the background, and it starts working at once. A user who says not to
+start it yet gets the command without `--launch`, which starts nothing,
+and the `message` that says how to start it by hand. The finish is not a session: the implement
 session runs it as a sub-agent ([harness.md](harness.md)).
 
 ---
@@ -80,20 +81,25 @@ The planner drives a loop the user steers:
   plan's shape is known and whenever the scope grows; the split, its
   review and its filing are in [split.md](split.md). Stop and ask first
   when the task has an open blocker or unknown links.
-- **REVIEW** (on demand, offered once per stable version) — the plan
-  reviewers in parallel; see [adversarial-review.md](adversarial-review.md).
+- **REVIEW** (on demand, offered once per stable version by the
+  next-step question: `Finalize`, `Review` or `Keep discussing`, the one
+  the planner recommends first, from fixed rules) — the plan reviewers
+  in parallel; see [adversarial-review.md](adversarial-review.md).
   Round 2 runs by itself, once, when round 1 accepted a `critical`
   finding.
 - **TRIAGE** — the planner accepts, rejects (with a reason) or defers
   each finding itself; only `discuss` findings go to the user, in one
-  batch; the findings and their state go to the review record. Then
-  back to DISCUSS.
+  batch; the findings and their state go to the review record. Every
+  review ends with the next-step question and its recommendation.
 - **FINALIZE** (on the user's go) — the alignment check (closed
   questions: the principle first, then the durable decisions and what the
-  plan does in concrete cases); if the plan changed since the last review
-  or critical findings are open, the planner says so and the user decides
-  whether to review again; file the split, if any; commit and push the
-  story; ask "Start the implem session?".
+  plan does in concrete cases; every question offers `Don't care, follow
+  the plan`, which takes the story's choice); if the plan changed since
+  the last review or critical findings are open, the planner says so and
+  the user decides whether to review again — skipped after a `Finalize`
+  picked from the next-step question on the same story version; file the
+  split, if any; commit and push the story; start the implement session
+  without asking.
 
 The planner writes no code. Its edit scope is the story, its review
 record and `.qs/explain/`.

@@ -129,8 +129,8 @@ def resolve_agent_for_next_cmd(next_cmd: str) -> str:
     raise UnknownPhaseError(next_cmd, sorted(PHASE_TO_AGENT), phase=phase)
 
 
-# QS-466 C2 — the word a session title and a hand-off button use for a phase
-# (``QS_<N> <word> <short name>``, "Start the implem session?"). The mapping
+# QS-466 C2 — the word a session title and setup's question use for a phase
+# (``QS_<N> <word> <short name>``, "start the plan session?"). The mapping
 # is total over ``PHASE_TO_AGENT`` so that no caller needs a "no word"
 # branch; ``setup``, ``finish`` and ``release`` never appear in a title.
 PHASE_WORD: dict[str, str] = {

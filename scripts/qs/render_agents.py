@@ -244,7 +244,7 @@ def build_render_context(
         "parent_story_form": names.story_path("<parent>"),
         "model": model,
         "facts_state": facts_state,
-        # QS-466: the word of a phase in session titles and hand-off buttons.
+        # QS-466: the word of a phase in session titles and setup's question.
         # A template indexes it with a phase name written in the template.
         "phase_words": dict(PHASE_WORD),
     }
