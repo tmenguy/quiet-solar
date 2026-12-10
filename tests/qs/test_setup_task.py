@@ -1292,23 +1292,29 @@ def test_a_sweep_that_cannot_list_does_not_fail_the_setup(
 # ---------------------------------------------------------------------------
 
 
-def _nothing_runs(monkeypatch: pytest.MonkeyPatch, main: Path) -> None:
+def _nothing_runs(monkeypatch: pytest.MonkeyPatch, main: Path, listing: str | None = None) -> list[list[str]]:
     """Only ``get_main_worktree`` answers (``main``) and ``git … check-ignore`` (the settings check) runs for real;
-    any other command, gh or git, fails the test."""
+    with ``listing``, ``git … worktree list --porcelain`` answers it too (QS-518: the "can be created" check comes
+    after it). Any other command, gh or git, fails the test. Returns the listing calls made."""
     import setup_task
 
     import utils
 
     real_run = subprocess.run
+    listed: list[list[str]] = []
 
     def no_call(cmd: list[str], **kwargs: Any) -> Any:
         if cmd[:1] == ["git"] and "check-ignore" in cmd:
             return real_run(cmd, **kwargs)
+        if listing is not None and cmd[:1] == ["git"] and cmd[-3:] == ["worktree", "list", "--porcelain"]:
+            listed.append(list(cmd))
+            return subprocess.CompletedProcess(cmd, 0, listing, "")
         raise AssertionError(f"a command ran before the settings check: {cmd}")
 
     monkeypatch.setattr(utils, "run", no_call)
     monkeypatch.setattr(setup_task.subprocess, "run", no_call)
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: main)
+    return listed
 
 
 @pytest.mark.parametrize(
@@ -1333,14 +1339,21 @@ def test_bad_settings_stop_before_anything_is_created(
     assert str(path) in out["detail"]
 
 
+@pytest.mark.parametrize("listed", [False, True])
 def test_unusable_directory_stops_the_setup(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], git_main: Path
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], git_main: Path, listed: bool
 ) -> None:
-    """AC-8: a directory inside the main checkout that git does not ignore stops the setup, with the line to add."""
+    """AC-8: a directory inside the main checkout that git does not ignore stops the setup, with the line to add.
+    QS-518 AC-3: a re-run that would keep a worktree git lists is stopped too, before the listing is asked for."""
     import setup_task
 
     write_settings(git_main, {"worktrees_dir": "tasks/{project}"})
-    _nothing_runs(monkeypatch, git_main)
+    listing = None
+    if listed:
+        kept = git_main.parent / "old" / "QS_42"
+        kept.mkdir(parents=True)
+        listing = _listing(git_main, kept)
+    asked = _nothing_runs(monkeypatch, git_main, listing)
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42"])
     with pytest.raises(SystemExit) as exc:
         setup_task.main()
@@ -1348,6 +1361,7 @@ def test_unusable_directory_stops_the_setup(
     out = json.loads(capsys.readouterr().out)
     assert out["error"] == "worktrees directory not usable"
     assert "/tasks/repo/" in out["detail"]
+    assert asked == []
 
 
 def test_the_ignore_check_asks_about_a_task_worktree(git_main: Path) -> None:
@@ -1364,18 +1378,31 @@ def test_the_ignore_check_asks_about_a_task_worktree(git_main: Path) -> None:
     assert exc.value.code == 2
 
 
-@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root writes anywhere")
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(
+            "file",
+            marks=pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root writes anywhere"),
+        ),
+        pytest.param("name-too-long"),
+    ],
+)
 def test_a_directory_that_cannot_be_created_stops_the_setup(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, case: str
 ) -> None:
-    """Review F-023: an unwritable worktrees directory stops the setup before any issue is filed."""
+    """Review F-023: an unwritable worktrees directory stops the setup before any issue is filed. QS-518 AC-5:
+    so does one with a component over 255 bytes."""
     import setup_task
 
     main = tmp_path / "repo"
     main.mkdir()
-    blocker = tmp_path / "file"
-    blocker.write_text("x")
-    write_settings(main, {"worktrees_dir": str(blocker / "wt")})
+    if case == "file":
+        (tmp_path / "file").write_text("x")
+        culprit, expected = tmp_path / "file", str(tmp_path / "file")
+    else:
+        culprit, expected = tmp_path / ("x" * 256), "cannot be looked at ("
+    write_settings(main, {"worktrees_dir": str(culprit / "wt")})
     _nothing_runs(monkeypatch, main)
     monkeypatch.setattr(
         "sys.argv", ["setup_task.py", "--new", "--title", "T", "--body-file", "b.md", "--labels", ",".join(_TASK)]
@@ -1385,7 +1412,7 @@ def test_a_directory_that_cannot_be_created_stops_the_setup(
     assert exc.value.code == 2
     out = json.loads(capsys.readouterr().out)
     assert out["error"] == "worktrees directory not usable"
-    assert str(blocker) in out["detail"]
+    assert expected in out["detail"]
 
 
 def _with_worktree_list(gh: Any, labels: list[str], listing: str):
@@ -1397,6 +1424,138 @@ def _with_worktree_list(gh: Any, labels: list[str], listing: str):
         return base(cmd, **kwargs)
 
     return fake_run
+
+
+def _listing(main: Path, worktree: Path | None) -> str:
+    """``git worktree list --porcelain`` with the main checkout, then ``worktree`` on branch QS_42 when given."""
+    text = f"worktree {main}\nHEAD abc\nbranch refs/heads/main\n"
+    if worktree is not None:
+        text += f"\nworktree {worktree}\nHEAD abc\nbranch refs/heads/QS_42\n"
+    return text
+
+
+@pytest.mark.parametrize("argv", [["42"], ["--auto"]])
+def test_a_kept_worktree_is_checked_in_its_own_directory(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    github: Any,
+    argv: list[str],
+) -> None:
+    """QS-518 AC-1: a re-run that keeps the worktree git lists as QS_42 is not refused because the settings
+    directory cannot be created: only the listed worktree's parent is checked, and the script gets it."""
+    github.add(41, state="CLOSED", closed_at="2026-12-01T00:00:00Z")  # --auto picks an issue a close unblocked
+    github.add(42, labels=_TASK, blocked_by=[41])
+    main = tmp_path / "repo"
+    main.mkdir()
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    write_settings(main, {"worktrees_dir": str(blocker / "wt")})
+    kept = tmp_path / "old" / "QS_42"
+    kept.mkdir(parents=True)
+    calls: list[list[str]] = []
+    _worktree_setup(monkeypatch, main, calls=calls, settings=True)
+    seen = _main(monkeypatch, main, github, _TASK, argv, run=_with_worktree_list(github, _TASK, _listing(main, kept)))
+    assert seen["issue"] == 42
+    assert calls[-1][-1] == str(tmp_path / "old")
+    assert json.loads(capsys.readouterr().out)["worktree_path"] == str(kept)
+
+
+_UNUSABLE_CASES = [
+    pytest.param("file", "other", id="file-listed-under-another-name"),
+    pytest.param("file", None, id="file-not-listed"),
+    pytest.param("long", None, id="name-too-long"),
+    pytest.param(
+        "read-only",
+        None,
+        id="read-only-with-an-unlisted-folder",
+        marks=pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root writes anywhere"),
+    ),
+]
+
+
+@pytest.mark.parametrize(("case", "listed_name"), _UNUSABLE_CASES)
+def test_a_settings_directory_that_would_be_used_is_checked(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    case: str,
+    listed_name: str | None,
+) -> None:
+    """QS-518 AC-2: when the settings directory would hold the worktree, it must be creatable; only the
+    ``worktree list`` call runs before the stop."""
+    import setup_task
+
+    main = tmp_path / "repo"
+    main.mkdir()
+    if case == "file":
+        (tmp_path / "file").write_text("x")
+        directory = tmp_path / "file" / "wt"
+    elif case == "long":
+        directory = tmp_path / ("x" * 256) / "wt"
+    else:
+        directory = tmp_path / "wt"
+        (directory / "QS_42").mkdir(parents=True)
+        directory.chmod(0o500)
+    write_settings(main, {"worktrees_dir": str(directory)})
+    listed = None if listed_name is None else tmp_path / "old" / listed_name
+    asked = _nothing_runs(monkeypatch, main, _listing(main, listed))
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42"])
+    try:
+        with pytest.raises(SystemExit) as exc:
+            setup_task.main()
+    finally:
+        if case == "read-only":
+            directory.chmod(0o700)
+    assert exc.value.code == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "worktrees directory not usable"
+    assert str(directory) in out["detail"]
+    assert len(asked) == 1
+
+
+@pytest.mark.parametrize(
+    "folder",
+    [
+        pytest.param("gone", id="folder-gone-under-a-file"),
+        pytest.param(
+            "kept",
+            id="kept-folder-under-a-read-only-parent",
+            marks=pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root writes anywhere"),
+        ),
+    ],
+)
+def test_a_listed_worktree_whose_parent_cannot_be_created_is_checked(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, folder: str
+) -> None:
+    """QS-518 AC-2b: a worktree git lists as QS_42 whose folder is gone, under a parent that cannot be created,
+    stops the setup; the detail names that parent, not the settings directory. Review F-002: so does a kept
+    folder under a read-only parent, where worktree-setup.sh may have to rebuild it."""
+    import setup_task
+
+    main = tmp_path / "repo"
+    main.mkdir()
+    if folder == "gone":
+        (tmp_path / "file").write_text("x")
+        parent = tmp_path / "file" / "old"
+    else:
+        parent = tmp_path / "old"
+        (parent / "QS_42").mkdir(parents=True)
+        parent.chmod(0o500)
+    write_settings(main, {"worktrees_dir": str(tmp_path / "wt")})
+    asked = _nothing_runs(monkeypatch, main, _listing(main, parent / "QS_42"))
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42"])
+    try:
+        with pytest.raises(SystemExit) as exc:
+            setup_task.main()
+    finally:
+        if folder == "kept":
+            parent.chmod(0o700)
+    assert exc.value.code == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "worktrees directory not usable"
+    assert f"the worktrees directory {parent} cannot be created" in out["detail"]
+    assert len(asked) == 1
 
 
 def test_setup_uses_the_configured_worktrees_dir(
