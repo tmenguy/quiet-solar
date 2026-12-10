@@ -21,6 +21,32 @@
         "F-010": "new",
         "F-011": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "04bbc30218f86af31b00c8bf9fe2d67734b0dddb",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-011": "resolved",
+        "F-009": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -40,7 +66,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -55,6 +81,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_task_names.py:202"
         }
       ]
     },
@@ -74,7 +106,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -89,6 +121,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/task_names.py:23"
         }
       ]
     },
@@ -108,7 +146,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -123,6 +161,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/task_names.py:114"
         }
       ]
     },
@@ -142,7 +186,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -157,6 +201,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/utils.py:247"
         }
       ]
     },
@@ -176,7 +226,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -191,6 +241,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_render_agents.py:41"
         }
       ]
     },
@@ -210,7 +266,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -225,6 +281,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_render_agents.py:573"
         }
       ]
     },
@@ -244,7 +306,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -259,6 +321,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix: drop the ignore"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_task_names.py:103"
         }
       ]
     },
@@ -327,6 +395,12 @@
           "from": "open",
           "to": "rejected",
           "note": "verifier: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-5)"
         }
       ]
     },
@@ -380,7 +454,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -395,6 +469,256 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Keep every parser on task_names (already done); record the zero-padded-branch change in the story Contract and the PR"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "accepted",
+          "note": "duplicate: qs-review-edge-case-hunter (C-7)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-519.story.md:121"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:200",
+      "title": "No test pins that setup passes the branch of issue 0 as the unignored_problem probe",
+      "note": "setup_task.py:199-200 passes names().branch(0), but no setup test reaches check_worktrees_dir with a rule for QS_* children: they stub it (test_setup_task.py:754, :793, :1416) or use rules that ignore the whole directory. A regression to another probe would go unnoticed. The Contract is met but nothing checks it.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_setup_task.py:1305",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/launchers/claude.py:801",
+      "title": "No test pins that the sweep refuses a zero-padded directory (QS_07 is not issue 7's)",
+      "note": "claude.py:801 compares where.name with names.branch(issue), which is correct. The parametrized cases (test_sweep.py:96-104) have no zero-padded directory, so a change to issue_from_dir(where.name) != issue would pass. The Contract line 'QS_07 is not the directory of issue 7' (story:87-88) has no test.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/launchers/test_sweep.py:77",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-519.story.md:484",
+      "title": "[discuss] Story note says utils.STORY_DIR stays a re-export; the PR removed it",
+      "note": "Lowered: the note is stale (utils.py:247 has no STORY_DIR since the F-004 fix), but it is an implementer note, not a Contract or AC, and has no runtime effect. Decision ([discuss]): strike story:484-485, which matches F-004's accepted fix (recommended), or restore the re-export, which would undo F-004.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/QS-519.story.md:484",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/task_names.py:47",
+      "title": "TaskNames holds its prefix twice: a _prefix slot and a read-only prefix property",
+      "note": "Simpler: __slots__ = (\"prefix\",) set with object.__setattr__ in __init__. Drop the prefix property (task_names.py:55-58) and _prefix, and have every method read self.prefix (lines 114 and 127 now read self._prefix). The __setattr__ at :52-53 already refuses every write, so the property only duplicates it. Nothing outside task_names.py reads _prefix; test_task_names.py:100-108 still passes. Can be done together with C-8.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/task_names.py:52",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/utils.py:247",
+      "title": "Removing the public constant utils.STORY_DIR breaks any remaining importer",
+      "note": "A repo-wide search finds no importer of utils.STORY_DIR in scripts/ or tests/. The only STORY_DIR left is task_names.py:26 and its own uses; the rest is old story prose. The removal was F-004's accepted fix (no user left).",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/utils.py:247",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/task_names.py:52",
+      "title": "TaskNames can lose its prefix through del: __delattr__ is not overridden",
+      "note": "Only __setattr__ is overridden, so deleting a slot works. No code deletes an attribute of TaskNames, so this does not happen in normal use. A two-line __delattr__ can go in with C-4.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/task_names.py:52",
+      "reproduces_when": "code runs `del n._prefix` on a TaskNames, then calls n.branch(1): AttributeError",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_task_names.py:207",
+      "title": "The guards miss a bytes constant (b\"QS_\") and any shell script other than worktree-setup.sh",
+      "note": "No runtime scenario: it only concerns code someone might write later. No script writes a bytes QS_ today, and the Contract (story:62-65) limits the guard to scripts/qs/*.py, the templates and worktree-setup.sh.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
