@@ -1159,5 +1159,20 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-021",
+        "F-022",
+        "F-023",
+        "F-024",
+        "F-025",
+        "F-026",
+        "F-028"
+      ],
+      "outcome": "dropped",
+      "reason": "the user judged them unimportant; not filed"
+    }
   ]
 }
