@@ -119,11 +119,21 @@ WORKTREE_RECOVERED="no"
 # is gone (a copy, not a move, is left to the block below).
 # F-008: both paths may be relative (`worktree.useRelativePaths`, git 2.48+):
 # the `gitdir:` line to the worktree, the registration's `gitdir` to itself.
+# F-016: written relative to the old place, the `gitdir:` line no longer
+# resolves after a move to another depth; the registration is then found by
+# its name under this repository's worktrees, as `git worktree repair` does.
 if [ -f "${WORKTREE_DIR}/.git" ]; then
+    COMMON_DIR="$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)"
     MOVED_FROM="$(sed -n 's/^gitdir: //p' "${WORKTREE_DIR}/.git" | head -1)"
     case "$MOVED_FROM" in
         /* | "") ;;
-        *) MOVED_FROM="${WORKTREE_DIR}/${MOVED_FROM}" ;;
+        *)
+            if [ -d "${WORKTREE_DIR}/${MOVED_FROM}" ]; then
+                MOVED_FROM="${WORKTREE_DIR}/${MOVED_FROM}"
+            else
+                MOVED_FROM="${COMMON_DIR}/worktrees/$(basename "$MOVED_FROM")"
+            fi
+            ;;
     esac
     OLD_PLACE=""
     if [ -f "${MOVED_FROM}/gitdir" ]; then
@@ -133,7 +143,6 @@ if [ -f "${WORKTREE_DIR}/.git" ]; then
             *) OLD_PLACE="${MOVED_FROM}/${OLD_PLACE}" ;;
         esac
     fi
-    COMMON_DIR="$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)"
     if [ -n "$MOVED_FROM" ] && [ -d "$MOVED_FROM" ] \
         && [ "$(cd "${MOVED_FROM}/../.." && pwd -P)" = "$(cd "$COMMON_DIR" && pwd -P)" ] \
         && [ "$(cat "${MOVED_FROM}/HEAD" 2>/dev/null)" = "ref: refs/heads/${BRANCH}" ] \

@@ -375,17 +375,19 @@ def test_an_unreadable_worktree_is_not_taken_for_a_deleted_one(repo: Repo) -> No
     assert (wt / ".git").exists()
 
 
-def test_a_moved_worktree_with_relative_paths_is_repaired(repo: Repo) -> None:
+@pytest.mark.parametrize("deeper", [False, True])
+def test_a_moved_worktree_with_relative_paths_is_repaired(repo: Repo, deeper: bool) -> None:
     """QS-517 F-008: with `worktree.useRelativePaths` (git 2.48+) the `.git` file and the registration hold
-    relative paths; the moved worktree is still recognised and repaired."""
+    relative paths; the moved worktree is still recognised and repaired. F-016: moved to another depth, its
+    relative `gitdir:` no longer resolves, and its registration is found by name, as `git worktree repair` does."""
     repo.git("config", "worktree.useRelativePaths", "true")
-    a, b = repo.root / "A", repo.root / "B"
+    a, b = repo.root / "A", repo.root / ("B/sub" if deeper else "B")
     assert repo.setup("QS_42", a).returncode == 0
     gitfile = (a / "QS_42" / ".git").read_text()
     if "gitdir: /" in gitfile:
         pytest.skip("git older than 2.48 writes absolute paths")
     (a / "QS_42" / "config" / "local.yaml").write_text("mine\n")
-    b.mkdir()
+    b.mkdir(parents=True)
     (a / "QS_42").rename(b / "QS_42")
     res = repo.setup("QS_42", b)
     assert res.returncode == 0, res.stdout + res.stderr
