@@ -213,3 +213,20 @@ def test_a_session_that_did_not_run_the_last_review_counts_the_story_as_changed(
         status = _collapsed(_section(text, "**Status line.**", "**Next-step question.**"))
         _in_order(status, ["A story never reviewed counts as changed", "did not run the last review"])
         assert "as the status line counts it" in _collapsed(_section(text, "**Next-step question.**", "## REVIEW"))
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_the_review_record_is_committed_whenever_it_exists(tmp_path: Path, labels: list[str]) -> None:
+    """QS-523 review F-017: the alignment check writes the record even without a review; it ships with the story."""
+    for text in _render(tmp_path, labels).values():
+        commit = _collapsed(_section(text, "### Commit and hand off", "When there is nothing to commit"))
+        assert "when the record does not exist" in commit
+        assert "when no review was run" not in commit
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_following_the_plan_still_routes_the_follow_ups(tmp_path: Path, labels: list[str]) -> None:
+    """QS-523 review F-018: `Don't care, follow the plan` asks nothing more, but drops no durable route nor follow-up."""
+    for text in _render(tmp_path, labels).values():
+        question = _collapsed(_section(text, "**The question.**", "**Explaining.**"))
+        _in_order(question, ["no follow-up question", "still marked and routed", "`Follow-ups` entries"])

@@ -234,8 +234,10 @@ change the rule between questions so that the story's option moves.
 Every question ends with the fixed option `Don't care, follow the plan`,
 described "I follow your plan on this point, whatever it is.": a
 question holds at most 4 options. Picking it is an answer that matches
-the story: no follow-up, the story unchanged, noted "follows the plan"
-with the other alignment answers in the review record. A durable
+the story: no follow-up question, the story unchanged, noted "follows
+the plan" with the other alignment answers in the review record; a
+durable decision is still marked and routed, and the story's
+`Follow-ups` entries are still offered. A durable
 decision starts with **[Durable decision]**.
 
 **Explaining.** On an answer that is a doubt or a question, explain
@@ -336,7 +338,8 @@ git commit -m "[[ task_ref ]]: [[ "create plan" if plan else "diagnose" ]]"
 git push -u origin [[ task_branch ]]
 ```
 
-Skip the second line when no review was run: the record does not exist.
+Skip the second line when the record does not exist: no review was run
+and the alignment check was skipped.
 When there is nothing to commit — FINALIZE run again after a failed
 push — skip the commit and still push. When the commit or the push
 fails, show the error and stop: no banner, no hand-off; the user's next
