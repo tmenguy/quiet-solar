@@ -17,6 +17,25 @@
         "F-006": "new",
         "F-007": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "12868d11e713aa4abf1980c1747cf62e9092031e",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved"
+      }
     }
   ],
   "findings": [
@@ -36,7 +55,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -51,6 +70,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Add the name-length check: compare each missing name's length with os.pathconf(ancestor, 'PC_NAME_MAX'), plus a test with a missing parent"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_settings.py:185"
         }
       ]
     },
@@ -70,7 +95,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -85,6 +110,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Always run check_creatable(work.parent) for an issue number or --auto, a kept worktree included"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:465"
         }
       ]
     },
@@ -172,7 +203,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -187,6 +218,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_setup_task.py:1381"
         }
       ]
     },
@@ -206,7 +243,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -221,6 +258,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:464"
         }
       ]
     },
@@ -240,7 +283,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -255,6 +298,148 @@
           "from": "open",
           "to": "accepted",
           "note": "user: The user fixes models.py or test_models.py on main first, then the gate is re-run"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_models.py:120"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:183",
+      "title": "[discuss] The name-length check counts bytes, but APFS counts PC_NAME_MAX in characters",
+      "note": "The code compares UTF-8 bytes (len(os.fsencode(name))) with PC_NAME_MAX. The reviewer's mkdir test on this Mac shows the APFS limit counts characters. I could not run it, so the verdict is PLAUSIBLE. This is a new false refusal caused by the F-001 fix. It needs a non-ASCII name of 256 bytes or more below a missing directory. Nothing is created before the stop, and creating the directory by hand works around it. Decision for the user: (a) count characters on darwin and bytes elsewhere; (b) refuse only when the name is over the limit in both bytes and characters (a non-ASCII name over the byte limit on Linux then fails late, as before the PR); (c) keep the byte count and accept the rare false refusal on macOS. Options (a) and (b) need a non-ASCII test case.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/project_settings.py:185",
+      "reproduces_when": "on macOS (APFS), worktrees_dir = <writable dir>/missing/<'中' * 100>/wt with 'missing' absent: the 300-byte, 100-character name is refused as longer than 255 bytes, although mkdir -p would create it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-518.story.md:154",
+      "title": "The story's Design pseudo-code still skips the check for a kept worktree that exists",
+      "note": "The contradiction is real but involves no runtime scenario: the Design line still says 'not (kept and work.exists())', while the Contracts and setup_task.py:465 run the check whenever not args.new. Editing that one line fixes it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:846",
+      "title": "check_creatable looks at the parent only, so a whole path over PATH_MAX passes",
+      "note": "Not verified. This re-raises F-004 (total path length, default-skipped in round 1). It counts as NEW only because project_settings.py changed in that region since then (the F-001 name check), and that change does not touch path length. It needs a worktrees_dir of about 1020 bytes, which the story does not claim to handle. The proposed guard would not cover files deeper in the checkout either.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:213",
+      "title": "check_creatable repeats the stop block of check_worktrees_dir",
+      "note": "Duplicates: the repeated code is the two-line output_json({...}); sys.exit(2) stop that setup_task.py uses at :204, :208, :217, :245, :250 and :421. It is the file's idiom, not a mechanism. The cited copy is inline in check_worktrees_dir, so nothing could be called in its place. The fit-auditor's own rule excludes a duplicate of 'a line or two'.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/setup_task.py:208",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
         }
       ]
     }
