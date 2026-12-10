@@ -337,7 +337,9 @@ git push -u origin [[ task_branch ]]
 
 Skip the second line when no review was run: the record does not exist.
 When there is nothing to commit — FINALIZE run again after a failed
-push — skip the commit and still push.
+push — skip the commit and still push. When the commit or the push
+fails, show the error and stop: no banner, no hand-off; the user's next
+"finalize" runs this step again.
 
 [% if plan %]
 [% call m.handoff(next_phase) %]

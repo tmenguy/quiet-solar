@@ -193,3 +193,12 @@ def test_every_alignment_question_can_follow_the_plan(tmp_path: Path, labels: li
         for fragment in ("Don't care, follow the plan", "whatever it is", "2 to 3 options"):
             assert fragment in question, (stem, fragment)
         assert "Explain first" not in text, stem
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_a_failed_commit_or_push_stops_before_the_launch(tmp_path: Path, labels: list[str]) -> None:
+    """QS-523 review F-003: without the launch question, a failed commit or push is a stop, before the banner."""
+    for stem, text in _render(tmp_path, labels).items():
+        handoff = _collapsed(text[text.index("### Commit and hand off") :])
+        _in_order(handoff, ["the commit or the push fails", "show the error and stop", "✅", "--launch"])
+        assert handoff.index("show the error and stop") < handoff.index("✅"), stem
