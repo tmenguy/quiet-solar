@@ -174,9 +174,9 @@ repeat:  review_ledger.py next-round   →   do its `action`
 | `action` | What the agent does |
 |---|---|
 | `review` | `start-round` (syncs the branch with origin, opens the round, names the `roster` and the reviewers' `brief`); spawn the roster; merge the findings and pipe them to `consolidate` (it keys them and writes the verifier's input files); spawn the finding verifier; pipe its answer to `add` (`add --fallback` when it gave none) |
-| `triage` | `triage` applies the default decisions; the user is asked only what `user` lists, each answer recorded with `set`; `close-round` commits the ledger |
+| `triage` | `triage` applies the default decisions; the user is asked only what `user` lists (each finding shown with its title and a link to its `where`), each answer recorded with `set`; `close-round` commits the ledger |
 | `fix-then-review` | fix exactly the `findings` listed (TDD, the same gates) and commit; the next `start-round` pushes |
-| `ask-user` | ask the `question` the answer carries — the round cap, or an unverified round — and do the `then` of the option chosen |
+| `ask-user` | show the `findings` the `question` names (ID, title, link to `where`), ask the `question` the answer carries — the round cap, or an unverified round — and do the `then` of the option chosen |
 | `done` | `followups` lists what the loop leaves behind; the agent recommends, the user decides, `followup` files or drops each one; `finish` commits, pushes and posts the PR comment; offer the finish, run as a `qs-finish-task` sub-agent |
 
 A fresh implement session on a branch that already has a PR resumes the

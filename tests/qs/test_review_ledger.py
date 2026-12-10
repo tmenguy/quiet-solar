@@ -2258,6 +2258,7 @@ def test_triage_buckets(led: Ledger, case: str) -> None:
                 "title": "a title",
                 "note": f["note"],
                 "recommended": decision[1],
+                "where": f["where"],
             }
         ]
         assert f["state"] == "open"
@@ -2519,7 +2520,7 @@ def test_next_round_rule_table(led: Ledger, case: str) -> None:
     build, action, reason, fields = _NEXT_CASES[case]
     build(led)
     out = led.next()
-    extra = {"fix-then-review": {"findings"}, "ask-user": {"question"}}.get(action, set())
+    extra = {"fix-then-review": {"findings"}, "ask-user": {"question", "findings"}}.get(action, set())
     assert set(out) == {"action", "round", "max", "fix", "unchecked", "open", "reason", "tally"} | extra
     assert out["action"] == action, out
     assert [row["round"] for row in out["tally"]] == [
@@ -2558,6 +2559,18 @@ def test_next_round_ask_user_carries_the_question(
     assert [option["label"] for option in question["options"]] == [first, "finish"]
     assert then in question["options"][0]["then"]
     assert "cap --issue 7 --decision finish" in question["options"][1]["then"]
+
+
+@pytest.mark.parametrize(("build", "named"), [(_n_rounds(4), "fix"), (_n_unchecked, "unchecked")])
+def test_next_round_ask_user_names_its_findings(led: Ledger, build: Callable[[Ledger], None], named: str) -> None:
+    """QS-524 AC-3 — each finding the question names comes with its title and its ``where``."""
+    build(led)
+    out = led.next()
+    assert [f["id"] for f in out["findings"]] == out[named] != []
+    for entry in out["findings"]:
+        f = led.finding(entry["id"])
+        assert entry == {"id": f["id"], "title": f["title"], "where": f["where"]}
+        assert f"{f['id']} ({f['title']})" in out["question"]["text"]
 
 
 def test_next_round_done_refuses_uncommitted_work(led: Ledger) -> None:
