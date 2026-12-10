@@ -10,6 +10,7 @@ dir.
 from __future__ import annotations
 
 import atexit
+import re
 import shutil
 import sys
 import tempfile
@@ -42,3 +43,15 @@ def rendered_root() -> Path:
 def agents_dir() -> Path:
     """Return the rendered ``.claude/agents`` dir."""
     return rendered_root() / ".claude" / "agents"
+
+
+def section(text: str, start: str, end: str) -> str:
+    """The text from the line that starts with ``start`` up to the next line that starts with ``end``."""
+    match = re.search(rf"^[ \t]*{re.escape(start)}.*?(?=^[ \t]*{re.escape(end)})", text, re.DOTALL | re.MULTILINE)
+    assert match, f"section {start!r} … {end!r} not found"
+    return match.group(0)
+
+
+def collapsed(text: str) -> str:
+    """The text on single spaces: the prompts wrap their lines."""
+    return re.sub(r"\s+", " ", text)

@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from tests.qs.agents._rendered import REPO_ROOT, agents_dir
+from tests.qs.agents._rendered import REPO_ROOT, agents_dir, section
 
 import review_ledger  # type: ignore[import-not-found]  # isort: skip
 import targets  # type: ignore[import-not-found]  # isort: skip
@@ -86,13 +86,6 @@ def test_verifier_example_is_accepted_by_the_ledger() -> None:
     review_ledger._validate(obj, snapshot, [finding["key"] for finding in obj["findings"]])
 
 
-def _section(text: str, start: str, end: str) -> str:
-    """The text from the line that starts with ``start`` up to the next line that starts with ``end``."""
-    match = re.search(rf"^[ \t]*{re.escape(start)}.*?(?=^[ \t]*{re.escape(end)})", text, re.DOTALL | re.MULTILINE)
-    assert match, f"section {start!r} … {end!r} not found"
-    return match.group(0)
-
-
 def test_every_rostered_reviewer_is_a_rendered_agent() -> None:
     stems = {stem for bug in (False, True) for mode in ("full", "delta") for stem in review_ledger._roster(bug, mode)}
     assert stems, "no reviewer found: the scan is broken"
@@ -102,7 +95,7 @@ def test_every_rostered_reviewer_is_a_rendered_agent() -> None:
 def test_verifier_names_every_scenario_exempt_reviewer() -> None:
     """Step 3 of the verifier (grading) names every reviewer ``add`` lets go without a scenario."""
     text = (agents_dir() / f"{VERIFIER}.md").read_text(encoding="utf-8")
-    grade = _section(text, "3. **Grade.**", "4. **Decisions")
+    grade = section(text, "3. **Grade.**", "4. **Decisions")
     assert not sorted(name for name in review_ledger.SCENARIO_EXEMPT if f"`{name}`" not in grade)
 
 
@@ -110,7 +103,7 @@ def test_verifier_names_every_scenario_exempt_reviewer() -> None:
 def test_implement_agents_name_every_scenario_exempt_reviewer(stem: str) -> None:
     """The consolidation step gives a merged entry the exempt reviewer's name as ``source``."""
     text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
-    consolidate = _section(text, "3. **Consolidate.**", "4. **Verify.**")
+    consolidate = section(text, "3. **Consolidate.**", "4. **Verify.**")
     assert not sorted(name for name in review_ledger.SCENARIO_EXEMPT if f"`{name}`" not in consolidate)
 
 
@@ -120,7 +113,7 @@ def test_verifier_judges_every_evidence_line_of_the_fit_auditor() -> None:
     labels = re.findall(r"^\| `([A-Z][a-z]+(?: [a-z]+)?):", fit, re.MULTILINE)
     assert len(labels) == 6, labels
     text = (agents_dir() / f"{VERIFIER}.md").read_text(encoding="utf-8")
-    verdicts = _section(text, "2. **Verdicts.**", "3. **Grade.**")
+    verdicts = section(text, "2. **Verdicts.**", "3. **Grade.**")
     assert not [label for label in labels if f"`{label}:`" not in verdicts]
 
 
@@ -199,7 +192,7 @@ def test_the_product_implement_agent_stages_every_product_tree() -> None:
 def test_the_product_implement_agent_may_edit_what_it_stages() -> None:
     """QS-487 AC-2: every product tree the product agent stages is in its edit scope."""
     text = (agents_dir() / "qs-implement-task.md").read_text(encoding="utf-8")
-    scope = _section(text, "**Edit scope.**", "**Docs.**")
+    scope = section(text, "**Edit scope.**", "**Docs.**")
     staged = [path for path in _staged_paths("qs-implement-task") if targets.classify(path) == "product"]
     assert staged, "no product path staged: the scan is broken"
     assert not [path for path in staged if f"`{path}`" not in scope]
@@ -209,7 +202,7 @@ def test_the_factory_implement_agent_keeps_docs() -> None:
     """QS-487 AC-3: the factory agent still stages ``docs/`` and still may edit it."""
     assert "docs/" in _staged_paths("qs-implement-setup-task")
     text = (agents_dir() / "qs-implement-setup-task.md").read_text(encoding="utf-8")
-    assert "`docs/`" in _section(text, "**Edit scope.**", "**Discoveries.**")
+    assert "`docs/`" in section(text, "**Edit scope.**", "**Discoveries.**")
 
 
 def test_keep_it_open_says_when_the_session_goes() -> None:

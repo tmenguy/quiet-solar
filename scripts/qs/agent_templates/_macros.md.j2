@@ -144,9 +144,9 @@ the repo root and the line found with `grep -nF` when you write the link,
 never reused from an earlier message: a decision, a criterion or a
 discovery → the line that defines it in `[[ task_story ]]`;
 a plan-review finding → its row in `[[ task_review_record ]]`; a
-code-review finding → its `where`, `path:N` or `path:N-M` giving
-`path#LN`, a bare `path` giving `path`. No line found, or an absolute or
-unreadable `where`: no link, the phrase alone.
+code-review finding → its `where`, the path repo-relative: `path:N` or
+`path:N-M` giving `path#LN`, a bare `path` giving `path`; any other
+`where`: no link. No line found: no link either, the phrase alone.
 [%- endmacro -%]
 {#- What every plan and diagnosis reviewer returns, and how it reads the
     earlier rounds. `grading` is false for a reviewer that states its own
