@@ -788,5 +788,14 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-019"
+      ],
+      "outcome": "dropped",
+      "reason": "speculative: only an explicit del reaches it and no code deletes the attribute; slice 2 (#521) reworks task_names.py"
+    }
   ]
 }
