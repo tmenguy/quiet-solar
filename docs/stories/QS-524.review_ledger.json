@@ -19,6 +19,25 @@
         "F-008": "new",
         "F-009": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "15cd622ca90fd2d4d4ae7a1e6c6bc35189fe9000",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-001": "resolved",
+        "F-005": "resolved",
+        "F-002": "duplicate",
+        "F-003": "duplicate",
+        "F-008": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -38,7 +57,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -53,6 +72,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/agents/test_id_rule.py:12-27 (_step is now collapsed(section(...)), using the shared helpers at tests/qs/agents/_rendered.py:48-57; no private _section/_collapsed is left in tests/)"
         }
       ]
     },
@@ -87,6 +112,12 @@
           "from": "open",
           "to": "rejected",
           "note": "verifier: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-2)"
         }
       ]
     },
@@ -121,6 +152,12 @@
           "from": "open",
           "to": "rejected",
           "note": "verifier: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-4)"
         }
       ]
     },
@@ -174,7 +211,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -189,6 +226,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:148-149 ('any other `where`: no link'), checked by tests/qs/agents/test_id_rule.py:37"
         }
       ]
     },
@@ -291,6 +334,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-7)"
         }
       ]
     },
@@ -322,6 +371,142 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1317",
+      "title": "ask-user branch of cmd_next_round duplicates the fix-then-review branch's by_id projection",
+      "note": "Duplicates: review_ledger.py:1314-1315 already builds by_id from data[\"findings\"] and projects each listed ID onto a field tuple; 1317-1319 does the same with an inline (\"id\", \"title\", \"where\"). Fix: build by_id once before the if, add an _ASK_FIELDS constant next to _FIX_FIELDS, and use one small helper (for example _entries(by_id, ids, fields)) in both branches.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1314-1319",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1295",
+      "title": "_question now reads nxt[\"findings\"], set only by cmd_next_round: another caller would KeyError",
+      "note": "_question has one caller, cmd_next_round at l.1320, and that line runs right after l.1319 sets nxt[\"findings\"]. cmd_cap (l.1337) does not call it. The KeyError needs a caller that does not exist.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/review_ledger.py:1319-1320",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:146-149",
+      "title": "[discuss] ID rule: a code-review link uses the recorded where line, which may be stale (no fresh lookup, unlike D4)",
+      "note": "Decision ([discuss]): a code-review link takes path:N from the recorded where (l.147-148; review_ledger.py:1319 copies where as stored), so after a fix it can be a few lines off or point to a missing file. Options: (a) accept the drift and say so in the rule, as D4 does; (b) link only when the file still exists. Harmless, because the phrase still identifies the finding. Same idea as F-006 (default-skip), but the 'unreadable where' clause that F-006's skip relied on was removed by the F-005 fix, so this is related as NEW.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:146-149",
+      "reproduces_when": "ask-user with reason unverified, or the done step's followups, listing a finding accepted in an earlier round whose committed fix moved its line or deleted or renamed its file",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:148",
+      "title": "ID rule: 'a bare path giving path' does not say what counts as a path (where values like 'AC-7')",
+      "note": "Harmless wording nit. The F-005 catch-all 'any other `where`: no link' (l.148-149) already covers a where like 'AC-7'. At worst the result is a broken link next to the phrase, and nothing is lost.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
