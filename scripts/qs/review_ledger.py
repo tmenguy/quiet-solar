@@ -1195,6 +1195,7 @@ def cmd_triage(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
                     "recommended": _recommended(
                         bucket, f["severity"], rnd["effects"].get(f["id"]), _left_for_a_follow_up(f)
                     ),
+                    "where": f["where"],
                 }
             )
             continue
@@ -1287,16 +1288,20 @@ _FIX_FIELDS = ("id", "severity", "where", "title", "note", "evidence", "reproduc
 
 
 def _question(ctx: _Ctx, nxt: dict[str, Any]) -> dict[str, Any]:
-    """The closed question of an ``ask-user``: its text and its options, the recommended one first."""
+    """The closed question of an ``ask-user``: its text and its options, the recommended one first.
+
+    The text names each finding of ``nxt["findings"]`` with its title, ``F-003 (<title>)``.
+    """
+    named = ", ".join(f"{f['id']} ({f['title']})" for f in nxt["findings"])
     cap = f"{_SCRIPT} cap --issue {ctx.issue} --decision"
     finish = {"label": "finish", "then": f"run `{cap} finish --note '<the user's reason>'`"}
     if nxt["reason"] == "cap":
-        text = f"Round {nxt['round']} reached the cap of {nxt['max']} rounds with {', '.join(nxt['fix'])} still to fix."
+        text = f"Round {nxt['round']} reached the cap of {nxt['max']} rounds with {named} still to fix."
         return {
             "text": text,
             "options": [{"label": "fix and run one more round", "then": f"run `{cap} extend`"}, finish],
         }
-    text = f"The verifier did not run in round {nxt['round']}: {', '.join(nxt['unchecked'])} were never checked."
+    text = f"The verifier did not run in round {nxt['round']}: {named} were never checked."
     again = {"label": "re-run the round", "then": "do the action review, opening the round with --force-full"}
     return {"text": text, "options": [again, finish]}
 
@@ -1309,6 +1314,9 @@ def cmd_next_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         by_id = {f["id"]: f for f in data["findings"]}
         nxt["findings"] = [{key: by_id[fid][key] for key in _FIX_FIELDS} for fid in nxt["fix"]]
     elif nxt["action"] == "ask-user":
+        by_id = {f["id"]: f for f in data["findings"]}
+        named = nxt["fix"] if nxt["reason"] == "cap" else nxt["unchecked"]
+        nxt["findings"] = [{key: by_id[fid][key] for key in ("id", "title", "where")} for fid in named]
         nxt["question"] = _question(ctx, nxt)
     elif nxt["action"] == "done":
         _require_clean_tree(ctx)
