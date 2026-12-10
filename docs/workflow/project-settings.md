@@ -96,7 +96,14 @@ are built by `scripts/qs/task_names.py` from this value.
 - **CI** has one checkout, which is its own main checkout: it reads the
   settings of the PR itself. **A PR that changes the prefix** is accepted
   as it is: its CI reads the new prefix, does not see the old-prefix
-  branch as a task's, and skips the lane check.
+  branch as a task's, and skips the lane check. Its finish reads the
+  prefix before it updates main, so a first run merges and cleans up as
+  usual; but once main holds the new prefix, a **rerun** after a failed
+  worktree removal no longer sees the old-prefix branch as a task's and
+  stops ("not on a task branch"). Then remove the worktree
+  (`git worktree remove`), its session record
+  (`<git common dir>/qs-sessions/<old branch>.json`) and the task's
+  sessions (`claude rm <id>`) by hand.
 - **Changing it** does not rename the tasks of a project that has some:
   their branches, worktrees, stories and sessions keep their old names,
   and the scripts no longer see them as tasks. Choose the prefix once,

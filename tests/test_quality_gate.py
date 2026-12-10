@@ -22,6 +22,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from tests.qs.conftest import write_settings
+
 # Add scripts/qs to path so we can import quality_gate
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts" / "qs"
 sys.path.insert(0, str(SCRIPTS_DIR))
@@ -6467,13 +6469,6 @@ class TestImpactedSideChecksWiring:
 _SHIPPED_SETTINGS = Path(__file__).resolve().parent.parent / ".qs" / "settings.json"
 
 
-def _settings(repo: Path, text: str) -> Path:
-    path = repo / ".qs" / "settings.json"
-    path.parent.mkdir(exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    return path
-
-
 def _ci_branch(branch: str):
     """A detached CI checkout: `git branch --show-current` is empty and `--branch` names the PR's branch."""
 
@@ -6494,16 +6489,16 @@ class TestLaneCheckPrefix:
             return _REAL_RESOLVE_LANE_ISSUE(branch)
 
     def test_shipped_settings_resolve_a_qs_branch(self, _lane_repo: Path) -> None:
-        _settings(_lane_repo, _SHIPPED_SETTINGS.read_text(encoding="utf-8"))
+        write_settings(_lane_repo, _SHIPPED_SETTINGS.read_text(encoding="utf-8"))
         assert self._resolve("QS_7") == (7, "QS_7")
 
     def test_another_prefix_resolves_its_own_branches_only(self, _lane_repo: Path) -> None:
-        _settings(_lane_repo, json.dumps({"project_prefix": "ZZ"}))
+        write_settings(_lane_repo, json.dumps({"project_prefix": "ZZ"}))
         assert self._resolve("ZZ_7") == (7, "ZZ_7")
         assert self._resolve("QS_7") is None
 
     def test_bad_settings_fail_the_lane_check_on_a_task_branch(self, _lane_repo: Path) -> None:
-        path = _settings(_lane_repo, "not json")
+        path = write_settings(_lane_repo, "not json")
         run, ci = _ci_branch("ZZ_7")
         with run, ci, patch.object(quality_gate, "_resolve_lane_issue", _REAL_RESOLVE_LANE_ISSUE):
             res = quality_gate._check_lane_targets("ZZ_7")
@@ -6513,7 +6508,7 @@ class TestLaneCheckPrefix:
         assert res.warning is None
 
     def test_bad_settings_fail_locally_too(self, _lane_repo: Path) -> None:
-        path = _settings(_lane_repo, '{"project_prefix": "7x"}')
+        path = write_settings(_lane_repo, '{"project_prefix": "7x"}')
 
         def fake_run(cmd, **kwargs):
             return subprocess.CompletedProcess(cmd, 0, stdout="ZZ_7\n", stderr="")
@@ -6529,7 +6524,7 @@ class TestLaneCheckPrefix:
     def test_another_branch_reads_no_settings(self, _lane_repo: Path) -> None:
         import project_settings  # type: ignore[import-not-found]
 
-        _settings(_lane_repo, "not json")
+        write_settings(_lane_repo, "not json")
         run, ci = _ci_branch("main")
         with (
             run,

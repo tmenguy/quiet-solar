@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from tests.qs.conftest import FakeClaude
+from tests.qs.conftest import FakeClaude, write_settings
 
 SID = "aaaa1111"
 FULL = f"{SID}-394c-4003-8f18-00aa9692ed24"
@@ -442,8 +442,7 @@ def _zz_project(tmp_path: Path, name: str, settings: str) -> Path:
     project = tmp_path / "work" / name
     project.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(project)], check=True)
-    (project / ".qs").mkdir()
-    (project / ".qs" / "settings.json").write_text(settings, encoding="utf-8")
+    write_settings(project, settings)
     return project
 
 

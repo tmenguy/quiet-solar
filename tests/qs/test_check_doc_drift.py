@@ -31,6 +31,8 @@ from typing import Any
 
 import pytest
 
+from tests.qs.conftest import write_settings
+
 # Module-level constants for path math (review-fix #01 N5). Keeping
 # the layout assumption in one place means a future move of this
 # test file produces a clear ``script_path.is_file()`` failure
@@ -1213,8 +1215,7 @@ def _git_repo(tmp_path: Path, settings: str | None) -> Path:
     repo = _stale_repo(tmp_path)
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     if settings is not None:
-        (repo / ".qs").mkdir()
-        (repo / ".qs" / "settings.json").write_text(settings, encoding="utf-8")
+        write_settings(repo, settings)
     return repo
 
 

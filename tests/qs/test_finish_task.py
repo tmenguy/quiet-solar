@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 
 from tests.qs._fake_github import FakeGitHub
-from tests.qs.conftest import FakeClaude
+from tests.qs.conftest import FakeClaude, write_settings
 
 ISSUE = 42
 BRANCH = "QS_42"
@@ -134,8 +134,7 @@ def make_world(
     (scripts / "quality_gate.py").write_text(GATE_STUB)
     (scripts / "render_agents.py").write_text(RENDER_STUB)
     if settings is not None:
-        (world.main / ".qs").mkdir()
-        (world.main / ".qs" / "settings.json").write_text(settings)
+        write_settings(world.main, settings)
     world.git("add", "-A")
     world.git("commit", "-q", "-m", "base")
     world.git("push", "-q", "-u", "origin", "main")
