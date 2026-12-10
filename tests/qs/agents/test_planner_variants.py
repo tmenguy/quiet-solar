@@ -12,8 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs.agents._rendered import REPO_ROOT
-from tests.qs.agents.test_prompts_match_code import _section
+from tests.qs.agents._rendered import REPO_ROOT, collapsed, section
 
 import render_agents  # type: ignore[import-not-found]  # isort: skip
 
@@ -61,13 +60,8 @@ def test_the_plan_hands_off_to_the_phase_of_the_declared_target(
     assert _NEXT_CMD_RE.findall(plan) == [phase]
 
 
-def _collapsed(text: str) -> str:
-    """The text on single spaces: the prompts wrap their lines."""
-    return re.sub(r"\s+", " ", text)
-
-
 def _durable(text: str) -> str:
-    return _collapsed(_section(text, "**Durable decisions.**", "**Follow-ups.**"))
+    return collapsed(section(text, "**Durable decisions.**", "**Follow-ups.**"))
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
@@ -101,8 +95,8 @@ def test_a_doc_criterion_is_a_manual_check_in_a_product_story(tmp_path: Path, la
     """QS-487 AC-6: a product (or unlabelled) plan verifies a doc criterion by a named manual check."""
     text = _render(tmp_path, labels)["qs-create-plan"]
     if "target:factory" in labels:
-        assert "a doc is not code" not in _collapsed(text)
+        assert "a doc is not code" not in collapsed(text)
         assert "**Docs to maintain.**" not in text
         return
-    assert "a doc is not code" in _collapsed(text)
-    assert "manual check" in _collapsed(_section(text, "**Docs to maintain.**", "**Status line.**"))
+    assert "a doc is not code" in collapsed(text)
+    assert "manual check" in collapsed(section(text, "**Docs to maintain.**", "**Status line.**"))
