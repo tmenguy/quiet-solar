@@ -68,13 +68,19 @@ The new value applies to the worktrees created afterwards. **A worktree
 that exists stays where it is** until its task is finished: nothing
 moves it, and a session running in it is tied to its directory. A
 setup re-run on a task whose worktree git already lists, under the name
-`QS_<N>`, keeps that worktree wherever it is — **while its path exists**.
+`QS_<N>`, keeps that worktree wherever it is — **while it holds its
+`.git`**.
 
 A worktree whose directory was deleted by hand (`rm -rf`, no
 `git worktree prune`) is still listed by git. A setup re-run of its
 task removes that registration (`git worktree remove --force`, for the
 task's branch only) and rebuilds the worktree in the directory the
-settings give now; no manual git command is needed. The local branch
+settings give now; no manual git command is needed. A directory
+recreated since without its `.git` is removed first when it holds only
+tool clutter (`.DS_Store`, caches); holding anything else, it stops the
+setup, which names the files to move out. A worktree moved by hand into
+the directory the settings give is relinked (`git worktree repair`), not
+rebuilt. The local branch
 and its unpushed commits are kept. A **locked** worktree is never
 removed: the setup stops and says how to get out — mount its volume
 and re-run, or `git worktree unlock <path>` and re-run, which then

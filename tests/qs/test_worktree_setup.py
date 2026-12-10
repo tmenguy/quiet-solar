@@ -262,3 +262,81 @@ def test_a_deleted_worktree_keeps_local_commits(repo: Repo, case: str) -> None:
     assert repo.git("rev-parse", "HEAD", cwd=wt).stdout.strip() == tip
     assert repo.git("ls-remote", "--heads", str(repo.origin), "QS_42").stdout.split()[0] == tip
     assert "resetting local" not in res.stdout
+
+
+def test_every_deleted_registration_of_the_branch_is_removed(repo: Repo) -> None:
+    """QS-517 F-001: two registrations on the branch (a `git worktree add -f` by hand), both deleted: each one is
+    removed, the worktree rebuilt."""
+    a, c = repo.root / "A", repo.root / "C"
+    assert repo.setup("QS_42", a).returncode == 0
+    shutil.rmtree(a / "QS_42")
+    repo.git("worktree", "add", "-q", "-f", str(c / "QS_42"), "QS_42")
+    assert len(_listed(repo, "QS_42")) == 2
+    shutil.rmtree(c / "QS_42")
+    res = repo.setup("QS_42", a)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, "QS_42") == [str(a / "QS_42")]
+    assert "git worktree unlock" not in res.stderr
+
+
+@pytest.mark.parametrize("elsewhere", [False, True])
+def test_a_recreated_directory_holding_only_clutter_is_rebuilt(repo: Repo, elsewhere: bool) -> None:
+    """QS-517 F-004: the directory deleted, then recreated without its `.git` holding only tool clutter: the
+    registration is removed and the worktree rebuilt, in the same directory or in another one."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup("QS_42", a).returncode == 0
+    old = a / "QS_42"
+    shutil.rmtree(old)
+    (old / "__pycache__").mkdir(parents=True)
+    (old / ".DS_Store").write_text("")
+    target = b if elsewhere else a
+    res = repo.setup("QS_42", target)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, "QS_42") == [str(target / "QS_42")]
+    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=target / "QS_42").stdout.strip() == "QS_42"
+    if elsewhere:
+        assert not old.exists()
+
+
+@pytest.mark.parametrize("case", ["files", "a-file", "locked"])
+def test_a_recreated_directory_holding_files_is_refused(repo: Repo, case: str) -> None:
+    """QS-517 F-004: the path recreated without its `.git` holds files, is not a directory, or its registration is
+    locked: exit 1 with the reason, nothing touched."""
+    assert repo.setup("QS_42").returncode == 0
+    old = repo.worktrees / "QS_42"
+    (listed,) = _listed(repo, "QS_42")
+    if case == "locked":
+        repo.git("worktree", "lock", str(old))
+    shutil.rmtree(old)
+    if case == "a-file":
+        old.write_text("keep me\n")
+        kept = old
+    else:
+        (old / ".claude").mkdir(parents=True)
+        kept = old / ".claude" / "notes.md"
+        kept.write_text("keep me\n")
+    res = repo.setup("QS_42")
+    assert res.returncode == 1, res.stdout + res.stderr
+    expected = {
+        "files": f"  {listed}/.claude",
+        "a-file": "  (not a readable directory)",
+        "locked": f"  git worktree unlock {listed}",
+    }[case]
+    assert expected in res.stderr.splitlines(), res.stderr
+    assert kept.read_text() == "keep me\n"
+    assert _listed(repo, "QS_42") == [listed]
+
+
+def test_a_moved_worktree_is_repaired_not_rebuilt(repo: Repo) -> None:
+    """QS-517 F-005: a worktree moved by hand into the directory given is relinked with `git worktree repair`;
+    its ignored files survive."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup("QS_42", a).returncode == 0
+    (a / "QS_42" / "config" / "local.yaml").write_text("mine\n")  # ignored: config/
+    b.mkdir()
+    (a / "QS_42").rename(b / "QS_42")
+    res = repo.setup("QS_42", b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "already set up" in res.stdout
+    assert (b / "QS_42" / "config" / "local.yaml").read_text() == "mine\n"
+    assert _listed(repo, "QS_42") == [str(b / "QS_42")]

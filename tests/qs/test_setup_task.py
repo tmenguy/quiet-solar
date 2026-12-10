@@ -1445,20 +1445,32 @@ def _listed_elsewhere(main: Path, old: Path, listed_name: str) -> str:
     )
 
 
-@pytest.mark.parametrize(("listed_name", "kept"), [("QS_42", True), ("other-name", False)])
+@pytest.mark.parametrize(
+    ("listed_name", "state", "kept"),
+    [
+        ("QS_42", "worktree", True),
+        ("other-name", "worktree", False),
+        ("QS_42", "gone", False),
+        ("QS_42", "no-git", False),
+    ],
+)
 def test_existing_worktree_wins_over_the_settings(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
     github: Any,
     listed_name: str,
+    state: str,
     kept: bool,
 ) -> None:
     """AC-9: a worktree git lists for QS_<N>, in a directory named QS_<N>, stays the task's whatever the settings
-    say — while its path exists (QS-517)."""
+    say — while it holds its `.git` (QS-517 AC-5): one deleted, or recreated without it, follows the settings."""
     github.add(42, labels=_TASK)
     main, old, new = tmp_path / "main", tmp_path / "old-place", tmp_path / "new-place"
-    (old / listed_name).mkdir(parents=True)
+    if state != "gone":
+        (old / listed_name).mkdir(parents=True)
+    if state == "worktree":
+        (old / listed_name / ".git").write_text("gitdir: elsewhere\n")
     write_settings(main, {"worktrees_dir": str(new)})
     calls: list[list[str]] = []
     _worktree_setup(monkeypatch, main, calls=calls, settings=True)
@@ -1467,22 +1479,6 @@ def test_existing_worktree_wins_over_the_settings(
     expected = old if kept else new
     assert calls[-1][-1] == str(expected)
     assert json.loads(capsys.readouterr().out)["worktree_path"] == str(expected / "QS_42")
-
-
-def test_a_listed_worktree_whose_path_is_gone_follows_the_settings(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any
-) -> None:
-    """QS-517 AC-5: a worktree git lists for QS_<N> whose directory was deleted is rebuilt where the settings say."""
-    github.add(42, labels=_TASK)
-    main, old, new = tmp_path / "main", tmp_path / "old-place", tmp_path / "new-place"
-    write_settings(main, {"worktrees_dir": str(new)})
-    calls: list[list[str]] = []
-    _worktree_setup(monkeypatch, main, calls=calls, settings=True)
-    listing = _listed_elsewhere(main, old, "QS_42")
-    _main(monkeypatch, main, github, _TASK, ["42"], run=_with_worktree_list(github, _TASK, listing))
-    assert calls[-1][-1] == str(new)
-    assert json.loads(capsys.readouterr().out)["worktree_path"] == str(new / "QS_42")
-    assert not old.exists()
 
 
 def test_the_unlock_hint_reaches_the_detail(
