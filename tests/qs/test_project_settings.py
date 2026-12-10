@@ -42,9 +42,13 @@ def main(tmp_path: Path) -> Path:
 
 def test_shipped_settings_keep_todays_directory(main: Path) -> None:
     shipped = REPO_ROOT / ".qs" / "settings.json"
-    assert json.loads(shipped.read_text(encoding="utf-8")) == {"worktrees_dir": "../{project}-worktrees"}
+    assert json.loads(shipped.read_text(encoding="utf-8")) == {
+        "worktrees_dir": "../{project}-worktrees",
+        "project_prefix": "QS",
+    }
     write_settings(main, shipped.read_text(encoding="utf-8"))
     assert _ps().worktrees_dir(main) == main.parent / "repo-worktrees"
+    assert _ps().project_prefix(main) == "QS"
 
 
 def test_no_settings_file_gives_the_default(main: Path) -> None:
@@ -334,3 +338,168 @@ def test_a_check_git_cannot_answer_says_it_failed(main: Path, monkeypatch: pytes
     monkeypatch.setattr(ps.subprocess, "run", missing)
     problem = ps.unignored_problem(main, main / ".worktrees", "QS_0")
     assert problem is not None and "git" in problem
+
+
+# --------------------------------------------------------------------------- #
+# QS-521 AC-2 — the project's prefix, from the tracked file
+# --------------------------------------------------------------------------- #
+
+GOOD_PREFIXES = ["QS", "zz9", "A", "Ab" + "c" * 14, "x1Y2"]
+BAD_PREFIXES: list[Any] = [None, 3, 3.5, True, ["QS"], {"a": 1}, "", "7x", "a-b", "a_b", "QS\n", "Q S", "A" * 17, "é", "Qé", "QＳ"]
+
+
+def test_no_file_gives_no_prefix(main: Path) -> None:
+    assert _ps().project_prefix(main) is None
+
+
+def test_no_key_gives_no_prefix(main: Path) -> None:
+    write_settings(main, {"worktrees_dir": "/a"})
+    assert _ps().project_prefix(main) is None
+
+
+@pytest.mark.parametrize("value", GOOD_PREFIXES)
+def test_a_good_prefix_is_returned_as_it_is(main: Path, value: str) -> None:
+    write_settings(main, {"project_prefix": value})
+    assert _ps().project_prefix(main) == value
+
+
+@pytest.mark.parametrize("value", BAD_PREFIXES)
+def test_a_bad_prefix_names_the_tracked_file(main: Path, value: Any) -> None:
+    ps = _ps()
+    path = write_settings(main, {"project_prefix": value})
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.project_prefix(main)
+    assert str(exc.value).startswith(str(path))
+    assert "project_prefix" in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"\xff\xfe{}", "not json", "[]", '"x"', "[" * 1_000_000 + "]" * 1_000_000],
+)
+def test_an_unusable_tracked_file_names_it(main: Path, content: Any) -> None:
+    ps = _ps()
+    path = write_settings(main, content)
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.project_prefix(main)
+    assert str(exc.value).startswith(str(path))
+
+
+def test_a_tracked_path_that_cannot_be_read_names_it(main: Path) -> None:
+    ps = _ps()
+    path = main / ".qs" / "settings.json"
+    path.mkdir(parents=True)
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.project_prefix(main)
+    assert str(exc.value).startswith(str(path))
+
+
+def test_a_bad_worktrees_dir_does_not_hide_the_prefix(main: Path) -> None:
+    write_settings(main, {"worktrees_dir": None, "project_prefix": "ZZ"})
+    assert _ps().project_prefix(main) == "ZZ"
+
+
+def test_the_prefix_reads_a_byte_order_mark(main: Path) -> None:
+    write_settings(main, b"\xef\xbb\xbf" + json.dumps({"project_prefix": "ZZ"}).encode())
+    assert _ps().project_prefix(main) == "ZZ"
+
+
+def test_a_relative_main_gives_the_prefix(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(main.parent)
+    write_settings(main, {"project_prefix": "ZZ"})
+    assert _ps().project_prefix("repo") == "ZZ"
+
+
+def test_the_prefix_runs_no_git_command(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_call(*_a: Any, **_k: Any) -> Any:
+        raise AssertionError("a command ran")
+
+    monkeypatch.setattr(subprocess, "run", no_call)
+    write_settings(main, {"project_prefix": "ZZ"})
+    assert _ps().project_prefix(main) == "ZZ"
+
+
+# --------------------------------------------------------------------------- #
+# QS-521 AC-3 — the key is refused in the local file
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("value", ["QS", "ZZ", None, 3, ""])
+@pytest.mark.parametrize("tracked", [None, {"project_prefix": "QS"}])
+def test_the_key_in_the_local_file_names_it(main: Path, value: Any, tracked: Any) -> None:
+    ps = _ps()
+    if tracked is not None:
+        write_settings(main, tracked)
+    path = write_settings(main, {"project_prefix": value}, "settings.local.json")
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.project_prefix(main)
+    assert str(exc.value).startswith(str(path))
+    assert ".qs/settings.json" in str(exc.value)
+
+
+def test_the_tracked_file_is_named_first(main: Path) -> None:
+    ps = _ps()
+    tracked = write_settings(main, {"project_prefix": "7x"})
+    write_settings(main, {"project_prefix": "ZZ"}, "settings.local.json")
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.project_prefix(main)
+    assert str(exc.value).startswith(str(tracked))
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"\xff\xfe{}",
+        "not json",
+        "[]",
+        '["project_prefix"]',
+        "[" * 1_000_000 + "]" * 1_000_000,
+        {"worktrees_dir": None},
+        {"worktrees_dir": "/local"},
+    ],
+)
+def test_an_unusable_local_file_does_not_stop_the_prefix(main: Path, content: Any) -> None:
+    write_settings(main, {"project_prefix": "ZZ"})
+    write_settings(main, content, "settings.local.json")
+    assert _ps().project_prefix(main) == "ZZ"
+
+
+def test_a_local_path_that_cannot_be_read_does_not_stop_the_prefix(main: Path) -> None:
+    write_settings(main, {"project_prefix": "ZZ"})
+    (main / ".qs" / "settings.local.json").mkdir()
+    assert _ps().project_prefix(main) == "ZZ"
+
+
+def test_the_local_file_still_replaces_worktrees_dir(main: Path) -> None:
+    write_settings(main, {"worktrees_dir": "/tracked", "project_prefix": "ZZ"})
+    write_settings(main, {"worktrees_dir": "/local"}, "settings.local.json")
+    assert _ps().worktrees_dir(main) == Path("/local")
+    assert _ps().project_prefix(main) == "ZZ"
+
+
+def test_load_neither_checks_nor_refuses_the_prefix(main: Path) -> None:
+    write_settings(main, {"project_prefix": "7x"})
+    write_settings(main, {"project_prefix": "ZZ"}, "settings.local.json")
+    assert _ps().load(main) == {"project_prefix": "ZZ"}
+
+
+# --------------------------------------------------------------------------- #
+# QS-521 — the lookup of the main checkout moved here
+# --------------------------------------------------------------------------- #
+
+
+def test_utils_reexports_the_lookup() -> None:
+    import utils  # type: ignore[import-not-found]
+
+    assert utils.git_common_dir is _ps().git_common_dir
+    assert utils.main_checkout_of is _ps().main_checkout_of
+
+
+def test_main_checkout_of_a_repository(git_main: Path) -> None:
+    (git_main / "sub").mkdir()
+    assert _ps().main_checkout_of(git_main / "sub") == git_main.resolve()
+    assert _ps().main_checkout_of(git_main.parent / "missing") is None
+
+
+def test_directory_not_found_is_a_settings_error() -> None:
+    assert issubclass(_ps().DirectoryNotFound, _ps().SettingsError)

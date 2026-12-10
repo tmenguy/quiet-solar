@@ -16,6 +16,9 @@ from typing import Any
 
 import pytest
 
+from tests.qs.conftest import git_commit_all, write_settings
+from tests.qs.test_project_settings import BAD_PREFIXES, GOOD_PREFIXES
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_QS = REPO_ROOT / "scripts" / "qs"
 TEMPLATES = SCRIPTS_QS / "agent_templates"
@@ -303,3 +306,308 @@ def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
 )
 def test_the_shell_guard_sees_what_it_must(text: str, offends: bool) -> None:
     assert bool(shell_offences(text)) is offends
+
+
+# --------------------------------------------------------------------------- #
+# QS-521 AC-4 — the names of a project, with the real read
+# --------------------------------------------------------------------------- #
+
+
+def _ps() -> Any:
+    import project_settings  # type: ignore[import-not-found]
+
+    return project_settings
+
+
+def _no_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_call(cmd: Any, *_a: Any, **_k: Any) -> Any:
+        raise AssertionError(f"a command ran: {cmd}")
+
+    monkeypatch.setattr(subprocess, "run", no_call)
+
+
+def _no_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_read(*_a: Any, **_k: Any) -> Any:
+        raise AssertionError("the settings were read")
+
+    monkeypatch.setattr(_ps(), "project_prefix", no_read)
+
+
+@pytest.fixture
+def zz_repo(git_main: Path) -> Path:
+    """A real main checkout whose settings say ``ZZ``."""
+    write_settings(git_main, {"project_prefix": "ZZ"})
+    return git_main
+
+
+@pytest.mark.real_task_names
+@pytest.mark.parametrize("content", [None, {"worktrees_dir": "../wt"}])
+def test_no_file_or_no_key_gives_the_qs_names(git_main: Path, content: Any) -> None:
+    if content is not None:
+        write_settings(git_main, content)
+    assert _tn().names(git_main).prefix == "QS"
+    assert _tn().names(main=git_main).prefix == "QS"
+
+
+@pytest.mark.real_task_names
+def test_a_worktree_reads_its_main_checkout(zz_repo: Path) -> None:
+    git_commit_all(zz_repo)
+    work = zz_repo.parent / "ZZ_7"
+    subprocess.run(["git", "-C", str(zz_repo), "worktree", "add", "-q", "-b", "ZZ_7", str(work)], check=True)
+    write_settings(work, {"project_prefix": "YY"})
+    assert _tn().names(work).prefix == "ZZ"
+    assert _tn().names(work).branch(7) == "ZZ_7"
+
+
+@pytest.mark.real_task_names
+def test_main_runs_no_git_command(zz_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _no_git(monkeypatch)
+    assert _tn().names(main=zz_repo).prefix == "ZZ"
+
+
+@pytest.mark.real_task_names
+def test_a_directory_in_no_repository_gives_the_qs_names(tmp_path: Path) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    assert _tn().names(plain).prefix == "QS"
+
+
+@pytest.mark.real_task_names
+def test_git_that_cannot_run_gives_the_qs_names(zz_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_git(*_a: Any, **_k: Any) -> Any:
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(subprocess, "run", no_git)
+    _no_read(monkeypatch)
+    assert _tn().names(zz_repo).prefix == "QS"
+
+
+@pytest.mark.real_task_names
+@pytest.mark.parametrize("how", ["where", "main"])
+def test_a_directory_that_does_not_exist_is_refused(tmp_path: Path, how: str) -> None:
+    missing = tmp_path / "gone"
+    with pytest.raises(_ps().DirectoryNotFound) as exc:
+        _tn().names(missing) if how == "where" else _tn().names(main=missing)
+    assert str(missing) in str(exc.value)
+    assert _tn()._project is None
+
+
+def _gone_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    gone = tmp_path / "gone-cwd"
+    gone.mkdir()
+    monkeypatch.chdir(gone)
+    gone.rmdir()
+
+
+@pytest.mark.real_task_names
+def test_a_first_call_from_a_gone_directory_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _gone_cwd(tmp_path, monkeypatch)
+    with pytest.raises(_ps().DirectoryNotFound) as exc:
+        _tn().names()
+    assert "current directory" in str(exc.value)
+
+
+@pytest.mark.real_task_names
+def test_the_processs_project_survives_a_gone_directory(
+    zz_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _tn().names(zz_repo).prefix == "ZZ"
+    _gone_cwd(tmp_path, monkeypatch)
+    assert _tn().names().prefix == "ZZ"
+
+
+@pytest.mark.real_task_names
+def test_the_first_call_sets_the_processs_project(
+    zz_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _tn().names(zz_repo).prefix == "ZZ"
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    _no_git(monkeypatch)
+    _no_read(monkeypatch)
+    assert _tn().names().prefix == "ZZ"
+
+
+@pytest.mark.real_task_names
+def test_a_first_call_outside_any_repository_sets_qs(zz_repo: Path, tmp_path: Path) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    assert _tn().names(plain).prefix == "QS"
+    assert _tn().names().prefix == "QS"
+    assert _tn().names(zz_repo).prefix == "ZZ"
+    assert _tn().names(main=zz_repo).prefix == "ZZ"
+    assert _tn().names().prefix == "QS"
+
+
+@pytest.mark.real_task_names
+def test_a_first_call_without_argument_reads_the_current_directory(
+    zz_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(zz_repo)
+    assert _tn().names().prefix == "ZZ"
+    assert _tn()._project.prefix == "ZZ"
+
+
+@pytest.mark.real_task_names
+def test_a_call_that_raised_sets_nothing(git_main: Path) -> None:
+    write_settings(git_main, "not json")
+    with pytest.raises(_ps().SettingsError):
+        _tn().names(git_main)
+    assert _tn()._project is None
+    write_settings(git_main, {"project_prefix": "ZZ"})
+    assert _tn().names(git_main).prefix == "ZZ"
+
+
+@pytest.mark.parametrize("value", GOOD_PREFIXES)
+def test_every_valid_prefix_is_a_task_dir_shape(value: str) -> None:
+    assert _tn().is_task_dir_shape(f"{value}_7")
+    assert _ps()._PREFIX.fullmatch(value)
+
+
+@pytest.mark.parametrize("value", [value for value in BAD_PREFIXES if isinstance(value, str)])
+def test_every_rejected_prefix_is_no_task_dir_shape(value: str) -> None:
+    assert not _tn().is_task_dir_shape(f"{value}_7")
+
+
+@pytest.mark.parametrize("name", ["main", "QS_", "QS_7_1", "QS-7", "quiet-solar", "QS_7 ", "QS_٣"])
+def test_other_names_are_no_task_dir_shape(name: str) -> None:
+    assert not _tn().is_task_dir_shape(name)
+
+
+# --------------------------------------------------------------------------- #
+# QS-521 AC-6 — require_names stops, and only a main calls it
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.real_task_names
+def test_require_names_answers_the_names(zz_repo: Path) -> None:
+    assert _tn().require_names(zz_repo).prefix == "ZZ"
+    assert _tn().require_names(main=zz_repo).prefix == "ZZ"
+
+
+@pytest.mark.real_task_names
+def test_require_names_stops_on_bad_settings(git_main: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import json
+
+    path = write_settings(git_main, {"project_prefix": "7x"})
+    with pytest.raises(SystemExit) as exc:
+        _tn().require_names(main=git_main)
+    assert exc.value.code == 2
+    out, err = capsys.readouterr()
+    data = json.loads(out)
+    assert data["error"] == "bad project settings"
+    assert data["detail"].startswith(str(path))
+    assert out == json.dumps(data, indent=2) + "\n"
+    assert err == f"error: bad project settings: {data['detail']}\n"
+
+
+@pytest.mark.real_task_names
+def test_require_names_stops_on_a_missing_directory(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import json
+
+    with pytest.raises(SystemExit) as exc:
+        _tn().require_names(tmp_path / "gone")
+    assert exc.value.code == 2
+    out, err = capsys.readouterr()
+    assert json.loads(out)["error"] == "directory not found"
+    assert str(tmp_path / "gone") in json.loads(out)["detail"]
+    assert err.startswith("error: directory not found: ")
+
+
+def require_names_offences(path: Path) -> list[str]:
+    """The calls of ``require_names`` in ``path`` that are not in a function named ``main``."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    offences: list[str] = []
+
+    def visit(node: ast.AST, function: str | None) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
+                visit(child, getattr(child, "name", "<lambda>"))
+                continue
+            if isinstance(child, ast.Call):
+                func = child.func
+                called = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+                if called == "require_names" and function != "main":
+                    offences.append(f"{path.name}:{child.lineno}: require_names called in {function or 'the module'}")
+            visit(child, function)
+
+    visit(tree, None)
+    return offences
+
+
+def test_only_a_main_stops() -> None:
+    """QS-521 D8: only a script's ``main`` prints the bad-settings error and exits."""
+    scripts = sorted(SCRIPTS_QS.rglob("*.py"))
+    assert [line for path in scripts for line in require_names_offences(path)] == []
+    assert any("require_names(" in path.read_text(encoding="utf-8") for path in scripts if path.name != "task_names.py")
+
+
+@pytest.mark.parametrize(
+    ("source", "offends"),
+    [
+        ("def main():\n    task_names.require_names()", False),
+        ("def main():\n    require_names(main=x)", False),
+        ("def helper():\n    task_names.require_names()", True),
+        ("task_names.require_names()", True),
+        ("def main():\n    def inner():\n        require_names()", True),
+        ("def main():\n    f = lambda: require_names()", True),
+        ("def helper():\n    task_names.names()", False),
+    ],
+)
+def test_the_main_guard_sees_what_it_must(tmp_path: Path, source: str, offends: bool) -> None:
+    path = tmp_path / "some_script.py"
+    path.write_text(source + "\n", encoding="utf-8")
+    assert bool(require_names_offences(path)) is offends
+
+
+def test_the_fixture_answers_qs_without_reads(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _no_git(monkeypatch)
+    assert _tn().names(tmp_path / "anything").prefix == "QS"
+    assert _tn().names(main=tmp_path).prefix == "QS"
+
+
+# --------------------------------------------------------------------------- #
+# QS-521 review round 1
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.real_task_names
+def test_every_reader_takes_the_main_checkout_git_lists(tmp_path: Path, git_main: Path) -> None:
+    """F-003: the main checkout is the first worktree git lists, as the setup and the finish find it, not the
+    parent of the git common dir. In a --separate-git-dir layout git lists the git directory itself."""
+    project = tmp_path / "proj"
+    (tmp_path / "elsewhere").mkdir()
+    git_dir = tmp_path / "elsewhere" / "x.git"
+    subprocess.run(["git", "init", "-q", f"--separate-git-dir={git_dir}", str(project)], check=True)
+    (project / "sub").mkdir()
+    listed = subprocess.run(
+        ["git", "-C", str(project), "worktree", "list", "--porcelain"], capture_output=True, text=True, check=True
+    ).stdout.splitlines()[0].removeprefix("worktree ")
+    assert _ps().main_checkout_of(project / "sub") == Path(listed).resolve() == git_dir.resolve()
+    write_settings(git_dir, {"project_prefix": "ZZ"})
+    assert _tn().names(project / "sub").prefix == "ZZ"
+    assert _tn().names(main=Path(listed)).prefix == "ZZ"
+
+
+@pytest.mark.real_task_names
+def test_an_empty_path_is_the_current_directory(zz_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """F-004: "" is ".", as ``Path("")`` is: not a directory that does not exist."""
+    monkeypatch.chdir(zz_repo)
+    assert _tn().names("").prefix == "ZZ"
+    assert _tn().names(main="").prefix == "ZZ"
+
+
+@pytest.mark.real_task_names
+def test_an_existing_file_is_not_a_directory_not_found(zz_repo: Path) -> None:
+    """F-004: only a path that does not exist is ``DirectoryNotFound``; a file is in no repository git can name."""
+    path = zz_repo / "a-file"
+    path.write_text("x")
+    assert _tn().names(path).prefix == "QS"
+
+
+def test_stop_fields_label_the_two_errors() -> None:
+    """F-008: one place chooses the stop's label."""
+    ps = _ps()
+    assert _tn().stop_fields(ps.SettingsError("x: bad")) == {"error": "bad project settings", "detail": "x: bad"}
+    assert _tn().stop_fields(ps.DirectoryNotFound("y: gone")) == {"error": "directory not found", "detail": "y: gone"}

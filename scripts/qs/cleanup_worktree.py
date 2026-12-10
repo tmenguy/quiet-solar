@@ -11,7 +11,10 @@ Usage::
     python scripts/qs/cleanup_worktree.py --work-dir /path --issue 42 --force
 
 The branch is never touched (finish-task deletes the remote branch on
-its own).
+its own). Project settings that cannot give the prefix stop it with exit
+2 before the removal (QS-521: the JSON stop ``bad project settings``,
+its line on stderr); a directory that does not exist keeps its own
+message, checked first.
 """
 
 from __future__ import annotations
@@ -263,6 +266,7 @@ def main() -> None:
         )
         return
 
+    names = task_names.require_names(work_dir)
     wt_error = remove_worktree(work_dir)
     if wt_error and work_dir.exists():
         _emit(
@@ -286,7 +290,7 @@ def main() -> None:
         status="removed",
         wt_error=wt_error,
         fields={},
-        message=f"Worktree {task_names.names().branch(args.issue)} fully cleaned up.",
+        message=f"Worktree {names.branch(args.issue)} fully cleaned up.",
     )
 
 

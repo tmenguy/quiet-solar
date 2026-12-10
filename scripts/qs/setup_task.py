@@ -17,9 +17,16 @@ lane, unless ``--next-cmd`` names one.
 An unknown ``--next-cmd`` is refused before any ``gh`` or git call.
 With a worktree, the project settings (``.qs/settings.json``, QS-514) are
 read and the worktrees directory checked next, before any issue, branch
-or worktree is created. Bad settings never stop a branch-only setup
-(``--no-worktree``): it does not check them, and its sweep falls back on
-the default worktrees directory. The worktree is ``QS_<N>`` in the
+or worktree is created. The project's prefix (QS-521) is read from the
+main checkout's tracked file by every setup: with a worktree, just before
+the worktrees directory is checked; without one, for ``--new`` before the
+issue is filed, and for an existing issue after the lane and blocker
+checks, before ``git fetch``. A tracked file that cannot give the prefix,
+or the key ``project_prefix`` in the local file, stops every setup there
+with exit 2 (``bad project settings``). Otherwise bad settings never stop
+a branch-only setup (``--no-worktree``): it does not check the worktrees
+directory, and its sweep falls back on the default one. The worktree is
+``QS_<N>`` in the
 directory the settings give, unless git already lists one for branch
 ``QS_<N>`` in a directory of that name: that one is kept, wherever it is,
 while it holds its ``.git`` (QS-517: one deleted, or recreated without it,
@@ -418,7 +425,7 @@ def main() -> None:
     parser.add_argument(
         "--short-name",
         default=None,
-        help=f"Two or three words that end the task's session titles ({task_names.names().session_name('<N>', '<phase word>', '<short name>')})",
+        help="Two or three words that end the task's session titles (<task branch> <phase word> <short name>)",
     )
     parser.add_argument("--next-cmd", default=None, help="The next phase; by default it follows the lane")
     parser.add_argument(
@@ -446,12 +453,17 @@ def main() -> None:
             )
             sys.exit(1)
 
-    # QS-514: bad settings stop every setup that needs a worktree, before anything is created. Whether the
-    # directory can be created is checked below, only where a worktree will be created (QS-518).
+    # QS-514, QS-521: bad settings stop every setup that needs a worktree, before anything is created; a
+    # tracked file that cannot give the prefix stops every setup, a branch-only one before its first change.
+    # Whether the directory can be created is checked below, only where a worktree will be created (QS-518).
     main_dir: Path | None = None
+    names: task_names.TaskNames | None = None
     worktrees: Path | None = None
-    if not args.no_worktree:
+    if not args.no_worktree or args.new:
         main_dir = get_main_worktree()
+        names = task_names.require_names(main=main_dir)
+    if not args.no_worktree:
+        assert main_dir is not None
         worktrees = check_worktrees_dir(main_dir)
 
     header: list[str] = []
@@ -465,10 +477,11 @@ def main() -> None:
         issue = create_new(args.title, args.body_file, args.labels.split(","))
     else:
         issue = args.issue_number
-    branch = task_names.names().branch(issue)
 
     work: Path | None = None
     if main_dir is not None and worktrees is not None:
+        assert names is not None  # read with main_dir when a worktree is wanted
+        branch = names.branch(issue)
         # A worktree git already lists for the branch, under its own name, is the task's wherever it is, while
         # it holds its .git: the settings place the new ones (QS-514) and those that lost it (QS-517: deleted,
         # or recreated since). Asked here, read-only, before anything is created: the directory the worktree
@@ -486,7 +499,11 @@ def main() -> None:
     next_cmd = args.next_cmd or next_phase(lane)
 
     if main_dir is None:
+        # A branch-only setup of an existing issue: after the lane and blocker checks, before git fetch.
         main_dir = get_main_worktree()
+        names = task_names.require_names(main=main_dir)
+    assert names is not None
+    branch = names.branch(issue)
     run_git(["fetch", "origin"], cwd=str(main_dir))
     # Before the worktree: a session left by an earlier setup of this issue
     # is removed and leaves the record, so it is not taken for this task's.
@@ -549,6 +566,7 @@ def main() -> None:
             title=title,
             labels=labels,
             fetch=False,
+            names=names,
         )
         render_agents.render_all(work_dir, context=render_context)
     except ImportError as exc:

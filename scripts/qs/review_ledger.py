@@ -37,8 +37,11 @@ records not yet committed.
 
 Exit codes: 0 ok; 1 invalid input / transition / unknown ID / not a repo
 / wrong lifecycle state / a git or GitHub call failed (argparse errors
-too); 2 corrupt ledger. On exit 1/2 stdout carries ``{"error": "...",
-...}``, with a ``hint`` when the next step is known.
+too); 2 corrupt ledger, or project settings that cannot give the prefix
+(QS-521: ``bad project settings``, or ``directory not found`` for a
+``--root`` that does not exist, its line on stderr). On exit 1/2 stdout
+carries ``{"error": "...", ...}``, with a ``hint`` when the next step is
+known.
 """
 
 from __future__ import annotations
@@ -1849,6 +1852,7 @@ _COMMANDS = {
 def main(argv: list[str] | None = None) -> int:
     try:
         args = build_parser().parse_args(argv)
+        task_names.require_names(args.root)  # --root, else the current directory: the same repository
         ctx = _Ctx(resolve_root(args.root), args.issue)
         out = _COMMANDS[args.cmd](ctx, args)
     except LedgerError as exc:

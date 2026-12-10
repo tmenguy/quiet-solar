@@ -1,0 +1,1178 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "0585e5d9debd130ac08c99454231ba5e45b3e755",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "bcabbe5964cf281dc62f86a6efb2324c8643ed84",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-001": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-012": "resolved",
+        "F-010": "duplicate"
+      }
+    },
+    {
+      "n": 3,
+      "head": "4ada3d790a7752593873801104ed7c35b79d128c",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-020": "new",
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-024": "new",
+        "F-025": "new",
+        "F-026": "new",
+        "F-027": "new",
+        "F-028": "new",
+        "F-029": "new",
+        "F-013": "resolved",
+        "F-015": "resolved",
+        "F-001": "duplicate",
+        "F-016": "duplicate",
+        "F-014": "duplicate"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/finish_task.py:504",
+      "title": "_remove_sessions rewrites the record from a stale copy instead of sessions.drop_sessions, and a failed save breaks the rerun promise",
+      "note": "Duplicates: launchers/sessions.py:192 drop_sessions(path, ids) re-reads the record under its lock and leaves an unusable record alone; replace finish_task.py:504-507 with sessions.drop_sessions(path, removed). The stale copy is real; it only bites with a concurrent hand-off. Two side claims are wrong: locked() and save() never raise (sessions.py:134-145, 152-164), so nothing skips the worktree removal. And a rerun after a failed save does not report 'could not be removed': remove_session counts an id that is already gone as removed (claude.py:541).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/finish_task.py:504",
+      "reproduces_when": "a hand-off of the same task (next_step.py --launch, which adds under sessions.locked at launchers/claude.py:613) saves a session while the finish waits on claude rm; the finish then saves its copy from line 473, dropping that session from the kept record",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "accepted",
+          "note": "duplicate: qs-review-edge-case-hunter (C-5)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/finish_task.py:506"
+        },
+        {
+          "round": 3,
+          "from": "resolved",
+          "to": "resolved",
+          "note": "duplicate: qs-review-blind-hunter (C-2)"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/task_names.py names(where=...) / scripts/qs/quality_gate.py _resolve_lane_issue",
+      "title": "When git cannot place an existing directory, names() falls back to QS silently: the CI lane check skips (fail-open) for a non-QS project",
+      "note": "The story decided this. The Contract says an existing directory git cannot place gives QS (git that cannot run included), D14 rejects 'an error also when git cannot run', and Risks lists the case as kept. It is the specified behaviour, not a defect.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/task_names.py:173",
+      "reproduces_when": "project_prefix ZZ, CI --branch ZZ_5, and git rev-parse --git-common-dir refused (safe.directory) in the job",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/task_names.py:169",
+      "title": "[discuss] main_checkout_of takes the parent of --git-common-dir: in a separate-git-dir or submodule layout names(where=) reads the wrong directory and falls back to QS",
+      "note": "Real but only in a layout the story does not claim, and the helper predates this PR. Decide: find the main checkout from the first entry of 'git worktree list --porcelain' (as the setup and the finish do), or document the separate-git-dir/submodule layout as unsupported.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:190",
+      "reproduces_when": "git init --separate-git-dir=/elsewhere/x.git /proj with /proj/.qs/settings.json saying ZZ: the setup (main=get_main_worktree()) uses ZZ, while next_step/render_agents/guard (where=) read /elsewhere/.qs and use QS",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Use worktree list: main_checkout_of takes the first entry of git worktree list --porcelain, as the setup and the finish do"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_settings.py:197"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/task_names.py:181 _existing (scripts/qs/review_ledger.py:1842)",
+      "title": "An empty path or an existing non-directory is reported as 'directory not found': review_ledger --root \"\" now exits 2",
+      "note": "Both inputs are abnormal: no template passes --root, and nothing is lost. Still, the change goes beyond the Contract, which allows the D14 stop only for a directory that does not exist.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1842",
+      "reproduces_when": "review_ledger.py next-round --issue 7 --root \"\" (it used to resolve to '.' via resolve_root at review_ledger.py:159); or cleanup_worktree.py --work-dir <an existing regular file>, which passes its exists() check at cleanup_worktree.py:260",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/task_names.py:186"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "scripts/qs/render_agents.py:447, scripts/qs/sweep_sessions.py:42, scripts/qs/finish_task.py resolve_task",
+      "title": "A gone current directory escapes as a traceback before require_names: render_agents, sweep_sessions and finish call os.getcwd() themselves",
+      "note": "Raised to must-fix. D14 explicitly covers 'a current directory that is gone', and the design table gives render_agents and finish '--work-dir, else the current directory'. os.getcwd() raises FileNotFoundError before require_names: a traceback with exit 1 in render_agents and sweep_sessions, and 'unexpected error' in finish, instead of the directory-not-found stop.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/render_agents.py:447",
+      "reproduces_when": "cd into a task worktree, remove it from another shell, then run python <main>/scripts/qs/render_agents.py with no --work-dir (likewise sweep_sessions.py:44, and finish_task.py:239 without --work-dir)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/render_agents.py:448"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/workflow/project-settings.md:66",
+      "title": "The doc says any directory that no longer exists stops a script with 'directory not found'; cleanup_worktree and finish_task keep their own messages",
+      "note": "The new doc sentence is broader than the Contract, which exempts cleanup_worktree and finish_task (they check their directory first and keep their message). Under D12 the sentence should name the exceptions.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/cleanup_worktree.py:260",
+      "reproduces_when": "cleanup_worktree.py --work-dir <gone> prints status error 'Worktree directory does not exist' with exit 0; finish_task.py --work-dir <gone> ends with '<dir> is not a git work tree' (finish_task.py:242)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/project-settings.md:70"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/workflow/agent-templates.md:47",
+      "title": "[discuss] The render-variable table still says branch_form, ref_form and parent_story_form are always the QS placeholders",
+      "note": "Decide whether this PR fixes the two rows outside its diff (D12 says a sentence a decision makes false is corrected here) or leaves them to #520. The fix: 'the placeholders <prefix>_<N> / <prefix>-<N>', like the project_prefix row this PR already edited.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/render_agents.py:255",
+      "reproduces_when": "a project with project_prefix ZZ: the render gives branch_form ZZ_<N>, ref_form ZZ-<N> and parent_story_form docs/stories/ZZ-<parent>.story.md, while the doc says 'always QS_<N>'",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix the rows: the forms are built from the prefix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/agent-templates.md:47"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/finish_task.py:255",
+      "title": "The finish repeats require_names' choice of the stop label; require_names re-types utils.output_json",
+      "note": "Duplicates: finish_task.py:255 repeats character for character the label choice of task_names.py:206 ('directory not found' for DirectoryNotFound, else 'bad project settings'). The Contract requires the finish's error/detail to be the other scripts' stop. Extract one helper in task_names (e.g. stop_fields(exc)) and use it in both. The json.dumps re-typing is minor: task_names cannot import utils at load time (utils imports task_names).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/task_names.py:206",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/task_names.py:192"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/task_names.py:184",
+      "title": "[discuss] An added # type: ignore[attr-defined] whose cause can be fixed",
+      "note": "Rule, docs/workflow/project-rules.md:77: 'Fix the cause before reaching for # type: ignore or noqa.' The cause is _existing typing its project_settings parameter as object. Import project_settings inside _existing, or do the isdir check inline in names(). No other scripts/qs file carries attr-defined: the only other one, tests/test_quality_gate.py:3835, is an attribute set on a function, a different kind of statement.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/task_names.py:181",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Import project_settings inside _existing; drop the parameter and the ignore"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/task_names.py:184"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/utils.py:19",
+      "title": "[discuss] An added # noqa: F401 for the re-export, where the explicit re-export form needs none",
+      "note": "A routine suppression: the repo already carries '# noqa: F401' on re-export imports (home_model/load.py:2790-2792), the same code on the same kind of statement.",
+      "verdict": "REFUTED",
+      "evidence": "custom_components/quiet_solar/home_model/load.py:2790",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-fit-auditor (C-2)"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_session_guard.py _zz_project, tests/qs/test_check_doc_drift.py _git_repo, tests/qs/test_finish_task.py make_world, tests/test_quality_gate.py _lane_repo",
+      "title": "New test helpers re-implement a throwaway main checkout with settings instead of git_main and write_settings",
+      "note": "Each helper needs something git_main lacks. git_main always creates <tmp>/real/repo. The guard tests need a directory named ZZ_7/QS_7 (test_session_guard.py:440). _git_repo turns an existing _stale_repo into a repository. make_world clones a bare origin and already isolates git config. _lane_repo lives in tests/test_quality_gate.py, outside tests/qs, where the conftest fixture does not apply. Only the two-line settings write could optionally use write_settings.",
+      "verdict": "REFUTED",
+      "evidence": "tests/qs/conftest.py:229",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_models.py, tests/qs/test_finish_task.py",
+      "title": "[discuss] AC-1: existing tests edited outside the list it allows",
+      "note": "AC-1's list is broken in its letter, but what it protects holds: no name assertion was edited, and the test_finish_task helpers keep their values for existing tests. The test_models edit is needed, because models.py:39-40 now sets frontier equal to deep and the old test would fail. Decide: keep the edit and widen AC-1 to name it (and the make_world/FakeGh helpers), or move the test_models fix to its own PR for QS-518.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_models.py:120",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Move test_models out: wait for QS-518 to land on main; on the user's go, merge main and drop this PR's test_models fix (main's replaces it); widen AC-1 for the finish-test helpers only"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-521.story.md:280"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_check_doc_drift.py:1211",
+      "title": "New test helpers write .qs/settings.json by hand instead of write_settings",
+      "note": "Duplicates: tests/qs/conftest.py:200 write_settings(main, text) does the same mkdir + write_text that _git_repo (test_check_doc_drift.py:1216), _zz_project (test_session_guard.py:445), make_world (test_finish_task.py:137) and _settings (tests/test_quality_gate.py:6470) repeat. tests/test_quality_gate.py can import it with from tests.qs.conftest import write_settings, as launchers/test_sweep.py:22 does. The git_main half does not hold: git_main always builds <tmp>/real/repo, and these helpers need their own path or name (the reason F-011 was refuted). Only the settings write is a fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/conftest.py:200",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_session_guard.py:445"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/sweep_sessions.py main",
+      "title": "[discuss] sweep_sessions calls require_names() with no argument, where the design table says main= the main checkout it found",
+      "note": "The code and the Design 3 table (story line 220) do differ, but nothing the user can see changes: it gives the same prefix, AC-6 and the Contract are met, and the cost is one extra git command. Decide: (a) keep the code, which is the F-005 fix that stops before os.getcwd() on a deleted directory, and change the table row to 'nothing: the current directory'; or (b) call require_names(main=main_dir) after main_checkout_of(here) and catch the FileNotFoundError from os.getcwd() separately.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/sweep_sessions.py:45",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-acceptance-auditor (C-13)"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/finish_task.py:255",
+      "title": "[discuss] The rerun of the finish of a PR that changes project_prefix no longer sees its own branch",
+      "note": "Traced in the code. It needs two things together that the story only handles one at a time: D13 (a PR that changes the prefix) and D15 (a rerun after the worktree removal failed). After the rerun stops, the user must remove the worktree and the QS_N.json record by hand, and loses 'Close this session?'. The merged work is safe. Decide: (a) state this case in the D13 paragraph of project-settings.md; or (b) let the finish also accept its branch under the prefix read before the pull. (b) changes the finish's Contract, which says it reads names(main=).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/finish_task.py:590",
+      "reproduces_when": "the PR on QS_N sets project_prefix ZZ; the first finish fast-forwards main (finish_task.py:590, before _remove_worktree at :600), then _remove_worktree raises Stop; the rerun's names(main=) reads ZZ (:255), issue_from_branch('QS_N') is None, and the run stops 'not on a task branch ZZ_<N>' (:260-264)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Document the case in the D13 paragraph of project-settings.md"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/project-settings.md:99"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/project_settings.py:188",
+      "title": "[discuss] A git failure inside a real repository is taken for 'in no repository': names(where) silently gives QS",
+      "note": "The story already decided this behaviour. The Contract (story line 113) says 'git that cannot run included' gives PROJECT_PREFIX, D14 rejects 'an error also when git cannot run', and Risks (lines 475-479) keeps the ownership-refusal case. It re-raises F-002 (default-skip); main_checkout_of has been rewritten since. Decide: keep it (the story's choice), or make a git failure inside a repository an error, which changes the Contract and D14.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:204",
+      "reproduces_when": "main checkout says ZZ and git -C <worktree> worktree list fails (safe.directory refusal, broken gitdir link): names(<worktree>) gives QS names",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-10)"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/project_settings.py:193",
+      "title": "The main_checkout_of docstring says the worktree-list lookup handles the --separate-git-dir layout; git lists the git directory there",
+      "note": "This is a docstring wording problem. project_settings.py:190-192 gives the --separate-git-dir layout as the reason for the worktree-list lookup, while docs/workflow/project-settings.md:75-78 says git lists the git directory there and the layout is not supported. One sentence of the docstring is enough to align them. The F-003 fix landed as the user chose it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/check_doc_drift.py:540",
+      "title": "require_names adds an untimed git worktree list call to the drift check and to the guard",
+      "note": "The call does run without a timeout, but there is no concrete scenario. The guard already ran an untimed git command on the same path (record_path calls git_common_dir: sessions.py:60, project_settings.py:171), so it gains no new way to hang. The drift check reaches the call only with --branch given; otherwise _current_branch times out at 30 s and returns '' first. GIT_TIMEOUT_S guards against index-lock contention, and git worktree list takes no index lock.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:196",
+      "reproduces_when": "check_doc_drift.py with a drifted doc, --branch ZZ_7 given and no --story, while git worktree list hangs on the repository",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/project_settings.py:93",
+      "title": "An oversized bad project_prefix is copied whole into the error",
+      "note": "Harmless: the script stops before doing anything and nothing is lost; only the error is long. The worktrees_dir error (project_settings.py:110) already behaves the same way.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:92",
+      "reproduces_when": "a hand-edited .qs/settings.json whose project_prefix is a ~1 MB string or array",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/quality_gate.py _check_lane_targets",
+      "title": "_check_lane_targets imports project_settings before the resolver can return early: a gate copied without its siblings fails on every branch",
+      "note": "The finding says the lane check 'used to be skipped' on a non-task branch, but that is wrong. Before this PR, _resolve_lane_issue already ran 'import task_names' on every branch, before any return. That line is unchanged context in the diff. So a gate copied without its siblings already failed there on any branch. The 'must still load' comment is about loading the module, and loading still works: the import stays inside the function.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/quality_gate.py:1530",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_session_guard.py _run_guard, _notices and the AC-7 record setup",
+      "title": "The AC-7 guard tests rebuild the existing Guard harness by hand",
+      "note": "Duplicates: Guard (test_session_guard.py:43) already records a session, patches remove_session_detached, sets the CLAUDE_* variables, runs the guard (run, :95) and reads the notices (notices, :91). _notices (:536-538) is a verbatim copy of Guard.notices. The record setup at :501-509, :521-529 and :547-555 is pasted three times with only the prefix changed. Extend Guard with the issue, the record name and the title prefix, and an optional session id, and reuse it for the ZZ and broken-settings tests.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_session_guard.py:536",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 3,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_project_prefix.py:215",
+      "title": "_gone_cwd is defined twice in the diff",
+      "note": "Duplicates: tests/qs/test_task_names.py:395 _gone_cwd (mkdir, chdir, rmdir) is the same as tests/qs/test_project_prefix.py:215, line for line. Move one copy into tests/qs/conftest.py, beside git_commit_all and write_settings, and import it in both files.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:395",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 3,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_render_agents.py:837",
+      "title": "'Commit the main checkout, then git worktree add -b ZZ_7' is pasted three times",
+      "note": "Duplicates: the same two steps appear three times in the diff. Each runs git_commit_all(main), then 'git -C <main> worktree add -q -b ZZ_7 <path>': in the repo fixture of test_project_prefix.py (:89-91), in test_render_agents.py:837-839 and in test_task_names.py:354-356. Add a git_worktree(main, branch, path) helper to tests/qs/conftest.py, next to git_commit_all, and use it in all three places.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_project_prefix.py:89",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 3,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_project_prefix.py SCRIPT_NAMES",
+      "title": "SCRIPT_NAMES repeats the first element of every tuple _scripts(repo) returns",
+      "note": "Simpler: SCRIPT_NAMES (:127) lists the first element of every _scripts(repo) tuple again, in the same order. The test then finds each one again with next(...). Use one module-level table, script -> (args, cwd), with {work}/{main} placeholders, the way test_a_directory_that_does_not_exist_stops_the_script already uses {gone}. Parametrize on its keys, substitute the placeholders in the test, and let test_every_script_of_the_contract_is_run read the same keys.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_project_prefix.py:127",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 3,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_quality_gate.py _ci_branch",
+      "title": "The branch parameter of _ci_branch is never used",
+      "note": "Leftover: nothing in _ci_branch (test_quality_gate.py:6472) reads 'branch'. The fake _run always answers an empty 'git branch --show-current', and the branch reaches the resolver only through the caller's own argument. Drop the parameter and call _ci_branch() from the three callers.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_quality_gate.py:6472",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 3,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/workflow/project-settings.md:66 / scripts/qs/setup_task.py:463,503",
+      "title": "The setup dies with a traceback in a removed current directory, where the doc promises the 'directory not found' stop",
+      "note": "The doc text added for F-005/F-006 (project-settings.md:66-73) promises a 'directory not found' stop for a removed current directory. Only cleanup and finish are named as exceptions, but the setup reads the main checkout with git from the current directory before require_names(main=). The Contract does not promise that stop for the setup, and its list of output changes (story:187-193) leaves it out. Decide: (a) name the setup among the doc's exceptions (a traceback stays, and nothing is created), or (b) have the setup catch the gone current directory first and print the 'directory not found' stop, which adds an output change to the Contract.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:463",
+      "reproduces_when": "setup_task.py run with an absolute path from a shell whose current directory was removed: get_main_worktree() runs run_git(['worktree','list','--porcelain']) with check=True and no cwd (utils.py:85), git exits 128, and CalledProcessError escapes as a traceback (exit 1, no JSON)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/project_settings.py:187",
+      "title": "[discuss] In a bare-repository layout main_checkout_of gives the bare git directory, and the prefix silently becomes QS",
+      "note": "The code does what the Contract says: the main checkout is the first worktree listed, and no settings there means QS. The setup (get_main_worktree) reads the same first entry, so every script agrees. A bare layout has no main checkout, and the pipeline does not support one. The separate-git-dir layout is already documented as unsupported (F-003). Decide: document the bare layout as unsupported next to separate-git-dir in project-settings.md:74-78, or leave it.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:206",
+      "reproduces_when": "git init --bare repo.git; git -C repo.git worktree add ../AB_5, with AB_5/.qs/settings.json saying AB: the first 'worktree' line is repo.git, project_prefix(repo.git) is None, and names() gives QS",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-028",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:199",
+      "title": "A non-UTF-8 worktree path makes main_checkout_of raise UnicodeDecodeError out of names()",
+      "note": "Raised from nice-to-have to should-fix. It is real and new in this PR: names(where) now decodes every worktree path, not only its own. It needs a hand-made worktree path, which the pipeline never creates: worktrees_dir comes from JSON, and lone surrogates are refused. Fix: decode with errors='surrogateescape', or catch ValueError next to OSError in main_checkout_of.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:202",
+      "reproduces_when": "on Linux, any worktree of the repository registered by hand at a path holding invalid UTF-8 bytes: 'git worktree list --porcelain' decoded with text=True raises UnicodeDecodeError, which is not an OSError. session_guard.py:80-82 catches only SettingsError (traceback, exit 1 on every shell command), _check_lane_targets crashes, and require_names shows a traceback",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/task_names.py:188",
+      "title": "An existing directory that cannot be stat'ed (EACCES) is reported as 'directory not found'",
+      "note": "Only the label of the stop is off. The script stops before doing anything, nothing is lost, and git could not use the directory anyway. To match launchers/claude.py:806 _gone, use os.stat and count only FileNotFoundError and NotADirectoryError as missing.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/task_names.py:187",
+      "reproduces_when": "--work-dir /restricted/QS_5 as a user without search permission on /restricted: os.path.exists is False and the script stops 'directory not found'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-021",
+        "F-022",
+        "F-023",
+        "F-024",
+        "F-025",
+        "F-026",
+        "F-028"
+      ],
+      "outcome": "dropped",
+      "reason": "the user judged them unimportant; not filed"
+    }
+  ]
+}

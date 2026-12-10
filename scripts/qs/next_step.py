@@ -33,6 +33,11 @@ Exit shapes:
 
 - **Argparse errors** (exit 2, stderr banner) — a missing required flag,
   an empty ``--work-dir``.
+- **Project settings that cannot give the prefix** (exit 2, QS-521) —
+  ``{"error": "bad project settings", "detail": ...}`` on stdout and its
+  line on stderr, or ``"directory not found"`` for a ``--work-dir`` that
+  does not exist; nothing rendered, pinned or started. Checked after the
+  empty ``--next-cmd``.
 - **Expected user errors** (exit 1, JSON ``{"error": ..., "value": ...}``
   on stdout) — an unknown phase, an empty / whitespace-only
   ``--next-cmd``, a phase agent with no model policy row.
@@ -84,6 +89,7 @@ def main() -> None:
     if not args.work_dir.strip():
         parser.error("--work-dir must be a non-empty path")
     args.work_dir = args.work_dir.strip()
+    names = task_names.require_names(args.work_dir)
 
     # Render the worktree's agent files before the handoff payload so the
     # next session opens with fresh definitions. Warn and continue — a render
@@ -99,13 +105,13 @@ def main() -> None:
     try:
         import render_agents  # noqa: PLC0415 — local so a missing jinja2 is caught here
 
-        render_context = render_agents.build_render_context(args.work_dir)
+        render_context = render_agents.build_render_context(args.work_dir, names=names)
         lane = render_context.get("lane")
         render_agents.render_all(args.work_dir, context=render_context)
         if render_context["facts_state"] == "unbound":
             print(
                 "warning: agent render is task-agnostic (branch does not "
-                f"resolve to a {task_names.names().branch('<N>')} issue); run python scripts/qs/context.py",
+                f"resolve to a {names.branch('<N>')} issue); run python scripts/qs/context.py",
                 file=sys.stderr,
             )
         elif render_context["facts_state"] == "lookup_failed":

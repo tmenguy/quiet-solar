@@ -48,7 +48,9 @@ prompts read them): 0 = done; 1 = something failed and nothing was
 written in this run; 2 = bad arguments, a missing or malformed section,
 or a ``kind:bug`` task — nothing written; 3 = something was written in
 this run and something failed — a re-run is safe. An argument error is
-argparse's: exit 2, usage on stderr, no JSON.
+argparse's: exit 2, usage on stderr, no JSON. Project settings that cannot
+give the prefix are exit 2 too, before anything is read or written
+(QS-521: the JSON stop ``bad project settings``, its line on stderr).
 
 Every real-run output carries ``started``: ``true`` when the split exists
 on GitHub (a ``#X`` in a later row of the story, a slice found or created
@@ -691,6 +693,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     mode.add_argument("--check", action="store_true", help="Parse the section and print the plan; no gh call")
     mode.add_argument("--handover", action="store_true", help="Preview the hand-over; reads GitHub, writes nothing")
     args = parser.parse_args(argv)
+    task_names.require_names()
 
     story = find_story_file(args.issue)
     if args.handover:

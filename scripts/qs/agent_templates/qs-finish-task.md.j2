@@ -81,7 +81,10 @@ It prints one JSON object. Act on its `status`:
 - **`error`**: print `message` and stop. Do not finish the job by hand
   (`gh pr merge`, `git push --delete`, `git worktree remove`, `rm`):
   the script removes only what it has proven to be this task's, and a
-  rerun resumes where it stopped.
+  rerun resumes where it stopped. The run removes the task's other
+  sessions before the worktree and their record after it: when the
+  worktree could not be removed, the rerun removes no session twice and
+  still answers `close_session` for this one.
 
 ## Merge anyway
 

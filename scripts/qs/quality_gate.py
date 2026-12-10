@@ -1389,6 +1389,7 @@ _GATE_SOURCES = frozenset(
         "scripts/qs/check_doc_drift.py",
         "scripts/qs/ci_reconcile_shards.py",
         "scripts/qs/task_names.py",
+        "scripts/qs/project_settings.py",
         "tests/test_quality_gate.py",
     }
 )
@@ -1511,6 +1512,11 @@ def _resolve_lane_issue(branch_override: str | None = None) -> tuple[int, str] |
     `--branch` value the workflow step passes (`${{ github.head_ref }}` —
     the PR's source branch on every `pull_request` event). Locally the
     override is ignored: not a task branch means nothing to enforce.
+
+    QS-521 D9: a branch that has not the shape of a task branch under some
+    prefix gives None before any settings file is read; else the prefix is
+    the one the settings of the gate's repository (`REPO_ROOT`) give, and
+    `project_settings.SettingsError` is raised to the caller.
     """
     result = _run(["git", "branch", "--show-current"])
     branch = result.stdout.strip() if result.returncode == 0 else ""
@@ -1523,7 +1529,9 @@ def _resolve_lane_issue(branch_override: str | None = None) -> tuple[int, str] |
     # siblings must still load (tests/test_quality_gate.py).
     import task_names  # type: ignore[import-not-found]  # noqa: PLC0415
 
-    issue = task_names.names().issue_from_branch(branch)
+    if not task_names.is_task_dir_shape(branch):
+        return None
+    issue = task_names.names(REPO_ROOT).issue_from_branch(branch)
     return None if issue is None else (issue, branch)
 
 
@@ -1615,7 +1623,13 @@ def _check_lane_targets(branch_override: str | None = None) -> LaneCheckResult:
     gets exactly the `gh`-failure treatment: local warn + skip, CI fail
     closed.
     """
-    resolved = _resolve_lane_issue(branch_override)
+    # Imported here, not at load time: a gate copied without its siblings must still load.
+    import project_settings  # type: ignore[import-not-found]  # noqa: PLC0415
+
+    try:
+        resolved = _resolve_lane_issue(branch_override)
+    except project_settings.SettingsError as exc:
+        return LaneCheckResult(declaration_missing=f"lane check FAILED: bad project settings — {exc}")
     if resolved is None:
         return LaneCheckResult()
     issue, branch = resolved

@@ -9,7 +9,8 @@ running; the one signal of it is ``CLAUDE_CODE_BRIDGE_SESSION_ID``, set in
 a hook while Remote Control is connected and gone after an archive.
 
 It acts only in a session the pipeline started: the name of
-``$CLAUDE_PROJECT_DIR`` is ``QS_<N>`` and the record of ``<N>``
+``$CLAUDE_PROJECT_DIR`` is ``QS_<N>``, the prefix being the one the
+settings of its main checkout give (QS-521), and the record of ``<N>``
 (``launchers/sessions.py``) holds this session — its listing ``id`` starts
 ``CLAUDE_CODE_SESSION_ID``, or (QS-510) it is the name of
 ``$CLAUDE_JOB_DIR`` and ``CLAUDE_CODE_SESSION_ID`` is the id the guard
@@ -40,7 +41,12 @@ Then:
 
 A session that has not connected yet (no state) is left alone. Anything
 the guard cannot read or write leaves it at exit 0, except that a state
-or a notice that cannot be written does not stop the removal.
+or a notice that cannot be written does not stop the removal. The project
+settings are read only when the name of ``$CLAUDE_PROJECT_DIR`` has the
+shape of a task worktree (``task_names.is_task_dir_shape``); settings
+that cannot give the prefix, or a directory that no longer exists, leave
+the session alone at exit 0, printing nothing: an archived session is then
+not removed until the file is fixed.
 """
 
 from __future__ import annotations
@@ -64,8 +70,17 @@ def main() -> int:
     # session of the repository, most of which are not the pipeline's.
     session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     project = os.environ.get("CLAUDE_PROJECT_DIR", "")
-    issue = task_names.names().issue_from_dir(Path(project).name) if project else None
-    if not session or issue is None:
+    if not session or not project or not task_names.is_task_dir_shape(Path(project).name):
+        return 0
+    # QS-521 D5: the project's names, read only in a directory shaped like a task worktree; settings that
+    # cannot give them leave the session alone, so that it can still repair the file.
+    import project_settings  # type: ignore[import-not-found]  # noqa: PLC0415
+
+    try:
+        issue = task_names.names(project).issue_from_dir(Path(project).name)
+    except project_settings.SettingsError:
+        return 0
+    if issue is None:
         return 0
     try:
         event = json.loads(sys.stdin.read())

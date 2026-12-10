@@ -19,8 +19,10 @@ never a ``Refs`` line of the script's own; no issue is refused for its
 labels. A failing/unparseable issue lookup degrades to the plain body
 (no note) rather than blocking the PR.
 
-Exit codes: 0 = done; 2 = bad arguments, or the push or the PR creation
-failed (an ``{"error", "detail"}`` object).
+Exit codes: 0 = done; 2 = bad arguments, the push or the PR creation
+failed, or the project settings cannot give the prefix (QS-521, ``bad
+project settings``, before any git or gh call) — an ``{"error",
+"detail"}`` object.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ import argparse
 import sys
 
 import targets
+import task_names  # type: ignore[import-not-found]
 
 from utils import (
     IssueReadError,
@@ -85,6 +88,7 @@ def main() -> None:
     parser.add_argument("--issue", type=int, default=None, help="GitHub issue number")
     parser.add_argument("--risk", default=None, help="Risk level override: CRITICAL, HIGH, MEDIUM, LOW")
     args = parser.parse_args()
+    task_names.require_names()
 
     branch = get_current_branch()
     issue = args.issue or get_issue_from_branch(branch)

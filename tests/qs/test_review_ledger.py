@@ -3661,3 +3661,27 @@ def test_the_loop_refuses_the_default_branch(led: Ledger, mod: ModuleType) -> No
         mod._branch(mod._Ctx(led.repo, ISSUE))
     assert exc.value.code == 1
     assert "main" in exc.value.payload["error"]
+
+
+# ---------------------------------------------------------------------------
+# QS-521 AC-5 — another prefix names the ledger and its commits
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.real_task_names
+def test_another_prefix_names_the_ledger_and_its_commits(
+    mod: ModuleType, _repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.qs.test_task_names import EXEMPT, STANDALONE
+
+    _git(_repo, "checkout", "-q", "-b", "ZZ_7")
+    _commit(_repo, ".qs/settings.json", json.dumps({"project_prefix": "ZZ"}))
+    monkeypatch.chdir(_repo.parent)  # --root names the repository, not the current directory
+    led = Ledger(mod, _repo, capsys, monkeypatch)
+    started = led.start()
+    led.add(_obj([]))
+    led.ok("close-round")
+    assert (_repo / "docs" / "stories" / "ZZ-7.review_ledger.json").is_file()
+    assert not (_repo / LEDGER_REL).exists()
+    assert _git(_repo, "log", "-1", "--format=%s").startswith("ZZ-7:")
+    assert not STANDALONE.search(EXEMPT.sub("", json.dumps(started)))

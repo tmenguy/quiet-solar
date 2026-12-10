@@ -58,18 +58,30 @@ be read, bad arguments, a clean-up step failed: nothing more was touched).
 ``failed`` the failed checks (``name``, ``link``); ``pr`` and ``pr_url``
 the PR.
 
-A ``done`` run also removes the sessions the pipeline started for the
-task (``claude rm``, the record of ``launchers/sessions.py``), except the
-one this run is in (``launchers.claude.is_current_session``, which
-holds across ``/clear``): ``close_session`` is then the command that
-removes it (``claude rm <id>``), for the user's "Close this session?";
-else ``null``. A removal that fails is a warning in ``done``. The guard
-states of the record's sessions are deleted, that one's included. Then
-the run sweeps the repository (QS-498): every background session whose
-worktree is gone is removed — this task's sessions started by hand
-included, once its worktree is removed — and each is a line of ``done``.
+The clean-up runs in this order (QS-521 D15): the remote branch is
+deleted; the sessions the pipeline started for the task (``claude rm``,
+the record of ``launchers/sessions.py``) are removed, except the one this
+run is in (``launchers.claude.is_current_session``, which holds across
+``/clear``); the worktree is removed (or kept); the record is deleted, at
+the path computed before the removal; then the run sweeps the
+repository (QS-498): every background session whose worktree is gone is
+removed — this task's sessions started by hand included — and each is a
+line of ``done``. After the removal nothing runs in the worktree or
+reads the prefix again. ``close_session`` is the command that removes
+the session this run is in (``claude rm <id>``), for the user's "Close
+this session?"; else ``null``. A removal that fails is a warning in
+``done``. The guard states of the record's sessions are deleted, that
+one's included. When the worktree cannot be removed, the run ends
+``error`` with the record kept, holding only the sessions not removed:
+the rerun removes no session twice and still answers ``close_session``.
 After "Keep it open", the session prints :data:`KEPT_OPEN` for the
 worktree removed, or kept.
+
+Project settings that cannot give the prefix (QS-521), read from the main
+checkout before the issue is read from the branch, end the run ``error``
+before anything: the object then also carries ``error`` (``bad project
+settings``, or ``directory not found``) and ``detail``, and nothing is
+printed on stderr.
 
 Exit codes: 0 done · 1 blocked · 2 error · 3 question · 4 waiting.
 """
@@ -91,16 +103,17 @@ from typing import Any
 import cleanup_worktree  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import pr_ready  # type: ignore[import-not-found]
+import project_settings  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 import what_next  # type: ignore[import-not-found]
 
-# Imported here, never inside ``_close_sessions``: by then the worktree this
-# script was loaded from may be removed.
+# Imported here, never inside ``_remove_sessions`` or ``_delete_record``: by
+# then the worktree this script was loaded from may be removed.
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 
-from utils import get_issue_from_branch, output_json, run, run_gh, run_git  # type: ignore[import-not-found]
 from utils import last_line as _last_line  # type: ignore[import-not-found]
+from utils import output_json, run, run_gh, run_git  # type: ignore[import-not-found]
 
 WAIT_S = 180
 ASK_AFTER_S = 1800
@@ -142,6 +155,15 @@ class Stop(Exception):
         super().__init__(message)
         self.status = status
         self.message = message
+
+
+class SettingsStop(Stop):
+    """The project settings cannot give the task's names (QS-521): the run ends ``error`` with ``error`` and
+    ``detail``, the two keys of the stop the other scripts print (``task_names.stop_fields``)."""
+
+    def __init__(self, exc: Exception) -> None:
+        self.fields = task_names.stop_fields(exc)
+        super().__init__("error", f"{self.fields['error']}: {self.fields['detail']}. Nothing was touched.")
 
 
 class _BadArguments(Exception):
@@ -213,7 +235,10 @@ def _command(task: Task, args: argparse.Namespace, *extra: str) -> str:
 
 def resolve_task(work_dir: str | None) -> Task:
     """The worktree, its branch and the main checkout; refuse what is not a task's worktree."""
-    start = Path(work_dir or os.getcwd())
+    try:
+        start = Path(work_dir or os.getcwd())
+    except FileNotFoundError:
+        raise SettingsStop(project_settings.DirectoryNotFound("the current directory no longer exists")) from None
     top = _git(start, "rev-parse", "--show-toplevel") if start.is_dir() else None
     if top is None or top.returncode != 0 or not top.stdout.strip():
         raise Stop("error", f"{start} is not a git work tree")
@@ -225,12 +250,17 @@ def resolve_task(work_dir: str | None) -> Task:
     main_dir = Path(mains[0])
     if worktree.resolve() == main_dir.resolve():
         raise Stop("error", f"{worktree} is the main checkout: run finish-task in the task's worktree")
+    # QS-521: the names of the run, read once from the main checkout; the first call sets the process's project.
+    try:
+        names = task_names.names(main=main_dir)
+    except project_settings.SettingsError as exc:
+        raise SettingsStop(exc) from None
     branch = _git(worktree, "branch", "--show-current").stdout.strip()
-    issue = get_issue_from_branch(branch) if branch else None
+    issue = names.issue_from_branch(branch) if branch else None
     if branch in PROTECTED_BRANCHES or issue is None:
         raise Stop(
             "error",
-            f"the worktree is on '{branch or 'a detached HEAD'}', not on a task branch {task_names.names().branch('<N>')}",
+            f"the worktree is on '{branch or 'a detached HEAD'}', not on a task branch {names.branch('<N>')}",
         )
     return Task(work_dir=worktree, main_dir=main_dir, branch=branch, issue=issue)
 
@@ -423,19 +453,24 @@ def _touches_product(task: Task, pr: dict[str, Any]) -> bool:
     return result.returncode == 0 and any(line.startswith(PRODUCT_PREFIX) for line in result.stdout.splitlines())
 
 
-def _close_sessions(task: Task, done: list[str]) -> str | None:
-    """Remove the sessions the pipeline started for the task, but the one this run is in; delete the record.
+def _remove_sessions(task: Task, done: list[str]) -> tuple[Path | None, str | None]:
+    """Remove the sessions the pipeline started for the task, but the one this run is in; return the record's
+    path and that session's id.
 
-    The session this run is in (``launchers.claude.is_current_session``:
-    its job directory, or ``CLAUDE_CODE_SESSION_ID``) is kept, for the
-    user's "Close this session?", and its id is returned. Each removal, or why it failed, is a line of ``done``. The
+    Called before the worktree is removed (QS-521 D15). The session this
+    run is in (``launchers.claude.is_current_session``: its job directory,
+    or ``CLAUDE_CODE_SESSION_ID``) is kept, for the user's "Close this
+    session?". Each removal, or why it failed, is a line of ``done``. The
     guard state of every session of the record is deleted, the own one's
-    included (QS-498 C9). Never stops the run: the merge and the clean-up
-    are done.
+    included (QS-498 C9). The record then keeps only the sessions not
+    removed, so that a rerun after a failed worktree removal removes no
+    session twice and still finds its own. The path is ``None`` when there
+    is no record, or one that cannot be used: it is kept, being the only
+    list of the task's sessions. Never stops the run.
     """
     path = sessions.record_path(task.main_dir, task.issue)
     if path is None or not path.exists():
-        return None
+        return None, None
     record, problem = sessions.read(path)
     if problem is not None:
         # Kept, not deleted: it is the only list of the task's sessions.
@@ -443,7 +478,7 @@ def _close_sessions(task: Task, done: list[str]) -> str | None:
             f"Warning: the session record {path} could not be used ({problem}), so no session was removed: "
             "list the task's sessions with claude agents and remove each with claude rm <id>."
         )
-        return None
+        return None, None
     own = None
     others = []
     for entry in record["sessions"]:
@@ -457,19 +492,29 @@ def _close_sessions(task: Task, done: list[str]) -> str | None:
     for entry in record["sessions"]:
         # The guard's files sit beside the record (``sessions.sessions_dir``).
         sessions.forget_guard_state(path.parent, entry["id"])
+    removed = set()
     for entry, error in zip(others, errors, strict=True):
         if error is None:
+            removed.add(entry["id"])
             done.append(f"Session removed: {entry['title']}.")
         else:
             done.append(
                 f"Warning: the session {entry['title']} could not be removed ({error}); "
                 f"remove it with claude rm {entry['id']}."
             )
+    # Under the record's lock, from its current content: a hand-off may have added a session meanwhile.
+    sessions.drop_sessions(path, removed)
+    return path, own
+
+
+def _delete_record(path: Path | None, done: list[str]) -> None:
+    """Delete the task's session record, at the path :func:`_remove_sessions` computed before the worktree went."""
+    if path is None:
+        return
     try:
-        path.unlink()
+        path.unlink(missing_ok=True)
     except OSError as exc:
         done.append(f"Warning: the session record {path} could not be deleted ({exc}).")
-    return own
 
 
 def _close_command(own: str | None) -> str | None:
@@ -509,10 +554,11 @@ def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None) -> 
     done: list[str] = []
     try:
         _delete_remote_branch(task, done)
+        record, own = _remove_sessions(task, done)
         _remove_worktree(task, done)
     except Stop as stop:
         return _stopped(stop, [facts[0], *done], pr, done)
-    own = _close_sessions(task, done)
+    _delete_record(record, done)
     done.extend(claude_launcher.sweep_and_warn(task.main_dir))
     return _result(
         "done",
@@ -547,6 +593,7 @@ def after_merge(
     release = _touches_product(task, pr)
     try:
         _delete_remote_branch(task, done)
+        record, own = _remove_sessions(task, done)
         if args.keep_worktree:
             done.append(f"Worktree kept, with its local work: {task.work_dir}")
         else:
@@ -554,7 +601,7 @@ def after_merge(
     except Stop as stop:
         return _stopped(stop, [merged, *done], pr, done)
 
-    own = _close_sessions(task, done)
+    _delete_record(record, done)
     done.extend(claude_launcher.sweep_and_warn(task.main_dir))
     parts = ["\n".join([merged, *done]), unblocked]
     if release:
@@ -694,6 +741,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_CODES["error"]
     try:
         result = finish(args)
+    except SettingsStop as stop:
+        result = {**_result(stop.status, stop.message), **stop.fields}
     except Stop as stop:
         result = _result(stop.status, stop.message)
     except Exception as exc:  # noqa: BLE001 — every outcome is a JSON object

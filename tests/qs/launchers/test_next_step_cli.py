@@ -19,6 +19,13 @@ SCRIPTS_QS = Path(__file__).resolve().parents[3] / "scripts" / "qs"
 NEXT_STEP_PY = SCRIPTS_QS / "next_step.py"
 
 
+def _work_dir(tmp_path: Path) -> str:
+    """An existing work dir, outside any repository: a directory that does not exist stops the script (QS-521 D14)."""
+    work = tmp_path / "work"
+    work.mkdir(exist_ok=True)
+    return str(work)
+
+
 def _run(args: list[str], *, cwd: str | None = None) -> subprocess.CompletedProcess[str]:
     """Run ``next_step.py`` with the given args."""
     return subprocess.run(
@@ -34,7 +41,7 @@ def test_valid_phase_emits_payload_and_exits_zero(tmp_path: Path) -> None:
     result = _run(
         [
             "--next-cmd", "create-plan",
-            "--work-dir", "/tmp/work",
+            "--work-dir", _work_dir(tmp_path),
             "--issue", "42",
             "--title", "Fix bug",
         ],
@@ -107,7 +114,7 @@ def test_slash_form_accepted_for_back_compat(tmp_path: Path) -> None:
     result = _run(
         [
             "--next-cmd", "/create-plan",
-            "--work-dir", "/tmp/work",
+            "--work-dir", _work_dir(tmp_path),
             "--issue", "42",
             "--title", "Fix bug",
         ],
@@ -123,7 +130,7 @@ def test_unknown_phase_emits_error_json_and_exits_nonzero(tmp_path: Path) -> Non
     result = _run(
         [
             "--next-cmd", "bogus-phase",
-            "--work-dir", "/tmp/work",
+            "--work-dir", _work_dir(tmp_path),
             "--issue", "42",
             "--title", "Fix bug",
         ],
@@ -151,7 +158,7 @@ def test_every_known_phase_resolves(phase: str, tmp_path: Path) -> None:
     result = _run(
         [
             "--next-cmd", phase,
-            "--work-dir", "/tmp/work",
+            "--work-dir", _work_dir(tmp_path),
             "--issue", "42",
             "--title", "Title",
         ],
@@ -187,7 +194,7 @@ def test_empty_or_whitespace_next_cmd_rejected(bad_next_cmd: str, tmp_path: Path
     result = _run(
         [
             "--next-cmd", bad_next_cmd,
-            "--work-dir", "/tmp/work",
+            "--work-dir", _work_dir(tmp_path),
             "--issue", "42",
             "--title", "Title",
         ],

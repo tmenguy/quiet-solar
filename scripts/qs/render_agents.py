@@ -31,6 +31,11 @@ Every task name comes from ``task_names.py``; a template never writes the
 prefix: it uses ``[[ project_prefix ]]`` and the ``*_form`` placeholders.
 The variables are listed in ``docs/workflow/agent-templates.md``.
 
+The CLI exits 0 on success, 1 on a render error (``error: …`` on
+stderr), and 2 when the project settings cannot give the prefix (QS-521:
+the JSON stop ``bad project settings``, or ``directory not found`` for a
+``--work-dir`` that does not exist, its line on stderr).
+
 """
 
 from __future__ import annotations
@@ -178,7 +183,9 @@ def build_render_context(
     ``bound=True`` forces the task-bound render.
 
     Every task name — the issue read from the branch included — comes from
-    ``names``; ``None`` means the project's, ``task_names.names()``.
+    ``names``; ``None`` means the names of ``work_dir``'s project,
+    ``task_names.names(work_dir)``. A ``project_settings.SettingsError`` it
+    raises is raised as :class:`RenderError`, with the same message.
 
     The ``task_*`` keys are what the templates print: the bound task's
     value, or a readable placeholder when no task is bound.
@@ -191,7 +198,13 @@ def build_render_context(
     ID, a bare alias) is emitted verbatim — the caller owns its validity.
     """
     work_dir = str(work_dir)
-    names = task_names.names() if names is None else names
+    if names is None:
+        import project_settings  # type: ignore[import-not-found]  # noqa: PLC0415
+
+        try:
+            names = task_names.names(work_dir)
+        except project_settings.SettingsError as exc:
+            raise RenderError(str(exc)) from exc
     branch = _current_branch(work_dir)
 
     if issue is None and bound is not False:
@@ -431,10 +444,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Worktree to render into (default: current working directory).",
     )
     args = parser.parse_args(argv)
+    # Without --work-dir, the current directory; one that is gone stops here (QS-521 D14), before os.getcwd().
+    names = task_names.require_names(args.work_dir or None)
     work_dir = args.work_dir or os.getcwd()
 
     try:
-        written = render_all(work_dir)
+        written = render_all(work_dir, context=build_render_context(work_dir, names=names))
     except RenderError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

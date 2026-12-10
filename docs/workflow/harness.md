@@ -119,11 +119,16 @@ finish, are removed then. Those the sweep could not remove are
 forgotten by a setup that creates a fresh worktree, each named with its
 `claude rm <id>` in a warning.
 
-When the finish ends `done`, it removes every recorded session but the
-one it runs in (`claude rm <id>`, which never touches the worktree) and
-deletes the record. A removal that fails is a warning in the report,
-with its `claude rm <id>`; a record that cannot be read is kept, and the
-report says that no session was removed. Its JSON then carries
+When the finish ends `done`, it has removed every recorded session but
+the one it runs in (`claude rm <id>`, which never touches the worktree)
+and deleted the record (QS-521 D15): it removes the sessions before the
+worktree, then deletes the record, then sweeps. A removal that fails is
+a warning in the report, with its `claude rm <id>`; a record that cannot
+be read is kept, and the report says that no session was removed. When
+the worktree cannot be removed, the run ends `error` with the other
+sessions already removed and the record kept, holding only the sessions
+not removed: the rerun removes no session twice and still offers to
+close the one it runs in. Its JSON then carries
 `close_session`, the command that removes that last session; the
 session asks "Close this session?" after printing the report. Kept open
 (the answer "Keep it open", or no answer), it stays listed until the
@@ -148,8 +153,12 @@ sessions included), it is a background session named
 exists, and sits in one of this repository's worktrees directories —
 the default `<main>-worktrees/` or the one the project settings give
 now ([project-settings.md](project-settings.md)) — and it is not the
-session the sweep runs in. Settings that cannot be read leave the
-default directory alone in that list; the sweep still never raises. Each ghost is removed with
+session the sweep runs in. Settings whose `worktrees_dir` cannot be
+read leave the default directory alone in that list; the sweep still
+never raises. A tracked settings file that cannot give the prefix
+(`project_prefix`, [project-settings.md](project-settings.md)) stops the
+script before it sweeps: `sweep_sessions.py`, the setup, the hand-off
+and the finish exit with `bad project settings`. Each ghost is removed with
 `claude rm <id>` and leaves its task's record. A session of another
 kind, another name or another directory is never touched; a session the
 user renamed no longer matches. A listing that cannot be read removes
