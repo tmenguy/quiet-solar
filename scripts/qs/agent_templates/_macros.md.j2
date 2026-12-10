@@ -253,7 +253,7 @@ every finding and decision of this review. Only
 `--issue [[ task_issue ]]` and prints JSON. A `hint` in an answer is the next
 thing to do. Exit 1 is a refusal (`{"error": …}`): follow its `hint`, and
 when it has none, stop and show the error to the user. Exit 2 is a
-corrupt ledger: stop and show it.
+corrupt ledger or bad project settings: stop and show it.
 
 [[ ask_format() ]]
 

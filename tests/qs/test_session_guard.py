@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from tests.qs.conftest import FakeClaude
+from tests.qs.conftest import FakeClaude, write_settings
 
 SID = "aaaa1111"
 FULL = f"{SID}-394c-4003-8f18-00aa9692ed24"
@@ -430,3 +430,137 @@ def test_a_clear_before_any_recorded_process_registers_nothing(guard: Guard) -> 
     assert guard.cleared() is None
     assert guard.state() == "connected"
     assert guard.files() == [SID]
+
+
+# --------------------------------------------------------------------------- #
+# QS-521 AC-7 — the guard and the project's prefix
+# --------------------------------------------------------------------------- #
+
+
+def _zz_project(tmp_path: Path, name: str, settings: str) -> Path:
+    """A main checkout named ``name`` whose tracked settings file holds ``settings``."""
+    project = tmp_path / "work" / name
+    project.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(project)], check=True)
+    write_settings(project, settings)
+    return project
+
+
+def _run_guard(monkeypatch: pytest.MonkeyPatch, project: Path | str, session: str | None = FULL) -> int:
+    import session_guard  # type: ignore[import-not-found]
+
+    if session is None:
+        monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    else:
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", session)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
+    monkeypatch.setenv("CLAUDE_PID", PID)
+    monkeypatch.delenv("CLAUDE_CODE_BRIDGE_SESSION_ID", raising=False)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"hook_event_name": "PreToolUse", "session_id": FULL})))
+    return session_guard.main()
+
+
+def _watch_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    import project_settings  # type: ignore[import-not-found]
+
+    seen: list[str] = []
+    real_run = subprocess.run
+    real_prefix = project_settings.project_prefix
+
+    def run(cmd: Any, *a: Any, **k: Any) -> Any:
+        seen.append(f"command {cmd}")
+        return real_run(cmd, *a, **k)
+
+    def prefix(main: Any) -> Any:
+        seen.append(f"read {main}")
+        return real_prefix(main)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(project_settings, "project_prefix", prefix)
+    return seen
+
+
+@pytest.mark.real_task_names
+@pytest.mark.parametrize(("name", "session"), [("ZZ_7", None), ("quiet-solar", FULL)])
+def test_the_guard_reads_nothing_outside_a_task_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], name: str, session: Any
+) -> None:
+    project = _zz_project(tmp_path, name, "not json")
+    seen = _watch_reads(monkeypatch)
+    assert _run_guard(monkeypatch, project, session) == 0
+    assert seen == []
+    assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.real_task_names
+def test_bad_settings_leave_the_guard_at_exit_0(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    removed: list[str] = []
+    monkeypatch.setattr(claude_launcher, "remove_session_detached", removed.append)
+    project = _zz_project(tmp_path, "ZZ_7", "not json")
+    record = Path(os.environ["QS_SESSIONS_DIR"])
+    sessions = _sessions()
+    rec = sessions.empty()
+    sessions.add_session(rec, phase="implement-task", id=SID, session_id=FULL, title="ZZ_7 implem a b")
+    sessions.save(record / "ZZ_7.json", rec)
+    sessions.write_guard_state(record, SID, "connected")
+    assert _run_guard(monkeypatch, project) == 0
+    assert removed == []
+    assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.real_task_names
+def test_the_guard_removes_an_archived_session_under_another_prefix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    removed: list[str] = []
+    monkeypatch.setattr(claude_launcher, "remove_session_detached", removed.append)
+    project = _zz_project(tmp_path, "ZZ_7", json.dumps({"project_prefix": "ZZ"}))
+    directory = Path(os.environ["QS_SESSIONS_DIR"])
+    sessions = _sessions()
+    rec = sessions.empty()
+    sessions.add_session(rec, phase="implement-task", id=SID, session_id=FULL, title="ZZ_7 implem a b")
+    sessions.save(directory / "ZZ_7.json", rec)
+    sessions.write_guard_state(directory, SID, "connected")
+    assert _run_guard(monkeypatch, project) == 2
+    assert removed == [SID]
+    assert capsys.readouterr().err.strip() == ARCHIVED_TEXT
+    assert [notice["issue"] for notice in _notices(directory)] == [7]
+
+
+def _notices(directory: Path) -> list[dict]:
+    path = directory / "notices.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+@pytest.mark.real_task_names
+def test_the_guard_ignores_another_prefix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    removed: list[str] = []
+    monkeypatch.setattr(claude_launcher, "remove_session_detached", removed.append)
+    project = _zz_project(tmp_path, "QS_7", json.dumps({"project_prefix": "ZZ"}))
+    directory = Path(os.environ["QS_SESSIONS_DIR"])
+    sessions = _sessions()
+    rec = sessions.empty()
+    sessions.add_session(rec, phase="implement-task", id=SID, session_id=FULL, title="QS_7 implem a b")
+    sessions.save(directory / "QS_7.json", rec)
+    sessions.write_guard_state(directory, SID, "connected")
+    assert _run_guard(monkeypatch, project) == 0
+    assert removed == []
+    assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.real_task_names
+def test_a_task_directory_that_is_gone_leaves_the_guard_at_exit_0(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run_guard(monkeypatch, tmp_path / "gone" / "ZZ_7") == 0
+    assert capsys.readouterr() == ("", "")

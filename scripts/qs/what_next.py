@@ -31,8 +31,9 @@ merge, before GitHub closes the issue).
 
 Output: JSON ``{"unblocked", "roots", "still_blocked", "pick", "table",
 "warnings"}`` — or, with ``--text``, the ``table`` alone. Exit codes: 0 =
-done; 2 = bad arguments, or the issues could not be read — both print an
-``{"error", "detail"}`` object, whatever the flags.
+done; 2 = bad arguments, the issues could not be read, or the project
+settings cannot give the prefix (QS-521, ``bad project settings``) — each
+prints an ``{"error", "detail"}`` object, whatever the flags.
 """
 
 from __future__ import annotations
@@ -253,6 +254,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except _BadArguments as exc:
         output_json({"error": "bad arguments", "detail": str(exc)})
         return 2
+    task_names.require_names()
     try:
         issues = issue_links.read_open_issues()
     except _READ_ERRORS as exc:

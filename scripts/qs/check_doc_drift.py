@@ -21,8 +21,9 @@ script:
        Doc-OK: <doc path> — <reason>
 
 The story is ``--story``, or ``docs/stories/QS-<N>.story.md`` found from
-the ``QS_<N>`` branch (``--branch``, default the current branch). With no
-story, only a modified doc satisfies.
+the ``QS_<N>`` branch (``--branch``, default the current branch), the
+prefix being the project's (``task_names.py``). With no story, only a
+modified doc satisfies.
 
 This is a correspondence table, not a reading: it says which docs
 describe the touched files, not whether a doc must really change. That
@@ -34,7 +35,10 @@ Exit codes:
     1 — drift detected (covered source changed, covering doc neither
         modified nor declared ``Doc-OK``)
     2 — malformed frontmatter, missing ``covers:`` path, non-existent
-        ``--repo-root`` or ``--story``
+        ``--repo-root`` or ``--story``; or, when a doc drifted, no
+        ``--story`` was given and the branch is shaped like a task's,
+        project settings that cannot give the prefix (the JSON stop
+        ``bad project settings`` on stdout, its line on stderr)
 
 When both stale docs and malformed/missing covers are present, **exit 2
 wins**: drift is reported only when the doc tree is internally
@@ -94,10 +98,6 @@ TRACKED_PREFIX = "custom_components/quiet_solar/"
 # --cached`` returns; short enough that an index-lock-contention hang
 # can't stall the caller indefinitely.
 GIT_TIMEOUT_S = 30
-
-# The forms a message and the help write for the task's branch and story.
-_BRANCH_FORM = task_names.names().branch("<N>")
-_STORY_FORM = task_names.names().story_path("<N>")
 
 # The line by which a task's story declares a doc not
 # concerned by the change. The separator is an em dash; a plain dash is
@@ -483,7 +483,7 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help=(
             "The task's story file, read for ``Doc-OK: <doc path> — <reason>`` "
-            f"lines. Default: {_STORY_FORM} of the {_BRANCH_FORM} branch."
+            "lines. Default: the story of the task whose branch is --branch (<prefix>_<N>)."
         ),
     )
     parser.add_argument(
@@ -534,7 +534,11 @@ def main(argv: list[str] | None = None) -> int:
     drifted = _detect_drift(source_to_docs, modified, repo_root)
     # The story only matters when a doc drifted: a clean run asks git nothing.
     if drifted and story is None:
-        story = _find_story(repo_root, args.branch if args.branch is not None else _current_branch(repo_root))
+        branch = args.branch if args.branch is not None else _current_branch(repo_root)
+        # QS-521: only a branch shaped like a task's needs the project's names.
+        if task_names.is_task_dir_shape(branch.strip()):
+            task_names.require_names(repo_root)
+            story = _find_story(repo_root, branch)
     declared_ok = _doc_ok_lines(story, repo_root) if story is not None else {}
     stale = {doc: sources for doc, sources in drifted.items() if _rel(doc) not in declared_ok}
     story_rel = _rel(story) if story is not None and story.is_relative_to(repo_root) else str(story or "")
@@ -573,7 +577,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"(sources: {', '.join(item['stale_sources'])}; "
                 f"last_verified={item['last_verified']})"
             )
-            where = story_rel or f"the task's story ({_STORY_FORM}, on a {_BRANCH_FORM} branch)"
+            where = story_rel or "the task's story (found from a <prefix>_<N> task branch)"
             print(f"  either update {item['doc']} in this change set,")
             print(f"  or declare it not concerned with one line in {where}:")
             print(f"    Doc-OK: {item['doc']} — <why the doc stays true>")

@@ -90,6 +90,25 @@ def _add_scripts_qs_to_syspath() -> Iterator[None]:
             sys.path.remove(path_str)
 
 
+@pytest.fixture(autouse=True)
+def _task_names_without_reads(
+    request: pytest.FixtureRequest, _add_scripts_qs_to_syspath: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QS-521: the process's project is forgotten, and the in-process ``task_names.names`` answers the ``QS``
+    names with no git command and no file read — unless the test carries the marker ``real_task_names``.
+
+    The many tests that replace ``subprocess.run`` with a fake that refuses an unexpected git command stay
+    as they are. A script a test runs as a subprocess reads the real settings.
+    """
+    import task_names  # type: ignore[import-not-found]
+
+    monkeypatch.setattr(task_names, "_project", None)
+    if request.node.get_closest_marker("real_task_names") is None:
+        monkeypatch.setattr(
+            task_names, "names", lambda where=None, *, main=None: task_names.TaskNames(task_names.PROJECT_PREFIX)
+        )
+
+
 # --------------------------------------------------------------------------- #
 # QS-498 AC-17 — no test reaches a real session or the real sessions directory
 # --------------------------------------------------------------------------- #
@@ -211,3 +230,25 @@ def git_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     repo.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     return repo
+
+
+def git_commit_all(repo: Path, message: str = "init") -> None:
+    """Commit everything in ``repo``, as a fixed author."""
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            message,
+        ],
+        check=True,
+    )

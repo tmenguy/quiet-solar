@@ -821,3 +821,40 @@ def test_render_context_carries_the_phase_words(tmp_path) -> None:
     ctx = render_agents.build_render_context(tmp_path, bound=False, fetch=False)
     assert ctx["phase_words"] == PHASE_WORD
     assert ctx["phase_words"] is not PHASE_WORD
+
+
+# ---------------------------------------------------------------------------
+# QS-521 — the names of the work dir's project
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.real_task_names
+def test_the_render_reads_the_prefix_of_the_work_dirs_project(git_main: Path, tmp_path: Path) -> None:
+    """AC-5: ``names=None`` is the project of ``work_dir``, read through its main checkout."""
+    from tests.qs.conftest import git_commit_all, write_settings
+
+    write_settings(git_main, {"project_prefix": "ZZ"})
+    git_commit_all(git_main)
+    work = git_main.parent / "repo-worktrees" / "ZZ_7"
+    subprocess.run(["git", "-C", str(git_main), "worktree", "add", "-q", "-b", "ZZ_7", str(work)], check=True)
+    ctx = r.build_render_context(work, title="T", labels=["kind:feature", "target:factory"], fetch=False)
+    assert ctx["issue"] == 7
+    out = tmp_path / "out"
+    r.render_all(work, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
+    texts = {f.name: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
+    assert {name: STANDALONE.findall(text) for name, text in texts.items() if STANDALONE.search(text)} == {}
+    plan = texts["qs-create-plan.md"]
+    assert "ZZ_7" in plan
+    assert "docs/stories/ZZ-7.story.md" in plan
+    assert "docs/stories/ZZ-7.plan-review.md" in plan
+
+
+@pytest.mark.real_task_names
+def test_bad_settings_are_a_render_error(git_main: Path) -> None:
+    """AC-8: the message holds the file's path."""
+    from tests.qs.conftest import write_settings
+
+    path = write_settings(git_main, "not json")
+    with pytest.raises(r.RenderError) as exc:
+        r.build_render_context(git_main, fetch=False)
+    assert str(path) in str(exc.value)

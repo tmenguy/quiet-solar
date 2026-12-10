@@ -8,8 +8,9 @@ Output: JSON with issue number, title, body, labels, state, the parsed
 lane axes (``kind``/``target``/``lane``) and ``declaration_complete``.
 The axis parsing and the declaration truth table live in :mod:`targets`.
 
-Exit codes: 0 = done; 2 = bad arguments, or the issue could not be read
-(an ``{"error", "detail"}`` object).
+Exit codes: 0 = done; 2 = bad arguments, the issue could not be read, or
+the project settings cannot give the prefix (QS-521, ``bad project
+settings``) — an ``{"error", "detail"}`` object.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Fetch GitHub issue details")
     parser.add_argument("--issue", required=True, type=int, help="GitHub issue number")
     args = parser.parse_args()
+    task_names.require_names()
 
     try:
         data = read_issue(args.issue, "number,title,body,labels,state")

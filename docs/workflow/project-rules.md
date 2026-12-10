@@ -16,7 +16,7 @@ rules) at the start of a session. Everything else is read on demand:
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |
-| [project-settings.md](project-settings.md) | you change where the task worktrees go, or add a project setting (`.qs/settings.json`) |
+| [project-settings.md](project-settings.md) | you change where the task worktrees go or the prefix of the task names, or add a project setting (`.qs/settings.json`) |
 
 ## Sources of truth
 
@@ -31,7 +31,9 @@ rules) at the start of a session. Everything else is read on demand:
   `scripts/qs/review_ledger.py`.
 - Every task name — branch, worktree directory, session name, story,
   ledger and plan-review paths, commit subject — is built by
-  `scripts/qs/task_names.py` from the project's prefix (`QS`). No other
+  `scripts/qs/task_names.py` from the project's prefix, the setting
+  `project_prefix` of `.qs/settings.json` (`QS`,
+  [project-settings.md](project-settings.md)). No other
   script, no agent template and no shell script writes the prefix: they
   take their names from that module, or from the render variables
   ([agent-templates.md](agent-templates.md)). The gate enforces it

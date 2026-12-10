@@ -182,7 +182,8 @@ repeat:  review_ledger.py next-round   →   do its `action`
 A fresh implement session on a branch that already has a PR resumes the
 loop from the ledger: `next-round` says where it stands. An answer may
 carry a `hint`: it is the next thing to do. Exit 1 is a refusal with an
-`error`, exit 2 a corrupt ledger.
+`error`, exit 2 a corrupt ledger or project settings that cannot give
+the prefix ([project-settings.md](project-settings.md)).
 
 ### Stop rule
 

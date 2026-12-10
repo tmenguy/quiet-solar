@@ -46,6 +46,7 @@ from typing import Any
 
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
+import task_names  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
@@ -237,6 +238,7 @@ def build_context() -> dict:
 
 def main() -> None:
     argparse.ArgumentParser(description="Discover the current task's context.").parse_args()
+    task_names.require_names()
     output_json(build_context())
     sys.exit(0)
 

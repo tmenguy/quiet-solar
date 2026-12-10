@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 
 from tests.qs._fake_github import FakeGitHub
-from tests.qs.conftest import FakeClaude
+from tests.qs.conftest import FakeClaude, write_settings
 
 ISSUE = 42
 BRANCH = "QS_42"
@@ -73,6 +73,7 @@ class World:
     origin: Path
     main: Path
     work: Path
+    branch: str = BRANCH
 
     def git(self, *args: str, cwd: Path | None = None) -> str:
         result = subprocess.run(["git", *args], cwd=str(cwd or self.main), capture_output=True, text=True, check=True)
@@ -83,7 +84,7 @@ class World:
         return set(out.split())
 
     def branch_head(self) -> str:
-        return self.git("rev-parse", f"refs/heads/{BRANCH}", cwd=self.origin)
+        return self.git("rev-parse", f"refs/heads/{self.branch}", cwd=self.origin)
 
     def commit(self, name: str, cwd: Path | None = None) -> str:
         where = cwd or self.work
@@ -109,7 +110,11 @@ class World:
         return [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
 
 
-def make_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
+def make_world(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, branch: str = BRANCH, settings: str | None = None
+) -> World:
+    """The throwaway repository, its task worktree on ``branch``; ``settings``, when given, is the main
+    checkout's tracked ``.qs/settings.json``."""
     root = tmp_path.resolve()
     gitconfig = root / "gitconfig"
     gitconfig.write_text("[user]\n\tname = QS Test\n\temail = qs@example.invalid\n[init]\n\tdefaultBranch = main\n")
@@ -118,7 +123,9 @@ def make_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
     monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
         monkeypatch.delenv(key, raising=False)
-    world = World(root=root, origin=root / "origin.git", main=root / "repo", work=root / "repo-worktrees" / BRANCH)
+    world = World(
+        root=root, origin=root / "origin.git", main=root / "repo", work=root / "repo-worktrees" / branch, branch=branch
+    )
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(world.origin)], check=True)
     subprocess.run(["git", "clone", "-q", str(world.origin), str(world.main)], check=True, capture_output=True)
     (world.main / ".gitignore").write_text(".testmondata*\n*.log\n.gate-*\n.rendered\n")
@@ -126,12 +133,14 @@ def make_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
     scripts.mkdir(parents=True)
     (scripts / "quality_gate.py").write_text(GATE_STUB)
     (scripts / "render_agents.py").write_text(RENDER_STUB)
+    if settings is not None:
+        write_settings(world.main, settings)
     world.git("add", "-A")
     world.git("commit", "-q", "-m", "base")
     world.git("push", "-q", "-u", "origin", "main")
-    world.git("worktree", "add", "-q", "-b", BRANCH, str(world.work), "origin/main")
+    world.git("worktree", "add", "-q", "-b", branch, str(world.work), "origin/main")
     world.commit("feature.txt")
-    world.git("push", "-q", "-u", "origin", BRANCH, cwd=world.work)
+    world.git("push", "-q", "-u", "origin", branch, cwd=world.work)
     (world.work / ".testmondata").write_text("the worktree's baseline")
     return world
 
@@ -186,8 +195,9 @@ class FakeGh:
         """The PR is merged on GitHub: a merge commit on the origin's main."""
         origin = self.world.origin
         self.merged_head = self.world.branch_head()
-        tree = self.world.git("merge-tree", "--write-tree", "main", BRANCH, cwd=origin).splitlines()[0]
-        commit = self.world.git("commit-tree", tree, "-p", "main", "-p", BRANCH, "-m", f"Merge #{PR}", cwd=origin)
+        branch = self.world.branch
+        tree = self.world.git("merge-tree", "--write-tree", "main", branch, cwd=origin).splitlines()[0]
+        commit = self.world.git("commit-tree", tree, "-p", "main", "-p", branch, "-m", f"Merge #{PR}", cwd=origin)
         self.world.git("update-ref", "refs/heads/main", commit, cwd=origin)
         self.state = "MERGED"
 
@@ -221,7 +231,7 @@ class FakeGh:
         return subprocess.CompletedProcess(cmd, rc, out, err)
 
     def _pr_list(self, cmd: list[str]) -> Response:
-        assert cmd[3:7] == ["--head", BRANCH, "--state", "all"], cmd
+        assert cmd[3:7] == ["--head", self.world.branch, "--state", "all"], cmd
         if "list" in self.refuse:
             return (1, "", "gh: Bad Gateway (HTTP 502)")
         return ok([{"number": PR, "url": PR_URL, "state": self.state}] if self.exists else [])
@@ -236,7 +246,7 @@ class FakeGh:
                 "mergeable": self.mergeable,
                 "mergeStateStatus": "DIRTY" if self.mergeable == "CONFLICTING" else "CLEAN",
                 "headRefOid": self.head(),
-                "headRefName": BRANCH,
+                "headRefName": self.world.branch,
             }
         )
 
@@ -277,12 +287,15 @@ class Env:
 
 @pytest.fixture
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
+    return make_env(make_world(tmp_path, monkeypatch), monkeypatch)
+
+
+def make_env(world: World, monkeypatch: pytest.MonkeyPatch) -> Env:
     import finish_task  # type: ignore[import-not-found]
     import pr_ready  # type: ignore[import-not-found]
 
     import utils  # type: ignore[import-not-found]
 
-    world = make_world(tmp_path, monkeypatch)
     # finish_task changes the process's directory: this restores it afterwards.
     monkeypatch.chdir(world.root)
     fake = FakeGh(world, utils.run)
@@ -1135,3 +1148,217 @@ def test_the_finish_never_sweeps_its_own_cleared_session(
     assert out["status"] == "done"
     assert env.removed == ["aaaa1111"]
     assert out["close_session"] == "claude rm bbbb2222"
+
+
+# --------------------------------------------------------------------------- #
+# QS-521 AC-13 — another prefix, and the order of the clean-up (D15)
+# --------------------------------------------------------------------------- #
+
+ZZ_PLAN = {"phase": "create-plan", "id": "aaaa1111", "session_id": "aaaa1111-full", "title": "ZZ_7 plan a b"}
+ZZ_IMPLEM = {"phase": "implement-task", "id": "bbbb2222", "session_id": "bbbb2222-full", "title": "ZZ_7 implem a b"}
+
+
+@dataclass
+class Order:
+    """What happened around the worktree's removal."""
+
+    events: list[str] = field(default_factory=list)
+    after_removal: list[str] = field(default_factory=list)  # what touched the worktree or the prefix afterwards
+    removed_worktree: bool = False
+
+
+@pytest.fixture
+def zz_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
+    world = make_world(tmp_path, monkeypatch, branch="ZZ_7", settings=json.dumps({"project_prefix": "ZZ"}))
+    env = make_env(world, monkeypatch)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bbbb2222-full")
+    return env
+
+
+def _zz_record(env: Env) -> Path:
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    path = Path(os.environ["QS_SESSIONS_DIR"]) / "ZZ_7.json"
+    assert sessions.save(path, {"short_name": "a b", "sessions": [ZZ_PLAN, ZZ_IMPLEM]})
+    return path
+
+
+def _watch(env: Env, monkeypatch: pytest.MonkeyPatch, record: Path) -> Order:
+    """Log the session removals, the worktree's removal and what runs after it."""
+    import cleanup_worktree  # type: ignore[import-not-found]
+    import project_settings  # type: ignore[import-not-found]
+    import task_names  # type: ignore[import-not-found]
+
+    order = Order()
+    work = str(env.world.work)
+    remove_session = env.module.claude_launcher.remove_session
+
+    def logged_remove_session(session: str, timeout: int = 0) -> str | None:
+        order.events.append(f"rm {session}")
+        return remove_session(session, timeout)
+
+    real_remove = cleanup_worktree.remove_worktree
+
+    def remove_worktree(work_dir: Path) -> str | None:
+        order.events.append(f"worktree (record {'kept' if record.exists() else 'gone'})")
+        error = real_remove(work_dir)
+        order.removed_worktree = not env.world.work.exists()
+        return error
+
+    real_run = subprocess.run
+
+    def run(cmd: Any, *a: Any, **k: Any) -> Any:
+        if order.removed_worktree:
+            words = [str(word) for word in cmd] if isinstance(cmd, list) else [str(cmd)]
+            if any(work in word for word in words) or work in str(k.get("cwd") or os.getcwd()):
+                order.after_removal.append(f"command {words}")
+        return real_run(cmd, *a, **k)
+
+    real_prefix = project_settings.project_prefix
+    real_names = task_names.names
+
+    def project_prefix(main: Any) -> Any:
+        if order.removed_worktree:
+            order.after_removal.append(f"project_prefix({main})")
+        return real_prefix(main)
+
+    def names(where: Any = None, *, main: Any = None) -> Any:
+        if order.removed_worktree and (where is not None or main is not None):
+            order.after_removal.append(f"names({where}, main={main})")
+        return real_names(where, main=main)
+
+    def unlink(self: Path, *a: Any, **k: Any) -> None:
+        if self == record:
+            order.events.append("record deleted")
+        real_unlink(self, *a, **k)
+
+    real_unlink = Path.unlink
+    monkeypatch.setattr(env.module.claude_launcher, "remove_session", logged_remove_session)
+    monkeypatch.setattr(cleanup_worktree, "remove_worktree", remove_worktree)
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(project_settings, "project_prefix", project_prefix)
+    monkeypatch.setattr(task_names, "names", names)
+    monkeypatch.setattr(Path, "unlink", unlink)
+    return order
+
+
+@pytest.mark.real_task_names
+@pytest.mark.parametrize("path_name", ["merge", "abandon"])
+def test_the_sessions_go_before_the_worktree_and_the_record_after_it(
+    zz_env: Env, capsys, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch, path_name: str
+) -> None:
+    env = zz_env
+    record = _zz_record(env)
+    ghost = {"id": "cccc3333", "kind": "background", "name": "ZZ_7 plan by hand", "cwd": str(env.world.work)}
+    fake_claude.agents([ghost])
+    if path_name == "abandon":
+        env.gh.exists = False
+    order = _watch(env, monkeypatch, record)
+    out = finish(env, capsys)
+    assert out["status"] == "done", out
+    assert order.events == ["rm aaaa1111", "worktree (record kept)", "record deleted", "rm cccc3333"]
+    assert order.after_removal == []
+    assert "Session removed: ZZ_7 plan a b." in out["done"]
+    assert out["close_session"] == "claude rm bbbb2222"
+    assert not record.exists()
+    assert not env.world.work.exists()
+
+
+@pytest.mark.real_task_names
+def test_a_failed_worktree_removal_keeps_the_record_for_the_rerun(
+    zz_env: Env, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import cleanup_worktree  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    env = zz_env
+    record = _zz_record(env)
+    real_remove = cleanup_worktree.remove_worktree
+    monkeypatch.setattr(cleanup_worktree, "remove_worktree", lambda work_dir: "refusing to remove it: no proof")
+    out = finish(env, capsys)
+    assert out["status"] == "error"
+    assert env.removed == ["aaaa1111"]
+    assert record.exists()
+    assert [entry["id"] for entry in sessions.read(record)[0]["sessions"]] == ["bbbb2222"]
+
+    monkeypatch.setattr(cleanup_worktree, "remove_worktree", real_remove)
+    out = finish(env, capsys)
+    assert out["status"] == "done", out
+    assert env.removed == ["aaaa1111"]
+    assert not any("session" in line.lower() and "could not" in line for line in out["done"])
+    assert out["close_session"] == "claude rm bbbb2222"
+    assert not record.exists()
+
+
+@pytest.mark.real_task_names
+def test_keep_worktree_removes_the_sessions_and_deletes_the_record(zz_env: Env, capsys) -> None:
+    env = zz_env
+    record = _zz_record(env)
+    env.gh.merge_now()
+    out = finish(env, capsys, "--keep-worktree")
+    assert out["status"] == "done", out
+    assert env.removed == ["aaaa1111"]
+    assert env.world.work.is_dir()
+    assert not record.exists()
+    assert out["close_session"] == "claude rm bbbb2222"
+
+
+@pytest.mark.real_task_names
+def test_the_finish_reads_the_issue_with_the_main_checkouts_prefix(zz_env: Env, capsys) -> None:
+    env = zz_env
+    env.gh.exists = False
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert "ZZ_7 has no PR." in out["message"]
+
+
+@pytest.mark.real_task_names
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("settings.json", "not json"),
+        ("settings.json", '{"project_prefix": "7x"}'),
+        ("settings.local.json", '{"project_prefix": "ZZ"}'),
+    ],
+)
+def test_bad_settings_stop_the_finish_before_anything(env: Env, capsys, name: str, content: str) -> None:
+    """AC-6: status ``error``, every key and ``error``/``detail``, exit 2, nothing on stderr, nothing touched."""
+    path = env.world.main / ".qs" / name
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(content)
+    rc = env.module.main(["--work-dir", str(env.world.work)])
+    captured = capsys.readouterr()
+    out = json.loads(captured.out)
+    assert rc == 2
+    assert set(out) == KEYS | {"error", "detail"}
+    assert out["status"] == "error"
+    assert out["error"] == "bad project settings"
+    assert out["detail"].startswith(str(path))
+    assert str(path) in out["message"]
+    assert captured.err == ""
+    assert env.gh.gh == []
+    assert_untouched(env)
+
+
+@pytest.mark.real_task_names
+def test_a_session_added_meanwhile_stays_in_the_kept_record(zz_env: Env, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review F-001: the record is trimmed under its lock from its current content, not from the copy read first."""
+    import cleanup_worktree  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    env = zz_env
+    record = _zz_record(env)
+    late = {"phase": "implement-task", "id": "dddd4444", "session_id": "dddd4444-full", "title": "ZZ_7 implem late"}
+    remove_session = env.module.claude_launcher.remove_session
+
+    def remove_and_hand_off(session: str, timeout: int = 0) -> str | None:
+        with sessions.locked(record):
+            current = sessions.load(record)
+            current["sessions"].append(late)
+            sessions.save(record, current)
+        return remove_session(session, timeout)
+
+    monkeypatch.setattr(env.module.claude_launcher, "remove_session", remove_and_hand_off)
+    monkeypatch.setattr(cleanup_worktree, "remove_worktree", lambda work_dir: "refusing to remove it: no proof")
+    assert finish(env, capsys)["status"] == "error"
+    assert [entry["id"] for entry in sessions.read(record)[0]["sessions"]] == ["bbbb2222", "dddd4444"]

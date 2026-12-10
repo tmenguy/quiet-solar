@@ -1,29 +1,39 @@
-"""The project's settings: ``.qs/settings.json`` and its per-machine override (QS-514).
+"""The project's settings: ``.qs/settings.json`` and its per-machine override (QS-514, QS-521).
 
 Two files, both optional, both read in the **main checkout** only, never
 in a worktree's copy (which may be at an older commit):
 
 - ``.qs/settings.json``, tracked;
 - ``.qs/settings.local.json``, ignored by git: a key it holds replaces
-  the same key of the tracked file.
+  the same key of the tracked file — but ``project_prefix``, which it
+  may not hold.
 
 Each is a JSON object, read as UTF-8 (a byte order mark is accepted). A
-key the pipeline does not know is ignored. The one key read today is
-``worktrees_dir``: the directory in which the worktree of issue ``<N>``
-is ``QS_<N>``. Every ``{project}`` in it is replaced by the project's
-name, the name of the main checkout's directory. Then ``~`` is expanded
-and a relative path is resolved against the main checkout; the result is
-normalized, symlinks left as they are. Absent from both files, it is
-:data:`DEFAULT_WORKTREES_DIR`. The user's doc is
+key the pipeline does not know is ignored. Two keys are read:
+
+- ``worktrees_dir``: the directory in which the worktree of issue
+  ``<N>`` is the task's branch name. Every ``{project}`` in it is
+  replaced by the project's name, the name of the main checkout's
+  directory. Then ``~`` is expanded and a relative path is resolved
+  against the main checkout; the result is normalized, symlinks left as
+  they are. Absent from both files, it is :data:`DEFAULT_WORKTREES_DIR`.
+- ``project_prefix``: the prefix of the task names, read by
+  :func:`project_prefix` from the tracked file only. This module returns
+  ``None`` for "no value": the default prefix lives in ``task_names.py``.
+
+The lookup of a directory's main checkout (:func:`main_checkout_of`)
+lives here too; ``utils.py`` re-exports it. The user's doc is
 ``docs/workflow/project-settings.md``.
 
-Standard library only.
+Standard library only, and no sibling import: ``task_names.py`` imports
+this module.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -33,8 +43,17 @@ DEFAULT_WORKTREES_DIR = "../{project}-worktrees"
 SETTINGS_FILES = (".qs/settings.json", ".qs/settings.local.json")
 
 
+# What project_prefix may hold: ASCII letters and digits, a letter first, 16 at most. task_names.is_task_dir_shape
+# accepts the same prefixes, followed by "_<N>": a test keeps the two in step.
+_PREFIX = re.compile(r"[A-Za-z][A-Za-z0-9]{0,15}")
+
+
 class SettingsError(Exception):
     """A settings file cannot be used; the message names the file and what is wrong with it."""
+
+
+class DirectoryNotFound(SettingsError):
+    """A directory whose project is asked for does not exist (QS-521 D14); the message names it."""
 
 
 def load(main: str | Path) -> dict[str, Any]:
@@ -51,7 +70,50 @@ def load(main: str | Path) -> dict[str, Any]:
     return merged
 
 
+def project_prefix(main: str | Path) -> str | None:
+    """The prefix the settings of the main checkout ``main`` give, ``None`` when they give none; runs no git command.
+
+    ``None`` when ``.qs/settings.json`` does not exist or holds no
+    ``project_prefix``. Raises :class:`SettingsError`, whose message starts
+    with the file's path, when that file cannot be read, decoded or parsed,
+    is not a JSON object, or holds a ``project_prefix`` that is not 1 to 16
+    ASCII letters and digits starting with a letter (its ``worktrees_dir``
+    is not looked at); else when ``.qs/settings.local.json`` is a JSON
+    object that holds the key, whatever its value. A local file that cannot
+    be used otherwise is ignored here.
+    """
+    root = Path(os.path.abspath(main))
+    tracked, local = (root / name for name in SETTINGS_FILES)
+    data = _read_object(tracked)
+    value = data.get("project_prefix")
+    if "project_prefix" in data and not (isinstance(value, str) and _PREFIX.fullmatch(value)):
+        raise SettingsError(
+            f"{tracked}: project_prefix must be 1 to 16 ASCII letters and digits, starting with a letter, "
+            f"not {json.dumps(value)}"
+        )
+    try:
+        overrides = _read_object(local)
+    except SettingsError:
+        overrides = {}
+    if "project_prefix" in overrides:
+        raise SettingsError(
+            f"{local}: project_prefix cannot be set here; it belongs in {SETTINGS_FILES[0]}, the project's tracked file"
+        )
+    return value
+
+
 def _read(path: Path) -> dict[str, Any]:
+    data = _read_object(path)
+    if "worktrees_dir" in data and not _is_path(data["worktrees_dir"]):
+        raise SettingsError(
+            f"{path}: worktrees_dir must be a non-empty string that a path can hold (no NUL, no lone surrogate), "
+            f"not {json.dumps(data['worktrees_dir'])}"
+        )
+    return data
+
+
+def _read_object(path: Path) -> dict[str, Any]:
+    """The JSON object of ``path``; ``{}`` when it does not exist; :class:`SettingsError` when it is no JSON object."""
     try:
         text = path.read_bytes().decode("utf-8-sig")
     except FileNotFoundError:
@@ -66,11 +128,6 @@ def _read(path: Path) -> dict[str, Any]:
         raise SettingsError(f"{path}: not valid JSON ({exc})") from None
     if not isinstance(data, dict):
         raise SettingsError(f"{path}: not a JSON object")
-    if "worktrees_dir" in data and not _is_path(data["worktrees_dir"]):
-        raise SettingsError(
-            f"{path}: worktrees_dir must be a non-empty string that a path can hold (no NUL, no lone surrogate), "
-            f"not {json.dumps(data['worktrees_dir'])}"
-        )
     return data
 
 
@@ -100,6 +157,56 @@ def _resolve(main: str | Path, value: str) -> Path:
     root = os.path.abspath(main)
     path = os.path.expanduser(value.replace("{project}", os.path.basename(root)))
     return Path(os.path.normpath(os.path.join(root, path)))
+
+
+def git_common_dir(path: Path) -> Path | None:
+    """The git common dir of the repository ``path`` is in (``<main>/.git``), or ``None``.
+
+    ``None`` when git fails or cannot be run — a ``path`` that does not exist
+    or is outside any repository included. ``git -C`` names the directory, so
+    no ``cwd=``: the caller's own directory may already be gone. Calls
+    :func:`subprocess.run` directly.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(path), "rev-parse", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    if result.returncode != 0 or not result.stdout.strip():
+        return None
+    common = Path(result.stdout.strip())
+    if not common.is_absolute():
+        common = path / common
+    return Path(os.path.realpath(common))
+
+
+def main_checkout_of(path: str | Path) -> Path | None:
+    """The main checkout of the repository ``path`` is in, resolved; else ``None`` (git fails or cannot run).
+
+    The first worktree ``git worktree list --porcelain`` gives, as the setup
+    and the finish find it: in a ``--separate-git-dir`` layout the parent of
+    the git common dir is not the main checkout (review F-003 of QS-521).
+    ``git -C`` names the directory, so no ``cwd=``.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(path), "worktree", "list", "--porcelain"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    if result.returncode != 0:
+        return None
+    for line in result.stdout.splitlines():
+        if line.startswith("worktree "):
+            return Path(os.path.realpath(line.removeprefix("worktree ")))
+    return None
 
 
 def unignored_problem(main: str | Path, directory: Path, probe: str) -> str | None:

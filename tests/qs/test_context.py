@@ -844,3 +844,31 @@ def test_a_link_github_does_not_show_makes_the_links_unknown(monkeypatch: pytest
     assert ctx["open_blockers"] is None
     assert ctx["links_state"] == "unknown"
     assert ctx["title"] == "Fake title"
+
+
+# ---------------------------------------------------------------------------
+# QS-521 AC-5 — another prefix finds its story
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.real_task_names
+def test_another_prefix_finds_its_story(
+    monkeypatch: pytest.MonkeyPatch, git_main: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import utils  # type: ignore[import-not-found]
+    from tests.qs.conftest import write_settings
+    from tests.qs.test_task_names import EXEMPT, STANDALONE
+
+    write_settings(git_main, {"project_prefix": "ZZ"})
+    story = git_main / "docs" / "stories" / "ZZ-7.story.md"
+    story.parent.mkdir(parents=True)
+    story.write_text("story\n", encoding="utf-8")
+    fake_run, _recorder = _make_fake_run(branch="ZZ_7", repo_root=git_main, title="T")
+    monkeypatch.setattr(utils, "run", fake_run)
+    monkeypatch.chdir(git_main)
+    _run_main(monkeypatch, [])
+    raw = capsys.readouterr().out
+    out = json.loads(raw)
+    assert out["issue"] == 7
+    assert out["story_file"].endswith("docs/stories/ZZ-7.story.md")
+    assert not STANDALONE.search(EXEMPT.sub("", raw))
