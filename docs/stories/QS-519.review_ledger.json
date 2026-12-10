@@ -1,0 +1,402 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "8d9b57d183cf01b8d76191712f8e449317de7ceb",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_task_names.py:script_offences",
+      "title": "AC-4 guard misses an aliased import of PROJECT_PREFIX",
+      "note": "Real gap in the AC-4 guard, but only an aliased import gets through; the direct and attribute reads are caught, and no script uses an alias today. Fix: flag an ImportFrom alias of PROJECT_PREFIX and flip the case at line 215 to True.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:183",
+      "reproduces_when": "a script under scripts/qs/ does `from task_names import PROJECT_PREFIX as P` and then uses P: the read is under the name P, so no ast.Name/ast.Attribute is called PROJECT_PREFIX, and the import itself is pinned as allowed (test_task_names.py:215)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/task_names.py:24",
+      "title": "task_names imports dataclasses, loaded by session_guard before its cheap checks on every shell command",
+      "note": "Cheaper: make TaskNames a plain class (__slots__, a read-only prefix) so task_names.py imports only re. The result is the same, and the dataclasses/inspect import leaves the per-command guard's start-up path. The story's risk line accepted one stdlib module that reads no file, not this import chain. Fix it together with C-3.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/session_guard.py:54",
+      "reproduces_when": "every PreToolUse/SessionStart/Stop hook in every session: session_guard.py:54 imports task_names at load time, and task_names.py:24 imports dataclasses, which pulls in inspect (and ast, dis, tokenize, enum, annotationlib). None of the guard's other imports (json, os, sys, datetime, pathlib) loads these.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/task_names.py:49",
+      "title": "TaskNames stores two compiled patterns via object.__setattr__ in __post_init__, rebuilt at every names() call",
+      "note": "Simpler: drop the two init=False fields and __post_init__ (task_names.py:49-55), which use object.__setattr__ to get around frozen=True. Call re.fullmatch / re.match with the escaped-prefix pattern string in issue_from_branch and parse_session; re caches compiled patterns, so the behaviour is the same. names() (line 133) builds a new object on every call, so the stored patterns save nothing. Fix it together with C-2.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/task_names.py:52",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/utils.py:248",
+      "title": "utils.STORY_DIR re-export is left with no user",
+      "note": "Leftover: a repo-wide grep finds no user of utils.STORY_DIR. find_story_file now calls task_names.names().story_path, and review_ledger.py dropped its `from utils import STORY_DIR`. The only other STORY_DIR references are task_names.py's own constant and old story prose. The story's reason for keeping the re-export (review_ledger keeps its import) no longer holds. Remove the line.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/utils.py:248",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_render_agents.py:691",
+      "title": "Render test retypes the standalone-QS regex that test_task_names.py defines as STANDALONE",
+      "note": "Duplicates: tests/qs/test_task_names.py:23 STANDALONE. tests/qs is a package, and its test modules already import from one another (tests/qs/agents/test_planner_variants.py:16), so the render test can import the constant instead of retyping the regex at test_render_agents.py:691. Otherwise the two AC-5 guards can drift apart.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:23",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_render_agents.py:684",
+      "title": "Render test rebuilds the bound/unbound render recipe that _render_real already has",
+      "note": "Duplicates: tests/qs/test_render_agents.py:572 _render_real already builds both contexts (bound with kind:feature/target:factory labels, and unbound) and renders the real templates into tmp_path/bound and tmp_path/unbound, with a work_dir outside any repository. Adding `names=` and `issue=` keywords (AC-5 asks for issue 7) would serve the new test without changing its other callers. The _current_branch monkeypatch stays in the test.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_render_agents.py:572",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_task_names.py:89",
+      "title": "[discuss] type: ignore[misc] that suppresses nothing",
+      "note": "Rule (project-rules.md:75): 'Fix the cause before reaching for `# type: ignore` or `noqa`.' `names` comes from _tn() -> Any, so mypy reports nothing on the assignment. The `misc` code is also disabled for the whole project (pyproject.toml:68), so even a typed object would not need this ignore. The routine-suppression exemption does not apply: the repo's only other ignore[misc] (test_quality_gate.py:4206) is on a class statement, not an attribute assignment. Decision (the reviewer tagged it [discuss]): drop the ignore, which is the only option that leaves no dead suppression, or keep it.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:89",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: drop the ignore"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/quality_gate.py:1519-1527",
+      "title": "_resolve_lane_issue imports task_names unguarded; a gate copied without siblings fails at the lane check",
+      "note": "The mechanism is real, but nothing triggers it. The story chose this lazy import (Notes for the implementer), and the comment promises only that a copied gate still loads. The only copies are two tests (tests/test_quality_gate.py:4976 and :6266) that never reach the lane check, and CI and local runs use a full checkout.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1524",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/worktree-setup.sh:39",
+      "title": "worktree-setup.sh accepts a narrower prefix than TaskNames, and refuses with only the usage line",
+      "note": "Cannot happen in this slice: PROJECT_PREFIX is the constant \"QS\" (task_names.py:26), which the regex accepts. The story leaves validation to slice 2's reader on purpose, and slice 2 already restricts a value to 1-16 letters and digits starting with a letter, the same rule as worktree-setup.sh:39. Contract C-3 specifies the refusal with only the usage line and exit 1.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/task_names.py:26",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:506",
+      "title": "[discuss] A main checkout behind origin/main renders the new templates with its old renderer and the setup fails",
+      "note": "Real, but it needs a main checkout that is behind origin/main across this merge, a situation the story does not claim to handle. The same old-renderer/new-templates window hit QS-466. Decision (the reviewer tagged it [discuss]): (a) setup renders with the new worktree's own render_agents.py, or (b) setup fast-forwards main before rendering, or the window is accepted and the user pulls main and re-runs.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:504",
+      "reproduces_when": "after QS-519 is merged, the main checkout is not fast-forwarded (merge in the GitHub UI, or finish_task.py:351 ff-only fails on a dirty main), then /setup-task runs there. worktree-setup.sh:291 cuts the worktree from origin/main, render_agents.py:120 picks the worktree's new templates, the main checkout's old build_render_context has no ref_form/task_ref/..., and StrictUndefined (render_agents.py:261) raises RenderError, which _fail_render makes fatal",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/check_doc_drift.py:396",
+      "title": "_find_story on a zero-padded branch QS_007 now looks for QS-7.story.md, not QS-007.story.md",
+      "note": "Raised from nice-to-have: the scenario is concrete and verified, but it needs a hand-made zero-padded branch, which the pipeline never creates. The new result matches every other parser (utils, quality_gate already went through int()). It is still an output change that Contract 'No other output ... changes' does not list. Decision: accept it and add it to the Contract and the PR, or keep the matched digit text in this one path.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/check_doc_drift.py:401",
+      "reproduces_when": "check_doc_drift.py without --story on a hand-made branch QS_007 whose story is docs/stories/QS-007.story.md: the old code built the path from the matched text (QS-007), the new one goes through int() (QS-7), so its Doc-OK lines are not read",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Keep every parser on task_names (already done); record the zero-padded-branch change in the story Contract and the PR"
+        }
+      ]
+    }
+  ]
+}
