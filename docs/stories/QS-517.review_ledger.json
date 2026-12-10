@@ -39,6 +39,26 @@
         "F-004": "resolved",
         "F-005": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "f60fc459a19cfa18110154686519824cbd5fafbc",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved"
+      }
     }
   ],
   "findings": [
@@ -320,7 +340,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -335,6 +355,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/worktree-setup.sh:124-135 (relative gitdir resolved against the worktree, the registration's gitdir against itself); tests/qs/test_worktree_setup.py:378"
         }
       ]
     },
@@ -354,7 +380,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -369,6 +395,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: narrower list on the recreated-directory path (.DS_Store and caches only)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/worktree-setup.sh:202 (_qs_visible_content \"$listed\" strict; the strict list at :50-53); tests/qs/test_worktree_setup.py:316"
         }
       ]
     },
@@ -388,7 +420,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -403,6 +435,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/worktree-setup.sh:58 (find ... || true before | head -5); tests/qs/test_worktree_setup.py:320"
         }
       ]
     },
@@ -422,7 +460,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -437,6 +475,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: worktree_absent = not (work / .git).exists()"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:486 (worktree_absent = not _holds_git(work))"
         }
       ]
     },
@@ -456,7 +500,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -471,6 +515,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/worktree-setup.sh:183-191; scripts/qs/setup_task.py:355-356; tests/qs/test_worktree_setup.py:359"
         }
       ]
     },
@@ -490,7 +540,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -505,6 +555,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: document the cross-link risk in project-settings.md and the story's Risks, replacing 'orphan'"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/project-settings.md:90-100 (cross-link risk and lock advice); docs/stories/QS-517.story.md:271-279 (Risks, 'not an orphan but cross-linked')"
         }
       ]
     },
@@ -573,6 +629,142 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "scripts/worktree-setup.sh:122-143",
+      "title": "[discuss] Relative gitdir: a worktree moved to another depth is not recognised, its registration is then destroyed",
+      "note": "Raised to must-fix. AC-10 and the Goal say a moved worktree with relative paths is repaired. A move to another depth is not repaired: the registration is destroyed and every later run is blocked. F-008 covered only a move at the same depth, and that case stays fixed. Tagged [discuss]. Options: (a) when the resolved gitdir is not a directory, fall back to ${COMMON_DIR}/worktrees/$(basename gitdir), which is what git's repair infers; (b) always run git worktree repair when <dir>/.git is a file; (c) narrow AC-10 to moves at the same depth and refuse other moves with a hint before anything is removed.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:126",
+      "reproduces_when": "worktree.useRelativePaths=true, worktree built at <root>/A/QS_43 (.git holds gitdir: ../../main/.git/worktrees/QS_43), moved by hand to <root>/B/sub/QS_43, worktrees_dir set to <root>/B/sub, setup re-run: :126 resolves to <root>/B/main/.git/..., [ -d ] fails at :137, repair skipped; the loop sees A/QS_43 gone (:193) and runs git worktree remove --force (:215); git status fails at :314 and the script exits 1 on every later run",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: fall back to <common-dir>/worktrees/<basename of gitdir> when the relative gitdir does not resolve"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/worktree-setup.sh:183-194 and scripts/qs/setup_task.py:352-357",
+      "title": "An unsearchable parent directory makes a live worktree read as deleted: registration dropped, cross-link",
+      "note": "Real. The F-012 guard tests only the listed directory, so an unsearchable parent makes a live worktree look deleted and leads to the cross-link that F-013 documents. Needs a permission state the story does not claim, so should-fix. F-012's own case (the directory itself unreadable) stays fixed. Fix: count a path as gone only on ENOENT/ENOTDIR. In Python use os.stat and treat PermissionError as holding a worktree. In bash require the nearest existing ancestor to be searchable.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:183",
+      "reproduces_when": "listed worktree old-place/QS_42 intact, old-place chmod 0 (or a protected parent), settings give new-place, setup re-run: [ -d ] is false so the F-012 guard at :183 is skipped, [ -e .git ] and [ -e listed ] are false (:192-193), and git worktree remove --force (:215) drops the registration; setup_task.py:355 also takes it for gone (is_dir() False) and passes new-place",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/worktree-setup.sh:327-376",
+      "title": "[discuss] Pre-existing: the stale-directory arm still checks non-strict, so an unlisted directory's .envrc is wiped silently",
+      "note": "Pre-existing: main had the same exclusion list before rm -rf. The user scoped F-009 to the recreated-directory path, so extending it is the user's call. Options: (a) check the stale-directory arm strictly when NO_GIT_PRESENT=yes, so a leftover .venv/.idea also stops the setup, which reverses FIX #05 SF-3 for that arm; (b) treat only .envrc/.python-version as the user's there; (c) leave it and open a follow-up issue.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:328",
+      "reproduces_when": "B/QS_42 deleted, git worktree prune run, B/QS_42 recreated holding only a hand-written .envrc, setup re-run: :328 checks non-strict and skips .envrc, NO_GIT_PRESENT=yes with empty content passes :345, and rm -rf at :377 deletes it, exit 0",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/worktree-setup.sh:58",
+      "title": "`|| true` in _qs_visible_content hides every find failure, not only SIGPIPE: fail-open before rm -rf",
+      "note": "Raised to should-fix. The F-010 fix turned a fail-closed check into a fail-open one just before rm -rf. Before, a failing find failed the assignment under pipefail/set -e and the script stopped. Now any failure reads as empty. The trigger is an I/O error or a race, which the story does not claim, but the loss is user files. Fix: accept only SIGPIPE, e.g. `find ... -print 2>/dev/null || [ $? -eq 141 ]`. This keeps F-010's fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:58",
+      "reproduces_when": "find exits non-zero after the -r/-x checks passed (a readdir I/O error on an external or network volume, or permissions changed between :183/:292 and the find): the empty output reads as 'nothing visible' and rm -rf runs at :212 or :377",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
