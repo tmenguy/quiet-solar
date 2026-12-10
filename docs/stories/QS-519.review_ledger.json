@@ -47,6 +47,20 @@
         "F-011": "resolved",
         "F-009": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "7a3025c4a65a68bc9cc169c9d8911883b6498457",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-019": "new",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-015": "resolved"
+      }
     }
   ],
   "findings": [
@@ -500,7 +514,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -515,6 +529,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_setup_task.py:1353"
         }
       ]
     },
@@ -534,7 +554,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -549,6 +569,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/launchers/test_sweep.py:79"
         }
       ]
     },
@@ -602,7 +628,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -617,6 +643,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/task_names.py:47"
         }
       ]
     },
@@ -719,6 +751,40 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/task_names.py:47",
+      "title": "TaskNames refuses setting prefix but not deleting it: no __delattr__",
+      "note": "Real but outside normal use: TaskNames overrides only __setattr__ (task_names.py:53), so the Contract attribute `prefix` (story:67, 'an immutable object') can now be deleted, where the removed property used to refuse it. No code in scripts/ or tests/ deletes it. This is not a DUPLICATE of F-017 (del _prefix, default-skip) because task_names.py changed since that decision. Fix: add a __delattr__ that raises like __setattr__, and add a del assertion to test_task_names_is_immutable.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/task_names.py:53",
+      "reproduces_when": "code runs `n = task_names.names(); del n.prefix` and then calls n.issue_from_branch('QS_7') or n.branch(1): the del succeeds, and the later call raises AttributeError instead of returning a value",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
