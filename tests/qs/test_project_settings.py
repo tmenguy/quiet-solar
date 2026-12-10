@@ -249,6 +249,13 @@ def test_a_directory_that_cannot_be_created(tmp_path: Path) -> None:
         locked.chmod(0o700)
 
 
+def test_a_name_too_long_cannot_be_looked_at(tmp_path: Path) -> None:
+    """QS-518 AC-4: a path lstat cannot look at (a component over 255 bytes) is reported, not taken as missing."""
+    directory = tmp_path / ("x" * 256) / "wt"
+    problem = _ps().uncreatable_problem(directory)
+    assert problem is not None and f"{directory} cannot be looked at (" in problem
+
+
 def _case_insensitive(path: Path) -> bool:
     probe = path / "CaseProbe"
     probe.mkdir()

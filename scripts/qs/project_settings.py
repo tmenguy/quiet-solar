@@ -154,21 +154,39 @@ def unignored_problem(main: str | Path, directory: Path, probe: str) -> str | No
     return f"could not check that git ignores the worktrees directory {directory}: {reason}"
 
 
+# The lstat errors that say a path is missing: its parent is looked at instead.
+_MISSING = (FileNotFoundError, NotADirectoryError)
+
+
 def uncreatable_problem(directory: Path) -> str | None:
     """``None`` when ``directory`` exists or can be created, else the text to show (review F-023).
 
-    Its deepest existing ancestor must be a directory this process can
-    write into: an unmounted volume, a read-only parent or a regular file
-    on the way fails here, before anything is created.
+    Its deepest ancestor that is not missing must be a directory this
+    process can write into: an unmounted volume, a read-only parent or a
+    regular file on the way fails here, before anything is created. A path
+    that cannot be looked at (a name too long for the filesystem, QS-518)
+    fails too: it is reported, not taken as missing.
     """
-    # lexists: a dangling link (an unmounted volume) is the ancestor, and not a directory. The root always
-    # exists, so there is always one.
-    ancestor = next(path for path in _ancestors(os.path.abspath(directory)) if os.path.lexists(path))
+    # lstat: a dangling link (an unmounted volume) is the ancestor, and not a directory. Any error but "missing"
+    # stops the walk, else a name too long would pass on its writable parent. The root always answers, so there
+    # is always one.
+    looked = ((path, _lstat_error(path)) for path in _ancestors(os.path.abspath(directory)))
+    ancestor, error = next(item for item in looked if not isinstance(item[1], _MISSING))
+    prefix = f"the worktrees directory {directory} cannot be created: {ancestor}"
+    if error is not None:
+        return f"{prefix} cannot be looked at ({error.strerror or error})"
     if os.path.isdir(ancestor) and os.access(ancestor, os.W_OK | os.X_OK):
         return None
-    return (
-        f"the worktrees directory {directory} cannot be created: {ancestor} is not a directory this user can write into"
-    )
+    return f"{prefix} is not a directory this user can write into"
+
+
+def _lstat_error(path: str) -> OSError | None:
+    """The error ``os.lstat`` raises on ``path``; ``None`` when it answers."""
+    try:
+        os.lstat(path)
+    except OSError as exc:
+        return exc
+    return None
 
 
 def _ancestors(path: str) -> list[str]:
