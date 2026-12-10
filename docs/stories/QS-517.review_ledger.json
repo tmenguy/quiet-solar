@@ -59,6 +59,18 @@
         "F-012": "resolved",
         "F-013": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "fcd7fc7f84440bfc2fb4dde5f0cf1369b6aea58e",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-020": "new",
+        "F-016": "resolved"
+      }
     }
   ],
   "findings": [
@@ -648,7 +660,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -663,6 +675,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: fall back to <common-dir>/worktrees/<basename of gitdir> when the relative gitdir does not resolve"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/worktree-setup.sh:131-135 (a relative gitdir that does not resolve falls back to ${COMMON_DIR}/worktrees/$(basename gitdir), with COMMON_DIR now set at :126 before it is used); tests/qs/test_worktree_setup.py:378-386 (parametrized deeper=False/True, B/sub covers the move to another depth)"
         }
       ]
     },
@@ -762,6 +780,40 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/worktree-setup.sh:131",
+      "title": "[discuss] A relative gitdir that resolves to another repository's directory skips the lookup by name: the moved worktree is not repaired",
+      "note": "Traced: the -d test at :131 accepts any directory the relative path resolves to, including one in another repository. :147 then refuses the repair, and this repository's registration is dropped. I graded it should-fix, not nice-to-have: it is real, it needs a parent directory that is a git repository with a worktree of the same name, which the story does not claim to handle, and it is not harmless, because the registration is lost. F-016's fix is what the user asked for, so this is NEW and does not reopen it. Tagged [discuss]. Options: (a) fall back to the lookup by name whenever the resolved path is not under this repository's worktrees/ (not only when it does not exist); (b) leave it as is, given how unlikely it is.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:131-132, 147",
+      "reproduces_when": "worktree.useRelativePaths=true, worktree at /x/repo/wt/a/QS_42 (gitdir: ../../../.git/worktrees/QS_42) moved by hand to /x/repo/wt/QS_42, while /x is itself a git repository with a registered worktree QS_42: :131 sees /x/.git/worktrees/QS_42 as a directory, so the lookup by name never runs; the repository guard at :147 fails and the repair is skipped; the branch loop then removes this repository's registration (old place gone), and the existing-directory block stops on the cross-linked .git",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
