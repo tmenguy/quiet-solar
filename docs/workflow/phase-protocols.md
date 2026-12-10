@@ -38,9 +38,12 @@ the main checkout's caches,
 renders the agents, pins the next phase and starts its session (not
 with `--no-worktree`).
 **Refuses** (exit 2, nothing created) project settings that cannot be
-used, a worktrees directory that cannot be created, or one inside the
-repository that git does not ignore. A tracked settings file that cannot
-give the prefix (`project_prefix`) stops every setup, a branch-only one
+used, a worktrees directory inside the repository that git does not
+ignore, or a directory the task's worktree cannot be created in: the
+settings directory, or the parent of a worktree git already lists for
+the task, which a re-run keeps (the settings directory is then not
+checked). A tracked settings file that cannot give the prefix
+(`project_prefix`) stops every setup, a branch-only one
 (`--no-worktree`) included; a bad `worktrees_dir` or a broken local file
 never stops a branch-only setup.
 **Stops** (exit 3, nothing created) on an open blocker or one closed as

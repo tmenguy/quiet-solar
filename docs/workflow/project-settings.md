@@ -121,10 +121,14 @@ location: `<main checkout>/../<repo>-worktrees/QS_<N>`. Examples:
 
 A directory that does not exist is created, with its parents, by
 `scripts/worktree-setup.sh`, which receives the resolved directory from
-`setup_task.py` (the script does not read the settings). One that cannot
-be created — a volume that is not mounted, a read-only parent, a file on
-the way — stops the setup before anything is created: exit 2,
-`"error": "worktrees directory not usable"`.
+`setup_task.py` (the script does not read the settings). The directory
+the task's worktree is in, or will be created in, is checked first: one
+that cannot be created — a volume that is not mounted, a read-only
+parent, a file on the way, a name too long for the filesystem — stops
+the setup before anything is created: exit 2,
+`"error": "worktrees directory not usable"`. That directory is the one
+the settings give, or the parent of a worktree git already lists for the
+task (below), where the script may have to rebuild it.
 
 ### Changing it
 
@@ -132,7 +136,9 @@ The new value applies to the worktrees created afterwards. **A worktree
 that exists stays where it is** until its task is finished: nothing
 moves it, and a session running in it is tied to its directory. A
 setup re-run on a task whose worktree git already lists, under the name
-`QS_<N>`, keeps that worktree wherever it is. The finish, the cleanup
+`QS_<N>`, keeps that worktree wherever it is; whether the settings
+directory can be created is then not checked (QS-518), since the re-run
+does not use it. The finish, the cleanup
 and the hand-offs start from the worktree's own path or from git, so
 they work wherever the worktree is.
 
