@@ -1,0 +1,620 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "9a1156991a6ce136384fadd1c405bacf49aca578",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "15cd622ca90fd2d4d4ae7a1e6c6bc35189fe9000",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-001": "resolved",
+        "F-005": "resolved",
+        "F-002": "duplicate",
+        "F-003": "duplicate",
+        "F-008": "duplicate"
+      }
+    },
+    {
+      "n": 3,
+      "head": "6a6b3cccab4961c4466dce48b95b44c26c76f807",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-014": "new",
+        "F-015": "new",
+        "F-010": "resolved",
+        "F-002": "duplicate"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_id_rule.py:26",
+      "title": "_step duplicates the existing _section helper of test_prompts_match_code.py",
+      "note": "Duplicates: tests/qs/agents/test_prompts_match_code.py:89 _section(text, start, end) already cuts a rendered agent from a heading line to the next one and asserts when it is missing. tests/qs/agents/test_planner_variants.py:16 already imports it, and its _collapsed (l.64) collapses whitespace. _collapsed(_section(raw, \"#### Action `triage`\", \"####\")) gives the slice that _step and _text build with a second regex. Reuse them, for example by moving _section and _collapsed next to agents_dir() in tests/qs/agents/_rendered.py.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_prompts_match_code.py:89",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/agents/test_id_rule.py:12-27 (_step is now collapsed(section(...)), using the shared helpers at tests/qs/agents/_rendered.py:48-57; no private _section/_collapsed is left in tests/)"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:147",
+      "title": "ask_format() uses task_review_record/task_story, which may be undefined in an implement agent's render context",
+      "note": "The render context always defines task_story and task_review_record, for every agent (render_agents.py:236, 241). The Jinja env uses StrictUndefined (l.261), so a missing variable would fail the render, never leave an empty string. Same conclusion as plan-review R2-8.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/render_agents.py:261",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-2)"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-2)"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:143",
+      "title": "grep -nF on a bare ID matches longer IDs (D1 matches D10-D19, AC-1 matches AC-10)",
+      "note": "The rule says to take 'the line that defines it' (or 'its row'), not the first grep hit. An agent that follows the text as written ignores a D15 row when it looks for D1. The story chose this on purpose because story formats vary (R2-5). The scenario needs an agent that departs from the text.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:144-146",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-4)"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1198",
+      "title": "triage and next-round ask-user read f[\"where\"] directly: KeyError on a finding with no where",
+      "note": "Every ledger finding is created with where taken from the verifier's object (review_ledger.py:847), and that value must be non-null text (l.657-658; consolidate does the same check at l.992-993). Existing code already reads f[\"where\"] directly, through _FIX_FIELDS (l.1287) and at l.1514. Same conclusion as plan-review R1-2.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/review_ledger.py:657-658",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:146-149",
+      "title": "ID rule lacks the story's 'anything else → no link' catch-all for where shapes other than path:N, path:N-M, path",
+      "note": "The macro names path:N, path:N-M and bare path, then only 'an absolute or unreadable where: no link'. It drops the story Design's 'anything else → no link', and such where values exist in the recorded ledgers. Graded should-fix, not must-fix: 'unreadable' can be read to cover these cases, the phrase is still shown, and at worst the link opens the file without reaching the line. Fix: add 'any other where: no link'.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:147-149",
+      "reproduces_when": "triage or ask-user shows a finding whose where is not path:N, path:N-M or a bare path, e.g. 'scripts/qs/launchers/claude.py:launch_session' (docs/stories/QS-466.review_ledger.json:128) or 'path:356 (note)'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:148-149 ('any other `where`: no link'), checked by tests/qs/agents/test_id_rule.py:37"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:146-149",
+      "title": "ID rule: a code-review where whose file is gone or whose line moved still gets a link",
+      "note": "Harmless: the phrase still identifies the finding. D4 accepts some line drift, and a missing file arguably falls under 'unreadable where'.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:139-141",
+      "title": "[discuss] 'in a question, every ID carries its phrase' has no exception for the question tool's short header and option labels",
+      "note": "Decision (tagged [discuss]): does 'every ID carries its phrase' apply to (a) the question text only, so a short header chip or option label may hold the bare ID, or (b) every field, so the agent leaves IDs out of headers and labels? Low impact either way.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1295",
+      "title": "_question: the question text grows unbounded with many findings and long titles",
+      "note": "The reviewer itself says no known limit breaks. A long question is cosmetic, and D9 asks for the full title.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-7)"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:139-141",
+      "title": "Contract C-3: the rule says 'in a question' but not 'and its options', unlike the Design's 'question and options are plain text'",
+      "note": "Wording nit: 'a question' reasonably includes its options, and the auditor reports it as no deviation.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1317",
+      "title": "ask-user branch of cmd_next_round duplicates the fix-then-review branch's by_id projection",
+      "note": "Duplicates: review_ledger.py:1314-1315 already builds by_id from data[\"findings\"] and projects each listed ID onto a field tuple; 1317-1319 does the same with an inline (\"id\", \"title\", \"where\"). Fix: build by_id once before the if, add an _ASK_FIELDS constant next to _FIX_FIELDS, and use one small helper (for example _entries(by_id, ids, fields)) in both branches.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1314-1319",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:1291-1294 (_entries helper next to _ASK_FIELDS at l.1288), used by both branches at l.1321 (fix-then-review, _FIX_FIELDS) and l.1324 (ask-user, _ASK_FIELDS); no inline by_id is left in cmd_next_round"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1295",
+      "title": "_question now reads nxt[\"findings\"], set only by cmd_next_round: another caller would KeyError",
+      "note": "_question has one caller, cmd_next_round at l.1320, and that line runs right after l.1319 sets nxt[\"findings\"]. cmd_cap (l.1337) does not call it. The KeyError needs a caller that does not exist.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/review_ledger.py:1319-1320",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:146-149",
+      "title": "[discuss] ID rule: a code-review link uses the recorded where line, which may be stale (no fresh lookup, unlike D4)",
+      "note": "Decision ([discuss]): a code-review link takes path:N from the recorded where (l.147-148; review_ledger.py:1319 copies where as stored), so after a fix it can be a few lines off or point to a missing file. Options: (a) accept the drift and say so in the rule, as D4 does; (b) link only when the file still exists. Harmless, because the phrase still identifies the finding. Same idea as F-006 (default-skip), but the 'unreadable where' clause that F-006's skip relied on was removed by the F-005 fix, so this is related as NEW.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:146-149",
+      "reproduces_when": "ask-user with reason unverified, or the done step's followups, listing a finding accepted in an earlier round whose committed fix moved its line or deleted or renamed its file",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:148",
+      "title": "ID rule: 'a bare path giving path' does not say what counts as a path (where values like 'AC-7')",
+      "note": "Harmless wording nit. The F-005 catch-all 'any other `where`: no link' (l.148-149) already covers a where like 'AC-7'. At worst the result is a broken link next to the phrase, and nothing is lost.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 3,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_id_rule.py:14",
+      "title": "test_id_rule.py re-types the ASKING_AGENTS / IMPLEMENT_AGENTS tuples the sibling agent tests already define",
+      "note": "Duplicates: test_id_rule.py:15 IMPLEMENT_AGENTS is the same tuple as test_prompts_match_code.py:21 and test_agent_tools.py:18. ASKING_AGENTS (l.14) is PLANNERS (test_prompts_match_code.py:120, test_planner_variants.py:20, test_agent_tools.py:17) plus IMPLEMENT_AGENTS. Fix: define PLANNERS and IMPLEMENT_AGENTS once in tests/qs/agents/_rendered.py, the shared module this PR already uses for section/collapsed. Import them here as ASKING_AGENTS = (*PLANNERS, *IMPLEMENT_AGENTS), and in the sibling tests too if that is in scope. Mitigation: the sibling tests already re-declare these tuples in each module, so the new file follows that local habit.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_prompts_match_code.py:21",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:143-149",
+      "title": "ID rule: does not say that a code-review finding takes its line from where, not from grep -nF",
+      "note": "Not verified as a scenario: the rule maps each kind of ID to its line, and for a code-review finding it says the line comes from `where` (`path:N` gives `path#LN`, l.146-148). The misreading needs an agent that departs from that mapping, and even then the only effect is a missing link while the phrase is still shown. It is a harmless wording nit.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-014"
+      ],
+      "outcome": "dropped",
+      "reason": "minor: the sibling agent tests already each declare these tuples; the user chose not to file it"
+    }
+  ]
+}

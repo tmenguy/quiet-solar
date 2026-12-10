@@ -128,6 +128,23 @@ recommended one first and labelled "(recommended)", each with its
 consequence in one line. A batch of 3 decisions or more starts with one
 line per decision and one question: "apply every recommended option" /
 "decide one by one".
+
+**IDs.** A decision `D<n>`, a criterion `AC-<n>`, a plan-review finding
+`R<n>-<k>`, a code-review finding `F-<NNN>`, a discovery `D-<n>` or a
+follow-up key says what it is the first time a message shows an ID: a
+few words with it, "D15 (the decision not to read the settings from a
+deleted worktree)" — for a finding or a discovery, its title. Later
+mentions in the same message may be bare. The question tool hides the
+message above it, so in a question, every ID carries its phrase, as
+plain text. Issue and PR numbers are not IDs. In a chat message, the ID
+is also a Markdown link, `[D15](<path>#L<line>)`, the path relative to
+the repo root and the line found with `grep -nF` when you write the link,
+never reused from an earlier message: a decision, a criterion or a
+discovery → the line that defines it in `[[ task_story ]]`;
+a plan-review finding → its row in `[[ task_review_record ]]`; a
+code-review finding → its `where`, the path repo-relative: `path:N` or
+`path:N-M` giving `path#LN`, a bare `path` giving `path`; any other
+`where`: no link. No line found: no link either, the phrase alone.
 [%- endmacro -%]
 {#- What every plan and diagnosis reviewer returns, and how it reads the
     earlier rounds. `grading` is false for a reviewer that states its own
@@ -315,9 +332,11 @@ python scripts/qs/review_ledger.py triage --issue [[ task_issue ]]
 ```
 
 It applies the default decisions (`applied`) and lists in `user` the
-findings that are the user's to decide. Ask those in one batch (decision
-format): per finding its `title`, `severity`, `bucket` and `note`, with
-the option `recommended` first. The options are "fix" and "skip"; when
+findings that are the user's to decide. In the chat message, before the
+question, show each finding: its ID linked to its `where`, and its
+`title`, `severity`, `bucket` and `note`. Then ask them in one batch
+(decision format), each named by its ID and title, with the option
+`recommended` first. The options are "fix" and "skip"; when
 `note` names several fixes, each fix is its own option. A `recommended`
 of "follow-up" — a finding re-raised after the user left it for a
 follow-up — adds "follow-up" to the options. Two kinds of finding have
@@ -370,9 +389,11 @@ again: do the action `review` now, opening the round with
 #### Action `ask-user`
 
 Run `git push origin [[ task_branch ]]` so that the PR shows the current state.
-Ask `question` (decision format): its first option is the recommended
-one, and when `reason` is `cap`, show the `tally` first, one line per
-round. Then do the `then` of the option chosen.
+In the chat message, before the question, show each finding: its ID
+linked to its `where`, and its `title` — one per entry of `findings`, the
+ones `question` names; when `reason` is `cap`, the `tally` too, one line
+per round. Then ask `question` (decision format): its first option is
+the recommended one. Then do the `then` of the option chosen.
 
 #### Action `done`
 

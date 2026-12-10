@@ -12,8 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs.agents._rendered import REPO_ROOT
-from tests.qs.agents.test_prompts_match_code import _section
+from tests.qs.agents._rendered import REPO_ROOT, collapsed, section
 
 import render_agents  # type: ignore[import-not-found]  # isort: skip
 
@@ -61,13 +60,8 @@ def test_the_plan_hands_off_to_the_phase_of_the_declared_target(
     assert _NEXT_CMD_RE.findall(plan) == [phase]
 
 
-def _collapsed(text: str) -> str:
-    """The text on single spaces: the prompts wrap their lines."""
-    return re.sub(r"\s+", " ", text)
-
-
 def _durable(text: str) -> str:
-    return _collapsed(_section(text, "**Durable decisions.**", "**Follow-ups.**"))
+    return collapsed(section(text, "**Durable decisions.**", "**Follow-ups.**"))
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
@@ -101,11 +95,11 @@ def test_a_doc_criterion_is_a_manual_check_in_a_product_story(tmp_path: Path, la
     """QS-487 AC-6: a product (or unlabelled) plan verifies a doc criterion by a named manual check."""
     text = _render(tmp_path, labels)["qs-create-plan"]
     if "target:factory" in labels:
-        assert "a doc is not code" not in _collapsed(text)
+        assert "a doc is not code" not in collapsed(text)
         assert "**Docs to maintain.**" not in text
         return
-    assert "a doc is not code" in _collapsed(text)
-    assert "manual check" in _collapsed(_section(text, "**Docs to maintain.**", "**Status line.**"))
+    assert "a doc is not code" in collapsed(text)
+    assert "manual check" in collapsed(section(text, "**Docs to maintain.**", "**Status line.**"))
 
 
 _KEEP = {"qs-create-plan": "Keep discussing", "qs-diagnose-task": "Keep diagnosing"}
@@ -131,13 +125,13 @@ def test_planners_ask_the_next_step_with_a_recommendation(tmp_path: Path, labels
     """QS-523 AC-1, AC-2, AC-4: the next step is one question whose recommendation follows fixed rules."""
     for stem, text in _render(tmp_path, labels).items():
         assert text.index("**Status line.**") < text.index("**Next-step question.**"), stem
-        section = _collapsed(_section(text, "**Next-step question.**", "## REVIEW"))
+        step = collapsed(section(text, "**Next-step question.**", "## REVIEW"))
         for label in ("Finalize", "Review", _KEEP[stem]):
-            assert f"`{label}`" in section, (stem, label)
+            assert f"`{label}`" in step, (stem, label)
         other = next(keep for name, keep in _KEEP.items() if name != stem)
-        assert f"`{other}`" not in section, stem
+        assert f"`{other}`" not in step, stem
         _in_order(
-            section,
+            step,
             [
                 "a `critical` finding is still `open`",
                 "a `discuss` finding is still `open`",
@@ -147,8 +141,8 @@ def test_planners_ask_the_next_step_with_a_recommendation(tmp_path: Path, labels
                 "otherwise → `Finalize`",
             ],
         )
-        assert "(recommended)" in section, stem
-        status = _collapsed(_section(text, "**Status line.**", "**Next-step question.**"))
+        assert "(recommended)" in step, stem
+        status = collapsed(section(text, "**Status line.**", "**Next-step question.**"))
         assert "next-step question" in status, stem
         assert "only its first line" in status, stem
         assert "offer a review" not in status, stem
@@ -158,7 +152,7 @@ def test_planners_ask_the_next_step_with_a_recommendation(tmp_path: Path, labels
 def test_triage_ends_with_the_next_step_question(tmp_path: Path, labels: list[str]) -> None:
     """QS-523 AC-3: round 1's `discuss` questions are asked before round 2; every review ends on the question."""
     for stem, text in _render(tmp_path, labels).items():
-        triage = _collapsed(_section(text, "## TRIAGE", "## FINALIZE"))
+        triage = collapsed(section(text, "## TRIAGE", "## FINALIZE"))
         _in_order(
             triage,
             [
@@ -174,7 +168,7 @@ def test_triage_ends_with_the_next_step_question(tmp_path: Path, labels: list[st
 def test_finalize_from_the_question_skips_the_advisory_repeat(tmp_path: Path, labels: list[str]) -> None:
     """QS-523 AC-7: a `Finalize` picked from the next-step question skips the advisory repeat."""
     for text in _render(tmp_path, labels).values():
-        advisory = _collapsed(_section(text, "### Advisory questions", "### Commit and hand off"))
+        advisory = collapsed(section(text, "### Advisory questions", "### Commit and hand off"))
         _in_order(
             advisory,
             [
@@ -189,7 +183,7 @@ def test_finalize_from_the_question_skips_the_advisory_repeat(tmp_path: Path, la
 def test_every_alignment_question_can_follow_the_plan(tmp_path: Path, labels: list[str]) -> None:
     """QS-523 AC-8: every alignment question ends with `Don't care, follow the plan`; `Explain first` is gone."""
     for stem, text in _render(tmp_path, labels).items():
-        question = _collapsed(_section(text, "**The question.**", "**Explaining.**"))
+        question = collapsed(section(text, "**The question.**", "**Explaining.**"))
         for fragment in ("Don't care, follow the plan", "whatever it is", "2 to 3 options"):
             assert fragment in question, (stem, fragment)
         assert "Explain first" not in text, stem
@@ -199,7 +193,7 @@ def test_every_alignment_question_can_follow_the_plan(tmp_path: Path, labels: li
 def test_a_failed_commit_or_push_stops_before_the_launch(tmp_path: Path, labels: list[str]) -> None:
     """QS-523 review F-003: without the launch question, a failed commit or push is a stop, before the banner."""
     for stem, text in _render(tmp_path, labels).items():
-        handoff = _collapsed(text[text.index("### Commit and hand off") :])
+        handoff = collapsed(text[text.index("### Commit and hand off") :])
         _in_order(handoff, ["the commit or the push fails", "show the error and stop", "✅", "--launch"])
         assert handoff.index("show the error and stop") < handoff.index("✅"), stem
 
@@ -210,16 +204,16 @@ def test_a_session_that_did_not_run_the_last_review_counts_the_story_as_changed(
 ) -> None:
     """QS-523 review F-013: a resumed session cannot tell a change, so rule 2 and the advisory question still fire."""
     for text in _render(tmp_path, labels).values():
-        status = _collapsed(_section(text, "**Status line.**", "**Next-step question.**"))
+        status = collapsed(section(text, "**Status line.**", "**Next-step question.**"))
         _in_order(status, ["A story never reviewed counts as changed", "did not run the last review"])
-        assert "as the status line counts it" in _collapsed(_section(text, "**Next-step question.**", "## REVIEW"))
+        assert "as the status line counts it" in collapsed(section(text, "**Next-step question.**", "## REVIEW"))
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_review_record_is_committed_whenever_it_exists(tmp_path: Path, labels: list[str]) -> None:
     """QS-523 review F-017: the alignment check writes the record even without a review; it ships with the story."""
     for text in _render(tmp_path, labels).values():
-        commit = _collapsed(_section(text, "### Commit and hand off", "When there is nothing to commit"))
+        commit = collapsed(section(text, "### Commit and hand off", "When there is nothing to commit"))
         assert "when the record does not exist" in commit
         assert "when no review was run" not in commit
 
@@ -228,5 +222,5 @@ def test_the_review_record_is_committed_whenever_it_exists(tmp_path: Path, label
 def test_following_the_plan_still_routes_the_follow_ups(tmp_path: Path, labels: list[str]) -> None:
     """QS-523 review F-018: `Don't care, follow the plan` asks nothing more, but drops no durable route nor follow-up."""
     for text in _render(tmp_path, labels).values():
-        question = _collapsed(_section(text, "**The question.**", "**Explaining.**"))
+        question = collapsed(section(text, "**The question.**", "**Explaining.**"))
         _in_order(question, ["no follow-up question", "still marked and routed", "`Follow-ups` entries"])
