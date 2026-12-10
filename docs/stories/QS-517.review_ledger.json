@@ -71,6 +71,18 @@
         "F-020": "new",
         "F-016": "resolved"
       }
+    },
+    {
+      "n": 5,
+      "head": "3be76f71e30118d68d9f33357ea3ed7df3771794",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-021": "new",
+        "F-022": "new"
+      }
     }
   ],
   "findings": [
@@ -814,6 +826,74 @@
         },
         {
           "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/worktree-setup.sh:339",
+      "title": "The other _qs_visible_content caller (OFFENDING=) now aborts silently when find fails",
+      "note": "Traced: since F-019, _qs_visible_content (:59) returns non-zero on any find failure other than 141. :211 guards it with a message, but :339 is a plain assignment, so set -e exits with no message. This happens before any rm -rf or worktree remove, so it fails closed. The trigger is a find failure, a case the story does not claim to handle, and nothing is lost, so it is should-fix, not must-fix. Fix: give :339 the same `if ! OFFENDING=...; then echo 'Error: could not list the content of ...' >&2; exit 1; fi` guard, with a twin test on a stale untracked directory. Merges the matching findings of qs-review-blind-hunter and qs-review-correctness-hunter.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:339",
+      "reproduces_when": "<worktrees_dir>/<branch> exists, is readable (passes :303), is a stale untracked directory or a partial tracked worktree, and find exits with a status other than 141 (I/O error, or the find shim of test_a_failed_content_check_removes_nothing): the bare assignment at :339 fails under set -euo pipefail (:16), so the script exits 1 with nothing printed, and setup_task.py:501 reports an empty or unrelated detail",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/worktree-setup.sh:59",
+      "title": "With SIGPIPE ignored by the parent, find exits 1 (EPIPE) on a large directory: wrong or no message",
+      "note": "The code at :59 accepts only status 141. When SIGPIPE is ignored on entry, bash cannot reset it, so find cannot exit with 141. Whether find then exits 1 on EPIPE is runtime behaviour that reading cannot settle; the reviewer measured exit 1 on BSD find with 3000 files. setup_task.py:488 calls subprocess.run with the default restore_signals=True, so only a run by hand or from another harness hits this. The setup stops with no deletion, but with the wrong message at :211 or no message at :339 (C-1). It needs a situation the story does not claim to handle, so it is should-fix. Options: accept find's exit 1 when head already has 5 lines, or write find's output to a TMPFILES temp file and run head on that file. Not REOPENS F-010: that fix still holds under the default signals.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/worktree-setup.sh:59",
+      "reproduces_when": "worktree-setup.sh run by hand from a parent that ignores SIGPIPE (os.system, subprocess with restore_signals=False, `trap '' PIPE`) on a directory with thousands of top-level entries, so find is still writing when head -5 exits",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
