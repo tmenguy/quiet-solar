@@ -1,0 +1,929 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "458f2cae850c04598dfb7595b52c13550d8c27dd",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "7106bdf7f0dbb8ec25d16c98077e93ce8b7a2949",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-001": "resolved",
+        "F-003": "resolved",
+        "F-006": "duplicate",
+        "F-004": "duplicate"
+      }
+    },
+    {
+      "n": 3,
+      "head": "bb2634d269670d21fc34cf14919561fa249ae73f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-013": "resolved",
+        "F-012": "duplicate",
+        "F-004": "duplicate",
+        "F-014": "duplicate",
+        "F-005": "duplicate"
+      }
+    },
+    {
+      "n": 4,
+      "head": "3ce88482f636a118f5cef8d76c1de98998e371a6",
+      "added": true,
+      "mode": "full",
+      "flags": [
+        "force-full"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-021": "new",
+        "F-022": "new",
+        "F-012": "duplicate",
+        "F-019": "duplicate",
+        "F-005": "duplicate",
+        "F-014": "duplicate"
+      }
+    },
+    {
+      "n": 5,
+      "head": "d1d7ec242b93b1e34bf88261cfb7c347c40f3b01",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {}
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "tests/qs/test_models.py:122",
+      "title": "[discuss] AC-6 not met: the pre-commit gate is red",
+      "note": "AC-6 is not met as written, but this PR did not cause it: the failing test comes from main (868b7e16, models.py:39-40). The diff touches neither models.py nor test_models.py, and the PR body says QS-518 fixes it. Decide: wait for QS-518 and rebase, fix or mark the models test here, or accept a red AC-6 for a reason outside this PR.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_models.py:122",
+      "reproduces_when": "python scripts/qs/quality_gate.py --impacted on this branch: scripts/qs/models.py:39-40 set both 'deep' and 'frontier' to claude-opus-5-5 (main commit 868b7e16), so test_frontier_is_not_the_deep_model fails",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Rebase after QS-518 merges and rerun the gate"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_models.py:120-123"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:186-190",
+      "title": "[discuss] TRIAGE contract: the next-step sentence is not placed after the round-2 paragraph",
+      "note": "Graded down from must-fix. The sentence is the last one of the round-2 paragraph, not a paragraph of its own. It still comes after all the round-2 text, as Design's 'A new sentence after it' says, and AC-3 holds. An agent behaves the same either way, so it is harmless. Decide: add a paragraph break before 'Every review ends with the next-step question' (one-line edit), or leave it.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:186-190",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:36",
+      "title": "[discuss] Hand-off launches the implement session even when the FINALIZE commit or push failed",
+      "note": "The text has no stop on a failed commit or push. The removed Start it / Not now question was the only pause before the launch. A failed push is not normal use, and the session still runs in the same worktree with the local commit, so nothing is lost: should-fix. Decide (tagged [discuss]): add 'When the commit or the push fails, show the error and stop: no banner, no hand-off' before the banner, or keep the launch and report the push failure next to it.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:338-345",
+      "reproduces_when": "At FINALIZE, git push -u origin QS_<N> is rejected (non-fast-forward, offline, expired auth) or the commit fails. The prompt has no stop rule, and the handoff macro (_macros.md.j2:36) runs next_step.py --launch 'without asking' after the 'committed and pushed' banner.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Stop on failure: on a failed commit or push, show the error and stop, no banner, no launch"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_planner.md.j2:340-342"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/phase-protocols.md:11",
+      "title": "phase-protocols.md says setup's hand-off uses next_step.py --launch with a no-launch opt-out; setup has neither",
+      "note": "Graded down to nice-to-have. The 'Either way' sentence is false for setup, but no agent acts on it: qs-setup-task.md.j2 follows setup_task.py and --no-worktree, and the same doc's setup section (lines 33-40) is correct. The old text was already loose here. Fix: say the plan's hand-off runs next_step.py --launch (or omits --launch on an opt-out) and setup_task.py starts setup's session itself.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/phase-protocols.md:11-16",
+      "reproduces_when": "A reader of phase-protocols.md looks for setup's next_step.py --launch call or its 'without --launch' opt-out. Setup launches through setup_task.py (scripts/qs/setup_task.py:516-532), which has no --launch flag; its only opt-out is --no-worktree (:392).",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-correctness-hunter (C-9)"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-correctness-hunter (C-2)"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:39-42",
+      "title": "[discuss] Opt-out window limited to the finalize request or FINALIZE; an earlier 'don't start it' is ignored",
+      "note": "This follows D12 as written, and nothing is lost: an unwanted background session starts. Decide (tagged [discuss]): keep D12's window, or extend the opt-out to any earlier statement in the session.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:39-42",
+      "reproduces_when": "In DISCUSS the user says 'finalize tonight, implement tomorrow', then later picks Finalize. The opt-out covers only 'in their request to finalize or during FINALIZE', so the session launches.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-8)"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-4)"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2 (Advisory questions / Next-step question)",
+      "title": "[discuss] A 'finalize' typed as the free answer to the next-step question: advisory skip ambiguous",
+      "note": "The prompt settles this. A free answer 'is read as plain language' (:127), and the skip needs Finalize to be 'picked' from the question (:314-315). A typed 'finalize' is therefore a plain-language finalize, which per D8 still gets the advisory questions. At worst one extra question is asked.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:127",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-8)"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2 (Next-step question)",
+      "title": "Order sentence names three labels for two slots without 'the recommended one removed'",
+      "note": "'The two others follow in the order Review, keep, Finalize' already excludes the recommended option: 'the two others' are the two not placed first. The question also has exactly three options (:107-108), so Finalize cannot be listed twice.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:121-124",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/agents/test_planner_variants.py (_in_order)",
+      "title": "_in_order docstring promises first-occurrence order; code checks a weaker property",
+      "note": "The docstring promises more than the code checks. The current rendered text is unaffected. Fix: reword the docstring, or also assert text.index(fragment) == found.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_planner_variants.py:121-125",
+      "reproduces_when": "A future edit puts one AC-2 fragment before an earlier rule and again after it. text.find(fragment, position + 1) finds the later copy, so the test passes while AC-2's first-occurrence order is broken.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2 (Commit and hand off)",
+      "title": "Nothing-to-commit retry collides with the new stop-on-failed-commit rule",
+      "note": "The prompt covers this case just before the stop rule: 'When there is nothing to commit — FINALIZE run again after a failed push — skip the commit and still push' (:339-340). So the retry does not run git commit. Even if the block ran as written, bash would go on to git push after the commit exits 1, because the block has no set -e.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:339-342",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/agents/test_prompts_match_code.py (test_the_planners_can_launch_the_implement_phase)",
+      "title": "AC-9 test dropped the check that next_step.py defines --launch",
+      "note": "A rename is still caught: test_flags_passed_to_the_scripts_exist (:52-67) checks that every flag after scripts/qs/next_step.py is a string next_step.py defines. _CALL_RE (:28) follows backslash continuations, so it sees --launch on the last line. The test now does exactly what AC-9 specifies (story:268-274).",
+      "verdict": "REFUTED",
+      "evidence": "tests/qs/agents/test_prompts_match_code.py:52-67",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/agents/test_planner_variants.py (test_triage_ends_with_the_next_step_question, test_a_failed_commit_or_push_stops_before_the_launch)",
+      "title": "Extra str.index order asserts duplicate or contradict _in_order",
+      "note": "The first-occurrence check at :170 is what AC-3 states: 'its first occurrence comes after ...' (story:241-243). _in_order does not check that, because it searches from the previous match (see F-008). Under AC-3, an earlier 'next-step question' would be a real failure, not a false one. The check at :204 matches the template's order (:340-346) and only restates the _in_order result.",
+      "verdict": "REFUTED",
+      "evidence": "tests/qs/agents/test_planner_variants.py:170",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:314-318 with 109-118",
+      "title": "Advisory skip after Finalize: rule 1's reason hides rule 2's fact (story changed)",
+      "note": "A message that ends with the next-step question keeps the status block's first line, the state (:93-95, D5). That line shows both 'changed since last review: yes' and 'open criticals: N' (:98). So when the user picks Finalize, they have already seen the story-changed fact, even when rule 1's reason is the one shown. The skip itself is the Contract (D8, story:116-121).",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:93-98",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-correctness-hunter (C-1)"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-1)"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:91-94, 109-118, 314-318",
+      "title": "[discuss] Rule 2 and the advisory skip after a cold start: 'changed since its last review' cannot be computed",
+      "note": "Real, but this gap existed before this PR: the old advisory question used the same uncomputable 'changed since last review' fact, so it already missed this case. Fixing it changes rule 2 of the Contract. Decide: (a) in a session that did not run the last review, count the story as changed (Review is recommended, and the advisory question is asked); (b) keep the skip but do not skip the advisory questions in such a session; or (c) leave it as is.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:89-93",
+      "reproduces_when": "The user edits the story after round 1, closes the plan session and reopens it (qs-create-plan.md.j2:26-27, 'resume from them'). The story stays uncommitted, and the new session has neither the version counter nor the reviewed text (:141-142). Rule 2 cannot fire, so Finalize is recommended, and picking it skips 'run a review before shipping?'.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) a session that did not run the last review counts the story as changed: Review recommended, advisory question asked"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_planner.md.j2:91-93 (a story in a session that did not run the last review counts as changed), used by rule 2 at :116 ('as the status line counts it') and in the story Contract docs/stories/QS-523.story.md:94-97"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:338-342",
+      "title": "[discuss] Retry after a failed commit or push: what the next 'finalize' re-runs, and whether an earlier opt-out holds",
+      "note": "'Runs this step again' points to the commit step only, but whether an opt-out given in the stopped FINALIZE still holds is open to reading. At worst a session starts in the background or one advisory question is repeated, and nothing is lost. Decide: reword it as 'the user's next \"finalize\" resumes at this step and keeps an opt-out given earlier', or leave it (the opt-out window is the one D12/F-005 kept).",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:339-342",
+      "reproduces_when": "The user says 'finalize, but don't start the implem yet'. git push fails and the agent stops (:340-342). The user then types 'finalize', and the agent may read it as a new request: it re-asks the advisory questions and runs next_step.py with --launch.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-6)"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-5)"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:186-190",
+      "title": "Automatic round 2 now waits for discuss answers: a session that cannot take answers never runs it",
+      "note": "This is the TRIAGE Contract as written (story:112-115: the discuss answers are integrated before an automatic round 2). A one-shot planner cannot answer the intake or alignment questions either, so it never reaches FINALIZE anyway. Decide: keep the Contract, or let round 2 run without the answers, leaving those discuss findings open for rule 1.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:186-189",
+      "reproduces_when": "The planner runs as a one-shot /create-plan sub-agent; round 1 accepts a critical and raises a discuss finding; the sub-agent cannot get the answer, so round 2 does not run.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 3,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/next_step.py:68",
+      "title": "next_step.py --launch help still says '(the user said yes)'",
+      "note": "Help text only (next_step.py:68), with no runtime effect. The request to finalize is still the user's go.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 3,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:339",
+      "title": "[discuss] Pre-existing: alignment notes go to a review record that the no-review commit path leaves untracked",
+      "note": "Pre-existing: both sentences predate this PR, which only adds the 'follows the plan' notes to the same record. Decide: fix here (make the skip rule 'skip the second line when the record does not exist', or add the record whenever it exists), or leave it for a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:264-265",
+      "reproduces_when": "A plan is finalized with no review run ('ship anyway'). The alignment check writes its questions and answers to the review record (:264-265). The commit step then skips 'git add <record>' because 'no review was run: the record does not exist' (:339). The record stays untracked and is lost when the worktree is removed.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:233-237",
+      "title": "'Don't care, follow the plan': 'no follow-up' can be read as 'file no follow-up issue'",
+      "note": "'No follow-up' sits next to the follow-up routing of durable decisions (:291-294) and the Follow-ups offer (:297-307), so the two readings are close. D11 means 'answers as the story does', so the fix is a wording change only: 'no follow-up question', plus a sentence saying a durable decision is still marked and routed and the story's Follow-ups entries are still offered. Apply the same words to the Contract line, story:130-133.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:236-239",
+      "reproduces_when": "On a [Durable decision] alignment question whose owner is not this task's target (routed as a follow-up labelled kind:feature,target:<owner>, :291/:293), or on a question where the story's choice is a Follow-ups entry, the user picks 'Don't care, follow the plan'. The agent reads 'no follow-up' and does not route or offer that follow-up.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:113-116, 126-127",
+      "title": "[discuss] Rule 1 can recommend Keep forever: a dismissed discuss finding is never re-asked",
+      "note": "This is rule 1 of the Contract (story:90-93, D6) as written. It only sets the recommendation: the reason names the finding ids (:123-124), and the user can answer it in DISCUSS or pick Finalize or Review. Harmless. Decide: have Keep ask the open discuss findings again, or leave it.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:112-115",
+      "reproduces_when": "The user dismisses round 1's discuss question. Every later next-step question recommends Keep for that open finding, and the Keep answer (:127-128) does not ask it again.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-2)"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:330-343",
+      "title": "Commit failure masked by the block's exit status when run as one Bash call",
+      "note": "The stop rule (:341-343) is about the commit failing, not about the exit status, and the commit's error text is in the same output the agent reads. If it is missed, the story stays uncommitted in the same worktree the implement session opens, so nothing is lost. Speculative and harmless.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:332-343",
+      "reproduces_when": "The four lines run as one Bash call, git commit fails (no user.email, signing failure) and git push prints 'Everything up-to-date' with exit 0.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:317-321",
+      "title": "[discuss] The alignment check's own bookkeeping edits cancel the D8 advisory skip",
+      "note": "This is the Contract as written: story:121-123 says 'a change made during the alignment check cancels the skip'. Harmless: the cost is one advisory question (yes / ship anyway), and nothing is lost. In a plan, a durable routing that adds a task and an AC arguably deserves the review offer. Changing it would change that Contract entry. Decide: only an answer that differs from the story cancels the skip, or every edit does (today). For the record, commit 3ce88482 resolves F-018: :237-240 now reads 'no follow-up question … a durable decision is still marked and routed, and the story's Follow-ups entries are still offered', and story:130-135 matches.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:320-321",
+      "reproduces_when": "The user picks Finalize from the next-step question on a story with a durable decision. The alignment check writes '(durable → <doc>)' on its Decisions row (:239, :272), and in a plan also adds a task and an AC (:285-286). That is a new version, so the skip is cancelled (:320-321) and 'run a review before shipping?' is asked.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/phase-protocols.md:65-66, docs/workflow/lanes/bug-product.md:19-20",
+      "title": "Docs still say the review record exists or is committed only 'when a review ran' (stale after F-017)",
+      "note": "True, but it is documentation only, with no runtime scenario: no agent decides from these lines, and the planner follows _planner.md.j2:266-267 and :341-342. phase-protocols.md:65-66 and bug-product.md:20 still say 'when a review ran'. A one-phrase fix: 'when a review or the alignment check ran'. For the record, commit 3ce88482 resolves F-017: :341-342 now skips 'git add <record>' only when the record does not exist (no review run and the alignment check skipped).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-017",
+        "F-018"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this PR at the user request (commit 3ce88482); the round-4 verifier confirmed both resolved; docs aligned in the next commit (F-022)"
+    }
+  ]
+}

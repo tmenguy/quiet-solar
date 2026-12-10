@@ -5,8 +5,8 @@ agent, rendered for the task's worktree from a template (see
 [agent-templates.md](agent-templates.md)). A task runs in two sessions
 the pipeline starts, the planner's and the implement agent's, and the
 user drives it with buttons: setup proposes the lane and a short name
-and, on yes, starts the plan session; the plan ends on "Start the implem
-session?"; the implementation ends on "Finish the task?", and the finish
+and, on yes, starts the plan session; the plan ends on its finalize,
+which starts the implem session; the implementation ends on "Finish the task?", and the finish
 runs inside the implement session. A started session runs in the
 background with Remote Control on: it is in the desktop app's sidebar
 and on the phone. What each phase does in detail is in
@@ -20,11 +20,11 @@ flowchart TB
     setup["setup-task · main checkout<br/>issue · lane · branch · worktree · plan session<br/>stops on an open or abandoned blocker<br/>✋ lane and short name, one question"]
 
     subgraph STD["feature × product/factory · bug × factory"]
-        plan["create-plan<br/>story file · adversarial plan review<br/>✋ intake · decisions · alignment check"]
+        plan["create-plan<br/>story file · adversarial plan review<br/>✋ intake · decisions · next step · alignment check"]
     end
 
     subgraph BUG["bug × product"]
-        diag["diagnose-task<br/>root cause · red-test spec<br/>✋ evidence · decisions · alignment check"]
+        diag["diagnose-task<br/>root cause · red-test spec<br/>✋ evidence · decisions · next step · alignment check"]
     end
 
     impl["implement-task / implement-setup-task<br/>TDD · --impacted gate · PR · review loop<br/>✋ review decisions · round cap · follow-up offer"]
@@ -73,7 +73,7 @@ The pipeline runs two kinds of agent.
 `qs-diagnose-task`, `qs-implement-task`, `qs-implement-setup-task`,
 `qs-finish-task`, `qs-release` — talk with the user: intake questions,
 decisions on findings, the alignment check, the round cap. Each runs as
-its own session, started by the previous phase's button
+its own session, started by the previous phase's hand-off
 (`claude --bg --agent qs-<phase> …`) or by hand with
 `claude --agent qs-<phase>`, so the agent's body is the system prompt
 and the user can answer it mid-flight. One phase, one session. Two are
@@ -89,7 +89,7 @@ findings. They return a report and end.
 
 A slash command (`/create-plan`, …) also starts a phase, but as a
 sub-agent: it runs to the end without the user being able to answer it.
-Use it only where the button is not available. In the desktop app, a
+Use it only where the pipeline's hand-off is not available. In the desktop app, a
 session opened by hand on the worktree runs as the pinned phase. Both
 are in [harness.md](harness.md).
 

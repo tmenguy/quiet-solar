@@ -57,9 +57,9 @@ whose diff the orchestrator writes from the two texts it holds (a new
 session that no longer holds the reviewed text skips it); the slice
 auditor runs again only when the `Split` section appeared or changed
 ([split.md](split.md), "Review"). A review runs on the
-user's request — the planner offers it once per stable version — except
-round 2, which runs by itself, once, when round 1 accepted a `critical`
-finding.
+user's request — the planner offers it once per stable version, through
+its next-step question — except round 2, which runs by itself, once,
+when round 1 accepted a `critical` finding.
 
 ### What the planner does with the findings
 
@@ -68,7 +68,15 @@ one-line reason) or defer (to `Open questions`, with the assumption
 used). Only `discuss` findings go to the user, in one batch. After a
 review its message holds the `discuss` questions, the debatable
 decisions it took with their alternative, one line of counts, and the
-rejected list, which the user may reopen.
+rejected list, which the user may reopen. Once the `discuss` answers are
+integrated (before round 2 when it runs by itself, which ends the review
+instead), the review ends with the next-step question: `Finalize`,
+`Review` or `Keep discussing` (`Keep diagnosing` in a diagnosis), the
+option recommended by fixed rules first, with its reason. An open
+`critical` or `discuss` finding recommends going on discussing; a story
+changed since its last review, an accepted `critical` or `redesign`
+finding, or a `discuss` answer that changed a contract recommends a
+review; otherwise `Finalize`.
 
 In round 1 every accepted finding is folded into the document. From
 round 2 on, only an accepted `critical` or `redesign` finding is: every
@@ -89,9 +97,11 @@ it: a `rejected` finding does not resurface as new, and one the delta
 auditor reports `partial` or `not-addressed` is a finding of the new
 round.
 
-The planner asks the user at three moments, always as closed questions:
+The planner asks the user at four moments, always as closed questions:
 at intake (only when the request is too vague to draft), the `discuss`
-batch after a review, and the alignment check that opens FINALIZE. The
+batch after a review, the next-step question that ends a review (or
+offers one on a stable story), and the alignment check that opens
+FINALIZE, whose every question ends with `Don't care, follow the plan`. The
 procedure of each is in the planner prompts.
 
 ## Code reviewers (spawned by the implement agents' review loop)

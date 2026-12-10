@@ -14,8 +14,8 @@ have asked you something. For an interactive session, run
 The phase plans the task into the story `docs/stories/QS-<N>.story.md`
 (decisions, contracts, acceptance criteria, task breakdown), has the
 plan reviewers attack it when asked, and at finalize commits and pushes
-it and offers to start the session of the next phase (`implement-task`
-or `implement-setup-task`, by the task's target).
+it and starts the session of the next phase (`implement-task` or
+`implement-setup-task`, by the task's target).
 
 User request:
 $ARGUMENTS

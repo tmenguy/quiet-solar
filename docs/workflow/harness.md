@@ -28,17 +28,18 @@ buttons (QS-466):
    To set a task up from the phone, keep a session on the main checkout
    open: the phone reaches running sessions, it cannot browse to a
    directory.
-2. At the end of the plan (or of a diagnosis that leads to a fix):
-   "Start the implem session?".
+2. At the end of the plan (or of a diagnosis that leads to a fix): no
+   button — finalizing starts the implem session (QS-523).
 3. At the end of the implementation: "Finish the task? It merges the PR
    as soon as CI is green." The finish runs inside the implement session,
    as a `qs-finish-task` sub-agent ("The finish" below).
 4. After the finish: "Close this session?".
 
-A launched session starts its phase at once: the yes is the go, there is
-no message to send from the phone. No answer, or "Not now", starts
-nothing; "start the next phase" (or "finish the task") asked later does
-it then.
+A launched session starts its phase at once: the yes — or, for the
+implem session, the request to finalize — is the go, there is no message
+to send from the phone. No answer, "Not now", or a request not to start
+the implem session yet starts nothing; "start the next phase" (or
+"finish the task") asked later does it then.
 
 ## The launch
 
@@ -49,7 +50,7 @@ python scripts/qs/next_step.py --next-cmd <phase> --work-dir <worktree> --issue 
 ```
 
 It re-renders the worktree's agents and pins the next phase for the
-desktop app (below). With `--launch` — the user's yes — it then starts
+desktop app (below). With `--launch` — the user's go — it then starts
 the session; `setup_task.py` does the same after the setup, except with
 `--no-worktree`. The session is started by `scripts/qs/launchers/claude.py`
 with
@@ -233,8 +234,9 @@ hand runs the same sub-agent.
 
 ## Ways to start a phase
 
-1. **The button** — the hand-off above. One phase, one session: an
-   agent's system prompt cannot change mid-session.
+1. **The hand-off** — setup's button or the plan's finalize, above. One
+   phase, one session: an agent's system prompt cannot change
+   mid-session.
 2. **By hand in a terminal** — `claude --agent qs-<phase>` in the
    worktree, or the manual line a hand-off prints.
 3. **Slash command** — `/<phase>` in any session spawns the phase agent
@@ -287,7 +289,7 @@ model picker. Pick the agent's model, the `model:` line of
   --no-worktree` has no pin either.
 - **A worktree the app creates for its own isolation has no pin**: the
   file is gitignored, so it does not follow `HEAD`. Turn isolation off
-  for pipeline worktrees, or use the button.
+  for pipeline worktrees, or use the pipeline's hand-off.
 - **`phase_agent_pinned: false`** means the worktree may still carry the
   previous phase's pin. The writer refuses, with a warning on stderr, a
   file it cannot read or parse as a JSON object, and a symlink at
