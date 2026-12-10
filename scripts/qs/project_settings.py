@@ -165,19 +165,35 @@ def uncreatable_problem(directory: Path) -> str | None:
     process can write into: an unmounted volume, a read-only parent or a
     regular file on the way fails here, before anything is created. A path
     that cannot be looked at (a name too long for the filesystem, QS-518)
-    fails too: it is reported, not taken as missing.
+    fails too: it is reported, not taken as missing. So does a name below
+    that ancestor longer than its filesystem allows (``PC_NAME_MAX``).
     """
     # lstat: a dangling link (an unmounted volume) is the ancestor, and not a directory. Any error but "missing"
     # stops the walk, else a name too long would pass on its writable parent. The root always answers, so there
     # is always one.
-    looked = ((path, _lstat_error(path)) for path in _ancestors(os.path.abspath(directory)))
+    where = os.path.abspath(directory)
+    looked = ((path, _lstat_error(path)) for path in _ancestors(where))
     ancestor, error = next(item for item in looked if not isinstance(item[1], _MISSING))
-    prefix = f"the worktrees directory {directory} cannot be created: {ancestor}"
+    prefix = f"the worktrees directory {directory} cannot be created:"
     if error is not None:
-        return f"{prefix} cannot be looked at ({error.strerror or error})"
-    if os.path.isdir(ancestor) and os.access(ancestor, os.W_OK | os.X_OK):
-        return None
-    return f"{prefix} is not a directory this user can write into"
+        return f"{prefix} {ancestor} cannot be looked at ({error.strerror or error})"
+    if not (os.path.isdir(ancestor) and os.access(ancestor, os.W_OK | os.X_OK)):
+        return f"{prefix} {ancestor} is not a directory this user can write into"
+    # lstat stops at the first missing directory, so it never sees a too-long name below it (review F-001).
+    limit = _name_max(ancestor)
+    missing = Path(os.path.relpath(where, ancestor)).parts
+    too_long = next((name for name in missing if 0 < limit < len(os.fsencode(name))), None)
+    if too_long is not None:
+        return f"{prefix} the name {too_long} is longer than the {limit} bytes the filesystem allows"
+    return None
+
+
+def _name_max(directory: str) -> int:
+    """The longest name, in bytes, the filesystem of ``directory`` allows; ``0`` when it does not say."""
+    try:
+        return os.pathconf(directory, "PC_NAME_MAX")
+    except OSError:
+        return 0
 
 
 def _lstat_error(path: str) -> OSError | None:

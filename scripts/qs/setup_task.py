@@ -22,11 +22,12 @@ or worktree is created. Bad settings never stop a branch-only setup
 the default worktrees directory. The worktree is ``QS_<N>`` in the
 directory the settings give, unless git already lists one for branch
 ``QS_<N>`` in a directory of that name: that one is kept, wherever it is.
-Whether the directory the worktree will be created in can be created is
-checked only when the worktree must be created (QS-518): with ``--new``
-before the issue is filed, otherwise right after git is asked for the
-listed worktree, still before anything is created. A kept worktree whose
-folder exists skips that check.
+Whether the directory the worktree is in, or will be created in, can be
+created is checked on that directory only (QS-518): with ``--new`` on the
+settings directory, before the issue is filed; otherwise right after git
+is asked for the listed worktree, still before anything is created, on
+the kept worktree's parent when there is one, since the script may
+rebuild it there.
 Before any branch or worktree, the issue's blockers are checked: an open
 blocker, or one closed as "not planned", stops the setup for the user's
 decision, unless ``--despite-blockers``.
@@ -458,11 +459,10 @@ def main() -> None:
     if main_dir is not None and worktrees is not None:
         # A worktree git already lists for the branch, under its own name, is the task's wherever it is: the
         # settings only place the new ones (QS-514). Asked here, read-only, before anything is created: the
-        # directory a worktree will be created in must be creatable; a kept one whose folder exists needs none.
+        # directory the worktree is in, or will be created or rebuilt in, must be creatable (QS-518).
         listed = worktree_of_branch(branch, main_dir)
-        kept = listed is not None and listed.name == branch
-        work = listed if kept and listed is not None else worktrees / branch
-        if not args.new and not (kept and work.exists()):
+        work = listed if listed is not None and listed.name == branch else worktrees / branch
+        if not args.new:
             check_creatable(work.parent)
 
     labels, issue_title = check_declaration(issue)

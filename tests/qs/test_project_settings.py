@@ -256,6 +256,27 @@ def test_a_name_too_long_cannot_be_looked_at(tmp_path: Path) -> None:
     assert problem is not None and f"{directory} cannot be looked at (" in problem
 
 
+def test_a_name_too_long_below_a_missing_directory(tmp_path: Path) -> None:
+    """QS-518 review F-001: lstat stops at the first missing directory, so a too-long name below it is caught by
+    its length against the filesystem's limit."""
+    long = "x" * 256
+    for directory in (tmp_path / "missing" / long / "wt", tmp_path / "missing" / long):
+        problem = _ps().uncreatable_problem(directory)
+        assert problem is not None and f"{directory} cannot be created: the name {long} is longer than" in problem
+    assert _ps().uncreatable_problem(tmp_path / "missing" / ("x" * 255) / "wt") is None
+
+
+def test_a_name_limit_the_filesystem_does_not_give(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """QS-518 review F-001: with no limit known, the names are not checked; lstat alone decides."""
+    ps = _ps()
+
+    def no_limit(_path: str, _name: str) -> int:
+        raise OSError("not supported")
+
+    monkeypatch.setattr(ps.os, "pathconf", no_limit)
+    assert ps.uncreatable_problem(tmp_path / "missing" / ("x" * 256)) is None
+
+
 def _case_insensitive(path: Path) -> bool:
     probe = path / "CaseProbe"
     probe.mkdir()
