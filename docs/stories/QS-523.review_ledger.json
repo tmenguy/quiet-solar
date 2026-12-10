@@ -906,5 +906,15 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-017",
+        "F-018"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this PR at the user request (commit 3ce88482); the round-4 verifier confirmed both resolved; docs aligned in the next commit (F-022)"
+    }
   ]
 }
