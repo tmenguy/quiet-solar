@@ -35,6 +35,18 @@
         "F-001": "resolved",
         "F-002": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "5e705b143990bccc23b7aea472edfbb60891e396",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-013": "new",
+        "F-009": "resolved"
+      }
     }
   ],
   "findings": [
@@ -350,7 +362,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -365,6 +377,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: accept ':' only before whitespace or the end of the line"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_task_names.py:37"
         }
       ]
     },
@@ -467,6 +485,40 @@
           "from": "open",
           "to": "rejected",
           "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_task_names.py:37",
+      "title": "[discuss] A citation colon followed by a closing delimiter is now flagged",
+      "note": "Real, but downgraded to nice-to-have: it is a strict false positive. The guard test fails and the author rewords, so nothing is lost. No guarded file has this shape today, and AC-2 only asks that a bare `QS-519:` pass, which it still does. This is exactly the rule you chose for F-009 ('accept : only before whitespace or the end of the line'), and the docs and Contracts describe it word for word. You decide: (a) widen the colon arm to the closing delimiters, e.g. `:(?=$|[\\s,;)'\"`]|#\\})`, which still flags QS-17:main but changes the contracted wording in the story and both docs; (b) keep the strict rule and pin it with a True case such as (\"{# `QS-519:` #}\", True).",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:37",
+      "reproduces_when": "a guarded line writes `x = \"QS-519:\"` or `{# `QS-519:` #}`: after QS-519 comes ':' followed by '\"' or '`', which is not whitespace or the end of the line, so the lookahead `:(?=\\s|$)` fails, EXEMPT strips nothing and STANDALONE flags the QS",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
