@@ -1,0 +1,367 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "c69cf249d5f91f4f168c263054865534fe3ab1cd",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/docs/test_doc_links_resolve.py:27",
+      "title": "_REFDEF_RE reads a footnote definition as a link",
+      "note": "Real, but no scanned doc has a footnote today, and the story's round-3 note says the test does not need to handle them. The failure would be loud (a false red), not a missed link. The fix is to exclude labels that start with `^`.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/docs/test_doc_links_resolve.py:28",
+      "reproduces_when": "a scanned doc gains the line `[^1]: See the note`: `\\[[^\\]]+\\]` matches `[^1]`, the target is `See`, and the test reports `line N: See`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/docs/test_doc_links_resolve.py:24",
+      "title": "_CODE_SPAN_RE pairs backticks across paragraphs and hides broken links",
+      "note": "A silent miss of AC-9's check, but only after a stray backtick, which no scanned doc has today. A code span must stop at a blank line.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/docs/test_doc_links_resolve.py:25",
+      "reproduces_when": "a paragraph holds an unpaired backtick and a later paragraph holds a broken `[x](gone.md)` before the next backtick: the DOTALL span covers the link, in_code() is true, and gone.md is never checked",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/docs/test_doc_links_resolve.py:41",
+      "title": "_without_fences closes a fence on a line with an info string",
+      "note": "_FENCE_RE matches only the backtick run, so a line with an info string can close the block. Fixing C-4 (using issue_links.fenced_lines, which requires the closing line to have no info string) also fixes this.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/docs/test_doc_links_resolve.py:42",
+      "reproduces_when": "a ``` block holds a ```python line: the block closes there, the lines after it are checked as live text, and the real closing ``` opens a new fence that hides the links after it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/docs/test_doc_links_resolve.py:24",
+      "title": "_without_fences re-implements the repo's CommonMark fence tracker",
+      "note": "Duplicates: scripts/qs/issue_links.py:413 fenced_lines(lines) already flags fence lines, delimiters included. It handles the closing run's character and length, rejects a closing line with an info string, handles list-item fences and treats ```x``` as inline code. _FENCE_RE and _without_fences (test_doc_links_resolve.py:23,32-47) can become a blanking pass over fenced_lines(text.split('\\n')), with scripts/qs on sys.path as in tests/qs/agents/_rendered.py:25. This also fixes C-3.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/issue_links.py:413",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:319",
+      "title": "[discuss] Altitude: CODE_UNDER_TEXT hand-types the page CLAUDE.md imports",
+      "note": "The story states the fix plan. Its Contracts (story:103-110) set CODE_UNDER_TEXT = (\"docs/workflow/method.md\",) as exact paths, AC-13 pins that value, and D11 names each prompt that names the path. Deriving the paths from CLAUDE.md's @ lines would change a Contract. That fits a follow-up, not this PR.",
+      "verdict": "REFUTED",
+      "evidence": "docs/stories/QS-546.story.md:107",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/rules.md:38",
+      "title": "[discuss] The method's list of prefix-guard exemptions misses QS_SESSIONS_DIR",
+      "note": "The gap is real: rules.md:43-44 lists two exemptions and the guard (tests/qs/test_task_names.py:36-37) has a third, QS_SESSIONS_DIR. But no agent acts wrongly. method.md's reading order puts project-rules.md next, and project-rules.md:19 allows QS_SESSIONS_DIR. It is the harness's own name, not the project's prefix, so exempting it relaxes nothing (D16). The story's Design rows 32-53 prescribe this slot wording. Your decision: keep the wording, add \"the harness's own variables\" to the list, or make it an open slot (\"such as …\").",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/rules.md:43",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: open slot — 'the exemptions the project names, such as past-task references and the module that writes the names'"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "AC-8 (PR body)",
+      "title": "The PR body does not show the Agent tool result probe (c) passes on",
+      "note": "Raised to must-fix. AC-8 says the outputs go in the PR body, and the pass condition for (c) is the Agent tool result, which is not shown. Paste its text, re-running probe (c) if the stream was not kept. This is a PR-body edit only.",
+      "verdict": "CONFIRMED",
+      "evidence": ".qs/review/QS-546/pr_body.md:78",
+      "reproduces_when": "reading the (c) block of the PR body: the Agent tool result is a one-line summary, and the only quoted text is the parent's FINAL message, which AC-8 rules out as evidence",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/docs/test_doc_links_resolve.py:76",
+      "title": "_broken misses a wrong-case link on a case-insensitive filesystem",
+      "note": "The bad link is still caught before merge: CI runs the full gate on Linux on every PR (the story's Risks accept CI as the backstop). Nothing is lost; the link is only caught later.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/docs/test_doc_links_resolve.py:77",
+      "reproduces_when": "on macOS APFS, a doc links `[x](Rules.md)`: Path.exists() is true locally, and the link fails on Linux CI",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "tests/qs/docs/test_doc_links_resolve.py:27",
+      "title": "_INLINE_RE / _local_path skip or misread three target forms",
+      "note": "Raised to should-fix: the single-quoted or parenthesised title is a silent miss of AC-9's check. All three forms are real but absent today, and the story's round-3 note scopes out %20 targets.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/docs/test_doc_links_resolve.py:27",
+      "reproduces_when": "a scanned doc links `[a](x.md 'T')` or `[a](x.md (T))`, which _INLINE_RE does not match, so the link is silently unchecked; or `[a](my%20page.md)` / `[a](/docs/x.md)`, which _local_path (line 70) neither decodes nor roots, so the link is reported broken",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_rule_files.py:34",
+      "title": "_sections collapses duplicate headings and counts headings inside fences",
+      "note": "The fence case is real. The duplicate-heading example as written is caught: the dict keeps the last body, so a second `## Lanes` without the pointer still fails. Only a first section without the pointer, followed by a duplicate with it, gets through.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_rule_files.py:36",
+      "reproduces_when": "a fenced block in rules.md or project-rules.md holds a line starting with `## ` (e.g. a bash comment): re.split counts it as a heading and AC-1/AC-3 fail for no real reason",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ]
+}
