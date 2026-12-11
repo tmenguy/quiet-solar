@@ -34,9 +34,10 @@ shows every problem:
    and mypy, always together, when a Python file or a notebook of the
    product or of the factory (`LINT_TARGETS`: `scripts/`, `tests/qs/`,
    `tests/test_quality_gate.py`) changed, a Python file at the repo root
-   or under `utils/` did (the scripts' bare-name imports resolve there),
-   or a tool config did; the translations check when `strings.json` or a
-   generator input changed.
+   or anything under a root directory named after a script module
+   (`utils/`, `models/`, …) did (the scripts' bare-name imports resolve
+   there), or a tool config did; the translations check when
+   `strings.json` or a generator input changed.
 3. **Doc drift** — `check_doc_drift.py` on the change set (see
    [project-rules.md](project-rules.md) "Doc maintenance").
 4. **Tests testmon cannot select** — testmon only fingerprints `.py`

@@ -1271,13 +1271,14 @@ def _path_moves_tool_verdict(p: str) -> bool:
     basename = p.rsplit("/", 1)[-1]
     if basename in _CHEAP_TOOL_CONFIG_BASENAMES and ("/" not in p or p.startswith(_LINT_TOP_DIRS)):
         return True
-    # (e) a module mypy can import from the repo root: the scripts and their
-    # tests import `utils` and the other script modules by bare name, and mypy
-    # resolves those from the repo root, so a root `*.py`/`*.pyi` or a module
-    # under the root `utils/` directory can shadow one and flip its verdict.
-    if p.endswith((".py", ".pyi")) and ("/" not in p or p.startswith(_ROOT_UTILS_PREFIX)):
-        return True
-    return False
+    # (e) what the repo root holds under a name the scripts and their tests
+    # import bare (`import utils`, `import models`): mypy resolves those names
+    # from the repo root, so a root `*.py`/`*.pyi` can shadow one, and so can a
+    # root directory named after a script module, whatever it holds: ruff's
+    # isort calls a name first-party as soon as that directory exists.
+    if "/" not in p:
+        return p.endswith((".py", ".pyi"))
+    return p.split("/", 1)[0] in _SCRIPT_MODULE_NAMES
 
 
 # The translations generator's inputs (`generate_translations.py` reads only
@@ -1300,9 +1301,20 @@ _LINT_TOP_INITS = frozenset(f"{d}__init__.{ext}" for d in _LINT_TOP_DIRS for ext
 # What rule (a) accepts under `LINT_TARGETS`: Python sources, their stubs,
 # and the notebooks ruff checks by default.
 _LINT_SUFFIXES = (".py", ".pyi", ".ipynb")
-# The root `utils/` directory: `import utils` in the scripts and their tests
-# resolves to it, as a namespace package, before `scripts/qs/utils.py`.
-_ROOT_UTILS_PREFIX = "utils/"
+
+
+def _script_module_names(scripts_dir: Path) -> frozenset[str]:
+    """The names a script imports its siblings by: each module, stub and package of `scripts_dir`."""
+    return frozenset(
+        e.stem if e.is_file() else e.name
+        for e in scripts_dir.iterdir()
+        if (e.is_file() and e.suffix in (".py", ".pyi") and e.stem != "__init__")
+        or (e.is_dir() and (e / "__init__.py").is_file())
+    )
+
+
+# The names rule (e) watches at the repo root. Read once, when the gate loads.
+_SCRIPT_MODULE_NAMES = _script_module_names(SCRIPT_DIR)
 
 
 def _impacted_cheap_gate_names(paths: list[str] | None) -> list[str]:
@@ -2168,8 +2180,10 @@ def check_impacted() -> int:
       `{pyproject.toml, ruff.toml, .ruff.toml, mypy.ini, .mypy.ini, setup.cfg}`
       at the repo root or anywhere under one of those top-level directories —
       such a file would OVERRIDE the root ruff config (none exists today), or
-      (e) is a `.py`/`.pyi` at the repo root or under the root `utils/`, which
-      mypy resolves the scripts' bare-name imports (`import utils`) against.
+      (e) is a `.py`/`.pyi` at the repo root, or anything under a root
+      directory named after a module or package of `scripts/qs/` (`utils/`,
+      `models/`, …): the scripts import those by bare name, which mypy
+      resolves and ruff's isort classifies from the repo root.
     - `translations` iff any path is a generator input:
       `custom_components/quiet_solar/strings.json`, anything under
       `custom_components/quiet_solar/translations/`,

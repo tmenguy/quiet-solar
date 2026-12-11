@@ -3136,7 +3136,14 @@ class TestImpactedCheapChecks:
             (["utils/x.pyi"], TOOLS),
             (["utils.py"], TOOLS),
             (["create_pr.pyi"], TOOLS),
-            (["utils/energy.csv"], []),
+            # QS-483 review F-003: a root directory named after a script module
+            # shadows it for mypy, and flips ruff's isort section whatever it holds.
+            (["utils/energy.csv"], TOOLS),
+            (["models/__init__.py"], TOOLS),
+            (["release/notes.txt"], TOOLS),
+            (["launchers/x.py"], TOOLS),
+            (["agent_templates/x.md"], []),
+            (["models.txt"], []),
             (["custom_components/quiet_solar/ui/resources/x.js"], []),
             ([], []),
             (None, ALL),
@@ -3193,6 +3200,11 @@ class TestImpactedCheapChecks:
             "root-py",
             "root-pyi",
             "root-utils-non-py",
+            "root-models-package",
+            "root-release-dir-non-py",
+            "root-launchers-dir",
+            "root-non-module-dir",
+            "root-module-named-file-non-py",
             "ui-asset",
             "empty",
             "unknown-fails-closed",
@@ -3208,6 +3220,23 @@ class TestImpactedCheapChecks:
         `LINT_TARGETS`, not hard-coded."""
         assert quality_gate._LINT_TOP_DIRS == ("custom_components/", "scripts/", "tests/")
         assert set(quality_gate._LINT_TOP_DIRS) == {t.split("/", 1)[0] + "/" for t in quality_gate.LINT_TARGETS}
+
+    def test_script_module_names_follow_scripts_qs(self) -> None:
+        """QS-483 review F-003: the names the scripts and their tests import by
+        bare name are read from `scripts/qs/`, not hard-coded."""
+        names = quality_gate._SCRIPT_MODULE_NAMES
+        assert {"utils", "models", "release", "targets", "quality_gate", "launchers"} <= names
+        assert not names & {"__init__", "__pycache__", "agent_templates"}
+
+    def test_script_module_names_read_modules_and_packages(self, tmp_path: Path) -> None:
+        (tmp_path / "__init__.py").write_text("")
+        (tmp_path / "alpha.py").write_text("")
+        (tmp_path / "beta.pyi").write_text("")
+        (tmp_path / "pkg").mkdir()
+        (tmp_path / "pkg" / "__init__.py").write_text("")
+        (tmp_path / "data").mkdir()
+        (tmp_path / "notes.md").write_text("")
+        assert quality_gate._script_module_names(tmp_path) == frozenset({"alpha", "beta", "pkg"})
 
     # --- D2: the step ---
 
@@ -5935,6 +5964,29 @@ class TestStep:
         assert str(quality_gate.REPO_ROOT) in capfd.readouterr().out
 
 
+def _tracked_python_files(root: Path) -> list[str]:
+    """The tracked `.py`/`.pyi` files under `root`, NUL-separated so that a
+    non-ASCII path is not C-quoted (and so not dropped by `targets.classify`)."""
+    out = subprocess.run(
+        ["git", "ls-files", "-z", "--", "*.py", "*.pyi"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return [f for f in out.split("\0") if f]
+
+
+def test_tracked_python_files_keeps_non_ascii_paths_unquoted(tmp_path: Path) -> None:
+    """QS-483 review F-004: the D7 guard sees a non-ASCII factory path as it is."""
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / ".github").mkdir()
+    (tmp_path / ".github" / "vérif.py").write_text("")
+    (tmp_path / "notes.md").write_text("")
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    assert _tracked_python_files(tmp_path) == [".github/vérif.py"]
+
+
 class TestCiJobs:
     def test_lint_covers_product_and_harness_and_runs_both_commands(self) -> None:
         steps = _Steps({"ruff_lint": 1})
@@ -5978,13 +6030,7 @@ class TestCiJobs:
         """QS-483 D7: no factory Python file escapes ruff and mypy, and every
         `LINT_TARGETS` entry names tracked Python files (a missing path, or a
         directory with no `.py`, would make the tools fail)."""
-        listed = subprocess.run(
-            ["git", "ls-files", "--", "*.py", "*.pyi"],
-            cwd=quality_gate.REPO_ROOT,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.splitlines()
+        listed = _tracked_python_files(quality_gate.REPO_ROOT)
         assert listed
         unchecked = [f for f in listed if targets.classify(f) == "factory" and not quality_gate._in_lint_targets(f)]
         assert unchecked == []
