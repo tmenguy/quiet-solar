@@ -16,6 +16,25 @@
         "F-005": "new",
         "F-006": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "05db56012eec7209af5cbb9a7047916fa86b76d9",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-003": "challenged",
+        "F-011": "new",
+        "F-012": "new",
+        "F-001": "resolved",
+        "F-002": "resolved"
+      }
     }
   ],
   "findings": [
@@ -35,7 +54,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -50,6 +69,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_task_names.py:37"
         }
       ]
     },
@@ -69,7 +94,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -84,6 +109,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix here"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_task_names.py:37"
         }
       ]
     },
@@ -94,18 +125,18 @@
       "reported_severity": "nice-to-have",
       "severity_action": "keep",
       "severity": "nice-to-have",
-      "where": "tests/qs/test_task_names.py:35",
+      "where": "tests/qs/test_task_names.py:36",
       "title": "[discuss] EXEMPT does not handle the Jinja whitespace-control close -#}",
-      "note": "Harmless false positive in the strict direction: the guard test fails, and the author writes `QS-466. -#}` (which passes) instead. No template has a citation directly before `-#}` today: every existing `-#}` follows a space. Options: add `-#\\}` next to `#\\}` (more reach for D3), or record it as out of scope.",
+      "note": "This re-raises F-003, which you skipped in round 1. The EXEMPT line has changed since then (the F-001/F-002 fix), but `-#}` behaves the same as before. It is harmless and strict: the guard fails and the author writes `QS-466 -#}`. Options: (a) keep the skip; (b) accept `-?#\\}` on the right.",
       "verdict": "CONFIRMED",
-      "evidence": "tests/qs/test_task_names.py:35",
-      "reproduces_when": "a template comment that ends `{#- see QS-466-#}`: `-` is in neither the end set nor `#\\}`, and a shorter digit match is followed by a digit, so the line is flagged",
+      "evidence": "tests/qs/test_task_names.py:37",
+      "reproduces_when": "a template writes `{# see QS-466-#}`: '-' is neither an end character nor '#}', so the line is flagged",
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
       "state": "rejected",
       "rejected_by": "user",
-      "decided_round": 1,
+      "decided_round": 2,
       "history": [
         {
           "round": 1,
@@ -115,6 +146,18 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "open",
+          "note": "challenged: qs-review-edge-case-hunter (C-5); previous: {\"reported_severity\": \"nice-to-have\", \"severity_action\": \"keep\", \"severity\": \"nice-to-have\", \"where\": \"tests/qs/test_task_names.py:35\", \"verdict\": \"CONFIRMED\", \"evidence\": \"tests/qs/test_task_names.py:35\", \"reproduces_when\": \"a template comment that ends `{#- see QS-466-#}`: `-` is in neither the end set nor `#\\\\}`, and a shorter digit match is followed by a digit, so the line is flagged\", \"note\": \"Harmless false positive in the strict direction: the guard test fails, and the author writes `QS-466. -#}` (which passes) instead. No template has a citation directly before `-#}` today: every existing `-#}` follows a space. Options: add `-#\\\\}` next to `#\\\\}` (more reach for D3), or record it as out of scope.\", \"needs_user\": true, \"grave_if_true\": false}"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "user: skip"
@@ -220,6 +263,210 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/project-rules.md:48",
+      "title": "[discuss] Doc wording departs from Contract C-2: 'Anything else on either side of a `QS-<digits>`'",
+      "note": "Downgraded from must-fix. Both docs (project-rules.md:48 and agent-templates.md:64) add the words 'of a `QS-<digits>`' to the contracted sentence. Every delimiter, every example and the meaning match the Contract, and the AC-4 greps pass, so the Contract is met in substance, and an agent following the text does nothing wrong. You decide: (a) keep the clearer wording and update the Contract's quoted text in the story to match, or (b) restore the contracted text word for word.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/project-rules.md:48",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_task_names.py:37",
+      "title": "EXEMPT types the harness variable name QS_SESSIONS_DIR that sessions.SESSIONS_DIR_ENV owns",
+      "note": "Duplicates claim: sessions.py:46 SESSIONS_DIR_ENV = \"QS_SESSIONS_DIR\". Refuted: the EXEMPT literal is the test's fixed allowlist. It is the exception the docs name (project-rules.md:46, agent-templates.md:61), not a copy of runtime logic. Building it from the code under test would make any rename exempt itself silently, with no change to the documented rule. Flagging a renamed QS_* variable is the guard doing its job. The literal also predates this PR; this PR only adds the word boundaries.",
+      "verdict": "REFUTED",
+      "evidence": "docs/workflow/project-rules.md:46",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_task_names.py:37",
+      "title": "The right side still accepts ':', so a refspec starting with the task (QS-17:main) is exempt",
+      "note": "Real, but it needs a hard-coded past-task number used as a refspec, which is the same family as the bare-argument gap F-004 that you skipped. A live name `QS-$N` still offends. ':' is a contracted end character, and AC-2 needs `QS-519:` to pass, so any fix changes the Contract. Options: (a) accept ':' only when whitespace or the end of the line follows (`:(?=\\s|$)`), which keeps `QS-519:` and `QS-519: D4` passing; (b) leave it as is and name it in Out of scope next to the quoted-name gap.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:37",
+      "reproduces_when": "scripts/worktree-setup.sh gains `git push origin QS-17:main`: QS-17 follows a space and is followed by ':', which is in the end class [\\s,;:)'\"`], so EXEMPT strips it and no guard flags the line",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: accept ':' only before whitespace or the end of the line"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/project-rules.md:43",
+      "title": "Docs say 'a space' and 'a quote' where the pattern takes any whitespace and only ASCII quotes",
+      "note": "Harmless, so downgraded. 'A space' is stricter than \\s, so following the text is never wrongly flagged. A curly quote only makes the guard test fail, and the author rewords; nothing is lost. The docs use the Contract's exact wording, so a fix changes the Contract. Options: (a) change the docs and the Contract to 'whitespace' and 'an ASCII quote'; (b) keep the contracted wording.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/project-rules.md:43",
+      "reproduces_when": "a template comment writes `{# see “QS-466” #}` following the doc's 'a quote': the curly quote is not in [^\\s('\"`], so the line is flagged",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_task_names.py:36",
+      "title": "[discuss] A citation list without a space after the separator is newly flagged",
+      "note": "This is D1's allowlist as designed, and no guarded file has this shape today. It is harmless and strict: the guard fails and the author adds a space. It is related to F-006 (a default skip, and the region has changed since), so it counts as NEW. Options: (a) add ',' and ';' to the left allowlist (a Contract change); (b) keep the rule and pin it with a True case.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:37",
+      "reproduces_when": "a docstring `\"\"\"(QS-466,QS-519).\"\"\"`: QS-519 follows ',', which is not in the left allowlist, so the line is flagged (the old blocklist (?<![/\\\\]) let it pass)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_task_names.py:36",
+      "title": "[discuss] An ellipsis after a citation is newly flagged",
+      "note": "This is D2 working as designed. F-005, which you skipped, already listed `QS-466...` as flagged under the doc's 'a dot that ends the sentence'. The new point here is that the old pattern let it pass. It is harmless and strict: the author rewords. Options: (a) accept repeated dots with `\\.*` (a Contract change); (b) keep it flagged and pin it with a True case.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:37",
+      "reproduces_when": "a docstring `\"\"\"Then QS-466... and more.\"\"\"`: \\.? takes one dot and the second '.' is not an end character, so the line is flagged (the old \\.(?![A-Za-z]) let it pass)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
         }
       ]
     }
