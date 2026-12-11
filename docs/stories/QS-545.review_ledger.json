@@ -1,0 +1,367 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "361e485dd42bd4dd3def150f35de8f2b7020fc0d",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_traces.py:271",
+      "title": "A project term spelled `prefix` is counted as the prefix",
+      "note": "Simpler: count_text already computes a rank for each trace (len(terms) for the prefix, line 159; rank per term, line 162). Keeping (line, rank) in FileTraces.traces and tallying by rank in main, with rank mapped to a label only for display, removes the \"prefix\" string sentinel. A term named prefix then gets its own total and labels instead of being added to prefix_total. The overall total and the verdict are unaffected.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_traces.py:271",
+      "reproduces_when": ".qs/settings.json lists the term \"prefix\" (accepted by _terms_problem, project_settings.py:121-138) and a pipeline file holds the word prefix",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_traces.py:262",
+      "title": "An unreadable pipeline file crashes the check with exit 1, the code of a rise",
+      "note": "read_text (line 166) is called unguarded at line 262, and main catches only SettingsError and BadBaseline. An OSError therefore escapes as a traceback with exit 1, the 'rise' code, and --json prints no object. Fix: catch OSError and stop with exit 2 (D14 shape) naming the file, or count a vanished file as 0. An unreadable file is outside what the story claims to handle, so this is should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_traces.py:262",
+      "reproduces_when": "a file under one of the six parts is chmod 000, or is removed between pipeline_files' is_file() check and read_text; then project_traces.py --json",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_traces.py:207",
+      "title": "write_baseline is a hand-written atomic write that leaves its temp file on failure",
+      "note": "Duplicates: render_agents._atomic_write (scripts/qs/render_agents.py:317) already does mkdir + mkstemp + os.replace, unlinks the temp file in a finally and wraps OSError/ValueError. It cannot be imported as it is because render_agents imports jinja2 (line 55); moving it to a stdlib-only shared module with the error type as a parameter would serve both callers. write_baseline (lines 207-214) leaves a stray .qs/*.tmp when the write or the replace fails, and its OSError escapes as exit 1 instead of a D14 stop. Moving the helper fixes the leak but not the 0600 mode: mkstemp also creates files 0600.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_traces.py:212",
+      "reproduces_when": "--lower while .qs/ is read-only or the disk is full",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_traces.py:180",
+      "title": "read_baseline copies project_settings._read_object",
+      "note": "Duplicates: project_settings._read_object (project_settings.py:239-255) has the same utf-8-sig decode, the same FileNotFoundError/OSError/ValueError and (ValueError, RecursionError) branches, the same not-a-JSON-object check and the same messages as read_baseline (project_traces.py:183-198). _read_object could take an optional object_pairs_hook plus a way to tell an absent file apart, because read_baseline needs None, not {}, for an absent file. read_baseline would then convert the error to BadBaseline and keep only D7's key and value checks.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:239",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/agents/test_claude_settings.py:101",
+      "title": "The matcher test checks a hard-coded rule, not one of the file",
+      "note": "AC-9 is met at this head: the hard-coded rule is in .claude/settings.json:17, and the test shows the matcher works. The only gap is that the test would not notice if that rule were later removed, and the matcher would still be proven correct. Nothing goes wrong, so this is lowered to nice-to-have. Asserting `rule in _allow()` closes it.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_claude_settings.py:102",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_project_traces.py:102",
+      "title": "No test shows `prefix ×<k>` in the text output",
+      "note": "Only `acme ×2` is asserted in the text output. _shown (project_traces.py:224-226) treats every label the same way, so `prefix ×k` takes the same tested code path. This is a test-coverage gap on a shared path, not an unmet AC: nice-to-have.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_project_traces.py:110",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:121",
+      "title": "[discuss] A term that contains the prefix is accepted",
+      "note": "Raised to should-fix: this is the double count D12 refuses for a term equal to the prefix, which the user rejected documenting (R1-21). It needs an unusual term. Decision for the user, because both options change the project_terms Contract: (a) also refuse a term in which standalone_prefix() matches, or (b) accept it and document that such a term counts twice and also counts past-task references.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:136",
+      "reproduces_when": "with prefix ZZ, project_terms holds `ZZ_SESSIONS_DIR` (each occurrence counted as both a prefix trace and a term trace) or `ZZ-17` (a past-task reference, set apart by the prefix pass at project_traces.py:158-159, is counted as a term trace by the term pass at line 162)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Refuse it: project_terms refuses a term in which the standalone prefix appears; the error names the term, the prefix it contains, and the file"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/project_traces.py:144",
+      "title": "A tab or line break inside a term is accepted but not matched as whitespace",
+      "note": "Confirmed: _terms_problem accepts inner tabs and line breaks, and term_pattern splits only on spaces. Kept at nice-to-have: such a term is matched as written (the doc promises whitespace matching only for a space), and the counts, the verdict and the JSON stay right. The only visible effect is that a \\n term splits its `term …` summary line.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_traces.py:146",
+      "reproduces_when": "project_terms holds \"Home\\tAssistant\" or \"Home\\nAssistant\" in .qs/settings.json",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_traces.py:167",
+      "title": "A UTF-8 BOM at the start of a file hides a past-task reference there",
+      "note": "Raised to should-fix. read_text uses utf-8, so U+FEFF stays in the text. U+FEFF is not in past_task_reference's allowed left context (task_names.py:142), so the reference becomes a prefix trace, against D5. It needs a file that starts with a BOM, which the story does not claim to handle. One-word fix: encoding=\"utf-8-sig\", as the settings and baseline readers already do.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_traces.py:167",
+      "reproduces_when": "a pipeline file whose bytes start with EF BB BF followed by `ZZ-17 x`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/workflow/quality-gate.md:129",
+      "title": "[discuss] The doc says exit 0 when nothing is traced, the code exits 1 with no baseline",
+      "note": "quality-gate.md:128-130 says 'exits 1 on a rise or a new traced file … and 0 otherwise' and (line 143) that with no baseline the check 'fails every traced file'. The code makes any absent baseline fail, even with zero traces (line 291, pinned by test_an_empty_tree_without_baseline_still_says_so). The output does say to run --lower, so it is should-fix, not must-fix. Decision for the user: (a) fix the doc to say an absent baseline always exits 1 until --lower writes it, which keeps D8's 'never switch the ratchet off'; or (b) pass an absent baseline when nothing is traced, which changes the Contract's exit-code entry.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_traces.py:291",
+      "reproduces_when": "a project with no traced pipeline file and no .qs/traces-baseline.json runs python scripts/qs/project_traces.py",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix the doc: an absent baseline always exits 1 until --lower writes it; the output's message itself says to run --lower to create the baseline"
+        }
+      ]
+    }
+  ]
+}
