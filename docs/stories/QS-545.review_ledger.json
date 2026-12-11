@@ -64,6 +64,23 @@
         "F-016": "resolved",
         "F-017": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "32505a8516283dce40f295ea46d1006fa8ab8883",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-022": "new",
+        "F-023": "flip-flop",
+        "F-024": "new",
+        "F-025": "new",
+        "F-011": "resolved",
+        "F-020": "duplicate",
+        "F-013": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -465,7 +482,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -504,6 +521,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_traces.py:155"
         }
       ]
     },
@@ -578,6 +601,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-5)"
         }
       ]
     },
@@ -840,6 +869,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-1)"
         }
       ]
     },
@@ -871,6 +906,145 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:135",
+      "title": "[discuss] A term with non-ASCII letters cannot be counted in every case",
+      "note": "Real mismatch. The story (implementation notes, R2-6) makes matching ASCII-only on purpose, but the duplicate check uses Unicode lower(), so the workaround of listing each spelling is blocked. It only affects a project with non-ASCII terms, and every shipped term is ASCII, so should-fix. Decision: (a) compare duplicates with ASCII-only lowering, so both spellings can be listed, or (b) refuse non-ASCII letters in a term. Either one changes the project_terms Contract.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:132",
+      "reproduces_when": "project_terms [\"énergie\"]: 'Énergie' in a pipeline file is not counted (term_pattern compiles with re.IGNORECASE | re.ASCII, project_traces.py:171), and adding \"Énergie\" as a second term is refused as 'listed twice, ignoring case' (Unicode term.lower(), project_settings.py:132-134)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/project_traces.py:273",
+      "title": "[discuss] A dangling symlink or a file deleted mid-run stops the whole check",
+      "note": "The behaviour is real, but it is what the Contract says: a pipeline file that cannot be read stops with exit 2. That was the fix chosen for F-002, whose case included a file removed between the walk and the read. The stop names the file and writes nothing, so it is harmless. Counting a missing file as 0 would undo that part of F-002's fix and change the Contract. Decision: keep the stop, or skip FileNotFoundError at line 274, as the old is_file() skip did for dangling links before the F-011 fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_traces.py:274",
+      "reproduces_when": "a dangling symlink tests/qs/dangling.py -> missing.py, then project_traces.py --root <tree>: stat raises FileNotFoundError and the check stops with exit 2 'unreadable file'",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": {
+        "kind": "FLIP-FLOP",
+        "ref": "F-002"
+      },
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/project_traces.py:264",
+      "title": "A term spelled `prefix` gets the same label as the prefix in the trace lines",
+      "note": "Only the per-line labels are ambiguous. Counts, totals and the verdict are kept apart by rank (F-001's fix, lines 287-290), and the summary still tells 'prefix: n' from 'term prefix: n'. It needs an odd term and gives no wrong result, so nice-to-have.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_traces.py:264",
+      "reproduces_when": "project_prefix ZZ, project_terms [\"acme\", \"prefix\"], and a failing file holds the line 'acme prefix ZZ': its trace line shows [acme, prefix, prefix]",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 4,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_traces.py:182",
+      "title": "count_text scans each line twice for past-task references",
+      "note": "Cheaper: line 182 runs reference.findall(line), then line 183 runs reference.sub(' ', line) on the same line, so the same non-overlapping matches are scanned twice on every line of every pipeline file. Replace both with one pass: `stripped, n = reference.subn(' ', line)`, then `references += n` and `standalone.findall(stripped)`. The counts and traces stay identical.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_traces.py:182",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
