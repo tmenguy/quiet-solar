@@ -41,7 +41,7 @@ rules) at the start of a session. Everything else is read on demand:
   strings, docstrings and comments alike
   (`tests/qs/test_task_names.py`); a past-task reference `QS-<digits>`
   (not part of a name or a path such as `QS-17.story.md` or
-  `.qs/review/QS-17/`) and `QS_SESSIONS_DIR` stay allowed — in a
+  `.qs/review/QS-17`) and `QS_SESSIONS_DIR` stay allowed — in a
   template, only inside a Jinja comment, since the rendered agents are
   checked with no exception. `task_names.py` is the one file outside the
   check.

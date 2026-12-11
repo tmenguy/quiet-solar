@@ -26,10 +26,11 @@ WORKTREE_SETUP = REPO_ROOT / "scripts" / "worktree-setup.sh"
 
 # A standalone ``QS``: not part of a longer word (``QSDataHandler``, ``qs-sessions``).
 STANDALONE = re.compile(r"(?<![A-Za-z0-9])QS(?![A-Za-z0-9])")
-# What any guarded file may still write: the harness's own variable, and a past task. A ``QS-<digits>``
-# followed by a letter, ``_``, ``/``, ``-`` or ``.<letter>`` is part of a name or a path (``QS-17.story.md``,
-# ``.qs/review/QS-17/``, ``QS-17_notes.md``), not a past task: it is not exempt.
-EXEMPT = re.compile(r"QS_SESSIONS_DIR|QS-[0-9]+(?![0-9A-Za-z_/-]|\.[A-Za-z])")
+# What any guarded file may still write: the harness's own variable, and a past task. A past task is a
+# ``QS-<digits>`` not after a ``/`` or ``\`` and followed only by the end of the line, a space, ``, ; : ) ' "``,
+# a backtick, or a ``.`` that no letter follows. Anything else is part of a name or a path (``QS-17.story.md``,
+# ``.qs/review/QS-17``, ``QS-17_notes.md``, ``QS-17*``): it is not exempt.
+EXEMPT = re.compile(r"""QS_SESSIONS_DIR|(?<![/\\])QS-[0-9]+(?=$|[\s,;:)'"`]|\.(?![A-Za-z]))""")
 
 
 def _tn() -> Any:
@@ -232,6 +233,12 @@ def test_no_script_writes_the_prefix() -> None:
         ('x = "docs/stories/QS-17_notes.md"', True),
         ("# see QS-17-plan.md\nx = 1", True),
         ('"""(QS-466 C2, C3; QS-519: D4)."""', False),
+        ('x = ".qs/review/QS-17"', True),
+        ("# git worktree add ../QS-17\nx = 1", True),
+        ('x = "docs/stories/QS-17*"', True),
+        ('"""QS-17~ and QS-17#x."""', True),
+        ('"""Cites QS-17\u00e9."""', True),
+        ("# see `QS-466`; 'QS-466'\nx = 1", False),
         ('x = "QS_SESSIONS_DIR"', False),
         ('x = "(QS-332: a past task)"', False),
         ('x = "QSDataHandler qs-sessions"', False),
@@ -296,6 +303,7 @@ def test_no_template_writes_the_prefix() -> None:
         ("{# reads QS_SESSIONS_DIR #}", False),
         ("{# docs/stories/QS-17.story.md #}", True),
         ("{# .qs/review/QS-17/ #}", True),
+        ("{# see .qs/review/QS-17 #}", True),
     ],
 )
 def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
@@ -311,6 +319,7 @@ def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
         ("# $QS_SESSIONS_DIR", False),
         ("# reads QS-17.story.md", True),
         ("# under QS-17/", True),
+        ("# under ../QS-17", True),
         ('branch="QS_$1"', True),
     ],
 )

@@ -56,7 +56,7 @@ from `scripts/qs/task_names.py` through these variables (the values
 above are this project's). `tests/qs/test_task_names.py` fails on a
 standalone `QS` anywhere in a template, Jinja comments included. A
 past-task reference `QS-<digits>` (not part of a name or a path such as
-`QS-17.story.md` or `.qs/review/QS-17/`) and `QS_SESSIONS_DIR` pass
+`QS-17.story.md` or `.qs/review/QS-17`) and `QS_SESSIONS_DIR` pass
 that guard, but only a Jinja comment may hold them: the text outside
 one reaches the rendered agents, which `tests/qs/test_render_agents.py`
 checks with no exception.
