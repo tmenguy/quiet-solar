@@ -1394,6 +1394,7 @@ _GATE_SOURCES = frozenset(
     }
 )
 _HARNESS_TESTS = "tests/qs"
+_PREFIX_GUARD_TESTS = "tests/qs/test_task_names.py"
 _GATE_TESTS = "tests/test_quality_gate.py"
 _UI_ASSETS_PREFIX = "custom_components/quiet_solar/ui/"
 _UI_ASSETS_TESTS = "tests/test_dashboard_rendering.py"
@@ -1410,7 +1411,9 @@ def _impacted_extra_test_paths(paths: list[str] | None) -> list[str]:
       classifies as factory) or a doc under `docs/agents/` → `tests/qs`,
       which reads them all;
     - a dashboard template or card resource under `ui/` →
-      `tests/test_dashboard_rendering.py`.
+      `tests/test_dashboard_rendering.py`;
+    - a script under `scripts/qs/` → `tests/qs/test_task_names.py`, whose
+      prefix guard reads every script as text (none when `tests/qs` runs).
 
     And one file the testmon pass ignores by path: a change to the gate's
     own sources → `tests/test_quality_gate.py`.
@@ -1423,6 +1426,8 @@ def _impacted_extra_test_paths(paths: list[str] | None) -> list[str]:
     extra: list[str] = []
     if any(targets.classify(p) == "factory" or p.startswith("docs/agents/") for p in non_py):
         extra.append(_HARNESS_TESTS)
+    elif any(p.startswith("scripts/qs/") and p.endswith(".py") for p in paths):
+        extra.append(_PREFIX_GUARD_TESTS)
     if any(p in _GATE_SOURCES for p in paths):
         extra.append(_GATE_TESTS)
     if any(p.startswith(_UI_ASSETS_PREFIX) for p in non_py):

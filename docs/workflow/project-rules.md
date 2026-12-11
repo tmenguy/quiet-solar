@@ -40,8 +40,10 @@ rules) at the start of a session. Everything else is read on demand:
   every line of a script, a template and the shell script — code,
   strings, docstrings and comments alike
   (`tests/qs/test_task_names.py`); a past-task reference `QS-<digits>`
-  and `QS_SESSIONS_DIR` stay allowed. `task_names.py` is the one file
-  outside the check.
+  (not a file name such as `QS-17.story.md`) and `QS_SESSIONS_DIR` stay
+  allowed — in a template, only inside a Jinja comment, since the
+  rendered agents are checked with no exception. `task_names.py` is the
+  one file outside the check.
 - How such a file writes about a task name, from now on (no existing
   message changes): a docstring, a comment, a message or a `--help`
   text that describes the shape of a task name writes the placeholder

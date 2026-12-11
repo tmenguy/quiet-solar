@@ -26,8 +26,9 @@ WORKTREE_SETUP = REPO_ROOT / "scripts" / "worktree-setup.sh"
 
 # A standalone ``QS``: not part of a longer word (``QSDataHandler``, ``qs-sessions``).
 STANDALONE = re.compile(r"(?<![A-Za-z0-9])QS(?![A-Za-z0-9])")
-# What any guarded file may still write: the harness's own variable, and a past task.
-EXEMPT = re.compile(r"QS_SESSIONS_DIR|QS-[0-9]+")
+# What any guarded file may still write: the harness's own variable, and a past task. A ``QS-<digits>``
+# followed by ``.<letter>`` is a file name (``QS-17.story.md``), not a past task: it is not exempt.
+EXEMPT = re.compile(r"QS_SESSIONS_DIR|QS-[0-9]+(?![0-9]|\.[A-Za-z])")
 
 
 def _tn() -> Any:
@@ -223,6 +224,9 @@ def test_no_script_writes_the_prefix() -> None:
         ("# a comment with QS_<N>\nx = 1", True),
         ('"""Cites QS-466."""', False),
         ("# reads QS_SESSIONS_DIR\nx = 1", False),
+        ('x = "docs/stories/QS-17.story.md"', True),
+        ('"""Writes QS-17.review_ledger.json."""', True),
+        ('"""Ends with QS-466. Then more."""', False),
         ('x = "QS_SESSIONS_DIR"', False),
         ('x = "(QS-332: a past task)"', False),
         ('x = "QSDataHandler qs-sessions"', False),
@@ -285,6 +289,7 @@ def test_no_template_writes_the_prefix() -> None:
         ("{#\n QS_<N>\n#}", True),
         ("see QS-466", False),
         ("{# reads QS_SESSIONS_DIR #}", False),
+        ("{# docs/stories/QS-17.story.md #}", True),
     ],
 )
 def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
@@ -298,6 +303,7 @@ def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
         ("  # QS_ in an indented comment", True),
         ("# QS-514: history", False),
         ("# $QS_SESSIONS_DIR", False),
+        ("# reads QS-17.story.md", True),
         ('branch="QS_$1"', True),
     ],
 )
