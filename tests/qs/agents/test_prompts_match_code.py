@@ -119,6 +119,13 @@ def test_verifier_judges_every_evidence_line_of_the_fit_auditor() -> None:
 
 PLANNERS = ("qs-create-plan", "qs-diagnose-task")
 FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "qs-diagnose-task")
+CLOSE_ASKERS = (*(f"{stem}.md" for stem in (*FINISH_OFFERERS, "qs-finish-task")), "commands/finish-task.md")
+
+
+def _close_askers() -> dict[str, str]:
+    """The prompts that ask "Close this session?", whitespace-collapsed, by name."""
+    prompts = _prompts()
+    return {name: " ".join(prompts[name].split()) for name in CLOSE_ASKERS}
 
 
 def test_the_planners_can_launch_the_implement_phase() -> None:
@@ -210,11 +217,8 @@ def test_keep_it_open_says_when_the_session_goes() -> None:
     """QS-498 AC-24: where "Close this session?" is asked, "Keep it open" prints the sentence of the finish's case."""
     import finish_task  # type: ignore[import-not-found]
 
-    prompts = _prompts()
-    askers = [f"{stem}.md" for stem in (*FINISH_OFFERERS, "qs-finish-task")] + ["commands/finish-task.md"]
     assert set(finish_task.KEPT_OPEN) == {"removed", "kept"}
-    for name in askers:
-        text = " ".join(prompts[name].split())
+    for name, text in _close_askers().items():
         assert "Close this session?" in text, name
         for sentence in finish_task.KEPT_OPEN.values():
             assert sentence in text, (name, sentence)
@@ -224,11 +228,8 @@ def test_the_session_resets_its_shell_before_the_close() -> None:
     """QS-536 AC-1, AC-2: the shell reset comes before "Close this session?", and no prompt runs the close twice."""
     import finish_task  # type: ignore[import-not-found]
 
-    prompts = _prompts()
-    askers = [f"{stem}.md" for stem in (*FINISH_OFFERERS, "qs-finish-task")] + ["commands/finish-task.md"]
     reset = " ".join(finish_task.SHELL_RESET.split())
-    for name in askers:
-        text = " ".join(prompts[name].split())
+    for name, text in _close_askers().items():
         assert reset in text, name
         assert text.index(reset) < text.index("Close this session?"), name
         for retry in ("run `close_session` again", "run it again, unchanged", "twice if the first Bash command"):
