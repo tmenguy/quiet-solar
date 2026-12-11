@@ -29,12 +29,12 @@ STANDALONE = re.compile(r"(?<![A-Za-z0-9])QS(?![A-Za-z0-9])")
 # What any guarded file may still write: the harness's own variable ``QS_SESSIONS_DIR`` as a whole identifier
 # (not in ``MY_QS_SESSIONS_DIR``), and a past task. A past task is a ``QS-<digits>`` delimited on both sides.
 # Before it: the start of the line, whitespace, ``(``, a quote or a backtick. After it: the end of the line,
-# whitespace, ``, ; : ) ' "``, a backtick, the Jinja-comment close ``#}``, or a ``.`` that one of those end
-# characters (not ``#}``) follows. Anything else on either side makes it part of a name or a path, which is not
-# exempt: ``review_QS-17``, ``branch=QS-17``, ``.qs/review/QS-17``, ``QS-17.story.md``, ``QS-17.2.md``,
-# ``QS-17.*``, ``QS-17_notes.md``.
+# whitespace, ``, ; ) ' "``, a backtick, a ``:`` that whitespace or the end of the line follows, the Jinja-comment
+# close ``#}``, or a ``.`` that one of those end characters (not ``#}``) follows. Anything else on either side
+# makes it part of a name or a path, which is not exempt: ``review_QS-17``, ``branch=QS-17``, ``QS-17:main``,
+# ``.qs/review/QS-17``, ``QS-17.story.md``, ``QS-17.2.md``, ``QS-17.*``, ``QS-17_notes.md``.
 EXEMPT = re.compile(
-    r"""(?<![A-Za-z0-9_])QS_SESSIONS_DIR(?![A-Za-z0-9_])|(?<![^\s('"`])QS-[0-9]+(?=\.?(?:$|[\s,;:)'"`])|#\})"""
+    r"""(?<![A-Za-z0-9_])QS_SESSIONS_DIR(?![A-Za-z0-9_])|(?<![^\s('"`])QS-[0-9]+(?=\.?(?:$|[\s,;)'"`]|:(?=\s|$))|#\})"""
 )
 
 
@@ -268,6 +268,7 @@ def test_no_script_writes_the_prefix() -> None:
         ('x = "QS_SESSIONS_DIRECTORY"', True),
         ("MY_QS_SESSIONS_DIR = 1", True),
         ('x = os.environ["QS_SESSIONS_DIR"]', False),
+        ('x = "QS-17:main"', True),
     ],
 )
 def test_the_script_guard_sees_what_it_must(tmp_path: Path, source: str, offends: bool) -> None:
@@ -336,6 +337,7 @@ def test_no_template_writes_the_prefix() -> None:
         ("{# `QS-466` and QS-519: #}", False),
         ("{#\nQS-466\n#}", False),
         ("{# review_QS_SESSIONS_DIR #}", True),
+        ("{# QS-17:x #}", True),
     ],
 )
 def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
@@ -365,6 +367,8 @@ def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
         ("QS-466: history", False),
         ("export QS_SESSIONS_DIR_OLD=x", True),
         ('dir="${QS_SESSIONS_DIR}/x"', False),
+        ("git push origin QS-17:main", True),
+        ("# QS-519:", False),
     ],
 )
 def test_the_shell_guard_sees_what_it_must(text: str, offends: bool) -> None:

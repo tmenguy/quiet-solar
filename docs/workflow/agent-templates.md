@@ -57,14 +57,15 @@ above are this project's). `tests/qs/test_task_names.py` fails on a
 standalone `QS` anywhere in a template, Jinja comments included. A
 past-task reference `QS-<digits>` that stands alone — after the start
 of the line, a space, `(`, a quote or a backtick, and before the end of
-the line, a space, `` , ; : ) ' " ` ``, a Jinja-comment close `#}`, or
-a dot that ends the sentence — and `QS_SESSIONS_DIR` pass that guard,
-but only a Jinja comment may hold them: the text outside one reaches
-the rendered agents, which `tests/qs/test_render_agents.py` checks with
-no exception. Anything else on either side of a `QS-<digits>` makes it
-part of a name or a path (`review_QS-17`, `branch=QS-17`, `[QS-17]`,
-`QS-17.story.md`, `QS-17.2.md`, `.qs/review/QS-17`), which the guard
-flags.
+the line, a space, `` , ; ) ' " ` ``, a `:` that a space or the end of
+the line follows, a Jinja-comment close `#}`, or a dot that ends the
+sentence — and `QS_SESSIONS_DIR` pass that guard, but only a Jinja
+comment may hold them: the text outside one reaches the rendered
+agents, which `tests/qs/test_render_agents.py` checks with no
+exception. Anything else on either side of a `QS-<digits>` makes it
+part of a name or a path (`review_QS-17`, `branch=QS-17`,
+`QS-17:main`, `[QS-17]`, `QS-17.story.md`, `QS-17.2.md`,
+`.qs/review/QS-17`), which the guard flags.
 
 ## Delimiters
 
