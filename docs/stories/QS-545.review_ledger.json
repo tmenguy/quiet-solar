@@ -1051,5 +1051,24 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-020",
+        "F-021",
+        "F-022"
+      ],
+      "outcome": "filed",
+      "issue": 553,
+      "title": "project_terms accepts terms the ratchet cannot count as written"
+    },
+    {
+      "keys": [
+        "F-025"
+      ],
+      "outcome": "dropped",
+      "reason": "two scans per line cost nothing measurable (user)"
+    }
   ]
 }
