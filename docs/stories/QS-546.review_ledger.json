@@ -1027,5 +1027,19 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-019",
+        "F-021",
+        "F-022",
+        "F-023",
+        "F-024",
+        "F-025"
+      ],
+      "outcome": "dropped",
+      "reason": "not yet: the checker is right on today's docs; fix a gap when a real doc hits it"
+    }
   ]
 }
