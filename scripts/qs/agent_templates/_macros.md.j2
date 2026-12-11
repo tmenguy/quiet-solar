@@ -90,13 +90,14 @@ that last JSON object, unchanged, in one fenced `json` block; for
 
 Act on the `status` of that JSON:
 
-- **`done`** — print `message` as it is, outside any code fence. When
-  `close_session` is not `null`, ask **"Close this session?"**, options
-  `Close it` · `Keep it open`; on `Close it`, run `close_session`. The
-  worktree is gone by then: the first Bash command is refused
-  ("Working directory … no longer exists") and the shell moves to the
-  home directory, so run `close_session` again, unchanged. On
-  `Keep it open`, print one line: when `done` has `Worktree removed: …`,
+- **`done`** — print `message` as it is, outside any code fence.
+  When `done` has `Worktree removed: …`, Claude Code refuses this
+  session's next Bash command, whatever it is, then moves its shell to
+  the home directory: right after printing `message`, before any other
+  tool call, run `true` once, expect that refusal, and say nothing
+  about it. When `close_session` is not `null`, ask
+  **"Close this session?"**, options `Close it` · `Keep it open`; on
+  `Close it`, run `close_session`. On `Keep it open`, print one line: when `done` has `Worktree removed: …`,
   "It stays listed until the next setup, hand-off or finish of any task,
   which removes it."; when it has `Worktree kept, …`, "It stays listed
   until you remove it: claude rm <id>.", `<id>` being the one in

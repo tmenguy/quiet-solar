@@ -35,9 +35,11 @@ Usually you are a sub-agent of the implement session (or of a diagnosis
 that leaves the bug without a fix), which holds the user. Its prompt
 gives you the command to start with: run it instead of the one below,
 and every `run` command after it while the answer is `waiting`. Stop at
-the first `done`, `question`, `blocked` or `error`, and end your answer
-with that JSON object, unchanged, in one fenced `json` block; for
-`blocked`, say above the block what failed and what would fix it. Never
+the first `done`, `question`, `blocked` or `error` — the shell reset
+and the close that follow `done` belong to the session that spawned
+you — and end your answer with that JSON object, unchanged, in one
+fenced `json` block; for `blocked`, say above the block what failed and
+what would fix it. Never
 ask the user, and never edit, commit or push: every change to the
 repository or to GitHub is made by `finish_task.py`. The session that
 spawned you reads the block and acts on it.
@@ -54,16 +56,19 @@ python scripts/qs/finish_task.py --work-dir "[[ task_worktree ]]"
 It prints one JSON object. Act on its `status`:
 
 - **`done`**: print `message` as it is, outside any code fence (it holds
-  a Markdown table of what the merge unblocked), and stop. The run
-  removed the sessions the pipeline started for the task, but the one it
-  runs in: when `close_session` is not `null`, ask "Close this session?"
+  a Markdown table of what the merge unblocked). When `done` has
+  `Worktree removed: …`, Claude Code refuses this session's next Bash
+  command, whatever it is, then moves its shell to the home directory:
+  right after printing `message`, before any other tool call, run `true`
+  once, expect that refusal, and say nothing about it. The run removed
+  the sessions the pipeline started for the task, but the one it runs
+  in: when `close_session` is not `null`, ask "Close this session?"
   (`Close it` · `Keep it open`) if you can ask, and on `Close it` run
-  `close_session` — twice if the first Bash command is refused because
-  the worktree is gone. On `Keep it open`, print one line: when `done`
-  has `Worktree removed: …`, "It stays listed until the next setup,
-  hand-off or finish of any task, which removes it."; when it has
+  `close_session`. On `Keep it open`, print one line: when `done` has
+  `Worktree removed: …`, "It stays listed until the next setup, hand-off
+  or finish of any task, which removes it."; when it has
   `Worktree kept, …`, "It stays listed until you remove it: claude rm
-  <id>.", `<id>` being the one in `close_session`.
+  <id>.", `<id>` being the one in `close_session`. Then stop.
 - **`waiting`**: say in one line where CI stands, from `message`, then
   run the command in `run`. The script is the wait: do not watch CI by
   any other means.

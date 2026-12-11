@@ -218,3 +218,18 @@ def test_keep_it_open_says_when_the_session_goes() -> None:
         assert "Close this session?" in text, name
         for sentence in finish_task.KEPT_OPEN.values():
             assert sentence in text, (name, sentence)
+
+
+def test_the_session_resets_its_shell_before_the_close() -> None:
+    """QS-536 AC-1, AC-2: the shell reset comes before "Close this session?", and no prompt runs the close twice."""
+    import finish_task  # type: ignore[import-not-found]
+
+    prompts = _prompts()
+    askers = [f"{stem}.md" for stem in (*FINISH_OFFERERS, "qs-finish-task")] + ["commands/finish-task.md"]
+    reset = " ".join(finish_task.SHELL_RESET.split())
+    for name in askers:
+        text = " ".join(prompts[name].split())
+        assert reset in text, name
+        assert text.index(reset) < text.index("Close this session?"), name
+        for retry in ("run `close_session` again", "run it again, unchanged", "twice if the first Bash command"):
+            assert retry not in text, (name, retry)

@@ -14,11 +14,13 @@ runs it the same way: this command is for a finish asked for by hand.
 
 Use the **qs-finish-task** subagent to handle this. Pass the user's full
 request verbatim as the task description, and print its final message as
-it is. When the JSON at the end of that message carries a
-`close_session` that is not `null`, ask the user "Close this session?"
-(`Close it` · `Keep it open`); on `Close it`, run `close_session`. The
-worktree may be gone by then: the first Bash command is refused and the
-shell moves to the home directory, so run it again, unchanged. On
+it is. When `done` has `Worktree removed: …`, Claude Code refuses this
+session's next Bash command, whatever it is, then moves its shell to the
+home directory: right after printing `message`, before any other tool
+call, run `true` once, expect that refusal, and say nothing about it.
+When the JSON at the end of that message carries a `close_session` that
+is not `null`, ask the user "Close this session?" (`Close it` ·
+`Keep it open`); on `Close it`, run `close_session`. On
 `Keep it open`, print one line: when `done` has `Worktree removed: …`,
 "It stays listed until the next setup, hand-off or finish of any task,
 which removes it."; when it has `Worktree kept, …`, "It stays listed
