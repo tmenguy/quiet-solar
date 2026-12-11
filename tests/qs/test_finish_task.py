@@ -198,6 +198,7 @@ class FakeGh:
         self.issue_labels: list[str] = ["kind:feature", "target:factory"]
         self.repo_labels: set[str] = set()
         self.default_branch = "main"
+        self.retarget: str | None = None  # the base the PR is moved to on GitHub while the finish waits
         self.merged_head: str | None = None
         self.gh: list[list[str]] = []
         self.launched: list[tuple[list[str], Path, Path]] = []
@@ -299,6 +300,7 @@ class FakeGh:
                 "mergeStateStatus": "DIRTY" if self.mergeable == "CONFLICTING" else "CLEAN",
                 "headRefOid": self.head(),
                 "headRefName": self.world.branch,
+                "baseRefName": self.base,
             }
         )
 
@@ -309,6 +311,8 @@ class FakeGh:
         return (0, "".join(f"{name}\n" for name in self.diff), "")
 
     def _pr_merge(self, cmd: list[str]) -> Response:
+        if self.retarget is not None:
+            self.base = self.retarget
         answer = self._take(self.merge_answers)
         if answer == "refuse":
             return (1, "", "GraphQL: Pull request is not mergeable (mergePullRequest)")
@@ -449,6 +453,7 @@ def test_github_is_asked_each_fact_once(env: Env, capsys) -> None:
         ["pr", "view"],
         ["pr", "checks"],
         ["pr", "merge"],
+        ["pr", "view"],
         ["issue", "view"],
         ["label", "list"],
         ["label", "create"],
@@ -1487,9 +1492,40 @@ def test_a_merge_into_another_branch_fast_forwards_a_checkout_on_it(integration_
 
 
 def test_an_issue_already_closed_is_not_closed_again(integration_env: Env, capsys) -> None:
+    """Review F-008: and the default branch is not read for it."""
     integration_env.gh.issue_state = "CLOSED"
     finish(integration_env, capsys)
     assert integration_env.gh.calls("issue", "close") == []
+    assert integration_env.gh.calls("repo", "view") == []
+
+
+def test_a_pr_retargeted_during_the_wait_follows_its_new_base(integration_env: Env, capsys) -> None:
+    """Review F-013: the PR listed on ``main`` is merged into ``integration``; the finish follows the merged base."""
+    env = integration_env
+    env.gh.base, env.gh.retarget = "main", "integration"
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert "PR #7 is merged into integration." in out["message"]
+    assert env.gh.issue_labels == ["kind:feature", "target:factory", "base:integration"]
+    assert env.gh.issue_state == "CLOSED"
+
+
+def test_an_unreadable_merged_base_keeps_the_listed_one(integration_env: Env, capsys, monkeypatch) -> None:
+    env = integration_env
+    real = env.gh._pr_view
+    calls = {"n": 0}
+
+    def view(cmd: list[str]) -> Response:
+        if "baseRefName" in cmd[-1] and "headRefOid" not in cmd[-1]:
+            return (1, "", "gh: Bad Gateway (HTTP 502)")
+        calls["n"] += 1
+        return real(cmd)
+
+    monkeypatch.setattr(env.gh, "_pr_view", view)
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert "PR #7 is merged into integration." in out["message"]
+    assert any(line.startswith("Warning:") and "base" in line for line in out["done"])
 
 
 def test_the_release_is_suggested_only_for_the_default_base(integration_env: Env, capsys) -> None:

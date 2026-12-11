@@ -238,9 +238,21 @@ def test_ensure_label_reports_a_failure(gh: FakeGh, answers: dict, expected: str
     assert error is not None and expected in error
 
 
-def test_set_label_adds_and_removes(gh: FakeGh) -> None:
+@pytest.fixture
+def labelled(gh: FakeGh) -> FakeGh:
+    """The repository already has every base: label."""
+    gh.answers[("label", "list")] = lambda args: _done(args, stdout=json.dumps([{"name": args[3]}]))
+    return gh
+
+
+def _edits(gh: FakeGh) -> list[list[str]]:
+    return [call for call in gh.calls if call[:2] == ["issue", "edit"]]
+
+
+def test_set_label_adds_and_removes(labelled: FakeGh) -> None:
     assert _tb().set_label("/w", 7, "integration", ["kind:bug", "base:main", "base:x"]) is None
-    assert gh.calls == [
+    assert labelled.calls[0][:2] == ["label", "list"]
+    assert _edits(labelled) == [
         [
             "issue",
             "edit",
@@ -255,26 +267,65 @@ def test_set_label_adds_and_removes(gh: FakeGh) -> None:
     ]
 
 
-def test_set_label_adds_when_there_is_none(gh: FakeGh) -> None:
+def test_set_label_adds_when_there_is_none(labelled: FakeGh) -> None:
     assert _tb().set_label(None, 7, "main", ["kind:bug"]) is None
-    assert gh.calls == [["issue", "edit", "7", "--add-label", "base:main"]]
+    assert _edits(labelled) == [["issue", "edit", "7", "--add-label", "base:main"]]
 
 
-def test_set_label_removes_a_second_label(gh: FakeGh) -> None:
+def test_set_label_removes_a_second_label(labelled: FakeGh) -> None:
     assert _tb().set_label(None, 7, "main", ["base:main", "base:x"]) is None
-    assert gh.calls == [["issue", "edit", "7", "--add-label", "base:main", "--remove-label", "base:x"]]
+    assert _edits(labelled) == [["issue", "edit", "7", "--add-label", "base:main", "--remove-label", "base:x"]]
+
+
+def test_set_label_removes_a_label_of_another_case(labelled: FakeGh) -> None:
+    """Review F-012: ``Base:integration`` is a base label too."""
+    assert _tb().set_label(None, 7, "main", ["Base:integration"]) is None
+    assert _edits(labelled) == [
+        ["issue", "edit", "7", "--add-label", "base:main", "--remove-label", "Base:integration"]
+    ]
 
 
 def test_set_label_does_nothing_when_the_label_is_there(gh: FakeGh) -> None:
+    assert _tb().unchanged(["kind:bug", "base:main"], "main")
     assert _tb().set_label(None, 7, "main", ["kind:bug", "base:main"]) is None
     assert gh.calls == []
 
 
+def test_set_label_refuses_a_label_with_a_comma(gh: FakeGh) -> None:
+    """Review F-011: ``gh`` splits ``--remove-label`` on commas; nothing is changed."""
+    error = _tb().set_label(None, 7, "main", ["base:a,b", "b"])
+    assert error is not None and "base:a,b" in error and "comma" in error
+    assert gh.calls == []
+
+
+def test_set_label_names_the_commands_when_the_label_cannot_be_made(gh: FakeGh) -> None:
+    gh.answers[("label", "list")] = _done([], 1, stderr="HTTP 401")
+    error = _tb().set_label(None, 7, "integration", ["base:main"])
+    assert error is not None and "HTTP 401" in error
+    assert "gh label create base:integration" in error
+    assert "gh issue edit 7 --add-label base:integration --remove-label base:main" in error
+    assert _edits(gh) == []
+
+
 @pytest.mark.parametrize(("answer", "expected"), [(_done([], 1, stderr="HTTP 404"), "HTTP 404"), (OSError("x"), "x")])
-def test_set_label_reports_a_failure(gh: FakeGh, answer: Any, expected: str) -> None:
-    gh.answers[("issue", "edit")] = answer
+def test_set_label_reports_a_failure(labelled: FakeGh, answer: Any, expected: str) -> None:
+    labelled.answers[("issue", "edit")] = answer
     error = _tb().set_label(None, 7, "main", [])
     assert error is not None and expected in error
+    assert "gh issue edit 7 --add-label base:main" in error
+
+
+def test_edited() -> None:
+    assert _tb().edited(["kind:bug", "base:x", "Base:y"], "main") == ["kind:bug", "base:main"]
+
+
+@pytest.mark.parametrize("name", ["Base:integration", "BASE:main"])
+def test_a_base_label_of_another_case_is_refused(name: str) -> None:
+    """Review F-012: read as a base label, refused with the right spelling."""
+    tb = _tb()
+    with pytest.raises(tb.TaskBaseError) as exc:
+        tb.from_labels([name], _names())
+    assert name in str(exc.value) and "base:" in str(exc.value)
 
 
 # --------------------------------------------------------------------------- #
@@ -306,21 +357,25 @@ def test_on_origin_reports_git_errors(repo: Any) -> None:
     assert error is not None and "does not exist on origin" not in error
 
 
-def test_branch_exists(repo: Any) -> None:
-    tb = _tb()
-    assert tb.branch_exists(repo.clone, "QS_9") is True
-    assert tb.branch_exists(repo.clone, "QS_8") is True
-    assert tb.branch_exists(repo.clone, "QS_7") is False
+def test_remote_heads_answers_several_branches_at_once(repo: Any) -> None:
+    """Review F-009: one round trip for the task branch and the bases."""
+    assert _tb().remote_heads(repo.clone, ["QS_8", "QS_9", "integration", "main", "beta-test"]) == {
+        "QS_8",
+        "integration",
+        "main",
+    }
 
 
-def test_branch_exists_reports_git_errors(repo: Any) -> None:
+def test_remote_heads_reports_git_errors(repo: Any) -> None:
     repo.git("remote", "set-url", "origin", str(repo.root / "missing.git"))
-    assert isinstance(_tb().branch_exists(repo.clone, "QS_7"), str)
-    assert _tb().branch_exists(repo.clone, "QS_9") is True
+    assert isinstance(_tb().remote_heads(repo.clone, ["main"]), str)
 
 
-def test_branch_exists_outside_a_repository(tmp_path: Path) -> None:
-    assert isinstance(_tb().branch_exists(tmp_path, "QS_7"), str)
+def test_local_branch(repo: Any, tmp_path: Path) -> None:
+    tb = _tb()
+    assert tb.local_branch(repo.clone, "QS_9") is True
+    assert tb.local_branch(repo.clone, "QS_8") is False
+    assert isinstance(tb.local_branch(tmp_path / "nowhere", "QS_9"), str)
 
 
 def test_git_that_cannot_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -331,16 +386,5 @@ def test_git_that_cannot_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
 
     monkeypatch.setattr(utils, "run_git", broken)
     assert "no git" in _tb().on_origin(tmp_path, "main")
-    assert "no git" in _tb().branch_exists(tmp_path, "QS_1")
-
-
-def test_branch_exists_when_only_ls_remote_cannot_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    import utils  # type: ignore[import-not-found]
-
-    def git(args: list[str], **kwargs: Any) -> Any:
-        if "ls-remote" in args:
-            raise OSError("no network git")
-        return _done(args, 1)
-
-    monkeypatch.setattr(utils, "run_git", git)
-    assert "no network git" in _tb().branch_exists(tmp_path, "QS_1")
+    assert "no git" in _tb().local_branch(tmp_path, "QS_1")
+    assert "no git" in _tb().remote_heads(tmp_path, ["QS_1"])

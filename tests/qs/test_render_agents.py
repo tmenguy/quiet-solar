@@ -992,6 +992,19 @@ def test_a_failed_lookup_uses_the_setting(tmp_path: Path, monkeypatch) -> None:
     assert ctx["base_branch"] == "beta-test"
 
 
+def test_a_bound_render_reads_the_base_from_the_fetched_labels(tmp_path: Path, monkeypatch) -> None:
+    """AC-3, review F-015: the path next_step.py takes — no labels given, the issue's labels fetched."""
+    monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_7")
+    monkeypatch.setattr(
+        r.context_mod,
+        "fetch_issue_fields",
+        lambda issue: {"title": "T", "labels": ["kind:feature", "target:factory", "base:integration"], "body": ""},
+    )
+    ctx = r.build_render_context(tmp_path, setting="beta-test")
+    assert ctx["facts_state"] == "bound"
+    assert (ctx["base_branch"], ctx["base_ref"]) == ("integration", "origin/integration")
+
+
 @pytest.mark.parametrize("labels", [["base:a", "base:b"], ["base:a..b"], ["base:QS_12"]])
 def test_bad_base_labels_are_a_render_error(tmp_path: Path, labels: list[str]) -> None:
     with pytest.raises(r.RenderError) as exc:

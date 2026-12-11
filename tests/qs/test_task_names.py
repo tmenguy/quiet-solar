@@ -692,3 +692,15 @@ def test_stop_fields_label_the_two_errors() -> None:
     ps = _ps()
     assert _tn().stop_fields(ps.SettingsError("x: bad")) == {"error": "bad project settings", "detail": "x: bad"}
     assert _tn().stop_fields(ps.DirectoryNotFound("y: gone")) == {"error": "directory not found", "detail": "y: gone"}
+
+
+def test_stop_prints_the_stop_and_exits(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    """Review F-006 of QS-540: the one stop of require_names and require_setting."""
+    import json
+
+    import project_settings  # type: ignore[import-not-found]
+
+    assert _tn().stop(project_settings.SettingsError("/x/.qs/settings.json: broken")).code == 2
+    out, err = capsys.readouterr()
+    assert json.loads(out) == {"error": "bad project settings", "detail": "/x/.qs/settings.json: broken"}
+    assert err == "error: bad project settings: /x/.qs/settings.json: broken\n"

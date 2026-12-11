@@ -126,7 +126,7 @@ class _Ctx:
     root: Path
     issue: int
     # QS-540: the branches the loop never runs on — main, master and the project's setting base_branch.
-    protected: frozenset[str] = frozenset(project_settings.ALWAYS_PROTECTED)
+    protected: frozenset[str]
 
     @property
     def rel(self) -> str:

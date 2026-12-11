@@ -302,13 +302,13 @@ def check_base_name(base: str | None, names: task_names.TaskNames) -> None:
         _bad_base(f"--base {base}: {problem}")
 
 
-def check_on_origin(main_dir: Path, base: str, remedy: str = "") -> None:
+def check_on_origin(main_dir: Path, base: str) -> None:
     """Exit 2 when ``base`` is not a branch of origin, 1 when origin cannot be read (D6)."""
     error = task_base.on_origin(main_dir, base)
     if error is None:
         return
     if error == f"{base} does not exist on origin":
-        _bad_base(error + remedy)
+        _bad_base(error)
     output_json({"error": "could not read origin", "detail": error})
     sys.exit(1)
 
@@ -323,17 +323,23 @@ def resolve_base(
     main_dir: Path, issue: int, branch: str, labels: list[str], given: str | None, setting: str, names: Any
 ) -> tuple[str, list[str]]:
     """The base of an existing issue's task (D4), checked on origin and recorded as its label (D6); returns it and
-    the issue's labels as edited. Every refusal comes before any change."""
-    exists = task_base.branch_exists(main_dir, branch)
-    if isinstance(exists, str):
-        output_json({"error": "could not read origin", "detail": exists})
+    the issue's labels as edited. Origin is asked once, for the task branch and every base D4 may pick (review
+    F-009). Every refusal comes before any change."""
+    try:
+        labelled, label_error = task_base.from_labels(labels, names), None
+    except task_base.TaskBaseError as exc:
+        labelled, label_error = None, f"#{issue}: {exc}"
+    local = task_base.local_branch(main_dir, branch)
+    candidates = list(dict.fromkeys(name for name in (branch, given, labelled, setting) if name))
+    heads = task_base.remote_heads(main_dir, candidates) if not isinstance(local, str) else local
+    if isinstance(heads, str):
+        output_json({"error": "could not read origin", "detail": heads})
         sys.exit(1)
+    exists = local is True or branch in heads
     remedy = ""
     if exists or given is None:
-        try:
-            labelled = task_base.from_labels(labels, names)
-        except task_base.TaskBaseError as exc:
-            _bad_base(f"#{issue}: {exc}")
+        if label_error is not None:
+            _bad_base(label_error)
         base = labelled or setting
         if exists:
             if given is not None and given != base:
@@ -344,12 +350,10 @@ def resolve_base(
             )
     else:
         base = given
-    check_on_origin(main_dir, base, remedy)
-    edited = [name for name in labels if not name.startswith(task_base.LABEL_PREFIX)] + [task_base.label(base)]
-    if [name for name in labels if name.startswith(task_base.LABEL_PREFIX)] != [task_base.label(base)]:
-        _labelled(task_base.ensure_label(base))
-        _labelled(task_base.set_label(main_dir, issue, base, labels))
-    return base, edited
+    if base not in heads:
+        _bad_base(f"{base} does not exist on origin{remedy}")
+    _labelled(task_base.set_label(main_dir, issue, base, labels))
+    return base, task_base.edited(labels, base)
 
 
 def _with_sessions(detail: str, swept: list[str]) -> str:

@@ -21,7 +21,6 @@ The git and ``gh`` calls go through ``utils.run_git`` / ``utils.run_gh``.
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 from pathlib import Path
 
@@ -62,13 +61,11 @@ def setting(main: str | Path | None, names: task_names.TaskNames) -> str:
     """
     if main is None:
         return project_settings.DEFAULT_BASE_BRANCH
-    value = project_settings.base_branch(main)
-    if names.issue_from_branch(value) is not None:
-        tracked = Path(os.path.abspath(main)) / project_settings.SETTINGS_FILES[0]
-        raise project_settings.SettingsError(
-            f"{tracked}: base_branch: {value} is shaped like a task branch of this project"
-        )
-    return value
+
+    def task_branch(value: str) -> str | None:
+        return f"{value} is shaped like a task branch of this project" if names.issue_from_branch(value) else None
+
+    return project_settings.base_branch(main, task_branch)
 
 
 def require_setting(main: str | Path | None, names: task_names.TaskNames) -> str:
@@ -81,25 +78,28 @@ def require_setting(main: str | Path | None, names: task_names.TaskNames) -> str
     try:
         return setting(main, names)
     except project_settings.SettingsError as exc:
-        import sys  # noqa: PLC0415
+        raise task_names.stop(exc) from None
 
-        fields = task_names.stop_fields(exc)
-        print(json.dumps(fields, indent=2))
-        print(f"error: {fields['error']}: {fields['detail']}", file=sys.stderr)
-        raise SystemExit(2) from None
+
+def _is_base_label(name: str) -> bool:
+    """``name`` is a ``base:`` label, its prefix in any case: GitHub label names ignore case (review F-012)."""
+    return name[: len(LABEL_PREFIX)].lower() == LABEL_PREFIX
 
 
 def from_labels(labels: list[str], names: task_names.TaskNames) -> str | None:
     """The base of the issue's one ``base:`` label; ``None`` when it has none.
 
     Raises :class:`TaskBaseError` naming the labels when there are two or
-    more, or naming the label when its base has a :func:`problem`.
+    more, or naming the label when its prefix is not written ``base:`` or its
+    base has a :func:`problem`.
     """
-    found = [name for name in labels if name.startswith(LABEL_PREFIX)]
+    found = [name for name in labels if _is_base_label(name)]
     if not found:
         return None
     if len(found) > 1:
         raise TaskBaseError(f"the issue has {len(found)} base labels ({', '.join(found)}): it may have one only")
+    if not found[0].startswith(LABEL_PREFIX):
+        raise TaskBaseError(f"the label {found[0]} must be written {LABEL_PREFIX}{found[0][len(LABEL_PREFIX) :]}")
     base = found[0].removeprefix(LABEL_PREFIX)
     reason = problem(base, names)
     if reason is not None:
@@ -147,25 +147,49 @@ def ensure_label(base: str) -> str | None:
     return f"gh label create failed: {utils.last_line(created)}"
 
 
+def unchanged(labels: list[str], base: str) -> bool:
+    """``base:<base>`` is already the one ``base:`` label of ``labels``."""
+    return [name for name in labels if _is_base_label(name)] == [label(base)]
+
+
+def edited(labels: list[str], base: str) -> list[str]:
+    """``labels`` once :func:`set_label` has run: every ``base:`` label replaced by ``base:<base>``."""
+    return [name for name in labels if not _is_base_label(name)] + [label(base)]
+
+
 def set_label(where: str | Path | None, issue: int, base: str, labels: list[str]) -> str | None:
     """Make ``base:<base>`` the one ``base:`` label of ``issue``, whose labels are ``labels``; ``None``, or the error.
 
-    One ``gh issue edit``, run in ``where``; none when ``base:<base>`` is
-    already the only ``base:`` label.
+    Nothing runs when the label is already the only ``base:`` one
+    (:func:`unchanged`). Else the label is made in the repository
+    (:func:`ensure_label`), then one ``gh issue edit``, run in ``where``,
+    adds it and removes the other ``base:`` labels. A ``base:`` label that
+    holds a comma, which ``gh`` would split, is refused before any change.
+    An error names the command to run by hand.
     """
-    wanted = label(base)
-    others = [name for name in labels if name.startswith(LABEL_PREFIX) and name != wanted]
-    if wanted in labels and not others:
+    if unchanged(labels, base):
         return None
+    wanted = label(base)
+    others = [name for name in labels if _is_base_label(name) and name != wanted]
+    comma = next((name for name in others if "," in name), None)
+    if comma is not None:
+        return (
+            f"the label {comma} of issue #{issue} holds a comma, which gh cannot remove: remove it from the issue "
+            "on GitHub, then run again"
+        )
     args = ["issue", "edit", str(issue), "--add-label", wanted]
     for other in others:
         args += ["--remove-label", other]
+    by_hand = " ".join(["gh", *args])
+    error = ensure_label(base)
+    if error is not None:
+        return f"the label {wanted} could not be made ({error}): run gh label create {wanted} --color {LABEL_COLOR}, then {by_hand}"
     try:
         result = utils.run_gh(args, check=False, cwd=None if where is None else str(where))
     except OSError as exc:
-        return f"gh issue edit failed: {exc}"
+        return f"issue #{issue} could not be labelled {wanted} (gh issue edit failed: {exc}): run {by_hand}"
     if result.returncode != 0:
-        return f"gh issue edit failed: {utils.last_line(result)}"
+        return f"issue #{issue} could not be labelled {wanted} ({utils.last_line(result)}): run {by_hand}"
     return None
 
 
@@ -177,35 +201,33 @@ def _git(where: str | Path, args: list[str]) -> subprocess.CompletedProcess[str]
         return f"git cannot be run: {exc}"
 
 
-def on_origin(where: str | Path, base: str) -> str | None:
-    """``None`` when ``base`` is a branch of ``origin``; else ``"<base> does not exist on origin"`` or git's error."""
-    result = _git(where, ["ls-remote", "--exit-code", "--heads", "origin", f"refs/heads/{base}"])
+def remote_heads(where: str | Path, branches: list[str]) -> set[str] | str:
+    """Which of ``branches`` exist on ``origin``, in one ``git ls-remote`` (review F-009); or git's error text."""
+    result = _git(where, ["ls-remote", "--heads", "origin", *(f"refs/heads/{branch}" for branch in branches)])
     if isinstance(result, str):
         return result
-    if result.returncode == 0:
-        return None
-    if result.returncode == 2:
-        return f"{base} does not exist on origin"
-    return f"git ls-remote origin failed: {utils.last_line(result)}"
+    if result.returncode != 0:
+        return f"git ls-remote origin failed: {utils.last_line(result)}"
+    heads = {line.split("\t", 1)[-1].strip() for line in result.stdout.splitlines() if "\t" in line}
+    return {branch for branch in branches if f"refs/heads/{branch}" in heads}
 
 
-def branch_exists(where: str | Path, branch: str) -> bool | str:
-    """Whether ``branch`` exists locally or on ``origin``: ``True``, ``False``, or git's error text."""
+def on_origin(where: str | Path, base: str) -> str | None:
+    """``None`` when ``base`` is a branch of ``origin``; else ``"<base> does not exist on origin"`` or git's error."""
+    heads = remote_heads(where, [base])
+    if isinstance(heads, str):
+        return heads
+    return None if base in heads else f"{base} does not exist on origin"
+
+
+def local_branch(where: str | Path, branch: str) -> bool | str:
+    """Whether ``branch`` exists in the repository of ``where``, no network: ``True``, ``False``, or git's error."""
     local = _git(where, ["show-ref", "--verify", "--quiet", f"refs/heads/{branch}"])
     if isinstance(local, str):
         return local
-    if local.returncode == 0:
-        return True
-    if local.returncode != 1:
-        return f"git show-ref failed: {utils.last_line(local)}"
-    remote = _git(where, ["ls-remote", "--exit-code", "--heads", "origin", f"refs/heads/{branch}"])
-    if isinstance(remote, str):
-        return remote
-    if remote.returncode == 0:
-        return True
-    if remote.returncode == 2:
-        return False
-    return f"git ls-remote origin failed: {utils.last_line(remote)}"
+    if local.returncode in (0, 1):
+        return local.returncode == 0
+    return f"git show-ref failed: {utils.last_line(local)}"
 
 
 def protected(setting: str, pr_base: str | None = None) -> frozenset[str]:

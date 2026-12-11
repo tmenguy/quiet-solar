@@ -552,7 +552,25 @@ def test_a_good_base_is_returned_as_it_is(main: Path, value: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "value", [None, "", 7, ["main"], "a..b", "a,b", "HEAD", "@{-1}", "-x", "a b", "a" * 46, "x.lock", "a~1"]
+    "value",
+    [
+        None,
+        "",
+        7,
+        ["main"],
+        "a..b",
+        "a,b",
+        "HEAD",
+        "@{-1}",
+        "-x",
+        "a b",
+        "a" * 46,
+        "x.lock",
+        "a~1",
+        "a\0b",
+        "\ud800",
+        "\udc80",
+    ],
 )
 def test_a_bad_base_names_the_tracked_file(main: Path, value: Any) -> None:
     ps = _ps()
@@ -631,3 +649,28 @@ def test_an_unusable_tracked_file_stops_the_base(main: Path, content: Any) -> No
     with pytest.raises(ps.SettingsError) as exc:
         ps.base_branch(main)
     assert str(exc.value).startswith(str(path))
+
+
+@pytest.mark.parametrize("value", ["a\0b", "\ud800", "\udc80"])
+def test_what_git_cannot_take_is_refused_without_git(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    """Review F-002: a NUL or a lone surrogate is refused before git runs, never a traceback."""
+
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError(f"unexpected command {args}")
+
+    monkeypatch.setattr(subprocess, "run", refuse)
+    assert _ps().base_problem(value) is not None
+
+
+def test_an_extra_check_names_the_tracked_file(main: Path) -> None:
+    """Review F-005: the caller's own check runs on the tracked value, its error names the tracked file."""
+    ps = _ps()
+    path = write_settings(main, {"base_branch": "QS_12"})
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.base_branch(main, lambda value: f"{value} is shaped like a task branch")
+    assert str(exc.value) == f"{path}: base_branch: QS_12 is shaped like a task branch"
+    assert ps.base_branch(main, lambda value: None) == "QS_12"
+
+
+def test_the_extra_check_is_not_run_on_the_default(main: Path) -> None:
+    assert _ps().base_branch(main, lambda value: "never") == "main"

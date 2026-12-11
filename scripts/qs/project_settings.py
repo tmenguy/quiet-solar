@@ -41,6 +41,7 @@ import json
 import os
 import re
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -95,24 +96,40 @@ def project_prefix(main: str | Path) -> str | None:
     object that holds the key, whatever its value. A local file that cannot
     be used otherwise is ignored here.
     """
+    return _tracked_only(main, "project_prefix", _prefix_problem)
+
+
+def _prefix_problem(value: object) -> str | None:
+    if isinstance(value, str) and _PREFIX.fullmatch(value):
+        return None
+    return f"project_prefix must be 1 to 16 ASCII letters and digits, starting with a letter, not {json.dumps(value)}"
+
+
+def _tracked_only(main: str | Path, key: str, problem: Callable[[Any], str | None]) -> Any:
+    """The value of ``key`` in the tracked file of the main checkout ``main``, ``None`` when absent; a key that
+    only the tracked file may hold.
+
+    Raises :class:`SettingsError` starting with the tracked file's path when
+    that file cannot be read, decoded or parsed, is not a JSON object, or
+    holds a value ``problem`` answers a text for (the text follows the
+    path); else starting with the local file's path when
+    ``.qs/settings.local.json`` is a JSON object that holds the key. A local
+    file that cannot be used otherwise is ignored here.
+    """
     root = Path(os.path.abspath(main))
     tracked, local = (root / name for name in SETTINGS_FILES)
     data = _read_object(tracked)
-    value = data.get("project_prefix")
-    if "project_prefix" in data and not (isinstance(value, str) and _PREFIX.fullmatch(value)):
-        raise SettingsError(
-            f"{tracked}: project_prefix must be 1 to 16 ASCII letters and digits, starting with a letter, "
-            f"not {json.dumps(value)}"
-        )
+    if key in data and (found := problem(data[key])) is not None:
+        raise SettingsError(f"{tracked}: {found}")
     try:
         overrides = _read_object(local)
     except SettingsError:
         overrides = {}
-    if "project_prefix" in overrides:
+    if key in overrides:
         raise SettingsError(
-            f"{local}: project_prefix cannot be set here; it belongs in {SETTINGS_FILES[0]}, the project's tracked file"
+            f"{local}: {key} cannot be set here; it belongs in {SETTINGS_FILES[0]}, the project's tracked file"
         )
-    return value
+    return data.get(key)
 
 
 def base_problem(value: object) -> str | None:
@@ -132,6 +149,8 @@ def base_problem(value: object) -> str | None:
         return f"a base branch cannot hold a comma: {value}"
     if len(value) > _BASE_MAX:
         return f"a base branch has at most {_BASE_MAX} characters: {value}"
+    if not _is_path(value):  # a NUL or a lone surrogate, which no git argument can hold
+        return f"a base branch cannot hold a NUL or a lone surrogate: {json.dumps(value)}"
     try:
         result = subprocess.run(
             ["git", "check-ref-format", "--branch", value], capture_output=True, text=True, check=False
@@ -143,32 +162,25 @@ def base_problem(value: object) -> str | None:
     return None
 
 
-def base_branch(main: str | Path) -> str:
+def base_branch(main: str | Path, also: Callable[[str], str | None] | None = None) -> str:
     """The base branch the settings of the main checkout ``main`` give; :data:`DEFAULT_BASE_BRANCH` when none.
 
     No git command runs when ``.qs/settings.json`` does not exist or holds
     no ``base_branch``. Raises :class:`SettingsError`, whose message starts
     with the file's path, when that file cannot be read, decoded or parsed,
-    is not a JSON object, or holds a value with a :func:`base_problem`;
-    else when ``.qs/settings.local.json`` is a JSON object that holds the
-    key, whatever its value. A local file that cannot be used otherwise is
+    is not a JSON object, or holds a value with a :func:`base_problem` or,
+    given, an ``also`` problem (the caller's own check); else when
+    ``.qs/settings.local.json`` is a JSON object that holds the key,
+    whatever its value. A local file that cannot be used otherwise is
     ignored here.
     """
-    root = Path(os.path.abspath(main))
-    tracked, local = (root / name for name in SETTINGS_FILES)
-    data = _read_object(tracked)
-    value = data.get("base_branch", DEFAULT_BASE_BRANCH)
-    if "base_branch" in data and (problem := base_problem(value)) is not None:
-        raise SettingsError(f"{tracked}: base_branch: {problem}")
-    try:
-        overrides = _read_object(local)
-    except SettingsError:
-        overrides = {}
-    if "base_branch" in overrides:
-        raise SettingsError(
-            f"{local}: base_branch cannot be set here; it belongs in {SETTINGS_FILES[0]}, the project's tracked file"
-        )
-    return value
+
+    def problem(value: object) -> str | None:
+        found = base_problem(value) or (also(value) if also is not None and isinstance(value, str) else None)
+        return None if found is None else f"base_branch: {found}"
+
+    value = _tracked_only(main, "base_branch", problem)
+    return DEFAULT_BASE_BRANCH if value is None else value
 
 
 def _read(path: Path) -> dict[str, Any]:

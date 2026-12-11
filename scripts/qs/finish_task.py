@@ -434,17 +434,14 @@ def _record_base(task: Task, pr: dict[str, Any], done: list[str]) -> None:
             f"({close})."
         )
         return
-    others = [name for name in data["labels"] if name.startswith(task_base.LABEL_PREFIX) and name != wanted]
-    if others or wanted not in data["labels"]:
-        edit += "".join(f" --remove-label {name}" for name in others)
-        error = task_base.ensure_label(base)
-        if error is not None:
-            create = f"gh label create {wanted} --color {task_base.LABEL_COLOR}"
-            done.append(f"Warning: the label {wanted} could not be made ({error}): run {create}, then {edit}.")
-        elif (error := task_base.set_label(task.main_dir, issue, base, data["labels"])) is not None:
-            done.append(f"Warning: issue #{issue} could not be labelled {wanted} ({error}): run {edit}.")
-        else:
-            done.append(f"Issue #{issue} labelled {wanted}.")
+    error = task_base.set_label(task.main_dir, issue, base, data["labels"])
+    if error is not None:
+        done.append(f"Warning: {error}.")
+    elif not task_base.unchanged(data["labels"], base):
+        done.append(f"Issue #{issue} labelled {wanted}.")
+    # Review F-008: an issue already closed — by Fixes #N on the default branch — needs no default branch read.
+    if data["state"].upper() != "OPEN":
+        return
     default = run_gh(["repo", "view", "--json", "defaultBranchRef"], check=False, cwd=str(task.main_dir))
     try:
         name = json.loads(default.stdout)["defaultBranchRef"]["name"] if default.returncode == 0 else None
@@ -456,7 +453,7 @@ def _record_base(task: Task, pr: dict[str, Any], done: list[str]) -> None:
             f"{base} and #{issue} is still open, run {close}."
         )
         return
-    if name == base or data["state"].upper() != "OPEN":
+    if name == base:
         return
     closed = run_gh(
         ["issue", "close", str(issue), "--comment", f"Merged into {base} by #{pr['number']}."],
@@ -766,6 +763,23 @@ def blocked(pr: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:
     return _result("blocked", "\n".join(lines), pr=pr, failed=verdict["failed"])
 
 
+def _merged(task: Task, pr: dict[str, Any], done: list[str]) -> dict[str, Any]:
+    """``pr`` with the base it was merged into (review F-013): it may have been retargeted on GitHub while the run
+    waited for CI. A base that cannot be read keeps the listed one, with a warning."""
+    result = run_gh(["pr", "view", str(pr["number"]), "--json", "baseRefName"], check=False, cwd=str(task.work_dir))
+    try:
+        base = json.loads(result.stdout)["baseRefName"] if result.returncode == 0 else None
+    except ValueError, TypeError, KeyError:
+        base = None
+    if not isinstance(base, str) or not base:
+        done.append(
+            f"Warning: the base PR #{pr['number']} was merged into could not be read ({_last_line(result)}): "
+            f"taking {pr['base']}, the base listed before the merge."
+        )
+        return pr
+    return {**pr, "base": base}
+
+
 def merge(task: Task, args: argparse.Namespace, pr: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:
     """Merge exactly the head ``verdict`` validated, then clean up."""
     number, head = str(pr["number"]), verdict["head_sha"]
@@ -774,11 +788,13 @@ def merge(task: Task, args: argparse.Namespace, pr: dict[str, Any], verdict: dic
     result = run_gh(cmd, check=False, cwd=str(task.work_dir))
     if result.returncode == 0:
         how = " without green checks, on the user's word" if admin else ""
-        return after_merge(task, args, pr, verdict["local"], [f"Merged{how}: head {head[:10]}."])
+        done = [f"Merged{how}: head {head[:10]}."]
+        return after_merge(task, args, _merged(task, pr, done), verdict["local"], done)
     # What the refusal means is read from the PR, never from gh's error text.
     after = pr_ready.evaluate(pr["number"], str(task.work_dir), 0)
     if "merged" in after["blockers"]:
-        return after_merge(task, args, pr, after["local"], [])
+        done = []
+        return after_merge(task, args, _merged(task, pr, done), after["local"], done)
     moved = after["status"] == "pending" or (after["status"] == "ready" and after["head_sha"] != head)
     if moved and not admin:
         return waiting(task, args, pr, after)

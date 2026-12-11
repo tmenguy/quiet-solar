@@ -29,8 +29,9 @@ def _records(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Monke
 
 
 class BaseWorld:
-    """QS-540: what ``task_base`` answers the setup — the branches on origin, the task branches that exist — and
-    the label calls it received (``("ensure", base)``, ``("set", issue, base, labels)``)."""
+    """QS-540: what ``task_base`` answers the setup — the branches on origin, the local task branches — and the
+    label calls it received (``("ensure", base)``, and ``("set", issue, base, labels)`` for an edit that changes
+    something, as ``task_base.set_label`` decides)."""
 
     def __init__(self) -> None:
         self.origin = {"main", "integration", "beta-test", "release_2"}
@@ -47,9 +48,15 @@ class BaseWorld:
             return self.origin_error
         return None if base in self.origin else f"{base} does not exist on origin"
 
-    def branch_exists(self, where: Any, branch: str) -> bool | str:
-        self.calls.append(("branch_exists", branch))
+    def local_branch(self, where: Any, branch: str) -> bool | str:
+        self.calls.append(("local_branch", branch))
         return self.branch_error if self.branch_error is not None else branch in self.branches
+
+    def remote_heads(self, where: Any, branches: list[str]) -> set[str] | str:
+        self.calls.append(("remote_heads", tuple(branches)))
+        if self.origin_error is not None:
+            return self.origin_error
+        return {branch for branch in branches if branch in self.origin}
 
     def ensure_label(self, base: str) -> str | None:
         if self.on_ensure is not None:
@@ -58,6 +65,10 @@ class BaseWorld:
         return self.label_error
 
     def set_label(self, where: Any, issue: int, base: str, labels: list[str]) -> str | None:
+        import task_base
+
+        if task_base.unchanged(labels, base):
+            return None
         self.calls.append(("set", issue, base, list(labels)))
         return self.label_error
 
@@ -72,7 +83,7 @@ def base_world(monkeypatch: pytest.MonkeyPatch) -> BaseWorld:
     import task_base
 
     world = BaseWorld()
-    for name in ("on_origin", "branch_exists", "ensure_label", "set_label"):
+    for name in ("on_origin", "local_branch", "remote_heads", "ensure_label", "set_label"):
         monkeypatch.setattr(task_base, name, getattr(world, name))
     monkeypatch.setattr(project_settings, "subprocess", _RealRefFormat(subprocess.run))
     return world
@@ -1930,8 +1941,8 @@ def test_the_default_base_labels_the_issue_and_cuts_from_origin_main(
 ) -> None:
     """AC-1: ``main`` checked on origin, the label made and put on the issue, the branch cut from ``origin/main``."""
     _payload, seen, rendered = _base_main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
-    assert ("on_origin", "main") in base_world.calls
-    assert base_world.label_calls() == [("ensure", "main"), ("set", 42, "main", _TASK)]
+    assert ("remote_heads", ("QS_42", "main")) in base_world.calls
+    assert base_world.label_calls() == [("set", 42, "main", _TASK)]
     assert ["git", "branch", "QS_42", "origin/main"] in seen
     assert rendered["labels"] == [*_TASK, "base:main"]
     assert rendered["setting"] == "main"
@@ -1943,7 +1954,7 @@ def test_the_default_base_labels_the_issue_and_cuts_from_origin_main(
 def test_the_checks_come_before_the_fetch(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any, base_world: BaseWorld
 ) -> None:
-    """D6: the branch, the base on origin and the label, before ``git fetch``."""
+    """D6: the branch, the base on origin (one round trip, review F-009) and the label, before ``git fetch``."""
     order: list[str] = []
 
     def recorded(name: str) -> Any:
@@ -1955,7 +1966,7 @@ def test_the_checks_come_before_the_fetch(
 
         return call
 
-    for name in ("branch_exists", "on_origin", "ensure_label", "set_label"):
+    for name in ("local_branch", "remote_heads", "set_label"):
         monkeypatch.setattr("task_base." + name, recorded(name))
     github.add(42, labels=_TASK)
 
@@ -1965,7 +1976,7 @@ def test_the_checks_come_before_the_fetch(
         return _fake_world(github, _TASK)(cmd, **kwargs)
 
     _main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"], run=run)
-    assert order == ["branch_exists", "on_origin", "ensure_label", "set_label", "fetch"]
+    assert order == ["local_branch", "remote_heads", "set_label", "fetch"]
 
 
 def test_a_labelled_issue_is_not_edited(
@@ -1988,7 +1999,7 @@ def test_the_base_option(
     _payload, seen, rendered = _base_main(
         monkeypatch, tmp_path, github, labels, ["42", "--no-worktree", "--base", "integration"]
     )
-    assert base_world.label_calls() == [("ensure", "integration"), ("set", 42, "integration", labels)]
+    assert base_world.label_calls() == [("set", 42, "integration", labels)]
     assert ["git", "branch", "QS_42", "origin/integration"] in seen
     assert rendered["labels"] == [*_TASK, "base:integration"]
     out = json.loads(capsys.readouterr().out)
@@ -2040,7 +2051,7 @@ def test_the_setting_is_the_default_base(
 
     monkeypatch.setattr(task_base, "setting", lambda main, names: "beta-test")
     _payload, seen, _r = _base_main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
-    assert base_world.label_calls() == [("ensure", "beta-test"), ("set", 42, "beta-test", _TASK)]
+    assert base_world.label_calls() == [("set", 42, "beta-test", _TASK)]
     assert ["git", "branch", "QS_42", "origin/beta-test"] in seen
     out = json.loads(capsys.readouterr().out)
     assert out["base"] == "beta-test"
@@ -2078,7 +2089,7 @@ def test_new_labels_the_issue_at_creation(
     )
     assert github.issue(seen["issue"]).labels == [*_TASK, "base:integration"]
     assert ("on_origin", "integration") in base_world.calls
-    assert [call for call in base_world.calls if call[0] == "branch_exists"] == []
+    assert [call for call in base_world.calls if call[0] in ("local_branch", "remote_heads")] == []
     assert json.loads(capsys.readouterr().out)["base"] == "integration"
 
 
@@ -2148,7 +2159,7 @@ def test_an_existing_branch_with_no_label_gets_the_setting(
 ) -> None:
     base_world.branches.add("QS_42")
     _base_main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
-    assert base_world.label_calls() == [("ensure", "main"), ("set", 42, "main", _TASK)]
+    assert base_world.label_calls() == [("set", 42, "main", _TASK)]
 
 
 @pytest.mark.parametrize("branch", [True, False])
