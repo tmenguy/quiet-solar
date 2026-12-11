@@ -23,10 +23,14 @@ def _set_argv(monkeypatch: pytest.MonkeyPatch, next_cmd: str = "create-plan") ->
         "argv",
         [
             "next_step.py",
-            "--next-cmd", next_cmd,
-            "--work-dir", "/tmp/work",
-            "--issue", "1",
-            "--title", "Title",
+            "--next-cmd",
+            next_cmd,
+            "--work-dir",
+            "/tmp/work",
+            "--issue",
+            "1",
+            "--title",
+            "Title",
         ],
     )
 
@@ -54,7 +58,9 @@ def test_next_step_propagates_non_phase_value_error(monkeypatch: pytest.MonkeyPa
     assert "unrelated failure mode" in str(excinfo.value)
 
 
-def test_next_step_catches_unknown_phase_error(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+def test_next_step_catches_unknown_phase_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     """``UnknownPhaseError`` is caught and JSON-formatted as exit 1."""
     import json
 
@@ -107,7 +113,9 @@ def test_next_step_catches_model_policy_error(
     assert "qs-create-plan" in payload["detail"]
 
 
-def test_next_step_exits_zero_on_happy_path(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+def test_next_step_exits_zero_on_happy_path(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     """The launcher's payload is printed as is, with exit 0."""
     import json
 

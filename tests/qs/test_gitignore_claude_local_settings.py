@@ -72,11 +72,7 @@ FORBIDDEN_PATTERNS = (
 def _patterns() -> list[str]:
     """Return stripped, non-comment, non-empty lines of `.gitignore`."""
     lines = GITIGNORE.read_text(encoding="utf-8").splitlines()
-    return [
-        stripped
-        for stripped in (line.strip() for line in lines)
-        if stripped and not stripped.startswith("#")
-    ]
+    return [stripped for stripped in (line.strip() for line in lines) if stripped and not stripped.startswith("#")]
 
 
 def test_gitignore_ignores_claude_local_settings() -> None:
@@ -116,9 +112,7 @@ def test_gitignore_has_no_double_trailing_blank_line() -> None:
     """
     text = GITIGNORE.read_text(encoding="utf-8")
     assert text.endswith("\n"), ".gitignore must end with a newline"
-    assert not text.endswith("\n\n"), (
-        ".gitignore ends with a blank line (double trailing newline)."
-    )
+    assert not text.endswith("\n\n"), ".gitignore ends with a blank line (double trailing newline)."
 
 
 def test_gitignore_does_not_ignore_the_whole_claude_directory() -> None:

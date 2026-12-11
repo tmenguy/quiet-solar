@@ -24,7 +24,6 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -189,9 +188,7 @@ def test_handles_renamed_source_exits_2(tmp_path: Path) -> None:
     repo = _setup_repo(tmp_path)
     # Old path doesn't exist any more (the rename has happened); the
     # doc's ``covers:`` is stale.
-    _write_doc(
-        repo, "renamed", covers=["custom_components/quiet_solar/old_path.py"]
-    )
+    _write_doc(repo, "renamed", covers=["custom_components/quiet_solar/old_path.py"])
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
@@ -200,9 +197,7 @@ def test_handles_renamed_source_exits_2(tmp_path: Path) -> None:
 def test_handles_deleted_source_exits_2(tmp_path: Path) -> None:
     """A doc covering a deleted source → exit 2 (missing covers path)."""
     repo = _setup_repo(tmp_path)
-    _write_doc(
-        repo, "deleted", covers=["custom_components/quiet_solar/deleted.py"]
-    )
+    _write_doc(repo, "deleted", covers=["custom_components/quiet_solar/deleted.py"])
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
@@ -354,7 +349,9 @@ def test_staged_diff_default_path_invokes_git(tmp_path: Path, monkeypatch: pytes
     ]
 
 
-def test_staged_diff_git_failure_handled(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+def test_staged_diff_git_failure_handled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     """If ``git diff`` fails, the script logs and treats the diff as empty."""
     repo = _setup_repo(tmp_path)
     _make_source(repo, "custom_components/quiet_solar/foo.py")
@@ -502,9 +499,7 @@ def test_text_output_for_malformed(tmp_path: Path, capsys: pytest.CaptureFixture
     assert "malformed" in out.lower()
 
 
-def test_last_verified_non_date_string_stringified(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_last_verified_non_date_string_stringified(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A quoted ``last_verified`` value (or non-date) is stringified verbatim.
 
     PyYAML parses ``last_verified: 2026-05-19`` as ``datetime.date``;
@@ -543,9 +538,7 @@ def test_last_verified_non_date_string_stringified(
     assert payload["stale_docs"][0]["last_verified"] == "unknown"
 
 
-def test_script_main_entry_invokes_sys_exit(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_script_main_entry_invokes_sys_exit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """``python check_doc_drift.py`` exits via ``sys.exit(main())``.
 
     Executes the script through ``runpy`` with ``run_name='__main__'``
@@ -563,9 +556,7 @@ def test_script_main_entry_invokes_sys_exit(
     # so a future relocation produces a clear failure here, not deep
     # inside ``runpy.run_path``.
     script_path = CHECK_DOC_DRIFT_PATH
-    assert script_path.is_file(), (
-        f"check_doc_drift.py not found at {script_path} — has the script moved?"
-    )
+    assert script_path.is_file(), f"check_doc_drift.py not found at {script_path} — has the script moved?"
 
     monkeypatch.setattr(
         "sys.argv",
@@ -746,9 +737,7 @@ def test_git_timeout_handled(
     assert "timeout" in capsys.readouterr().err.lower()
 
 
-def test_git_invocation_passes_timeout_and_check_false(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_git_invocation_passes_timeout_and_check_false(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """``_git_staged_paths`` invokes ``subprocess.run`` with safety kwargs."""
     repo = _setup_repo(tmp_path)
 
@@ -765,9 +754,7 @@ def test_git_invocation_passes_timeout_and_check_false(
 
     mod.main(["--repo-root", str(repo)])
 
-    assert captured_kwargs.get("check") is False, (
-        "subprocess.run must pass check=False explicitly (review-fix #01 S4)"
-    )
+    assert captured_kwargs.get("check") is False, "subprocess.run must pass check=False explicitly (review-fix #01 S4)"
     assert "timeout" in captured_kwargs and captured_kwargs["timeout"] >= 1, (
         "subprocess.run must pass a finite timeout (review-fix #01 S4)"
     )
@@ -851,9 +838,7 @@ def test_doc_with_utf8_bom_parses_correctly(tmp_path: Path) -> None:
 # S7: duplicate ``covers:`` entries
 
 
-def test_duplicate_covers_entries_dedup_in_json_output(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_duplicate_covers_entries_dedup_in_json_output(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A doc with the same source in ``covers:`` twice de-dups in the JSON report."""
     repo = _setup_repo(tmp_path)
     _make_source(repo, "custom_components/quiet_solar/foo.py")
@@ -893,9 +878,7 @@ def test_duplicate_covers_entries_dedup_in_json_output(
 # S8: git path quoting / non-ASCII filenames
 
 
-def test_git_invocation_disables_quotepath(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_git_invocation_disables_quotepath(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """``_git_staged_paths`` passes ``-c core.quotepath=false`` to git.
 
     Without this flag, git's default ``core.quotepath=true`` returns
@@ -974,9 +957,7 @@ def test_covers_entry_pointing_to_directory_is_malformed(tmp_path: Path) -> None
     repo = _setup_repo(tmp_path)
     # Create a directory inside the tracked tree.
     (repo / "custom_components" / "quiet_solar" / "home_model").mkdir(parents=True, exist_ok=True)
-    _write_doc(
-        repo, "dir_covers", covers=["custom_components/quiet_solar/home_model"]
-    )
+    _write_doc(repo, "dir_covers", covers=["custom_components/quiet_solar/home_model"])
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
@@ -1002,7 +983,7 @@ def test_rglob_skips_symlinks(tmp_path: Path) -> None:
     symlink_target = repo / "docs" / "agents" / "concepts" / "symlinked.md"
     try:
         os.symlink(real_doc, symlink_target)
-    except (OSError, NotImplementedError):  # pragma: no cover — Windows without admin
+    except OSError, NotImplementedError:  # pragma: no cover — Windows without admin
         pytest.skip("symlink creation requires elevated privileges on this platform")
 
     mod = _import_module()
@@ -1023,9 +1004,7 @@ def test_rglob_skips_symlinks(tmp_path: Path) -> None:
 # N10: misleading "NoneType" message when ``covers:`` is null
 
 
-def test_null_covers_value_emits_clear_message(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_null_covers_value_emits_clear_message(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """``covers:`` with no value yields a help-tier message, not 'NoneType'."""
     repo = _setup_repo(tmp_path)
     doc_path = repo / "docs" / "agents" / "concepts" / "nullc.md"
@@ -1053,9 +1032,7 @@ def test_null_covers_value_emits_clear_message(
 # N11: ``--repo-root`` validation
 
 
-def test_nonexistent_repo_root_exits_nonzero(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_nonexistent_repo_root_exits_nonzero(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A non-existent ``--repo-root`` exits with a clear non-zero error code."""
     missing = tmp_path / "does_not_exist"
     assert not missing.exists()

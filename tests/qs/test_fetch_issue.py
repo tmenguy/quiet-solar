@@ -24,6 +24,7 @@ def _run_main(
     issue_payload: dict[str, Any],
 ) -> dict[str, Any]:
     import fetch_issue
+
     import utils
 
     def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -36,9 +37,7 @@ def _run_main(
     return json.loads(capsys.readouterr().out)
 
 
-def test_labelled_issue_reports_axes(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_labelled_issue_reports_axes(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     out = _run_main(
         monkeypatch,
         capsys,
@@ -107,9 +106,7 @@ def test_null_body_and_labels_degrade_instead_of_crashing(
     assert out["lane"] == ""
 
 
-def test_output_keys(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_output_keys(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     """QS-473 (AC-4, C5): the keys, in order; a two-label declaration is
     complete, and a ``Refs #N`` body adds no key."""
     out = _run_main(
@@ -162,11 +159,10 @@ def test_malformed_label_entries_degrade_to_structured_error(
     comprehension inside the guarded block; this one was a level
     shallower."""
     import fetch_issue
+
     import utils
 
-    payload = json.dumps(
-        {"number": 5, "title": "t", "body": "", "labels": labels, "state": "OPEN"}
-    )
+    payload = json.dumps({"number": 5, "title": "t", "body": "", "labels": labels, "state": "OPEN"})
     monkeypatch.setattr(utils, "run", lambda cmd, **kw: _completed(stdout=payload))
     monkeypatch.setattr("sys.argv", ["fetch_issue.py", "--issue", "5"])
 
@@ -205,6 +201,7 @@ def test_incomplete_or_non_dict_json_degrades_to_structured_error(
       (finding 4).
     """
     import fetch_issue
+
     import utils
 
     monkeypatch.setattr(utils, "run", lambda cmd, **kw: _completed(stdout=stdout))
@@ -216,15 +213,12 @@ def test_incomplete_or_non_dict_json_degrades_to_structured_error(
     assert "error" in json.loads(capsys.readouterr().out)
 
 
-def test_gh_failure_exits_nonzero(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_gh_failure_exits_nonzero(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     import fetch_issue
+
     import utils
 
-    monkeypatch.setattr(
-        utils, "run", lambda cmd, **kw: _completed(returncode=1)
-    )
+    monkeypatch.setattr(utils, "run", lambda cmd, **kw: _completed(returncode=1))
     monkeypatch.setattr("sys.argv", ["fetch_issue.py", "--issue", "1"])
     with pytest.raises(SystemExit) as exc:
         fetch_issue.main()

@@ -346,9 +346,7 @@ def test_a_clear_outside_a_recorded_job_registers_nothing(guard: Guard, job: str
 
 
 @pytest.mark.parametrize("case", ["start", "archive", "reconnect", "parent cleared", "clear"])
-def test_a_nested_claude_leaves_its_parent_alone(
-    guard: Guard, capsys: pytest.CaptureFixture[str], case: str
-) -> None:
+def test_a_nested_claude_leaves_its_parent_alone(guard: Guard, capsys: pytest.CaptureFixture[str], case: str) -> None:
     """QS-510 AC-2: a ``claude`` started from the session's shell has its job, another id and another process."""
     sessions = _sessions()
     guard.record_process()  # the parent ran a hook before

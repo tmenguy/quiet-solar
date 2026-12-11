@@ -194,9 +194,7 @@ def script_offences(path: Path) -> list[str]:
     """What ``path`` does that only ``task_names.py`` may do, one line each: every line that writes the
     prefix, docstrings and comments included, and every read of ``PROJECT_PREFIX`` or of a ``.prefix``."""
     text = path.read_text(encoding="utf-8")
-    offences = [
-        f"{path.name}:{n}: writes the prefix in {line.strip()[:60]!r}" for n, line in _offending_lines(text)
-    ]
+    offences = [f"{path.name}:{n}: writes the prefix in {line.strip()[:60]!r}" for n, line in _offending_lines(text)]
     for node in ast.walk(ast.parse(text)):
         if isinstance(node, ast.ImportFrom) and any(alias.name == "PROJECT_PREFIX" for alias in node.names):
             offences.append(f"{path.name}:{node.lineno}: imports PROJECT_PREFIX")
@@ -286,6 +284,7 @@ def test_the_script_guard_lets_render_agents_read_the_prefix(tmp_path: Path) -> 
 # --------------------------------------------------------------------------- #
 # AC-5 — no template and no shell script writes the prefix
 # --------------------------------------------------------------------------- #
+
 
 def template_offences(text: str) -> list[str]:
     """Every line of a template, Jinja comments included, that holds a standalone ``QS`` once ``EXEMPT`` is
@@ -648,9 +647,13 @@ def test_every_reader_takes_the_main_checkout_git_lists(tmp_path: Path, git_main
     git_dir = tmp_path / "elsewhere" / "x.git"
     subprocess.run(["git", "init", "-q", f"--separate-git-dir={git_dir}", str(project)], check=True)
     (project / "sub").mkdir()
-    listed = subprocess.run(
-        ["git", "-C", str(project), "worktree", "list", "--porcelain"], capture_output=True, text=True, check=True
-    ).stdout.splitlines()[0].removeprefix("worktree ")
+    listed = (
+        subprocess.run(
+            ["git", "-C", str(project), "worktree", "list", "--porcelain"], capture_output=True, text=True, check=True
+        )
+        .stdout.splitlines()[0]
+        .removeprefix("worktree ")
+    )
     assert _ps().main_checkout_of(project / "sub") == Path(listed).resolve() == git_dir.resolve()
     write_settings(git_dir, {"project_prefix": "ZZ"})
     assert _tn().names(project / "sub").prefix == "ZZ"

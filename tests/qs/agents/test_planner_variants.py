@@ -53,9 +53,7 @@ def test_planners_render_for_every_lane(tmp_path: Path, labels: list[str]) -> No
         ([], "{{NEXT_PHASE}}"),
     ],
 )
-def test_the_plan_hands_off_to_the_phase_of_the_declared_target(
-    tmp_path: Path, labels: list[str], phase: str
-) -> None:
+def test_the_plan_hands_off_to_the_phase_of_the_declared_target(tmp_path: Path, labels: list[str], phase: str) -> None:
     plan = _render(tmp_path, labels)["qs-create-plan"]
     assert _NEXT_CMD_RE.findall(plan) == [phase]
 

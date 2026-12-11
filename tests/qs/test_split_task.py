@@ -305,7 +305,9 @@ def test_brief_labels_two_axes(
     and a ``Refs #N`` in its text is accepted."""
     rc, _out = _run(capsys, tmp_path, _story(briefs=[BRIEFS[0], _brief(3, "Slice three", labels) + extra]), "--check")
     assert rc == 0
-    rc, _out = _run(capsys, tmp_path, _story(briefs=[BRIEFS[0], _brief(3, "Slice three", "kind:bug,target:factory")]), "--check")
+    rc, _out = _run(
+        capsys, tmp_path, _story(briefs=[BRIEFS[0], _brief(3, "Slice three", "kind:bug,target:factory")]), "--check"
+    )
     assert rc != 0
 
 
@@ -802,9 +804,7 @@ def test_a_failed_link_is_recorded_and_the_run_goes_on(
     assert gh.blockers_of(501) == [500]
 
 
-def test_a_retitle_that_raises_is_recorded(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
-) -> None:
+def test_a_retitle_that_raises_is_recorded(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     gh.explode = {"patch"}
 
     rc, out = _run(capsys, tmp_path, _story())

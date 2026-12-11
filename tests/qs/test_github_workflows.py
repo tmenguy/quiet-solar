@@ -41,15 +41,11 @@ def triage_script_fixture() -> str:
         ("area:config", [r"/\bconfig[ _-]?flow\b/", r"/\bconfig[ _-]?entr(y|ies)\b/"]),
         (
             "area:dev-pipeline",
-            [
-                r"/\b(harness|pipeline|agents?|workflow|worktree|quality gate|lanes?|launcher|testmon)\b/"
-            ],
+            [r"/\b(harness|pipeline|agents?|workflow|worktree|quality gate|lanes?|launcher|testmon)\b/"],
         ),
     ],
 )
-def test_triage_implements_the_d6_table(
-    triage_script: str, label: str, patterns: list[str]
-) -> None:
+def test_triage_implements_the_d6_table(triage_script: str, label: str, patterns: list[str]) -> None:
     assert f"'{label}'" in triage_script
     for pattern in patterns:
         assert pattern in triage_script, f"{label} must match via {pattern}"
@@ -83,9 +79,7 @@ def test_lane_check_job_spec() -> None:
     # every other job — ubuntu-latest's system Python is 3.12 and
     # quality_gate.py uses 3.14-only syntax, so without this step the
     # fail-closed job blocks every PR with a SyntaxError.
-    setup_python = next(
-        s for s in job["steps"] if "setup-python" in s.get("uses", "")
-    )
+    setup_python = next(s for s in job["steps"] if "setup-python" in s.get("uses", ""))
     assert setup_python["with"]["python-version"] == "3.14"
 
     run_step = next(s for s in job["steps"] if "run" in s)
@@ -109,9 +103,7 @@ def test_other_pr_quality_jobs_keep_read_only_tokens() -> None:
     for name, job in doc["jobs"].items():
         if name == "lane-check":
             continue
-        assert "issues" not in job.get("permissions", {}), (
-            f"job {name} must not hold an issues-scoped token"
-        )
+        assert "issues" not in job.get("permissions", {}), f"job {name} must not hold an issues-scoped token"
         assert "--lane-check" not in str(job)
 
 
@@ -230,7 +222,11 @@ def test_required_check_cannot_be_skipped() -> None:
 
 def test_coverage_pin_matches_requirements() -> None:
     """The shards' data is written and read by the same coverage version."""
-    pins = {m.group(1) for run in _runs(_load("pr-quality.yml")["jobs"]["test"]) for m in re.finditer(r"coverage==([\d.]+)", run)}
+    pins = {
+        m.group(1)
+        for run in _runs(_load("pr-quality.yml")["jobs"]["test"])
+        for m in re.finditer(r"coverage==([\d.]+)", run)
+    }
     required = re.search(r"^coverage==([\d.]+)", (REPO_ROOT / "requirements_test.txt").read_text(), re.MULTILINE)
     assert required
     assert pins == {required.group(1)}

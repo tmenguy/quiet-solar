@@ -50,21 +50,15 @@ def _make_fake_run(
         if head == GIT_PUSH:
             return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
         if head == GIT_DIFF:
-            return subprocess.CompletedProcess(
-                cmd, 0, stdout="\n".join(changed_files or []) + "\n", stderr=""
-            )
+            return subprocess.CompletedProcess(cmd, 0, stdout="\n".join(changed_files or []) + "\n", stderr="")
         if head == GH_ISSUE_VIEW:
             payload = json.dumps(
                 {
                     "body": issue_body,
-                    "labels": None
-                    if null_labels
-                    else [{"name": name} for name in (issue_labels or [])],
+                    "labels": None if null_labels else [{"name": name} for name in (issue_labels or [])],
                 }
             )
-            return subprocess.CompletedProcess(
-                cmd, issue_view_rc, stdout=payload, stderr=""
-            )
+            return subprocess.CompletedProcess(cmd, issue_view_rc, stdout=payload, stderr="")
         if head == GH_PR_CREATE:
             return subprocess.CompletedProcess(cmd, 0, stdout=PR_URL, stderr="")
         raise AssertionError(f"unexpected command: {cmd}")
@@ -79,6 +73,7 @@ def _created_body(seen: list[list[str]]) -> str:
 
 def _run_main(monkeypatch: pytest.MonkeyPatch, fake_run, argv: list[str] | None = None) -> None:
     import create_pr
+
     import utils
 
     monkeypatch.setattr(utils, "run", fake_run)
@@ -159,9 +154,7 @@ def test_body_never_adds_refs(
     assert json.loads(capsys.readouterr().out)["pr_number"] == 99
 
 
-def test_crossing_diff_injects_lane_note(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_crossing_diff_injects_lane_note(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     fake_run, seen = _make_fake_run(
         issue_body="",
         issue_labels=["kind:feature", "target:factory"],
@@ -180,9 +173,7 @@ def test_crossing_diff_injects_lane_note(
     assert "docs/stories/QS-42.story.md" not in body
 
 
-def test_no_crossing_means_no_lane_note(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_no_crossing_means_no_lane_note(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     fake_run, seen = _make_fake_run(
         issue_body="",
         issue_labels=["kind:bug", "target:product"],
@@ -215,8 +206,6 @@ def test_non_dict_issue_json_degrades_to_todays_body(
     """Review-fix #04: a non-dict top-level value makes `data.get(...)`
     raise `AttributeError`, which was not in the except tuple — it
     escaped as a raw traceback instead of the degrade path."""
-    import create_pr
-    import utils
 
     def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
         head = cmd[:3]

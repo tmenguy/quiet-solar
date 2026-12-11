@@ -94,16 +94,12 @@ def test_undeclared_issue_refuses_with_backfill_command(
     assert "<N>" not in out["detail"]
 
 
-def test_conflicting_declaration_refuses(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_conflicting_declaration_refuses(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     import setup_task
 
     import utils
 
-    fake_run, _seen = _make_fake_run(
-        ["kind:bug", "target:product", "target:factory"]
-    )
+    fake_run, _seen = _make_fake_run(["kind:bug", "target:product", "target:factory"])
     monkeypatch.setattr(utils, "run", fake_run)
     with pytest.raises(SystemExit) as exc:
         setup_task.check_declaration(42)
@@ -125,9 +121,7 @@ def test_null_labels_reports_the_declaration_error_not_invalid_json(
 
     def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
         assert cmd[:3] == ["gh", "issue", "view"]
-        return subprocess.CompletedProcess(
-            args=cmd, returncode=0, stdout=json.dumps({"labels": None}), stderr=""
-        )
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=json.dumps({"labels": None}), stderr="")
 
     monkeypatch.setattr(utils, "run", fake_run)
     with pytest.raises(SystemExit) as exc:
@@ -159,9 +153,7 @@ def test_non_dict_json_refuses_with_the_structured_error(
     assert "error" in json.loads(capsys.readouterr().out)
 
 
-def test_gh_failure_refuses(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_gh_failure_refuses(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     import setup_task
 
     import utils
@@ -174,9 +166,7 @@ def test_gh_failure_refuses(
     assert "error" in json.loads(capsys.readouterr().out)
 
 
-def test_main_refuses_before_any_git_work(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_main_refuses_before_any_git_work(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     """The declaration check is enforcement BY CONSTRUCTION: it runs before
     the fetch/branch/worktree machinery, so a refused issue never touches
     git (the fake raises on any non-``gh issue view`` command).
@@ -327,9 +317,7 @@ def test_two_label_declaration_is_enough(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "next_cmd", ["made-up-phase", "//create-plan"]
-)
+@pytest.mark.parametrize("next_cmd", ["made-up-phase", "//create-plan"])
 def test_unknown_phase_is_refused_before_any_call(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -348,12 +336,8 @@ def test_unknown_phase_is_refused_before_any_call(
 
     monkeypatch.setattr(utils, "run", no_call)
     monkeypatch.setattr(setup_task.subprocess, "run", no_call)
-    monkeypatch.setattr(
-        setup_task, "get_main_worktree", lambda: (_ for _ in ()).throw(AssertionError("git"))
-    )
-    monkeypatch.setattr(
-        "sys.argv", ["setup_task.py", "42", "--next-cmd", next_cmd]
-    )
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: (_ for _ in ()).throw(AssertionError("git")))
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--next-cmd", next_cmd])
     with pytest.raises(SystemExit) as exc:
         setup_task.main()
     assert exc.value.code == 1
@@ -365,9 +349,7 @@ def test_unknown_phase_is_refused_before_any_call(
 
 
 @pytest.mark.parametrize("next_cmd", ["/diagnose-task", "diagnose-task"])
-def test_fail_render_remedy_carries_the_real_next_cmd(
-    capsys: pytest.CaptureFixture[str], next_cmd: str
-) -> None:
+def test_fail_render_remedy_carries_the_real_next_cmd(capsys: pytest.CaptureFixture[str], next_cmd: str) -> None:
     import setup_task
 
     with pytest.raises(SystemExit) as exc:
@@ -711,7 +693,13 @@ def test_new_refuses_an_incomplete_lane_before_gh(
     body = tmp_path / "body.md"
     body.write_text("text", encoding="utf-8")
     with pytest.raises(SystemExit) as exc:
-        _main(monkeypatch, tmp_path, github, [], ["--new", "--title", "T", "--body-file", str(body), "--labels", "kind:bug"])
+        _main(
+            monkeypatch,
+            tmp_path,
+            github,
+            [],
+            ["--new", "--title", "T", "--body-file", str(body), "--labels", "kind:bug"],
+        )
     assert exc.value.code == 2
     assert json.loads(capsys.readouterr().out)["missing"] == ["target"]
     assert github.select("create") == []
@@ -724,7 +712,10 @@ def test_new_files_the_issue_then_sets_it_up(
     body.write_text("the user's text\nverbatim", encoding="utf-8")
     labels = ["kind:feature", "target:factory"]
     seen = _main(
-        monkeypatch, tmp_path, github, labels,
+        monkeypatch,
+        tmp_path,
+        github,
+        labels,
         ["--new", "--title", "T", "--body-file", str(body), "--labels", ",".join(labels), "--no-worktree"],
     )
     created = github.issue(seen["issue"])
@@ -996,8 +987,7 @@ def test_a_rebuilt_worktree_forgets_the_sessions_of_an_earlier_setup(
     assert json.loads((_records / "QS_42.json").read_text())["sessions"] == []
     message = json.loads(capsys.readouterr().out)["message"]
     assert (
-        "  Warning:   an earlier setup of #42 left a session that may still run: "
-        "QS_42 plan old (claude rm aaaa1111)"
+        "  Warning:   an earlier setup of #42 left a session that may still run: QS_42 plan old (claude rm aaaa1111)"
     ) in message
 
 
@@ -1054,7 +1044,10 @@ def test_a_failed_worktree_setup_forgets_the_sessions_only_when_the_worktree_was
     ("stdout", "forgotten"),
     [
         ("Worktree /w/QS_42 exists but is in a partial state\nRemoving tracked worktree to recover...\n", True),
-        ("Directory /w/QS_42 exists but is not a tracked git worktree.\nRemoving stale directory to recover...\n", True),
+        (
+            "Directory /w/QS_42 exists but is not a tracked git worktree.\nRemoving stale directory to recover...\n",
+            True,
+        ),
         ("Error: /w/QS_42 has uncommitted changes, stashes, or non-git content.\n", False),
         ("HEAD is now at abc1234 Removing stale directory to recover...\n", False),
         (

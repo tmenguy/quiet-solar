@@ -66,7 +66,9 @@ def test_get_issue_from_branch_accepts_only_pure_digits(branch: str, expected: i
     assert utils.get_issue_from_branch(branch) == expected
 
 
-def _gh_answers(monkeypatch: pytest.MonkeyPatch, stdout: str, returncode: int = 0) -> list[tuple[list[str], dict[str, Any]]]:
+def _gh_answers(
+    monkeypatch: pytest.MonkeyPatch, stdout: str, returncode: int = 0
+) -> list[tuple[list[str], dict[str, Any]]]:
     """Make ``utils.run`` answer every command with ``stdout``; return the recorded calls."""
     import utils
 

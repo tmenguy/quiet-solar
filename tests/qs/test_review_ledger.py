@@ -2929,9 +2929,7 @@ def test_set_followup_makes_a_user_rejection_a_candidate(led: Ledger) -> None:
     [(0, False), (1, False), (1, True)],
     ids=["round-2", "round-3", "round-3-needs-user"],
 )
-def test_followups_keeps_a_challenged_follow_up_skipped_by_default(
-    led: Ledger, empty: int, needs_user: bool
-) -> None:
+def test_followups_keeps_a_challenged_follow_up_skipped_by_default(led: Ledger, empty: int, needs_user: bool) -> None:
     _t_challenged_follow_up(needs_user, empty=empty, severity="nice-to-have")(led)
     led.ok("triage")
     f = led.finding("F-001")

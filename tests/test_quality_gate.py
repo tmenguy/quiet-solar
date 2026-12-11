@@ -140,25 +140,19 @@ def _patch_early_exit(paths: list[str] | None | object = _KEEP_PY):
 class TestMainOutput:
     """`_output_results`, which prints the `--quick` verdict."""
 
-    def test_stderr_only_failure_shown_in_text_output(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_stderr_only_failure_shown_in_text_output(self, capsys: pytest.CaptureFixture[str]) -> None:
         """QS-371 (S5): a failure with empty `detail` but non-empty `stderr`
         (broken config, missing tool) shows the stderr in human-readable mode,
         not a bare `[FAIL] <gate>`."""
         results = [
             {"name": "ruff_lint", "passed": False, "detail": "", "stderr": "pyproject.toml: invalid"},
         ]
-        quality_gate._output_results(
-            results, all_passed=False
-        )
+        quality_gate._output_results(results, all_passed=False)
         out = capsys.readouterr().out
         assert "[FAIL] ruff_lint" in out
         assert "pyproject.toml: invalid" in out
 
-    def test_detail_and_stderr_both_shown_detail_first(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_detail_and_stderr_both_shown_detail_first(self, capsys: pytest.CaptureFixture[str]) -> None:
         """QS-371 (R2): when a failure carries BOTH detail and stderr (e.g. the
         generator's "see stderr below", or ruff/mypy with both streams), both
         appear and detail comes before stderr — not just the first non-empty."""
@@ -170,13 +164,12 @@ class TestMainOutput:
                 "stderr": "ERROR: missing reference [%key:x%]",
             },
         ]
-        quality_gate._output_results(
-            results, all_passed=False
-        )
+        quality_gate._output_results(results, all_passed=False)
         out = capsys.readouterr().out
         assert "see stderr below" in out
         assert "ERROR: missing reference [%key:x%]" in out
         assert out.index("see stderr below") < out.index("ERROR: missing reference")
+
 
 # --- T2: concurrent cheap gates, pytest serialized last (AC3) ---
 
@@ -718,9 +711,7 @@ class _CountingFakePopen:
         text = type(self).collect_stdout if self._is_collect else type(self).run_stdout
         self.stdout = io.StringIO(text)
         self.stderr = io.StringIO("")
-        self.returncode = (
-            type(self).collect_returncode if self._is_collect else type(self).run_returncode
-        )
+        self.returncode = type(self).collect_returncode if self._is_collect else type(self).run_returncode
 
     def communicate(self, *a, **kw):  # type: ignore[no-untyped-def]
         return (self.stdout.getvalue(), "")
@@ -807,8 +798,7 @@ class TestCollectTestCount:
         """
         fake = _fake_popen(
             collect_stdout=(
-                "tests/test_x.py::test_p[12/340 tests collected (328 deselected)]\n"
-                "3 tests collected in 0.01s\n"
+                "tests/test_x.py::test_p[12/340 tests collected (328 deselected)]\n3 tests collected in 0.01s\n"
             )
         )
         with patch.object(quality_gate.subprocess, "Popen", fake):
@@ -992,9 +982,7 @@ class TestStreamPytestTotalTests:
         rejected re-splitting it)."""
         assert quality_gate._LEARN_FROM_STREAM < 0
 
-    def test_genuine_zero_does_not_learn_from_the_stream(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_genuine_zero_does_not_learn_from_the_stream(self, capsys: pytest.CaptureFixture[str]) -> None:
         """A caller that KNOWS the target collects 0 tests is authoritative; a
         stray `[N/M]` must not silently redefine its denominator."""
         fake = _fake_popen(run_stdout="..            [ 2/99]\n2 passed in 0.1s\n")
@@ -1003,9 +991,7 @@ class TestStreamPytestTotalTests:
         err = capsys.readouterr().err
         assert "/99" not in err, err
 
-    def test_learn_sentinel_does_learn_from_the_stream(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_learn_sentinel_does_learn_from_the_stream(self, capsys: pytest.CaptureFixture[str]) -> None:
         fake = _fake_popen(run_stdout="..            [ 2/20]\n2 passed in 0.1s\n")
         with patch.object(quality_gate.subprocess, "Popen", fake):
             quality_gate._stream_pytest(["pytest"], total_tests=quality_gate._LEARN_FROM_STREAM)
@@ -1013,9 +999,7 @@ class TestStreamPytestTotalTests:
 
     # --- Keep a terminal line on a 0-test run ---
 
-    def test_zero_selected_run_still_reports_done(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_zero_selected_run_still_reports_done(self, capsys: pytest.CaptureFixture[str]) -> None:
         """The single most common inner-loop invocation is a `.py` change that
         testmon deselects to 0 tests. The `total_tests > 0 or final_total > 0`
         guard made the `pytest: done (…)` line vanish there, leaving NOTHING
@@ -1143,6 +1127,7 @@ class TestSerialFastPath:
         assert len(collect_spawns) == 1, f"expected 1 collect-only spawn, got {fake.calls!r}"
         assert len(fake.calls) == 2, fake.calls
 
+
 class TestPytestExitCodeFidelity:
     """QS-290 AC13 (permanent): a non-zero pytest exit propagates through
     `_stream_pytest` / `check_pytest_files` on BOTH argv shapes, and the
@@ -1247,9 +1232,7 @@ class TestStreamPytestLearnsDenominator:
     for an upfront `--collect-only` subprocess.
     """
 
-    def test_learns_total_from_stream_and_emits_existing_format(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_learns_total_from_stream_and_emits_existing_format(self, capsys: pytest.CaptureFixture[str]) -> None:
         stream = "..                 [ 2/20]\n..                 [ 4/20]\n4 passed in 0.2s\n"
         fake = _fake_popen(run_stdout=stream)
         with patch.object(quality_gate.subprocess, "Popen", fake):
@@ -1259,9 +1242,7 @@ class TestStreamPytestLearnsDenominator:
         assert "  pytest: 10% (2/20) | passed=2 failed=0 errors=0" in err, err
         assert "  pytest: done (4/20) | passed=4 failed=0 errors=0" in err, err
 
-    def test_no_count_suffix_emits_no_percentage_and_falls_back(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_no_count_suffix_emits_no_percentage_and_falls_back(self, capsys: pytest.CaptureFixture[str]) -> None:
         """AC6: with no `[N/M]` ever seen, no percentage line is emitted and the
         terminal line's denominator falls back to the observed count."""
         fake = _fake_popen(run_stdout="...\n3 passed in 0.1s\n")
@@ -1271,9 +1252,7 @@ class TestStreamPytestLearnsDenominator:
         assert "%" not in err, err
         assert "  pytest: done (3/3) | passed=3 failed=0 errors=0" in err, err
 
-    def test_non_progress_line_cannot_seed_the_denominator(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_non_progress_line_cannot_seed_the_denominator(self, capsys: pytest.CaptureFixture[str]) -> None:
         """The learn block latched the FIRST line anywhere in the stream matching
         `[N/M]`, not the first *progress* line. Collection errors print before any
         progress, so a traceback or source line ending in that shape — e.g.
@@ -1281,12 +1260,7 @@ class TestStreamPytestLearnsDenominator:
         progress line then read `100% (2/2)` for a 40-test run. Cosmetic (the
         verdict comes from the exit code), but actively misleading.
         """
-        stream = (
-            "ERROR collecting tests/test_x.py\n"
-            "    RATIO = SCALE[1/2]\n"
-            "....  [ 4/40]\n"
-            "4 passed in 0.2s\n"
-        )
+        stream = "ERROR collecting tests/test_x.py\n    RATIO = SCALE[1/2]\n....  [ 4/40]\n4 passed in 0.2s\n"
         fake = _fake_popen(run_stdout=stream)
         with patch.object(quality_gate.subprocess, "Popen", fake):
             quality_gate._stream_pytest(["pytest"], total_tests=quality_gate._LEARN_FROM_STREAM)
@@ -1571,29 +1545,21 @@ class TestFetchTtl:
         workflow (`origin` = fork, `upstream` = canonical), and the skip line
         claims `origin/main`, so the marker must support that claim.
         """
-        marker = self._marker(
-            tmp_path, age_seconds=1, content="beef\t\tbranch 'main' of https://host/upstream\n"
-        )
+        marker = self._marker(tmp_path, age_seconds=1, content="beef\t\tbranch 'main' of https://host/upstream\n")
         router = self._router(marker, remote_url=(0, "https://host/fork"))
         with patch.object(quality_gate, "_run", side_effect=router) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
 
-    def test_marker_recording_origins_main_skips(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        marker = self._marker(
-            tmp_path, age_seconds=30, content="beef\t\tbranch 'main' of https://host/fork\n"
-        )
+    def test_marker_recording_origins_main_skips(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        marker = self._marker(tmp_path, age_seconds=30, content="beef\t\tbranch 'main' of https://host/fork\n")
         router = self._router(marker, remote_url=(0, "https://host/fork"))
         with patch.object(quality_gate, "_run", side_effect=router) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert TestResolveDiffBase._fetch_calls(mock_run) == []
         assert "fetch skipped" in capsys.readouterr().err
 
-    def test_dot_git_suffix_does_not_break_the_match(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_dot_git_suffix_does_not_break_the_match(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         """git STRIPS a trailing `.git` when writing FETCH_HEAD but
         `git remote get-url origin` keeps it — verified on this very repo
         (`…/quiet-solar.git` vs `…/quiet-solar`) and in a local clone with an
@@ -1601,9 +1567,7 @@ class TestFetchTtl:
         and would silently disable the TTL everywhere — the same
         feature-deleting trap that ruled out keying on `refs/remotes/origin/main`.
         """
-        marker = self._marker(
-            tmp_path, age_seconds=30, content="beef\t\tbranch 'main' of https://host/repo\n"
-        )
+        marker = self._marker(tmp_path, age_seconds=30, content="beef\t\tbranch 'main' of https://host/repo\n")
         router = self._router(marker, remote_url=(0, "https://host/repo.git"))
         with patch.object(quality_gate, "_run", side_effect=router) as mock_run:
             quality_gate._resolve_diff_base()
@@ -1657,9 +1621,7 @@ class TestFetchTtl:
         err = capsys.readouterr().err
         assert "fetch skipped (origin/main fetched 3m ago)" in err, err
 
-    def test_skip_line_renders_seconds_under_a_minute(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_skip_line_renders_seconds_under_a_minute(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         marker = self._marker(tmp_path, age_seconds=12)
         with patch.object(quality_gate, "_run", side_effect=self._router(marker)):
             quality_gate._resolve_diff_base()
@@ -1691,9 +1653,7 @@ class TestFetchTtl:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
 
-    def test_fetch_failure_warning_survives_the_ttl_path(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_fetch_failure_warning_survives_the_ttl_path(self, capsys: pytest.CaptureFixture[str]) -> None:
         """AC9: on the fetch-taken path the S1 stale-base warning is unchanged."""
 
         def _side_effect(cmd: list[str], *_a, **_k) -> subprocess.CompletedProcess[str]:
@@ -1802,9 +1762,7 @@ class TestFetchTtl:
         Verified against real git: `git fetch origin other` writes
         `branch 'other' of …`.
         """
-        marker = self._marker(
-            tmp_path, age_seconds=1, content="cafe1234\t\tbranch 'other' of /tmp/up\n"
-        )
+        marker = self._marker(tmp_path, age_seconds=1, content="cafe1234\t\tbranch 'other' of /tmp/up\n")
         with patch.object(quality_gate, "_run", side_effect=self._router(marker)) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
@@ -1818,10 +1776,7 @@ class TestFetchTtl:
         marker = self._marker(
             tmp_path,
             age_seconds=30,
-            content=(
-                "aaaa1111\t\tbranch 'main' of github\n"
-                "bbbb2222\tnot-for-merge\tbranch 'other' of github\n"
-            ),
+            content=("aaaa1111\t\tbranch 'main' of github\nbbbb2222\tnot-for-merge\tbranch 'other' of github\n"),
         )
         with patch.object(quality_gate, "_run", side_effect=self._router(marker)) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
@@ -1831,9 +1786,7 @@ class TestFetchTtl:
     def test_main_only_as_not_for_merge_still_counts(self, tmp_path: Path) -> None:
         """main can appear flagged `not-for-merge` (e.g. fetched while on another
         branch). The ref still came down, so the skip is legitimate."""
-        marker = self._marker(
-            tmp_path, age_seconds=30, content="aaaa1111\tnot-for-merge\tbranch 'main' of github\n"
-        )
+        marker = self._marker(tmp_path, age_seconds=30, content="aaaa1111\tnot-for-merge\tbranch 'main' of github\n")
         with patch.object(quality_gate, "_run", side_effect=self._router(marker)) as mock_run:
             quality_gate._resolve_diff_base()
         assert TestResolveDiffBase._fetch_calls(mock_run) == []
@@ -2387,9 +2340,7 @@ class TestChangeSet:
 
     @staticmethod
     def _git(repo: Path, *args: str) -> str:
-        return subprocess.run(
-            ["git", *args], cwd=str(repo), check=True, capture_output=True, text=True
-        ).stdout
+        return subprocess.run(["git", *args], cwd=str(repo), check=True, capture_output=True, text=True).stdout
 
     @pytest.fixture
     def repo(self, tmp_path: Path) -> Path:
@@ -2523,7 +2474,7 @@ class TestChangeSet:
         (repo / "tests").mkdir()
         (repo / self.NON_ASCII_PY).write_text("x = 1\n")
         quoted = self._git(repo, "ls-files", "--others", "--exclude-standard")
-        assert '\\303\\251' in quoted, (
+        assert "\\303\\251" in quoted, (
             f"expected C-quoted output from plain git (proving -z is load-bearing); got {quoted!r}"
         )
 
@@ -2731,10 +2682,7 @@ class TestChangeSet:
             "mod.py"
             not in self._git(repo, "-c", "diff.renames=true", "diff", "--name-only", "--cached", "main").splitlines()
         )
-        assert (
-            "mod.py"
-            not in self._git(repo, "-c", "diff.renames=true", "diff", "--name-only", "main").splitlines()
-        )
+        assert "mod.py" not in self._git(repo, "-c", "diff.renames=true", "diff", "--name-only", "main").splitlines()
         paths = self._paths(repo)
         assert paths is not None
         assert "mod.py" in paths, paths
@@ -2790,9 +2738,7 @@ class TestImpactedNonPyEarlyExit:
         with patch.object(quality_gate, "TESTMON_DATA", db):
             yield
 
-    def test_returns_0_without_spawning_anything(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_returns_0_without_spawning_anything(self, capsys: pytest.CaptureFixture[str]) -> None:
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
@@ -2849,9 +2795,7 @@ class TestImpactedNonPyEarlyExit:
         mock_base.assert_called_once()  # past the early exit: the diff base was asked for
 
     @pytest.mark.parametrize("sidecar", ["-wal", "-shm"], ids=["wal", "shm"])
-    def test_sidecars_alongside_the_primary_are_not_warm(
-        self, tmp_path: Path, sidecar: str
-    ) -> None:
+    def test_sidecars_alongside_the_primary_are_not_warm(self, tmp_path: Path, sidecar: str) -> None:
         """`st_size > 0` is only a PROXY for "testmon has a usable baseline",
         and it is unsound while sidecars sit next to the primary.
 
@@ -2955,9 +2899,7 @@ class TestImpactedNonPyEarlyExit:
             assert quality_gate.check_impacted() == 0
         mock_base.assert_called_once()  # past the early exit: the diff base was asked for
 
-    def test_corrupt_baseline_purged_by_hygiene_does_not_early_exit(
-        self, tmp_path: Path
-    ) -> None:
+    def test_corrupt_baseline_purged_by_hygiene_does_not_early_exit(self, tmp_path: Path) -> None:
         """The warm probe must be read AFTER hygiene.
 
         A present, non-empty but CORRUPT `.testmondata` looks warm, yet
@@ -3026,9 +2968,7 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate, "TESTMON_DATA", warm),
             patch.object(quality_gate, "_clean_orphan_cov_shards") as mock_clean,
             patch.object(quality_gate, "_ensure_testmon_db_safe") as mock_safe,
-            patch.object(
-                quality_gate, "_change_set", return_value=["docs/a.md"]
-            ) as mock_seam,
+            patch.object(quality_gate, "_change_set", return_value=["docs/a.md"]) as mock_seam,
         ):
             manager.attach_mock(mock_clean, "clean")
             manager.attach_mock(mock_safe, "safe")
@@ -3181,14 +3121,38 @@ class TestImpactedCheapChecks:
             ),
         ],
         ids=[
-            "package-py", "pyproject", "requirements", "requirements_test",
-            "mypy-ini", "dot-mypy-ini-root", "ruff-toml-root", "dot-ruff-toml-root",
-            "setup-cfg", "package-ruff-toml", "components-ruff-toml",
-            "components-pyproject", "package-pyi", "package-parent-init",
-            "package-parent-init-pyi", "docs-ruff-toml",
-            "pr-quality-yml", "quality-gate-py", "strings-json", "translations-dir",
-            "ha-strings", "generator-py", "generator-sh", "docs", "harness-py",
-            "other-scripts-py", "harness-non-py", "tests", "ui-asset", "empty", "unknown-fails-closed", "py-and-strings-ordered",
+            "package-py",
+            "pyproject",
+            "requirements",
+            "requirements_test",
+            "mypy-ini",
+            "dot-mypy-ini-root",
+            "ruff-toml-root",
+            "dot-ruff-toml-root",
+            "setup-cfg",
+            "package-ruff-toml",
+            "components-ruff-toml",
+            "components-pyproject",
+            "package-pyi",
+            "package-parent-init",
+            "package-parent-init-pyi",
+            "docs-ruff-toml",
+            "pr-quality-yml",
+            "quality-gate-py",
+            "strings-json",
+            "translations-dir",
+            "ha-strings",
+            "generator-py",
+            "generator-sh",
+            "docs",
+            "harness-py",
+            "other-scripts-py",
+            "harness-non-py",
+            "tests",
+            "ui-asset",
+            "empty",
+            "unknown-fails-closed",
+            "py-and-strings-ordered",
         ],
     )
     def test_trigger_table(self, paths: list[str] | None, expected: list[str]) -> None:
@@ -3223,9 +3187,7 @@ class TestImpactedCheapChecks:
         for name in self.TOOLS:
             mocks[name].assert_not_called()
 
-    def test_failure_detail_and_stderr_each_line_prefixed_with_hint(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_failure_detail_and_stderr_each_line_prefixed_with_hint(self, capsys: pytest.CaptureFixture[str]) -> None:
         """AC1 / AC10: multi-line tool output is split so every line carries
         the gate prefix; the reproduce/fix command follows."""
         bad = self._res("ruff_format", False, detail="Would reformat: a.py\nWould reformat: b.py", stderr="warn: x")
@@ -3262,9 +3224,7 @@ class TestImpactedCheapChecks:
         err_lines = [ln for ln in capsys.readouterr().err.splitlines() if ln.startswith("[translations]")]
         assert err_lines == ["[translations] en.json was outdated"], err_lines
 
-    def test_failures_are_ordered_whatever_the_completion_order(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_failures_are_ordered_whatever_the_completion_order(self, capsys: pytest.CaptureFixture[str]) -> None:
         """AC2: `_run_cheap_gates_parallel` returns in completion order."""
         unordered = [
             self._res("translations", False, detail="t"),
@@ -3307,9 +3267,7 @@ class TestImpactedCheapChecks:
         with (
             patch.object(quality_gate, "STRINGS_JSON", strings),
             patch.object(quality_gate, "TRANSLATIONS_EN", en),
-            patch.object(
-                quality_gate, "_run", return_value=_cp(1, stderr="ERROR: missing reference [%key:x%]\n")
-            ),
+            patch.object(quality_gate, "_run", return_value=_cp(1, stderr="ERROR: missing reference [%key:x%]\n")),
         ):
             result = quality_gate.check_translations()
         assert result["name"] == "translations"
@@ -3330,9 +3288,7 @@ class TestImpactedCheapChecks:
         ):
             assert quality_gate.check_translations()["passed"] is True
 
-    def test_missing_strings_json_fails(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_missing_strings_json_fails(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         """QS-371 (S1): a deleted strings.json triggers the gate, and CI's
         generator step fails on it, so the local check must FAIL, not SKIP."""
         with patch.object(quality_gate, "STRINGS_JSON", tmp_path / "absent.json"):
@@ -3343,9 +3299,7 @@ class TestImpactedCheapChecks:
         # QS-371 (R3): pin the emitted status line (via `_emit`, to stderr).
         assert "[translations] FAIL (no strings.json)" in capsys.readouterr().err
 
-    def test_missing_generate_script_fails(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_missing_generate_script_fails(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         """QS-371 (S1): a deleted generate-translations.sh triggers the gate,
         and CI's generator step fails on it, so the local check must FAIL."""
         strings = tmp_path / "strings.json"
@@ -3506,9 +3460,7 @@ class TestImpactedCheapChecks:
         assert capsys.readouterr().err.splitlines()[-1] == "[impacted] note: checks also failed: mypy"
 
     @pytest.mark.parametrize("mypy_passes", [False, True], ids=["mypy-fails", "all-pass"])
-    def test_config_only_change_set_is_checked(
-        self, mypy_passes: bool, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_config_only_change_set_is_checked(self, mypy_passes: bool, capsys: pytest.CaptureFixture[str]) -> None:
         """AC5: `pyproject.toml` only, warm baseline — the tool gates run
         BEFORE the non-`.py` early exit."""
         mypy = self._res("mypy", mypy_passes, detail="" if mypy_passes else "error: x")
@@ -4793,7 +4745,6 @@ class TestImpactedCli:
         mock_scope.assert_not_called()
 
 
-
 class TestImpactedDeps:
     """Regression guards for requirements_test.txt + .gitignore (AC#1)."""
 
@@ -5563,16 +5514,12 @@ class TestLaneCheckImpactedCallSite:
 
     def _base_patches(self) -> contextlib.ExitStack:
         stack = contextlib.ExitStack()
-        stack.enter_context(
-            patch.object(quality_gate, "_impacted_tooling_available", return_value=True)
-        )
+        stack.enter_context(patch.object(quality_gate, "_impacted_tooling_available", return_value=True))
         stack.enter_context(patch.object(quality_gate, "_clean_orphan_cov_shards"))
         stack.enter_context(patch.object(quality_gate, "_ensure_testmon_db_safe"))
         return stack
 
-    def test_pure_docs_crossing_warns_but_early_exit_still_passes(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_pure_docs_crossing_warns_but_early_exit_still_passes(self, capsys: pytest.CaptureFixture[str]) -> None:
         """A cross-target pure-docs diff WARNS (exit code unaffected) even
         though the non-`.py` early exit then fires — the lane check runs
         before the warm-baseline block."""
@@ -5588,9 +5535,7 @@ class TestLaneCheckImpactedCallSite:
         assert "docs/agents/concepts/solver.md" in err
         assert "no Python files changed" in err  # the early exit still fired
 
-    def test_untracked_scratch_file_never_warns(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_untracked_scratch_file_never_warns(self, capsys: pytest.CaptureFixture[str]) -> None:
         """Review-fix #01: the lane classification runs on the TRACKED
         change set only — an untracked local scratch file under a product
         prefix (present in `_impacted_early_exit_paths`'s union, which
@@ -5598,9 +5543,7 @@ class TestLaneCheckImpactedCallSite:
         cross-target banner that CI would not print for the same tree."""
         with (
             self._base_patches(),
-            _patch_early_exit(
-                ["docs/workflow/x.md", "custom_components/quiet_solar/scratch.py"]
-            ),
+            _patch_early_exit(["docs/workflow/x.md", "custom_components/quiet_solar/scratch.py"]),
             _patch_lane_files(["docs/workflow/x.md"]),  # tracked only
             _patch_lane_issue(),
             _patch_lane_labels(_LANE_FACTORY_TASK),
@@ -5621,9 +5564,7 @@ class TestLaneCheckImpactedCallSite:
         ):
             assert quality_gate.check_impacted() == 1
 
-    def test_git_failure_locally_warns_and_pipeline_continues(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_git_failure_locally_warns_and_pipeline_continues(self, capsys: pytest.CaptureFixture[str]) -> None:
         with (
             self._base_patches(),
             _patch_early_exit(None),
@@ -5730,9 +5671,7 @@ class TestLaneCheckSubcommand:
         assert exc_info.value.code == 0  # a crossing never fails
         assert "custom_components/quiet_solar/a.py" in summary.read_text(encoding="utf-8")
 
-    def test_missing_declaration_exits_nonzero(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_missing_declaration_exits_nonzero(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
         with (
             patch("sys.argv", ["quality_gate.py", "--lane-check"]),
@@ -5830,9 +5769,7 @@ class TestFetchLaneLabelsNullLabels:
 
     def test_null_labels_resolve_to_an_empty_list(self, tmp_path: Path) -> None:
         def fake_run(cmd, **kwargs):
-            return subprocess.CompletedProcess(
-                cmd, 0, stdout=json.dumps({"labels": None}), stderr=""
-            )
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"labels": None}), stderr="")
 
         with (
             patch.object(quality_gate, "LANE_CACHE_FILE", tmp_path / "c"),
@@ -5841,15 +5778,12 @@ class TestFetchLaneLabelsNullLabels:
         ):
             assert quality_gate._fetch_lane_labels(332, "QS_332") == []
 
-    def test_null_labels_fail_the_declaration_rather_than_the_fetch(
-        self, tmp_path: Path
-    ) -> None:
+    def test_null_labels_fail_the_declaration_rather_than_the_fetch(self, tmp_path: Path) -> None:
         """End-to-end: the result is a declaration FAILURE (actionable),
         not a `gh`-unavailable warn+skip (silent locally)."""
+
         def fake_run(cmd, **kwargs):
-            return subprocess.CompletedProcess(
-                cmd, 0, stdout=json.dumps({"labels": None}), stderr=""
-            )
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"labels": None}), stderr="")
 
         with (
             patch.object(quality_gate, "LANE_CACHE_FILE", tmp_path / "c"),
@@ -5865,10 +5799,9 @@ class TestFetchLaneLabelsNullLabels:
     def test_malformed_label_entries_degrade_to_none(self, tmp_path: Path) -> None:
         """A malformed ENTRY (null / no `name`) is genuinely unreadable —
         it keeps the existing unavailable semantics, unlike a null field."""
+
         def fake_run(cmd, **kwargs):
-            return subprocess.CompletedProcess(
-                cmd, 0, stdout=json.dumps({"labels": [{"id": 1}]}), stderr=""
-            )
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"labels": [{"id": 1}]}), stderr="")
 
         with (
             patch.object(quality_gate, "LANE_CACHE_FILE", tmp_path / "c"),
@@ -6281,7 +6214,9 @@ class TestCiCli:
         scripts.mkdir(parents=True)
         for name in ("quality_gate.py", "targets.py"):
             shutil.copy2(SCRIPTS_DIR / name, scripts / name)
-        probe = f"import sys; sys.path.insert(0, {str(scripts)!r}); import quality_gate; print(quality_gate.VENV_PYTHON)"
+        probe = (
+            f"import sys; sys.path.insert(0, {str(scripts)!r}); import quality_gate; print(quality_gate.VENV_PYTHON)"
+        )
         result = subprocess.run([sys.executable, "-S", "-c", probe], capture_output=True, text=True, check=True)
         assert result.stdout.strip() == sys.executable
         assert Path(quality_gate.VENV_PYTHON).name.startswith("python")

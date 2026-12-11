@@ -286,7 +286,9 @@ def test_the_cleared_id_round_trips(tmp_path: Path) -> None:
     assert sorted(path.name for path in (tmp_path / "guard").iterdir()) == ["abcd1234.cleared"]
 
 
-def test_a_cleared_id_that_cannot_be_written_or_read_is_silent(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_cleared_id_that_cannot_be_written_or_read_is_silent(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """QS-510 AC-4: a ``.cleared`` path that is a directory reads ``None`` and cannot be written; no temporary left."""
     sessions = _sessions()
     (tmp_path / "guard" / "abcd1234.cleared").mkdir(parents=True)
