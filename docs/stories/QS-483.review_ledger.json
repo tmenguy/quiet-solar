@@ -61,6 +61,18 @@
         "F-014": "new",
         "F-008": "duplicate"
       }
+    },
+    {
+      "n": 5,
+      "head": "30d118e6a6c1233f16a7ec41127eaf37ce8d6722",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "reopened",
+        "F-015": "new"
+      }
     }
   ],
   "findings": [
@@ -71,18 +83,18 @@
       "reported_severity": "should-fix",
       "severity_action": "keep",
       "severity": "should-fix",
-      "where": "scripts/qs/quality_gate.py:1254",
+      "where": "scripts/qs/quality_gate.py:1262-1276",
       "title": "[discuss] A root utils/__init__.py or utils.py flips CI's mypy verdict but triggers no --impacted tool check",
-      "note": "Real. The gap is new because mypy now checks the `import utils` modules. Mypy resolves them against the repo root, where `utils/` exists with no __init__.py, and rules (a)-(d) at quality_gate.py:1257-1272 never match `utils/**` or a root *.py. It needs a hand-added root package, which the story does not claim to handle, and CI catches it, so it is should-fix. Decision: (1) add a trigger rule for utils/** and root *.py/*.pyi (this changes Contracts rules (a)-(d)); (2) make the import resolution stable with mypy_path/explicit_package_bases (changes the mypy config, which D2 keeps unchanged); (3) accept the gap with CI as the backstop and add it to the D7 gap list in the story.",
+      "note": "Real, and a regression of the F-001 fix. The user had chosen to trigger on utils/** as well as root *.py, and the root-utils-init test row was removed in this delta. The root utils/ directory is tracked (utils/analyze_energy.py), so a single __init__.py there shadows the scripts' `import utils` for mypy. It is should-fix rather than must-fix because it needs a hand-added root package, which the story (line 95) now explicitly leaves to CI. Decision, which changes Contracts rule (b) or (e): (1) keep the narrowed rules and the documented trade-off, with CI as the backstop; (2) bring back the generic root-__init__ check (`p.count('/') == 1 and basename in ('__init__.py', '__init__.pyi')`) together with the root-utils-init test row.",
       "verdict": "CONFIRMED",
-      "evidence": "scripts/qs/quality_gate.py:1257",
-      "reproduces_when": "a change set adds utils/__init__.py (or a root utils.py, or any root module named like a script such as create_pr.py) containing a type error: CI's `mypy custom_components/quiet_solar/ scripts/ tests/qs/ tests/test_quality_gate.py` follows the ~100 `import utils` lines in scripts/qs and tests/qs to it and fails, while _path_moves_tool_verdict returns False for it, so --impacted runs no tool check",
+      "evidence": "scripts/qs/quality_gate.py:1276",
+      "reproduces_when": "a change set of only ['utils/__init__.py'] (or utils/__init__.pyi) holding a type error: rule (a) rejects it because it is outside LINT_TARGETS (1258), rule (b) rejects it because it is not in _LINT_TOP_INITS (1262, 1295), (c) and (d) do not match, and rule (e) requires no '/' (1276). --impacted runs no ruff and no mypy, then CI's mypy follows `import utils` to the new root package and fails",
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "resolved",
-      "rejected_by": null,
-      "decided_round": 1,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
       "history": [
         {
           "round": 1,
@@ -101,6 +113,18 @@
           "from": "accepted",
           "to": "resolved",
           "note": "check RESOLVED: scripts/qs/quality_gate.py:1278"
+        },
+        {
+          "round": 5,
+          "from": "resolved",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-1); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/quality_gate.py:1254\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/quality_gate.py:1257\", \"reproduces_when\": \"a change set adds utils/__init__.py (or a root utils.py, or any root module named like a script such as create_pr.py) containing a type error: CI's `mypy custom_components/quiet_solar/ scripts/ tests/qs/ tests/test_quality_gate.py` follows the ~100 `import utils` lines in scripts/qs and tests/qs to it and fails, while _path_moves_tool_verdict returns False for it, so --impacted runs no tool check\", \"note\": \"Real. The gap is new because mypy now checks the `import utils` modules. Mypy resolves them against the repo root, where `utils/` exists with no __init__.py, and rules (a)-(d) at quality_gate.py:1257-1272 never match `utils/**` or a root *.py. It needs a hand-added root package, which the story does not claim to handle, and CI catches it, so it is should-fix. Decision: (1) add a trigger rule for utils/** and root *.py/*.pyi (this changes Contracts rules (a)-(d)); (2) make the import resolution stable with mypy_path/explicit_package_bases (changes the mypy config, which D2 keeps unchanged); (3) accept the gap with CI as the backstop and add it to the D7 gap list in the story.\", \"needs_user\": true, \"grave_if_true\": false}"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     },
@@ -567,6 +591,40 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/test_quality_gate.py:5995",
+      "title": "Nothing pins the -z of the D7 guard's git ls-files any more",
+      "note": "The F-004 fix is still in place: the D7 guard calls `git ls-files -z` and splits on NUL (tests/test_quality_gate.py:5997). Only a future edit that drops -z could expose the gap, and today no tracked non-ASCII factory path exists, so there is no concrete runtime scenario.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
