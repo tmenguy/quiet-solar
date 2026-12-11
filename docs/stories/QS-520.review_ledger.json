@@ -17,6 +17,25 @@
         "F-006": "new",
         "F-007": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "c1973330d251fe95722d76b3deb5746c13e98ec8",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-001": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-003": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -36,7 +55,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -51,6 +70,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix: narrow EXEMPT so QS-<digits>.<ext> offends"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_task_names.py:31"
         }
       ]
     },
@@ -119,6 +144,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-5)"
         }
       ]
     },
@@ -138,7 +169,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -153,6 +184,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/agent-templates.md:57"
         }
       ]
     },
@@ -172,7 +209,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -187,6 +224,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix here: --impacted runs tests/qs/test_task_names.py when a scripts/qs/**/*.py path changes"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/quality_gate.py:1429"
         }
       ]
     },
@@ -206,7 +249,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -221,6 +264,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: PR description, 'AC-3 \"code unchanged\" check': \"same scripts/qs/check_doc_drift.py ... DIFF scripts/qs/quality_gate.py ... exit=1\", followed by the two empty outputs for worktree-setup.sh and agent_templates/"
         }
       ]
     },
@@ -255,6 +304,142 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/quality_gate.py:1429",
+      "title": "[discuss] Altitude: --impacted adds only tests/qs/test_task_names.py for a script change, but tests/qs/test_project_prefix.py also reads every script as text",
+      "note": "Deeper fix: turn _PREFIX_GUARD_TESTS (quality_gate.py:1397) into a tuple of every test that reads the scripts as text, adding tests/qs/test_project_prefix.py (whose test at line 167 reads each SCRIPTS_QS/*.py for 'require_names('). Refuted under the grid because the story states the fix plan: AC-3 and the user's F-005 decision say --impacted runs tests/qs/test_task_names.py, and nothing more, when a script changes. The gap for test_project_prefix.py is real but existed before this PR (on main no extra test ran for a .py script change), so it is a candidate for a follow-up.",
+      "verdict": "REFUTED",
+      "evidence": "docs/stories/QS-520.story.md:184",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_task_names.py:259",
+      "title": "A past-task reference in template text on a branch the render test never takes reaches a rendered agent unflagged",
+      "note": "Real hole: D4 depends on the rendered agents being checked strictly, but the ZZ render covers only unbound and feature/factory, and the templates have kind, target, lane and product branches (12 conditions across 6 templates). The fix that keeps D4 (the user's choice) and every Contract is to render the ZZ prefix test over each lane's labels as well (feature/product, bug/product, feature/factory, none). Narrowing EXEMPT to Jinja comments would undo D4.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_render_agents.py:583",
+      "reproduces_when": "a template gains '[% if kind == \"bug\" %]see QS-466[% endif %]' outside a Jinja comment: template_offences (test_task_names.py:262) strips QS-466 through EXEMPT and returns [], and test_render_with_another_prefix_writes_no_qs (test_render_agents.py:677-690) renders only the unbound context and kind:feature/target:factory, so the bug branch is never checked with prefix ZZ",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_task_names.py:31",
+      "title": "EXEMPT's QS_SESSIONS_DIR has no trailing boundary, so QS_SESSIONS_DIR_OLD or QS_SESSIONS_DIRS passes",
+      "note": "Confirmed but harmless. A QS_SESSIONS_DIR-prefixed name belongs to the harness, which the story puts out of scope, not to the task prefix. Nothing in scripts/ matches today.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:31",
+      "reproduces_when": "a script line 'QS_SESSIONS_DIR_LEGACY = \"x\"': EXEMPT.sub leaves '_LEGACY = \"x\"' and STANDALONE finds nothing",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "tests/qs/test_task_names.py:31",
+      "title": "EXEMPT still exempts file names whose number is followed by something other than .<letter> (QS-17_notes.md, QS-17-plan.md, QS-17/)",
+      "note": "Raised from nice-to-have. This is the F-001 failure for a path the project really builds (review_dir gives '.qs/review/QS-<N>'), and F-001's fix closed only '.<ext>'. Nothing matches in scripts/ today. Changing it changes the Contract's EXEMPT pattern. Options: (a) widen the lookahead, e.g. QS-[0-9]+(?![0-9A-Za-z_/-]|\\.[A-Za-z]), with cases for 'QS-123/' and 'QS-17_notes.md'; (b) keep the Contract and leave it for a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:31",
+      "reproduces_when": "a new docstring or comment gives a path example built by task_names in reference form followed by '/', e.g. '.qs/review/QS-123/round.json' (names.review_dir), or 'QS-17_notes.md': the lookahead blocks only a digit or '.<letter>', so EXEMPT strips 'QS-123' and the guard reports nothing",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: widen EXEMPT's lookahead to block a letter, digit, _, / or - after the number"
         }
       ]
     }
