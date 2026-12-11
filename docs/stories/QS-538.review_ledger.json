@@ -16,6 +16,27 @@
         "F-005": "new",
         "F-006": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "6e2c025de2da5ef0d339e4e000976af2cb08fd65",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-006": "resolved",
+        "F-001": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -50,6 +71,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-1)"
         }
       ]
     },
@@ -69,7 +96,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -84,6 +111,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/test_qs538_full_charge_until_car_stops.py:344"
         }
       ]
     },
@@ -103,7 +136,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -118,6 +151,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/test_qs538_full_charge_until_car_stops.py:201"
         }
       ]
     },
@@ -137,7 +176,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -152,6 +191,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/factories.py:1063"
         }
       ]
     },
@@ -205,7 +250,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -220,6 +265,216 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix (b): clear the offer tracker when the charger is unavailable, faulted or waiting for a reboot, and when the charge state stays unknown longer than a set duration"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: custom_components/quiet_solar/ha_model/charger.py:6216"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:272",
+      "title": "New tuning constant CHARGER_OFFER_MAX_UNKNOWN_STATE_S declared in charger.py, not const.py",
+      "note": "Rule: docs/workflow/project-context.md:72, 'Every configuration key and constant lives in const.py'. The new CHARGER_OFFER_MAX_UNKNOWN_STATE_S is declared at charger.py:272. Move it to const.py and import it in charger.py and in tests/test_qs538_full_charge_until_car_stops.py. The older CHARGER_*_S constants in charger.py are a local habit, and the rule makes no exception for them.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/charger.py:272",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:6937-6951",
+      "title": "Trusted-raw-SOC test rebuilt in the fast path, duplicating the QS-403 guard",
+      "note": "Duplicates charger.py:6854-6857 and 6867. The fast path at charger.py:6946-6948 repeats the QS-403 guard's trust test (car present, not is_soc_sensor_distrusted(), not is_in_soc_estimation_mode(time)) and its raw read with tolerance_seconds=30 * 60. Put both in one helper: a trust predicate plus the raw read with one named tolerance constant. The guard and the fast path call it. The guard still skips entirely for an untrusted car, and the one-read-per-call rule still holds because the two reads are on exclusive branches (current_charge None or not).",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/charger.py:6946",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:6436-6439",
+      "title": "No test poses the offer from a probe_only=True call",
+      "note": "Lowered to nice-to-have. The gap is real: the only probe_only=True call on the steady branch (test file l. 497) runs after the offer is already set. But the code does what the Contract says, since charger.py:6436 sets the offer whatever probe_only is. No AC names this case, and no runtime scenario goes wrong. A one-line test would close the gap.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_qs538_full_charge_until_car_stops.py:497",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:6338-6348",
+      "title": "Stale _charge_state_unknown_since makes two short unknown blips count as one 60 s outage",
+      "note": "The stamp is set and cleared only inside the one_bad-is-False block (charger.py:6336-6348), so it lives on across skipped cycles. This breaks the Contract rule 'Un None plus court garde le suivi'. The only effect is a too-early clear: the zero-power fallback waits a whole window again, with no data loss. This is a new edge in the F-006 fix (b), not the F-006 problem coming back. Choose its fix together with C-6, which touches the same timer.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/charger.py:6342",
+      "reproduces_when": "the offer has run 15 min. is_charge_enabled reads None for one cycle at T1. Phase-mismatch cycles (one_bad at charger.py:6274) or a running_command / short-unplug early return (charger.py:6225-6232) skip the read for 3 min. At T1+3 min one None read clears _charge_offered_since at once (charger.py:6344-6346).",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:6338-6348",
+      "title": "Outage seen as a phase mismatch never advances the 60 s unknown-state timer",
+      "note": "Raised from nice-to-have. The traced mechanism is real: an outage seen as a phase mismatch takes none of the clearing paths of F-006 fix (b). Whether 0 W is read during the outage depends on the meter, so the false stop is plausible only. Decision for you, because any fix changes the Contracts clearing list: (a) stamp or clear the unknown-state timer before the phase check; (b) also clear the offer while the phase reading is a phantom (not _has_real_phase_reading()); (c) leave it for a follow-up issue. Choose it together with C-5.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "custom_components/quiet_solar/ha_model/charger.py:2834",
+      "reproduces_when": "a charger with no status sensor (is_charger_unavailable always False, charger.py:5720-5725) and a 3->1 phase switch runs on 1 phase and loses its HA integration. The unavailable phase switch reads 3 (charger.py:2834-2835), so the mismatch sets one_bad (charger.py:6271-6274), the charge state is never read and _charge_offered_since survives the outage. If a separate meter reads 0 W during it and the switch is on when the integration comes back, the fallback can report 'car stopped'.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix (a): read the charge state and update the 60 s unknown-state timer at the start of _ensure_correct_state, before the phase check (also fixes F-010)"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:6907",
+      "title": "[discuss] Strict fast path closes a 100 % target the QS-403 guard just judged far below target",
+      "note": "Decision for you (tagged [discuss]). The code follows the is_car_charged Contract and D2, where the raw sensor is the truth. In this state the QS-403 guard judges a capped current_charge while the trusted raw reading is 100. Before this PR, such a constraint stayed open until the capped value rose. Options: (a) keep it: raw 100 and a car refusing for 10 min close the target; (b) skip the fast path when the QS-403 guard has tripped in the same call, which changes the Contract of is_car_charged.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/charger.py:6883",
+      "reproduces_when": "target 100, raw sensor 100, ct.current_value 90 with delta_added near 0, so the callback passes current_charge 90 (charger.py:6653). The car has stopped asking for 20 min: the guard trips (charger.py:6871-6883), then the strict branch's _is_full_car_stopped_asking_current returns True (charger.py:6908, 6946-6951) and the constraint closes.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: the QS-403 guard wins; skip the fast path when the guard tripped in the same call"
         }
       ]
     }
