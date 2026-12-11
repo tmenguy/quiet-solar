@@ -7,6 +7,7 @@ Usage::
     python scripts/qs/setup_task.py --new --title "..." --body-file F --labels kind:K,target:T
     python scripts/qs/setup_task.py --auto
         [--short-name "two or three words"] [--no-worktree] [--next-cmd "/create-plan"] [--despite-blockers]
+        [--base <branch>]
 
 The issue is an existing one, a new one (``--new``: the body is read
 from ``--body-file``, the labels must declare the lane), or the one
@@ -38,6 +39,23 @@ settings directory, before the issue is filed; otherwise right after git
 is asked for the listed worktree, still before anything is created, on
 the kept worktree's parent when there is one, since the script may
 rebuild it there.
+The task's base branch (QS-540) is read with the prefix: the setting
+``base_branch`` (exit 2 ``bad project settings`` when it cannot be used).
+``--base <branch>`` gives the task another base. The base is checked on
+origin before any issue is filed or labelled and before ``git fetch``,
+then recorded as the issue's one ``base:<branch>`` label (the label is
+created in the repository when missing). For ``--new`` the label joins
+the issue's labels at creation. For an existing issue, whose task branch
+may already exist (locally or on origin): with the branch, its base is
+its issue's ``base:`` label, else the setting, and a different ``--base``
+is refused; without it, the base is ``--base``, else the label, else the
+setting, and every other ``base:`` label is replaced. A bad name, a base
+missing on origin, a mismatch or unusable labels exit 2 (``bad base
+branch``); origin that cannot be read exits 1 (``could not read
+origin``), a label that cannot be made or set exits 1 (``Failed to label
+the task's base``). The branch and the worktree start from
+``origin/<base>``.
+
 Before any branch or worktree, the issue's blockers are checked: an open
 blocker, or one closed as "not planned", stops the setup for the user's
 decision, unless ``--despite-blockers``.
@@ -55,7 +73,7 @@ the later hand-offs. ``--no-worktree`` starts nothing.
 
 Output: JSON. Every outcome but a failure carries ``message``, the text
 to show the user as it is. On success it also carries the worktree path,
-the branch, ``links_warning`` (``""``, or why the issue's links could
+the branch, its ``base``, ``links_warning`` (``""``, or why the issue's links could
 not be read: no blocker was checked) and the launcher's keys:
 ``agent``, ``phase_agent_pinned``, ``phase_model``, ``launch_error``
 (why the session did not start, else ``null``: a failed launch is still
@@ -64,7 +82,7 @@ exit 0).
 Exit codes: 0 = done; 1 = a failure (a JSON ``error``, an incomplete
 lane declaration included, with its ``missing`` axes); 2 = bad
 arguments or project settings (``bad project settings``, ``worktrees
-directory not usable``); 3 = stopped for the user's decision (a JSON ``{"stop",
+directory not usable``, ``bad base branch``); 3 = stopped for the user's decision (a JSON ``{"stop",
 "message", ...}``: ``open_blockers`` and ``abandoned_blockers`` carry
 ``issue`` and ``blockers``; ``nothing_to_start`` is an ``--auto`` with
 no pick).
@@ -77,11 +95,13 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import create_issue  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
+import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 import what_next  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
@@ -249,22 +269,90 @@ def pick_auto() -> tuple[int, str]:
     return pick, why
 
 
-def create_new(title: str, body_file: str, labels: list[str]) -> int:
-    """File the new issue; an incomplete lane is refused before any ``gh`` call."""
+def read_new(body_file: str, labels: list[str]) -> str:
+    """The body of the new issue; an incomplete lane or an unreadable body file exits 2, before any ``gh`` call."""
     ok, missing, message = targets.validate_declaration(labels)
     if not ok:
         output_json({"error": "--labels does not declare one lane", "missing": missing, "detail": message})
         sys.exit(2)
     try:
-        body = Path(body_file).read_text(encoding="utf-8")
+        return Path(body_file).read_text(encoding="utf-8")
     except OSError as exc:
         output_json({"error": "the body file could not be read", "detail": str(exc)})
         sys.exit(2)
+
+
+def create_new(title: str, body: str, labels: list[str]) -> int:
+    """File the new issue, whose body and lane :func:`read_new` checked."""
     out = create_issue.create_linked(title, body, labels, None, [])
     if "error" in out:
         output_json(out)
         sys.exit(1)
     return out["issue_number"]
+
+
+def _bad_base(detail: str) -> None:
+    output_json({"error": "bad base branch", "detail": detail})
+    sys.exit(2)
+
+
+def check_base_name(base: str | None, names: task_names.TaskNames) -> None:
+    """Exit 2 ``bad base branch`` when ``--base`` is given and is not a usable base name (D2)."""
+    if base is not None and (problem := task_base.problem(base, names)) is not None:
+        _bad_base(f"--base {base}: {problem}")
+
+
+def check_on_origin(main_dir: Path, base: str) -> None:
+    """Exit 2 when ``base`` is not a branch of origin, 1 when origin cannot be read (D6)."""
+    heads = task_base.remote_heads(main_dir, [base])
+    if isinstance(heads, str):
+        output_json({"error": "could not read origin", "detail": heads})
+        sys.exit(1)
+    if base not in heads:
+        _bad_base(f"{base} does not exist on origin")
+
+
+def _labelled(error: str | None) -> None:
+    if error is not None:
+        output_json({"error": "Failed to label the task's base", "detail": error})
+        sys.exit(1)
+
+
+def resolve_base(
+    main_dir: Path, issue: int, branch: str, labels: list[str], given: str | None, setting: str, names: Any
+) -> tuple[str, list[str]]:
+    """The base of an existing issue's task (D4), checked on origin and recorded as its label (D6); returns it and
+    the issue's labels as edited. Origin is asked once, for the task branch and every base D4 may pick (review
+    F-009). Every refusal comes before any change."""
+    try:
+        labelled, label_error = task_base.from_labels(labels, names), None
+    except task_base.TaskBaseError as exc:
+        labelled, label_error = None, f"#{issue}: {exc}"
+    local = task_base.local_branch(main_dir, branch)
+    candidates = list(dict.fromkeys(name for name in (branch, given, labelled, setting) if name))
+    heads = task_base.remote_heads(main_dir, candidates) if not isinstance(local, str) else local
+    if isinstance(heads, str):
+        output_json({"error": "could not read origin", "detail": heads})
+        sys.exit(1)
+    exists = local is True or branch in heads
+    remedy = ""
+    if exists or given is None:
+        if label_error is not None:
+            _bad_base(label_error)
+        base = labelled or setting
+        if exists:
+            if given is not None and given != base:
+                _bad_base(f"the branch {branch} exists, and its base is {base}, not {given}")
+            remedy = (
+                f"; the branch {branch} exists: give issue #{issue} the base:<branch> label of the branch it was cut"
+                f" from (gh issue edit {issue} --add-label base:<branch> --remove-label {task_base.label(base)})"
+            )
+    else:
+        base = given
+    if base not in heads:
+        _bad_base(f"{base} does not exist on origin{remedy}")
+    _labelled(task_base.set_label(main_dir, issue, base, labels))
+    return base, task_base.edited(labels, base)
 
 
 def _with_sessions(detail: str, swept: list[str]) -> str:
@@ -433,6 +521,11 @@ def main() -> None:
         action="store_true",
         help="Set the issue up even when a blocker is open or was closed as not planned.",
     )
+    parser.add_argument(
+        "--base",
+        default=None,
+        help="The task's base branch, when it is not the project's setting base_branch; it must exist on origin.",
+    )
     args = parser.parse_args()
 
     problem = _usage_error(args)
@@ -458,23 +551,34 @@ def main() -> None:
     # Whether the directory can be created is checked below, only where a worktree will be created (QS-518).
     main_dir: Path | None = None
     names: task_names.TaskNames | None = None
+    setting: str | None = None
     worktrees: Path | None = None
     if not args.no_worktree or args.new:
         main_dir = get_main_worktree()
         names = task_names.require_names(main=main_dir)
+        setting = task_base.require_setting(main_dir, names)
+        check_base_name(args.base, names)
     if not args.no_worktree:
         assert main_dir is not None
         worktrees = check_worktrees_dir(main_dir)
 
     header: list[str] = []
+    base: str | None = None
     if args.auto:
         issue, why = pick_auto()
         header.append(f"Auto-picked #{issue} — {why}")
     elif args.new:
+        assert main_dir is not None and setting is not None  # read for every --new
         if worktrees is not None:
             # A brand-new issue has no worktree yet: its directory is checked once, before the issue is filed.
             check_creatable(worktrees)
-        issue = create_new(args.title, args.body_file, args.labels.split(","))
+        given = args.labels.split(",")
+        body = read_new(args.body_file, [name for name in given if not task_base.is_base_label(name)])
+        # QS-540 D6: the base exists on origin and its label in the repository before the issue is filed.
+        base = args.base or setting
+        check_on_origin(main_dir, base)
+        _labelled(task_base.ensure_label(base))
+        issue = create_new(args.title, body, task_base.edited(given, base))
     else:
         issue = args.issue_number
 
@@ -502,8 +606,13 @@ def main() -> None:
         # A branch-only setup of an existing issue: after the lane and blocker checks, before git fetch.
         main_dir = get_main_worktree()
         names = task_names.require_names(main=main_dir)
-    assert names is not None
+        setting = task_base.require_setting(main_dir, names)
+        check_base_name(args.base, names)
+    assert names is not None and setting is not None
     branch = names.branch(issue)
+    if base is None:
+        # QS-540 D4, D6: an existing issue's base, checked and labelled before git fetch.
+        base, labels = resolve_base(main_dir, issue, branch, labels, args.base, setting, names)
     run_git(["fetch", "origin"], cwd=str(main_dir))
     # Before the worktree: a session left by an earlier setup of this issue
     # is removed and leaves the record, so it is not taken for this task's.
@@ -511,7 +620,7 @@ def main() -> None:
 
     worktree_kept = False
     if args.no_worktree:
-        result = run_git(["branch", branch, "origin/main"], cwd=str(main_dir), check=False)
+        result = run_git(["branch", branch, f"origin/{base}"], cwd=str(main_dir), check=False)
         if result.returncode != 0 and "already exists" not in result.stderr:
             output_json({"error": "Failed to create branch", "detail": _with_sessions(result.stderr.strip(), swept)})
             sys.exit(1)
@@ -526,7 +635,7 @@ def main() -> None:
         worktree_absent = not _holds_git(work)
         setup_script = main_dir / "scripts" / "worktree-setup.sh"
         result = subprocess.run(
-            ["bash", str(setup_script), branch, str(work.parent)],
+            ["bash", str(setup_script), branch, str(work.parent), base],
             capture_output=True,
             text=True,
             cwd=str(main_dir),
@@ -567,6 +676,7 @@ def main() -> None:
             labels=labels,
             fetch=False,
             names=names,
+            setting=setting,
         )
         render_agents.render_all(work_dir, context=render_context)
     except ImportError as exc:
@@ -595,6 +705,8 @@ def main() -> None:
         f"  Worktree:  {work_dir}",
         f"  Branch:    {branch}" + ("" if args.no_worktree else "  (HEAD already checked out)"),
     ]
+    if base != setting:
+        header.append(f"  Base:      {base}")
     if links_warning:
         header.append(f"  Warning:   {links_warning}")
     header += [f"  Warning:   {line}" for line in stale_sessions]
@@ -607,6 +719,7 @@ def main() -> None:
         {
             "issue_number": issue,
             "branch": branch,
+            "base": base,
             "worktree_path": work_dir,
             "no_worktree": args.no_worktree,
             "links_warning": links_warning,

@@ -42,14 +42,28 @@ shows every problem:
    [project-rules.md](project-rules.md) "Doc maintenance").
 4. **Tests testmon cannot select** — testmon only fingerprints `.py`
    files, so these run outright: `tests/qs` when a non-Python factory file
-   or a `docs/agents/` doc changed, `tests/qs/test_task_names.py` (its
-   prefix guard reads every script as text) when only Python scripts
-   under `scripts/qs/` changed, `tests/test_quality_gate.py` when the
+   or a `docs/agents/` doc changed, `tests/qs/test_task_names.py` and
+   `tests/qs/test_base_branch_guard.py` (their prefix and base guards
+   read every script as text) when only Python scripts under
+   `scripts/qs/` changed, `tests/test_quality_gate.py` when the
    gate's own sources changed, `tests/test_dashboard_rendering.py` when a
    UI asset changed.
 5. **Impacted tests** — testmon selects the tests whose code changed, runs
    them under coverage, and `diff-cover` requires 100% of the lines
-   changed against `origin/main`.
+   changed against `origin/<base>`, the gate's base (below).
+
+**The gate's base** (QS-540) is resolved once per run: `$GITHUB_BASE_REF`
+when it is set and not empty (CI, on a PR: the PR's base); else, on a
+task branch, the `base:<branch>` label of its issue (read once per
+process, shared with the lane check); else the project's setting
+`base_branch` ([project-settings.md](project-settings.md)) — on a branch
+that is no task's, for an issue with no `base:` label, or, with a
+warning line, when the issue's labels cannot be read or hold two or an
+invalid `base:` label; else, with a warning line, when the setting
+cannot be read, `main`. The change set and the diff-coverage base walk
+`origin/<base>`, then `<base>`, then the upstream merge-base;
+`--impacted` fetches `origin <base>`, and names the base it uses
+(`diff base: origin/<base>`).
 
 Behaviour worth knowing:
 
@@ -60,8 +74,8 @@ Behaviour worth knowing:
   line, the gate rebuilds the baseline and re-runs once with every test.
   A miss that survives is real. Never delete `.testmondata` or coverage
   files by hand.
-- The `origin/main` fetch is skipped for 10 minutes after a successful
-  one. An older base only adds changed lines, so it can turn a pass into a
+- The `origin/<base>` fetch is skipped for 10 minutes after a successful
+  one (a `FETCH_HEAD` record of that branch from `origin`). An older base only adds changed lines, so it can turn a pass into a
   fail, never the reverse.
 - With no reachable diff base, the changed-line check warns and is
   skipped.
@@ -74,8 +88,9 @@ side check failed; 3 testmon or diff-cover is not installed
 
 ## CI
 
-`.github/workflows/pr-quality.yml` runs on every PR to `main`; every step
-is a `quality_gate.py --ci` job:
+`.github/workflows/pr-quality.yml` runs on every PR, whatever its base
+(QS-540: a task may be based on another branch than `main`, and its PR is
+merged on a green run); every step is a `quality_gate.py --ci` job:
 
 - `lint` (ruff lint and format) and `typecheck` (mypy), on the product
   and on every factory Python file — the commands `--impacted` runs;

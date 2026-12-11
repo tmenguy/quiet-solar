@@ -2,7 +2,7 @@
 # Creates a git worktree for parallel story/bugfix development.
 # Symlinks venv, config, and non-git custom_components from the main worktree.
 #
-# Usage: bash scripts/worktree-setup.sh <branch> <worktrees_dir>
+# Usage: bash scripts/worktree-setup.sh <branch> <worktrees_dir> <base>
 # Result: <worktrees_dir>/<branch>/ on the branch <branch>, ready for development
 #
 # <branch> is the task branch, built by the caller (setup_task.py, from
@@ -12,6 +12,10 @@
 # the directory the project settings give (QS-514). The script does not read
 # the settings — it does not parse JSON — so its caller (setup_task.py)
 # resolves them; see docs/workflow/project-settings.md.
+#
+# <base> is the task's base branch (QS-540): a new branch starts from
+# origin/<base>. The caller (setup_task.py) has checked that it exists on
+# origin; the script only checks that it is a branch name.
 
 set -euo pipefail
 
@@ -59,18 +63,26 @@ _qs_visible_content() {
     { find "$1" -mindepth 1 -maxdepth 1 "${args[@]}" -print 2>/dev/null || [ $? -eq 141 ]; } | head -5
 }
 
-if [ $# -ne 2 ]; then
-    echo "Usage: $0 <branch> <worktrees_dir>"
+if [ $# -ne 3 ]; then
+    echo "Usage: $0 <branch> <worktrees_dir> <base>"
     exit 1
 fi
 
 # P4: the branch is a task branch: a prefix (a letter, then letters and
 # digits), an underscore and the issue number. Anything else is refused.
 if ! [[ "$1" =~ ^[A-Za-z][A-Za-z0-9]*_[0-9]+$ ]]; then
-    echo "Usage: $0 <branch> <worktrees_dir>"
+    echo "Usage: $0 <branch> <worktrees_dir> <base>"
     exit 1
 fi
 BRANCH="$1"
+
+# QS-540: the base is a branch name, printed back by git as it is given.
+if [ -z "$3" ] || [ "$(git check-ref-format --branch "$3" 2>/dev/null || true)" != "$3" ]; then
+    echo "Usage: $0 <branch> <worktrees_dir> <base>"
+    echo "Error: '$3' is not a valid base branch name"
+    exit 1
+fi
+BASE="$3"
 
 # QS-514: the directory is resolved by the caller; trailing slashes removed.
 case "$2" in
@@ -271,7 +283,7 @@ if [ -d "$WORKTREE_DIR" ]; then
         if ! ACTUAL_HEAD="$(git -C "$WORKTREE_DIR" rev-parse --abbrev-ref HEAD 2>"$RP_STDERR")"; then
             echo "Error: 'git rev-parse --abbrev-ref HEAD' failed in ${WORKTREE_DIR}."
             echo "  Stderr: $(cat "$RP_STDERR")"
-            echo "The worktree's git metadata may be corrupted or the main repo's"
+            echo "The worktree's git metadata may be corrupted or the main checkout's"
             echo "worktree entry for it may have been removed. Resolve manually:"
             echo "  cd ${WORKTREE_DIR} && cat .git   # inspect gitdir pointer"
             echo "  ls -la ${MAIN_DIR}/.git/worktrees/"
@@ -397,7 +409,7 @@ if [ "$REGISTRATION_CLEARED" = "yes" ]; then
     WORKTREE_RECOVERED="no"
 fi
 
-# Fetch latest so origin/main is up to date (safe even if main is not checked out)
+# Fetch latest so origin/<base> is up to date (safe whatever branch the main checkout is on)
 echo "Fetching latest from origin..."
 git -C "$MAIN_DIR" fetch origin
 
@@ -406,15 +418,17 @@ mkdir -p "$WORKTREES_DIR"
 
 # Create worktree — reuse existing branch or create new one
 if git -C "$MAIN_DIR" show-ref --verify --quiet "refs/heads/${BRANCH}" 2>/dev/null; then
-    # F17: Warn if existing branch has diverged from main
-    if ! git -C "$MAIN_DIR" merge-base --is-ancestor "$BRANCH" main 2>/dev/null; then
-        echo "Warning: Branch ${BRANCH} has diverged from main. Consider rebasing."
+    # F17: Warn if existing branch has diverged from its base: the base moved on since the branch left it
+    # (QS-540 D9: origin/<base>, which a local branch of that name may not exist for; review F-028: the
+    # base must be an ancestor of the branch, not the reverse — a branch holding its own work is fine).
+    if ! git -C "$MAIN_DIR" merge-base --is-ancestor "origin/${BASE}" "$BRANCH" 2>/dev/null; then
+        echo "Warning: Branch ${BRANCH} has diverged from origin/${BASE}. Consider rebasing."
     fi
     echo "Creating worktree at ${WORKTREE_DIR} using existing branch ${BRANCH}..."
     git -C "$MAIN_DIR" worktree add "$WORKTREE_DIR" "$BRANCH"
 else
     echo "Creating worktree at ${WORKTREE_DIR} on new branch ${BRANCH}..."
-    git -C "$MAIN_DIR" worktree add "$WORKTREE_DIR" -b "$BRANCH" origin/main
+    git -C "$MAIN_DIR" worktree add "$WORKTREE_DIR" -b "$BRANCH" "origin/${BASE}"
 fi
 
 # The links are absolute (QS-514): the worktree may be at any depth.
@@ -559,9 +573,9 @@ REMOTE_TIP="$(echo "$REMOTE_TIP_OUTPUT" | awk '{print $1}')"
 # not "ls-remote failed" and not "stderr contaminated the SHA pipeline".
 
 # FIX #05 SF-6: when this run rebuilt the worktree, the local ${BRANCH}
-# may have been recreated from origin/main (if refs/heads/${BRANCH} was
+# may have been recreated from origin/<base> (if refs/heads/${BRANCH} was
 # also deleted before the rerun). If origin/${BRANCH} has commits not in
-# origin/main, the divergence check below would refuse-and-loop forever:
+# origin/<base>, the divergence check below would refuse-and-loop forever:
 # every rerun re-recreates the same fresh branch, the same divergence
 # reappears, the push refuses, the partial-state arm fires next time,
 # and the cycle repeats. Since the rebuild path threw away local state
@@ -650,11 +664,11 @@ fi
 
 # Publish the branch to origin and set upstream → origin/${BRANCH}.
 # This makes `git push` / `git pull` Just Work without flags and guarantees
-# the upstream is the feature branch, never origin/main (regardless of
+# the upstream is the feature branch, never origin/<base> (regardless of
 # git's branch.autoSetupMerge default). Idempotent: if origin/${BRANCH}
 # already exists and matches the local tip, push is a no-op but still
 # (re)sets the upstream — repairing any pre-existing branch that was
-# created with the old buggy origin/main upstream.
+# created with the old buggy origin/<base> upstream.
 # Positioned AFTER the HEAD verification block so we never publish content
 # from an unexpected HEAD to origin/${BRANCH}.
 echo "Publishing ${BRANCH} to origin and setting upstream..."

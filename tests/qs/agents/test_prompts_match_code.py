@@ -232,3 +232,11 @@ def test_the_session_resets_its_shell_before_the_close() -> None:
         assert text.index(reset) < text.index("Close this session?"), name
         for retry in ("run `close_session` again", "run it again, unchanged", "twice if the first Bash command"):
             assert retry not in text, (name, retry)
+
+
+def test_the_setup_agent_passes_the_base_through() -> None:
+    """QS-540 AC-10: ``--base`` reaches the script, and the one question names the base."""
+    text = (agents_dir() / "qs-setup-task.md").read_text(encoding="utf-8")
+    calls = [rest for script, rest in _CALL_RE.findall(text) if script == "setup_task"]
+    assert any("--base" in _FLAG_RE.findall(rest) for rest in calls)
+    assert "on base `<base>`" in section(text, "## 2. Ask once", "## 3. Run the setup")

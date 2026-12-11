@@ -1,4 +1,5 @@
 {
   "worktrees_dir": "../{project}-worktrees",
-  "project_prefix": "QS"
+  "project_prefix": "QS",
+  "base_branch": "main"
 }

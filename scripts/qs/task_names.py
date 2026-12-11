@@ -212,13 +212,24 @@ def require_names(
     try:
         return names(where, main=main)
     except project_settings.SettingsError as exc:
-        import json  # noqa: PLC0415
-        import sys  # noqa: PLC0415
+        raise stop(exc) from None
 
-        fields = stop_fields(exc)
-        print(json.dumps(fields, indent=2))  # as utils.output_json prints it: utils imports this module
-        print(f"error: {fields['error']}: {fields['detail']}", file=sys.stderr)
-        raise SystemExit(2) from None
+
+def stop(exc: Exception) -> SystemExit:
+    """Print the stop of the ``project_settings.SettingsError`` ``exc``; return the exit 2 for the caller to
+    raise. Only a script's ``main`` path reaches it (``require_names``, ``task_base.require_setting``).
+
+    ``{"error", "detail"}`` (:func:`stop_fields`) on stdout, as
+    ``utils.output_json`` prints it, and ``error: <error>: <detail>`` on
+    stderr.
+    """
+    import json  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    fields = stop_fields(exc)
+    print(json.dumps(fields, indent=2))  # as utils.output_json prints it: utils imports this module
+    print(f"error: {fields['error']}: {fields['detail']}", file=sys.stderr)
+    return SystemExit(2)
 
 
 def is_task_dir_shape(name: str) -> bool:

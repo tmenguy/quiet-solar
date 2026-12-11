@@ -45,10 +45,12 @@ def test_shipped_settings_keep_todays_directory(main: Path) -> None:
     assert json.loads(shipped.read_text(encoding="utf-8")) == {
         "worktrees_dir": "../{project}-worktrees",
         "project_prefix": "QS",
+        "base_branch": "main",
     }
     write_settings(main, shipped.read_text(encoding="utf-8"))
     assert _ps().worktrees_dir(main) == main.parent / "repo-worktrees"
     assert _ps().project_prefix(main) == "QS"
+    assert _ps().base_branch(main) == "main"
 
 
 def test_no_settings_file_gives_the_default(main: Path) -> None:
@@ -520,3 +522,176 @@ def test_main_checkout_of_a_repository(git_main: Path) -> None:
 
 def test_directory_not_found_is_a_settings_error() -> None:
     assert issubclass(_ps().DirectoryNotFound, _ps().SettingsError)
+
+
+# --------------------------------------------------------------------------- #
+# QS-540 AC-6 — the setting base_branch
+# --------------------------------------------------------------------------- #
+
+
+def test_the_base_constants() -> None:
+    assert _ps().DEFAULT_BASE_BRANCH == "main"
+    assert _ps().ALWAYS_PROTECTED == ("main", "master")
+
+
+def test_no_file_or_no_key_gives_main_with_no_git(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError(f"unexpected command {args}")
+
+    monkeypatch.setattr(subprocess, "run", refuse)
+    assert _ps().base_branch(main) == "main"
+    write_settings(main, {"project_prefix": "ZZ"})
+    assert _ps().base_branch(main) == "main"
+
+
+@pytest.mark.parametrize("value", ["main", "beta-test", "integration", "release_2", "feature/x", "a" * 45])
+def test_a_good_base_is_returned_as_it_is(main: Path, value: str) -> None:
+    write_settings(main, {"base_branch": value})
+    assert _ps().base_branch(main) == value
+    assert _ps().base_problem(value) is None
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        "",
+        7,
+        ["main"],
+        "a..b",
+        "a,b",
+        "HEAD",
+        "@",
+        "@{-1}",
+        "-x",
+        "a b",
+        "a" * 46,
+        "x.lock",
+        "a~1",
+        "a\0b",
+        "\ud800",
+        "\udc80",
+    ],
+)
+def test_a_bad_base_names_the_tracked_file(main: Path, value: Any) -> None:
+    ps = _ps()
+    assert ps.base_problem(value) is not None
+    path = write_settings(main, {"base_branch": value})
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.base_branch(main)
+    assert str(exc.value).startswith(str(path))
+    assert "base_branch" in str(exc.value)
+
+
+def test_a_task_shaped_setting_is_left_to_task_base(main: Path) -> None:
+    write_settings(main, {"base_branch": "QS_12"})
+    assert _ps().base_problem("QS_12") is None
+    assert _ps().base_branch(main) == "QS_12"
+
+
+def test_the_problem_runs_git_only_on_a_plausible_string(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError(f"unexpected command {args}")
+
+    monkeypatch.setattr(subprocess, "run", refuse)
+    for value in (None, 7, "", "HEAD", "@", "a,b", "a" * 46):
+        assert _ps().base_problem(value) is not None
+
+
+def test_the_problem_when_git_cannot_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise OSError("no git")
+
+    monkeypatch.setattr(subprocess, "run", broken)
+    assert "no git" in _ps().base_problem("main")
+
+
+def test_the_problem_refuses_what_git_rewrites(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``check-ref-format --branch`` exits 0 but prints another name (``@{-1}`` in a repository)."""
+    monkeypatch.setattr(
+        subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a[0], 0, stdout="other\n", stderr="")
+    )
+    assert _ps().base_problem("@{-1}") is not None
+
+
+@pytest.mark.parametrize("value", ["main", None, 7])
+@pytest.mark.parametrize("tracked", [None, {"base_branch": "main"}])
+def test_the_base_in_the_local_file_names_it(main: Path, value: Any, tracked: Any) -> None:
+    ps = _ps()
+    if tracked is not None:
+        write_settings(main, tracked)
+    path = write_settings(main, {"base_branch": value}, "settings.local.json")
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.base_branch(main)
+    assert str(exc.value).startswith(str(path))
+    assert ".qs/settings.json" in str(exc.value)
+
+
+def test_a_bad_tracked_base_is_named_before_the_local_file(main: Path) -> None:
+    ps = _ps()
+    tracked = write_settings(main, {"base_branch": "a..b"})
+    write_settings(main, {"base_branch": "main"}, "settings.local.json")
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.base_branch(main)
+    assert str(exc.value).startswith(str(tracked))
+
+
+@pytest.mark.parametrize("content", ["not json", "[]", {"worktrees_dir": None}])
+def test_an_unusable_local_file_does_not_stop_the_base(main: Path, content: Any) -> None:
+    write_settings(main, {"base_branch": "beta-test"})
+    write_settings(main, content, "settings.local.json")
+    assert _ps().base_branch(main) == "beta-test"
+
+
+@pytest.mark.parametrize("content", ["not json", "[]", b"\xff\xfe{}"])
+def test_an_unusable_tracked_file_stops_the_base(main: Path, content: Any) -> None:
+    ps = _ps()
+    path = write_settings(main, content)
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.base_branch(main)
+    assert str(exc.value).startswith(str(path))
+
+
+@pytest.mark.parametrize("value", ["a\0b", "\ud800", "\udc80"])
+def test_what_git_cannot_take_is_refused_without_git(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    """Review F-002: a NUL or a lone surrogate is refused before git runs, never a traceback."""
+
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError(f"unexpected command {args}")
+
+    monkeypatch.setattr(subprocess, "run", refuse)
+    assert _ps().base_problem(value) is not None
+
+
+def test_an_extra_check_names_the_tracked_file(main: Path) -> None:
+    """Review F-005: the caller's own check runs on the tracked value, its error names the tracked file."""
+    ps = _ps()
+    path = write_settings(main, {"base_branch": "QS_12"})
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.base_branch(main, lambda value: f"{value} is shaped like a task branch")
+    assert str(exc.value) == f"{path}: base_branch: QS_12 is shaped like a task branch"
+    assert ps.base_branch(main, lambda value: None) == "QS_12"
+
+
+def test_the_extra_check_is_not_run_on_the_default(main: Path) -> None:
+    assert _ps().base_branch(main, lambda value: "never") == "main"
+
+
+@pytest.mark.parametrize(
+    "value", ["FETCH_HEAD", "ORIG_HEAD", "MERGE_HEAD", "CHERRY_PICK_HEAD", "head", "Head", "fetch_head"]
+)
+def test_names_git_reads_as_special_refs_are_refused(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    """Review F-030: HEAD in any case (a case-insensitive filesystem opens .git/HEAD) and every *_HEAD pseudo-ref,
+    refused by name, before git runs."""
+
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError(f"unexpected command {args}")
+
+    monkeypatch.setattr(subprocess, "run", refuse)
+    problem = _ps().base_problem(value)
+    assert problem is not None and value in problem
+
+
+@pytest.mark.parametrize("value", ["ahead", "head-fix", "my_head_branch", "overhead"])
+def test_names_that_only_hold_head_stay_valid(value: str) -> None:
+    assert _ps().base_problem(value) is None

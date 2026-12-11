@@ -91,6 +91,20 @@ def _cheap_checks_isolated():
 
 _REAL_GATE_JOURNAL = quality_gate._gate_journal
 
+# QS-540: the REAL base resolution, captured at import time — the autouse `_gate_base_isolated` fixture below pins
+# the module attribute to `main`, so `TestGateBase` calls this reference instead.
+_REAL_GATE_BASE = quality_gate._gate_base
+
+
+@pytest.fixture(autouse=True)
+def _gate_base_isolated(monkeypatch: pytest.MonkeyPatch):
+    """QS-540 D15: every test runs on the base `main`, whatever the environment (`GITHUB_BASE_REF` set by CI or by
+    hand) and the checkout's branch say; the memos of the base and of the issue's labels start empty."""
+    monkeypatch.delenv("GITHUB_BASE_REF", raising=False)
+    monkeypatch.setattr(quality_gate, "_GATE_BASE", None)
+    monkeypatch.setattr(quality_gate, "_LANE_LABELS", {})
+    monkeypatch.setattr(quality_gate, "_gate_base", lambda: "main")
+
 
 @pytest.fixture(autouse=True)
 def _baseline_isolated(tmp_path_factory: pytest.TempPathFactory):
@@ -5498,8 +5512,9 @@ class TestLaneLabelCache:
             patch.object(quality_gate, "_is_ci", return_value=False),
             self._gh_run(["bug"], calls),
         ):
-            assert quality_gate._fetch_lane_labels(332, "QS_332") == ["bug"]
-            assert quality_gate._fetch_lane_labels(332, "QS_332") == ["bug"]
+            # The file cache, without the process's memo (QS-540), which keeps any answer.
+            assert quality_gate._read_lane_labels(332, "QS_332") == ["bug"]
+            assert quality_gate._read_lane_labels(332, "QS_332") == ["bug"]
         assert len(calls) == 2  # no cache write, no cache hit
         assert not cache.exists()
 
@@ -6350,6 +6365,7 @@ class TestImpactedExtraTests:
     GATE = "tests/test_quality_gate.py"
     UI = "tests/test_dashboard_rendering.py"
     NAMES = "tests/qs/test_task_names.py"
+    BASE = "tests/qs/test_base_branch_guard.py"
 
     @pytest.mark.parametrize(
         ("paths", "expected"),
@@ -6364,13 +6380,14 @@ class TestImpactedExtraTests:
             (["pyproject.toml"], ["tests/qs"]),
             (["CLAUDE.md"], ["tests/qs"]),
             (["docs/agents/concepts/charger-budgeting.md"], ["tests/qs"]),
-            (["scripts/qs/quality_gate.py"], [NAMES, "tests/test_quality_gate.py"]),
+            (["scripts/qs/quality_gate.py"], [NAMES, BASE, "tests/test_quality_gate.py"]),
             (["tests/test_quality_gate.py"], ["tests/test_quality_gate.py"]),
-            (["scripts/qs/targets.py"], [NAMES, "tests/test_quality_gate.py"]),
-            (["scripts/qs/check_doc_drift.py"], [NAMES, "tests/test_quality_gate.py"]),
-            # A script's lines are read as text by the prefix guard (QS-520 F-005).
-            (["scripts/qs/review_ledger.py"], [NAMES]),
-            (["scripts/qs/launchers/claude.py"], [NAMES]),
+            (["scripts/qs/targets.py"], [NAMES, BASE, "tests/test_quality_gate.py"]),
+            (["scripts/qs/check_doc_drift.py"], [NAMES, BASE, "tests/test_quality_gate.py"]),
+            (["scripts/qs/task_base.py"], [NAMES, BASE, "tests/test_quality_gate.py"]),
+            # A script's lines are read as text by the prefix guard (QS-520 F-005) and the base guard (QS-540).
+            (["scripts/qs/review_ledger.py"], [NAMES, BASE]),
+            (["scripts/qs/launchers/claude.py"], [NAMES, BASE]),
             (["scripts/qs/what_next.py", "scripts/worktree-setup.sh"], ["tests/qs"]),
             (["custom_components/quiet_solar/ui/quiet_solar_dashboard_template.yaml.j2"], [UI]),
             (["custom_components/quiet_solar/ui/resources/qs-car-card.js"], [UI]),
@@ -6589,3 +6606,178 @@ class TestLaneCheckPrefix:
 
 def test_the_gate_sources_hold_the_settings_reader() -> None:
     assert "scripts/qs/project_settings.py" in quality_gate._GATE_SOURCES
+
+
+# ---------------------------------------------------------------------------
+# QS-540 D15 — the gate's base
+# ---------------------------------------------------------------------------
+
+
+class TestGateBase:
+    """`_gate_base`: `GITHUB_BASE_REF`, else the task's `base:` label, else the setting, else `main`."""
+
+    @pytest.fixture(autouse=True)
+    def _setting(self, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+        """The project's setting is `beta-test`; a case may make it raise."""
+        import project_settings  # type: ignore[import-not-found]
+        import task_base  # type: ignore[import-not-found]
+
+        state: dict[str, Any] = {"value": "beta-test", "error": None}
+
+        def setting(main: Any, names: Any) -> str:
+            if state["error"] is not None:
+                raise project_settings.SettingsError(state["error"])
+            return state["value"]
+
+        monkeypatch.setattr(task_base, "setting", setting)
+        monkeypatch.setattr(project_settings, "base_branch", lambda main: setting(main, None))
+        return state
+
+    @staticmethod
+    def _task(labels: list[str] | None):  # type: ignore[no-untyped-def]
+        return (
+            patch.object(quality_gate, "_resolve_lane_issue", return_value=(7, "QS_7")),
+            patch.object(quality_gate, "_fetch_lane_labels", return_value=labels),
+        )
+
+    def test_the_pr_base_in_ci_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("GITHUB_BASE_REF", "integration")
+        with patch.object(quality_gate, "_resolve_lane_issue", side_effect=AssertionError("no label read in CI")):
+            assert _REAL_GATE_BASE() == "integration"
+
+    def test_an_empty_pr_base_is_ignored(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("GITHUB_BASE_REF", "")
+        assert _REAL_GATE_BASE() == "beta-test"
+
+    def test_the_label_of_a_task_branch(self) -> None:
+        resolve, fetch = self._task(["kind:feature", "target:factory", "base:integration"])
+        with resolve, fetch:
+            assert _REAL_GATE_BASE() == "integration"
+
+    @pytest.mark.parametrize("labels", [["kind:feature", "target:factory"], []])
+    def test_no_label_gives_the_setting(self, labels: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+        resolve, fetch = self._task(labels)
+        with resolve, fetch:
+            assert _REAL_GATE_BASE() == "beta-test"
+        assert "warning" not in capsys.readouterr().err
+
+    def test_a_branch_that_is_no_task_gives_the_setting(self) -> None:
+        with patch.object(quality_gate, "_fetch_lane_labels", side_effect=AssertionError("no label read")):
+            assert _REAL_GATE_BASE() == "beta-test"
+
+    @pytest.mark.parametrize(
+        ("labels", "why"),
+        [(None, "could not be read"), (["base:a", "base:b"], "base:a"), (["base:a..b"], "base:a..b")],
+    )
+    def test_unusable_labels_give_the_setting_with_a_warning(
+        self, labels: list[str] | None, why: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        resolve, fetch = self._task(labels)
+        with resolve, fetch:
+            assert _REAL_GATE_BASE() == "beta-test"
+        err = capsys.readouterr().err
+        assert "warning" in err and why in err and "origin/beta-test" in err
+
+    def test_names_that_cannot_be_read_give_the_setting_with_a_warning(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        import project_settings  # type: ignore[import-not-found]
+
+        with patch.object(quality_gate, "_resolve_lane_issue", side_effect=project_settings.SettingsError("bad")):
+            assert _REAL_GATE_BASE() == "beta-test"
+        assert "warning" in capsys.readouterr().err
+
+    def test_an_unreadable_setting_gives_main_with_a_warning(
+        self, _setting: dict[str, Any], capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _setting["error"] = "/x/.qs/settings.json: not valid JSON"
+        assert _REAL_GATE_BASE() == "main"
+        err = capsys.readouterr().err
+        assert "warning" in err and "not valid JSON" in err and "origin/main" in err
+
+    def test_a_label_wins_over_an_unreadable_setting(self, _setting: dict[str, Any]) -> None:
+        _setting["error"] = "broken"
+        resolve, fetch = self._task(["base:integration"])
+        with resolve, fetch:
+            assert _REAL_GATE_BASE() == "integration"
+
+    def test_the_base_is_resolved_once(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        calls: list[int] = []
+
+        def resolve() -> str:
+            calls.append(1)
+            return "integration"
+
+        monkeypatch.setattr(quality_gate, "_resolve_gate_base", resolve)
+        assert (_REAL_GATE_BASE(), _REAL_GATE_BASE()) == ("integration", "integration")
+        assert calls == [1]
+
+    def test_the_labels_are_read_once_per_process(self) -> None:
+        """AC-11: the base and the lane check share one `gh issue view`, even uncached."""
+        answer = _cp(0, stdout=json.dumps({"labels": [{"name": "base:integration"}]}))
+        with patch.object(quality_gate, "_run", return_value=answer) as run:
+            first = quality_gate._fetch_lane_labels(7, "QS_7")
+            second = quality_gate._fetch_lane_labels(7, "QS_7")
+        assert first == second == ["base:integration"]
+        assert run.call_count == 1
+
+
+class TestGateBaseConsumers:
+    """Every consumer reads `_gate_base`: the ladder, the fetch, the TTL record, the messages."""
+
+    @pytest.fixture(autouse=True)
+    def _integration(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(quality_gate, "_gate_base", lambda: "integration")
+
+    def test_the_ladder_walks_the_base(self, capsys: pytest.CaptureFixture[str]) -> None:
+        router = TestResolveDiffBase._router({"origin/integration": 0, "origin/main": 0})
+        with patch.object(quality_gate, "_run", side_effect=router) as run:
+            assert quality_gate._resolve_diff_base() == "origin/integration"
+        assert ["git", "fetch", "origin", "integration"] in [c.args[0] for c in run.call_args_list]
+        assert "diff base: origin/integration" in capsys.readouterr().err
+
+    def test_the_ladder_falls_back_to_the_local_base(self) -> None:
+        router = TestResolveDiffBase._router({"origin/integration": 1, "integration": 0, "main": 0})
+        with patch.object(quality_gate, "_run", side_effect=router):
+            assert quality_gate._resolve_base_ladder() == "integration"
+
+    def test_the_fetch_warning_names_the_base(self, capsys: pytest.CaptureFixture[str]) -> None:
+        with patch.object(quality_gate, "_run", return_value=_cp(1)):
+            quality_gate._fetch_base()
+        assert "git fetch origin integration` failed/timed out" in capsys.readouterr().err
+
+    @pytest.mark.parametrize(
+        ("content", "skips"),
+        [
+            ("beef\t\tbranch 'integration' of https://host/fork\n", True),
+            ("beef\t\tbranch 'main' of https://host/fork\n", False),
+            ("beef\t\tbranch 'integration' of https://host/upstream\n", False),
+        ],
+    )
+    def test_the_ttl_reads_the_record_of_the_base(
+        self, tmp_path: Path, content: str, skips: bool, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        marker = TestFetchTtl._marker(tmp_path, age_seconds=30, content=content)
+        router = TestResolveDiffBase._router(
+            {"origin/integration": 0}, git_path=(0, str(marker)), remote_url=(0, "https://host/fork")
+        )
+        with patch.object(quality_gate, "_run", side_effect=router) as run:
+            assert quality_gate._resolve_diff_base() == "origin/integration"
+        assert (TestResolveDiffBase._fetch_calls(run) == []) is skips
+        if skips:
+            assert "origin/integration fetched" in capsys.readouterr().err
+
+    def test_the_change_set_is_scoped_to_the_base(self) -> None:
+        seen: list[list[str]] = []
+
+        def run(cmd: list[str], *_a: Any, **_k: Any) -> subprocess.CompletedProcess[str]:
+            seen.append(cmd)
+            if cmd[:3] == ["git", "rev-parse", "--verify"]:
+                return _cp(0 if cmd[3] == "origin/integration" else 1)
+            if cmd[:2] == ["git", "merge-base"]:
+                return _cp(0, stdout="abc123\n")
+            return _cp(0, stdout="a.py\0")
+
+        with patch.object(quality_gate, "_run", side_effect=run):
+            assert quality_gate._change_set(untracked=False) == ["a.py"]
+        assert ["git", "merge-base", "origin/integration", "HEAD"] in seen

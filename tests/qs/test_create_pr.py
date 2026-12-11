@@ -200,12 +200,11 @@ def test_null_labels_degrade_to_no_lane_note(
 
 
 @pytest.mark.parametrize("raw", ["null", "[]", "42"])
-def test_non_dict_issue_json_degrades_to_todays_body(
+def test_non_dict_issue_json_stops_before_the_push(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], raw: str
 ) -> None:
-    """Review-fix #04: a non-dict top-level value makes `data.get(...)`
-    raise `AttributeError`, which was not in the except tuple — it
-    escaped as a raw traceback instead of the degrade path."""
+    """Review-fix #04: a non-dict top-level value is an issue that cannot be read, never a raw traceback.
+    QS-540 D16: the task's base is then unknown: exit 2, nothing pushed."""
 
     def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
         head = cmd[:3]
@@ -230,20 +229,28 @@ def test_non_dict_issue_json_degrades_to_todays_body(
         seen.append(list(cmd))
         return orig(cmd, **kwargs)
 
-    _run_main(monkeypatch, recording)
-    assert _created_body(seen) == _expected_plain_body()
+    with pytest.raises(SystemExit) as exc:
+        _run_main(monkeypatch, recording)
+    assert exc.value.code == 2
+    assert json.loads(capsys.readouterr().out)["error"] == "the task's base is unknown"
+    assert not any(cmd[:3] in (GIT_PUSH, GH_PR_CREATE) for cmd in seen)
 
 
-def test_issue_view_failure_degrades_to_todays_body(
+def test_issue_view_failure_stops_before_the_push(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A failing ``gh issue view`` must not block the PR — no note."""
+    """QS-540 D16, AC-7: a failing ``gh issue view`` leaves the task's base unknown: exit 2, nothing pushed."""
     fake_run, seen = _make_fake_run(
         issue_view_rc=1,
         changed_files=["custom_components/quiet_solar/solver.py"],
     )
-    _run_main(monkeypatch, fake_run)
-    assert _created_body(seen) == _expected_plain_body()
+    with pytest.raises(SystemExit) as exc:
+        _run_main(monkeypatch, fake_run)
+    assert exc.value.code == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "the task's base is unknown"
+    assert out["detail"]
+    assert not any(cmd[:3] in (GIT_PUSH, GH_PR_CREATE) for cmd in seen)
 
 
 def test_issue_lookup_happens_once_and_reads_the_labels_only(
@@ -263,3 +270,113 @@ def test_issue_lookup_happens_once_and_reads_the_labels_only(
     heads = [c[:3] for c in seen]
     assert heads.index(GH_ISSUE_VIEW) < heads.index(GH_PR_LIST) < heads.index(GIT_PUSH)
     assert "Refs" not in _created_body(seen)
+
+
+# --------------------------------------------------------------------------- #
+# QS-540 — the PR goes to the task's base
+# --------------------------------------------------------------------------- #
+
+
+def _created(seen: list[list[str]]) -> list[str]:
+    return next(cmd for cmd in seen if cmd[:3] == GH_PR_CREATE)
+
+
+def test_the_pr_goes_to_main_by_default(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """AC-1: no ``base:`` label and the shipped setting: ``--base main``, the diff against ``origin/main``."""
+    fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"], changed_files=["a.py"])
+    _run_main(monkeypatch, fake_run)
+    create = _created(seen)
+    assert create[create.index("--base") + 1] == "main"
+    assert ["git", "diff", "--name-only", "origin/main...HEAD"] in seen
+
+
+def test_the_pr_goes_to_the_labelled_base(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """AC-3: ``base:integration`` gives ``--base integration`` and the diff against ``origin/integration``."""
+    fake_run, seen = _make_fake_run(
+        issue_labels=["kind:feature", "target:factory", "base:integration"], changed_files=["a.py"]
+    )
+    _run_main(monkeypatch, fake_run)
+    create = _created(seen)
+    assert create[create.index("--base") + 1] == "integration"
+    assert ["git", "diff", "--name-only", "origin/integration...HEAD"] in seen
+
+
+def test_the_setting_is_the_base_of_an_unlabelled_task(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import task_base
+
+    monkeypatch.setattr(task_base, "setting", lambda main, names: "beta-test")
+    fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"], changed_files=["a.py"])
+    _run_main(monkeypatch, fake_run)
+    create = _created(seen)
+    assert create[create.index("--base") + 1] == "beta-test"
+
+
+@pytest.mark.parametrize("labels", [["base:a", "base:b"], ["base:a..b"]])
+def test_bad_base_labels_stop_before_the_push(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], labels: list[str]
+) -> None:
+    """AC-7: two ``base:`` labels or an invalid one: exit 2, nothing pushed."""
+    fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory", *labels])
+    with pytest.raises(SystemExit) as exc:
+        _run_main(monkeypatch, fake_run)
+    assert exc.value.code == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "the task's base is unknown"
+    assert labels[0] in out["detail"]
+    assert not any(cmd[:3] in (GIT_PUSH, GH_PR_CREATE) for cmd in seen)
+
+
+def test_an_existing_pr_is_reported_first(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """AC-7: unreadable labels do not hide the PR that already exists."""
+    fake_run, seen = _make_fake_run(issue_view_rc=1)
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:3] == GH_PR_LIST:
+            seen.append(list(cmd))
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps([{"number": 7, "url": "u"}]), stderr="")
+        return fake_run(cmd, **kwargs)
+
+    _run_main(monkeypatch, run)
+    out = json.loads(capsys.readouterr().out)
+    assert (out["pr_number"], out["already_existed"]) == (7, True)
+
+
+def test_no_issue_takes_the_setting(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """AC-7: no ``--issue`` and a branch that is not a task's: ``--base <setting>``, no issue read."""
+    import task_base
+
+    monkeypatch.setattr(task_base, "setting", lambda main, names: "beta-test")
+    fake_run, seen = _make_fake_run(changed_files=["a.py"])
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:3] == GIT_BRANCH:
+            seen.append(list(cmd))
+            return subprocess.CompletedProcess(cmd, 0, stdout="some-branch\n", stderr="")
+        return fake_run(cmd, **kwargs)
+
+    _run_main(monkeypatch, run)
+    create = _created(seen)
+    assert create[create.index("--base") + 1] == "beta-test"
+    assert not any(cmd[:3] == GH_ISSUE_VIEW for cmd in seen)
+    assert "Fixes" not in _created_body(seen)
+
+
+@pytest.mark.real_task_base
+def test_a_bad_setting_stops_before_any_call(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], git_main: Any
+) -> None:
+    """AC-6: exit 2 ``bad project settings``, before the push or any ``gh`` call."""
+    from tests.qs.conftest import write_settings
+
+    path = write_settings(git_main, {"base_branch": "a..b"})
+    monkeypatch.chdir(git_main)
+    fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"])
+    with pytest.raises(SystemExit) as exc:
+        _run_main(monkeypatch, fake_run)
+    assert exc.value.code == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "bad project settings"
+    assert out["detail"].startswith(str(path))
+    assert not any(cmd[0] == "gh" or cmd[:3] == GIT_PUSH for cmd in seen)

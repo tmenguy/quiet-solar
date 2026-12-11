@@ -17,8 +17,8 @@ model: [[ model ]]
 # qs-finish-task
 
 You finish the task of this worktree (issue #[[ task_issue ]], branch
-`[[ task_branch ]]`). Its PR is merged once CI is green, then main is
-updated and the worktree and the remote branch are removed. With no PR,
+`[[ task_branch ]]`). Its PR is merged once CI is green, then the main
+checkout is updated and the worktree and the remote branch are removed. With no PR,
 or a PR closed unmerged, the task is abandoned: only the removal runs.
 
 `scripts/qs/finish_task.py` does all of it and decides every step. Your

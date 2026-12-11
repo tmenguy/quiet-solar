@@ -37,8 +37,8 @@ Take `story_exists`, `parent`, `parent_story`, `links_state` and
 [% endblock %]
 [% block start_cases %][% endblock %]
 - **A parent task** (`parent` is not null) → read its story before
-  scoping: `git fetch origin main` (say so if it fails, and go on), then
-  `git show origin/main:[[ parent_story_form ]]`; failing
+  scoping: `git fetch origin [[ base_branch ]]` (say so if it fails, and go on), then
+  `git show [[ base_ref ]]:[[ parent_story_form ]]`; failing
   that, the worktree copy `parent_story`; failing that, this task's
   issue body is the brief.
 - **Links unknown, or open blockers** (`links_state` is `unknown`, or

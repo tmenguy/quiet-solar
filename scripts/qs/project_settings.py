@@ -1,4 +1,4 @@
-"""The project's settings: ``.qs/settings.json`` and its per-machine override (QS-514, QS-521).
+"""The project's settings: ``.qs/settings.json`` and its per-machine override (QS-514, QS-521, QS-540).
 
 Two files, both optional, both read in the **main checkout** only, never
 in a worktree's copy (which may be at an older commit):
@@ -6,10 +6,10 @@ in a worktree's copy (which may be at an older commit):
 - ``.qs/settings.json``, tracked;
 - ``.qs/settings.local.json``, ignored by git: a key it holds replaces
   the same key of the tracked file — but ``project_prefix``, which it
-  may not hold.
+  may not hold, nor ``base_branch``.
 
 Each is a JSON object, read as UTF-8 (a byte order mark is accepted). A
-key the pipeline does not know is ignored. Two keys are read:
+key the pipeline does not know is ignored. Three keys are read:
 
 - ``worktrees_dir``: the directory in which the worktree of issue
   ``<N>`` is the task's branch name. Every ``{project}`` in it is
@@ -20,6 +20,12 @@ key the pipeline does not know is ignored. Two keys are read:
 - ``project_prefix``: the prefix of the task names, read by
   :func:`project_prefix` from the tracked file only. This module returns
   ``None`` for "no value": the default prefix lives in ``task_names.py``.
+- ``base_branch``: the project's default base branch, read by
+  :func:`base_branch` from the tracked file only;
+  :data:`DEFAULT_BASE_BRANCH` when absent. This module is the one home of
+  the literals of the base and protected branches
+  (:data:`DEFAULT_BASE_BRANCH`, :data:`ALWAYS_PROTECTED`): the guard of
+  ``tests/qs/test_base_branch_guard.py`` keeps it so.
 
 The lookup of a directory's main checkout (:func:`main_checkout_of`)
 lives here too; ``utils.py`` re-exports it. The user's doc is
@@ -35,10 +41,18 @@ import json
 import os
 import re
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 DEFAULT_WORKTREES_DIR = "../{project}-worktrees"
+
+# The base branch of a project whose settings name none, and the branches never taken for a task branch (QS-540).
+DEFAULT_BASE_BRANCH = "main"
+ALWAYS_PROTECTED = ("main", "master")
+
+# 50, GitHub's limit on a label's name, minus the "base:" of the task's base label.
+_BASE_MAX = 45
 
 SETTINGS_FILES = (".qs/settings.json", ".qs/settings.local.json")
 
@@ -82,24 +96,95 @@ def project_prefix(main: str | Path) -> str | None:
     object that holds the key, whatever its value. A local file that cannot
     be used otherwise is ignored here.
     """
+    return _tracked_only(main, "project_prefix", _prefix_problem)
+
+
+def _prefix_problem(value: object) -> str | None:
+    if isinstance(value, str) and _PREFIX.fullmatch(value):
+        return None
+    return f"project_prefix must be 1 to 16 ASCII letters and digits, starting with a letter, not {json.dumps(value)}"
+
+
+def _tracked_only(main: str | Path, key: str, problem: Callable[[Any], str | None]) -> Any:
+    """The value of ``key`` in the tracked file of the main checkout ``main``, ``None`` when absent; a key that
+    only the tracked file may hold.
+
+    Raises :class:`SettingsError` starting with the tracked file's path when
+    that file cannot be read, decoded or parsed, is not a JSON object, or
+    holds a value ``problem`` answers a text for (the text follows the
+    path); else starting with the local file's path when
+    ``.qs/settings.local.json`` is a JSON object that holds the key. A local
+    file that cannot be used otherwise is ignored here.
+    """
     root = Path(os.path.abspath(main))
     tracked, local = (root / name for name in SETTINGS_FILES)
     data = _read_object(tracked)
-    value = data.get("project_prefix")
-    if "project_prefix" in data and not (isinstance(value, str) and _PREFIX.fullmatch(value)):
-        raise SettingsError(
-            f"{tracked}: project_prefix must be 1 to 16 ASCII letters and digits, starting with a letter, "
-            f"not {json.dumps(value)}"
-        )
+    if key in data and (found := problem(data[key])) is not None:
+        raise SettingsError(f"{tracked}: {found}")
     try:
         overrides = _read_object(local)
     except SettingsError:
         overrides = {}
-    if "project_prefix" in overrides:
+    if key in overrides:
         raise SettingsError(
-            f"{local}: project_prefix cannot be set here; it belongs in {SETTINGS_FILES[0]}, the project's tracked file"
+            f"{local}: {key} cannot be set here; it belongs in {SETTINGS_FILES[0]}, the project's tracked file"
         )
-    return value
+    return data.get(key)
+
+
+def base_problem(value: object) -> str | None:
+    """``None`` when ``value`` may name a base branch, else one line saying what is wrong (QS-540 D2).
+
+    A string of 45 characters at most, holding no ``,``, not ``@`` nor ``HEAD``
+    in any case nor a name ending in ``_HEAD`` (git's pseudo-refs),
+    that ``git check-ref-format --branch`` accepts and prints back as it
+    is (which refuses ``@{-1}``). Whether it is a task branch is
+    ``task_base``'s check. Git runs only for a string that passes the
+    other checks.
+    """
+    if not isinstance(value, str) or not value:
+        return f"a base branch must be a non-empty string, not {json.dumps(value)}"
+    if value == "@" or value.upper() == "HEAD":
+        # "@" is git's shorthand for HEAD (review F-022); a case-insensitive filesystem opens .git/HEAD for "head".
+        return f"{value} is not a branch name: git reads it as the current commit"
+    if value.upper().endswith("_HEAD"):  # FETCH_HEAD, ORIG_HEAD, MERGE_HEAD…: git's pseudo-refs (review F-030)
+        return f"{value} is not a branch name: git reads it as one of its own pseudo-refs"
+    if "," in value:
+        return f"a base branch cannot hold a comma: {value}"
+    if len(value) > _BASE_MAX:
+        return f"a base branch has at most {_BASE_MAX} characters: {value}"
+    if not _is_path(value):  # a NUL or a lone surrogate, which no git argument can hold
+        return f"a base branch cannot hold a NUL or a lone surrogate: {json.dumps(value)}"
+    try:
+        result = subprocess.run(
+            ["git", "check-ref-format", "--branch", value], capture_output=True, text=True, check=False
+        )
+    except OSError as exc:
+        return f"could not check the branch name {value}: {exc}"
+    if result.returncode != 0 or result.stdout.strip() != value:
+        return f"not a valid branch name: {value}"
+    return None
+
+
+def base_branch(main: str | Path, also: Callable[[str], str | None] | None = None) -> str:
+    """The base branch the settings of the main checkout ``main`` give; :data:`DEFAULT_BASE_BRANCH` when none.
+
+    No git command runs when ``.qs/settings.json`` does not exist or holds
+    no ``base_branch``. Raises :class:`SettingsError`, whose message starts
+    with the file's path, when that file cannot be read, decoded or parsed,
+    is not a JSON object, or holds a value with a :func:`base_problem` or,
+    given, an ``also`` problem (the caller's own check); else when
+    ``.qs/settings.local.json`` is a JSON object that holds the key,
+    whatever its value. A local file that cannot be used otherwise is
+    ignored here.
+    """
+
+    def problem(value: object) -> str | None:
+        found = base_problem(value) or (also(value) if also is not None and isinstance(value, str) else None)
+        return None if found is None else f"base_branch: {found}"
+
+    value = _tracked_only(main, "base_branch", problem)
+    return DEFAULT_BASE_BRANCH if value is None else value
 
 
 def _read(path: Path) -> dict[str, Any]:

@@ -38,7 +38,7 @@ records not yet committed.
 Exit codes: 0 ok; 1 invalid input / transition / unknown ID / not a repo
 / wrong lifecycle state / a git or GitHub call failed (argparse errors
 too); 2 corrupt ledger, or project settings that cannot give the prefix
-(QS-521: ``bad project settings``, or ``directory not found`` for a
+or the base (QS-521, QS-540: ``bad project settings``, or ``directory not found`` for a
 ``--root`` that does not exist, its line on stderr). On exit 1/2 stdout
 carries ``{"error": "...", ...}``, with a ``hint`` when the next step is
 known.
@@ -59,7 +59,9 @@ from typing import Any, NoReturn
 
 import create_issue  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
+import project_settings  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
+import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
 from utils import get_repo_root  # type: ignore[import-not-found]
@@ -123,6 +125,8 @@ def _fail(message: str, **extra: Any) -> NoReturn:
 class _Ctx:
     root: Path
     issue: int
+    # QS-540: the branches the loop never runs on — main, master and the project's setting base_branch.
+    protected: frozenset[str]
 
     @property
     def rel(self) -> str:
@@ -216,7 +220,7 @@ def _branch(ctx: _Ctx) -> str:
     branch = _git(ctx.root, "branch", "--show-current").stdout.strip()
     if not branch:
         _fail("no current branch (detached HEAD)")
-    if branch in ("main", "master"):
+    if branch in ctx.protected:
         _fail(f"the review loop runs on a task branch, not on `{branch}`")
     return branch
 
@@ -1852,8 +1856,10 @@ _COMMANDS = {
 def main(argv: list[str] | None = None) -> int:
     try:
         args = build_parser().parse_args(argv)
-        task_names.require_names(args.root)  # --root, else the current directory: the same repository
-        ctx = _Ctx(resolve_root(args.root), args.issue)
+        names = task_names.require_names(args.root)  # --root, else the current directory: the same repository
+        root = resolve_root(args.root)
+        setting = task_base.require_setting(project_settings.main_checkout_of(root), names)
+        ctx = _Ctx(root, args.issue, task_base.protected(setting))
         out = _COMMANDS[args.cmd](ctx, args)
     except LedgerError as exc:
         print(json.dumps(exc.payload, indent=2, ensure_ascii=False))

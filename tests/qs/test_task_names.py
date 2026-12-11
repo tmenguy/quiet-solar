@@ -581,8 +581,12 @@ def test_require_names_stops_on_a_missing_directory(tmp_path: Path, capsys: pyte
     assert err.startswith("error: directory not found: ")
 
 
+STOPPERS = ("require_names", "require_setting")
+
+
 def require_names_offences(path: Path) -> list[str]:
-    """The calls of ``require_names`` in ``path`` that are not in a function named ``main``."""
+    """The calls of ``require_names`` or ``require_setting`` (QS-540) in ``path`` that are not in a function named
+    ``main``."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     offences: list[str] = []
 
@@ -594,8 +598,8 @@ def require_names_offences(path: Path) -> list[str]:
             if isinstance(child, ast.Call):
                 func = child.func
                 called = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
-                if called == "require_names" and function != "main":
-                    offences.append(f"{path.name}:{child.lineno}: require_names called in {function or 'the module'}")
+                if called in STOPPERS and function != "main":
+                    offences.append(f"{path.name}:{child.lineno}: {called} called in {function or 'the module'}")
             visit(child, function)
 
     visit(tree, None)
@@ -607,6 +611,9 @@ def test_only_a_main_stops() -> None:
     scripts = sorted(SCRIPTS_QS.rglob("*.py"))
     assert [line for path in scripts for line in require_names_offences(path)] == []
     assert any("require_names(" in path.read_text(encoding="utf-8") for path in scripts if path.name != "task_names.py")
+    assert any(
+        "require_setting(" in path.read_text(encoding="utf-8") for path in scripts if path.name != "task_base.py"
+    )
 
 
 @pytest.mark.parametrize(
@@ -619,6 +626,10 @@ def test_only_a_main_stops() -> None:
         ("def main():\n    def inner():\n        require_names()", True),
         ("def main():\n    f = lambda: require_names()", True),
         ("def helper():\n    task_names.names()", False),
+        ("def main():\n    task_base.require_setting(m, n)", False),
+        ("def helper():\n    task_base.require_setting(m, n)", True),
+        ("task_base.require_setting(m, n)", True),
+        ("def helper():\n    task_base.setting(m, n)", False),
     ],
 )
 def test_the_main_guard_sees_what_it_must(tmp_path: Path, source: str, offends: bool) -> None:
@@ -681,3 +692,15 @@ def test_stop_fields_label_the_two_errors() -> None:
     ps = _ps()
     assert _tn().stop_fields(ps.SettingsError("x: bad")) == {"error": "bad project settings", "detail": "x: bad"}
     assert _tn().stop_fields(ps.DirectoryNotFound("y: gone")) == {"error": "directory not found", "detail": "y: gone"}
+
+
+def test_stop_prints_the_stop_and_exits(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    """Review F-006 of QS-540: the one stop of require_names and require_setting."""
+    import json
+
+    import project_settings  # type: ignore[import-not-found]
+
+    assert _tn().stop(project_settings.SettingsError("/x/.qs/settings.json: broken")).code == 2
+    out, err = capsys.readouterr()
+    assert json.loads(out) == {"error": "bad project settings", "detail": "/x/.qs/settings.json: broken"}
+    assert err == "error: bad project settings: /x/.qs/settings.json: broken\n"

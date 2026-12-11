@@ -6,31 +6,41 @@ Usage:
 
 Output: JSON with PR number and URL.
 
-One machine-owned addition, fed by ONE ``gh issue view N --json labels``
-call (issued before the PR lookup and the push):
+ONE ``gh issue view N --json labels`` call (issued before the PR lookup
+and the push) feeds two things:
 
-- **Lane note**: the changed files are classified against the issue's
-  declared ``target:*`` label; when the diff crosses targets, a
-  ``## Lane note`` section listing the crossing files verbatim is
-  injected into the PR body, recomputed from ``targets.classify``.
+- **The PR's base** (QS-540): the task's base branch, its issue's
+  ``base:<branch>`` label, else the project's setting ``base_branch``;
+  ``gh pr create --base <base>``. Without an issue (no ``--issue`` and a
+  branch that is not a task's), the setting. When the labels cannot be
+  read, or hold two ``base:`` labels or an invalid one, the base is
+  unknown: the script stops, nothing pushed — after reporting a PR that
+  already exists.
+- **Lane note**: the files changed since ``origin/<base>`` are classified
+  against the issue's declared ``target:*`` label; when the diff crosses
+  targets, a ``## Lane note`` section listing the crossing files verbatim
+  is injected into the PR body, recomputed from ``targets.classify``.
 
 Whenever an issue is resolved the body holds ``Fixes #<issue>``, and
 never a ``Refs`` line of the script's own; no issue is refused for its
-labels. A failing/unparseable issue lookup degrades to the plain body
-(no note) rather than blocking the PR.
+lane labels.
 
 Exit codes: 0 = done; 2 = bad arguments, the push or the PR creation
-failed, or the project settings cannot give the prefix (QS-521, ``bad
-project settings``, before any git or gh call) — an ``{"error",
-"detail"}`` object.
+failed, the task's base is unknown (``the task's base is unknown``,
+before the push), or the project settings cannot give the prefix or the
+base (QS-521, QS-540: ``bad project settings``, before any gh call or
+the push) — an ``{"error", "detail"}`` object.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
+import project_settings  # type: ignore[import-not-found]
 import targets
+import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
 from utils import (
@@ -47,16 +57,16 @@ from utils import (
 )
 
 
-def _fetch_issue(issue: int) -> list[str] | None:
-    """The issue's label names, or ``None`` when they cannot be read.
+def _fetch_issue(issue: int) -> tuple[list[str] | None, str]:
+    """The issue's label names and ``""``, or ``None`` and why they cannot be read.
 
-    ``None`` leaves the PR body without a Lane note: a failed lookup
-    never blocks the PR.
+    ``None`` leaves the task's base unknown: the script stops before the
+    push (QS-540 D16), once a PR that already exists is reported.
     """
     try:
-        return read_issue(issue)["labels"]
-    except IssueReadError:
-        return None
+        return read_issue(issue)["labels"], ""
+    except IssueReadError as exc:
+        return None, f"{exc.error}: {exc.detail}"
 
 
 def _lane_note(labels: list[str], changed: list[str]) -> str:
@@ -88,15 +98,16 @@ def main() -> None:
     parser.add_argument("--issue", type=int, default=None, help="GitHub issue number")
     parser.add_argument("--risk", default=None, help="Risk level override: CRITICAL, HIGH, MEDIUM, LOW")
     args = parser.parse_args()
-    task_names.require_names()
+    names = task_names.require_names()
+    setting = task_base.require_setting(project_settings.main_checkout_of(os.getcwd()), names)
 
     branch = get_current_branch()
     issue = args.issue or get_issue_from_branch(branch)
 
-    # The one `gh issue view` call: its labels feed the Lane note (the
-    # declared target). Fetched before the PR lookup and the push, as it
-    # always was; a failure only drops the note.
-    issue_labels = _fetch_issue(issue) if issue else None
+    # The one `gh issue view` call: its labels give the task's base and feed
+    # the Lane note (the declared target). Fetched before the PR lookup and
+    # the push, as it always was.
+    issue_labels, unread = _fetch_issue(issue) if issue else (None, "")
 
     # Check for existing PR to prevent duplicates
     existing = find_pr_for_branch(branch)
@@ -112,6 +123,15 @@ def main() -> None:
         )
         return
 
+    # QS-540 D16: a PR opened against the wrong branch is worse than a re-run.
+    try:
+        base = task_base.of_task(issue_labels, setting, names) if not unread else None
+    except task_base.TaskBaseError as exc:
+        base, unread = None, f"#{issue}: {exc}"
+    if base is None:
+        output_json({"error": "the task's base is unknown", "detail": unread})
+        sys.exit(2)
+
     # Push branch
     push_result = run_git(["push", "-u", "origin", branch], check=False)
     if push_result.returncode != 0:
@@ -119,7 +139,7 @@ def main() -> None:
         sys.exit(2)
 
     # Detect risk from changed files
-    changed = get_changed_files()
+    changed = get_changed_files(base)
     risks = [args.risk] if args.risk else detect_risk_level(changed)
 
     # Build risk checkboxes
@@ -156,7 +176,7 @@ def main() -> None:
 ---
 Generated with [Claude Code](https://claude.com/claude-code)"""
 
-    cmd = ["pr", "create", "--title", args.title, "--body", body]
+    cmd = ["pr", "create", "--title", args.title, "--base", base, "--body", body]
     result = run_gh(cmd, check=False)
 
     if result.returncode != 0:

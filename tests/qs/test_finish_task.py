@@ -74,6 +74,7 @@ class World:
     main: Path
     work: Path
     branch: str = BRANCH
+    base: str = "main"
 
     def git(self, *args: str, cwd: Path | None = None) -> str:
         result = subprocess.run(["git", *args], cwd=str(cwd or self.main), capture_output=True, text=True, check=True)
@@ -111,10 +112,14 @@ class World:
 
 
 def make_world(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, branch: str = BRANCH, settings: str | None = None
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    branch: str = BRANCH,
+    settings: str | None = None,
+    base: str = "main",
 ) -> World:
-    """The throwaway repository, its task worktree on ``branch``; ``settings``, when given, is the main
-    checkout's tracked ``.qs/settings.json``."""
+    """The throwaway repository, its task worktree on ``branch`` cut from ``origin/<base>``; ``settings``, when
+    given, is the main checkout's tracked ``.qs/settings.json``."""
     root = tmp_path.resolve()
     gitconfig = root / "gitconfig"
     gitconfig.write_text("[user]\n\tname = QS Test\n\temail = qs@example.invalid\n[init]\n\tdefaultBranch = main\n")
@@ -124,7 +129,12 @@ def make_world(
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
         monkeypatch.delenv(key, raising=False)
     world = World(
-        root=root, origin=root / "origin.git", main=root / "repo", work=root / "repo-worktrees" / branch, branch=branch
+        root=root,
+        origin=root / "origin.git",
+        main=root / "repo",
+        work=root / "repo-worktrees" / branch,
+        branch=branch,
+        base=base,
     )
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(world.origin)], check=True)
     subprocess.run(["git", "clone", "-q", str(world.origin), str(world.main)], check=True, capture_output=True)
@@ -138,7 +148,10 @@ def make_world(
     world.git("add", "-A")
     world.git("commit", "-q", "-m", "base")
     world.git("push", "-q", "-u", "origin", "main")
-    world.git("worktree", "add", "-q", "-b", branch, str(world.work), "origin/main")
+    if base != "main":
+        world.git("push", "-q", "origin", f"main:{base}")
+        world.git("fetch", "-q", "origin")
+    world.git("worktree", "add", "-q", "-b", branch, str(world.work), f"origin/{base}")
     world.commit("feature.txt")
     world.git("push", "-q", "-u", "origin", branch, cwd=world.work)
     (world.work / ".testmondata").write_text("the worktree's baseline")
@@ -179,6 +192,13 @@ class FakeGh:
         self.refuse: set[str] = set()  # gh reads answered with a failure: list, view
         self.fail_git: tuple[str, ...] | None = None  # a git command (its words after -C <dir>) that fails
         self.issues = FakeGitHub()
+        # QS-540: the PR's base, the task's issue, the repository's labels and default branch.
+        self.base = world.base
+        self.issue_state = "OPEN"
+        self.issue_labels: list[str] = ["kind:feature", "target:factory"]
+        self.repo_labels: set[str] = set()
+        self.default_branch = "main"
+        self.retarget: str | None = None  # the base the PR is moved to on GitHub while the finish waits
         self.merged_head: str | None = None
         self.gh: list[list[str]] = []
         self.launched: list[tuple[list[str], Path, Path]] = []
@@ -192,13 +212,13 @@ class FakeGh:
         return self.merged_head or self.world.branch_head()
 
     def merge_now(self) -> None:
-        """The PR is merged on GitHub: a merge commit on the origin's main."""
+        """The PR is merged on GitHub: a merge commit on the origin's base branch."""
         origin = self.world.origin
         self.merged_head = self.world.branch_head()
-        branch = self.world.branch
-        tree = self.world.git("merge-tree", "--write-tree", "main", branch, cwd=origin).splitlines()[0]
-        commit = self.world.git("commit-tree", tree, "-p", "main", "-p", branch, "-m", f"Merge #{PR}", cwd=origin)
-        self.world.git("update-ref", "refs/heads/main", commit, cwd=origin)
+        branch, base = self.world.branch, self.world.base
+        tree = self.world.git("merge-tree", "--write-tree", base, branch, cwd=origin).splitlines()[0]
+        commit = self.world.git("commit-tree", tree, "-p", base, "-p", branch, "-m", f"Merge #{PR}", cwd=origin)
+        self.world.git("update-ref", f"refs/heads/{base}", commit, cwd=origin)
         self.state = "MERGED"
 
     # -- the runner ------------------------------------------------------------
@@ -226,6 +246,11 @@ class FakeGh:
         self.gh.append(list(cmd))
         if cmd[1:3] == ["api", "graphql"]:
             return self.issues(cmd, **kwargs)
+        if cmd[1] in ("issue", "label", "repo"):
+            if f"{cmd[1]} {cmd[2]}" in self.refuse:
+                return subprocess.CompletedProcess(cmd, 1, "", "gh: Bad Gateway (HTTP 502)")
+            rc, out, err = getattr(self, f"_{cmd[1]}_{cmd[2]}")(cmd)
+            return subprocess.CompletedProcess(cmd, rc, out, err)
         assert cmd[1] == "pr", cmd
         rc, out, err = getattr(self, f"_pr_{cmd[2]}")(cmd)
         return subprocess.CompletedProcess(cmd, rc, out, err)
@@ -234,7 +259,35 @@ class FakeGh:
         assert cmd[3:7] == ["--head", self.world.branch, "--state", "all"], cmd
         if "list" in self.refuse:
             return (1, "", "gh: Bad Gateway (HTTP 502)")
-        return ok([{"number": PR, "url": PR_URL, "state": self.state}] if self.exists else [])
+        return ok([{"number": PR, "url": PR_URL, "state": self.state, "baseRefName": self.base}] if self.exists else [])
+
+    def _issue_view(self, cmd: list[str]) -> Response:
+        labels = [{"name": name} for name in self.issue_labels]
+        return ok({"number": int(cmd[3]), "state": self.issue_state, "labels": labels})
+
+    def _issue_edit(self, cmd: list[str]) -> Response:
+        for flag, value in zip(cmd, cmd[1:], strict=False):
+            if flag == "--remove-label":
+                self.issue_labels.remove(value)
+            elif flag == "--add-label":
+                assert value in self.repo_labels, f"the label {value} does not exist"
+                self.issue_labels.append(value)
+        return (0, "", "")
+
+    def _issue_close(self, cmd: list[str]) -> Response:
+        self.issue_state = "CLOSED"
+        return (0, "", "")
+
+    def _label_list(self, cmd: list[str]) -> Response:
+        search = cmd[cmd.index("--search") + 1]
+        return ok([{"name": name} for name in sorted(self.repo_labels) if search.lower() in name.lower()])
+
+    def _label_create(self, cmd: list[str]) -> Response:
+        self.repo_labels.add(cmd[3])
+        return (0, "", "")
+
+    def _repo_view(self, cmd: list[str]) -> Response:
+        return ok({"defaultBranchRef": {"name": self.default_branch}})
 
     def _pr_view(self, cmd: list[str]) -> Response:
         if "view" in self.refuse:
@@ -247,6 +300,7 @@ class FakeGh:
                 "mergeStateStatus": "DIRTY" if self.mergeable == "CONFLICTING" else "CLEAN",
                 "headRefOid": self.head(),
                 "headRefName": self.world.branch,
+                "baseRefName": self.base,
             }
         )
 
@@ -257,6 +311,8 @@ class FakeGh:
         return (0, "".join(f"{name}\n" for name in self.diff), "")
 
     def _pr_merge(self, cmd: list[str]) -> Response:
+        if self.retarget is not None:
+            self.base = self.retarget
         answer = self._take(self.merge_answers)
         if answer == "refuse":
             return (1, "", "GraphQL: Pull request is not mergeable (mergePullRequest)")
@@ -397,6 +453,12 @@ def test_github_is_asked_each_fact_once(env: Env, capsys) -> None:
         ["pr", "view"],
         ["pr", "checks"],
         ["pr", "merge"],
+        ["pr", "view"],
+        ["issue", "view"],
+        ["label", "list"],
+        ["label", "create"],
+        ["issue", "edit"],
+        ["repo", "view"],
         ["api", "graphql"],
         ["pr", "diff"],
     ]
@@ -1364,3 +1426,212 @@ def test_a_session_added_meanwhile_stays_in_the_kept_record(
     monkeypatch.setattr(cleanup_worktree, "remove_worktree", lambda work_dir: "refusing to remove it: no proof")
     assert finish(env, capsys)["status"] == "error"
     assert [entry["id"] for entry in sessions.read(record)[0]["sessions"]] == ["bbbb2222", "dddd4444"]
+
+
+# --------------------------------------------------------------------------- #
+# QS-540 — the PR's base
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture
+def integration_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
+    """A task cut from ``origin/integration``, whose PR goes to ``integration``; the main checkout on ``main``."""
+    return make_env(make_world(tmp_path, monkeypatch, base="integration"), monkeypatch)
+
+
+def test_the_default_base_labels_the_issue_and_closes_nothing(env: Env, capsys) -> None:
+    """AC-1, AC-4: an issue with no ``base:`` label gains ``base:main`` (the label made); GitHub closes it itself."""
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert "PR #7 is merged into main." in out["message"]
+    assert "Main checkout fast-forwarded to origin/main." in out["message"]
+    assert env.gh.issue_labels == ["kind:feature", "target:factory", "base:main"]
+    assert "base:main" in env.gh.repo_labels
+    assert env.gh.issue_state == "OPEN"
+    assert env.gh.calls("issue", "close") == []
+
+
+def test_a_labelled_issue_is_not_edited(env: Env, capsys) -> None:
+    env.gh.issue_labels.append("base:main")
+    env.gh.repo_labels.add("base:main")
+    finish(env, capsys)
+    assert env.gh.calls("issue", "edit") == [] and env.gh.calls("label") == []
+
+
+def test_a_merge_into_another_branch_closes_the_issue(integration_env: Env, capsys) -> None:
+    """AC-4: the main checkout on ``main`` is left with the warning; ``base:main`` replaced; the issue closed."""
+    env = integration_env
+    env.gh.issue_labels.append("base:main")
+    env.gh.repo_labels.add("base:main")
+    main_head = env.world.git("rev-parse", "HEAD")
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert "PR #7 is merged into integration." in out["message"]
+    assert "Warning: the main checkout is on 'main', not on integration: it was left as it is." in out["message"]
+    assert env.world.git("rev-parse", "HEAD") == main_head
+    assert env.gh.issue_labels == ["kind:feature", "target:factory", "base:integration"]
+    assert env.gh.calls("issue", "close") == [
+        ["gh", "issue", "close", str(ISSUE), "--comment", f"Merged into integration by #{PR}."]
+    ]
+    assert env.gh.issue_state == "CLOSED"
+    assert "Issue #42 closed: merged into integration." in out["message"]
+    assert "/release" not in out["message"]
+    assert_cleaned(env)
+
+
+def test_a_merge_into_another_branch_fast_forwards_a_checkout_on_it(integration_env: Env, capsys) -> None:
+    """AC-4: the main checkout on ``integration`` is fast-forwarded to ``origin/integration``."""
+    env = integration_env
+    env.world.git("checkout", "-q", "-b", "integration", "origin/integration")
+    out = finish(env, capsys)
+    assert "Main checkout fast-forwarded to origin/integration." in out["message"]
+    assert env.world.git("rev-parse", "HEAD") == env.world.git(
+        "rev-parse", "refs/heads/integration", cwd=env.world.origin
+    )
+    assert (env.world.main / "feature.txt").is_file()
+
+
+def test_an_issue_already_closed_is_not_closed_again(integration_env: Env, capsys) -> None:
+    """Review F-008: and the default branch is not read for it."""
+    integration_env.gh.issue_state = "CLOSED"
+    finish(integration_env, capsys)
+    assert integration_env.gh.calls("issue", "close") == []
+    assert integration_env.gh.calls("repo", "view") == []
+
+
+def test_a_pr_retargeted_during_the_wait_follows_its_new_base(integration_env: Env, capsys) -> None:
+    """Review F-013: the PR listed on ``main`` is merged into ``integration``; the finish follows the merged base."""
+    env = integration_env
+    env.gh.base, env.gh.retarget = "main", "integration"
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert "PR #7 is merged into integration." in out["message"]
+    assert env.gh.issue_labels == ["kind:feature", "target:factory", "base:integration"]
+    assert env.gh.issue_state == "CLOSED"
+
+
+def test_an_unreadable_merged_base_keeps_the_listed_one(integration_env: Env, capsys, monkeypatch) -> None:
+    env = integration_env
+    real = env.gh._pr_view
+    calls = {"n": 0}
+
+    def view(cmd: list[str]) -> Response:
+        if "baseRefName" in cmd[-1] and "headRefOid" not in cmd[-1]:
+            return (1, "", "gh: Bad Gateway (HTTP 502)")
+        calls["n"] += 1
+        return real(cmd)
+
+    monkeypatch.setattr(env.gh, "_pr_view", view)
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert "PR #7 is merged into integration." in out["message"]
+    assert any(line.startswith("Warning:") and "base" in line for line in out["done"])
+
+
+def test_the_release_is_suggested_only_for_the_default_base(integration_env: Env, capsys) -> None:
+    integration_env.gh.diff = ["custom_components/quiet_solar/home_model/load.py"]
+    out = finish(integration_env, capsys)
+    assert "/release" not in out["message"]
+    assert integration_env.gh.calls("pr", "diff") == []
+
+
+def test_another_default_branch_closes_a_merge_into_main(env: Env, capsys) -> None:
+    """D13: the default branch is read from GitHub, not taken for the setting."""
+    env.gh.default_branch = "develop"
+    out = finish(env, capsys)
+    assert env.gh.issue_state == "CLOSED"
+    assert "Issue #42 closed: merged into main." in out["message"]
+
+
+@pytest.mark.parametrize(
+    ("refused", "command"),
+    [
+        ("issue view", "gh issue edit 42 --add-label base:integration"),
+        ("label list", "gh label create base:integration"),
+        ("issue edit", "gh issue edit 42 --add-label base:integration"),
+        ("repo view", "gh issue close 42 --comment"),
+        ("issue close", "gh issue close 42 --comment"),
+    ],
+)
+def test_a_failed_label_or_close_is_a_warning(integration_env: Env, capsys, refused: str, command: str) -> None:
+    """D13: each failure is a ``Warning:`` line that names the command to run by hand; the clean-up goes on."""
+    env = integration_env
+    env.gh.refuse.add(refused)
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    warnings = [line for line in out["done"] if line.startswith("Warning:")]
+    assert any(command in line for line in warnings), warnings
+    assert_cleaned(env)
+
+
+def test_a_base_with_a_problem_skips_the_label_and_the_close(integration_env: Env, capsys) -> None:
+    """A PR retargeted by hand onto a task branch: no label, no close, a warning."""
+    env = integration_env
+    env.gh.base = "QS_12"
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert env.gh.calls("issue") == [] and env.gh.calls("label") == []
+    assert any(line.startswith("Warning:") and "QS_12" in line for line in out["done"])
+
+
+def test_the_conflict_advice_names_the_base(integration_env: Env, capsys) -> None:
+    integration_env.gh.mergeable = "CONFLICTING"
+    out = finish(integration_env, capsys)
+    assert "merge origin/integration into the branch in the implement session, and push" in out["message"]
+
+
+def test_the_protected_branches_are_never_deleted(env: Env) -> None:
+    """AC-7: ``main``, ``master``, the setting's base and the PR's base."""
+    module = env.module
+    for branch, setting, pr_base in (
+        ("main", "main", None),
+        ("master", "main", None),
+        ("beta-test", "beta-test", None),
+        ("integration", "main", "integration"),
+    ):
+        task = module.Task(
+            work_dir=env.world.work, main_dir=env.world.main, branch=branch, issue=ISSUE, setting=setting
+        )
+        with pytest.raises(module.Stop) as exc:
+            module._delete_remote_branch(task, [], pr_base)
+        assert "protected" in exc.value.message
+    assert {"main", "QS_42"} <= env.world.origin_heads()
+
+
+@pytest.mark.real_task_base
+def test_the_setting_is_protected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    """AC-2: a worktree on the setting's base is not a task's."""
+    world = make_world(tmp_path, monkeypatch, settings=json.dumps({"base_branch": "beta-test"}))
+    world.git("push", "-q", "origin", "main:beta-test")
+    env = make_env(world, monkeypatch)
+    other = world.root / "repo-worktrees" / "beta"
+    world.git("fetch", "-q", "origin")
+    world.git("worktree", "add", "-q", "-b", "beta-test", str(other), "origin/beta-test")
+    out = finish(env, capsys, work_dir=other)
+    assert out["status"] == "error"
+    assert "not on a task branch" in out["message"]
+    assert env.gh.gh == []
+
+
+@pytest.mark.real_task_base
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("settings.json", '{"base_branch": "a..b"}'),
+        ("settings.json", '{"base_branch": "QS_12"}'),
+        ("settings.local.json", '{"base_branch": "main"}'),
+    ],
+)
+def test_a_bad_base_setting_stops_the_finish_before_anything(env: Env, capsys, name: str, content: str) -> None:
+    """AC-6: status ``error``, ``bad project settings`` naming the file, nothing touched."""
+    path = env.world.main / ".qs" / name
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(content)
+    rc = env.module.main(["--work-dir", str(env.world.work)])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 2
+    assert out["status"] == "error"
+    assert out["error"] == "bad project settings"
+    assert out["detail"].startswith(str(path))
+    assert env.gh.gh == []
+    assert_untouched(env)

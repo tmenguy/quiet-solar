@@ -109,6 +109,18 @@ def _task_names_without_reads(
         )
 
 
+@pytest.fixture(autouse=True)
+def _task_base_without_reads(
+    request: pytest.FixtureRequest, _add_scripts_qs_to_syspath: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QS-540: the in-process ``task_base.setting`` answers ``main`` with no file read and no git command —
+    unless the test carries the marker ``real_task_base``. A script run as a subprocess reads the real settings."""
+    if request.node.get_closest_marker("real_task_base") is None:
+        import task_base  # type: ignore[import-not-found]
+
+        monkeypatch.setattr(task_base, "setting", lambda main, names: "main")
+
+
 # --------------------------------------------------------------------------- #
 # QS-498 AC-17 — no test reaches a real session or the real sessions directory
 # --------------------------------------------------------------------------- #

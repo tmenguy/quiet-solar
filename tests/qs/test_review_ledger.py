@@ -3514,7 +3514,7 @@ def test_start_round_check_mode_needs_a_linear_history(led: Ledger, flags: tuple
 
 def test_text_only_reads_the_changed_paths(led: Ledger, mod: ModuleType) -> None:
     """C2: every changed path is text; a git error or no changed path is "not text-only"."""
-    ctx = mod._Ctx(led.repo, ISSUE)
+    ctx = mod._Ctx(led.repo, ISSUE, PROTECTED)
     base = _head(led.repo)
     assert mod._text_only(ctx, base, base) is False  # no changed path
     assert mod._text_only(ctx, base, base, empty=True) is True  # C8: nothing changed counts as text
@@ -3652,13 +3652,58 @@ def test_replay_qs471_ends_at_round_3(led: Ledger) -> None:
     assert [led.finding(fid)["state"] for fid in ("F-021", "F-022")] == ["rejected", "rejected"]  # never asked (D6)
 
 
+PROTECTED = frozenset({"main", "master"})
+
+
 def test_the_loop_refuses_the_default_branch(led: Ledger, mod: ModuleType) -> None:
     """The loop commits and pushes its branch: it never runs on `main`."""
     _git(led.repo, "checkout", "-q", "-b", "main")
     with pytest.raises(mod.LedgerError) as exc:
-        mod._branch(mod._Ctx(led.repo, ISSUE))
+        mod._branch(mod._Ctx(led.repo, ISSUE, PROTECTED))
     assert exc.value.code == 1
     assert "main" in exc.value.payload["error"]
+
+
+@pytest.mark.parametrize("branch", ["master", "beta-test"])
+def test_the_loop_refuses_every_protected_branch(led: Ledger, mod: ModuleType, branch: str) -> None:
+    """QS-540 AC-2: ``main``, ``master`` and the setting's base (``beta-test`` here)."""
+    _git(led.repo, "checkout", "-q", "-b", branch)
+    with pytest.raises(mod.LedgerError) as exc:
+        mod._branch(mod._Ctx(led.repo, ISSUE, protected=frozenset({"main", "master", "beta-test"})))
+    assert branch in exc.value.payload["error"]
+
+
+def test_the_context_needs_its_protected_branches(mod: ModuleType, tmp_path: Path) -> None:
+    """Review F-010: no default — a context always carries the setting's base."""
+    with pytest.raises(TypeError):
+        mod._Ctx(tmp_path, ISSUE)
+
+
+@pytest.mark.real_task_base
+def test_the_main_reads_the_setting(
+    led: Ledger, mod: ModuleType, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QS-540: the ledger's main protects the setting of the main checkout."""
+    from tests.qs.conftest import write_settings
+
+    write_settings(led.repo, {"base_branch": "beta-test"})
+    monkeypatch.setitem(mod._COMMANDS, "show", lambda ctx, args: {"protected": sorted(ctx.protected)})
+    assert mod.main(["show", "--issue", str(ISSUE), "--root", str(led.repo)]) == 0
+    assert json.loads(capsys.readouterr().out) == {"protected": ["beta-test", "main", "master"]}
+
+
+@pytest.mark.real_task_base
+def test_a_bad_setting_stops_the_ledger(led: Ledger, mod: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
+    """QS-540 AC-6: exit 2, ``bad project settings`` naming the file."""
+    from tests.qs.conftest import write_settings
+
+    path = write_settings(led.repo, {"base_branch": "a..b"})
+    with pytest.raises(SystemExit) as exc:
+        mod.main(["next-round", "--issue", str(ISSUE), "--root", str(led.repo)])
+    assert exc.value.code == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "bad project settings"
+    assert out["detail"].startswith(str(path))
 
 
 # ---------------------------------------------------------------------------

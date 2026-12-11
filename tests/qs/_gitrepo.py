@@ -41,9 +41,11 @@ class Repo:
             check=check,
         )
 
-    def setup(self, branch: str, directory: Path | str | None = None) -> subprocess.CompletedProcess[str]:
-        """The script for the task branch ``branch``, in ``directory`` (by default :attr:`worktrees`)."""
-        return self.run(branch, str(self.worktrees if directory is None else directory))
+    def setup(
+        self, branch: str, directory: Path | str | None = None, base: str = "main"
+    ) -> subprocess.CompletedProcess[str]:
+        """The script for the task branch ``branch`` on ``base``, in ``directory`` (by default :attr:`worktrees`)."""
+        return self.run(branch, str(self.worktrees if directory is None else directory), base)
 
     def run(self, *args: str) -> subprocess.CompletedProcess[str]:
         """The script with raw arguments."""

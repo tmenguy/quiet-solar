@@ -33,7 +33,7 @@ Read `docs/workflow/project-rules.md`[[ " and\n`docs/workflow/project-context.md
 ### 1. Load the story
 
 Read `[[ task_story ]]` completely: it is your spec. Then look at the
-branch (`git status`, `git diff origin/main...HEAD`): normally
+branch (`git status`, `git diff [[ base_ref ]]...HEAD`): normally
 `[[ task_branch ]]` holds the committed story and nothing else. Changes
 already there are an earlier session's work on this story: read them and
 carry on from them.

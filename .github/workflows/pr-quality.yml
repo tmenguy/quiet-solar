@@ -1,8 +1,10 @@
 name: PR Quality Gate
 
+# Every PR, whatever its base (QS-540 D12): a task may be based on another
+# branch than the default one, and its PR is merged on a green run of these
+# checks.
 on:
   pull_request:
-    branches: [main]
     types: [opened, synchronize, reopened]
 
 # Every check is a job of `scripts/qs/quality_gate.py --ci <job>`: the
@@ -187,8 +189,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # The change set is origin/main...HEAD — the fetch must reach
-          # the merge base.
+          # The change set is the PR's base (origin/$GITHUB_BASE_REF)...HEAD
+          # — the fetch must reach the merge base.
           fetch-depth: 0
           # A third-party package is installed below: don't leave the
           # token in the git credential store. The lane check reads
