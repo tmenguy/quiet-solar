@@ -1,0 +1,542 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "c2c170d403c15244ee2198195fc11c70b077095f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:118",
+      "title": "[discuss] A base name may hold shell metacharacters, rendered unquoted into the agents' git commands",
+      "note": "This only happens with a hostile or mistyped label, not in normal use. There are two fixes. (a) Narrow D2 / the base_problem Contract to a safe character set such as [A-Za-z0-9._/-]. That changes a Decision that took git's own rules on purpose. (b) Keep D2 and quote the base everywhere it is written: the two templates, the finish_task._record_base hints (edit/create) and the setup_task.resolve_base remedy. Which one?",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/render_agents.py:244",
+      "reproduces_when": "the task's issue carries a hand-made or hostile label such as base:a$(id) (git check-ref-format accepts $ ( ) ; | and backticks). A bound render (next_step.py -> build_render_context -> of_task, with no on_origin check) writes `git diff origin/a$(id)...HEAD` into _implement.md.j2:36, and `git fetch origin ...` / `git show ...` into _planner.md.j2:40-41",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:118",
+      "title": "base_problem crashes on a NUL or a lone surrogate instead of refusing the value",
+      "note": "Real, but it needs a malformed hand-edited settings value. The run stops with a traceback, so the settings stop and D15's fallback never happen. The fix: refuse NUL and lone surrogates the way _is_path (project_settings.py:203) already does, or catch ValueError.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:135-140",
+      "reproduces_when": ".qs/settings.json holds {\"base_branch\": \"a\\u0000b\"} or {\"base_branch\": \"\\ud800\"}; subprocess.run raises ValueError / UnicodeEncodeError, and only OSError is caught",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:572",
+      "title": "[discuss] setup --new silently drops a base: label passed in --labels",
+      "note": "The setup agent passes --base and never puts base: in --labels, so this needs a hand-written call. There are two fixes, and they behave differently: take a base: entry in --labels as --base, or refuse it with exit 2 (bad base branch). Which one?",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:572-578",
+      "reproduces_when": "setup_task.py --new --title T --body-file F --labels kind:bug,target:factory,base:develop with no --base: base:develop is dropped and the issue is filed and cut on the setting's base",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/finish_task.py:680",
+      "title": "The release suggestion compares the PR base with DEFAULT_BASE_BRANCH, not the project's setting",
+      "note": "Refuted: the story's finish_task Contract says the release suggestion is printed only when the PR's base is DEFAULT_BASE_BRANCH, 'the branch release.py works on'. release.py (lines 105, 112, 170) does ship main only.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/finish_task.py:680",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:146",
+      "title": "base_branch duplicates project_prefix's tracked-only read",
+      "note": "Duplicates project_settings.project_prefix (project_settings.py:98-115). Both run the same steps: read the tracked file with _read_object, check the value, read the local file and ignore its errors, refuse the key there with the same message. Only the key, the check and the default differ. Factor this into one helper such as _tracked_only(main, key, check, default). task_base.setting (task_base.py:67) also rebuilds the tracked file's path itself to raise its task-branch error; it could pass that check to the helper instead.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:157-171",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/task_base.py:74",
+      "title": "require_setting copies require_names's stop block",
+      "note": "Duplicates the stop block of task_names.require_names (task_names.py:212-221): stop_fields(exc), print(json.dumps(fields, indent=2)), the error line on stderr, SystemExit(2), even the local `import sys  # noqa: PLC0415`. Extract one task_names helper, e.g. stop(exc) -> NoReturn, and call it from both.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/task_base.py:81-89",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:348",
+      "title": "The 'is base:<base> the only base: label' test is written three times",
+      "note": "Duplicates task_base.set_label (task_base.py:156-159), which already computes the other base: labels and skips an edit that changes nothing. setup_task.resolve_base (348-351) and finish_task._record_base (437-438) repeat that test only to decide whether to call ensure_label. Add one task_base helper that returns the edited labels or 'no change', or that runs ensure_label itself.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:348-351",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/finish_task.py:448",
+      "title": "The finish reads the default branch before checking the issue is still open",
+      "note": "Cheaper: _record_base already holds the issue's state (line 429), but it runs `gh repo view --json defaultBranchRef` first (448) and only checks that state afterwards (459). Return when data['state'] is not OPEN before that call. The result is the same, and the usual merge into the default branch (issue already closed by Fixes #N) saves one network call and a pointless warning when the call fails.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/finish_task.py:448-460",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:327",
+      "title": "The setup asks origin twice in a row for an existing issue",
+      "note": "Cheaper: when the branch is not local, branch_exists (task_base.py:201) runs `git ls-remote --heads origin refs/heads/<branch>`. Right after it, check_on_origin -> on_origin (task_base.py:182) runs a second ls-remote for refs/heads/<base>. One `git ls-remote --heads origin refs/heads/<branch> refs/heads/<base>` would give both answers in one round trip and still run before the fetch. Your call: the story's Risks accept 'two network reads', and the Contract names branch_exists and on_origin with their own git commands, so merging them changes the setup's Contract steps.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:327-347",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: one git ls-remote for the branch and the base"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:129",
+      "title": "_Ctx.protected's default has no production user",
+      "note": "Leftover: the only production constructor (review_ledger.py:1862) always passes task_base.protected(setting). The default frozenset(ALWAYS_PROTECTED) is used only by the four _Ctx(...) calls in tests/qs/test_review_ledger.py. Make the field required and have those tests pass it. The story's implementer note (R2) asked for the default only to keep those test calls working.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1862",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/task_base.py:150",
+      "title": "set_label removes an unrelated label when a base: label holds a comma",
+      "note": "Raised to should-fix: it is real, but it needs a hand-made base: label holding a comma. That one gh argument removes base:a and the unrelated label b. The same path runs in _record_base. Fix: refuse such a label with a message, or remove it through the API instead of --remove-label.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/task_base.py:157-162",
+      "reproduces_when": "the issue carries a hand-made label base:a,b (from_labels refuses it) and an unrelated label b, and the user runs setup_task.py N --base integration with no branch yet: set_label passes --remove-label base:a,b, which gh splits on the comma (D2's own reason for refusing commas)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/task_base.py:92",
+      "title": "Label case is not handled when reading or creating base: labels",
+      "note": "Raised to should-fix for the hand-labelled Base:<x> case, which needs a label edited by hand. The 'over 100 --search hits' part of the finding is far-fetched. Fix: match the base: prefix case-insensitively, and refuse a label whose prefix case differs.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/task_base.py:98",
+      "reproduces_when": "the issue is hand-labelled Base:integration before setup: from_labels's case-sensitive startswith('base:') sees no base, the task silently takes the setting, and set_label adds base:main beside it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/finish_task.py:793",
+      "title": "The PR's base is read before the CI wait, so a retarget during the wait is missed",
+      "note": "Raised to should-fix: it needs the PR to be retargeted at the same moment the finish waits, a case the story does not claim to handle. D5 says the merged PR's own base. Fix: read baseRefName again after the merge (or from the evaluate result) before after_merge.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/finish_task.py:793-808",
+      "reproduces_when": "the finish waits for CI (pr_ready.evaluate with --wait) and the PR is retargeted on GitHub from main to integration during the wait: the merge goes to integration, but after_merge sets base:main, does not close the issue, and fast-forwards against origin/main",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_base_branch_guard.py:33",
+      "title": "The base guard misses HEAD:main, refs/heads/main, --base=main and split git lines",
+      "note": "No runtime scenario: it is about how strong the guard is. The guard implements exactly the Design's list of patterns and bounds, and D8 rejected a guard that parses the git and gh calls.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_render_agents.py:986",
+      "title": "No test covers a bound render whose fetched labels give the base (AC-3's next_step path)",
+      "note": "next_step.py:108 calls build_render_context without labels, so it takes the fetch path (render_agents.py:233-244). The base tests pass labels directly, and the only fetch-path base test is the failed lookup (986). Add one test that stubs fetch_issue_fields to return base:integration and asserts base_ref == origin/integration. The code itself meets AC-3.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_render_agents.py:959-964",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ]
+}
