@@ -1,0 +1,227 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "5ca6ee5ca05eba87ec1c591850b035191f44fd1e",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_prompts_match_code.py:228",
+      "title": "New test re-types the list of prompts that ask \"Close this session?\" and the whitespace collapse",
+      "note": "Duplicates: test_keep_it_open_says_when_the_session_goes (tests/qs/agents/test_prompts_match_code.py:214) already builds the same askers list, [f\"{stem}.md\" for stem in (*FINISH_OFFERERS, \"qs-finish-task\")] + [\"commands/finish-task.md\"], and does the same per-prompt collapse. Line 228 copies both. Fix: move the list into a module-level constant (for example CLOSE_ASKERS) next to FINISH_OFFERERS (line 121) and use it in both tests, so the QS-498 and QS-536 checks cover the same prompts.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_prompts_match_code.py:214",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": ".claude/commands/finish-task.md:17-21",
+      "title": "SHELL_RESET says \"right after printing `message`\" but the command prints the sub-agent's final message, not a `message` field",
+      "note": "Refuted: the words 'before any other tool call' (line 19-20) fix when the reset runs, however 'printing `message`' is read. No tool call sits between printing the final message and the question, so an agent following the text as written runs `true` before the close. At worst the agent prints the message twice, which is cosmetic. The sentence is the SHELL_RESET Contract and must stay word for word. AC-3's anchor for this file ('print its final message as it is.') is met. Plan review R1-10 already settled this.",
+      "verdict": "REFUTED",
+      "evidence": ".claude/commands/finish-task.md:19",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-finish-task.md.j2:38-42",
+      "title": "[discuss] qs-finish-task run as the one-shot sub-agent of /finish-task may spend the reset itself",
+      "note": "Harmless even if it happens. The sub-agent's `true` is a no-op, the parent still runs its own `true` before the question, and the close then works. The worst case is a stray line about the refusal in the printed answer. Decision for the user (tagged [discuss]): (a) extend the D6 clause so it also covers the /finish-task command (for example '…the session that spawned you, the implement session or /finish-task…'), or (b) leave it as it is.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/qs-finish-task.md.j2:34-40",
+      "reproduces_when": "the user types /finish-task (the request is passed verbatim, with no start command: .claude/commands/finish-task.md:15-16), the finish removes the worktree, and the sub-agent does not see itself in 'Usually you are a sub-agent of the implement session … Its prompt gives you the command', so it follows The loop's done bullet and runs `true` itself",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:102-114",
+      "title": "An answer with no JSON block after a removed worktree skips the reset",
+      "note": "Not verified. It needs the sub-agent to break its required answer format after a `done`, and reading cannot show that happening. The behaviour is unchanged by this PR (_macros.md.j2:114). The only effect is one refused command at the user's next request, after which the shell works again, and nothing is lost.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/agents/test_prompts_match_code.py:226-235",
+      "title": "The asker list is hard-coded, and the retry check matches only three exact phrasings",
+      "note": "Future-proofing with no runtime scenario. The three phrasings are the ones AC-2 names. Building the list from every rendered prompt that contains 'Close this session?' would fit with C-1's shared constant.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:100",
+      "title": "The edited done bullet leaves one 110-character line among ~70-character lines",
+      "note": "Cosmetic only: the line is not re-wrapped. The rendered prompt and the whitespace-collapsed tests are unaffected.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ]
+}
