@@ -20,6 +20,31 @@
         "F-009": "new",
         "F-010": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "cfc411594e055a8e142fa78425a90b73c6509249",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-007": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved"
+      }
     }
   ],
   "findings": [
@@ -39,7 +64,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -54,6 +79,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_traces.py:250"
         }
       ]
     },
@@ -73,7 +104,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -88,6 +119,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_traces.py:255"
         }
       ]
     },
@@ -107,7 +144,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -122,6 +159,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/utils.py:173"
         }
       ]
     },
@@ -141,7 +184,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -156,6 +199,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_traces.py:189"
         }
       ]
     },
@@ -243,7 +292,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -258,6 +307,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Refuse it: project_terms refuses a term in which the standalone prefix appears; the error names the term, the prefix it contains, and the file"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_settings.py:137"
         }
       ]
     },
@@ -311,7 +366,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -326,6 +381,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_traces.py:172"
         }
       ]
     },
@@ -345,7 +406,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -360,6 +421,284 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix the doc: an absent baseline always exits 1 until --lower writes it; the output's message itself says to run --lower to create the baseline"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/quality-gate.md:130"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_traces.py:137",
+      "title": "An unreadable directory is skipped silently and --lower drops its files from the baseline",
+      "note": "os.walk is called without onerror, so a scandir error on a subdirectory is ignored. Its files count 0 instead of stopping with 'unreadable file' as the Contract does for an unreadable pipeline file. This needs an unreadable directory, which the story does not claim to handle (same grade as F-002), so should-fix. The fix's onerror must still ignore a missing fixed directory (FileNotFoundError on the base, e.g. no .claude/commands).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_traces.py:137",
+      "reproduces_when": "a subdirectory of a part (e.g. scripts/qs/sub/, holding files listed in the baseline) is chmod 000: the check passes with 'lowerable' notes, and --lower writes a baseline without those files",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:134",
+      "title": "Two terms that differ only in spacing are both accepted and count every match twice",
+      "note": "Decision: the project_terms Contract says only 'no two are equal ignoring case', which these two terms satisfy. Options: (a) collapse runs of spaces before the duplicate check and widen the Contract's duplicate rule; (b) keep the Contract as written. The Unicode .lower() remark ('Énergie'/'énergie' refused) matches the Contract as written and is not a defect.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:134",
+      "reproduces_when": "project_terms [\"Big Corp\", \"Big  Corp\"]: both pass the term.lower() duplicate check, and term_pattern (project_traces.py:150) compiles both to Big\\s+Corp, so each occurrence counts 2",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: refuse a term with a run of two or more whitespace characters (a space already matches any run), so such a pair cannot exist; the error names the term"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/utils.py:180",
+      "title": "atomic_write's umask probe briefly sets the process umask to 0",
+      "note": "The umask(0)/umask(umask) window is real, but no caller writes while another thread creates files. render_agents runs after context.py's thread pool has closed, and project_traces has no threads. So this is latent: nice-to-have. The loss of +x on an existing target is what the docstring and the Contract ('the mode of a plain file', 0o666 less the umask) state. No caller rewrites an executable.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/utils.py:180",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/project_traces.py:333",
+      "title": "A refused --lower says counts would rise when only a new file is the cause, and its notes say to run --lower",
+      "note": "Harmless: the refusal writes nothing, and the lines above it already list n.md as 'not in the baseline' with its traces. Both the message and the per-file note are the Contract's exact text output. Decision: (a) keep the Contract's wording; (b) change the refused message to cover a new file, and drop the '--lower' notes when --lower is refused. That is a Contract change.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_traces.py:333",
+      "reproduces_when": "baseline {a.py: 2}, a.py now counts 1, a new docs/workflow/n.md has one trace; --lower",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: a refusal names its cause (a rise, a new traced file, or both), and a refused --lower prints no note inviting --lower again; agents read this output"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_traces.py:223",
+      "title": "_stop copies the stop of task_names.stop",
+      "note": "Duplicates: task_names.stop (task_names.py:256-259) already prints the {error, detail} object with json.dumps(indent=2) on stdout and 'error: <error>: <detail>' on stderr, then gives exit 2. project_traces._stop (lines 223-226) writes the same thing again for bad baseline, unreadable file and baseline not written. A task_names.stop_with(error, detail), which stop() calls with stop_fields(exc), would give main one stop helper; main would return its .code.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/task_names.py:256",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "PR #551 body",
+      "title": "The PR body names is_prefix and gives the fresh measurement as a template",
+      "note": "The PR body's Summary lists 'is_prefix', but the method is TaskNames.prefix_in (task_names.py:123). The AC-1 record is wrong on that name. The per-term totals are in the body, and its perl command is a TERM template: writing it out literally (find plus perl) would make the AC-1 record reproducible as written.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/task_names.py:123",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/project_traces.py:148",
+      "title": "[discuss] A term made only of digits matches inside past-task references",
+      "note": "This follows D2 as written. The term is not touched by a letter or digit, and D5 sets references apart only for the prefix. The Contract allows a term of digits only ('an ASCII letter or digit'). No shipped term is affected. Decision: (a) require each term to hold an ASCII letter (a Contract change); (b) keep D2 as is.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_traces.py:151",
+      "reproduces_when": "project_terms [\"17\"] and a pipeline line 'see ZZ-17': 1 term trace and 1 past-task reference",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: each term must hold an ASCII letter (same family as F-007 and F-012: one validation rule, the error names the term)"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/quality-gate.md:129",
+      "title": "With --json and no baseline, the output does not say to run --lower as the doc promises",
+      "note": "With --json, main returns at line 314, before the 'no baseline:' line (322-323). Only the text output gives that hint. Nothing goes wrong: the JSON says baseline_found false and ok false, and the doc's next bullet says --lower writes the baseline. Fix: say 'its text output' at quality-gate.md:131. The sentence came from F-010's fix, and F-010's exit-code issue itself is resolved.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_traces.py:314",
+      "reproduces_when": "python scripts/qs/project_traces.py --json on a tree without .qs/traces-baseline.json",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
