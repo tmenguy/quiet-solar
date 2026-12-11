@@ -85,6 +85,19 @@
         "F-027": "resolved",
         "F-028": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "4c189c50a7008f70fbe398dd2a75ccdbd8812094",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-033": "new",
+        "F-034": "new",
+        "F-035": "new"
+      }
     }
   ],
   "findings": [
@@ -1323,6 +1336,108 @@
           "from": "open",
           "to": "rejected",
           "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-033",
+      "round": 4,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:150",
+      "title": "[discuss] The _HEAD suffix rule does not match git's set of pseudo-refs",
+      "note": "Decision: AUTO_MERGE, MERGE_AUTOSTASH and BISECT_EXPECTED_REV still pass the check, and the quality gate's bare-name fallback can read them as git's own files. This only happens with a base that has one of those names, so it is should-fix. Options: (a) extend D2 and the base_problem Contract to refuse those root-ref names too, for example every all-caps name made only of letters and underscores; (b) keep D2 as written now. Refusing release_head is what D2 says, so the 'too wide' part asks for no change.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:150",
+      "reproduces_when": ".qs/settings.json holds \"base_branch\": \"AUTO_MERGE\" (a branch of origin), origin/AUTO_MERGE does not resolve locally, and a conflicted merge has left .git/AUTO_MERGE: base_problem returns None (line 150 only tests the _HEAD suffix), and quality_gate._resolve_base_ladder (quality_gate.py:1211) falls back to the bare name, which git resolves to .git/AUTO_MERGE",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-034",
+      "round": 4,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/project-settings.md:123",
+      "title": "The doc says HEAD is refused in any case but not that _HEAD names are",
+      "note": "Downgraded: the doc puts 'in any case' only on HEAD, while the code (project_settings.py:150) and D2 also refuse a _HEAD suffix in any case. The effect is harmless: the setting is refused at once with a clear message, and nothing runs or is lost. Fix: add 'in any case' to the _HEAD clause.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/project-settings.md:123",
+      "reproduces_when": "a user sets \"base_branch\": \"release_head\" after reading line 123; project_settings.py:150 refuses it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-035",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:147",
+      "title": "base_problem lets a name whose first component is HEAD through (HEAD/x), which no clone can track",
+      "note": "Lines 147-151 compare only the whole name, so HEAD/x and head/x pass. This needs an origin branch whose first component is HEAD, and such a branch already breaks git fetch for every clone. The setup fails after labelling, and D4 lets a corrected re-run through, so this is should-fix, not must-fix. Fixing it adds a rule to D2 and the base_problem Contract. Options: (a) also refuse a first component equal to HEAD in any case, with tests for HEAD/x and head/x; (b) leave it, since such an origin is already broken.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:147-151",
+      "reproduces_when": "origin has a branch HEAD/x and setup_task.py --base HEAD/x runs, or the setting or a base:HEAD/x label gives that base: base_problem returns None, check_on_origin passes and the issue is labelled. Then git fetch origin cannot create refs/remotes/origin/HEAD/x beside the file refs/remotes/origin/HEAD, so git branch QS_n origin/HEAD/x fails",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
