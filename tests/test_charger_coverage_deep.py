@@ -38,7 +38,9 @@ from custom_components.quiet_solar.const import (
 from custom_components.quiet_solar.ha_model.charger import (
     CHARGER_ADAPTATION_WINDOW_S,
     CHARGER_BOOT_TIME_DATA_EXPIRATION_S,
+    CHARGER_CHECK_REAL_POWER_WINDOW_S,
     CHARGER_CHECK_STATE_WINDOW_S,
+    CHARGER_STOP_CAR_ASKING_FOR_CURRENT_TO_STOP_S,
     QSChargerGeneric,
     QSChargerStates,
     QSChargerStatus,
@@ -8235,9 +8237,15 @@ class TestIsChargingPowerZeroGroupFallback:
 
 
 class TestIsCarChargedCombinedEscape:
-    """Tests for is_car_charged combined escape hatch at 100% target (Task 3)."""
+    """is_car_charged at a 100 % target: the strict end of the running charge (QS-538).
 
-    def _setup(self):
+    Rewritten by QS-538 (D1-D3): the energy calculus left the decision. With
+    `strict_full_target`, a 100 % target ends early only on a trusted raw SOC of 100 %
+    and a car that stopped asking current for `CHARGER_CHECK_REAL_POWER_WINDOW_S`; the
+    other callers keep ">= 98 % and zero power".
+    """
+
+    def _setup(self, raw_soc=100.0, stopped_10_min=True):
         hass = _make_hass()
         home = _make_home()
         ch = _create_charger(hass, home, name="EscCh")
@@ -8245,173 +8253,102 @@ class TestIsCarChargedCombinedEscape:
         _init_charger_states(ch)
         now = datetime.now(pytz.UTC)
         _plug_car(ch, car, now)
-        ch.is_car_stopped_asking_current = MagicMock(return_value=False)
-        return ch, now
+        car.get_car_charge_percent_raw_sensor = MagicMock(return_value=raw_soc)
+        car.is_soc_sensor_distrusted = MagicMock(return_value=False)
+        car.is_in_soc_estimation_mode = MagicMock(return_value=False)
 
-    def test_all_three_signals_agree_returns_charged(self):
-        """result_calculus>=100, current>=99, power_zero=True → charged."""
-        ch, now = self._setup()
+        def stopped(time, for_duration=CHARGER_STOP_CAR_ASKING_FOR_CURRENT_TO_STOP_S):
+            # the 20 min path is never met here: only the 10 min fast path can end it
+            return stopped_10_min if for_duration == CHARGER_CHECK_REAL_POWER_WINDOW_S else False
+
+        ch.is_car_stopped_asking_current = MagicMock(side_effect=stopped)
+        return ch, car, now
+
+    def _strict(self, ch, now, current_charge, target_charge=100):
+        return ch.is_car_charged(
+            now,
+            current_charge=current_charge,
+            target_charge=target_charge,
+            is_target_percent=True,
+            strict_full_target=True,
+        )
+
+    def test_raw_100_and_car_stopped_10_min_returns_charged(self):
+        ch, car, now = self._setup()
+
+        assert self._strict(ch, now, 99) == (True, 100)
+        car.get_car_charge_percent_raw_sensor.assert_called_once_with(now, tolerance_seconds=30 * 60)
+
+    def test_high_reading_alone_stays_capped(self):
+        """Raw 100 % read but the car did not stop asking: stay at 99."""
+        ch, _car, now = self._setup(stopped_10_min=False)
+
+        assert self._strict(ch, now, 100) == (False, 99)
+
+    def test_car_stop_unknown_stays_capped(self):
+        ch, _car, now = self._setup(stopped_10_min=None)
+
+        assert self._strict(ch, now, 99) == (False, 99)
+
+    @pytest.mark.parametrize("raw_soc", [95.0, 98.0, 99.0, None])
+    def test_raw_below_100_or_missing_stays_capped(self, raw_soc):
+        """No calculus, no 95 % / 98 % branch any more: only a raw 100 % opens the fast path."""
+        ch, _car, now = self._setup(raw_soc=raw_soc)
+
+        assert self._strict(ch, now, 98) == (False, 98)
+
+    @pytest.mark.parametrize("untrusted", ["distrusted", "estimation"])
+    def test_untrusted_soc_has_no_fast_path(self, untrusted):
+        ch, car, now = self._setup()
+        if untrusted == "distrusted":
+            car.is_soc_sensor_distrusted = MagicMock(return_value=True)
+        else:
+            car.is_in_soc_estimation_mode = MagicMock(return_value=True)
+
+        assert self._strict(ch, now, 99) == (False, 99)
+
+    def test_non_strict_keeps_98_and_zero_power(self):
+        """The agenda and person callers keep today's rule."""
+        ch, _car, now = self._setup(raw_soc=None, stopped_10_min=False)
         ch.is_charging_power_zero = MagicMock(return_value=True)
 
-        is_charged, result = ch.is_car_charged(
-            now,
-            current_charge=99,
-            target_charge=100,
-            is_target_percent=True,
-            result_calculus=102.0,
-        )
-        assert is_charged is True
-        assert result == 100
+        assert ch.is_car_charged(now, current_charge=98, target_charge=100, is_target_percent=True) == (True, 100)
+        assert ch.is_car_charged(now, current_charge=97, target_charge=100, is_target_percent=True) == (False, 97)
 
-    def test_calculus_none_stays_capped(self):
-        """No result_calculus → old behavior, capped at 99."""
-        ch, now = self._setup()
+    @pytest.mark.parametrize("power_zero", [False, None])
+    def test_non_strict_power_not_zero_stays_capped(self, power_zero):
+        ch, _car, now = self._setup()
+        ch.is_charging_power_zero = MagicMock(return_value=power_zero)
 
-        is_charged, result = ch.is_car_charged(
-            now,
-            current_charge=99,
-            target_charge=100,
-            is_target_percent=True,
-        )
-        assert is_charged is False
-        assert result == 99
-
-    def test_calculus_below_target_but_current_high_still_escapes(self):
-        """result_calculus < 100 but current >= 98 + power_zero → charged via sensor path."""
-        ch, now = self._setup()
-        ch.is_charging_power_zero = MagicMock(return_value=True)
-
-        is_charged, result = ch.is_car_charged(
-            now,
-            current_charge=99,
-            target_charge=100,
-            is_target_percent=True,
-            result_calculus=95.0,
-        )
-        # current >= 98 OR path triggers with power_zero=True
-        assert is_charged is True
-        assert result == 100
-
-    def test_calculus_below_target_and_current_low_stays_capped(self):
-        """result_calculus < 100 and current < 95 → both paths fail, stay capped."""
-        ch, now = self._setup()
-        ch.is_charging_power_zero = MagicMock(return_value=True)
-
-        is_charged, result = ch.is_car_charged(
-            now,
-            current_charge=90,
-            target_charge=100,
-            is_target_percent=True,
-            result_calculus=95.0,
-        )
-        assert is_charged is False
-        assert result == 90
-
-    def test_current_at_95_with_calculus_escapes(self):
-        """current_charge=95, calculus>=100, power_zero=True → charged via calculus path."""
-        ch, now = self._setup()
-        ch.is_charging_power_zero = MagicMock(return_value=True)
-
-        is_charged, result = ch.is_car_charged(
-            now,
-            current_charge=95,
-            target_charge=100,
-            is_target_percent=True,
-            result_calculus=102.0,
-        )
-        # (calculus>=100 and current>=95) path triggers
-        assert is_charged is True
-        assert result == 100
-
-    def test_current_below_95_without_high_calculus_stays_capped(self):
-        """current_charge=94, calculus>=100, power_zero=True → below both thresholds."""
-        ch, now = self._setup()
-        ch.is_charging_power_zero = MagicMock(return_value=True)
-
-        is_charged, result = ch.is_car_charged(
-            now,
-            current_charge=94,
-            target_charge=100,
-            is_target_percent=True,
-            result_calculus=102.0,
-        )
-        # current < 95 (calculus path) and < 98 (sensor path)
-        assert is_charged is False
-        assert result == 94
-
-    def test_power_not_zero_stays_capped(self):
-        """Power still flowing → stay capped."""
-        ch, now = self._setup()
-        ch.is_charging_power_zero = MagicMock(return_value=False)
-
-        is_charged, result = ch.is_car_charged(
-            now,
-            current_charge=99,
-            target_charge=100,
-            is_target_percent=True,
-            result_calculus=102.0,
-        )
-        assert is_charged is False
-        assert result == 99
-
-    def test_power_none_stays_capped(self):
-        """Power unknown → conservative, stay capped."""
-        ch, now = self._setup()
-        ch.is_charging_power_zero = MagicMock(return_value=None)
-
-        is_charged, result = ch.is_car_charged(
-            now,
-            current_charge=99,
-            target_charge=100,
-            is_target_percent=True,
-            result_calculus=102.0,
-        )
-        assert is_charged is False
-        assert result == 99
+        assert ch.is_car_charged(now, current_charge=99, target_charge=100, is_target_percent=True) == (False, 99)
 
     def test_other_call_sites_unaffected(self):
-        """Without result_calculus, 100% target still caps at 99 (backward compat)."""
-        ch, now = self._setup()
+        """Without strict_full_target, a 100 % read with power flowing caps at 99."""
+        ch, _car, now = self._setup()
+        ch.is_charging_power_zero = MagicMock(return_value=None)
 
-        # Simulate the check_load_activity call pattern (no result_calculus)
-        is_charged, result = ch.is_car_charged(
-            now,
-            current_charge=100,
-            target_charge=100,
-            is_target_percent=True,
-        )
-        # Without result_calculus, should cap at 99
-        assert is_charged is False
-        assert result == 99
+        assert ch.is_car_charged(now, current_charge=100, target_charge=100, is_target_percent=True) == (False, 99)
 
     def test_stopped_asking_current_still_overrides(self):
-        """is_car_stopped_asking_current=True still forces charged regardless of result_calculus."""
-        ch, now = self._setup()
+        """The 20 min path still forces charged near target, strict or not."""
+        ch, _car, now = self._setup(raw_soc=95.0)
         ch.is_car_stopped_asking_current = MagicMock(return_value=True)
 
-        is_charged, result = ch.is_car_charged(
-            now,
-            current_charge=95,
-            target_charge=100,
-            is_target_percent=True,
-            result_calculus=None,
-        )
-        assert is_charged is True
-        assert result == 100
+        assert self._strict(ch, now, 95) == (True, 100)
 
-    def test_non_100_target_unaffected_by_result_calculus(self):
-        """For targets < 100, result_calculus param has no effect."""
-        ch, now = self._setup()
+    def test_non_100_target_unaffected_by_strict_flag(self):
+        ch, _car, now = self._setup()
 
-        is_charged, result = ch.is_car_charged(
-            now,
-            current_charge=80,
-            target_charge=80,
-            is_target_percent=True,
-            result_calculus=85.0,
-        )
-        assert is_charged is True
-        assert result == 80
+        assert self._strict(ch, now, 80, target_charge=80) == (True, 80)
+        assert self._strict(ch, now, 79, target_charge=80) == (False, 79)
+
+    def test_result_calculus_parameter_is_gone(self):
+        ch, _car, now = self._setup()
+
+        with pytest.raises(TypeError):
+            ch.is_car_charged(
+                now, current_charge=99, target_charge=100, is_target_percent=True, result_calculus=102.0
+            )
 
 
 # =============================================================================

@@ -4318,6 +4318,8 @@ async def test_charger_state_control_methods(
         charger_device._check_charger_status = MagicMock(return_value=None)
         charger_device.is_charge_enabled = MagicMock(return_value=True)
         charger_device.is_charging_power_zero = MagicMock(return_value=True)
+        # QS-538: the zero-power fallback needs an offer of current over the whole window
+        charger_device._charge_offered_since = now - timedelta(hours=1)
         assert charger_device.is_car_stopped_asking_current(now) is True
 
         charger_device.get_charging_current = MagicMock(return_value=2)

@@ -207,15 +207,28 @@ async def test_real_sensor_path_not_estimating():
 
 
 async def test_pure_delta_result_calculus_clamped_to_100():
-    """N1 — the pure-delta accumulator value is clamped to <=100 before use."""
+    """N1 — the pure-delta accumulator value is clamped to <=100 before use.
+
+    QS-538 (D4): an estimated SOC has no fast end of a 100 % target, so the running
+    charge's callback now shows the 99 % cap; the clamp is checked on the accumulator.
+    """
     charger, car, now = _build_charger_and_car(no_sensor=True)
     car._computed_added_delta_soc_percent = 130.0  # already over 100 (long session)
     car._delta_soc_last_integration_time = now - timedelta(minutes=15)
     charger._compute_added_charge_update = MagicMock(return_value=10.0)
+    real_accumulate = car.accumulate_soc_delta
+    accumulated: list[float] = []
+
+    def accumulate(inc, time):
+        accumulated.append(real_accumulate(inc, time))
+        return accumulated[-1]
+
+    car.accumulate_soc_delta = accumulate
     result, _cont = await charger.constraint_update_value_callback_soc(
         _Ct(now, target_value=100.0), now, is_target_percent=True
     )
-    assert result == 100.0
+    assert accumulated == [100.0]
+    assert result == 99
 
 
 async def test_manual_override_on_healthy_car_does_not_suppress_fault_check():

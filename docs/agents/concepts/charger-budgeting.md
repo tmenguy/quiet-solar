@@ -4,7 +4,7 @@ slug: charger-budgeting
 kind: concept
 covers:
   - custom_components/quiet_solar/ha_model/charger.py
-last_verified: 2026-11-05
+last_verified: 2026-12-11
 ---
 
 # Charger Dynamic Budgeting — the tactical layer
@@ -601,6 +601,53 @@ place of the sensor is treated as trusted.
 `_probe_and_enforce_stopped_charge_command_state` is unchanged: QS still stops
 the charge, it just no longer claims the target is reached. The zero-power
 notification now also suggests unplugging and re-plugging the car.
+
+**The "zero power" fallback needs an offer of current (QS-538).**
+`is_car_stopped_asking_current(time, for_duration=20 min)` asks the charger
+status first ("car refuses": OCPP `SuspendedEV`, Wallbox `WAITING_FOR_CAR`) over
+`for_duration`. Without a status (or without status history) it used to fall back
+on "charge enabled + zero power over the window" — but `is_charge_enabled` ignores
+`for_duration` without a status and reads the pause switch *now*: right after a
+resume following a Quiet Solar pause it saw "switch on + zero average power" (the
+pause) and concluded "the car stopped", for every target, which closed the
+constraint and made the stop probe cut the charger again. The fallback is now
+consulted only when `_is_charge_offered_for(time, for_duration)`: Quiet Solar has
+offered current without interruption for the whole window. `_charge_offered_since`
+is posed (if `None`) by `_ensure_correct_state`'s steady "charge allowed and
+wanted" branch, whatever `probe_only` — a car that refuses from the start
+(`SuspendedEV`, `WAITING_FOR_CAR`, switch on at 0 W) counts as allowed. It is
+cleared by every change of `_expected_charge_state` (all go through
+`_set_expected_charge_state`: the budget in both directions, the QS-376 re-arm,
+the stop probe), by `_reset_state_machine()` / `reset()`, by the unplug block of
+`check_load_activity_and_constraints` (outside `if self.car:`: a charger whose car
+was taken elsewhere runs no `reset()`), and by the "not allowed but wanted"
+branch when `is_charge_enabled is False` (not on an unknown `None`). Two
+exceptions: the stop probe's cut **because the car stopped** keeps it
+(`keep_offer=True`), since the SOC callback of the same cycle — possibly after
+`stop_charge()`, whose switch stop is not blocking — must still see the stop; and
+a car reattribution without unplug (`detach_car()` / `attach_car()`) keeps it
+(D8: the tracker describes the charger; reattributions are frequent). The status
+path never reads the tracker.
+
+**End of a >= 100 % target in the running charge (QS-538).** A percent target of
+100 % or more is capped at `min(current_charge, 99)` (the constraint is met only
+at 99.5 %), so a 100 % reading alone never closes it. The SOC callback calls
+`is_car_charged(..., strict_full_target=True)`; it closes on path 1 (stopped
+asking for 20 min, with the QS-403 guard) or on the fast path
+`_is_full_car_stopped_asking_current`: a car attached, a trusted reading (not
+`is_soc_sensor_distrusted()`, not `is_in_soc_estimation_mode()`), a raw SOC
+sensor at >= 100 % (`get_car_charge_percent_raw_sensor(time, tolerance_seconds=30
+* 60)`, not `current_charge`, which the callback bounds by the calculus above
+99 %) and `is_car_stopped_asking_current(time,
+for_duration=CHARGER_CHECK_REAL_POWER_WINDOW_S) is True`. Without a trusted
+reading there is no fast path: only the 20 min path ends it. `result_calculus`
+is out of the decision (the parameter is gone; the callback still computes and
+logs it). The other callers keep their rules: the agenda removal
+(`check_load_activity_and_constraints`) `>= 98 %` read and zero power for 10 min,
+`_person_constraint_ends_this_cycle` its 1.2 % tolerance; only their path 1 sees
+the offer-gated fallback. Known limit: an OCPP charger that, full,
+stays in `Finishing` instead of `SuspendedEV` is no longer closed in the running
+charge until its deadline or the unplug.
 
 ### The filler is artificial: tagged, rebuilt on any chain change (QS-431)
 
