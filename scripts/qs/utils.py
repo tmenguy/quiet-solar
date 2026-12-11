@@ -10,9 +10,11 @@ git unusable). A script that departs from it says so in its docstring.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 import task_names  # type: ignore[import-not-found]
@@ -158,6 +160,33 @@ def is_worktree(work_dir: str | Path) -> bool:
 def output_json(data: dict) -> None:
     """Print ``data`` as pretty JSON to stdout."""
     print(json.dumps(data, indent=2))
+
+
+def atomic_write(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` as UTF-8 at once: a temporary sibling, then ``os.replace``; parents created.
+
+    The file gets the mode a plain ``open`` gives (``0o666`` less the
+    umask), not the ``0o600`` of a temporary file. Raises ``OSError``, or
+    ``ValueError`` for a text UTF-8 cannot encode (a lone surrogate); the
+    temporary file never outlives the call.
+    """
+    tmp: Path | None = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
+        tmp = Path(tmp_name)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        umask = os.umask(0)
+        os.umask(umask)
+        os.chmod(tmp, 0o666 & ~umask)
+        os.replace(tmp, path)
+    finally:
+        # The cleanup never masks the error in flight: missing_ok for a replaced temp, suppress for a directory
+        # whose mode changed mid-call.
+        if tmp is not None:
+            with contextlib.suppress(OSError):
+                tmp.unlink(missing_ok=True)
 
 
 def table_cell(text: str) -> str:

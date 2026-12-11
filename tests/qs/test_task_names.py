@@ -191,16 +191,33 @@ def test_a_session_name_with_too_many_digits_gives_none() -> None:
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize(("text", "found"), [("ZZ", True), ("zz", True), ("zZ", True), ("ZZZ", False), ("Z", False)])
-def test_is_prefix_ignores_case(text: str, found: bool) -> None:
-    assert _tn().TaskNames("ZZ").is_prefix(text) is found
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("ZZ", "ZZ"),
+        ("zz", "zz"),
+        ("zZ", "zZ"),
+        ("ZZ_SESSIONS_DIR", "ZZ"),
+        ("zz-17", "zz"),
+        ("Big zz", "zz"),
+        ("a.ZZ/b", "ZZ"),
+        ("ZZZ", None),
+        ("ZZTop", None),
+        ("aZZ", None),
+        ("Z", None),
+        ("acme", None),
+    ],
+)
+def test_prefix_in_finds_the_standalone_prefix_in_any_case(text: str, found: str | None) -> None:
+    """Review F-007: a term that holds the prefix would count its occurrences twice."""
+    assert _tn().TaskNames("ZZ").prefix_in(text) == found
 
 
-def test_is_prefix_is_ascii_case_only() -> None:
+def test_prefix_in_is_ascii_case_only() -> None:
     """The Kelvin sign lowers to ``k``; the ratchet's ASCII matching never takes it for one."""
-    assert _tn().TaskNames("KS").is_prefix("KS") is False
-    assert _tn().TaskNames("A.B").is_prefix("a.b") is True
-    assert _tn().TaskNames("A.B").is_prefix("axb") is False
+    assert _tn().TaskNames("KS").prefix_in("\u212aS") is None
+    assert _tn().TaskNames("A.B").prefix_in("x a.b") == "a.b"
+    assert _tn().TaskNames("A.B").prefix_in("axb") is None
 
 
 @pytest.mark.parametrize(

@@ -10,6 +10,7 @@ answer the default prefix whatever the tree.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -174,9 +175,12 @@ def test_no_baseline_fails_every_traced_file(tree: Path, capsys: pytest.CaptureF
 
 
 def test_an_empty_tree_without_baseline_still_says_so(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Review F-010: an absent baseline fails even with nothing traced, and the output says how to create it."""
     code, out, _ = run(tree, capsys)
     assert code == 1
-    assert "no baseline:" in out
+    assert out.splitlines()[0] == (
+        "no baseline: run python scripts/qs/project_traces.py --lower to create .qs/traces-baseline.json"
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -384,6 +388,27 @@ def test_the_pipeline_files_are_the_six_parts(tree: Path, capsys: pytest.Capture
     assert run(tree, capsys)[0] == 0
 
 
+def test_a_term_spelled_like_the_prefix_label_keeps_its_own_count(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Review F-001: the prefix and a term named ``prefix`` are told apart by rank, not by label."""
+    root = tmp_path / "tree"
+    write_settings(root, {"project_prefix": "ZZ", "project_terms": ["prefix", "acme"]})
+    put(root, "scripts/qs/a.py", "ZZ prefix acme\n")
+    _, data = run_json(root, capsys)
+    assert (data["prefix"], data["terms"]) == (1, {"prefix": 1, "acme": 1})
+    assert data["new_files"][0]["lines"] == [{"line": 1, "labels": ["prefix", "acme", "prefix"]}]
+
+
+def test_a_byte_order_mark_does_not_hide_a_reference(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Review F-009: a file that starts with a BOM and a past-task reference."""
+    target = tree / "scripts" / "qs" / "a.py"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"\xef\xbb\xbfZZ-17 x\n")
+    _, data = run_json(tree, capsys)
+    assert (data["prefix"], data["past_task_references"]) == (0, 1)
+
+
 def test_a_file_is_read_as_utf8_with_replacement(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
     target = tree / "scripts" / "qs" / "a.py"
     target.parent.mkdir(parents=True)
@@ -412,10 +437,60 @@ def test_terms_in_the_local_file_stop(tree: Path, capsys: pytest.CaptureFixture[
     _assert_stop(*run(tree, capsys, *mode), "bad project settings", "settings.local.json")
 
 
-def test_the_prefix_as_a_term_stops(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("term", ["zZ", "ZZ_SESSIONS_DIR", "zz-17"])
+def test_a_term_holding_the_prefix_stops(tmp_path: Path, capsys: pytest.CaptureFixture[str], term: str) -> None:
     root = tmp_path / "tree"
-    write_settings(root, {"project_prefix": "ZZ", "project_terms": ["acme", "zZ"]})
+    write_settings(root, {"project_prefix": "ZZ", "project_terms": ["acme", term]})
     _assert_stop(*run(root, capsys), "bad project settings", "settings.json")
+
+
+@pytest.mark.parametrize("mode", [[], ["--json"]])
+def test_an_unreadable_file_stops(tree: Path, capsys: pytest.CaptureFixture[str], mode: list[str]) -> None:
+    """Review F-002: a file that cannot be read is no rise: exit 2, the stop naming it."""
+    put_baseline(tree, {})
+    target = put(tree, "scripts/qs/a.py", "acme\n")
+    target.chmod(0)
+    try:
+        if os.access(target, os.R_OK):
+            pytest.skip("this user reads any file")
+        _assert_stop(*run(tree, capsys, *mode), "unreadable file", "scripts/qs/a.py")
+    finally:
+        target.chmod(0o644)
+
+
+def test_a_file_gone_before_its_read_stops(
+    tree: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    put_baseline(tree, {})
+    put(tree, "scripts/qs/a.py", "acme\n")
+
+    def gone(path: Path) -> str:
+        raise FileNotFoundError(2, "No such file or directory", str(path))
+
+    monkeypatch.setattr(_pt(), "read_text", gone)
+    _assert_stop(*run(tree, capsys), "unreadable file", "scripts/qs/a.py")
+
+
+def test_a_baseline_that_cannot_be_written_stops(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Review F-003: exit 2, no temporary file left in ``.qs/``."""
+    put(tree, "scripts/qs/a.py", "acme\n")
+    settings_dir = tree / ".qs"
+    settings_dir.chmod(0o555)
+    try:
+        if os.access(settings_dir, os.W_OK):
+            pytest.skip("this user writes anywhere")
+        _assert_stop(*run(tree, capsys, "--lower"), "baseline not written", BASELINE)
+        assert sorted(p.name for p in settings_dir.iterdir()) == ["settings.json"]
+    finally:
+        settings_dir.chmod(0o755)
+
+
+def test_the_baseline_gets_the_mode_of_a_plain_file(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    put(tree, "scripts/qs/a.py", "acme\n")
+    assert run(tree, capsys, "--lower")[0] == 0
+    umask = os.umask(0)
+    os.umask(umask)
+    assert (tree / BASELINE).stat().st_mode & 0o777 == 0o666 & ~umask
 
 
 @pytest.mark.parametrize(

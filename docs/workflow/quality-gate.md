@@ -127,8 +127,12 @@ a trace:
 
 - **The check** — `python scripts/qs/project_traces.py` (`--json` for
   one object) — exits 1 on a rise or a new traced file, printing every
-  traced line of each such file, and 0 otherwise; a count below its
-  baseline passes with a note asking for `--lower`. It reads the
+  traced line of each such file, and when there is no baseline file,
+  even with nothing traced (its output then says to run `--lower` to
+  create it); 0 otherwise. A count below its baseline passes with a
+  note asking for `--lower`. Exit 2 is a stop, `{"error", "detail"}`:
+  settings, a baseline or a `--root` that cannot be used, a pipeline
+  file that cannot be read, a baseline that cannot be written. It reads the
   settings and the baseline from the tree it checks (`--root`, by
   default its own repository). It runs as the test
   `tests/qs/test_project_traces.py::test_the_pipeline_is_within_its_baseline`:
@@ -141,8 +145,8 @@ a trace:
   names with its reason. Renaming or moving a traced file is one: move
   its entry by hand.
 - **Starting or resetting a baseline** — with no baseline file the check
-  fails every traced file; `--lower` then writes the file from today's
-  counts (creating `.qs/`). To reset one (after a change to
+  fails, every traced file listed; `--lower` then writes the file from
+  today's counts (creating `.qs/`). To reset one (after a change to
   `project_terms`, say), delete it and run `--lower`.
 
 ## The testmon baseline

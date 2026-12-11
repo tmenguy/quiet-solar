@@ -524,7 +524,7 @@ def test_the_terms_are_returned_in_file_order(main: Path, monkeypatch: pytest.Mo
     monkeypatch.setattr(subprocess, "run", no_call)
     write_settings(main, {"project_terms": ["widget", "Acme Corp", "acme_x", "w.json", "9"]})
     assert _ps().project_terms(main) == ["widget", "Acme Corp", "acme_x", "w.json", "9"]
-    assert _ps().project_terms(main, lambda text: False) == ["widget", "Acme Corp", "acme_x", "w.json", "9"]
+    assert _ps().project_terms(main, lambda text: None) == ["widget", "Acme Corp", "acme_x", "w.json", "9"]
 
 
 @pytest.mark.parametrize(
@@ -561,20 +561,32 @@ def test_a_term_the_caller_calls_the_prefix_is_refused(main: Path) -> None:
     ps = _ps()
     path = write_settings(main, {"project_terms": ["acme", "Zz"]})
     with pytest.raises(ps.SettingsError) as exc:
-        ps.project_terms(main, lambda text: text.lower() == "zz")
+        ps.project_terms(main, lambda text: "Zz" if "Zz" in text else None)
     assert str(exc.value).startswith(str(path))
-    assert "Zz" in str(exc.value)
+    assert '"Zz" holds Zz, the prefix of the task names' in str(exc.value)
     assert ps.project_terms(main) == ["acme", "Zz"]
 
 
 @pytest.mark.real_task_names
-def test_the_explicit_prefix_is_refused_as_a_term(main: Path) -> None:
+@pytest.mark.parametrize(("term", "held"), [("zz", "zz"), ("ZZ_SESSIONS_DIR", "ZZ"), ("big zz-17", "zz")])
+def test_a_term_holding_the_explicit_prefix_is_refused(main: Path, term: str, held: str) -> None:
+    """Review F-007: the error names the term, the prefix it holds, and the file."""
     import task_names  # type: ignore[import-not-found]
 
     ps = _ps()
-    write_settings(main, {"project_prefix": "ZZ", "project_terms": ["zz"]})
-    with pytest.raises(ps.SettingsError):
-        ps.project_terms(main, task_names.names(main=main).is_prefix)
+    path = write_settings(main, {"project_prefix": "ZZ", "project_terms": ["acme", term]})
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.project_terms(main, task_names.names(main=main).prefix_in)
+    assert str(exc.value).startswith(str(path))
+    assert f"{json.dumps(term)} holds {held}, the prefix of the task names" in str(exc.value)
+
+
+@pytest.mark.real_task_names
+def test_a_term_with_the_prefix_inside_a_word_is_accepted(main: Path) -> None:
+    import task_names  # type: ignore[import-not-found]
+
+    write_settings(main, {"project_prefix": "ZZ", "project_terms": ["ZZTop", "jazz"]})
+    assert _ps().project_terms(main, task_names.names(main=main).prefix_in) == ["ZZTop", "jazz"]
 
 
 @pytest.mark.real_task_names
@@ -582,9 +594,9 @@ def test_the_default_prefix_is_refused_as_a_term(main: Path) -> None:
     import task_names  # type: ignore[import-not-found]
 
     ps = _ps()
-    write_settings(main, {"project_terms": [task_names.PROJECT_PREFIX.lower()]})
+    write_settings(main, {"project_terms": [task_names.PROJECT_PREFIX.lower() + "-17"]})
     with pytest.raises(ps.SettingsError):
-        ps.project_terms(main, task_names.names(main=main).is_prefix)
+        ps.project_terms(main, task_names.names(main=main).prefix_in)
 
 
 @pytest.mark.parametrize("value", [["acme"], [], None])
@@ -596,6 +608,28 @@ def test_the_terms_in_the_local_file_name_it(main: Path, value: Any) -> None:
         ps.project_terms(main)
     assert str(exc.value).startswith(str(path))
     assert "project_terms cannot be set here" in str(exc.value)
+
+
+def test_read_object_reads_a_json_object(tmp_path: Path) -> None:
+    """Review F-004: the one reader of a JSON-object file, shared with the ratchet's baseline."""
+    ps = _ps()
+    path = tmp_path / "x.json"
+    assert ps.read_object(path) is None
+    path.write_bytes(b"\xef\xbb\xbf" + b'{"a": 1}')
+    assert ps.read_object(path) == {"a": 1}
+
+
+def test_read_object_takes_a_pairs_hook(tmp_path: Path) -> None:
+    ps = _ps()
+    path = tmp_path / "x.json"
+    path.write_text('{"a": 1, "a": 2}', encoding="utf-8")
+
+    def no_duplicate(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        raise ValueError("written twice")
+
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.read_object(path, object_pairs_hook=no_duplicate)
+    assert str(exc.value) == f"{path}: not valid JSON (written twice)"
 
 
 # --------------------------------------------------------------------------- #

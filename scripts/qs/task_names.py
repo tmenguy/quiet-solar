@@ -120,9 +120,12 @@ class TaskNames:
 
     # -- the prefix in a text (the guard of tests/qs/test_task_names.py, project_traces.py) ---------------
 
-    def is_prefix(self, text: str) -> bool:
-        """``text`` is the prefix, ignoring ASCII case only (the Kelvin sign is no ``k``)."""
-        return re.fullmatch(re.escape(self.prefix), text, re.IGNORECASE | re.ASCII) is not None
+    def prefix_in(self, text: str) -> str | None:
+        """The prefix as ``text`` writes it where no ASCII letter or digit touches it, in any ASCII case (the
+        Kelvin sign is no ``k``); ``None`` when ``text`` holds no such prefix. A term of the project that holds
+        one would count its occurrences twice (``project_settings.project_terms``)."""
+        found = re.search(rf"(?<![A-Za-z0-9]){re.escape(self.prefix)}(?![A-Za-z0-9])", text, re.IGNORECASE | re.ASCII)
+        return None if found is None else found.group(0)
 
     def standalone_prefix(self) -> re.Pattern[str]:
         """The prefix, case-sensitive, that no ASCII letter or digit touches: not inside ``<prefix>DataHandler``."""

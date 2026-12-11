@@ -26,10 +26,12 @@ or lowers the baseline is checked with its own files.
 
 Exit 0: every file is within its baseline (a count below it gives a note
 asking for ``--lower``). Exit 1: a count rose, a file outside the
-baseline has a trace (with no baseline file, every traced file), or
-``--lower`` refused. Exit 2: the settings, the baseline or ``--root``
-cannot be used; ``{"error", "detail"}`` on stdout and
-``error: <error>: <detail>`` on stderr.
+baseline has a trace, there is no baseline file (even with nothing
+traced: the output says to run ``--lower``), or ``--lower`` refused.
+Exit 2: the settings, the baseline or ``--root`` cannot be used, a
+pipeline file cannot be read or the baseline cannot be written;
+``{"error", "detail"}`` on stdout and ``error: <error>: <detail>`` on
+stderr.
 
 ``--lower`` rewrites the baseline with today's counts (the files at 0
 drop out), unless a count would rise or a file outside the baseline has
@@ -40,7 +42,7 @@ Usage::
 
     python scripts/qs/project_traces.py [--root DIR] [--lower] [--json]
 
-Standard library only, with ``project_settings`` and ``task_names``.
+Standard library only, with ``project_settings``, ``task_names`` and ``utils``.
 """
 
 from __future__ import annotations
@@ -52,13 +54,14 @@ import json
 import os
 import re
 import sys
-import tempfile
 from collections import Counter
 from pathlib import Path
 from typing import Any, NamedTuple
 
 import project_settings  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
+
+import utils  # type: ignore[import-not-found]
 
 BASELINE = ".qs/traces-baseline.json"
 LOWER = "python scripts/qs/project_traces.py --lower"
@@ -113,9 +116,10 @@ class BadBaseline(Exception):
 
 
 class FileTraces(NamedTuple):
-    """The traces of one file: ``(line, label)`` in line order, then label order; and its past-task references."""
+    """The traces of one file: ``(line, rank)`` in line order, then rank order — the rank of a term in
+    ``project_terms``, the number of terms for the prefix —; its past-task references and its lines."""
 
-    traces: list[tuple[int, str]]
+    traces: list[tuple[int, int]]
     references: int
     lines: list[str]
 
@@ -152,19 +156,20 @@ def count_text(text: str, names: Any, terms: list[tuple[str, re.Pattern[str]]]) 
     lines = text.split("\n")
     reference = names.past_task_reference()
     standalone = names.standalone_prefix()
-    found: list[tuple[int, int, str]] = []
+    found: list[tuple[int, int]] = []
     references = 0
     for number, line in enumerate(lines, 1):
         references += len(reference.findall(line))
-        found += [(number, len(terms), "prefix")] * len(standalone.findall(reference.sub(" ", line)))
+        found += [(number, len(terms))] * len(standalone.findall(reference.sub(" ", line)))
     starts = [match.start() for match in re.finditer("\n", text)] if terms else []
-    for rank, (term, pattern) in enumerate(terms):
-        found += [(bisect.bisect_left(starts, match.start()) + 1, rank, term) for match in pattern.finditer(text)]
-    return FileTraces([(number, label) for number, _, label in sorted(found)], references, lines)
+    for rank, (_, pattern) in enumerate(terms):
+        found += [(bisect.bisect_left(starts, match.start()) + 1, rank) for match in pattern.finditer(text)]
+    return FileTraces(sorted(found), references, lines)
 
 
 def read_text(path: Path) -> str:
-    with path.open(encoding="utf-8", errors="replace") as handle:  # universal newlines
+    """The text of ``path``: UTF-8 with replacement, a byte order mark dropped, universal newlines."""
+    with path.open(encoding="utf-8-sig", errors="replace") as handle:
         return handle.read()
 
 
@@ -172,7 +177,7 @@ def _no_duplicate(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     found: dict[str, Any] = {}
     for key, value in pairs:
         if key in found:
-            raise BadBaseline(f"the key {json.dumps(key)} is written twice")
+            raise ValueError(f"the key {json.dumps(key)} is written twice")
         found[key] = value
     return found
 
@@ -181,21 +186,11 @@ def read_baseline(root: Path) -> dict[str, int] | None:
     """The baseline of ``root``, ``None`` when its file does not exist; :class:`BadBaseline` when it is unusable."""
     path = root / BASELINE
     try:
-        text = path.read_bytes().decode("utf-8-sig")
-    except FileNotFoundError:
+        data = project_settings.read_object(path, object_pairs_hook=_no_duplicate)
+    except project_settings.SettingsError as exc:
+        raise BadBaseline(str(exc)) from None
+    if data is None:
         return None
-    except OSError as exc:
-        raise BadBaseline(f"{path}: cannot be read ({exc})") from None
-    except ValueError as exc:
-        raise BadBaseline(f"{path}: cannot be decoded as UTF-8 ({exc})") from None
-    try:
-        data = json.loads(text, object_pairs_hook=_no_duplicate)
-    except BadBaseline as exc:
-        raise BadBaseline(f"{path}: {exc}") from None
-    except (ValueError, RecursionError) as exc:
-        raise BadBaseline(f"{path}: not valid JSON ({exc})") from None
-    if not isinstance(data, dict):
-        raise BadBaseline(f"{path}: not a JSON object")
     for key, value in data.items():
         if part_of(key) is None:
             raise BadBaseline(f"{path}: {json.dumps(key)} is no pipeline file")
@@ -205,25 +200,24 @@ def read_baseline(root: Path) -> dict[str, int] | None:
 
 
 def write_baseline(root: Path, counts: dict[str, int]) -> None:
-    """Write ``counts`` as the baseline of ``root``, keys sorted, atomically (``.qs`` created when missing)."""
-    path = root / BASELINE
-    path.parent.mkdir(exist_ok=True)
-    text = json.dumps(dict(sorted(counts.items())), indent=2) + "\n"
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False, suffix=".tmp") as handle:
-        handle.write(text)
-    os.replace(handle.name, path)
+    """Write ``counts`` as the baseline of ``root``, keys sorted, at once (``.qs`` created when missing); raises
+    ``OSError``."""
+    utils.atomic_write(root / BASELINE, json.dumps(dict(sorted(counts.items())), indent=2) + "\n")
 
 
-def _labels(traces: list[tuple[int, str]]) -> dict[int, list[str]]:
-    by_line: dict[int, list[str]] = {}
-    for number, label in traces:
-        by_line.setdefault(number, []).append(label)
+def _ranks(traces: list[tuple[int, int]]) -> dict[int, list[int]]:
+    """The ranks of ``traces``, by line."""
+    by_line: dict[int, list[int]] = {}
+    for number, rank in traces:
+        by_line.setdefault(number, []).append(rank)
     return by_line
 
 
-def _shown(labels: list[str]) -> str:
-    counted = Counter(labels)
-    return ", ".join(label if counted[label] == 1 else f"{label} ×{counted[label]}" for label in dict.fromkeys(labels))
+def _shown(ranks: list[int], labels: list[str]) -> str:
+    counted = Counter(ranks)
+    return ", ".join(
+        labels[rank] if counted[rank] == 1 else f"{labels[rank]} ×{counted[rank]}" for rank in dict.fromkeys(ranks)
+    )
 
 
 def _stop(error: str, detail: str) -> int:
@@ -245,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
         if not root.is_dir():
             raise project_settings.DirectoryNotFound(f"{root}: directory not found")
         names = task_names.names(main=root)
-        terms = [(term, term_pattern(term)) for term in project_settings.project_terms(root, names.is_prefix)]
+        terms = [(term, term_pattern(term)) for term in project_settings.project_terms(root, names.prefix_in)]
     except project_settings.SettingsError as exc:
         return task_names.stop(exc).code
     try:
@@ -253,13 +247,16 @@ def main(argv: list[str] | None = None) -> int:
     except BadBaseline as exc:
         return _stop("bad baseline", str(exc))
 
-    files = pipeline_files(root)
+    labels = [term for term, _ in terms] + ["prefix"]
     traced: dict[str, FileTraces] = {}
     parts = {part.label: {"files": 0, "files_with_traces": 0, "traces": 0, "past_task_references": 0} for part in PARTS}
-    term_totals = {term: 0 for term, _ in terms}
-    prefix_total = 0
-    for path, part in files:
-        result = count_text(read_text(root / path), names, terms)
+    totals = [0] * len(labels)
+    for path, part in pipeline_files(root):
+        try:
+            text = read_text(root / path)
+        except OSError as exc:
+            return _stop("unreadable file", f"{root / path}: cannot be read ({exc})")
+        result = count_text(text, names, terms)
         summary = parts[part.label]
         summary["files"] += 1
         summary["traces"] += len(result.traces)
@@ -267,11 +264,10 @@ def main(argv: list[str] | None = None) -> int:
         if result.traces:
             summary["files_with_traces"] += 1
             traced[path] = result
-        for _, label in result.traces:
-            if label == "prefix":
-                prefix_total += 1
-            else:
-                term_totals[label] += 1
+        for _, rank in result.traces:
+            totals[rank] += 1
+    prefix_total = totals[-1]
+    term_totals = {term: totals[rank] for rank, (term, _) in enumerate(terms)}
     counts = {path: len(result.traces) for path, result in traced.items()}
 
     found = baseline is not None
@@ -285,7 +281,10 @@ def main(argv: list[str] | None = None) -> int:
         else:
             lowered = "unchanged" if found and counts == against else ("lowered" if found else "written")
             if lowered != "unchanged":
-                write_baseline(root, counts)
+                try:
+                    write_baseline(root, counts)
+                except OSError as exc:
+                    return _stop("baseline not written", f"{root / BASELINE}: cannot be written ({exc})")
             against = counts
             rises, new_files, lowerable = _compare(counts, against)
     ok = not rises and not new_files and (found or lowered is not None)  # an absent baseline never passes
@@ -302,8 +301,8 @@ def main(argv: list[str] | None = None) -> int:
                     "terms": term_totals,
                     "parts": parts,
                     "baseline_found": found,
-                    "rises": [_failing(path, counts, against, traced) for path in rises],
-                    "new_files": [_failing(path, counts, None, traced) for path in new_files],
+                    "rises": [_failing(path, counts, against, traced[path], labels) for path in rises],
+                    "new_files": [_failing(path, counts, None, traced[path], labels) for path in new_files],
                     "lowerable": [
                         {"path": path, "count": counts.get(path, 0), "baseline": against[path]} for path in lowerable
                     ],
@@ -318,8 +317,8 @@ def main(argv: list[str] | None = None) -> int:
         known = f"baseline {against[path]}" if path in against else "not in the baseline"
         print(f"{path}: {counts[path]} traces, {known}")
         result = traced[path]
-        for number, labels in _labels(result.traces).items():
-            print(f"  {path}:{number}: [{_shown(labels)}] {result.lines[number - 1].strip()[:CUT]}")
+        for number, ranks in _ranks(result.traces).items():
+            print(f"  {path}:{number}: [{_shown(ranks, labels)}] {result.lines[number - 1].strip()[:CUT]}")
     if not found and lowered is None:
         print(f"no baseline: run {LOWER} to create {BASELINE}")
     for path in lowerable:
@@ -356,12 +355,14 @@ def _compare(counts: dict[str, int], baseline: dict[str, int]) -> tuple[list[str
 
 
 def _failing(
-    path: str, counts: dict[str, int], baseline: dict[str, int] | None, traced: dict[str, FileTraces]
+    path: str, counts: dict[str, int], baseline: dict[str, int] | None, result: FileTraces, labels: list[str]
 ) -> dict[str, Any]:
     item: dict[str, Any] = {"path": path, "count": counts[path]}
     if baseline is not None:
         item["baseline"] = baseline[path]
-    item["lines"] = [{"line": number, "labels": labels} for number, labels in _labels(traced[path].traces).items()]
+    item["lines"] = [
+        {"line": number, "labels": [labels[rank] for rank in ranks]} for number, ranks in _ranks(result.traces).items()
+    ]
     return item
 
 

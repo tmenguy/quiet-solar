@@ -103,22 +103,23 @@ def project_prefix(main: str | Path) -> str | None:
     return _tracked_only(main, "project_prefix", _prefix_problem)
 
 
-def project_terms(main: str | Path, is_prefix: Callable[[str], bool] | None = None) -> list[str]:
+def project_terms(main: str | Path, prefix_in: Callable[[str], str | None] | None = None) -> list[str]:
     """The terms of the project the tracked file of the main checkout ``main`` lists, in file order; ``[]`` when
     it lists none. Runs no git command.
 
     Each term is a non-empty string without surrounding whitespace that
     holds an ASCII letter or digit; no two are equal ignoring case; and,
-    ``is_prefix`` given, it answers false for each (the caller's prefix,
-    which this module does not know). Raises :class:`SettingsError` as
+    ``prefix_in`` given, it answers ``None`` for each: it gives the prefix
+    of the task names a term holds, which this module does not know
+    (``TaskNames.prefix_in``). Raises :class:`SettingsError` as
     :func:`project_prefix` does, starting with the tracked file's path on
     a bad value, with the local file's path when it holds the key.
     """
-    terms = _tracked_only(main, "project_terms", lambda value: _terms_problem(value, is_prefix))
+    terms = _tracked_only(main, "project_terms", lambda value: _terms_problem(value, prefix_in))
     return [] if terms is None else list(terms)
 
 
-def _terms_problem(value: object, is_prefix: Callable[[str], bool] | None) -> str | None:
+def _terms_problem(value: object, prefix_in: Callable[[str], str | None] | None) -> str | None:
     if not isinstance(value, list):
         return f"project_terms must be a list of strings, not {json.dumps(value)}"
     seen: set[str] = set()
@@ -133,8 +134,12 @@ def _terms_problem(value: object, is_prefix: Callable[[str], bool] | None) -> st
         if term.lower() in seen:
             return f"project_terms: {json.dumps(term)} is listed twice, ignoring case"
         seen.add(term.lower())
-        if is_prefix is not None and is_prefix(term):
-            return f"project_terms: {json.dumps(term)} is the prefix of the task names, which is counted already"
+        held = None if prefix_in is None else prefix_in(term)
+        if held is not None:
+            return (
+                f"project_terms: {json.dumps(term)} holds {held}, the prefix of the task names, which is counted "
+                "already: the term would count it twice"
+            )
     return None
 
 
@@ -238,16 +243,26 @@ def _read(path: Path) -> dict[str, Any]:
 
 def _read_object(path: Path) -> dict[str, Any]:
     """The JSON object of ``path``; ``{}`` when it does not exist; :class:`SettingsError` when it is no JSON object."""
+    found = read_object(path)
+    return {} if found is None else found
+
+
+def read_object(
+    path: Path, object_pairs_hook: Callable[[list[tuple[str, Any]]], dict[str, Any]] | None = None
+) -> dict[str, Any] | None:
+    """The JSON object of the file ``path``, read as UTF-8 (a byte order mark accepted); ``None`` when it does not
+    exist. :class:`SettingsError`, whose message starts with the path, when it cannot be read or decoded, is not
+    JSON — a ``ValueError`` of ``object_pairs_hook`` included — or is no JSON object."""
     try:
         text = path.read_bytes().decode("utf-8-sig")
     except FileNotFoundError:
-        return {}
+        return None
     except OSError as exc:
         raise SettingsError(f"{path}: cannot be read ({exc})") from None
     except ValueError as exc:
         raise SettingsError(f"{path}: cannot be decoded as UTF-8 ({exc})") from None
     try:
-        data = json.loads(text)
+        data = json.loads(text, object_pairs_hook=object_pairs_hook)
     except (ValueError, RecursionError) as exc:
         raise SettingsError(f"{path}: not valid JSON ({exc})") from None
     if not isinstance(data, dict):

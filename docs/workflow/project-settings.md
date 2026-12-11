@@ -227,9 +227,12 @@ traces"). The list itself is the project's: read it in
 
 - **The value**: a JSON array of strings. Each is not empty, has no
   leading or trailing whitespace, holds at least one ASCII letter or
-  digit, and is not the prefix of the task names, ignoring case (the
-  ratchet counts the prefix already, past-task references set apart);
-  no two are equal ignoring case.
+  digit, and does not hold the prefix of the task names, in any case,
+  where no ASCII letter or digit touches it (the ratchet counts the
+  prefix already, past-task references set apart: such a term would
+  count it twice; a word that only contains its letters is fine); no
+  two are equal ignoring case. The error names the term, the prefix it
+  holds and the file.
 - **How a term matches**: in any ASCII case, where no ASCII letter or
   digit touches it on either side — `_`, `-`, `.` and `/` delimit it, so
   a term counts in a path or an identifier, not inside a longer word nor
