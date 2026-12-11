@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from tests.qs.agents._rendered import REPO_ROOT, agents_dir, collapsed
+from tests.qs.agents._rendered import REPO_ROOT, agents_dir, collapsed, without_fences
 
 WORKFLOW = REPO_ROOT / "docs" / "workflow"
 RULES = WORKFLOW / "rules.md"
@@ -33,14 +33,13 @@ AS_CODE = "the root `CLAUDE.md` and the page it imports, `docs/workflow/method.m
 
 def _sections(path: Path) -> list[tuple[str, str]]:
     """Each ``## `` heading of ``path`` with the text under it, in order; fenced blocks are blanked."""
-    import issue_links  # type: ignore[import-not-found]
-
-    lines = path.read_text(encoding="utf-8").split("\n")
-    text = "\n".join(
-        "" if fenced else line for line, fenced in zip(lines, issue_links.fenced_lines(lines), strict=True)
-    )
-    parts = re.split(r"^## (.+)$", text, flags=re.MULTILINE)
+    parts = re.split(r"^## (.+)$", without_fences(path.read_text(encoding="utf-8")), flags=re.MULTILINE)
     return [(parts[i].strip(), parts[i + 1]) for i in range(1, len(parts), 2)]
+
+
+def _imports(text: str) -> list[str]:
+    """The pages a ``CLAUDE.md`` text imports: its ``@<path>`` lines outside any fence."""
+    return re.findall(r"^@(\S+)$", without_fences(text), flags=re.MULTILINE)
 
 
 def _headings(path: Path) -> list[str]:
@@ -75,8 +74,7 @@ def test_each_project_section_points_to_the_method_section() -> None:
 def test_claude_md_imports_the_method_page() -> None:
     """Contracts: the import line stands on its own, outside any code block."""
     text = (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    assert "\n@docs/workflow/method.md\n" in text
-    assert "```" not in text.split("@docs/workflow/method.md", 1)[0]
+    assert _imports(text) == ["docs/workflow/method.md"]
     assert (WORKFLOW / "method.md").read_text(encoding="utf-8").startswith("# The development method\n")
 
 
@@ -117,3 +115,10 @@ def test_sections_keep_duplicates_and_skip_fenced_headings(tmp_path: Path) -> No
         ("A", "one"),
         ("A", "two"),
     ]
+
+
+def test_the_import_check_reads_every_fence_kind(tmp_path: Path) -> None:
+    """Review F-017: an import inside a ``~~~`` fence is not an import."""
+    assert _imports("x\n\n@docs/workflow/method.md\n") == ["docs/workflow/method.md"]
+    assert _imports("~~~\n@docs/workflow/method.md\n~~~\n") == []
+    assert _imports("```\n@docs/workflow/method.md\n```\n") == []

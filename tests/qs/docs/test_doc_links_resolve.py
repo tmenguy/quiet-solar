@@ -3,15 +3,17 @@
 Scans the files of ``test_agent_dir_links._scanned_files()`` (``CLAUDE.md``,
 ``docs/workflow/**``, ``docs/agents/**``): inline links and images,
 ``[text](target)`` and ``![alt](target)``, and reference definitions
-``[label]: target`` at the start of a line (a footnote ``[^x]:`` is not
-one). A target is stripped of ``<…>``, of a title (``"…"``, ``'…'`` or
-``(…)``) and of a ``#anchor``, percent-decoded, then resolved against the
-file's directory, or against the repo root when it starts with ``/``.
-Skipped: a target empty after stripping (an anchor-only link), a target
-with a scheme (``https:``, ``mailto:``…), a fenced block (as
-``issue_links.fenced_lines`` reads it), and a code span that holds the
-whole link; a code span never crosses a blank line. A link whose text is
-a code span is checked.
+``[label]: target`` at the start of a line, the target maybe on the next
+line and followed by nothing but a title (a footnote ``[^x]:`` is not
+one). A target may hold balanced parentheses; it is stripped of ``<…>``,
+of a title (``"…"``, ``'…'`` or ``(…)``), of a ``?query`` and of a
+``#anchor``, percent-decoded, then resolved against the file's
+directory, or against the repo root when it starts with ``/``. Skipped:
+a target empty after stripping (an anchor-only link), a target with a
+scheme (``https:``, ``mailto:``…), a link escaped by a backslash, a
+fenced block (as ``issue_links.fenced_lines`` reads it), an HTML
+comment, and a code span that holds the whole link; a code span never
+crosses a blank line. A link whose text is a code span is checked.
 """
 
 from __future__ import annotations
@@ -22,33 +24,29 @@ from urllib.parse import unquote
 
 import pytest
 
+from tests.qs.agents._rendered import without_fences
 from tests.qs.docs.test_agent_dir_links import REPO_ROOT, _scanned_files
 
 # A code span: a run of backticks, the shortest content that holds no blank line, the same run again.
 _CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n).)+?)(?<!`)\1(?!`)", re.DOTALL)
-# The text of a link may hold one level of brackets; the target is ``<…>`` or a run with no space;
-# the title is ``"…"``, ``'…'`` or ``(…)``.
+_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_TITLE = r"(?:\"[^\"]*\"|'[^']*'|\([^)]*\))"
+# A link not escaped by a backslash; its text may hold one level of brackets; the target is ``<…>``
+# or a run with no space that may hold balanced parentheses; the title is ``"…"``, ``'…'`` or ``(…)``.
 _INLINE_RE = re.compile(
-    r"!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)"
+    r"(?<!\\)!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*(<[^>]*>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+" + _TITLE + r")?\s*\)"
 )
-_REFDEF_RE = re.compile(r"^[ \t]{0,3}\[(?!\^)[^\]]+\]:[ \t]+(<[^>]*>|\S+)", re.MULTILINE)
+# A definition's target may sit on the next line; nothing but a title may follow it.
+_REFDEF_RE = re.compile(
+    r"^[ \t]{0,3}\[(?!\^)[^\]]+\]:[ \t]*\n?[ \t]*(<[^>]*>|\S+)(?:[ \t]+" + _TITLE + r")?[ \t]*$", re.MULTILINE
+)
 _SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
-
-
-def _without_fences(text: str) -> str:
-    """The text with each fenced block's lines blanked (the line count is kept)."""
-    import issue_links  # type: ignore[import-not-found]
-
-    lines = text.split("\n")
-    return "\n".join(
-        "" if fenced else line for line, fenced in zip(lines, issue_links.fenced_lines(lines), strict=True)
-    )
 
 
 def _targets(text: str) -> list[tuple[int, str]]:
     """The ``(line, target)`` of every link to check in ``text``."""
-    text = _without_fences(text)
-    spans = [m.span() for m in _CODE_SPAN_RE.finditer(text)]
+    text = without_fences(text)
+    spans = [m.span() for m in _CODE_SPAN_RE.finditer(text)] + [m.span() for m in _COMMENT_RE.finditer(text)]
 
     def in_code(pos: int) -> bool:
         return any(start <= pos < end for start, end in spans)
@@ -65,7 +63,7 @@ def _local_path(target: str) -> str:
         target = target[1:-1].strip()
     if _SCHEME_RE.match(target):
         return ""
-    return unquote(target.split("#", 1)[0])
+    return unquote(re.split(r"[#?]", target, maxsplit=1)[0])
 
 
 def _broken(path: Path) -> list[str]:
@@ -165,3 +163,32 @@ def test_an_encoded_or_root_relative_target_resolves(tmp_path: Path) -> None:
     page = tmp_path / "page.md"
     page.write_text("[a](my%20page.md) [b](/CLAUDE.md) [c](/no-such-file.md)\n", encoding="utf-8")
     assert _broken(page) == ["line 1: /no-such-file.md"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("[a](foo(bar).md)\n", ["foo(bar).md"]),
+        ("[a](x.md?raw=1#top)\n", ["x.md"]),
+        ("\\[a](escaped.md) [b](b.md)\n", ["b.md"]),
+        ("<!-- [a](c.md)\n[d](d.md) -->\n[e](e.md)\n", ["e.md"]),
+    ],
+    ids=["balanced-parens", "query", "escaped", "html-comment"],
+)
+def test_parens_queries_escapes_and_comments(text: str, expected: list[str]) -> None:
+    """Review F-014: a valid link is not reported broken, and text that is no link is not read as one."""
+    assert [_local_path(target) for _, target in _targets(text)] == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("[Note]: see below\n", []),
+        ("[t]:\n  next.md\n", [(1, "next.md")]),
+        ('[t]: t.md "Title"\n', [(1, "t.md")]),
+    ],
+    ids=["prose-label", "next-line-target", "title"],
+)
+def test_a_reference_definition_is_read_as_commonmark_does(text: str, expected: list[tuple[int, str]]) -> None:
+    """Review F-015: a label followed by prose is a paragraph; a target may sit on the next line."""
+    assert _targets(text) == expected
