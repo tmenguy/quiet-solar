@@ -1050,10 +1050,17 @@ class TestChargerDouble:
         self._last_amp_change_time: datetime | None = None
         self._phases_adopted_at: datetime | None = None
         self._phases_observed_change_at: datetime | None = None
+        self._charge_offered_since: datetime | None = None
 
         # Apply any additional kwargs as attributes
         for key, value in kwargs.items():
             setattr(self, key, value)
+
+    def _set_expected_charge_state(self, value: bool, time: datetime, keep_offer: bool = False) -> bool:
+        """Run the production QSChargerGeneric._set_expected_charge_state on this double (QS-538)."""
+        from custom_components.quiet_solar.ha_model.charger import QSChargerGeneric
+
+        return QSChargerGeneric._set_expected_charge_state(self, value, time, keep_offer)
 
     def set_expected_num_active_phases(self, num_phases: int, time: datetime) -> None:
         """Mirror QSChargerGeneric.set_expected_num_active_phases (QS-381)."""

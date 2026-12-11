@@ -147,6 +147,13 @@ SOLAR_FORECAST_STALE_THRESHOLD_S = 6 * 3600
 CAR_API_STALE_THRESHOLD_S = 6 * 3600
 CAR_SOC_STALE_THRESHOLD_S = 3600
 CAR_NOT_HOME_AUTO_RESET_S = 15 * 60  # 15 minutes — auto-reset car state after confirmed departure
+# QS-538: a charger's charge state (`is_charge_enabled`) unknown for this long is an
+# outage: it interrupts the offer of current that gates the "zero power" fallback of
+# `is_car_stopped_asking_current`. A shorter blip keeps the offer.
+CHARGER_OFFER_MAX_UNKNOWN_STATE_S = 60
+# QS-538: how old a car's raw SOC sensor reading may be when the charger judges a
+# charge target on it (the SOC callback's sensor read uses the same 30 min).
+CHARGER_RAW_SOC_TOLERANCE_S = 30 * 60
 SOLAR_ORCHESTRATOR_REPROBE_CYCLES = 5
 CONF_SOLAR_MAX_OUTPUT_POWER_VALUE = "solar_max_output_power_value"
 CONF_SOLAR_MAX_PHASE_AMPS = "solar_max_phase_amps"
