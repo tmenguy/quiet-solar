@@ -1476,6 +1476,7 @@ _GATE_SOURCES = frozenset(
 _HARNESS_TESTS = "tests/qs"
 _PREFIX_GUARD_TESTS = "tests/qs/test_task_names.py"
 _BASE_GUARD_TESTS = "tests/qs/test_base_branch_guard.py"
+_TRACES_TESTS = "tests/qs/test_project_traces.py"
 _GATE_TESTS = "tests/test_quality_gate.py"
 _UI_ASSETS_PREFIX = "custom_components/quiet_solar/ui/"
 _UI_ASSETS_TESTS = "tests/test_dashboard_rendering.py"
@@ -1495,7 +1496,12 @@ def _impacted_extra_test_paths(paths: list[str] | None) -> list[str]:
       `tests/test_dashboard_rendering.py`;
     - a script under `scripts/qs/` → `tests/qs/test_task_names.py` and
       `tests/qs/test_base_branch_guard.py`, whose prefix and base guards read
-      every script as text (none when `tests/qs` runs).
+      every script as text (none when `tests/qs` runs);
+    - a `.py` file under `scripts/qs/` or `tests/qs/` →
+      `tests/qs/test_project_traces.py`, the ratchet that counts the
+      project's traces in the pipeline's files as text (none when
+      `tests/qs` runs; every other file it reads is a non-Python factory
+      file, which runs `tests/qs`).
 
     And one file the testmon pass ignores by path: a change to the gate's
     own sources → `tests/test_quality_gate.py`.
@@ -1508,8 +1514,11 @@ def _impacted_extra_test_paths(paths: list[str] | None) -> list[str]:
     extra: list[str] = []
     if any(targets.classify(p) == "factory" or p.startswith("docs/agents/") for p in non_py):
         extra.append(_HARNESS_TESTS)
-    elif any(p.startswith("scripts/qs/") and p.endswith(".py") for p in paths):
-        extra += [_PREFIX_GUARD_TESTS, _BASE_GUARD_TESTS]
+    else:
+        if any(p.startswith("scripts/qs/") and p.endswith(".py") for p in paths):
+            extra += [_PREFIX_GUARD_TESTS, _BASE_GUARD_TESTS]
+        if any(p.startswith(("scripts/qs/", "tests/qs/")) and p.endswith(".py") for p in paths):
+            extra.append(_TRACES_TESTS)
     if any(p in _GATE_SOURCES for p in paths):
         extra.append(_GATE_TESTS)
     if any(p.startswith(_UI_ASSETS_PREFIX) for p in non_py):

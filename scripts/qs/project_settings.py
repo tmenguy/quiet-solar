@@ -1,15 +1,16 @@
-"""The project's settings: ``.qs/settings.json`` and its per-machine override (QS-514, QS-521, QS-540).
+"""The project's settings: ``.qs/settings.json`` and its per-machine override (QS-514, QS-521, QS-540, QS-545).
 
-Two files, both optional, both read in the **main checkout** only, never
-in a worktree's copy (which may be at an older commit):
+Two files, both optional, read in the **main checkout**, never in a
+worktree's copy (which may be at an older commit) — but by
+``project_traces.py``, which reads those of the tree it checks:
 
 - ``.qs/settings.json``, tracked;
 - ``.qs/settings.local.json``, ignored by git: a key it holds replaces
   the same key of the tracked file — but ``project_prefix``, which it
-  may not hold, nor ``base_branch``.
+  may not hold, nor ``base_branch``, nor ``project_terms``.
 
 Each is a JSON object, read as UTF-8 (a byte order mark is accepted). A
-key the pipeline does not know is ignored. Three keys are read:
+key the pipeline does not know is ignored. Four keys are read:
 
 - ``worktrees_dir``: the directory in which the worktree of issue
   ``<N>`` is the task's branch name. Every ``{project}`` in it is
@@ -26,6 +27,9 @@ key the pipeline does not know is ignored. Three keys are read:
   the literals of the base and protected branches
   (:data:`DEFAULT_BASE_BRANCH`, :data:`ALWAYS_PROTECTED`): the guard of
   ``tests/qs/test_base_branch_guard.py`` keeps it so.
+- ``project_terms``: the words that name the project, whose traces the
+  ratchet ``project_traces.py`` counts in the pipeline's files; read by
+  :func:`project_terms` from the tracked file only, ``[]`` when absent.
 
 The lookup of a directory's main checkout (:func:`main_checkout_of`)
 lives here too; ``utils.py`` re-exports it. The user's doc is
@@ -97,6 +101,55 @@ def project_prefix(main: str | Path) -> str | None:
     be used otherwise is ignored here.
     """
     return _tracked_only(main, "project_prefix", _prefix_problem)
+
+
+def project_terms(main: str | Path, prefix_in: Callable[[str], str | None] | None = None) -> list[str]:
+    """The terms of the project the tracked file of the main checkout ``main`` lists, in file order; ``[]`` when
+    it lists none. Runs no git command.
+
+    Each term is a non-empty string without surrounding whitespace that
+    holds an ASCII letter and no run of two or more whitespace characters
+    (a space already matches any run); no two are equal ignoring case; and,
+    ``prefix_in`` given, it answers ``None`` for each: it gives the prefix
+    of the task names a term holds, which this module does not know
+    (``TaskNames.prefix_in``). Raises :class:`SettingsError` as
+    :func:`project_prefix` does, starting with the tracked file's path on
+    a bad value, with the local file's path when it holds the key.
+    """
+    terms = _tracked_only(main, "project_terms", lambda value: _terms_problem(value, prefix_in))
+    return [] if terms is None else list(terms)
+
+
+def _terms_problem(value: object, prefix_in: Callable[[str], str | None] | None) -> str | None:
+    if not isinstance(value, list):
+        return f"project_terms must be a list of strings, not {json.dumps(value)}"
+    seen: set[str] = set()
+    for term in value:
+        if not isinstance(term, str):
+            return f"project_terms must be a list of strings, not one holding {json.dumps(term)}"
+        if (found := _term_problem(term)) is not None:
+            return f"project_terms: {json.dumps(term)} {found}"
+        if term.lower() in seen:
+            return f"project_terms: {json.dumps(term)} is listed twice, ignoring case"
+        seen.add(term.lower())
+        held = None if prefix_in is None else prefix_in(term)
+        if held is not None:
+            return (
+                f"project_terms: {json.dumps(term)} holds {held}, the prefix of the task names, which is counted "
+                "already: the term would count it twice"
+            )
+    return None
+
+
+def _term_problem(term: str) -> str | None:
+    """What is wrong with the one term ``term`` (review F-012, F-017 of QS-545), ``None`` when nothing is."""
+    if not term or term != term.strip():
+        return "is empty or has surrounding whitespace"
+    if not re.search(r"[A-Za-z]", term):
+        return "holds no ASCII letter: a term of digits would count inside past-task references"
+    if re.search(r"\s{2,}", term):
+        return "holds a run of whitespace: one space already matches any run"
+    return None
 
 
 def _prefix_problem(value: object) -> str | None:
@@ -199,16 +252,26 @@ def _read(path: Path) -> dict[str, Any]:
 
 def _read_object(path: Path) -> dict[str, Any]:
     """The JSON object of ``path``; ``{}`` when it does not exist; :class:`SettingsError` when it is no JSON object."""
+    found = read_object(path)
+    return {} if found is None else found
+
+
+def read_object(
+    path: Path, object_pairs_hook: Callable[[list[tuple[str, Any]]], dict[str, Any]] | None = None
+) -> dict[str, Any] | None:
+    """The JSON object of the file ``path``, read as UTF-8 (a byte order mark accepted); ``None`` when it does not
+    exist. :class:`SettingsError`, whose message starts with the path, when it cannot be read or decoded, is not
+    JSON — a ``ValueError`` of ``object_pairs_hook`` included — or is no JSON object."""
     try:
         text = path.read_bytes().decode("utf-8-sig")
     except FileNotFoundError:
-        return {}
+        return None
     except OSError as exc:
         raise SettingsError(f"{path}: cannot be read ({exc})") from None
     except ValueError as exc:
         raise SettingsError(f"{path}: cannot be decoded as UTF-8 ({exc})") from None
     try:
-        data = json.loads(text)
+        data = json.loads(text, object_pairs_hook=object_pairs_hook)
     except (ValueError, RecursionError) as exc:
         raise SettingsError(f"{path}: not valid JSON ({exc})") from None
     if not isinstance(data, dict):

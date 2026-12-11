@@ -118,6 +118,32 @@ class TaskNames:
         """The glob of the task branches: ``QS_*``."""
         return f"{self.prefix}_*"
 
+    # -- the prefix in a text (the guard of tests/qs/test_task_names.py, project_traces.py) ---------------
+
+    def prefix_in(self, text: str) -> str | None:
+        """The prefix as ``text`` writes it where no ASCII letter or digit touches it, in any ASCII case (the
+        Kelvin sign is no ``k``); ``None`` when ``text`` holds no such prefix. A term of the project that holds
+        one would count its occurrences twice (``project_settings.project_terms``)."""
+        found = re.search(rf"(?<![A-Za-z0-9]){re.escape(self.prefix)}(?![A-Za-z0-9])", text, re.IGNORECASE | re.ASCII)
+        return None if found is None else found.group(0)
+
+    def standalone_prefix(self) -> re.Pattern[str]:
+        """The prefix, case-sensitive, that no ASCII letter or digit touches: not inside ``<prefix>DataHandler``."""
+        return re.compile(rf"(?<![A-Za-z0-9]){re.escape(self.prefix)}(?![A-Za-z0-9])")
+
+    def past_task_reference(self) -> re.Pattern[str]:
+        """A past task cited in its reference form ``<prefix>-<digits>``, delimited on both sides; no flag.
+
+        Before it: the start of the text, whitespace, ``(``, a quote or a
+        backtick. After it: the end of the text, whitespace,
+        ``, ; ) ' "``, a backtick, a ``:`` that whitespace or the end
+        follows, the Jinja-comment close ``#}``, or a ``.`` that one of
+        those (not ``#}``) follows. Anything else on either side makes it
+        part of a name or a path: ``review_<prefix>-17``,
+        ``<prefix>-17:main``, ``<prefix>-17.story.md``.
+        """
+        return re.compile(rf"""(?<![^\s('"`]){re.escape(self.prefix)}-[0-9]+(?=\.?(?:$|[\s,;)'"`]|:(?=\s|$))|#\}})""")
+
     # -- read back -----------------------------------------------------------
 
     def issue_from_branch(self, name: str) -> int | None:
@@ -217,18 +243,25 @@ def require_names(
 
 def stop(exc: Exception) -> SystemExit:
     """Print the stop of the ``project_settings.SettingsError`` ``exc``; return the exit 2 for the caller to
-    raise. Only a script's ``main`` path reaches it (``require_names``, ``task_base.require_setting``).
+    raise. Only a script's ``main`` path reaches it (``require_names``, ``task_base.require_setting``, and
+    ``project_traces.main``, which returns its ``.code``).
 
     ``{"error", "detail"}`` (:func:`stop_fields`) on stdout, as
     ``utils.output_json`` prints it, and ``error: <error>: <detail>`` on
     stderr.
     """
+    return stop_with(**stop_fields(exc))
+
+
+def stop_with(error: str, detail: str) -> SystemExit:
+    """Print the stop ``{"error": error, "detail": detail}`` on stdout, as ``utils.output_json`` prints it, and
+    ``error: <error>: <detail>`` on stderr; return the exit 2 for the caller to raise. :func:`stop`'s shape, for
+    a script's own errors (``project_traces.main``)."""
     import json  # noqa: PLC0415
     import sys  # noqa: PLC0415
 
-    fields = stop_fields(exc)
-    print(json.dumps(fields, indent=2))  # as utils.output_json prints it: utils imports this module
-    print(f"error: {fields['error']}: {fields['detail']}", file=sys.stderr)
+    print(json.dumps({"error": error, "detail": detail}, indent=2))  # utils imports this module
+    print(f"error: {error}: {detail}", file=sys.stderr)
     return SystemExit(2)
 
 

@@ -56,6 +56,13 @@ each rule, under the same heading, is in
   `"main"`, no range `main..` or `...main`, no `origin main`, and in the
   shell script and the templates no line that holds `git` or `gh` and
   the word `main` ("the main checkout" stays allowed).
+- No pipeline file gains a trace of the project: a term of the setting
+  `project_terms` or the prefix outside a past-task reference, in the
+  six parts the ratchet counts (`scripts/qs/project_traces.py`,
+  [quality-gate.md](quality-gate.md)). A change that removes traces
+  lowers the baseline (`--lower`); a raise is a hand edit of
+  `.qs/traces-baseline.json`, named in the PR with its reason. The rule
+  is the method's; only the word list is the project's.
 - How such a file writes about a task name, from now on (no existing
   message changes): a docstring, a comment, a message or a `--help`
   text that describes the shape of a task name writes the placeholder

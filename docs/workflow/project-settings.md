@@ -15,13 +15,15 @@ The one reader is `scripts/qs/project_settings.py`.
 
 Both are optional. Each is a JSON object, read as UTF-8 (a byte order
 mark is accepted). A key of the local file replaces the same key of the
-tracked file — `worktrees_dir`, not `project_prefix` nor `base_branch`,
-which the local file may not hold (below); a key the pipeline does not know is ignored.
+tracked file — `worktrees_dir`, not `project_prefix`, `base_branch` nor
+`project_terms`, which the local file may not hold (below); a key the
+pipeline does not know is ignored.
 
 Both are read **in the main checkout** only, never in a worktree's copy:
 a worktree may be at an older commit, and the settings of the project
 are the main checkout's. To try a new value, edit the files of the main
-checkout.
+checkout. The one exception is the ratchet on the project's traces
+(`project_terms`, below), which reads the files of the tree it checks.
 
 A file that cannot be read or decoded, is not JSON or not an object, or
 holds a `worktrees_dir` that is not a valid value (below; `null`
@@ -212,6 +214,50 @@ supported, nor changing a task's base once its branch exists: a task
 set up before the change keeps its `base:` label, and one with no label
 takes the new setting.
 
+## `project_terms`
+
+The words that name the project in the pipeline's files (QS-545): its
+names, its package path, its platform, its domain words. The ratchet
+`scripts/qs/project_traces.py` counts them, with the prefix of the task
+names, in the pipeline's files, against the baseline
+`.qs/traces-baseline.json`
+([quality-gate.md](quality-gate.md), "The ratchet on the project's
+traces"). The list itself is the project's: read it in
+`.qs/settings.json`.
+
+- **The value**: a JSON array of strings. Each is not empty, has no
+  leading or trailing whitespace, holds at least one ASCII letter (a
+  term of digits would count inside past-task references) and no run
+  of two or more whitespace characters (one space already matches any
+  run), and does not hold the prefix of the task names, in any case,
+  where no ASCII letter or digit touches it (the ratchet counts the
+  prefix already, past-task references set apart: such a term would
+  count it twice; a word that only contains its letters is fine); no
+  two are equal ignoring case. The error names the term, the prefix it
+  holds and the file.
+- **How a term matches**: in any ASCII case, where no ASCII letter or
+  digit touches it on either side — `_`, `-`, `.` and `/` delimit it, so
+  a term counts in a path or an identifier, not inside a longer word nor
+  in its plural. A space inside a term matches any run of whitespace,
+  line breaks included. An inflected form that should count is a term of
+  its own.
+- **Absent**: with no key, or no tracked file, there is no term: only
+  the prefix is counted.
+- **Where it is read**: in the tracked `.qs/settings.json` only; the key
+  is **refused in `.qs/settings.local.json`**, with an error that names
+  that file. Unlike every other key, the ratchet reads it — and
+  `project_prefix`, and the baseline — **from the tree it checks**
+  (`--root`, by default the repository of the script), not from the main
+  checkout: a PR that adds a term or lowers the baseline is checked with
+  its own files, locally as in CI.
+- **A file that cannot give it** stops the ratchet: exit 2,
+  `"error": "bad project settings"`, the detail naming the file. No
+  other script reads the key.
+- **Changing it** changes the counts: rewrite the baseline in the same
+  PR (delete `.qs/traces-baseline.json`, then run
+  `python scripts/qs/project_traces.py --lower`), and name in the PR the
+  files whose count rose.
+
 ## `worktrees_dir`
 
 The directory in which the worktree of issue `<N>` is `QS_<N>`: a
@@ -357,8 +403,8 @@ it look gone to the sweep, which then removes their sessions.
 Add the key to `project_settings.py` with its own check, so that the
 error names the file — `worktrees_dir` is checked in `load`,
 `project_prefix` in `project_prefix()`, `base_branch` in
-`base_branch()` — and say which file may hold it: both by default, the
-tracked one only for a fact of the project (`project_prefix`,
-`base_branch`). Add it to this doc, and to the shipped file when it
+`base_branch()`, `project_terms` in `project_terms()` — and say which
+file may hold it: both by default, the tracked one only for a fact of
+the project (`project_prefix`, `base_branch`, `project_terms`). Add it to this doc, and to the shipped file when it
 has a value to ship. A key every reader ignores today is ignored, not
 refused: a newer key in a file does not break an older checkout.

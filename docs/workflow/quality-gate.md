@@ -45,7 +45,9 @@ shows every problem:
    or a `docs/agents/` doc changed, `tests/qs/test_task_names.py` and
    `tests/qs/test_base_branch_guard.py` (their prefix and base guards
    read every script as text) when only Python scripts under
-   `scripts/qs/` changed, `tests/test_quality_gate.py` when the
+   `scripts/qs/` changed, `tests/qs/test_project_traces.py` (the
+   ratchet below) when only Python files under `scripts/qs/` or
+   `tests/qs/` changed, `tests/test_quality_gate.py` when the
    gate's own sources changed, `tests/test_dashboard_rendering.py` when a
    UI asset changed.
 5. **Impacted tests** — testmon selects the tests whose code changed, runs
@@ -103,6 +105,51 @@ merged on a green run); every step is a `quality_gate.py --ci` job:
 
 Only CI checks whole-repo coverage, so only CI catches coverage lost in
 code the PR did not change.
+
+## The ratchet on the project's traces
+
+The pipeline is being separated from the project it was built in.
+`scripts/qs/project_traces.py` counts, file by file, the project's
+traces in the pipeline's files: the terms of the setting
+`project_terms` and the prefix of the task names
+([project-settings.md](project-settings.md)), a past-task reference
+`<prefix>-<digits>` set apart (counted, not a trace). The pipeline's
+files are six parts, found on disk, untracked files included:
+`scripts/qs/**/*.py`, `scripts/qs/agent_templates/*.j2`,
+`scripts/worktree-setup.sh`, `tests/qs/**/*.py`,
+`docs/workflow/**/*.md` (but `project-rules.md` and
+`project-context.md`) and `.claude/commands/*.md`; below a part's
+directory, a name that starts with `.` is skipped.
+
+The baseline `.qs/traces-baseline.json` maps each traced file to its
+count. A file's count may go down, never up, and no other file may hold
+a trace:
+
+- **The check** — `python scripts/qs/project_traces.py` (`--json` for
+  one object) — exits 1 on a rise or a new traced file, printing every
+  traced line of each such file, and when there is no baseline file,
+  even with nothing traced (its output then says to run `--lower` to
+  create it); 0 otherwise. A count below its baseline passes with a
+  note asking for `--lower`. Exit 2 is a stop, `{"error", "detail"}`:
+  settings, a baseline or a `--root` that cannot be used, a pipeline
+  file or directory that cannot be read, a baseline that cannot be
+  written. It reads the
+  settings and the baseline from the tree it checks (`--root`, by
+  default its own repository). It runs as the test
+  `tests/qs/test_project_traces.py::test_the_pipeline_is_within_its_baseline`:
+  in CI's shards, inside the required status, and in `--impacted` by
+  `tests/qs` or by the trigger of step 4.
+- **Lowering** — `python scripts/qs/project_traces.py --lower` rewrites
+  the baseline with today's counts (files at 0 drop out). It refuses,
+  writing nothing and naming the cause, when a count would rise or a new
+  file has a trace:
+  **a raise is a hand edit** of the baseline, which the PR shows and
+  names with its reason. Renaming or moving a traced file is one: move
+  its entry by hand.
+- **Starting or resetting a baseline** — with no baseline file the check
+  fails, every traced file listed; `--lower` then writes the file from
+  today's counts (creating `.qs/`). To reset one (after a change to
+  `project_terms`, say), delete it and run `--lower`.
 
 ## The testmon baseline
 

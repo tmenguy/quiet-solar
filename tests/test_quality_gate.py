@@ -6366,6 +6366,7 @@ class TestImpactedExtraTests:
     UI = "tests/test_dashboard_rendering.py"
     NAMES = "tests/qs/test_task_names.py"
     BASE = "tests/qs/test_base_branch_guard.py"
+    TRACES = "tests/qs/test_project_traces.py"
 
     @pytest.mark.parametrize(
         ("paths", "expected"),
@@ -6380,20 +6381,30 @@ class TestImpactedExtraTests:
             (["pyproject.toml"], ["tests/qs"]),
             (["CLAUDE.md"], ["tests/qs"]),
             (["docs/agents/concepts/charger-budgeting.md"], ["tests/qs"]),
-            (["scripts/qs/quality_gate.py"], [NAMES, BASE, "tests/test_quality_gate.py"]),
+            # The ratchet's other parts and its own files are non-Python factory files (<prefix>-545 D10).
+            (["docs/workflow/overview.md"], ["tests/qs"]),
+            ([".claude/commands/setup-task.md"], ["tests/qs"]),
+            ([".qs/traces-baseline.json"], ["tests/qs"]),
+            (["scripts/qs/quality_gate.py"], [NAMES, BASE, TRACES, "tests/test_quality_gate.py"]),
             (["tests/test_quality_gate.py"], ["tests/test_quality_gate.py"]),
-            (["scripts/qs/targets.py"], [NAMES, BASE, "tests/test_quality_gate.py"]),
-            (["scripts/qs/check_doc_drift.py"], [NAMES, BASE, "tests/test_quality_gate.py"]),
-            (["scripts/qs/task_base.py"], [NAMES, BASE, "tests/test_quality_gate.py"]),
-            # A script's lines are read as text by the prefix guard (QS-520 F-005) and the base guard (QS-540).
-            (["scripts/qs/review_ledger.py"], [NAMES, BASE]),
-            (["scripts/qs/launchers/claude.py"], [NAMES, BASE]),
+            (["scripts/qs/targets.py"], [NAMES, BASE, TRACES, "tests/test_quality_gate.py"]),
+            (["scripts/qs/check_doc_drift.py"], [NAMES, BASE, TRACES, "tests/test_quality_gate.py"]),
+            (["scripts/qs/task_base.py"], [NAMES, BASE, TRACES, "tests/test_quality_gate.py"]),
+            # A script's lines are read as text by the prefix guard (QS-520 F-005) and the base guard (QS-540),
+            # and a harness script's or test's by the ratchet on the project's traces (<prefix>-545 D10).
+            (["scripts/qs/review_ledger.py"], [NAMES, BASE, TRACES]),
+            (["scripts/qs/launchers/claude.py"], [NAMES, BASE, TRACES]),
+            (["tests/qs/test_targets.py"], [TRACES]),
+            (
+                ["tests/qs/launchers/test_claude.py", "tests/test_quality_gate.py"],
+                [TRACES, "tests/test_quality_gate.py"],
+            ),
             (["scripts/qs/what_next.py", "scripts/worktree-setup.sh"], ["tests/qs"]),
             (["custom_components/quiet_solar/ui/quiet_solar_dashboard_template.yaml.j2"], [UI]),
             (["custom_components/quiet_solar/ui/resources/qs-car-card.js"], [UI]),
             # What testmon follows on its own, or what no test reads.
             (["scripts/generate_translations.py"], []),
-            (["tests/qs/test_targets.py"], []),
+            (["tests/test_qs_utils.py"], []),
             (["custom_components/quiet_solar/ui/dashboard.py"], []),
             (["custom_components/quiet_solar/home_model/load.py"], []),
             (["custom_components/quiet_solar/strings.json"], []),

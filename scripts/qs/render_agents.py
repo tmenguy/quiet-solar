@@ -47,7 +47,6 @@ import argparse
 import contextlib
 import os
 import sys
-import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -60,7 +59,7 @@ import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers.phases import PHASE_TO_AGENT, PHASE_WORD  # type: ignore[import-not-found]
 
-from utils import run_git  # type: ignore[import-not-found]
+from utils import atomic_write, run_git  # type: ignore[import-not-found]
 
 
 class RenderError(RuntimeError):
@@ -318,26 +317,13 @@ def _atomic_write(path: Path, text: str) -> None:
     # Every output-side failure funnels through ``RenderError`` too (the
     # write mirror of the loader-input side): ``mkdir`` / ``mkstemp`` /
     # ``os.replace`` raise ``OSError`` (unwritable or non-dir parent), and
-    # the UTF-8 encode in ``handle.write`` raises ``UnicodeEncodeError``
-    # (⊂ ``ValueError``) on a lone surrogate. All are wrapped so the two
-    # hooks' ``(ImportError, RenderError)`` catch holds. ``mkdir`` /
-    # ``mkstemp`` are INSIDE the ``try`` on purpose.
-    tmp: Path | None = None
+    # the UTF-8 encode raises ``UnicodeEncodeError`` (⊂ ``ValueError``) on a
+    # lone surrogate. All are wrapped so the two hooks'
+    # ``(ImportError, RenderError)`` catch holds.
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
-        tmp = Path(tmp_name)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(text)
-        os.replace(tmp, path)
+        atomic_write(path, text)
     except (OSError, ValueError) as exc:
         raise RenderError(f"could not write {path}: {exc}") from exc
-    finally:
-        # The cleanup must never mask the in-flight error: ``missing_ok`` handles a vanished temp, ``suppress`` a dir
-        # whose perms changed mid-call.
-        if tmp is not None:
-            with contextlib.suppress(OSError):
-                tmp.unlink(missing_ok=True)
 
 
 def render_all(

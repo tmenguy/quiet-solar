@@ -42,11 +42,15 @@ def main(tmp_path: Path) -> Path:
 
 def test_shipped_settings_keep_todays_directory(main: Path) -> None:
     shipped = REPO_ROOT / ".qs" / "settings.json"
-    assert json.loads(shipped.read_text(encoding="utf-8")) == {
+    data = json.loads(shipped.read_text(encoding="utf-8"))
+    assert {key: value for key, value in data.items() if key != "project_terms"} == {
         "worktrees_dir": "../{project}-worktrees",
         "project_prefix": "QS",
         "base_branch": "main",
     }
+    terms = _ps().project_terms(REPO_ROOT)  # <prefix>-545 D11: the list itself is the project's, not pinned here
+    assert terms
+    assert terms == data["project_terms"]
     write_settings(main, shipped.read_text(encoding="utf-8"))
     assert _ps().worktrees_dir(main) == main.parent / "repo-worktrees"
     assert _ps().project_prefix(main) == "QS"
@@ -500,6 +504,151 @@ def test_load_neither_checks_nor_refuses_the_prefix(main: Path) -> None:
     write_settings(main, {"project_prefix": "7x"})
     write_settings(main, {"project_prefix": "ZZ"}, "settings.local.json")
     assert _ps().load(main) == {"project_prefix": "ZZ"}
+
+
+# --------------------------------------------------------------------------- #
+# <prefix>-545 AC-5 — the project's terms, from the tracked file
+# --------------------------------------------------------------------------- #
+
+
+def test_no_file_or_no_key_gives_no_term(main: Path) -> None:
+    assert _ps().project_terms(main) == []
+    write_settings(main, {"project_prefix": "ZZ"})
+    assert _ps().project_terms(main) == []
+
+
+def test_the_terms_are_returned_in_file_order(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_call(*_a: Any, **_k: Any) -> Any:
+        raise AssertionError("a command ran")
+
+    monkeypatch.setattr(subprocess, "run", no_call)
+    write_settings(main, {"project_terms": ["widget", "Acme Corp", "acme_x", "w.json", "w9"]})
+    assert _ps().project_terms(main) == ["widget", "Acme Corp", "acme_x", "w.json", "w9"]
+    assert _ps().project_terms(main, lambda text: None) == ["widget", "Acme Corp", "acme_x", "w.json", "w9"]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        "acme",
+        {"acme": 1},
+        3,
+        [3],
+        [None],
+        [["acme"]],
+        [""],
+        ["   "],
+        [" acme"],
+        ["acme "],
+        ["acme\n"],
+        ["--"],
+        ["é"],
+        ["17"],
+        ["2024-01"],
+        ["Big  Corp"],
+        ["Big \tCorp"],
+        ["Big\n\nCorp"],
+        ["acme", "ACME"],
+        ["Widget", "widget"],
+    ],
+)
+def test_a_bad_term_list_names_the_tracked_file(main: Path, value: Any) -> None:
+    ps = _ps()
+    path = write_settings(main, {"project_terms": value})
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.project_terms(main)
+    assert str(exc.value).startswith(str(path))
+    assert "project_terms" in str(exc.value)
+
+
+def test_a_term_the_caller_calls_the_prefix_is_refused(main: Path) -> None:
+    ps = _ps()
+    path = write_settings(main, {"project_terms": ["acme", "Zz"]})
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.project_terms(main, lambda text: "Zz" if "Zz" in text else None)
+    assert str(exc.value).startswith(str(path))
+    assert '"Zz" holds Zz, the prefix of the task names' in str(exc.value)
+    assert ps.project_terms(main) == ["acme", "Zz"]
+
+
+@pytest.mark.parametrize(
+    ("term", "why"),
+    [("17", "holds no ASCII letter"), ("Big  Corp", "a run of whitespace"), ("Big\t Corp", "a run of whitespace")],
+)
+def test_a_refused_term_is_named(main: Path, term: str, why: str) -> None:
+    """Review F-012, F-017: one validation rule, the error names the term."""
+    ps = _ps()
+    path = write_settings(main, {"project_terms": ["acme", term]})
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.project_terms(main)
+    assert str(exc.value).startswith(f"{path}: project_terms: {json.dumps(term)} ")
+    assert why in str(exc.value)
+
+
+@pytest.mark.real_task_names
+@pytest.mark.parametrize(("term", "held"), [("zz", "zz"), ("ZZ_SESSIONS_DIR", "ZZ"), ("big zz-17", "zz")])
+def test_a_term_holding_the_explicit_prefix_is_refused(main: Path, term: str, held: str) -> None:
+    """Review F-007: the error names the term, the prefix it holds, and the file."""
+    import task_names  # type: ignore[import-not-found]
+
+    ps = _ps()
+    path = write_settings(main, {"project_prefix": "ZZ", "project_terms": ["acme", term]})
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.project_terms(main, task_names.names(main=main).prefix_in)
+    assert str(exc.value).startswith(str(path))
+    assert f"{json.dumps(term)} holds {held}, the prefix of the task names" in str(exc.value)
+
+
+@pytest.mark.real_task_names
+def test_a_term_with_the_prefix_inside_a_word_is_accepted(main: Path) -> None:
+    import task_names  # type: ignore[import-not-found]
+
+    write_settings(main, {"project_prefix": "ZZ", "project_terms": ["ZZTop", "jazz"]})
+    assert _ps().project_terms(main, task_names.names(main=main).prefix_in) == ["ZZTop", "jazz"]
+
+
+@pytest.mark.real_task_names
+def test_the_default_prefix_is_refused_as_a_term(main: Path) -> None:
+    import task_names  # type: ignore[import-not-found]
+
+    ps = _ps()
+    write_settings(main, {"project_terms": [task_names.PROJECT_PREFIX.lower() + "-17"]})
+    with pytest.raises(ps.SettingsError):
+        ps.project_terms(main, task_names.names(main=main).prefix_in)
+
+
+@pytest.mark.parametrize("value", [["acme"], [], None])
+def test_the_terms_in_the_local_file_name_it(main: Path, value: Any) -> None:
+    ps = _ps()
+    write_settings(main, {"project_terms": ["widget"]})
+    path = write_settings(main, {"project_terms": value}, "settings.local.json")
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.project_terms(main)
+    assert str(exc.value).startswith(str(path))
+    assert "project_terms cannot be set here" in str(exc.value)
+
+
+def test_read_object_reads_a_json_object(tmp_path: Path) -> None:
+    """Review F-004: the one reader of a JSON-object file, shared with the ratchet's baseline."""
+    ps = _ps()
+    path = tmp_path / "x.json"
+    assert ps.read_object(path) is None
+    path.write_bytes(b"\xef\xbb\xbf" + b'{"a": 1}')
+    assert ps.read_object(path) == {"a": 1}
+
+
+def test_read_object_takes_a_pairs_hook(tmp_path: Path) -> None:
+    ps = _ps()
+    path = tmp_path / "x.json"
+    path.write_text('{"a": 1, "a": 2}', encoding="utf-8")
+
+    def no_duplicate(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        raise ValueError("written twice")
+
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.read_object(path, object_pairs_hook=no_duplicate)
+    assert str(exc.value) == f"{path}: not valid JSON (written twice)"
 
 
 # --------------------------------------------------------------------------- #

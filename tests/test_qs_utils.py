@@ -11,7 +11,8 @@ from unittest.mock import MagicMock
 # Add scripts/qs to path so we can import utils
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts" / "qs"))
 
-from utils import find_pr_for_branch, get_changed_files
+import pytest
+from utils import atomic_write, find_pr_for_branch, get_changed_files
 
 # --- find_pr_for_branch tests ---
 
@@ -108,3 +109,36 @@ def test_get_changed_files_git_error(monkeypatch):
     monkeypatch.setattr(subprocess, "run", fake_run)
     result = get_changed_files("main")
     assert result == []
+
+
+# --- atomic_write tests (<prefix>-545 review F-003) ---
+
+
+def test_atomic_write_writes_the_text_with_a_plain_files_mode(tmp_path):
+    import os
+
+    target = tmp_path / "new" / "dir" / "out.json"
+    atomic_write(target, "{}\n")
+    assert target.read_text(encoding="utf-8") == "{}\n"
+    umask = os.umask(0)
+    os.umask(umask)
+    assert target.stat().st_mode & 0o777 == 0o666 & ~umask
+    assert sorted(p.name for p in target.parent.iterdir()) == ["out.json"]
+
+
+def test_atomic_write_leaves_no_temporary_file_on_failure(tmp_path, monkeypatch):
+    import os
+
+    def boom(src, dst):
+        raise OSError("replace failed")
+
+    monkeypatch.setattr(os, "replace", boom)
+    with pytest.raises(OSError, match="replace failed"):
+        atomic_write(tmp_path / "out.json", "{}")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_atomic_write_raises_on_a_lone_surrogate(tmp_path):
+    with pytest.raises(ValueError):
+        atomic_write(tmp_path / "out.json", "\ud800")
+    assert list(tmp_path.iterdir()) == []
