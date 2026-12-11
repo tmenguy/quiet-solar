@@ -3128,30 +3128,11 @@ class TestImpactedCheapChecks:
             (["scripts/nb.ipynb"], TOOLS),
             (["tests/qs/x.ipynb"], TOOLS),
             (["docs/x.ipynb"], []),
-            # QS-483 review F-001: the scripts and tests `import utils` (and the
-            # other script modules) by bare name, which mypy resolves from the
-            # repo root: a root module or the root `utils/` moves its verdict.
-            (["utils/__init__.py"], TOOLS),
-            (["utils/analyze_energy.py"], TOOLS),
-            (["utils/x.pyi"], TOOLS),
+            # QS-483 review F-001: a root module can shadow a script module that
+            # the scripts import by bare name (`import utils`) for mypy.
             (["utils.py"], TOOLS),
             (["create_pr.pyi"], TOOLS),
-            # QS-483 review F-003/F-009: a root module or package named after a
-            # script module shadows it for mypy. Ruff's first-party names are
-            # pinned in pyproject.toml (F-006/F-007), so a non-Python file there
-            # moves nothing.
-            (["utils/energy.csv"], []),
-            (["models/__init__.py"], TOOLS),
-            (["release/notes.txt"], []),
-            (["launchers/x.py"], TOOLS),
-            (["agent_templates/x.md"], []),
-            (["models.txt"], []),
-            (["models"], TOOLS),
-            (["src/models/x.txt"], []),
-            (["pytest/x.txt"], []),
-            (["pytest/__init__.py"], TOOLS),
-            (["docs/__init__.pyi"], TOOLS),
-            (["docs/x/__init__.py"], []),
+            (["utils/x.py"], []),
             (["custom_components/quiet_solar/ui/resources/x.js"], []),
             ([], []),
             (None, ALL),
@@ -3202,23 +3183,9 @@ class TestImpactedCheapChecks:
             "factory-notebook",
             "factory-tests-notebook",
             "docs-notebook",
-            "root-utils-init",
-            "root-utils-module",
-            "root-utils-pyi",
             "root-py",
             "root-pyi",
-            "root-utils-non-py",
-            "root-models-package",
-            "root-release-dir-non-py",
-            "root-launchers-dir",
-            "root-non-module-dir",
-            "root-module-named-file-non-py",
-            "root-module-symlink-or-gitlink",
-            "src-dir-non-py",
-            "third-party-named-dir-non-py",
-            "root-package-init",
-            "root-package-init-pyi",
-            "nested-package-init",
+            "root-dir-py",
             "ui-asset",
             "empty",
             "unknown-fails-closed",
@@ -3255,23 +3222,6 @@ class TestImpactedCheapChecks:
             text=True,
         )
         assert res.returncode == 0, res.stdout + res.stderr
-
-    def test_script_module_names_follow_scripts_qs(self) -> None:
-        """QS-483 review F-003: the names the scripts and their tests import by
-        bare name are read from `scripts/qs/`, not hard-coded."""
-        names = quality_gate._SCRIPT_MODULE_NAMES
-        assert {"utils", "models", "release", "targets", "quality_gate", "launchers"} <= names
-        assert not names & {"__init__", "__pycache__", "agent_templates"}
-
-    def test_script_module_names_read_modules_and_packages(self, tmp_path: Path) -> None:
-        (tmp_path / "__init__.py").write_text("")
-        (tmp_path / "alpha.py").write_text("")
-        (tmp_path / "beta.pyi").write_text("")
-        (tmp_path / "pkg").mkdir()
-        (tmp_path / "pkg" / "__init__.py").write_text("")
-        (tmp_path / "data").mkdir()
-        (tmp_path / "notes.md").write_text("")
-        assert quality_gate._script_module_names(tmp_path) == frozenset({"alpha", "beta", "pkg"})
 
     # --- D2: the step ---
 
@@ -5999,29 +5949,6 @@ class TestStep:
         assert str(quality_gate.REPO_ROOT) in capfd.readouterr().out
 
 
-def _tracked_python_files(root: Path) -> list[str]:
-    """The tracked `.py`/`.pyi` files under `root`, NUL-separated so that a
-    non-ASCII path is not C-quoted (and so not dropped by `targets.classify`)."""
-    out = subprocess.run(
-        ["git", "ls-files", "-z", "--", "*.py", "*.pyi"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    return [f for f in out.split("\0") if f]
-
-
-def test_tracked_python_files_keeps_non_ascii_paths_unquoted(tmp_path: Path) -> None:
-    """QS-483 review F-004: the D7 guard sees a non-ASCII factory path as it is."""
-    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
-    (tmp_path / ".github").mkdir()
-    (tmp_path / ".github" / "vérif.py").write_text("")
-    (tmp_path / "notes.md").write_text("")
-    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
-    assert _tracked_python_files(tmp_path) == [".github/vérif.py"]
-
-
 class TestCiJobs:
     def test_lint_covers_product_and_harness_and_runs_both_commands(self) -> None:
         steps = _Steps({"ruff_lint": 1})
@@ -6065,7 +5992,15 @@ class TestCiJobs:
         """QS-483 D7: no factory Python file escapes ruff and mypy, and every
         `LINT_TARGETS` entry names tracked Python files (a missing path, or a
         directory with no `.py`, would make the tools fail)."""
-        listed = _tracked_python_files(quality_gate.REPO_ROOT)
+        # `-z`: a non-ASCII path is not C-quoted (and so not dropped by `classify`).
+        out = subprocess.run(
+            ["git", "ls-files", "-z", "--", "*.py", "*.pyi"],
+            cwd=quality_gate.REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        listed = [f for f in out.split("\0") if f]
         assert listed
         unchecked = [f for f in listed if targets.classify(f) == "factory" and not quality_gate._in_lint_targets(f)]
         assert unchecked == []

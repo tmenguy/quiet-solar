@@ -33,14 +33,11 @@ shows every problem:
 2. **Cheap checks**, chosen by the change set: ruff (lint and format)
    and mypy, always together, when a Python file or a notebook of the
    product or of the factory (`LINT_TARGETS`: `scripts/`, `tests/qs/`,
-   `tests/test_quality_gate.py`) changed, a Python file at the repo root,
-   a root package's `__init__.py`, or a Python file under a root
-   directory named after a script module (`utils/`, `models/`, …) did
-   (mypy resolves the scripts' bare-name imports there), or a tool
-   config did; the translations check when `strings.json` or a generator
-   input changed. Ruff's first-party names are pinned in
-   `pyproject.toml` (`src = []`), so no other directory can re-sort
-   imports.
+   `tests/test_quality_gate.py`) changed, a Python file at the repo root
+   did (it can shadow a script module), or a tool config did; the
+   translations check when `strings.json` or a generator input changed.
+   Ruff's first-party names are pinned in `pyproject.toml` (`src = []`),
+   so a new directory cannot re-sort imports.
 3. **Doc drift** — `check_doc_drift.py` on the change set (see
    [project-rules.md](project-rules.md) "Doc maintenance").
 4. **Tests testmon cannot select** — testmon only fingerprints `.py`
