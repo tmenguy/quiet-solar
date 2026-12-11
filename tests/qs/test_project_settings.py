@@ -522,9 +522,9 @@ def test_the_terms_are_returned_in_file_order(main: Path, monkeypatch: pytest.Mo
         raise AssertionError("a command ran")
 
     monkeypatch.setattr(subprocess, "run", no_call)
-    write_settings(main, {"project_terms": ["widget", "Acme Corp", "acme_x", "w.json", "9"]})
-    assert _ps().project_terms(main) == ["widget", "Acme Corp", "acme_x", "w.json", "9"]
-    assert _ps().project_terms(main, lambda text: None) == ["widget", "Acme Corp", "acme_x", "w.json", "9"]
+    write_settings(main, {"project_terms": ["widget", "Acme Corp", "acme_x", "w.json", "w9"]})
+    assert _ps().project_terms(main) == ["widget", "Acme Corp", "acme_x", "w.json", "w9"]
+    assert _ps().project_terms(main, lambda text: None) == ["widget", "Acme Corp", "acme_x", "w.json", "w9"]
 
 
 @pytest.mark.parametrize(
@@ -544,6 +544,11 @@ def test_the_terms_are_returned_in_file_order(main: Path, monkeypatch: pytest.Mo
         ["acme\n"],
         ["--"],
         ["é"],
+        ["17"],
+        ["2024-01"],
+        ["Big  Corp"],
+        ["Big \tCorp"],
+        ["Big\n\nCorp"],
         ["acme", "ACME"],
         ["Widget", "widget"],
     ],
@@ -565,6 +570,20 @@ def test_a_term_the_caller_calls_the_prefix_is_refused(main: Path) -> None:
     assert str(exc.value).startswith(str(path))
     assert '"Zz" holds Zz, the prefix of the task names' in str(exc.value)
     assert ps.project_terms(main) == ["acme", "Zz"]
+
+
+@pytest.mark.parametrize(
+    ("term", "why"),
+    [("17", "holds no ASCII letter"), ("Big  Corp", "a run of whitespace"), ("Big\t Corp", "a run of whitespace")],
+)
+def test_a_refused_term_is_named(main: Path, term: str, why: str) -> None:
+    """Review F-012, F-017: one validation rule, the error names the term."""
+    ps = _ps()
+    path = write_settings(main, {"project_terms": ["acme", term]})
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.project_terms(main)
+    assert str(exc.value).startswith(f"{path}: project_terms: {json.dumps(term)} ")
+    assert why in str(exc.value)
 
 
 @pytest.mark.real_task_names

@@ -226,8 +226,10 @@ traces"). The list itself is the project's: read it in
 `.qs/settings.json`.
 
 - **The value**: a JSON array of strings. Each is not empty, has no
-  leading or trailing whitespace, holds at least one ASCII letter or
-  digit, and does not hold the prefix of the task names, in any case,
+  leading or trailing whitespace, holds at least one ASCII letter (a
+  term of digits would count inside past-task references) and no run
+  of two or more whitespace characters (one space already matches any
+  run), and does not hold the prefix of the task names, in any case,
   where no ASCII letter or digit touches it (the ratchet counts the
   prefix already, past-task references set apart: such a term would
   count it twice; a word that only contains its letters is fine); no

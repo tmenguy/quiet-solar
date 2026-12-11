@@ -250,12 +250,18 @@ def stop(exc: Exception) -> SystemExit:
     ``utils.output_json`` prints it, and ``error: <error>: <detail>`` on
     stderr.
     """
+    return stop_with(**stop_fields(exc))
+
+
+def stop_with(error: str, detail: str) -> SystemExit:
+    """Print the stop ``{"error": error, "detail": detail}`` on stdout, as ``utils.output_json`` prints it, and
+    ``error: <error>: <detail>`` on stderr; return the exit 2 for the caller to raise. :func:`stop`'s shape, for
+    a script's own errors (``project_traces.main``)."""
     import json  # noqa: PLC0415
     import sys  # noqa: PLC0415
 
-    fields = stop_fields(exc)
-    print(json.dumps(fields, indent=2))  # as utils.output_json prints it: utils imports this module
-    print(f"error: {fields['error']}: {fields['detail']}", file=sys.stderr)
+    print(json.dumps({"error": error, "detail": detail}, indent=2))  # utils imports this module
+    print(f"error: {error}: {detail}", file=sys.stderr)
     return SystemExit(2)
 
 

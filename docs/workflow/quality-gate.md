@@ -132,7 +132,8 @@ a trace:
   create it); 0 otherwise. A count below its baseline passes with a
   note asking for `--lower`. Exit 2 is a stop, `{"error", "detail"}`:
   settings, a baseline or a `--root` that cannot be used, a pipeline
-  file that cannot be read, a baseline that cannot be written. It reads the
+  file or directory that cannot be read, a baseline that cannot be
+  written. It reads the
   settings and the baseline from the tree it checks (`--root`, by
   default its own repository). It runs as the test
   `tests/qs/test_project_traces.py::test_the_pipeline_is_within_its_baseline`:
@@ -140,7 +141,8 @@ a trace:
   `tests/qs` or by the trigger of step 4.
 - **Lowering** — `python scripts/qs/project_traces.py --lower` rewrites
   the baseline with today's counts (files at 0 drop out). It refuses,
-  writing nothing, when a count would rise or a new file has a trace:
+  writing nothing and naming the cause, when a count would rise or a new
+  file has a trace:
   **a raise is a hand edit** of the baseline, which the PR shows and
   names with its reason. Renaming or moving a traced file is one: move
   its entry by hand.

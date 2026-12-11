@@ -108,7 +108,8 @@ def project_terms(main: str | Path, prefix_in: Callable[[str], str | None] | Non
     it lists none. Runs no git command.
 
     Each term is a non-empty string without surrounding whitespace that
-    holds an ASCII letter or digit; no two are equal ignoring case; and,
+    holds an ASCII letter and no run of two or more whitespace characters
+    (a space already matches any run); no two are equal ignoring case; and,
     ``prefix_in`` given, it answers ``None`` for each: it gives the prefix
     of the task names a term holds, which this module does not know
     (``TaskNames.prefix_in``). Raises :class:`SettingsError` as
@@ -126,11 +127,8 @@ def _terms_problem(value: object, prefix_in: Callable[[str], str | None] | None)
     for term in value:
         if not isinstance(term, str):
             return f"project_terms must be a list of strings, not one holding {json.dumps(term)}"
-        if not term or term != term.strip() or not re.search(r"[A-Za-z0-9]", term):
-            return (
-                "project_terms: a term holds an ASCII letter or digit and no surrounding whitespace, "
-                f"not {json.dumps(term)}"
-            )
+        if (found := _term_problem(term)) is not None:
+            return f"project_terms: {json.dumps(term)} {found}"
         if term.lower() in seen:
             return f"project_terms: {json.dumps(term)} is listed twice, ignoring case"
         seen.add(term.lower())
@@ -140,6 +138,17 @@ def _terms_problem(value: object, prefix_in: Callable[[str], str | None] | None)
                 f"project_terms: {json.dumps(term)} holds {held}, the prefix of the task names, which is counted "
                 "already: the term would count it twice"
             )
+    return None
+
+
+def _term_problem(term: str) -> str | None:
+    """What is wrong with the one term ``term`` (review F-012, F-017 of QS-545), ``None`` when nothing is."""
+    if not term or term != term.strip():
+        return "is empty or has surrounding whitespace"
+    if not re.search(r"[A-Za-z]", term):
+        return "holds no ASCII letter: a term of digits would count inside past-task references"
+    if re.search(r"\s{2,}", term):
+        return "holds a run of whitespace: one space already matches any run"
     return None
 
 

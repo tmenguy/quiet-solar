@@ -197,6 +197,7 @@ def test_lower_refuses_a_rise(tree: Path, capsys: pytest.CaptureFixture[str]) ->
     assert code == 1
     assert "baseline not lowered: counts would rise\n" in out
     assert "scripts/qs/a.py: 2 traces, baseline 1" in out
+    assert "note:" not in out  # review F-014: a refused --lower never invites --lower again
     assert path.read_bytes() == before
     code, data = run_json(tree, capsys, "--lower")
     assert (code, data["ok"], data["lowered"]) == (1, False, "refused")
@@ -209,8 +210,20 @@ def test_lower_refuses_a_new_file(tree: Path, capsys: pytest.CaptureFixture[str]
     path = put_baseline(tree, "{}")
     code, out, _ = run(tree, capsys, "--lower")
     assert code == 1
-    assert "baseline not lowered: counts would rise" in out
+    assert "baseline not lowered: files outside the baseline have traces\n" in out
     assert path.read_text(encoding="utf-8") == "{}"
+
+
+def test_lower_names_both_causes(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Review F-014: the refusal names its cause; the lowerable file gets no note inviting --lower."""
+    put(tree, "scripts/qs/a.py", "acme acme\n")
+    put(tree, "scripts/qs/b.py", "acme\n")
+    put(tree, "docs/workflow/n.md", "acme\n")
+    put_baseline(tree, {"scripts/qs/a.py": 1, "scripts/qs/b.py": 2})
+    code, out, _ = run(tree, capsys, "--lower")
+    assert code == 1
+    assert "baseline not lowered: counts would rise and files outside the baseline have traces\n" in out
+    assert "note:" not in out
 
 
 def test_lower_lowers_and_drops_zeros(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -456,6 +469,31 @@ def test_an_unreadable_file_stops(tree: Path, capsys: pytest.CaptureFixture[str]
         _assert_stop(*run(tree, capsys, *mode), "unreadable file", "scripts/qs/a.py")
     finally:
         target.chmod(0o644)
+
+
+def test_an_unreadable_directory_stops(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Review F-011: its files are not counted 0, which --lower would drop from the baseline."""
+    put(tree, "scripts/qs/b.py", "acme acme\n")
+    put(tree, "scripts/qs/sub/a.py", "acme\n")
+    path = put_baseline(tree, {"scripts/qs/b.py": 2, "scripts/qs/sub/a.py": 1})
+    before = path.read_bytes()
+    sub = tree / "scripts" / "qs" / "sub"
+    sub.chmod(0)
+    try:
+        if os.access(sub, os.R_OK):
+            pytest.skip("this user reads any directory")
+        _assert_stop(*run(tree, capsys), "unreadable directory", "scripts/qs/sub")
+        _assert_stop(*run(tree, capsys, "--lower"), "unreadable directory", "scripts/qs/sub")
+        assert path.read_bytes() == before
+    finally:
+        sub.chmod(0o755)
+
+
+def test_a_missing_part_directory_is_no_error(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    put(tree, "scripts/qs/a.py", "acme\n")
+    put_baseline(tree, {"scripts/qs/a.py": 1})
+    assert not (tree / ".claude").exists()
+    assert run(tree, capsys)[0] == 0
 
 
 def test_a_file_gone_before_its_read_stops(

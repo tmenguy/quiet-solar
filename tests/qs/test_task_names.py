@@ -798,3 +798,13 @@ def test_stop_prints_the_stop_and_exits(capsys: pytest.CaptureFixture[str], tmp_
     out, err = capsys.readouterr()
     assert json.loads(out) == {"error": "bad project settings", "detail": "/x/.qs/settings.json: broken"}
     assert err == "error: bad project settings: /x/.qs/settings.json: broken\n"
+
+
+def test_stop_with_prints_any_stop(capsys: pytest.CaptureFixture[str]) -> None:
+    """Review F-015 of <prefix>-545: the one stop shape, for a script's own errors too."""
+    import json
+
+    assert _tn().stop_with("bad baseline", "/x/.qs/traces-baseline.json: not a JSON object").code == 2
+    out, err = capsys.readouterr()
+    assert json.loads(out) == {"error": "bad baseline", "detail": "/x/.qs/traces-baseline.json: not a JSON object"}
+    assert err == "error: bad baseline: /x/.qs/traces-baseline.json: not a JSON object\n"

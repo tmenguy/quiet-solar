@@ -29,14 +29,16 @@ asking for ``--lower``). Exit 1: a count rose, a file outside the
 baseline has a trace, there is no baseline file (even with nothing
 traced: the output says to run ``--lower``), or ``--lower`` refused.
 Exit 2: the settings, the baseline or ``--root`` cannot be used, a
-pipeline file cannot be read or the baseline cannot be written;
+pipeline file or directory cannot be read, or the baseline cannot be
+written;
 ``{"error", "detail"}`` on stdout and ``error: <error>: <detail>`` on
 stderr.
 
 ``--lower`` rewrites the baseline with today's counts (the files at 0
 drop out), unless a count would rise or a file outside the baseline has
-a trace; with no baseline file, it writes one from today's counts. A
-raise is a hand edit of the baseline, visible in its PR.
+a trace — the refusal names which, and invites no ``--lower`` again;
+with no baseline file, it writes one from today's counts. A raise is a
+hand edit of the baseline, visible in its PR.
 
 Usage::
 
@@ -66,6 +68,8 @@ import utils  # type: ignore[import-not-found]
 BASELINE = ".qs/traces-baseline.json"
 LOWER = "python scripts/qs/project_traces.py --lower"
 CUT = 100
+RISE = "counts would rise"
+NEW_TRACED = "files outside the baseline have traces"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -129,12 +133,23 @@ def part_of(path: str) -> Part | None:
     return next((part for part in PARTS if part.holds(path)), None)
 
 
+def _raise(error: OSError) -> None:
+    raise error
+
+
 def pipeline_files(root: Path) -> list[tuple[str, Part]]:
-    """Every pipeline file on disk under ``root``, as ``(relative POSIX path, part)``, sorted by path."""
+    """Every pipeline file on disk under ``root``, as ``(relative POSIX path, part)``, sorted by path.
+
+    A part whose directory does not exist has no file; a directory that
+    cannot be listed raises its ``OSError`` (review F-011): its files are
+    not taken for gone.
+    """
     found: dict[str, Part] = {}
     for part in PARTS:
         base = root / part.directory
-        for directory, subdirectories, files in os.walk(base):
+        if not base.is_dir():
+            continue
+        for directory, subdirectories, files in os.walk(base, onerror=_raise):
             subdirectories[:] = [name for name in subdirectories if not name.startswith(".")]
             if not part.deep:
                 subdirectories[:] = []
@@ -220,12 +235,6 @@ def _shown(ranks: list[int], labels: list[str]) -> str:
     )
 
 
-def _stop(error: str, detail: str) -> int:
-    print(json.dumps({"error": error, "detail": detail}, indent=2))
-    print(f"error: {error}: {detail}", file=sys.stderr)
-    return 2
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Count the project's traces in the pipeline's files against .qs/traces-baseline.json."
@@ -245,17 +254,21 @@ def main(argv: list[str] | None = None) -> int:
     try:
         baseline = read_baseline(root)
     except BadBaseline as exc:
-        return _stop("bad baseline", str(exc))
+        return task_names.stop_with("bad baseline", str(exc)).code
 
     labels = [term for term, _ in terms] + ["prefix"]
     traced: dict[str, FileTraces] = {}
     parts = {part.label: {"files": 0, "files_with_traces": 0, "traces": 0, "past_task_references": 0} for part in PARTS}
     totals = [0] * len(labels)
-    for path, part in pipeline_files(root):
+    try:
+        files = pipeline_files(root)
+    except OSError as exc:
+        return task_names.stop_with("unreadable directory", f"{exc.filename}: cannot be listed ({exc})").code
+    for path, part in files:
         try:
             text = read_text(root / path)
         except OSError as exc:
-            return _stop("unreadable file", f"{root / path}: cannot be read ({exc})")
+            return task_names.stop_with("unreadable file", f"{root / path}: cannot be read ({exc})").code
         result = count_text(text, names, terms)
         summary = parts[part.label]
         summary["files"] += 1
@@ -284,7 +297,9 @@ def main(argv: list[str] | None = None) -> int:
                 try:
                     write_baseline(root, counts)
                 except OSError as exc:
-                    return _stop("baseline not written", f"{root / BASELINE}: cannot be written ({exc})")
+                    return task_names.stop_with(
+                        "baseline not written", f"{root / BASELINE}: cannot be written ({exc})"
+                    ).code
             against = counts
             rises, new_files, lowerable = _compare(counts, against)
     ok = not rises and not new_files and (found or lowered is not None)  # an absent baseline never passes
@@ -321,8 +336,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {path}:{number}: [{_shown(ranks, labels)}] {result.lines[number - 1].strip()[:CUT]}")
     if not found and lowered is None:
         print(f"no baseline: run {LOWER} to create {BASELINE}")
-    for path in lowerable:
-        print(f"note: {path}: {counts.get(path, 0)} traces, baseline {against[path]}; run {LOWER}")
+    if lowered != "refused":  # a refused --lower never invites --lower again (review F-014)
+        for path in lowerable:
+            print(f"note: {path}: {counts.get(path, 0)} traces, baseline {against[path]}; run {LOWER}")
     if lowered == "written":
         print(f"baseline written: {len(counts)} files")
     elif lowered == "lowered":
@@ -330,7 +346,8 @@ def main(argv: list[str] | None = None) -> int:
     elif lowered == "unchanged":
         print("baseline up to date")
     elif lowered == "refused":
-        print("baseline not lowered: counts would rise")
+        causes = [cause for listed, cause in ((rises, RISE), (new_files, NEW_TRACED)) if listed]
+        print(f"baseline not lowered: {' and '.join(causes)}")
     for label, part in parts.items():
         print(
             f"{label}: {part['files']} files, {part['traces']} traces in {part['files_with_traces']} files, "
