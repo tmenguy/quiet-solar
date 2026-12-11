@@ -56,6 +56,18 @@
         "F-010": "resolved",
         "F-011": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "f31c60a47e71aaeb717522397b61ef816f90ed7b",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-017": "new",
+        "F-012": "resolved"
+      }
     }
   ],
   "findings": [
@@ -503,7 +515,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -536,6 +548,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix (a): apply the QS-403 5-point check to the fast path too, whatever the 20 min status"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: custom_components/quiet_solar/ha_model/charger.py:6925-6928"
         }
       ]
     },
@@ -669,6 +687,40 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/test_qs538_full_charge_until_car_stops.py:705",
+      "title": "The exact 5-point boundary of the fast path's QS-403 margin is not tested",
+      "note": "A test-coverage gap with no runtime scenario. The scenario is a code mutation (<= to <), not an input. The code is right at the boundary today: the <= at charger.py:6926 is the exact complement of the strict > at charger.py:6886.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
