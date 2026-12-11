@@ -11,15 +11,15 @@ Usage::
 
 Source of truth:
 
-- ``issue``: parsed from ``git branch --show-current`` (``QS_<N>``)
+- ``issue``: parsed from ``git branch --show-current`` (``<prefix>_<N>``)
 - ``title``, ``labels``, ``kind``/``target``/``lane``, ``parent``,
   ``open_blockers``, ``links_state``: from one GraphQL call,
   :func:`issue_links.read_links` (the axis parsing lives in
   :mod:`targets`). When that answer is unusable, ``gh issue view`` still
   gives the title and the labels (see :func:`fetch_issue_fields`)
-- ``story_file``: ``docs/stories/QS-<N>.story.md`` (if it exists)
+- ``story_file``: ``docs/stories/<prefix>-<N>.story.md`` (if it exists)
 - ``parent``: the native parent issue's number, or ``null``
-- ``parent_story``: ``docs/stories/QS-<parent>.story.md`` (if it exists
+- ``parent_story``: ``docs/stories/<prefix>-<parent>.story.md`` (if it exists
   in this worktree, else ``""``)
 - ``open_blockers``: the blockers still open, ascending; ``[]`` when
   none or when the branch carries no issue; ``null`` when unknown —
@@ -157,7 +157,7 @@ def build_context() -> dict:
     issue = get_issue_from_branch(branch)
     # ``0`` is reported faithfully but is not a usable issue number, so
     # guard explicitly instead of relying on truthiness — which conflates
-    # ``QS_0`` with "no issue".
+    # ``<prefix>_0`` with "no issue".
     has_issue = issue is not None and issue > 0
 
     # The two ``gh`` calls are independent (one needs only ``issue``, the

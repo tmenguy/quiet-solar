@@ -38,7 +38,9 @@ shows every problem:
    [project-rules.md](project-rules.md) "Doc maintenance").
 4. **Tests testmon cannot select** — testmon only fingerprints `.py`
    files, so these run outright: `tests/qs` when a non-Python factory file
-   or a `docs/agents/` doc changed, `tests/test_quality_gate.py` when the
+   or a `docs/agents/` doc changed, `tests/qs/test_task_names.py` (its
+   prefix guard reads every script as text) when only Python scripts
+   under `scripts/qs/` changed, `tests/test_quality_gate.py` when the
    gate's own sources changed, `tests/test_dashboard_rendering.py` when a
    UI asset changed.
 5. **Impacted tests** — testmon selects the tests whose code changed, runs

@@ -18,7 +18,7 @@ The first form lists every open issue worth starting, in two sections:
 
 Issues still waiting on an open (or hidden) blocker are counted under
 the table. No issue is left out for its labels. An issue is "in progress" when a
-``QS_<N>`` branch exists on ``origin`` (a worktree setup pushes it at
+``<prefix>_<N>`` branch exists on ``origin`` (a worktree setup pushes it at
 birth). ``pick`` is the issue ``setup-task --auto`` sets up: the first
 Unblocked entry that is not in progress, has no abandoned blocker and
 declares its lane — ``null`` when there is none, or when the branches
@@ -62,9 +62,9 @@ def _now() -> str:
 
 
 def in_progress_branches() -> tuple[set[int] | None, str | None]:
-    """The issue numbers with a ``QS_<N>`` branch on ``origin``, or ``(None, warning)``.
+    """The issue numbers with a ``<prefix>_<N>`` branch on ``origin``, or ``(None, warning)``.
 
-    One ``git ls-remote --heads origin "refs/heads/QS_*"`` call; a ref
+    One ``git ls-remote --heads origin "refs/heads/<prefix>_*"`` call; a ref
     whose ``<N>`` is not all digits is skipped. A non-zero exit, or an
     exception of the call, gives ``None`` and the warning to print.
     """

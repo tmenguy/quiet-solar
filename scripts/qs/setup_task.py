@@ -26,9 +26,9 @@ or the key ``project_prefix`` in the local file, stops every setup there
 with exit 2 (``bad project settings``). Otherwise bad settings never stop
 a branch-only setup (``--no-worktree``): it does not check the worktrees
 directory, and its sweep falls back on the default one. The worktree is
-``QS_<N>`` in the
+``<prefix>_<N>`` in the
 directory the settings give, unless git already lists one for branch
-``QS_<N>`` in a directory of that name: that one is kept, wherever it is,
+``<prefix>_<N>`` in a directory of that name: that one is kept, wherever it is,
 while it holds its ``.git`` (QS-517: one deleted, or recreated without it,
 is rebuilt in the settings' directory, ``worktree-setup.sh`` clearing its
 registration).

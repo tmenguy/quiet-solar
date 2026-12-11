@@ -36,6 +36,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts" / "qs"))
 
 import models  # type: ignore[import-not-found]  # noqa: E402
 import render_agents as r  # type: ignore[import-not-found]  # noqa: E402
+import targets  # type: ignore[import-not-found]  # noqa: E402
 import task_names  # type: ignore[import-not-found]  # noqa: E402
 
 from tests.qs.test_task_names import STANDALONE  # noqa: E402
@@ -693,6 +694,39 @@ def test_render_with_another_prefix_writes_no_qs(tmp_path: Path, monkeypatch) ->
         plans[bound] = texts["qs-create-plan.md"]
     assert "git add docs/stories/ZZ-7.story.md" in plans[True]
     assert "git add docs/stories/ZZ-<N>.story.md" in plans[False]
+
+
+# Every task-dependent state the templates branch on: each lane, one axis alone, no axis.
+_EVERY_LANE_LABELS = [
+    *([f"kind:{kind}", f"target:{target}"] for kind in targets.KINDS for target in targets.TARGETS),
+    *([f"kind:{kind}"] for kind in targets.KINDS),
+    *([f"target:{target}"] for target in targets.TARGETS),
+    [],
+]
+
+
+@pytest.mark.parametrize("labels", _EVERY_LANE_LABELS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_every_lane_renders_no_qs_with_another_prefix(tmp_path: Path, monkeypatch, labels: list[str]) -> None:
+    """QS-520 F-009: ``EXEMPT`` lets a template's text cite a past task (``QS-466``); the rendered agents
+    are what keeps that text inside Jinja comments, so every branch the task's labels choose is rendered."""
+    monkeypatch.setattr(r, "_current_branch", lambda wd: None)
+    agents = _render_real(tmp_path, bound=True, labels=labels, issue=7, names=task_names.TaskNames("ZZ"))
+    texts = {f.name: f.read_text() for f in (agents / ".claude" / "agents").glob("*.md")}
+    assert texts
+    assert {name: STANDALONE.findall(text) for name, text in texts.items() if STANDALONE.search(text)} == {}
+
+
+def test_a_failed_lookup_renders_no_qs_with_another_prefix(tmp_path: Path, monkeypatch) -> None:
+    """QS-520 F-009: the third ``facts_state``, ``lookup_failed``, rendered with another prefix."""
+    monkeypatch.setattr(r, "_current_branch", lambda wd: None)
+    monkeypatch.setattr(r, "_fetch_fields", lambda issue: ({}, False))
+    ctx = r.build_render_context(tmp_path, bound=True, issue=7, names=task_names.TaskNames("ZZ"))
+    assert ctx["facts_state"] == "lookup_failed"
+    out = tmp_path / "lookup-failed"
+    r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
+    texts = {f.name: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
+    assert texts
+    assert {name: STANDALONE.findall(text) for name, text in texts.items() if STANDALONE.search(text)} == {}
 
 
 def test_unbound_render_prints_placeholders(tmp_path: Path) -> None:

@@ -36,9 +36,24 @@ rules) at the start of a session. Everything else is read on demand:
   [project-settings.md](project-settings.md)). No other
   script, no agent template and no shell script writes the prefix: they
   take their names from that module, or from the render variables
-  ([agent-templates.md](agent-templates.md)). The gate enforces it
-  (`tests/qs/test_task_names.py`); docstrings and comments are not
-  checked yet.
+  ([agent-templates.md](agent-templates.md)). The gate enforces it on
+  every line of a script, a template and the shell script — code,
+  strings, docstrings and comments alike
+  (`tests/qs/test_task_names.py`); a past-task reference `QS-<digits>`
+  (not part of a name or a path such as `QS-17.story.md` or
+  `.qs/review/QS-17`) and `QS_SESSIONS_DIR` stay allowed — in a
+  template, only inside a Jinja comment, since the rendered agents are
+  checked with no exception. `task_names.py` is the one file outside the
+  check.
+- How such a file writes about a task name, from now on (no existing
+  message changes): a docstring, a comment, a message or a `--help`
+  text that describes the shape of a task name writes the placeholder
+  `<prefix>` — `<prefix>_<N>`, `<prefix>-<N>`, and in an example
+  `<prefix>_17`; a message that shows a real task's name builds it
+  through `task_names.py`; a past task is cited in its reference form
+  `QS-<digits>` (`the QS-281 dead end`), which is history. Prose that
+  names the pipeline names it without the prefix ("the pipeline's
+  scripts").
 - The task's fixed facts (issue, branch, worktree, story path, lane) are
   printed into your prompt. What changes during the task (PR number,
   story existence, issue links) comes from `python scripts/qs/context.py`.

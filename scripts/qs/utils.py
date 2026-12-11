@@ -1,4 +1,4 @@
-"""Shared utilities for QS development scripts.
+"""Shared utilities for the pipeline's scripts.
 
 Git, gh, story-file discovery and commit/PR plumbing. What is specific to
 Claude Code lives in :mod:`scripts.qs.launchers.claude`.
@@ -102,10 +102,10 @@ def get_current_branch() -> str:
 
 
 def get_issue_from_branch(branch: str | None = None) -> int | None:
-    """Parse the issue number out of ``QS_<N>`` branch names.
+    """Parse the issue number out of ``<prefix>_<N>`` branch names.
 
     Pure digits only (#398): ``int()`` accepts underscore digit-grouping and
-    surrounding spaces, so ``QS_369_1`` would parse as issue 3691 — the same
+    surrounding spaces, so ``<prefix>_369_1`` would parse as issue 3691 — the same
     fix ``quality_gate.py`` already carries.
     """
     branch = branch or get_current_branch()

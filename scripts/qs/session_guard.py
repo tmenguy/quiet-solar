@@ -9,7 +9,7 @@ running; the one signal of it is ``CLAUDE_CODE_BRIDGE_SESSION_ID``, set in
 a hook while Remote Control is connected and gone after an archive.
 
 It acts only in a session the pipeline started: the name of
-``$CLAUDE_PROJECT_DIR`` is ``QS_<N>``, the prefix being the one the
+``$CLAUDE_PROJECT_DIR`` is ``<prefix>_<N>``, the prefix being the one the
 settings of its main checkout give (QS-521), and the record of ``<N>``
 (``launchers/sessions.py``) holds this session — its listing ``id`` starts
 ``CLAUDE_CODE_SESSION_ID``, or (QS-510) it is the name of
