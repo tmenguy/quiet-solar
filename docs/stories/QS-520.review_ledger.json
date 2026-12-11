@@ -36,6 +36,21 @@
         "F-006": "resolved",
         "F-003": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "a403b6eafd2a516d78568bc22dee254c25a89396",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-009": "resolved",
+        "F-011": "resolved"
+      }
     }
   ],
   "findings": [
@@ -357,7 +372,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -372,6 +387,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_render_agents.py:700"
         }
       ]
     },
@@ -425,7 +446,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -440,6 +461,114 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix: widen EXEMPT's lookahead to block a letter, digit, _, / or - after the number"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_task_names.py:32"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_task_names.py:32",
+      "title": "EXEMPT still exempts a path that ends at the number (.qs/review/QS-17, ../QS-17, C:\\qs\\QS-17\\a)",
+      "note": "Real: EXEMPT only looks at what follows the number, so a path that ends at the number, with no trailing '/', is still exempt. The F-011 fix landed exactly as the user decided (block a letter, digit, _, / or - after the number). This is a different input. Today no guarded file under scripts/ has '/QS-<digits>' or '\\QS-<digits>', so a lookbehind would flag no existing line. Fixing it changes the Contract's EXEMPT pattern, so the user decides: (a) add a lookbehind (?<![/\\\\]) before QS- in the exempt branch, plus a case ('x = \".qs/review/QS-17\"', True); the backslash in the trailing class only matters for Windows paths, which this project does not use; (b) keep the Contract and leave it for a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:32",
+      "reproduces_when": "a guarded script docstring, comment or string writes '.qs/review/QS-17' (the path names.review_dir builds) or 'git worktree add ../QS-17': the lookahead (?![0-9A-Za-z_/-]|\\.[A-Za-z]) sees only the closing quote or end of line, so EXEMPT strips QS-17 and STANDALONE finds nothing",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_task_names.py:32",
+      "title": "[discuss] EXEMPT still exempts other characters that continue a name or glob after the number (QS-17*, QS-17#x, QS-17~, QS-17é)",
+      "note": "Real but rare: none of these is a shape the project builds. The decision is the form of the rule, and it changes the Contract's EXEMPT pattern. Options: (a) keep the blocklist the user chose for F-011 and record these as known limits; (b) switch to an allowlist where only whitespace, end of line, . , ; : ) ' \" or a backtick may follow the number. Today no guarded file under scripts/ has a QS-<digits> followed by anything outside that allowlist, so (b) newly flags no existing line, but it would flag future citations such as 'QS-466]' or 'QS-466/QS-519'.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:32",
+      "reproduces_when": "a guarded line holds 'docs/stories/QS-17*' (or QS-17~, QS-17#x, QS-17é): '*', '~', '#' and non-ASCII letters are outside [0-9A-Za-z_/-] and are not '.<letter>', so EXEMPT strips QS-17 and the guard reports nothing",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_task_names.py:32",
+      "title": "[discuss] EXEMPT exempts a bare string literal x = \"QS-17\", which a regex cannot tell from a citation",
+      "note": "Confirmed, but this is the behaviour the story chose: D4 (the user's choice in round 1) applies EXEMPT everywhere, strings included, and a regex cannot tell 'QS-17' from a citation. Decide: (a) record it as a known limit, no change; (b) keep citations out of string literals, which reverses D4 and changes the Contract.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:32",
+      "reproduces_when": "a script line x = \"QS-17\": the closing quote is not blocked by the lookahead, so EXEMPT strips QS-17 and the guard passes",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
