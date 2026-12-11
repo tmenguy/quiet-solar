@@ -1,0 +1,227 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "81e70ef188adcdbfa9d3813ed9b7c5187009c9b4",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:5726-5800",
+      "title": "Deduplicated stop logs can hide a second car stop in one plug session",
+      "note": "Lowered to nice-to-have: this only affects a log line, nothing else changes. log_info_on_change holds back a repeated value only for 900 s after it was last logged (charger.py:847). A repeat it holds back is counted in the throttle line (charger.py:829) and logged again after 900 s, so a second stop is never hidden for good. The story's notes for the implementer asked for log_info_on_change here.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/charger.py:847",
+      "reproduces_when": "a second positive detection on the same key (same for_duration, same reason) comes less than 900 s after the first one was logged: the car stops (logged), charging resumes within a few minutes, and the car stops again for the 10-minute window",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_qs538_full_charge_until_car_stops.py:322",
+      "title": "AC-3 under-10-min case not tested for Wallbox WAITING_FOR_CAR",
+      "note": "AC-3 names three cases, and its 'under 10 min gives (False, 99)' check is parametrized only on ocpp and generic. Add a wallbox case (WAITING_FOR_CAR for 9 min) to the parametrize. Wallbox uses the same _check_charger_status code, so this is a gap in the proof of AC-3, not in its behaviour.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_qs538_full_charge_until_car_stops.py:343",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_qs538_full_charge_until_car_stops.py:193",
+      "title": "Hand-written _SocConstraint stub instead of the factory's real charge-percent constraint",
+      "note": "Rule (docs/workflow/project-context.md, Tests > Infrastructure, 'use it before writing your own'): tests/factories.py builds real domain objects, create_charge_percent_constraint() included. Use create_charge_percent_constraint(target_value=..., initial_value=...) instead of the new _SocConstraint stub, and set first_value_update, last_value_update and last_value_change_update on it: a real constraint has these fields (constraints.py:193-195). The real 99.5 % 'met' rule then comes from the real class.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_qs538_full_charge_until_car_stops.py:193",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/factories.py:1059",
+      "title": "TestChargerDouble._set_expected_charge_state copies the production helper body",
+      "note": "Duplicates charger.py:3433 (QSChargerGeneric._set_expected_charge_state). Its body only touches _expected_charge_state and _charge_offered_since, and the double sets both in __init__ (factories.py:1047, 1053). So bind the production function in the double: _set_expected_charge_state = QSChargerGeneric._set_expected_charge_state. The double can then never drift from production. The file's habit of mirroring methods by copy makes this a minor point.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/factories.py:1059",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:6415",
+      "title": "_charge_offered_since largely repeats _expected_charge_state.first_time_success",
+      "note": "Simpler: read the offer start from _expected_charge_state.first_time_success while value is True. Refuted: that changes behaviour. The probe's 'car stopped' cut sets the value to False (charger.py:6994), and QSStateCmd.set then calls reset(), which clears first_time_success (charger.py:346, 328). The SOC callback of the same cycle would then see no offer, which breaks AC-8. Two more cases differ: the clear when is_charge_enabled is False (charger.py:6380) happens while the value stays True, and the unplug clear (charger.py:4446) is separate. The explicit field is needed, and the story's Contracts define it on purpose (plan review R2: _expected_charge_state is not usable because the probe resets it).",
+      "verdict": "REFUTED",
+      "evidence": "custom_components/quiet_solar/ha_model/charger.py:6994",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:6380",
+      "title": "[discuss] A long charger-side outage does not end the uninterrupted offer",
+      "note": "Decision for the user. The early return when the charger is unavailable (charger.py:6203-6206), the skip of a faulted charger, the reboot wait (one_bad, charger.py:6248) and a pause switch that reads unknown (None) all leave _charge_offered_since set. After a long outage, the zero-power fallback can therefore still conclude 'car stopped'. Whether the power reads 0 during an outage depends on the meter, so reading the code cannot settle it. The bug predates the PR (before it there was no gate at all), but it goes against the new 'offered without interruption' contract. The case is outside what the story claims to handle (a charger outage), and the effect is short-lived: the QS-403 guard limits wrong closes to a target within 5 points, and the next budget set(True) restarts the offer. Options: (a) also clear the tracker on the unavailable return, the faulted skip and the reboot wait, and keep the None case as the story decided; (b) do (a) and also clear it when is_charge_enabled stays None beyond a set duration; (c) leave it for a follow-up issue. Options (a) and (b) change the clearing list in the Contracts.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "custom_components/quiet_solar/ha_model/charger.py:6203",
+      "reproduces_when": "a charger without status (or without status history) has offered current since T0, is unavailable for at least 10-20 min while a separate meter records 0 W, and comes back with the pause switch on; in its first cycle back, _is_charge_offered_for, is_charge_enabled and the zero average power together read as 'car stopped'",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix (b): clear the offer tracker when the charger is unavailable, faulted or waiting for a reboot, and when the charge state stays unknown longer than a set duration"
+        }
+      ]
+    }
+  ]
+}
