@@ -31,10 +31,12 @@ shows every problem:
    label (else exit 1); files outside the declared target are listed as
    a warning.
 2. **Cheap checks**, chosen by the change set: ruff (lint and format)
-   and mypy, always together, when a Python file of the product or of
-   the factory (`LINT_TARGETS`: `scripts/`, `tests/qs/`,
-   `tests/test_quality_gate.py`) changed, or a tool config did; the
-   translations check when `strings.json` or a generator input changed.
+   and mypy, always together, when a Python file or a notebook of the
+   product or of the factory (`LINT_TARGETS`: `scripts/`, `tests/qs/`,
+   `tests/test_quality_gate.py`) changed, a Python file at the repo root
+   or under `utils/` did (the scripts' bare-name imports resolve there),
+   or a tool config did; the translations check when `strings.json` or a
+   generator input changed.
 3. **Doc drift** — `check_doc_drift.py` on the change set (see
    [project-rules.md](project-rules.md) "Doc maintenance").
 4. **Tests testmon cannot select** — testmon only fingerprints `.py`

@@ -1253,8 +1253,9 @@ _CHEAP_TOOL_CONFIG_BASENAMES = frozenset(
 
 def _path_moves_tool_verdict(p: str) -> bool:
     """True iff path `p` can change the ruff/mypy verdict on `LINT_TARGETS` (S2)."""
-    # (a) any `.py` / `.pyi` the tools check (a stub overrides its module).
-    if (p.endswith(".py") or p.endswith(".pyi")) and _in_lint_targets(p):
+    # (a) any `.py` / `.pyi` the tools check (a stub overrides its module), or
+    # a notebook, which ruff lints and formats by default.
+    if p.endswith(_LINT_SUFFIXES) and _in_lint_targets(p):
         return True
     # (b) the `__init__` (or its stub) directly in a top-level directory: it
     # changes how mypy names the modules under it (import-path shape).
@@ -1269,6 +1270,12 @@ def _path_moves_tool_verdict(p: str) -> bool:
     # those trees (not just in a target) can flip CI's verdict.
     basename = p.rsplit("/", 1)[-1]
     if basename in _CHEAP_TOOL_CONFIG_BASENAMES and ("/" not in p or p.startswith(_LINT_TOP_DIRS)):
+        return True
+    # (e) a module mypy can import from the repo root: the scripts and their
+    # tests import `utils` and the other script modules by bare name, and mypy
+    # resolves those from the repo root, so a root `*.py`/`*.pyi` or a module
+    # under the root `utils/` directory can shadow one and flip its verdict.
+    if p.endswith((".py", ".pyi")) and ("/" not in p or p.startswith(_ROOT_UTILS_PREFIX)):
         return True
     return False
 
@@ -1290,6 +1297,12 @@ _CHEAP_TRANSLATIONS_PREFIX = "custom_components/quiet_solar/translations/"
 # verdict, because ruff walks up from each file to the closest config.
 _LINT_TOP_DIRS = tuple(sorted({t.split("/", 1)[0] + "/" for t in LINT_TARGETS}))
 _LINT_TOP_INITS = frozenset(f"{d}__init__.{ext}" for d in _LINT_TOP_DIRS for ext in ("py", "pyi"))
+# What rule (a) accepts under `LINT_TARGETS`: Python sources, their stubs,
+# and the notebooks ruff checks by default.
+_LINT_SUFFIXES = (".py", ".pyi", ".ipynb")
+# The root `utils/` directory: `import utils` in the scripts and their tests
+# resolves to it, as a namespace package, before `scripts/qs/utils.py`.
+_ROOT_UTILS_PREFIX = "utils/"
 
 
 def _impacted_cheap_gate_names(paths: list[str] | None) -> list[str]:
@@ -2146,15 +2159,17 @@ def check_impacted() -> int:
     their verdict (`_impacted_cheap_gate_names`, the canonical statement):
 
     - `ruff_format`, `ruff_lint` and `mypy`, always together, iff any path
-      (a) is a `.py`/`.pyi` under `LINT_TARGETS` (the product and every
-      factory Python file: `_in_lint_targets`), or (b) is the `__init__.py` or
+      (a) is a `.py`/`.pyi`/`.ipynb` under `LINT_TARGETS` (the product and
+      every factory Python file: `_in_lint_targets`), or (b) is the `__init__.py` or
       `__init__.pyi` directly in a top-level directory of `LINT_TARGETS`
       (`custom_components/`, `scripts/`, `tests/`), or (c) is exactly
       `pyproject.toml`, `requirements.txt` or `requirements_test.txt`, or (d)
       has a basename in
       `{pyproject.toml, ruff.toml, .ruff.toml, mypy.ini, .mypy.ini, setup.cfg}`
       at the repo root or anywhere under one of those top-level directories —
-      such a file would OVERRIDE the root ruff config (none exists today).
+      such a file would OVERRIDE the root ruff config (none exists today), or
+      (e) is a `.py`/`.pyi` at the repo root or under the root `utils/`, which
+      mypy resolves the scripts' bare-name imports (`import utils`) against.
     - `translations` iff any path is a generator input:
       `custom_components/quiet_solar/strings.json`, anything under
       `custom_components/quiet_solar/translations/`,
