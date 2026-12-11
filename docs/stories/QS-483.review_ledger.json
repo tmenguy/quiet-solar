@@ -570,5 +570,33 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-006",
+        "F-007"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this PR: ruff first-party names pinned in pyproject.toml (src = []), verified RESOLVED in round 4"
+    },
+    {
+      "keys": [
+        "F-008"
+      ],
+      "outcome": "dropped",
+      "reason": "the test it concerned was removed when the trigger was simplified (1d3e1db3)"
+    },
+    {
+      "keys": [
+        "F-009",
+        "F-012",
+        "F-013",
+        "F-014",
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "user: drop all follow-ups; rare cases, CI runs the same commands and is the backstop"
+    }
   ]
 }
