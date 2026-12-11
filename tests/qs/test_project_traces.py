@@ -457,6 +457,25 @@ def test_a_term_holding_the_prefix_stops(tmp_path: Path, capsys: pytest.CaptureF
     _assert_stop(*run(root, capsys), "bad project settings", "settings.json")
 
 
+@pytest.mark.parametrize(
+    "term",
+    [
+        pytest.param("Big\tCorp", id="tab"),
+        pytest.param("Home\nAssistant", id="newline"),
+        pytest.param("Big\u00a0Corp", id="nbsp"),
+        pytest.param("Big  Corp", id="two-spaces"),
+        pytest.param("545 fix", id="leading-digits"),
+        pytest.param("17", id="digits"),
+        pytest.param("\u00e9nergie", id="non-ascii"),
+    ],
+)
+def test_a_term_outside_the_rule_stops(tree: Path, capsys: pytest.CaptureFixture[str], term: str) -> None:
+    """Review F-020, F-021, F-022 of QS-545: a term the ratchet cannot count as written stops it."""
+    write_settings(tree, {"project_prefix": "ZZ", "project_terms": ["acme", term]})
+    named = f"settings.json: project_terms: {json.dumps(term)} must be printable ASCII"
+    _assert_stop(*run(tree, capsys), "bad project settings", named)
+
+
 @pytest.mark.parametrize("mode", [[], ["--json"]])
 def test_an_unreadable_file_stops(tree: Path, capsys: pytest.CaptureFixture[str], mode: list[str]) -> None:
     """Review F-002: a file that cannot be read is no rise: exit 2, the stop naming it."""

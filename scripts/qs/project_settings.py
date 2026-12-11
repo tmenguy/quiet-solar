@@ -65,6 +65,10 @@ SETTINGS_FILES = (".qs/settings.json", ".qs/settings.local.json")
 # accepts the same prefixes, followed by "_<N>": a test keeps the two in step.
 _PREFIX = re.compile(r"[A-Za-z][A-Za-z0-9]{0,15}")
 
+# What a project term may be: printable ASCII words separated by single spaces, a letter first — the terms
+# project_traces.term_pattern counts as written (QS-553 D1).
+_TERM = re.compile(r"[A-Za-z][!-~]*(?: [!-~]+)*")
+
 
 class SettingsError(Exception):
     """A settings file cannot be used; the message names the file and what is wrong with it."""
@@ -107,9 +111,9 @@ def project_terms(main: str | Path, prefix_in: Callable[[str], str | None] | Non
     """The terms of the project the tracked file of the main checkout ``main`` lists, in file order; ``[]`` when
     it lists none. Runs no git command.
 
-    Each term is a non-empty string without surrounding whitespace that
-    holds an ASCII letter and no run of two or more whitespace characters
-    (a space already matches any run); no two are equal ignoring case; and,
+    Each term is printable ASCII words (``!`` to ``~``) separated by
+    single spaces, the first character an ASCII letter: the terms the
+    ratchet counts as written; no two are equal ignoring case; and,
     ``prefix_in`` given, it answers ``None`` for each: it gives the prefix
     of the task names a term holds, which this module does not know
     (``TaskNames.prefix_in``). Raises :class:`SettingsError` as
@@ -142,14 +146,11 @@ def _terms_problem(value: object, prefix_in: Callable[[str], str | None] | None)
 
 
 def _term_problem(term: str) -> str | None:
-    """What is wrong with the one term ``term`` (review F-012, F-017 of QS-545), ``None`` when nothing is."""
-    if not term or term != term.strip():
-        return "is empty or has surrounding whitespace"
-    if not re.search(r"[A-Za-z]", term):
-        return "holds no ASCII letter: a term of digits would count inside past-task references"
-    if re.search(r"\s{2,}", term):
-        return "holds a run of whitespace: one space already matches any run"
-    return None
+    """What is wrong with the one term ``term`` (review F-012, F-017, F-020, F-021, F-022 of QS-545), ``None`` when
+    nothing is."""
+    if _TERM.fullmatch(term):
+        return None
+    return "must be printable ASCII, start with a letter and separate its words with single spaces"
 
 
 def _prefix_problem(value: object) -> str | None:

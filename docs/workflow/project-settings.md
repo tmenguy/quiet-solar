@@ -225,11 +225,16 @@ names, in the pipeline's files, against the baseline
 traces"). The list itself is the project's: read it in
 `.qs/settings.json`.
 
-- **The value**: a JSON array of strings. Each is not empty, has no
-  leading or trailing whitespace, holds at least one ASCII letter (a
-  term of digits would count inside past-task references) and no run
-  of two or more whitespace characters (one space already matches any
-  run), and does not hold the prefix of the task names, in any case,
+- **The value**: a JSON array of strings. Each is printable ASCII
+  words (`!` to `~`) separated by single spaces, the first character an
+  ASCII letter (`[A-Za-z][!-~]*(?: [!-~]+)*`, matched in full): the
+  only terms the ratchet counts as written — it folds ASCII case only, a
+  space in a term matches any run of whitespace but another whitespace
+  character matches only itself, and a term of digits, or one that
+  starts with digits, would count inside past-task references. A term
+  outside this rule is refused with an error that names the term,
+  escaped as JSON writes it (`"Big\tCorp"`, `"énergie"`), and the
+  file. Each also does not hold the prefix of the task names, in any case,
   where no ASCII letter or digit touches it (the ratchet counts the
   prefix already, past-task references set apart: such a term would
   count it twice; a word that only contains its letters is fine); no
