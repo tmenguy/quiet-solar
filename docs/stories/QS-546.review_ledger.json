@@ -46,6 +46,28 @@
         "F-009": "resolved",
         "F-010": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "4389deb7d37dd02f329f304ee07ad0bd7e4f8933",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-024": "new",
+        "F-025": "new",
+        "F-026": "new",
+        "F-011": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-017": "resolved"
+      }
     }
   ],
   "findings": [
@@ -453,7 +475,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -468,6 +490,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/agents/test_rule_files.py:36"
         }
       ]
     },
@@ -555,7 +583,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -570,6 +598,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/docs/test_doc_links_resolve.py:37"
         }
       ]
     },
@@ -589,7 +623,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -604,6 +638,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/docs/test_doc_links_resolve.py:41"
         }
       ]
     },
@@ -657,7 +697,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -672,6 +712,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/agents/test_rule_files.py:42"
         }
       ]
     },
@@ -706,6 +752,278 @@
           "from": "open",
           "to": "rejected",
           "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/docs/test_doc_links_resolve.py:46",
+      "title": "An HTML-comment opener inside a code span hides the links up to the next -->",
+      "note": "A side effect of the F-014 fix that adds a silent miss to AC-9's check. It is graded like F-002. No scanned doc has it today: the only `<!--` (dashboard-and-cards.md:787) is inside a fence. Fix: drop a comment match whose start falls inside a code span.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/docs/test_doc_links_resolve.py:49",
+      "reproduces_when": "a scanned doc says ``Use `<!--` to open.``, a later paragraph holds `[a](missing.md)`, then ``and `-->` closes.``: _COMMENT_RE (line 32) runs on the whole text, so its span starts inside the code span and covers the link, in_code() is true, and missing.md is never checked",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/agents/test_rule_files.py:120",
+      "title": "test_the_import_check_reads_every_fence_kind takes an unused tmp_path",
+      "note": "Lowered: the parameter is unused (lines 121-124 never read it), but the only effect is an empty temp dir per run, with no wrong result.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_rule_files.py:120",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/docs/test_doc_links_resolve.py:37",
+      "title": "A link after an escaped backslash (\\\\[a](x.md)) is skipped",
+      "note": "A side effect of the F-014 escape handling: the lookbehind does not count backslashes, so an escaped backslash hides a real link. The miss is silent. No scanned doc has `\\\\[` today.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/docs/test_doc_links_resolve.py:37",
+      "reproduces_when": "a scanned doc line reads `A path \\\\[a](missing.md)` (two backslashes): (?<!\\\\) sees the backslash before `[` and rejects the only possible start, so _targets returns [] and missing.md is never checked",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "tests/qs/docs/test_doc_links_resolve.py:63",
+      "title": "_local_path keeps backslash escapes inside a target",
+      "note": "Raised to should-fix to match F-001 and F-014: a valid link reported broken, which blocks the gate, though only on a form no scanned doc uses today. Fix: unescape backslash escapes in _local_path, and let the target regex treat `\\(` and `\\)` as plain characters.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/docs/test_doc_links_resolve.py:66",
+      "reproduces_when": "a scanned doc links `[a](foo\\(1\\).md)` to an existing foo(1).md: the target is captured as `foo\\(1\\).md` (line 37), _local_path (line 66) keeps the backslashes, and the valid link is reported broken; `[a](foo\\).md)` is cut to `foo\\`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "tests/qs/docs/test_doc_links_resolve.py:37",
+      "title": "_INLINE_RE silently skips a target with parentheses nested two levels",
+      "note": "Raised: the docstring (line 8) and the story (story:266-267) say a target may hold balanced parentheses, but the regex allows one level, and a deeper link is skipped silently. Very unlikely in practice. Fix: allow nesting up to a fixed depth, or scan the parentheses with a small loop.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/docs/test_doc_links_resolve.py:37",
+      "reproduces_when": "a scanned doc holds `[a](foo(bar(baz)).md)`: `\\([^()\\s]*\\)` allows one level only, the match fails, and the link is never checked",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "tests/qs/docs/test_doc_links_resolve.py:40",
+      "title": "_REFDEF_RE matches a label line that continues a paragraph or precedes a thematic break",
+      "note": "Raised to match F-015: text that is not a link is reported broken (a loud false red). The `---` case is a side effect of F-015's next-line target. Fix: match a definition only at the start of a block (after a blank line or at the top of the file), and do not take a thematic break as a next-line target.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/docs/test_doc_links_resolve.py:41",
+      "reproduces_when": "`Some paragraph\\n[a]: missing.md\\n` gives [(2, 'missing.md')] although CommonMark reads line 2 as paragraph text; `[t]:\\n---\\n` gives [(1, '---')], reported broken",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "tests/qs/docs/test_doc_links_resolve.py:32",
+      "title": "_COMMENT_RE misses the short comments <!--> and <!--->",
+      "note": "Raised: a real link is hidden, so a broken one goes unreported. Contrived input; no scanned doc has one. Fix: `<!--(?:-?>|.*?-->)` so that `<!-->` and `<!--->` close at once.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/docs/test_doc_links_resolve.py:32",
+      "reproduces_when": "a scanned doc holds `<!--->[a](missing.md) -->`: `<!--.*?-->` cannot close at `->` and runs to the later `-->`, so the link is hidden and never checked",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/agents/test_rule_files.py:40",
+      "title": "[discuss] _imports counts only an @path alone on its line",
+      "note": "Decision: the test does check the Contract (story:75-77: the method import stands on a line of its own, outside any code block). A missed mid-line import breaks nothing the story delivers. Options: (a) keep it as is (recommended); (b) also count mid-line `@path` outside code spans, so the test pins 'exactly one import', which is also the CODE_UNDER_TEXT question that F-005 left for a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_rule_files.py:42",
+      "reproduces_when": "CLAUDE.md gains a prose line `see @docs/workflow/project-rules.md`: Claude Code imports it, but `^@(\\S+)$` misses it and test_claude_md_imports_the_method_page stays green",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
