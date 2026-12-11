@@ -687,5 +687,24 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-015",
+        "F-016"
+      ],
+      "outcome": "filed",
+      "issue": 534,
+      "title": "The prefix guard's past-task exemption still exempts names that continue before the number or after a dot"
+    },
+    {
+      "keys": [
+        "F-012",
+        "F-013"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this PR at the user's request after round 3 (commit 9caa0a1a), reviewed in round 4"
+    }
   ]
 }
