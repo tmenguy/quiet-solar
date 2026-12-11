@@ -51,6 +51,19 @@
         "F-009": "resolved",
         "F-011": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "9caa0a1a4e2e4ad4b1fa2deafdac8a4c91053b56",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new"
+      }
     }
   ],
   "findings": [
@@ -566,6 +579,108 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_task_names.py:33",
+      "title": "[discuss] EXEMPT's lookbehind blocks only / and \\, so a name that continues before the number is exempt (review_QS-17, wt-QS-17, .QS-17, branch=QS-17, origin:QS-17)",
+      "note": "Real, but no guarded file has <name-char>QS-<digits> today, and the regex is exactly the one in the Contract. Decide: (a) make the left side an allowlist too (only start of line, whitespace, (, a quote or a backtick may come before QS-), with cases such as ('x = \"review_QS-17\"', True) and ('x = \"branch=QS-17\"', True); (b) keep the Contract and record it as a known limit next to the pattern or as a follow-up. Differs from F-012 (the / and \\ before the number), which is now fixed.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:33",
+      "reproduces_when": "a guarded line holds x = \"review_QS-17\", x = \"worktree-QS-17\", a shell branch=QS-17 or git push origin:QS-17: the char before QS- is _, -, =, : or ., not / or \\, the following char (quote, space, end of line) is on the allowlist, so EXEMPT.sub strips QS-17 (line 185) and STANDALONE, which matched the QS after _ / - / =, finds nothing",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_task_names.py:33",
+      "title": "[discuss] EXEMPT's dot branch exempts a dot followed by anything but an ASCII letter (QS-17.*, QS-17._notes.md, QS-17.2.md, QS-17.ébauche)",
+      "note": "Real: the dot branch is the one place the allowlist still works as a blocklist, so a file name or glob whose suffix starts with a non-letter is exempt. No guarded file has this shape today. Decide: (a) allow the dot only before what may end a citation, \\.(?=$|[\\s,;:)'\"`]), with cases ('x = \"QS-17.2.md\"', True) and ('glob(\"QS-17.*\")', True); 'Ends with QS-466. Then more.' still passes. (b) keep the Contract and record it as a known limit or follow-up. F-001's QS-17.story.md still offends, so this does not reopen F-001.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:33",
+      "reproduces_when": "a guarded line holds glob(\"QS-17.*\"), x = \"QS-17._notes.md\" or x = \"QS-17.2.md\": \\.(?![A-Za-z]) accepts .*, ._ and .2, so EXEMPT strips QS-17 and the guard reports nothing",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_task_names.py:33",
+      "title": "[discuss] Since the allowlist, ordinary past-task citations fail the guard ({# see QS-466#}, [QS-466](url), QS-466?, QS-466—next, QS-466/QS-519)",
+      "note": "Confirmed, but this is the allowlist the user chose in round 3, whose F-013 note already said it would flag QS-466] and QS-466/QS-519. The guard fails loudly and names the line, an added space or rewording clears it, and nothing is lost, so it is graded nice-to-have. The #} case in a Jinja comment is new. Decide: (a) record it as a known limit in the comment above EXEMPT (and in agent-templates.md); (b) add #\\} and ] to the allowed followers. Do not add a bare #, which would make QS-17#x, now a test case, exempt again.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:33",
+      "reproduces_when": "an agent writes the citation {# see QS-466#} (Jinja comment closed with no space) in a template, or [QS-466](url) / QS-466? in a script docstring: #, ], ?, an em dash and / are not on the positive lookahead's allowlist, and the regex cannot backtrack to a shorter number, so QS-466 is not exempt and the guard fails the gate",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
