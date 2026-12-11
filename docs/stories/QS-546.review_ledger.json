@@ -20,6 +20,32 @@
         "F-009": "new",
         "F-010": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "a7f1f7591786951d7e8f50101784502623c8a096",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved"
+      }
     }
   ],
   "findings": [
@@ -39,7 +65,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -54,6 +80,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/docs/test_doc_links_resolve.py:34"
         }
       ]
     },
@@ -73,7 +105,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -88,6 +120,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/docs/test_doc_links_resolve.py:28"
         }
       ]
     },
@@ -107,7 +145,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -122,6 +160,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/docs/test_doc_links_resolve.py:44"
         }
       ]
     },
@@ -141,7 +185,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -156,6 +200,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/docs/test_doc_links_resolve.py:40"
         }
       ]
     },
@@ -209,7 +259,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -224,6 +274,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix: open slot — 'the exemptions the project names, such as past-task references and the module that writes the names'"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/rules.md:44"
         }
       ]
     },
@@ -243,7 +299,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -258,6 +314,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: PR description: \"The `Agent` tool result of (c), verbatim from the stream (the pass condition: it quotes the sentence, and reports `tool_uses: 0`)\" followed by the verbatim hand-back with \"tool_uses: 0\""
         }
       ]
     },
@@ -311,7 +373,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -326,6 +388,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/docs/test_doc_links_resolve.py:32"
         }
       ]
     },
@@ -345,7 +413,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -360,6 +428,284 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/agents/test_rule_files.py:40"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_rule_files.py:37",
+      "title": "_sections re-writes the fence blanking that _without_fences already does",
+      "note": "Duplicates: test_rule_files.py:36-41 repeats test_doc_links_resolve.py:40-45 line for line. Both blank fenced lines through issue_links.fenced_lines and keep the line count. _sections can call _without_fences(path.read_text(...)): test_doc_links_resolve.py:25 already imports helpers from another test module. Or both can share one helper in tests/qs/agents/_rendered.py.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_rule_files.py:36",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "CLAUDE.md:12-18",
+      "title": "Two `## Quality gate` sections in a row once the import is expanded",
+      "note": "Lowered: the two headings do follow each other (method.md:49, CLAUDE.md:12), but they do not compete. Both send the reader to rules.md \"The quality gate\", so an agent that follows either one acts correctly. The layout is the story's own: Design story:186-204, D2 and D12 (a pointer in method.md, the command lines in CLAUDE.md).",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/method.md:49",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "CLAUDE.md:14-16",
+      "title": "\"step B3\" is undefined in the files every session loads",
+      "note": "Lowered: B3 is indeed defined in none of CLAUDE.md, method.md or rules.md. But the story's D20 (story:61) keeps the bare label on purpose, as the user wrote it, and rejects glossing it. No agent does anything wrong by following the sentence.",
+      "verdict": "CONFIRMED",
+      "evidence": "CLAUDE.md:15",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "tests/qs/docs/test_doc_links_resolve.py:31",
+      "title": "_INLINE_RE / _local_path report valid links as broken in three forms",
+      "note": "Raised to should-fix, like F-001: a loud false failure that blocks the gate, but only on link forms that no scanned doc uses today. These forms are new: they are not the ones F-009 fixed.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/docs/test_doc_links_resolve.py:32",
+      "reproduces_when": "a scanned doc gains `[a](foo(bar).md)`, `[a](x.md?raw=1)`, an escaped `\\[a](x.md)` or `<!-- [a](c.md) -->`: [^)\\s]+ (line 32) stops at the first ')', _local_path (line 68) keeps the query, and nothing skips escapes or HTML comments, so test_every_relative_link_resolves fails on a valid link",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "tests/qs/docs/test_doc_links_resolve.py:34",
+      "title": "_REFDEF_RE reads a bracketed prose label as a definition and misses a next-line target",
+      "note": "Raised to should-fix, consistent with F-001 (the loud false red) and F-002 (the silent miss of AC-9's check). The forms are new: F-001 fixed only the `[^x]:` footnote.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/docs/test_doc_links_resolve.py:34",
+      "reproduces_when": "a scanned doc has the line `[Note]: see below`, which is read as the target `see` and reported broken; or a definition `[t]:` with its target on the next line, which [ \\t]+ cannot cross, so the link is never checked",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/docs/test_doc_links_resolve.py:76",
+      "title": "_broken passes a wrong-case link on a case-insensitive filesystem",
+      "note": "This re-raises F-008 (default-skip). Lines 75-76 changed with the F-009 fix, so by the rule it is NEW, but the case handling is the same. It stays nice-to-have: CI on Linux catches the link before merge, and nothing is lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/docs/test_doc_links_resolve.py:76",
+      "reproduces_when": "on macOS APFS a doc links `[x](Rules.md)`: Path.exists() is true locally and the test fails on Linux CI",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "tests/qs/agents/test_rule_files.py:76",
+      "title": "test_claude_md_imports_the_method_page misses ~~~ and indented blocks, and is not tied to CODE_UNDER_TEXT",
+      "note": "The ~~~ case is real: the test claims \"outside any code block\" but does not use issue_links.fenced_lines, which the other helpers here use. The indented-block case cannot happen: line 78 requires the import at column 0, and that line cannot sit in an indented code block. Tying a second @ import to CODE_UNDER_TEXT touches F-005's Contract question, so it is optional here.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_rule_files.py:79",
+      "reproduces_when": "the import line is wrapped in a ~~~ fence in CLAUDE.md: line 79 looks only for ``` so the test stays green, although the import no longer loads",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:98",
+      "title": "[discuss] The verifier's definition of agent text lacks the method.md exception",
+      "note": "Decision: D11 (story:52) keeps verifier lines 99-100 as they are, because they grade by example and name no path. method.md is prose that agents follow, so the agent-text test of a concrete scenario fits it, and no grade comes out wrong. Options: keep as D11 says (recommended), or add \"(except docs/workflow/method.md)\" to the verifier's example, which changes D11.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:100",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
         }
       ]
     }
