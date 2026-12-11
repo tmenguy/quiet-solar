@@ -41,7 +41,8 @@ each rule, under the same heading, is in
   every line of a script, a template and the shell script — code,
   strings, docstrings and comments alike
   (`tests/qs/test_task_names.py`) — but the exemptions the project
-  names: past-task references, and the module that writes the names.
+  names, such as past-task references and the module that writes the
+  names.
 - No script under `scripts/qs/` (but `project_settings.py`, its one
   home, and `release.py`, which ships the default base), no agent
   template and not `scripts/worktree-setup.sh` names the base branch:

@@ -31,16 +31,26 @@ EXCEPT = "(except `docs/workflow/method.md`)"
 AS_CODE = "the root `CLAUDE.md` and the page it imports, `docs/workflow/method.md`"
 
 
-def _sections(path: Path) -> dict[str, str]:
-    """Each ``## `` heading of ``path`` with the text under it, in order."""
-    parts = re.split(r"^## (.+)$", path.read_text(encoding="utf-8"), flags=re.MULTILINE)
-    return {parts[i].strip(): parts[i + 1] for i in range(1, len(parts), 2)}
+def _sections(path: Path) -> list[tuple[str, str]]:
+    """Each ``## `` heading of ``path`` with the text under it, in order; fenced blocks are blanked."""
+    import issue_links  # type: ignore[import-not-found]
+
+    lines = path.read_text(encoding="utf-8").split("\n")
+    text = "\n".join(
+        "" if fenced else line for line, fenced in zip(lines, issue_links.fenced_lines(lines), strict=True)
+    )
+    parts = re.split(r"^## (.+)$", text, flags=re.MULTILINE)
+    return [(parts[i].strip(), parts[i + 1]) for i in range(1, len(parts), 2)]
+
+
+def _headings(path: Path) -> list[str]:
+    return [heading for heading, _ in _sections(path)]
 
 
 def test_the_method_rules_have_their_headings_and_open_on_the_project_part() -> None:
     """AC-1: the headings of the contract, in order; the opening names the project's file."""
     text = RULES.read_text(encoding="utf-8")
-    assert list(_sections(RULES)) == METHOD_HEADINGS
+    assert _headings(RULES) == METHOD_HEADINGS
     opening = text.split("\n## ", 1)[0]
     assert "[project-rules.md](project-rules.md)" in opening
     assert "| [overview.md](overview.md) |" in opening  # the on-demand table
@@ -49,10 +59,12 @@ def test_the_method_rules_have_their_headings_and_open_on_the_project_part() -> 
 def test_each_project_section_points_to_the_method_section() -> None:
     """AC-3: a subset of the method's headings plus ``Product rules``; each points to its own."""
     project = _sections(PROJECT_RULES)
-    method = set(_sections(RULES))
-    assert set(project) <= method | {"Product rules"}
-    assert {"Lanes", "The quality gate", "Doc maintenance"} <= set(project)
-    for heading, body in project.items():
+    headings = [heading for heading, _ in project]
+    method = set(_headings(RULES))
+    assert len(headings) == len(set(headings)), headings
+    assert set(headings) <= method | {"Product rules"}
+    assert {"Lanes", "The quality gate", "Doc maintenance"} <= set(headings)
+    for heading, body in project:
         if heading == "Product rules":
             continue
         first = body.strip().split("\n", 1)[0]
@@ -95,3 +107,13 @@ def test_the_imported_page_is_code_for_the_reviewers() -> None:
         assert (AS_CODE in text) is as_code, stem
     review = collapsed((WORKFLOW / "adversarial-review.md").read_text(encoding="utf-8"))
     assert review.count(EXCEPT) == 2
+
+
+def test_sections_keep_duplicates_and_skip_fenced_headings(tmp_path: Path) -> None:
+    """Review F-010: a duplicate heading stays visible; a ``## `` line in a fence is not a heading."""
+    page = tmp_path / "page.md"
+    page.write_text("# T\n\n## A\none\n\n```bash\n## not a heading\n```\n\n## A\ntwo\n", encoding="utf-8")
+    assert [(heading, body.strip()) for heading, body in _sections(page)] == [
+        ("A", "one"),
+        ("A", "two"),
+    ]

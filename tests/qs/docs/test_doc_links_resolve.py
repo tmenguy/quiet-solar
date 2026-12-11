@@ -3,48 +3,46 @@
 Scans the files of ``test_agent_dir_links._scanned_files()`` (``CLAUDE.md``,
 ``docs/workflow/**``, ``docs/agents/**``): inline links and images,
 ``[text](target)`` and ``![alt](target)``, and reference definitions
-``[label]: target`` at the start of a line. A target is stripped of
-``<…>``, of a ``"title"`` and of a ``#anchor``, then resolved against the
-file's directory. Skipped: a target empty after stripping (an anchor-only
-link), a target with a scheme (``https:``, ``mailto:``…), a fenced block,
-and a code span that holds the whole link. A link whose text is a code
-span is checked.
+``[label]: target`` at the start of a line (a footnote ``[^x]:`` is not
+one). A target is stripped of ``<…>``, of a title (``"…"``, ``'…'`` or
+``(…)``) and of a ``#anchor``, percent-decoded, then resolved against the
+file's directory, or against the repo root when it starts with ``/``.
+Skipped: a target empty after stripping (an anchor-only link), a target
+with a scheme (``https:``, ``mailto:``…), a fenced block (as
+``issue_links.fenced_lines`` reads it), and a code span that holds the
+whole link; a code span never crosses a blank line. A link whose text is
+a code span is checked.
 """
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 
 from tests.qs.docs.test_agent_dir_links import REPO_ROOT, _scanned_files
 
-_FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
-# A code span: a run of backticks, the shortest content, the same run again.
-_CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.DOTALL)
-# The text of a link may hold one level of brackets; the target is ``<…>`` or a run with no space.
-_INLINE_RE = re.compile(r"!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+\"[^\"]*\")?\s*\)")
-_REFDEF_RE = re.compile(r"^[ \t]{0,3}\[[^\]]+\]:[ \t]+(<[^>]*>|\S+)", re.MULTILINE)
+# A code span: a run of backticks, the shortest content that holds no blank line, the same run again.
+_CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n).)+?)(?<!`)\1(?!`)", re.DOTALL)
+# The text of a link may hold one level of brackets; the target is ``<…>`` or a run with no space;
+# the title is ``"…"``, ``'…'`` or ``(…)``.
+_INLINE_RE = re.compile(
+    r"!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)"
+)
+_REFDEF_RE = re.compile(r"^[ \t]{0,3}\[(?!\^)[^\]]+\]:[ \t]+(<[^>]*>|\S+)", re.MULTILINE)
 _SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 
 
 def _without_fences(text: str) -> str:
     """The text with each fenced block's lines blanked (the line count is kept)."""
-    out: list[str] = []
-    fence: str | None = None
-    for line in text.split("\n"):
-        match = _FENCE_RE.match(line)
-        if fence is None and match:
-            fence = match.group(1)
-            out.append("")
-        elif fence is not None:
-            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence):
-                fence = None
-            out.append("")
-        else:
-            out.append(line)
-    return "\n".join(out)
+    import issue_links  # type: ignore[import-not-found]
+
+    lines = text.split("\n")
+    return "\n".join(
+        "" if fenced else line for line, fenced in zip(lines, issue_links.fenced_lines(lines), strict=True)
+    )
 
 
 def _targets(text: str) -> list[tuple[int, str]]:
@@ -61,20 +59,21 @@ def _targets(text: str) -> list[tuple[int, str]]:
 
 
 def _local_path(target: str) -> str:
-    """The file part of ``target``: no ``<…>``, no ``#anchor``; ``""`` for an anchor-only or external link."""
+    """The file part of ``target``, decoded: no ``<…>``, no ``#anchor``; ``""`` for an anchor-only or external link."""
     target = target.strip()
     if target.startswith("<") and target.endswith(">"):
         target = target[1:-1].strip()
     if _SCHEME_RE.match(target):
         return ""
-    return target.split("#", 1)[0]
+    return unquote(target.split("#", 1)[0])
 
 
 def _broken(path: Path) -> list[str]:
     broken = []
     for line, target in _targets(path.read_text(encoding="utf-8")):
         local = _local_path(target)
-        if local and not (path.parent / local).exists():
+        base = REPO_ROOT if local.startswith("/") else path.parent
+        if local and not (base / local.lstrip("/")).exists():
             broken.append(f"line {line}: {target}")
     return broken
 
@@ -128,3 +127,41 @@ def test_a_missing_target_is_reported(tmp_path: Path) -> None:
     page = tmp_path / "page.md"
     page.write_text("[ok](here.md#a) [no](gone.md) [top](#a) [web](https://x.y/z)\n", encoding="utf-8")
     assert _broken(page) == ["line 1: gone.md"]
+
+
+def test_a_footnote_definition_is_not_a_link() -> None:
+    """Review F-001: ``[^1]: text`` is a footnote, not a reference definition."""
+    assert _targets("Text[^1].\n\n[^1]: See the note.\n[ref]: r.md\n") == [(4, "r.md")]
+
+
+def test_a_code_span_stops_at_a_blank_line() -> None:
+    """Review F-002: a lone backtick does not hide the links of the next paragraphs."""
+    text = "a lone ` here\n\n[x](gone.md)\n\nthen `code [y](in.md)`\n"
+    assert _targets(text) == [(3, "gone.md")]
+
+
+def test_a_line_with_an_info_string_does_not_close_a_fence() -> None:
+    """Review F-003: in CommonMark a closing fence carries no info string."""
+    assert _targets("```\n```python\n[a](missing.md)\n```\n[b](b.md)\n") == [(5, "b.md")]
+
+
+def test_a_fence_in_a_list_item_is_skipped() -> None:
+    """Review F-004: the repo's fence tracker (``issue_links.fenced_lines``) reads list-item fences."""
+    assert _targets("- item:\n  ```\n  [a](missing.md)\n  ```\n- [b](b.md)\n") == [(5, "b.md")]
+
+
+@pytest.mark.parametrize(
+    ("link", "local"),
+    [("[a](x.md 'T')", "x.md"), ('[a](x.md "T")', "x.md"), ("[a](x.md (T))", "x.md"), ("[a](<x y.md> 'T')", "x y.md")],
+)
+def test_a_link_with_a_title_is_found(link: str, local: str) -> None:
+    """Review F-009: every CommonMark title form."""
+    assert [_local_path(target) for _, target in _targets(link + "\n")] == [local]
+
+
+def test_an_encoded_or_root_relative_target_resolves(tmp_path: Path) -> None:
+    """Review F-009: ``%20`` is decoded; ``/x`` is read from the repo root."""
+    (tmp_path / "my page.md").write_text("x", encoding="utf-8")
+    page = tmp_path / "page.md"
+    page.write_text("[a](my%20page.md) [b](/CLAUDE.md) [c](/no-such-file.md)\n", encoding="utf-8")
+    assert _broken(page) == ["line 1: /no-such-file.md"]
