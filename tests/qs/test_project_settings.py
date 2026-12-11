@@ -675,3 +675,23 @@ def test_an_extra_check_names_the_tracked_file(main: Path) -> None:
 
 def test_the_extra_check_is_not_run_on_the_default(main: Path) -> None:
     assert _ps().base_branch(main, lambda value: "never") == "main"
+
+
+@pytest.mark.parametrize(
+    "value", ["FETCH_HEAD", "ORIG_HEAD", "MERGE_HEAD", "CHERRY_PICK_HEAD", "head", "Head", "fetch_head"]
+)
+def test_names_git_reads_as_special_refs_are_refused(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    """Review F-030: HEAD in any case (a case-insensitive filesystem opens .git/HEAD) and every *_HEAD pseudo-ref,
+    refused by name, before git runs."""
+
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError(f"unexpected command {args}")
+
+    monkeypatch.setattr(subprocess, "run", refuse)
+    problem = _ps().base_problem(value)
+    assert problem is not None and value in problem
+
+
+@pytest.mark.parametrize("value", ["ahead", "head-fix", "my_head_branch", "overhead"])
+def test_names_that_only_hold_head_stay_valid(value: str) -> None:
+    assert _ps().base_problem(value) is None
