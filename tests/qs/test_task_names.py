@@ -26,13 +26,16 @@ WORKTREE_SETUP = REPO_ROOT / "scripts" / "worktree-setup.sh"
 
 # A standalone ``QS``: not part of a longer word (``QSDataHandler``, ``qs-sessions``).
 STANDALONE = re.compile(r"(?<![A-Za-z0-9])QS(?![A-Za-z0-9])")
-# What any guarded file may still write: the harness's own variable, and a past task. A past task is a
-# ``QS-<digits>`` delimited on both sides. Before it: the start of the line, whitespace, ``(``, a quote or a
-# backtick. After it: the end of the line, whitespace, ``, ; : ) ' "``, a backtick, the Jinja-comment close
-# ``#}``, or a ``.`` that one of those end characters (not ``#}``) follows. Anything else on either side makes it
-# part of a name or a path, which is not exempt: ``review_QS-17``, ``branch=QS-17``, ``.qs/review/QS-17``,
-# ``QS-17.story.md``, ``QS-17.2.md``, ``QS-17.*``, ``QS-17_notes.md``.
-EXEMPT = re.compile(r"""QS_SESSIONS_DIR|(?<![^\s('"`])QS-[0-9]+(?=$|[\s,;:)'"`]|\.(?=$|[\s,;:)'"`])|#\})""")
+# What any guarded file may still write: the harness's own variable ``QS_SESSIONS_DIR`` as a whole identifier
+# (not in ``MY_QS_SESSIONS_DIR``), and a past task. A past task is a ``QS-<digits>`` delimited on both sides.
+# Before it: the start of the line, whitespace, ``(``, a quote or a backtick. After it: the end of the line,
+# whitespace, ``, ; : ) ' "``, a backtick, the Jinja-comment close ``#}``, or a ``.`` that one of those end
+# characters (not ``#}``) follows. Anything else on either side makes it part of a name or a path, which is not
+# exempt: ``review_QS-17``, ``branch=QS-17``, ``.qs/review/QS-17``, ``QS-17.story.md``, ``QS-17.2.md``,
+# ``QS-17.*``, ``QS-17_notes.md``.
+EXEMPT = re.compile(
+    r"""(?<![A-Za-z0-9_])QS_SESSIONS_DIR(?![A-Za-z0-9_])|(?<![^\s('"`])QS-[0-9]+(?=\.?(?:$|[\s,;:)'"`])|#\})"""
+)
 
 
 def _tn() -> Any:
@@ -262,6 +265,9 @@ def test_no_script_writes_the_prefix() -> None:
         ('x = "QS-17.2.md"', True),
         ('"""(QS-466 C2, C3)."""', False),
         ('"""Cites QS-466.)"""', False),
+        ('x = "QS_SESSIONS_DIRECTORY"', True),
+        ("MY_QS_SESSIONS_DIR = 1", True),
+        ('x = os.environ["QS_SESSIONS_DIR"]', False),
     ],
 )
 def test_the_script_guard_sees_what_it_must(tmp_path: Path, source: str, offends: bool) -> None:
@@ -329,6 +335,7 @@ def test_no_template_writes_the_prefix() -> None:
         ("{# see QS-466#}", False),
         ("{# `QS-466` and QS-519: #}", False),
         ("{#\nQS-466\n#}", False),
+        ("{# review_QS_SESSIONS_DIR #}", True),
     ],
 )
 def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
@@ -356,6 +363,8 @@ def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
         ("# QS-466. Then more", False),
         ("# (QS-466 C2, C3)", False),
         ("QS-466: history", False),
+        ("export QS_SESSIONS_DIR_OLD=x", True),
+        ('dir="${QS_SESSIONS_DIR}/x"', False),
     ],
 )
 def test_the_shell_guard_sees_what_it_must(text: str, offends: bool) -> None:
