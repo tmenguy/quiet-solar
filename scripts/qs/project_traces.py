@@ -1,0 +1,369 @@
+#!/usr/bin/env python3
+"""The ratchet on the project's traces in the pipeline's files (QS-545).
+
+The pipeline is being separated from the project it was built in. A
+*trace* of the project is an occurrence, in one of the pipeline's files,
+of a term of the setting ``project_terms`` or of the prefix of the task
+names. This script counts them, file by file, against the tracked
+baseline ``.qs/traces-baseline.json``: a file's count may go down, never
+up, and no file outside the baseline may hold a trace.
+
+What counts:
+
+- a term, in any ASCII case, where no ASCII letter or digit touches it
+  on either side; a space inside a term matches any run of whitespace,
+  line breaks included, and the match counts on the line where it starts;
+- the prefix, case-sensitive, that no ASCII letter or digit touches, once
+  the past-task references ``<prefix>-<digits>`` (counted apart, not
+  traces) are taken out of the line (``TaskNames.past_task_reference``).
+
+The pipeline's files are the six parts of :data:`PARTS`, found on disk
+under the checked tree, untracked files included; below a part's
+directory, a name that starts with ``.`` is skipped. The settings and the
+baseline are read from that tree (``--root``, by default the repository
+this script is in), not from the main checkout: a change that adds a term
+or lowers the baseline is checked with its own files.
+
+Exit 0: every file is within its baseline (a count below it gives a note
+asking for ``--lower``). Exit 1: a count rose, a file outside the
+baseline has a trace (with no baseline file, every traced file), or
+``--lower`` refused. Exit 2: the settings, the baseline or ``--root``
+cannot be used; ``{"error", "detail"}`` on stdout and
+``error: <error>: <detail>`` on stderr.
+
+``--lower`` rewrites the baseline with today's counts (the files at 0
+drop out), unless a count would rise or a file outside the baseline has
+a trace; with no baseline file, it writes one from today's counts. A
+raise is a hand edit of the baseline, visible in its PR.
+
+Usage::
+
+    python scripts/qs/project_traces.py [--root DIR] [--lower] [--json]
+
+Standard library only, with ``project_settings`` and ``task_names``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import bisect
+import fnmatch
+import json
+import os
+import re
+import sys
+import tempfile
+from collections import Counter
+from pathlib import Path
+from typing import Any, NamedTuple
+
+import project_settings  # type: ignore[import-not-found]
+import task_names  # type: ignore[import-not-found]
+
+BASELINE = ".qs/traces-baseline.json"
+LOWER = "python scripts/qs/project_traces.py --lower"
+CUT = 100
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+class Part(NamedTuple):
+    """A part of the pipeline: the files whose name matches ``name`` in ``directory`` — at any depth below it
+    when ``deep`` — but the ``excluded`` paths."""
+
+    label: str
+    directory: str
+    name: str
+    deep: bool = False
+    excluded: tuple[str, ...] = ()
+
+    def holds(self, path: str) -> bool:
+        """``path``, relative and POSIX, is one of this part's files, whether it exists or not."""
+        if "\\" in path or path in self.excluded:
+            return False
+        fixed = self.directory.split("/")
+        segments = path.split("/")
+        below = segments[len(fixed) :]
+        return (
+            segments[: len(fixed)] == fixed
+            and bool(below)
+            and (self.deep or len(below) == 1)
+            and all(segment and not segment.startswith(".") for segment in below)
+            and fnmatch.fnmatchcase(below[-1], self.name)
+        )
+
+
+PARTS = (
+    Part("scripts/qs/**/*.py", "scripts/qs", "*.py", deep=True),
+    Part("scripts/qs/agent_templates/*.j2", "scripts/qs/agent_templates", "*.j2"),
+    Part("scripts/worktree-setup.sh", "scripts", "worktree-setup.sh"),
+    Part("tests/qs/**/*.py", "tests/qs", "*.py", deep=True),
+    Part(
+        "docs/workflow/**/*.md",
+        "docs/workflow",
+        "*.md",
+        deep=True,
+        excluded=("docs/workflow/project-rules.md", "docs/workflow/project-context.md"),
+    ),
+    Part(".claude/commands/*.md", ".claude/commands", "*.md"),
+)
+
+
+class BadBaseline(Exception):
+    """The baseline cannot be used; the message names its file and what is wrong."""
+
+
+class FileTraces(NamedTuple):
+    """The traces of one file: ``(line, label)`` in line order, then label order; and its past-task references."""
+
+    traces: list[tuple[int, str]]
+    references: int
+    lines: list[str]
+
+
+def part_of(path: str) -> Part | None:
+    """The part ``path`` belongs to, ``None`` when it is no pipeline file."""
+    return next((part for part in PARTS if part.holds(path)), None)
+
+
+def pipeline_files(root: Path) -> list[tuple[str, Part]]:
+    """Every pipeline file on disk under ``root``, as ``(relative POSIX path, part)``, sorted by path."""
+    found: dict[str, Part] = {}
+    for part in PARTS:
+        base = root / part.directory
+        for directory, subdirectories, files in os.walk(base):
+            subdirectories[:] = [name for name in subdirectories if not name.startswith(".")]
+            if not part.deep:
+                subdirectories[:] = []
+            for name in files:
+                path = (Path(directory) / name).relative_to(root).as_posix()
+                if part.holds(path) and (Path(directory) / name).is_file():
+                    found.setdefault(path, part)
+    return sorted(found.items())
+
+
+def term_pattern(term: str) -> re.Pattern[str]:
+    """``term`` in any ASCII case, not touched by an ASCII letter or digit, each run of spaces as whitespace."""
+    words = r"\s+".join(re.escape(word) for word in re.split(" +", term))
+    return re.compile(rf"(?<![A-Za-z0-9]){words}(?![A-Za-z0-9])", re.IGNORECASE | re.ASCII)
+
+
+def count_text(text: str, names: Any, terms: list[tuple[str, re.Pattern[str]]]) -> FileTraces:
+    """The traces of ``text`` (lines split on ``\\n``) for the task names ``names`` and the compiled ``terms``."""
+    lines = text.split("\n")
+    reference = names.past_task_reference()
+    standalone = names.standalone_prefix()
+    found: list[tuple[int, int, str]] = []
+    references = 0
+    for number, line in enumerate(lines, 1):
+        references += len(reference.findall(line))
+        found += [(number, len(terms), "prefix")] * len(standalone.findall(reference.sub(" ", line)))
+    starts = [match.start() for match in re.finditer("\n", text)] if terms else []
+    for rank, (term, pattern) in enumerate(terms):
+        found += [(bisect.bisect_left(starts, match.start()) + 1, rank, term) for match in pattern.finditer(text)]
+    return FileTraces([(number, label) for number, _, label in sorted(found)], references, lines)
+
+
+def read_text(path: Path) -> str:
+    with path.open(encoding="utf-8", errors="replace") as handle:  # universal newlines
+        return handle.read()
+
+
+def _no_duplicate(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    found: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in found:
+            raise BadBaseline(f"the key {json.dumps(key)} is written twice")
+        found[key] = value
+    return found
+
+
+def read_baseline(root: Path) -> dict[str, int] | None:
+    """The baseline of ``root``, ``None`` when its file does not exist; :class:`BadBaseline` when it is unusable."""
+    path = root / BASELINE
+    try:
+        text = path.read_bytes().decode("utf-8-sig")
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise BadBaseline(f"{path}: cannot be read ({exc})") from None
+    except ValueError as exc:
+        raise BadBaseline(f"{path}: cannot be decoded as UTF-8 ({exc})") from None
+    try:
+        data = json.loads(text, object_pairs_hook=_no_duplicate)
+    except BadBaseline as exc:
+        raise BadBaseline(f"{path}: {exc}") from None
+    except (ValueError, RecursionError) as exc:
+        raise BadBaseline(f"{path}: not valid JSON ({exc})") from None
+    if not isinstance(data, dict):
+        raise BadBaseline(f"{path}: not a JSON object")
+    for key, value in data.items():
+        if part_of(key) is None:
+            raise BadBaseline(f"{path}: {json.dumps(key)} is no pipeline file")
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise BadBaseline(f"{path}: the count of {key} must be an integer of 1 or more, not {json.dumps(value)}")
+    return data
+
+
+def write_baseline(root: Path, counts: dict[str, int]) -> None:
+    """Write ``counts`` as the baseline of ``root``, keys sorted, atomically (``.qs`` created when missing)."""
+    path = root / BASELINE
+    path.parent.mkdir(exist_ok=True)
+    text = json.dumps(dict(sorted(counts.items())), indent=2) + "\n"
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False, suffix=".tmp") as handle:
+        handle.write(text)
+    os.replace(handle.name, path)
+
+
+def _labels(traces: list[tuple[int, str]]) -> dict[int, list[str]]:
+    by_line: dict[int, list[str]] = {}
+    for number, label in traces:
+        by_line.setdefault(number, []).append(label)
+    return by_line
+
+
+def _shown(labels: list[str]) -> str:
+    counted = Counter(labels)
+    return ", ".join(label if counted[label] == 1 else f"{label} ×{counted[label]}" for label in dict.fromkeys(labels))
+
+
+def _stop(error: str, detail: str) -> int:
+    print(json.dumps({"error": error, "detail": detail}, indent=2))
+    print(f"error: {error}: {detail}", file=sys.stderr)
+    return 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Count the project's traces in the pipeline's files against .qs/traces-baseline.json."
+    )
+    parser.add_argument("--root", help="the tree to check (default: the repository this script is in)")
+    parser.add_argument("--lower", action="store_true", help="rewrite the baseline with today's lower counts")
+    parser.add_argument("--json", action="store_true", help="print the verdict as one JSON object")
+    args = parser.parse_args(argv)
+    root = Path(args.root) if args.root is not None else REPO_ROOT
+    try:
+        if not root.is_dir():
+            raise project_settings.DirectoryNotFound(f"{root}: directory not found")
+        names = task_names.names(main=root)
+        terms = [(term, term_pattern(term)) for term in project_settings.project_terms(root, names.is_prefix)]
+    except project_settings.SettingsError as exc:
+        return task_names.stop(exc).code
+    try:
+        baseline = read_baseline(root)
+    except BadBaseline as exc:
+        return _stop("bad baseline", str(exc))
+
+    files = pipeline_files(root)
+    traced: dict[str, FileTraces] = {}
+    parts = {part.label: {"files": 0, "files_with_traces": 0, "traces": 0, "past_task_references": 0} for part in PARTS}
+    term_totals = {term: 0 for term, _ in terms}
+    prefix_total = 0
+    for path, part in files:
+        result = count_text(read_text(root / path), names, terms)
+        summary = parts[part.label]
+        summary["files"] += 1
+        summary["traces"] += len(result.traces)
+        summary["past_task_references"] += result.references
+        if result.traces:
+            summary["files_with_traces"] += 1
+            traced[path] = result
+        for _, label in result.traces:
+            if label == "prefix":
+                prefix_total += 1
+            else:
+                term_totals[label] += 1
+    counts = {path: len(result.traces) for path, result in traced.items()}
+
+    found = baseline is not None
+    lowered: str | None = None
+    against = baseline or {}
+    rises, new_files, lowerable = _compare(counts, against)
+    changed = len(lowerable)  # with no rise and no new file, the entries --lower changes or drops
+    if args.lower:
+        if found and (rises or new_files):
+            lowered = "refused"
+        else:
+            lowered = "unchanged" if found and counts == against else ("lowered" if found else "written")
+            if lowered != "unchanged":
+                write_baseline(root, counts)
+            against = counts
+            rises, new_files, lowerable = _compare(counts, against)
+    ok = not rises and not new_files and (found or lowered is not None)  # an absent baseline never passes
+
+    failing = sorted(rises + new_files)
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "ok": ok,
+                    "total": sum(part["traces"] for part in parts.values()),
+                    "past_task_references": sum(part["past_task_references"] for part in parts.values()),
+                    "prefix": prefix_total,
+                    "terms": term_totals,
+                    "parts": parts,
+                    "baseline_found": found,
+                    "rises": [_failing(path, counts, against, traced) for path in rises],
+                    "new_files": [_failing(path, counts, None, traced) for path in new_files],
+                    "lowerable": [
+                        {"path": path, "count": counts.get(path, 0), "baseline": against[path]} for path in lowerable
+                    ],
+                    "lowered": lowered,
+                },
+                indent=2,
+            )
+        )
+        return 0 if ok else 1
+
+    for path in failing:
+        known = f"baseline {against[path]}" if path in against else "not in the baseline"
+        print(f"{path}: {counts[path]} traces, {known}")
+        result = traced[path]
+        for number, labels in _labels(result.traces).items():
+            print(f"  {path}:{number}: [{_shown(labels)}] {result.lines[number - 1].strip()[:CUT]}")
+    if not found and lowered is None:
+        print(f"no baseline: run {LOWER} to create {BASELINE}")
+    for path in lowerable:
+        print(f"note: {path}: {counts.get(path, 0)} traces, baseline {against[path]}; run {LOWER}")
+    if lowered == "written":
+        print(f"baseline written: {len(counts)} files")
+    elif lowered == "lowered":
+        print(f"baseline lowered: {changed} files changed")
+    elif lowered == "unchanged":
+        print("baseline up to date")
+    elif lowered == "refused":
+        print("baseline not lowered: counts would rise")
+    for label, part in parts.items():
+        print(
+            f"{label}: {part['files']} files, {part['traces']} traces in {part['files_with_traces']} files, "
+            f"{part['past_task_references']} past-task references"
+        )
+    print(f"prefix: {prefix_total} traces")
+    for term, total in term_totals.items():
+        print(f"term {term}: {total} traces")
+    print(
+        f"total: {sum(part['traces'] for part in parts.values())} traces, "
+        f"{sum(part['past_task_references'] for part in parts.values())} past-task references"
+    )
+    return 0 if ok else 1
+
+
+def _compare(counts: dict[str, int], baseline: dict[str, int]) -> tuple[list[str], list[str], list[str]]:
+    """The rising, the new and the lowerable files of ``counts`` against ``baseline``, each sorted by path."""
+    rises = sorted(path for path, count in counts.items() if path in baseline and count > baseline[path])
+    new_files = sorted(path for path in counts if path not in baseline)
+    lowerable = sorted(path for path, count in baseline.items() if counts.get(path, 0) < count)
+    return rises, new_files, lowerable
+
+
+def _failing(
+    path: str, counts: dict[str, int], baseline: dict[str, int] | None, traced: dict[str, FileTraces]
+) -> dict[str, Any]:
+    item: dict[str, Any] = {"path": path, "count": counts[path]}
+    if baseline is not None:
+        item["baseline"] = baseline[path]
+    item["lines"] = [{"line": number, "labels": labels} for number, labels in _labels(traced[path].traces).items()]
+    return item
+
+
+if __name__ == "__main__":
+    sys.exit(main())

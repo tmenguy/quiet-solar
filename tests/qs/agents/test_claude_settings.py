@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import json
 from pathlib import Path
 
@@ -57,3 +58,46 @@ def test_the_archive_guard_is_declared() -> None:
         [group] = groups
         assert group.get("matcher") == ("Bash" if event == "PreToolUse" else None), event
         assert group["hooks"] == [{"type": "command", "command": GUARD, "timeout": 10}], event
+
+
+# The ratchet on the project's traces (<prefix>-545 D15): its check runs without a prompt, its --lower prompts.
+TRACES = "scripts/qs/project_traces.py"
+TRACES_RULES = (
+    f"Bash(python {TRACES})",
+    f"Bash(python {TRACES} --json)",
+    f"Bash(python **/{TRACES})",
+    f"Bash(python **/{TRACES} --json)",
+)
+LOWER_COMMANDS = [
+    f"python {where}{TRACES} {args}"
+    for where in ("", "/x/")
+    for args in ("--lower", "--json --lower", "--lower --json")
+]
+
+
+def _allows(rule: str, command: str) -> bool:
+    """Whether the allow rule ``rule`` lets ``command`` run: ``Bash(`` and ``)`` stripped, a trailing ``:*`` as
+    ``*``, then a shell-style match of the whole command."""
+    if not (rule.startswith("Bash(") and rule.endswith(")")):
+        return False
+    pattern = rule[len("Bash(") : -1]
+    if pattern.endswith(":*"):
+        pattern = pattern[: -len(":*")] + "*"
+    return fnmatch.fnmatchcase(command, pattern)
+
+
+def test_the_traces_check_is_allowed_exactly() -> None:
+    assert (REPO_ROOT / TRACES).is_file()
+    allow = _allow()
+    assert all(rule in allow for rule in TRACES_RULES)
+    assert _allows(f"Bash(python **/{TRACES})", f"python /x/{TRACES}")
+
+
+@pytest.mark.parametrize("command", LOWER_COMMANDS)
+def test_no_rule_allows_lowering_the_baseline(command: str) -> None:
+    assert [rule for rule in _allow() if _allows(rule, command)] == []
+
+
+def test_the_matcher_matches_a_prefix_rule() -> None:
+    assert _allows("Bash(python scripts/qs/what_next.py:*)", "python scripts/qs/what_next.py --text")
+    assert not _allows("Bash(python scripts/qs/what_next.py:*)", f"python {TRACES} --lower")

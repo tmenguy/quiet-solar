@@ -118,6 +118,29 @@ class TaskNames:
         """The glob of the task branches: ``QS_*``."""
         return f"{self.prefix}_*"
 
+    # -- the prefix in a text (the guard of tests/qs/test_task_names.py, project_traces.py) ---------------
+
+    def is_prefix(self, text: str) -> bool:
+        """``text`` is the prefix, ignoring ASCII case only (the Kelvin sign is no ``k``)."""
+        return re.fullmatch(re.escape(self.prefix), text, re.IGNORECASE | re.ASCII) is not None
+
+    def standalone_prefix(self) -> re.Pattern[str]:
+        """The prefix, case-sensitive, that no ASCII letter or digit touches: not inside ``<prefix>DataHandler``."""
+        return re.compile(rf"(?<![A-Za-z0-9]){re.escape(self.prefix)}(?![A-Za-z0-9])")
+
+    def past_task_reference(self) -> re.Pattern[str]:
+        """A past task cited in its reference form ``<prefix>-<digits>``, delimited on both sides; no flag.
+
+        Before it: the start of the text, whitespace, ``(``, a quote or a
+        backtick. After it: the end of the text, whitespace,
+        ``, ; ) ' "``, a backtick, a ``:`` that whitespace or the end
+        follows, the Jinja-comment close ``#}``, or a ``.`` that one of
+        those (not ``#}``) follows. Anything else on either side makes it
+        part of a name or a path: ``review_<prefix>-17``,
+        ``<prefix>-17:main``, ``<prefix>-17.story.md``.
+        """
+        return re.compile(rf"""(?<![^\s('"`]){re.escape(self.prefix)}-[0-9]+(?=\.?(?:$|[\s,;)'"`]|:(?=\s|$))|#\}})""")
+
     # -- read back -----------------------------------------------------------
 
     def issue_from_branch(self, name: str) -> int | None:
@@ -217,7 +240,8 @@ def require_names(
 
 def stop(exc: Exception) -> SystemExit:
     """Print the stop of the ``project_settings.SettingsError`` ``exc``; return the exit 2 for the caller to
-    raise. Only a script's ``main`` path reaches it (``require_names``, ``task_base.require_setting``).
+    raise. Only a script's ``main`` path reaches it (``require_names``, ``task_base.require_setting``, and
+    ``project_traces.main``, which returns its ``.code``).
 
     ``{"error", "detail"}`` (:func:`stop_fields`) on stdout, as
     ``utils.output_json`` prints it, and ``error: <error>: <detail>`` on

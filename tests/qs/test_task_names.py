@@ -24,17 +24,24 @@ SCRIPTS_QS = REPO_ROOT / "scripts" / "qs"
 TEMPLATES = SCRIPTS_QS / "agent_templates"
 WORKTREE_SETUP = REPO_ROOT / "scripts" / "worktree-setup.sh"
 
+# The guard's patterns come from task_names.py, the one module that may write the prefix (<prefix>-545 D5). This
+# module builds them at collection, before the autouse fixture of conftest.py puts scripts/qs on sys.path: it
+# puts the path there itself, as test_render_agents.py does (idempotent with the fixture).
+sys.path.insert(0, str(SCRIPTS_QS))
+
+import task_names as _task_names_at_collection  # type: ignore[import-not-found]  # noqa: E402
+
+_GUARD_NAMES = _task_names_at_collection.TaskNames(_task_names_at_collection.PROJECT_PREFIX)
 # A standalone ``QS``: not part of a longer word (``QSDataHandler``, ``qs-sessions``).
-STANDALONE = re.compile(r"(?<![A-Za-z0-9])QS(?![A-Za-z0-9])")
+STANDALONE = _GUARD_NAMES.standalone_prefix()
 # What any guarded file may still write: the harness's own variable ``QS_SESSIONS_DIR`` as a whole identifier
-# (not in ``MY_QS_SESSIONS_DIR``), and a past task. A past task is a ``QS-<digits>`` delimited on both sides.
-# Before it: the start of the line, whitespace, ``(``, a quote or a backtick. After it: the end of the line,
-# whitespace, ``, ; ) ' "``, a backtick, a ``:`` that whitespace or the end of the line follows, the Jinja-comment
-# close ``#}``, or a ``.`` that one of those end characters (not ``#}``) follows. Anything else on either side
-# makes it part of a name or a path, which is not exempt: ``review_QS-17``, ``branch=QS-17``, ``QS-17:main``,
-# ``.qs/review/QS-17``, ``QS-17.story.md``, ``QS-17.2.md``, ``QS-17.*``, ``QS-17_notes.md``.
+# (not in ``MY_QS_SESSIONS_DIR``), and a past task (``TaskNames.past_task_reference``). Anything else on either
+# side of a ``<prefix>-<digits>`` makes it part of a name or a path, which is not exempt: ``review_QS-17``,
+# ``branch=QS-17``, ``QS-17:main``, ``.qs/review/QS-17``, ``QS-17.story.md``, ``QS-17.2.md``, ``QS-17.*``,
+# ``QS-17_notes.md``.
 EXEMPT = re.compile(
-    r"""(?<![A-Za-z0-9_])QS_SESSIONS_DIR(?![A-Za-z0-9_])|(?<![^\s('"`])QS-[0-9]+(?=\.?(?:$|[\s,;)'"`]|:(?=\s|$))|#\})"""
+    rf"(?<![A-Za-z0-9_]){re.escape(_GUARD_NAMES.prefix)}_SESSIONS_DIR(?![A-Za-z0-9_])"
+    rf"|{_GUARD_NAMES.past_task_reference().pattern}"
 )
 
 
@@ -177,6 +184,76 @@ def test_a_session_name_that_is_not_a_tasks_gives_none(name: str) -> None:
 
 def test_a_session_name_with_too_many_digits_gives_none() -> None:
     assert _tn().names().parse_session("QS_" + "9" * 5000 + " plan x") is None
+
+
+# --------------------------------------------------------------------------- #
+# <prefix>-545 D5, D12 — the prefix's patterns, for the guard and the ratchet
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(("text", "found"), [("ZZ", True), ("zz", True), ("zZ", True), ("ZZZ", False), ("Z", False)])
+def test_is_prefix_ignores_case(text: str, found: bool) -> None:
+    assert _tn().TaskNames("ZZ").is_prefix(text) is found
+
+
+def test_is_prefix_is_ascii_case_only() -> None:
+    """The Kelvin sign lowers to ``k``; the ratchet's ASCII matching never takes it for one."""
+    assert _tn().TaskNames("KS").is_prefix("KS") is False
+    assert _tn().TaskNames("A.B").is_prefix("a.b") is True
+    assert _tn().TaskNames("A.B").is_prefix("axb") is False
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("the ZZ pipeline", ["ZZ"]),
+        ("ZZ_17 and ZZ-17.story.md", ["ZZ", "ZZ"]),
+        ("ZZ_SESSIONS_DIR", ["ZZ"]),
+        ("ZZTop zz aZZ ZZ9", []),
+        ("QS_17", []),
+    ],
+)
+def test_standalone_prefix_is_this_prefix_only(text: str, found: list[str]) -> None:
+    assert _tn().TaskNames("ZZ").standalone_prefix().findall(text) == found
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("see ZZ-17", ["ZZ-17"]),
+        ("(ZZ-17: x) `ZZ-18`; 'ZZ-19'", ["ZZ-17", "ZZ-18", "ZZ-19"]),
+        ("ends ZZ-17. Then", ["ZZ-17"]),
+        ("{# ZZ-17#}", ["ZZ-17"]),
+        ("ZZ-17.story.md review_ZZ-17 ZZ-17:main zz-17", []),
+        ("QS-17", []),
+    ],
+)
+def test_past_task_reference_is_this_prefix_only(text: str, found: list[str]) -> None:
+    assert _tn().TaskNames("ZZ").past_task_reference().findall(text) == found
+
+
+def test_the_prefix_is_escaped_in_the_guard_patterns() -> None:
+    names = _tn().TaskNames("A.B")
+    assert names.standalone_prefix().findall("A.B AxB") == ["A.B"]
+    assert names.past_task_reference().findall("A.B-7 AxB-7") == ["A.B-7"]
+
+
+def test_the_guard_patterns_are_built_from_task_names() -> None:
+    names = _tn().TaskNames(_tn().PROJECT_PREFIX)
+    assert STANDALONE.pattern == names.standalone_prefix().pattern
+    assert EXEMPT.pattern.endswith("|" + names.past_task_reference().pattern)
+    assert EXEMPT.flags == names.past_task_reference().flags
+
+
+def test_the_guard_module_collects_on_its_own() -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", __file__],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 # --------------------------------------------------------------------------- #

@@ -1,5 +1,21 @@
 {
   "worktrees_dir": "../{project}-worktrees",
   "project_prefix": "QS",
-  "base_branch": "main"
+  "base_branch": "main",
+  "project_terms": [
+    "quiet_solar",
+    "quiet-solar",
+    "Quiet Solar",
+    "custom_components",
+    "Home Assistant",
+    "homeassistant",
+    "home-assistant",
+    "hass",
+    "HACS",
+    "solver",
+    "charger",
+    "battery",
+    "translations",
+    "strings.json"
+  ]
 }

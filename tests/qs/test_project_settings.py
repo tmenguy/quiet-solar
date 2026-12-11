@@ -42,11 +42,15 @@ def main(tmp_path: Path) -> Path:
 
 def test_shipped_settings_keep_todays_directory(main: Path) -> None:
     shipped = REPO_ROOT / ".qs" / "settings.json"
-    assert json.loads(shipped.read_text(encoding="utf-8")) == {
+    data = json.loads(shipped.read_text(encoding="utf-8"))
+    assert {key: value for key, value in data.items() if key != "project_terms"} == {
         "worktrees_dir": "../{project}-worktrees",
         "project_prefix": "QS",
         "base_branch": "main",
     }
+    terms = _ps().project_terms(REPO_ROOT)  # <prefix>-545 D11: the list itself is the project's, not pinned here
+    assert terms
+    assert terms == data["project_terms"]
     write_settings(main, shipped.read_text(encoding="utf-8"))
     assert _ps().worktrees_dir(main) == main.parent / "repo-worktrees"
     assert _ps().project_prefix(main) == "QS"
@@ -500,6 +504,98 @@ def test_load_neither_checks_nor_refuses_the_prefix(main: Path) -> None:
     write_settings(main, {"project_prefix": "7x"})
     write_settings(main, {"project_prefix": "ZZ"}, "settings.local.json")
     assert _ps().load(main) == {"project_prefix": "ZZ"}
+
+
+# --------------------------------------------------------------------------- #
+# <prefix>-545 AC-5 — the project's terms, from the tracked file
+# --------------------------------------------------------------------------- #
+
+
+def test_no_file_or_no_key_gives_no_term(main: Path) -> None:
+    assert _ps().project_terms(main) == []
+    write_settings(main, {"project_prefix": "ZZ"})
+    assert _ps().project_terms(main) == []
+
+
+def test_the_terms_are_returned_in_file_order(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_call(*_a: Any, **_k: Any) -> Any:
+        raise AssertionError("a command ran")
+
+    monkeypatch.setattr(subprocess, "run", no_call)
+    write_settings(main, {"project_terms": ["widget", "Acme Corp", "acme_x", "w.json", "9"]})
+    assert _ps().project_terms(main) == ["widget", "Acme Corp", "acme_x", "w.json", "9"]
+    assert _ps().project_terms(main, lambda text: False) == ["widget", "Acme Corp", "acme_x", "w.json", "9"]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        "acme",
+        {"acme": 1},
+        3,
+        [3],
+        [None],
+        [["acme"]],
+        [""],
+        ["   "],
+        [" acme"],
+        ["acme "],
+        ["acme\n"],
+        ["--"],
+        ["é"],
+        ["acme", "ACME"],
+        ["Widget", "widget"],
+    ],
+)
+def test_a_bad_term_list_names_the_tracked_file(main: Path, value: Any) -> None:
+    ps = _ps()
+    path = write_settings(main, {"project_terms": value})
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.project_terms(main)
+    assert str(exc.value).startswith(str(path))
+    assert "project_terms" in str(exc.value)
+
+
+def test_a_term_the_caller_calls_the_prefix_is_refused(main: Path) -> None:
+    ps = _ps()
+    path = write_settings(main, {"project_terms": ["acme", "Zz"]})
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.project_terms(main, lambda text: text.lower() == "zz")
+    assert str(exc.value).startswith(str(path))
+    assert "Zz" in str(exc.value)
+    assert ps.project_terms(main) == ["acme", "Zz"]
+
+
+@pytest.mark.real_task_names
+def test_the_explicit_prefix_is_refused_as_a_term(main: Path) -> None:
+    import task_names  # type: ignore[import-not-found]
+
+    ps = _ps()
+    write_settings(main, {"project_prefix": "ZZ", "project_terms": ["zz"]})
+    with pytest.raises(ps.SettingsError):
+        ps.project_terms(main, task_names.names(main=main).is_prefix)
+
+
+@pytest.mark.real_task_names
+def test_the_default_prefix_is_refused_as_a_term(main: Path) -> None:
+    import task_names  # type: ignore[import-not-found]
+
+    ps = _ps()
+    write_settings(main, {"project_terms": [task_names.PROJECT_PREFIX.lower()]})
+    with pytest.raises(ps.SettingsError):
+        ps.project_terms(main, task_names.names(main=main).is_prefix)
+
+
+@pytest.mark.parametrize("value", [["acme"], [], None])
+def test_the_terms_in_the_local_file_name_it(main: Path, value: Any) -> None:
+    ps = _ps()
+    write_settings(main, {"project_terms": ["widget"]})
+    path = write_settings(main, {"project_terms": value}, "settings.local.json")
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.project_terms(main)
+    assert str(exc.value).startswith(str(path))
+    assert "project_terms cannot be set here" in str(exc.value)
 
 
 # --------------------------------------------------------------------------- #
