@@ -27,10 +27,12 @@ WORKTREE_SETUP = REPO_ROOT / "scripts" / "worktree-setup.sh"
 # A standalone ``QS``: not part of a longer word (``QSDataHandler``, ``qs-sessions``).
 STANDALONE = re.compile(r"(?<![A-Za-z0-9])QS(?![A-Za-z0-9])")
 # What any guarded file may still write: the harness's own variable, and a past task. A past task is a
-# ``QS-<digits>`` not after a ``/`` or ``\`` and followed only by the end of the line, a space, ``, ; : ) ' "``,
-# a backtick, or a ``.`` that no letter follows. Anything else is part of a name or a path (``QS-17.story.md``,
-# ``.qs/review/QS-17``, ``QS-17_notes.md``, ``QS-17*``): it is not exempt.
-EXEMPT = re.compile(r"""QS_SESSIONS_DIR|(?<![/\\])QS-[0-9]+(?=$|[\s,;:)'"`]|\.(?![A-Za-z]))""")
+# ``QS-<digits>`` delimited on both sides. Before it: the start of the line, whitespace, ``(``, a quote or a
+# backtick. After it: the end of the line, whitespace, ``, ; : ) ' "``, a backtick, the Jinja-comment close
+# ``#}``, or a ``.`` that one of those end characters (not ``#}``) follows. Anything else on either side makes it
+# part of a name or a path, which is not exempt: ``review_QS-17``, ``branch=QS-17``, ``.qs/review/QS-17``,
+# ``QS-17.story.md``, ``QS-17.2.md``, ``QS-17.*``, ``QS-17_notes.md``.
+EXEMPT = re.compile(r"""QS_SESSIONS_DIR|(?<![^\s('"`])QS-[0-9]+(?=$|[\s,;:)'"`]|\.(?=$|[\s,;:)'"`])|#\})""")
 
 
 def _tn() -> Any:
@@ -250,6 +252,16 @@ def test_no_script_writes_the_prefix() -> None:
         ("x = names.prefix", True),
         ("x = sys.prefix", False),
         ('def f():\n    """QS_<N> in a docstring."""\n    return "QS_"', True),
+        ('x = "review_QS-17"', True),
+        ('x = "worktree-QS-17"', True),
+        ('x = "branch=QS-17"', True),
+        ('x = "origin:QS-17"', True),
+        ('x = ".QS-17"', True),
+        ('glob("QS-17.*")', True),
+        ('x = "QS-17._notes.md"', True),
+        ('x = "QS-17.2.md"', True),
+        ('"""(QS-466 C2, C3)."""', False),
+        ('"""Cites QS-466.)"""', False),
     ],
 )
 def test_the_script_guard_sees_what_it_must(tmp_path: Path, source: str, offends: bool) -> None:
@@ -304,6 +316,19 @@ def test_no_template_writes_the_prefix() -> None:
         ("{# docs/stories/QS-17.story.md #}", True),
         ("{# .qs/review/QS-17/ #}", True),
         ("{# see .qs/review/QS-17 #}", True),
+        ("{# review_QS-17 #}", True),
+        ("{# worktree-QS-17 #}", True),
+        ("{# branch=QS-17 #}", True),
+        ("{# origin:QS-17 #}", True),
+        ("{# QS-17.* #}", True),
+        ("{# QS-17.2.md #}", True),
+        ("{# QS-17._notes.md #}", True),
+        ("{# QS-17#x #}", True),
+        ("{# see QS-466.#}", True),
+        ("{#QS-466 #}", True),
+        ("{# see QS-466#}", False),
+        ("{# `QS-466` and QS-519: #}", False),
+        ("{#\nQS-466\n#}", False),
     ],
 )
 def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
@@ -321,6 +346,16 @@ def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
         ("# under QS-17/", True),
         ("# under ../QS-17", True),
         ('branch="QS_$1"', True),
+        ("# see review_QS-17", True),
+        ("cd worktree-QS-17", True),
+        ("branch=QS-17", True),
+        ("git push origin:QS-17", True),
+        ("ls QS-17.*", True),
+        ("cp a QS-17.2.md", True),
+        ("cp a QS-17._notes.md", True),
+        ("# QS-466. Then more", False),
+        ("# (QS-466 C2, C3)", False),
+        ("QS-466: history", False),
     ],
 )
 def test_the_shell_guard_sees_what_it_must(text: str, offends: bool) -> None:
