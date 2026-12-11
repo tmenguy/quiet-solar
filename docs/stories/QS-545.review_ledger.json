@@ -45,6 +45,25 @@
         "F-009": "resolved",
         "F-010": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "191eb7524ab0e171372e8165ff253c887c8332d9",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-011": "reopened",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-012": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-016": "resolved",
+        "F-017": "resolved"
+      }
     }
   ],
   "findings": [
@@ -434,21 +453,21 @@
       "id": "F-011",
       "round": 2,
       "source": "qs-review-blind-hunter",
-      "reported_severity": "should-fix",
+      "reported_severity": "must-fix",
       "severity_action": "keep",
-      "severity": "should-fix",
-      "where": "scripts/qs/project_traces.py:137",
+      "severity": "must-fix",
+      "where": "scripts/qs/project_traces.py:150",
       "title": "An unreadable directory is skipped silently and --lower drops its files from the baseline",
-      "note": "os.walk is called without onerror, so a scandir error on a subdirectory is ignored. Its files count 0 instead of stopping with 'unreadable file' as the Contract does for an unreadable pipeline file. This needs an unreadable directory, which the story does not claim to handle (same grade as F-002), so should-fix. The fix's onerror must still ignore a missing fixed directory (FileNotFoundError on the base, e.g. no .claude/commands).",
+      "note": "The repo and CI run Python 3.14, where Path.is_dir() is os.path.isdir() and returns False on EACCES. So a part directory that cannot be stat'ed is skipped as if it were missing, and os.walk(onerror=_raise) never runs. The story's Contract (lines 133-135) says a pipeline directory that cannot be read stops with 'unreadable directory', so the Contract is not met. F-011's own note asked the fix to ignore only FileNotFoundError on the base. Fix: base.stat(); skip only on FileNotFoundError/NotADirectoryError and let any other OSError reach the stop.",
       "verdict": "CONFIRMED",
-      "evidence": "scripts/qs/project_traces.py:137",
-      "reproduces_when": "a subdirectory of a part (e.g. scripts/qs/sub/, holding files listed in the baseline) is chmod 000: the check passes with 'lowerable' notes, and --lower writes a baseline without those files",
+      "evidence": "scripts/qs/project_traces.py:150",
+      "reproduces_when": "baseline {\"tests/qs/a.py\": 1}, chmod 0 <root>/tests (or docs, .claude), then project_traces.py --root <root> --lower: exit 0, baseline lowered to {}",
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
-      "decided_round": 2,
+      "decided_round": 3,
       "history": [
         {
           "round": 2,
@@ -458,6 +477,30 @@
         },
         {
           "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-1); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/project_traces.py:137\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/project_traces.py:137\", \"reproduces_when\": \"a subdirectory of a part (e.g. scripts/qs/sub/, holding files listed in the baseline) is chmod 000: the check passes with 'lowerable' notes, and --lower writes a baseline without those files\", \"note\": \"os.walk is called without onerror, so a scandir error on a subdirectory is ignored. Its files count 0 instead of stopping with 'unreadable file' as the Contract does for an unreadable pipeline file. This needs an unreadable directory, which the story does not claim to handle (same grade as F-002), so should-fix. The fix's onerror must still ignore a missing fixed directory (FileNotFoundError on the base, e.g. no .claude/commands).\", \"needs_user\": false, \"grave_if_true\": false}"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "open",
+          "note": "merged: REOPENS from qs-review-correctness-hunter (C-2), REOPENS applied"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "open",
+          "note": "merged: STILL-PRESENT from check, REOPENS applied"
+        },
+        {
+          "round": 3,
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
@@ -480,7 +523,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -495,6 +538,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix: refuse a term with a run of two or more whitespace characters (a space already matches any run), so such a pair cannot exist; the error names the term"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_settings.py:150"
         }
       ]
     },
@@ -548,7 +597,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -563,6 +612,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix: a refusal names its cause (a rise, a new traced file, or both), and a refused --lower prints no note inviting --lower again; agents read this output"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_traces.py:339"
         }
       ]
     },
@@ -582,7 +637,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -597,6 +652,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/task_names.py:256"
         }
       ]
     },
@@ -616,7 +677,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -631,6 +692,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: PR description: \"The prefix guard's patterns move into `task_names.py` (`standalone_prefix`, `past_task_reference`, `prefix_in`, ...)\" and the measurement written out as a literal `FILES=$( ... )` + `while IFS= read -r term; do ... perl -0777 ...` loop over the settings' terms"
         }
       ]
     },
@@ -650,7 +717,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -665,6 +732,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix: each term must hold an ASCII letter (same family as F-007 and F-012: one validation rule, the error names the term)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_settings.py:148"
         }
       ]
     },
@@ -699,6 +772,108 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/project_traces.py:266",
+      "title": "The unreadable-directory stop prints None when the error carries no file name",
+      "note": "Only one OSError reaches line 266: the scandir error that os.walk passes to onerror (line 152), and it always carries the directory path. is_dir() (line 150) and is_file() (line 158) swallow their errors and never raise, so there is no filename-less OSError in pipeline_files today.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/project_traces.py:152",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:144",
+      "title": "[discuss] A term holding one whitespace character other than a space is accepted and matches only that character",
+      "note": "Re-raises F-008 (default-skip) in a region that has changed: the new F-012 rule refuses \"Big \\tCorp\" on the grounds that one space matches any run, yet still accepts a single tab or newline that then matches only itself. Decision: (a) refuse any whitespace other than a single space inside a term (a project_terms Contract change), or (b) split terms on \\s+ so that any whitespace run matches any whitespace (a D2 change).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:150",
+      "reproduces_when": "project_terms [\"Home\\nAssistant\"] (or \"Big\\tCorp\", or one with a non-breaking space): it passes _term_problem, and term_pattern (project_traces.py:165, split on ' +') matches only that exact character, so the term counts 0 on 'Home Assistant'",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:149",
+      "title": "A term that starts with digits still counts inside past-task references",
+      "note": "Confirmed: the term has a letter, so it passes the F-017 rule. It is matched on the full text with references left in, and '-' does not block the lookbehind. The user's F-017 rule (a letter is required) is in place; this is a case that rule leaves open. Decision: (a) also refuse a term that starts with a digit, or match terms on the text with past-task references removed (a Contract/D2 change); (b) keep the F-017 rule as decided.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_traces.py:166",
+      "reproduces_when": "project_terms holds \"545 fix\" (prefix QS) and a pipeline line reads 'QS-545 fix': one term trace plus one past-task reference",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
