@@ -3,7 +3,8 @@
 Every task is born in exactly one of **four lanes** — {bug, feature} ×
 {product, factory} — declared by exactly one `kind:*` and exactly one
 `target:*` label. The rules are in
-[project-rules.md](project-rules.md) "Lanes", and the one
+[rules.md](rules.md) "Lanes" (the paths in
+[project-rules.md](project-rules.md) "Lanes"), and the one
 machine-readable definition is `scripts/qs/targets.py`. This page holds
 the reasons behind them.
 

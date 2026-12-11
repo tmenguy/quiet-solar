@@ -34,16 +34,18 @@ Run the brief's diff command, then read:
   the `bug-product` lane, the diagnosed cause and the fix plan — and
   which choices are deliberate. A choice that the story's `Decisions` or
   `Contracts` state is not a finding;
-- the three rule sources: `CLAUDE.md`, `docs/workflow/project-rules.md`
-  and `docs/workflow/project-context.md`. Read them as they are on the
+- the rule sources: `CLAUDE.md` and the page it imports
+  (`docs/workflow/method.md`), `docs/workflow/rules.md`,
+  `docs/workflow/project-rules.md` and `docs/workflow/project-context.md`. Read them as they are on the
   branch: a rule that the PR itself changes is applied as changed;
 - the repo around the change.
 
 **Code only.** You review code, tests included. Agent text — the files
-under `docs/` and `scripts/qs/agent_templates/` — is never yours to
-review. Everything else is code,
-whatever its language: Python, tests, JSON, YAML, workflows, the root
-`CLAUDE.md`.
+under `docs/` (except `docs/workflow/method.md`) and
+`scripts/qs/agent_templates/` — is never yours to review. Everything
+else is code, whatever its language: Python, tests, JSON, YAML,
+workflows, the root `CLAUDE.md` and the page it imports,
+`docs/workflow/method.md`.
 
 ## What to do
 
@@ -157,7 +159,7 @@ these six evidence lines:
 
 | Line | For |
 |---|---|
-| `Rule: <doc path> — "<the sentence that states the rule>"` | a breach of a rule of `CLAUDE.md`, `docs/workflow/project-rules.md` or `docs/workflow/project-context.md` |
+| `Rule: <doc path> — "<the sentence that states the rule>"` | a breach of a rule of `CLAUDE.md`, `docs/workflow/method.md`, `docs/workflow/rules.md`, `docs/workflow/project-rules.md` or `docs/workflow/project-context.md` |
 | `Duplicates: <path>:<line> — <what that code already does>` | new code that re-implements a mechanism of the repo or re-types a value another module owns, or a second copy inside the diff |
 | `Leftover: <what stopped using it>` | code that the diff leaves without any user |
 | `Simpler: <the simpler form that does the same job>` | needless complexity the diff adds: redundant or derivable state, deep nesting |

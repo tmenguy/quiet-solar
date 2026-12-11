@@ -28,8 +28,9 @@ python scripts/qs/context.py
 ```
 
 Take `story_exists`, `parent`, `parent_story`, `links_state` and
-`open_blockers` from its JSON. Read `docs/workflow/project-rules.md` and
-`docs/workflow/project-context.md` if you have not in this session.
+`open_blockers` from its JSON. Read `docs/workflow/rules.md`, then
+`docs/workflow/project-rules.md` and `docs/workflow/project-context.md`
+if you have not in this session.
 
 [% block lane %]
 [[ m.lane_paragraph("readonly") ]]
@@ -270,8 +271,9 @@ the review record, not in the story.
 departs from a rule, a convention or an architectural decision that a
 repo doc states or should state, and no doc update planned in the story
 records it. Mark its `Decisions` row `(durable → <doc path>)`: the doc
-that states the rule, else `docs/workflow/project-rules.md` (a pipeline
-rule), `docs/product/architecture.md` (an architectural direction) or
+that states the rule, else `docs/workflow/rules.md` (a rule of the
+method), `docs/workflow/project-rules.md` (a rule of this project),
+`docs/product/architecture.md` (an architectural direction) or
 `docs/agents/principles/` (a domain principle). One that appears during
 the check, from an integrated answer, is marked and routed without a
 new question.
