@@ -418,9 +418,10 @@ mkdir -p "$WORKTREES_DIR"
 
 # Create worktree — reuse existing branch or create new one
 if git -C "$MAIN_DIR" show-ref --verify --quiet "refs/heads/${BRANCH}" 2>/dev/null; then
-    # F17: Warn if existing branch has diverged from its base (QS-540 D9: origin/<base>, which a local
-    # branch of that name may not exist for).
-    if ! git -C "$MAIN_DIR" merge-base --is-ancestor "$BRANCH" "origin/${BASE}" 2>/dev/null; then
+    # F17: Warn if existing branch has diverged from its base: the base moved on since the branch left it
+    # (QS-540 D9: origin/<base>, which a local branch of that name may not exist for; review F-028: the
+    # base must be an ancestor of the branch, not the reverse — a branch holding its own work is fine).
+    if ! git -C "$MAIN_DIR" merge-base --is-ancestor "origin/${BASE}" "$BRANCH" 2>/dev/null; then
         echo "Warning: Branch ${BRANCH} has diverged from origin/${BASE}. Consider rebasing."
     fi
     echo "Creating worktree at ${WORKTREE_DIR} using existing branch ${BRANCH}..."

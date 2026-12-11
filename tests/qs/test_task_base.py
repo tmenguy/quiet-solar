@@ -74,7 +74,7 @@ def test_a_good_base_has_no_problem(value: str) -> None:
     assert _tb().problem(value, _names()) is None
 
 
-@pytest.mark.parametrize("value", ["QS_12", "a..b", "HEAD", "-x", "@{-1}", "a,b", "a" * 46, None, ""])
+@pytest.mark.parametrize("value", ["QS_12", "QS_0", "a..b", "HEAD", "@", "-x", "@{-1}", "a,b", "a" * 46, None, ""])
 def test_a_bad_base_has_a_problem(value: Any) -> None:
     assert _tb().problem(value, _names()) is not None
 
@@ -344,19 +344,6 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     return made
 
 
-def test_on_origin(repo: Any) -> None:
-    tb = _tb()
-    assert tb.on_origin(repo.clone, "main") is None
-    assert tb.on_origin(repo.clone, "integration") is None
-    assert tb.on_origin(repo.clone, "beta-test") == "beta-test does not exist on origin"
-
-
-def test_on_origin_reports_git_errors(repo: Any) -> None:
-    repo.git("remote", "set-url", "origin", str(repo.root / "missing.git"))
-    error = _tb().on_origin(repo.clone, "main")
-    assert error is not None and "does not exist on origin" not in error
-
-
 def test_remote_heads_answers_several_branches_at_once(repo: Any) -> None:
     """Review F-009: one round trip for the task branch and the bases."""
     assert _tb().remote_heads(repo.clone, ["QS_8", "QS_9", "integration", "main", "beta-test"]) == {
@@ -385,6 +372,15 @@ def test_git_that_cannot_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
         raise OSError("no git")
 
     monkeypatch.setattr(utils, "run_git", broken)
-    assert "no git" in _tb().on_origin(tmp_path, "main")
     assert "no git" in _tb().local_branch(tmp_path, "QS_1")
     assert "no git" in _tb().remote_heads(tmp_path, ["QS_1"])
+
+
+@pytest.mark.real_task_base
+def test_a_task_branch_of_issue_0_is_no_setting(tmp_path: Path) -> None:
+    """Review F-017: the setting and problem() share one task-branch rule; QS_0 is a task branch."""
+    import project_settings  # type: ignore[import-not-found]
+
+    write_settings(tmp_path, {"base_branch": "QS_0"})
+    with pytest.raises(project_settings.SettingsError):
+        _tb().setting(tmp_path, _names())

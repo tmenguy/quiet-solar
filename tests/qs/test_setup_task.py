@@ -42,12 +42,6 @@ class BaseWorld:
         self.branch_error: str | None = None
         self.on_ensure: Any = None
 
-    def on_origin(self, where: Any, base: str) -> str | None:
-        self.calls.append(("on_origin", base))
-        if self.origin_error is not None:
-            return self.origin_error
-        return None if base in self.origin else f"{base} does not exist on origin"
-
     def local_branch(self, where: Any, branch: str) -> bool | str:
         self.calls.append(("local_branch", branch))
         return self.branch_error if self.branch_error is not None else branch in self.branches
@@ -83,7 +77,7 @@ def base_world(monkeypatch: pytest.MonkeyPatch) -> BaseWorld:
     import task_base
 
     world = BaseWorld()
-    for name in ("on_origin", "local_branch", "remote_heads", "ensure_label", "set_label"):
+    for name in ("local_branch", "remote_heads", "ensure_label", "set_label"):
         monkeypatch.setattr(task_base, name, getattr(world, name))
     monkeypatch.setattr(project_settings, "subprocess", _RealRefFormat(subprocess.run))
     return world
@@ -1672,7 +1666,12 @@ def test_setup_uses_the_configured_worktrees_dir(
     assert f"  Worktree:  {expected / 'QS_42'}" in out["message"]
 
 
-@pytest.mark.parametrize("content", ["not json", {"worktrees_dir": None}, "[" * 1_000_000 + "]" * 1_000_000])
+@pytest.mark.parametrize(
+    "content",
+    ["not json", {"worktrees_dir": None}, "[" * 1_000_000 + "]" * 1_000_000],
+    # Short ids (review F-027): the id lands in PYTEST_CURRENT_TEST, and a 2 MB one stops every subprocess (E2BIG).
+    ids=["not-json", "null-dir", "too-deep"],
+)
 def test_bad_settings_never_stop_a_branch_only_setup(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any, content: Any
 ) -> None:
@@ -2088,8 +2087,9 @@ def test_new_labels_the_issue_at_creation(
         ],
     )
     assert github.issue(seen["issue"]).labels == [*_TASK, "base:integration"]
-    assert ("on_origin", "integration") in base_world.calls
-    assert [call for call in base_world.calls if call[0] in ("local_branch", "remote_heads")] == []
+    assert ("remote_heads", ("integration",)) in base_world.calls
+    assert base_world.calls[:2] == [("remote_heads", ("integration",)), ("ensure", "integration")]
+    assert [call for call in base_world.calls if call[0] == "local_branch"] == []
     assert json.loads(capsys.readouterr().out)["base"] == "integration"
 
 
@@ -2353,3 +2353,37 @@ def test_a_bad_base_setting_stops_every_setup(
     assert git_seen == []
     assert github.select("create") == []
     assert base_world.calls == []
+
+
+def test_a_branch_on_origin_only_keeps_its_base(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    base_world: BaseWorld,
+) -> None:
+    """AC-5 (review F-026): the task branch exists on origin only — it keeps its base all the same."""
+    base_world.origin.add("QS_42")
+    out = _refused(
+        monkeypatch, capsys, tmp_path, github, _TASK, ["42", "--no-worktree", "--base", "integration"], base_world
+    )
+    assert out["error"] == "bad base branch"
+    assert "main" in out["detail"]
+    assert ("local_branch", "QS_42") in base_world.calls
+
+
+@pytest.mark.parametrize("given", ["Base:integration", "BASE:x", "base:y"])
+def test_new_drops_a_base_label_of_any_case(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any, given: str
+) -> None:
+    """Review F-016: one base label at creation, whatever the case of the one given in --labels."""
+    body = tmp_path / "body.md"
+    body.write_text("text", encoding="utf-8")
+    seen = _main(
+        monkeypatch,
+        tmp_path,
+        github,
+        _TASK,
+        ["--new", "--title", "T", "--body-file", str(body), "--labels", ",".join([*_TASK, given]), "--no-worktree"],
+    )
+    assert github.issue(seen["issue"]).labels == [*_TASK, "base:main"]

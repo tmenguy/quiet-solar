@@ -120,7 +120,7 @@ quality gate measures the change set against it.
 
 - **The value**: a branch name of at most 45 characters (GitHub's
   50-character label limit, minus `base:`), holding no `,` (a label
-  list separator), not `HEAD`, that `git check-ref-format --branch`
+  list separator), not `HEAD` nor `@` (git's shorthand for it), that `git check-ref-format --branch`
   accepts and prints back as it is (so `@{-1}` is refused), and that is
   not one of this project's task branches (`QS_12`; `release_2` is
   accepted): a task's finish deletes its own branch, which must never

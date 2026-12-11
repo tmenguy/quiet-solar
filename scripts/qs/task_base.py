@@ -46,9 +46,16 @@ def label(base: str) -> str:
 def problem(value: object, names: task_names.TaskNames) -> str | None:
     """``None`` when ``value`` may be a task's base, else one line saying what is wrong (D2)."""
     found = project_settings.base_problem(value)
-    if found is None and isinstance(value, str) and names.issue_from_branch(value) is not None:
-        found = f"{value} is shaped like a task branch of this project"
+    if found is None and isinstance(value, str):
+        found = _task_branch_problem(value, names)
     return found
+
+
+def _task_branch_problem(value: str, names: task_names.TaskNames) -> str | None:
+    """The task-branch part of D2: a task's finish deletes its own branch, which must never be a base."""
+    if names.issue_from_branch(value) is not None:
+        return f"{value} is shaped like a task branch of this project"
+    return None
 
 
 def setting(main: str | Path | None, names: task_names.TaskNames) -> str:
@@ -61,11 +68,7 @@ def setting(main: str | Path | None, names: task_names.TaskNames) -> str:
     """
     if main is None:
         return project_settings.DEFAULT_BASE_BRANCH
-
-    def task_branch(value: str) -> str | None:
-        return f"{value} is shaped like a task branch of this project" if names.issue_from_branch(value) else None
-
-    return project_settings.base_branch(main, task_branch)
+    return project_settings.base_branch(main, lambda value: _task_branch_problem(value, names))
 
 
 def require_setting(main: str | Path | None, names: task_names.TaskNames) -> str:
@@ -81,7 +84,7 @@ def require_setting(main: str | Path | None, names: task_names.TaskNames) -> str
         raise task_names.stop(exc) from None
 
 
-def _is_base_label(name: str) -> bool:
+def is_base_label(name: str) -> bool:
     """``name`` is a ``base:`` label, its prefix in any case: GitHub label names ignore case (review F-012)."""
     return name[: len(LABEL_PREFIX)].lower() == LABEL_PREFIX
 
@@ -93,7 +96,7 @@ def from_labels(labels: list[str], names: task_names.TaskNames) -> str | None:
     more, or naming the label when its prefix is not written ``base:`` or its
     base has a :func:`problem`.
     """
-    found = [name for name in labels if _is_base_label(name)]
+    found = [name for name in labels if is_base_label(name)]
     if not found:
         return None
     if len(found) > 1:
@@ -149,12 +152,12 @@ def ensure_label(base: str) -> str | None:
 
 def unchanged(labels: list[str], base: str) -> bool:
     """``base:<base>`` is already the one ``base:`` label of ``labels``."""
-    return [name for name in labels if _is_base_label(name)] == [label(base)]
+    return [name for name in labels if is_base_label(name)] == [label(base)]
 
 
 def edited(labels: list[str], base: str) -> list[str]:
     """``labels`` once :func:`set_label` has run: every ``base:`` label replaced by ``base:<base>``."""
-    return [name for name in labels if not _is_base_label(name)] + [label(base)]
+    return [name for name in labels if not is_base_label(name)] + [label(base)]
 
 
 def set_label(where: str | Path | None, issue: int, base: str, labels: list[str]) -> str | None:
@@ -170,7 +173,7 @@ def set_label(where: str | Path | None, issue: int, base: str, labels: list[str]
     if unchanged(labels, base):
         return None
     wanted = label(base)
-    others = [name for name in labels if _is_base_label(name) and name != wanted]
+    others = [name for name in labels if is_base_label(name) and name != wanted]
     comma = next((name for name in others if "," in name), None)
     if comma is not None:
         return (
@@ -210,14 +213,6 @@ def remote_heads(where: str | Path, branches: list[str]) -> set[str] | str:
         return f"git ls-remote origin failed: {utils.last_line(result)}"
     heads = {line.split("\t", 1)[-1].strip() for line in result.stdout.splitlines() if "\t" in line}
     return {branch for branch in branches if f"refs/heads/{branch}" in heads}
-
-
-def on_origin(where: str | Path, base: str) -> str | None:
-    """``None`` when ``base`` is a branch of ``origin``; else ``"<base> does not exist on origin"`` or git's error."""
-    heads = remote_heads(where, [base])
-    if isinstance(heads, str):
-        return heads
-    return None if base in heads else f"{base} does not exist on origin"
 
 
 def local_branch(where: str | Path, branch: str) -> bool | str:

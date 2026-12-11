@@ -561,6 +561,7 @@ def test_a_good_base_is_returned_as_it_is(main: Path, value: str) -> None:
         "a..b",
         "a,b",
         "HEAD",
+        "@",
         "@{-1}",
         "-x",
         "a b",
@@ -593,7 +594,7 @@ def test_the_problem_runs_git_only_on_a_plausible_string(monkeypatch: pytest.Mon
         raise AssertionError(f"unexpected command {args}")
 
     monkeypatch.setattr(subprocess, "run", refuse)
-    for value in (None, 7, "", "HEAD", "a,b", "a" * 46):
+    for value in (None, 7, "", "HEAD", "@", "a,b", "a" * 46):
         assert _ps().base_problem(value) is not None
 
 

@@ -304,13 +304,12 @@ def check_base_name(base: str | None, names: task_names.TaskNames) -> None:
 
 def check_on_origin(main_dir: Path, base: str) -> None:
     """Exit 2 when ``base`` is not a branch of origin, 1 when origin cannot be read (D6)."""
-    error = task_base.on_origin(main_dir, base)
-    if error is None:
-        return
-    if error == f"{base} does not exist on origin":
-        _bad_base(error)
-    output_json({"error": "could not read origin", "detail": error})
-    sys.exit(1)
+    heads = task_base.remote_heads(main_dir, [base])
+    if isinstance(heads, str):
+        output_json({"error": "could not read origin", "detail": heads})
+        sys.exit(1)
+    if base not in heads:
+        _bad_base(f"{base} does not exist on origin")
 
 
 def _labelled(error: str | None) -> None:
@@ -573,13 +572,13 @@ def main() -> None:
         if worktrees is not None:
             # A brand-new issue has no worktree yet: its directory is checked once, before the issue is filed.
             check_creatable(worktrees)
-        given = [name for name in args.labels.split(",") if not name.startswith(task_base.LABEL_PREFIX)]
-        body = read_new(args.body_file, given)
+        given = args.labels.split(",")
+        body = read_new(args.body_file, [name for name in given if not task_base.is_base_label(name)])
         # QS-540 D6: the base exists on origin and its label in the repository before the issue is filed.
         base = args.base or setting
         check_on_origin(main_dir, base)
         _labelled(task_base.ensure_label(base))
-        issue = create_new(args.title, body, [*given, task_base.label(base)])
+        issue = create_new(args.title, body, task_base.edited(given, base))
     else:
         issue = args.issue_number
 

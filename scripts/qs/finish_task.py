@@ -424,7 +424,8 @@ def _record_base(task: Task, pr: dict[str, Any], done: list[str]) -> None:
         return
     wanted = task_base.label(base)
     edit = f"gh issue edit {issue} --add-label {wanted}"
-    close = f"gh issue close {issue} --comment {shlex.quote(f'Merged into {base} by #{pr["number"]}.')}"
+    close_args = ["issue", "close", str(issue), "--comment", f"Merged into {base} by #{pr['number']}."]
+    close = shlex.join(["gh", *close_args])
     try:
         data = read_issue(issue, "state,labels")
     except (IssueReadError, OSError) as exc:
@@ -455,11 +456,7 @@ def _record_base(task: Task, pr: dict[str, Any], done: list[str]) -> None:
         return
     if name == base:
         return
-    closed = run_gh(
-        ["issue", "close", str(issue), "--comment", f"Merged into {base} by #{pr['number']}."],
-        check=False,
-        cwd=str(task.main_dir),
-    )
+    closed = run_gh(close_args, check=False, cwd=str(task.main_dir))
     if closed.returncode != 0:
         done.append(f"Warning: issue #{issue} could not be closed ({_last_line(closed)}): run {close}.")
         return

@@ -135,7 +135,7 @@ def _tracked_only(main: str | Path, key: str, problem: Callable[[Any], str | Non
 def base_problem(value: object) -> str | None:
     """``None`` when ``value`` may name a base branch, else one line saying what is wrong (QS-540 D2).
 
-    A string of 45 characters at most, holding no ``,``, not ``HEAD``,
+    A string of 45 characters at most, holding no ``,``, not ``HEAD`` or ``@``,
     that ``git check-ref-format --branch`` accepts and prints back as it
     is (which refuses ``@{-1}``). Whether it is a task branch is
     ``task_base``'s check. Git runs only for a string that passes the
@@ -143,8 +143,8 @@ def base_problem(value: object) -> str | None:
     """
     if not isinstance(value, str) or not value:
         return f"a base branch must be a non-empty string, not {json.dumps(value)}"
-    if value == "HEAD":
-        return "HEAD is not a branch name"
+    if value in ("HEAD", "@"):  # "@" is git's shorthand for HEAD (review F-022)
+        return f"{value} is not a branch name: git reads it as the current commit"
     if "," in value:
         return f"a base branch cannot hold a comma: {value}"
     if len(value) > _BASE_MAX:

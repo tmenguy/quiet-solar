@@ -469,3 +469,15 @@ def test_no_warning_on_a_branch_that_holds_its_base(repo: Repo) -> None:
     res = repo.setup("QS_42")
     assert res.returncode == 0, res.stdout + res.stderr
     assert "diverged" not in res.stdout
+
+
+def test_no_warning_on_a_branch_with_work_on_an_up_to_date_base(repo: Repo) -> None:
+    """Review F-028: a branch holding its own commits on top of its base has not diverged."""
+    repo.git("checkout", "-q", "-b", "QS_42")
+    (repo.clone / "STORY.md").write_text("story\n")
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "-m", "story")
+    repo.git("checkout", "-q", "main")
+    res = repo.setup("QS_42")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "diverged" not in res.stdout
