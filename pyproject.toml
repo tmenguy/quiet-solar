@@ -1,6 +1,11 @@
 [tool.ruff]
 target-version = "py314"
 line-length = 120
+# No source roots: ruff's default (".", "src") makes any directory created at
+# the repo root or under src/ a first-party name, which re-sorts imports across
+# the lint targets. The first-party names are listed in isort's
+# known-first-party below instead (QS-483 review F-006/F-007).
+src = []
 
 [tool.ruff.lint]
 select = [
@@ -49,7 +54,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["custom_components.quiet_solar"]
+known-first-party = ["custom_components.quiet_solar", "tests", "utils"]
 
 [tool.mypy]
 python_version = "3.14"

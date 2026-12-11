@@ -3136,14 +3136,22 @@ class TestImpactedCheapChecks:
             (["utils/x.pyi"], TOOLS),
             (["utils.py"], TOOLS),
             (["create_pr.pyi"], TOOLS),
-            # QS-483 review F-003: a root directory named after a script module
-            # shadows it for mypy, and flips ruff's isort section whatever it holds.
-            (["utils/energy.csv"], TOOLS),
+            # QS-483 review F-003/F-009: a root module or package named after a
+            # script module shadows it for mypy. Ruff's first-party names are
+            # pinned in pyproject.toml (F-006/F-007), so a non-Python file there
+            # moves nothing.
+            (["utils/energy.csv"], []),
             (["models/__init__.py"], TOOLS),
-            (["release/notes.txt"], TOOLS),
+            (["release/notes.txt"], []),
             (["launchers/x.py"], TOOLS),
             (["agent_templates/x.md"], []),
             (["models.txt"], []),
+            (["models"], TOOLS),
+            (["src/models/x.txt"], []),
+            (["pytest/x.txt"], []),
+            (["pytest/__init__.py"], TOOLS),
+            (["docs/__init__.pyi"], TOOLS),
+            (["docs/x/__init__.py"], []),
             (["custom_components/quiet_solar/ui/resources/x.js"], []),
             ([], []),
             (None, ALL),
@@ -3205,6 +3213,12 @@ class TestImpactedCheapChecks:
             "root-launchers-dir",
             "root-non-module-dir",
             "root-module-named-file-non-py",
+            "root-module-symlink-or-gitlink",
+            "src-dir-non-py",
+            "third-party-named-dir-non-py",
+            "root-package-init",
+            "root-package-init-pyi",
+            "nested-package-init",
             "ui-asset",
             "empty",
             "unknown-fails-closed",
@@ -3220,6 +3234,27 @@ class TestImpactedCheapChecks:
         `LINT_TARGETS`, not hard-coded."""
         assert quality_gate._LINT_TOP_DIRS == ("custom_components/", "scripts/", "tests/")
         assert set(quality_gate._LINT_TOP_DIRS) == {t.split("/", 1)[0] + "/" for t in quality_gate.LINT_TARGETS}
+
+    @pytest.mark.parametrize("shadow", ["models/x.txt", "src/models/x.txt", "pytest/x.txt"])
+    def test_disk_layout_does_not_move_ruff_first_party_names(self, tmp_path: Path, shadow: str) -> None:
+        """QS-483 review F-006/F-007: ruff's isort sections come from
+        pyproject.toml alone, not from which directories exist (ruff's default
+        `src` would make any root or `src/` directory a first-party name)."""
+        shutil.copy(quality_gate.REPO_ROOT / "pyproject.toml", tmp_path / "pyproject.toml")
+        (tmp_path / shadow).parent.mkdir(parents=True)
+        (tmp_path / shadow).write_text("")
+        probe = tmp_path / "tests" / "qs" / "probe.py"
+        probe.parent.mkdir(parents=True)
+        # Third-party `models` and `pytest` share a block; `tests` and `utils`
+        # are first-party even with no such directory.
+        probe.write_text("import os\n\nimport models\nimport pytest\n\nimport tests\nimport utils\n")
+        res = subprocess.run(
+            [quality_gate.VENV_PYTHON, "-m", "ruff", "check", "--no-cache", "--select", "I", str(probe)],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+        )
+        assert res.returncode == 0, res.stdout + res.stderr
 
     def test_script_module_names_follow_scripts_qs(self) -> None:
         """QS-483 review F-003: the names the scripts and their tests import by
