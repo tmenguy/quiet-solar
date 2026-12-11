@@ -3533,6 +3533,19 @@ def test_text_only_reads_the_changed_paths(led: Ledger, mod: ModuleType) -> None
     assert mod._text_only(ctx, doc, _head(led.repo)) is False
 
 
+def test_text_only_counts_the_imported_page_as_code(led: Ledger, mod: ModuleType) -> None:
+    """QS-546 AC-13: ``docs/workflow/method.md``, which ``CLAUDE.md`` imports, is code; other docs stay text."""
+    ctx = mod._Ctx(led.repo, ISSUE, PROTECTED)
+    assert mod.CODE_UNDER_TEXT == ("docs/workflow/method.md",)
+    base = _head(led.repo)
+    method = _commit(led.repo, "docs/workflow/method.md", "the method\n")
+    assert mod._text_only(ctx, base, method) is False  # the page alone
+    both = _commit(led.repo, "docs/workflow/rules.md", "the rules\n")
+    assert mod._text_only(ctx, base, both) is False  # the page with another doc
+    assert mod._text_only(ctx, method, both) is True  # another doc alone
+    assert mod._text_only(ctx, both, _commit(led.repo, "docs/workflow/method.md.bak", "x\n")) is True  # exact path
+
+
 def test_check_round_reopens_a_fix_that_did_not_land(led: Ledger) -> None:
     """AC-3: a check round is a round like any other — ``STILL-PRESENT`` reopens the finding."""
     _before_round(led, 3, accepted=True)

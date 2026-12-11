@@ -62,7 +62,7 @@ starting) only reads, from any checkout.
 - The `bug-product` lane diagnoses before it fixes: `diagnose-task`
   replaces `create-plan`, and the review loop runs a bug roster. See
   [lanes/bug-product.md](lanes/bug-product.md). The other three lanes
-  share the default flow. Lane rules: [project-rules.md](project-rules.md)
+  share the default flow. Lane rules: [rules.md](rules.md)
   "Lanes"; their reasons: [lane-model.md](lane-model.md).
 
 ## Orchestrators and sub-agents
@@ -95,7 +95,7 @@ are in [harness.md](harness.md).
 
 ## What each agent reads
 
-Every orchestrator reads [project-rules.md](project-rules.md) and
-[project-context.md](project-context.md) at the start of its session;
+Every orchestrator reads the files [method.md](method.md) names, in its
+order, at the start of its session;
 the rest is read on demand, listed in the table at the top of
-[project-rules.md](project-rules.md).
+[rules.md](rules.md).

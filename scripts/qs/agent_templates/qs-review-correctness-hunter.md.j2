@@ -39,9 +39,11 @@ Run the brief's diff command, then read:
 - the repo around the change: the files the diff touches, their callers,
   their callees.
 
-**Code and agent text.** Agent text is the files under `docs/` and
-`scripts/qs/agent_templates/`. Everything else is code, whatever its
-language: Python, tests, JSON, YAML, workflows, the root `CLAUDE.md`.
+**Code and agent text.** Agent text is the files under `docs/` (except
+`docs/workflow/method.md`) and `scripts/qs/agent_templates/`. Everything
+else is code, whatever its language: Python, tests, JSON, YAML,
+workflows, the root `CLAUDE.md` and the page it imports,
+`docs/workflow/method.md`.
 
 ## What to do
 
@@ -91,7 +93,8 @@ Go through these angles one after the other, each on the whole diff.
    without the marker.
 
 **Agent text.** In a full round, read the changed files under `docs/`
-and `scripts/qs/agent_templates/` for one thing: a statement the code
+(except `docs/workflow/method.md`) and `scripts/qs/agent_templates/` for
+one thing: a statement the code
 contradicts — a command, flag, path, exit code, JSON key, roster or
 behaviour that the text gives and the script does not have. Its
 `Reproduces when:` is an agent following the text as written. Do not

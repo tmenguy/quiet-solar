@@ -77,6 +77,15 @@ def test_a_durable_decision_goes_to_the_owner_of_its_doc(tmp_path: Path, labels:
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_the_durable_route_names_both_rule_files(tmp_path: Path, labels: list[str]) -> None:
+    """QS-546 AC-6: a rule of the method goes to ``rules.md``, a rule of this project to ``project-rules.md``."""
+    for stem, text in _render(tmp_path, labels).items():
+        durable = _durable(text)
+        assert "`docs/workflow/rules.md` (a rule of the method)" in durable, stem
+        assert "`docs/workflow/project-rules.md` (a rule of this project)" in durable, stem
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_a_diagnosis_never_records_a_durable_decision_in_the_fix(tmp_path: Path, labels: list[str]) -> None:
     """QS-487 AC-5: a diagnosis offers a follow-up only; a plan may record the decision in its own story."""
     rendered = _render(tmp_path, labels)

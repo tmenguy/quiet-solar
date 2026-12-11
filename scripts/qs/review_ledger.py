@@ -312,15 +312,19 @@ def _changed_since(ctx: _Ctx, base: str, head: str) -> bool:
 
 # A changed path under one of these is *text*; any other path is code — the
 # tests that pin that text (``tests/qs/agents/``, ``tests/qs/docs/``) included, so that a
-# reviewer reads every change to an assertion.
+# reviewer reads every change to an assertion. ``CODE_UNDER_TEXT`` names the exact
+# paths under them that are code all the same: ``docs/workflow/method.md``, which the
+# root ``CLAUDE.md`` imports into every session, is reviewed as ``CLAUDE.md`` is.
 TEXT_PREFIXES = ("docs/", "scripts/qs/agent_templates/")
+CODE_UNDER_TEXT = ("docs/workflow/method.md",)
 
 
 def _text_only(ctx: _Ctx, base: str, head: str, *, empty: bool = False) -> bool:
     """Every path changed between ``base`` and ``head`` (the ledger excluded) is text.
 
-    Text is agent templates and docs (``TEXT_PREFIXES``); the tests that pin
-    their wording are code. This is its own axis: not ``targets.classify``
+    Text is agent templates and docs (``TEXT_PREFIXES``) but the exact paths
+    of ``CODE_UNDER_TEXT`` (the page ``CLAUDE.md`` imports, reviewed as it is);
+    the tests that pin their wording are code. This is its own axis: not ``targets.classify``
     (product / factory) and not the quality gate's dev-only list — a change
     under ``scripts/qs/`` is factory and dev-only, and it is code here.
 
@@ -335,6 +339,8 @@ def _text_only(ctx: _Ctx, base: str, head: str, *, empty: bool = False) -> bool:
     paths = [path for path in proc.stdout.split("\0") if path]
     if not paths:
         return empty
+    if any(path in CODE_UNDER_TEXT for path in paths):
+        return False
     return all(path.startswith(TEXT_PREFIXES) for path in paths)
 
 
