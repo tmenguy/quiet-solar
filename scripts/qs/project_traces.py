@@ -55,6 +55,7 @@ import fnmatch
 import json
 import os
 import re
+import stat
 import sys
 from collections import Counter
 from pathlib import Path
@@ -140,14 +141,18 @@ def _raise(error: OSError) -> None:
 def pipeline_files(root: Path) -> list[tuple[str, Part]]:
     """Every pipeline file on disk under ``root``, as ``(relative POSIX path, part)``, sorted by path.
 
-    A part whose directory does not exist has no file; a directory that
-    cannot be listed raises its ``OSError`` (review F-011): its files are
-    not taken for gone.
+    A part whose directory does not exist, or is no directory, has no
+    file; a directory that cannot be looked at or listed raises its
+    ``OSError`` (review F-011): its files are not taken for gone. The names
+    are not looked at: the caller does, when it reads them.
     """
     found: dict[str, Part] = {}
     for part in PARTS:
         base = root / part.directory
-        if not base.is_dir():
+        try:
+            if not stat.S_ISDIR(base.stat().st_mode):
+                continue
+        except FileNotFoundError, NotADirectoryError:
             continue
         for directory, subdirectories, files in os.walk(base, onerror=_raise):
             subdirectories[:] = [name for name in subdirectories if not name.startswith(".")]
@@ -155,7 +160,7 @@ def pipeline_files(root: Path) -> list[tuple[str, Part]]:
                 subdirectories[:] = []
             for name in files:
                 path = (Path(directory) / name).relative_to(root).as_posix()
-                if part.holds(path) and (Path(directory) / name).is_file():
+                if part.holds(path):
                     found.setdefault(path, part)
     return sorted(found.items())
 
@@ -266,6 +271,8 @@ def main(argv: list[str] | None = None) -> int:
         return task_names.stop_with("unreadable directory", f"{exc.filename}: cannot be listed ({exc})").code
     for path, part in files:
         try:
+            if not stat.S_ISREG((root / path).stat().st_mode):
+                continue  # a named pipe or a device is no pipeline file
             text = read_text(root / path)
         except OSError as exc:
             return task_names.stop_with("unreadable file", f"{root / path}: cannot be read ({exc})").code

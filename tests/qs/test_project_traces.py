@@ -489,6 +489,55 @@ def test_an_unreadable_directory_stops(tree: Path, capsys: pytest.CaptureFixture
         sub.chmod(0o755)
 
 
+def test_a_part_under_an_unsearchable_parent_stops(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Review F-011 reopened: a part directory that cannot be looked at is not a missing one."""
+    put(tree, "tests/qs/a.py", "acme\n")
+    path = put_baseline(tree, {"tests/qs/a.py": 1})
+    before = path.read_bytes()
+    parent = tree / "tests"
+    parent.chmod(0)
+    try:
+        if os.access(parent, os.X_OK):
+            pytest.skip("this user searches any directory")
+        _assert_stop(*run(tree, capsys, "--lower"), "unreadable directory", "tests/qs")
+        assert path.read_bytes() == before
+    finally:
+        parent.chmod(0o755)
+
+
+def test_a_listable_but_unsearchable_directory_stops(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Review F-011 reopened: its names are listed, but its files cannot be looked at."""
+    put(tree, "scripts/qs/b.py", "acme\n")
+    put(tree, "scripts/qs/sub/a.py", "acme\n")
+    path = put_baseline(tree, {"scripts/qs/b.py": 1, "scripts/qs/sub/a.py": 1})
+    before = path.read_bytes()
+    sub = tree / "scripts" / "qs" / "sub"
+    sub.chmod(0o444)
+    try:
+        if os.access(sub, os.X_OK):
+            pytest.skip("this user searches any directory")
+        _assert_stop(*run(tree, capsys, "--lower"), "unreadable file", "scripts/qs/sub/a.py")
+        assert path.read_bytes() == before
+    finally:
+        sub.chmod(0o755)
+
+
+def test_a_part_path_that_is_a_file_has_no_file(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    put(tree, "scripts/qs/a.py", "acme\n")
+    put(tree, ".claude/commands", "not a directory\n")
+    put_baseline(tree, {"scripts/qs/a.py": 1})
+    assert run(tree, capsys)[0] == 0
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no named pipes here")
+def test_a_name_that_is_no_regular_file_is_not_read(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    put(tree, "scripts/qs/a.py", "acme\n")
+    os.mkfifo(tree / "scripts" / "qs" / "pipe.py")
+    put_baseline(tree, {"scripts/qs/a.py": 1})
+    code, data = run_json(tree, capsys)
+    assert (code, data["parts"]["scripts/qs/**/*.py"]["files"]) == (0, 1)
+
+
 def test_a_missing_part_directory_is_no_error(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
     put(tree, "scripts/qs/a.py", "acme\n")
     put_baseline(tree, {"scripts/qs/a.py": 1})
