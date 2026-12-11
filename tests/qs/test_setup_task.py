@@ -1173,7 +1173,12 @@ def test_setup_sweeps_before_the_worktree_is_created(
     github.add(42, labels=_TASK)
     order: list[str] = []
     listing = _claude_listing([_old_session(tmp_path)], [])
-    _worktree_setup(monkeypatch, tmp_path, claude=lambda cmd, **_k: order.append(" ".join(cmd[:2])) or listing(cmd))
+
+    def claude(cmd: list[str], **_k: Any) -> Any:
+        order.append(" ".join(cmd[:2]))
+        return listing(cmd)
+
+    _worktree_setup(monkeypatch, tmp_path, claude=claude)
     real_fake = setup_task.subprocess.run
 
     def tracking(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:

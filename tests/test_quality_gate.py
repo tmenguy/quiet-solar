@@ -29,6 +29,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts" / "qs"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import quality_gate
+import targets
 
 QG_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "quality_gate"
 
@@ -2985,12 +2986,12 @@ class TestImpactedNonPyEarlyExit:
         not fire — a testmon pass IS spawned, and no spawned argv contains
         `--collect-only` (the denominator now comes from the run itself)."""
         xml = tmp_path / "coverage.xml"
-        base_fake = _fake_popen(run_stdout="..            [ 2/2]\n2 passed in 0.1s\n")
 
-        class fake(base_fake):  # noqa: N801 — a throwaway Popen stand-in
+        class fake(_CountingFakePopen):  # noqa: N801 — a throwaway Popen stand-in
             """Writes coverage.xml on exit, like the real pytest-cov run."""
 
             calls: list[list[str]] = []
+            run_stdout = "..            [ 2/2]\n2 passed in 0.1s\n"
 
             def wait(self):  # type: ignore[no-untyped-def]
                 xml.write_text("<coverage/>")
@@ -3101,17 +3102,28 @@ class TestImpactedCheapChecks:
             (["custom_components/__init__.pyi"], TOOLS),
             (["docs/ruff.toml"], []),
             ([".github/workflows/pr-quality.yml"], []),
-            (["scripts/qs/quality_gate.py"], ["ruff_format", "ruff_lint"]),
+            (["scripts/qs/quality_gate.py"], TOOLS),
             (["custom_components/quiet_solar/strings.json"], ["translations"]),
             (["custom_components/quiet_solar/translations/en.json"], ["translations"]),
             (["scripts/strings_from_homeassistant.json"], ["translations"]),
-            (["scripts/generate_translations.py"], ["translations"]),
+            (["scripts/generate_translations.py"], ALL),
             (["scripts/generate-translations.sh"], ["translations"]),
             (["docs/x.md"], []),
-            (["scripts/qs/foo.py"], ["ruff_format", "ruff_lint"]),
-            (["scripts/foo.py"], []),
+            (["scripts/qs/foo.py"], TOOLS),
+            (["scripts/foo.py"], TOOLS),
             (["scripts/qs/agent_templates/x.md.j2"], []),
             (["tests/test_x.py"], []),
+            # QS-483: the factory's Python files, and what moves their verdict.
+            (["tests/qs/test_x.py"], TOOLS),
+            (["tests/qs/conftest.py"], TOOLS),
+            (["tests/qs/x.pyi"], TOOLS),
+            (["tests/test_quality_gate.py"], TOOLS),
+            (["scripts/qs/launchers/x.py"], TOOLS),
+            (["tests/__init__.py"], TOOLS),
+            (["scripts/__init__.py"], TOOLS),
+            (["tests/ruff.toml"], TOOLS),
+            (["scripts/qs/pyproject.toml"], TOOLS),
+            (["tests/qs/.ruff.toml"], TOOLS),
             (["custom_components/quiet_solar/ui/resources/x.js"], []),
             ([], []),
             (None, ALL),
@@ -3149,6 +3161,16 @@ class TestImpactedCheapChecks:
             "other-scripts-py",
             "harness-non-py",
             "tests",
+            "factory-tests-py",
+            "factory-conftest",
+            "factory-tests-pyi",
+            "gate-tests-py",
+            "launchers-py",
+            "tests-parent-init",
+            "scripts-parent-init",
+            "tests-ruff-toml",
+            "scripts-pyproject",
+            "factory-dot-ruff-toml",
             "ui-asset",
             "empty",
             "unknown-fails-closed",
@@ -3158,6 +3180,12 @@ class TestImpactedCheapChecks:
     def test_trigger_table(self, paths: list[str] | None, expected: list[str]) -> None:
         """AC6 / AC7 / AC8."""
         assert quality_gate._impacted_cheap_gate_names(paths) == expected
+
+    def test_top_dirs_follow_lint_targets(self) -> None:
+        """QS-483 D6: the trigger's top-level directories are derived from
+        `LINT_TARGETS`, not hard-coded."""
+        assert quality_gate._LINT_TOP_DIRS == ("custom_components/", "scripts/", "tests/")
+        assert set(quality_gate._LINT_TOP_DIRS) == {t.split("/", 1)[0] + "/" for t in quality_gate.LINT_TARGETS}
 
     # --- D2: the step ---
 
@@ -3197,7 +3225,10 @@ class TestImpactedCheapChecks:
         assert "[ruff_format] Would reformat: a.py" in err
         assert "[ruff_format] Would reformat: b.py" in err
         assert "[ruff_format] warn: x" in err
-        assert "[ruff_format] fix: venv/bin/ruff format custom_components/quiet_solar/ scripts/qs/" in err
+        assert (
+            "[ruff_format] fix: venv/bin/ruff format custom_components/quiet_solar/ scripts/ tests/qs/ tests/test_quality_gate.py\n"
+            in err
+        )
         assert "[cheap-checks] FAIL (ruff_format)" in err
 
     def test_stderr_only_failure_is_shown(self, capsys: pytest.CaptureFixture[str]) -> None:
@@ -3208,14 +3239,20 @@ class TestImpactedCheapChecks:
             assert _REAL_IMPACTED_CHEAP_CHECKS(["pyproject.toml"]) == ["mypy"]
         err = capsys.readouterr().err
         assert "[mypy] pyproject.toml: invalid" in err
-        assert "[mypy] rerun: venv/bin/python -m mypy custom_components/quiet_solar/" in err
+        assert (
+            "[mypy] rerun: venv/bin/python -m mypy custom_components/quiet_solar/ scripts/ tests/qs/ tests/test_quality_gate.py\n"
+            in err
+        )
 
     def test_synthesized_exception_prints_its_stderr(self, capsys: pytest.CaptureFixture[str]) -> None:
         with self._checks(ruff_lint=RuntimeError("boom")):
             assert _REAL_IMPACTED_CHEAP_CHECKS(["pyproject.toml"]) == ["ruff_lint"]
         err = capsys.readouterr().err
         assert "[ruff_lint] <exception>: boom" in err
-        assert "[ruff_lint] rerun: venv/bin/ruff check custom_components/quiet_solar/ scripts/qs/" in err
+        assert (
+            "[ruff_lint] rerun: venv/bin/ruff check custom_components/quiet_solar/ scripts/ tests/qs/ tests/test_quality_gate.py (add --fix to auto-fix)\n"
+            in err
+        )
 
     def test_translations_failure_prints_detail_and_no_hint(self, capsys: pytest.CaptureFixture[str]) -> None:
         bad = {"name": "translations", "passed": False, "detail": "en.json was outdated"}
@@ -5885,7 +5922,13 @@ class TestCiJobs:
         for name, args in (("ruff_lint", ["check"]), ("ruff_format", ["format", "--check"])):
             cmd = steps.cmd(name)
             assert cmd[:3] == [quality_gate.VENV_PYTHON, "-m", "ruff"]
-            assert cmd[3:] == [*args, "custom_components/quiet_solar/", "scripts/qs/"]
+            assert cmd[3:] == [
+                *args,
+                "custom_components/quiet_solar/",
+                "scripts/",
+                "tests/qs/",
+                "tests/test_quality_gate.py",
+            ]
 
     def test_lint_passes_when_both_pass(self) -> None:
         with patch.object(quality_gate, "_step", _Steps()):
@@ -5895,11 +5938,39 @@ class TestCiJobs:
         with patch.object(quality_gate, "_step", _Steps({"ruff_format": 1})):
             assert quality_gate.ci_lint() == 1
 
-    def test_typecheck_is_mypy_on_the_product_only(self) -> None:
+    def test_typecheck_is_mypy_on_the_lint_targets(self) -> None:
         steps = _Steps({"mypy": 2})
         with patch.object(quality_gate, "_step", steps):
             assert quality_gate.ci_typecheck() == 2
-        assert steps.cmd("mypy") == [quality_gate.VENV_PYTHON, "-m", "mypy", "custom_components/quiet_solar/"]
+        assert steps.cmd("mypy") == [
+            quality_gate.VENV_PYTHON,
+            "-m",
+            "mypy",
+            "custom_components/quiet_solar/",
+            "scripts/",
+            "tests/qs/",
+            "tests/test_quality_gate.py",
+        ]
+
+    def test_every_factory_python_file_is_a_lint_target(self) -> None:
+        """QS-483 D7: no factory Python file escapes ruff and mypy, and every
+        `LINT_TARGETS` entry names tracked Python files (a missing path, or a
+        directory with no `.py`, would make the tools fail)."""
+        listed = subprocess.run(
+            ["git", "ls-files", "--", "*.py", "*.pyi"],
+            cwd=quality_gate.REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.splitlines()
+        assert listed
+        unchecked = [f for f in listed if targets.classify(f) == "factory" and not quality_gate._in_lint_targets(f)]
+        assert unchecked == []
+        for entry in quality_gate.LINT_TARGETS:
+            if entry.endswith("/"):
+                assert any(f.startswith(entry) for f in listed), entry
+            else:
+                assert entry in listed, entry
 
     def test_impacted_and_ci_run_the_same_lint_and_type_commands(self) -> None:
         """One command per tool: what passes before the commit is what CI runs."""

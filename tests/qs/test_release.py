@@ -73,7 +73,12 @@ def _run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, repo: FakeRepo, argv: 
     monkeypatch.setattr(release, "run_gh", repo.gh)
     monkeypatch.setattr(release, "get_current_branch", lambda: "main")
     monkeypatch.setattr(release, "get_main_worktree", lambda: tmp_path)
-    monkeypatch.setattr(render_agents, "render_all", render or (lambda wd: repo.calls.append(("render",)) or []))
+
+    def record_render(wd: Any) -> list[Any]:
+        repo.calls.append(("render",))
+        return []
+
+    monkeypatch.setattr(render_agents, "render_all", render or record_render)
     monkeypatch.setattr(sys, "argv", ["release.py", *argv])
     return release.main()
 
