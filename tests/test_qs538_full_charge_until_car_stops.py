@@ -23,12 +23,12 @@ import pytest
 import pytz
 
 from custom_components.quiet_solar.const import (
+    CHARGER_OFFER_MAX_UNKNOWN_STATE_S,
     CONF_CHARGER_PAUSE_RESUME_SWITCH,
     CONF_CHARGER_STATUS_SENSOR,
 )
 from custom_components.quiet_solar.ha_model.charger import (
     CHARGER_CHECK_REAL_POWER_WINDOW_S,
-    CHARGER_OFFER_MAX_UNKNOWN_STATE_S,
     CHARGER_START_RETRY_REARM_S,
     CHARGER_STOP_CAR_ASKING_FOR_CURRENT_TO_STOP_S,
     STATE_CMD_RETRY_NUMBER,
@@ -639,28 +639,81 @@ async def test_offer_cleared_while_waiting_for_a_reboot():
     assert charger._charge_offered_since is None
 
 
+CYCLE = timedelta(seconds=7)
+
+
+async def _cycles(charger, start: datetime, end: datetime) -> None:
+    """Run `_ensure_correct_state` every load-management cycle from `start` to `end` included."""
+    t = start
+    while t <= end:
+        await charger._ensure_correct_state(t, probe_only=True)
+        t += CYCLE
+
+
 async def test_offer_cleared_when_charge_state_stays_unknown():
     charger, _car, world = await _offered()
+    offered_since = charger._charge_offered_since
     world.switch_on = None
     unknown_from = T - _minutes(5)
+    limit = timedelta(seconds=CHARGER_OFFER_MAX_UNKNOWN_STATE_S)
 
-    await charger._ensure_correct_state(unknown_from, probe_only=True)
-    almost = unknown_from + timedelta(seconds=CHARGER_OFFER_MAX_UNKNOWN_STATE_S - 1)
-    await charger._ensure_correct_state(almost, probe_only=True)
-    assert charger._charge_offered_since == T - _minutes(60)  # a blip keeps the offer
+    await _cycles(charger, unknown_from, unknown_from + limit - CYCLE)
+    assert charger._charge_offered_since == offered_since  # a blip keeps the offer
 
     # known again: the unknown clock restarts
     world.switch_on = True
-    await charger._ensure_correct_state(almost + timedelta(seconds=7), probe_only=True)
+    known = unknown_from + limit
+    await charger._ensure_correct_state(known, probe_only=True)
     assert charger._charge_state_unknown_since is None
     world.switch_on = None
-    restart = almost + timedelta(seconds=14)
-    await charger._ensure_correct_state(restart, probe_only=True)
-    assert charger._charge_offered_since == T - _minutes(60)
+    await _cycles(charger, known + CYCLE, known + limit)
+    assert charger._charge_offered_since == offered_since
 
     # unknown for the whole limit: an outage, the offer is interrupted
-    await charger._ensure_correct_state(restart + timedelta(seconds=CHARGER_OFFER_MAX_UNKNOWN_STATE_S), probe_only=True)
+    await charger._ensure_correct_state(known + CYCLE + limit, probe_only=True)
     assert charger._charge_offered_since is None
+
+
+async def test_two_separate_unknown_blips_keep_the_offer():
+    """F-010: cycles that never read the charge state do not count as unknown time."""
+    charger, _car, world = await _offered()
+    offered_since = charger._charge_offered_since
+    world.switch_on = None
+    await charger._ensure_correct_state(T - _minutes(4), probe_only=True)
+    # three minutes without any state read (a command in progress, a short unplug...)
+    await charger._ensure_correct_state(T - _minutes(1), probe_only=True)
+
+    assert charger._charge_offered_since == offered_since
+
+
+async def test_unknown_state_during_a_phase_mismatch_ends_the_offer():
+    """F-011: an outage that also blanks the phase switch still interrupts the offer."""
+    charger, _car, world = await _offered()
+    charger._expected_num_active_phases.set(3, T - _minutes(10))  # the charger reads 1 phase
+    assert charger.current_num_phases != charger._expected_num_active_phases.value
+    world.switch_on = None
+    start = T - _minutes(2)
+
+    limit = start + timedelta(seconds=CHARGER_OFFER_MAX_UNKNOWN_STATE_S)
+    await _cycles(charger, start, limit - CYCLE)
+    assert charger._charge_offered_since is not None  # under the limit: a blip
+    await charger._ensure_correct_state(limit, probe_only=True)
+
+    assert charger._charge_offered_since is None
+
+
+async def test_qs403_guard_wins_over_the_fast_path():
+    """F-012: a trusted reading far below target (QS-403) keeps the 100 % target open."""
+    charger, _car, world = _setup("ocpp")
+    world.status, world.status_since = CHARGING, T - _minutes(90)
+    await _offer_charge(charger, world, T - _minutes(90))
+    world.status, world.status_since = SUSPENDED_EV, T - _minutes(25)
+    world.soc = 100  # the raw sensor reads 100, the constraint's value lags at 90
+
+    assert charger.is_car_stopped_asking_current(T) is True
+    assert charger.is_car_charged(T, 90, 100, True, strict_full_target=True) == (False, 90)
+    # within the guard's margin, the 20 min path still closes
+    assert charger.is_car_charged(T, 96, 100, True, strict_full_target=True) == (True, 100)
 
 
 async def test_offer_survives_reattach():

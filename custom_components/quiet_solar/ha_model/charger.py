@@ -115,6 +115,8 @@ from ..const import (
     CAR_HARD_WIRED_CHARGER,
     CHARGE_TIME_CONSTRAINTS_CLEARED,
     CHARGER_NO_CAR_CONNECTED,
+    CHARGER_OFFER_MAX_UNKNOWN_STATE_S,
+    CHARGER_RAW_SOC_TOLERANCE_S,
     CONF_CALENDAR,
     CONF_CAR_CHARGER_MAX_CHARGE,
     CONF_CAR_CHARGER_MIN_CHARGE,
@@ -266,10 +268,6 @@ CHARGER_START_RETRY_REARM_S = 15 * 60
 # QS-381: longest wait for a requested reboot. A reboot that never happens must not keep
 # the charger (and its budgeting group) waiting forever.
 CHARGER_REBOOT_WAIT_TIMEOUT_S = 10 * 60
-# QS-538: a charge state (`is_charge_enabled`) unknown for this long is an outage: it
-# interrupts the offer of current that gates the "zero power" fallback of
-# `is_car_stopped_asking_current`. A shorter blip keeps the offer.
-CHARGER_OFFER_MAX_UNKNOWN_STATE_S = 60
 # QS-376: minimum spacing of the OCPP StatusNotification nudge sent while an OCPP
 # charger holds `charge_control` unavailable on a plugged, not-charging connector.
 CHARGER_OCPP_STATUS_NUDGE_S = 5 * 60
@@ -2576,9 +2574,11 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
         # Solar pause, zero power means the pause, not a car that stopped asking. It describes
         # the charger: a car reattribution without unplug keeps it, an unplug clears it.
         self._charge_offered_since: datetime | None = None
-        # QS-538: since when `_ensure_correct_state` has read an unknown charge state
-        # (None while it reads a known one); see CHARGER_OFFER_MAX_UNKNOWN_STATE_S.
+        # QS-538: since when `_ensure_correct_state` has read an unknown charge state over
+        # consecutive reads (None while it reads a known one), and when it last read it;
+        # see `_track_unknown_charge_state`.
         self._charge_state_unknown_since: datetime | None = None
+        self._charge_state_last_read_at: datetime | None = None
 
         self.charge_state = STATE_UNKNOWN
 
@@ -3439,6 +3439,7 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
         self._last_amp_change_time = None
         self._charge_offered_since = None
         self._charge_state_unknown_since = None
+        self._charge_state_last_read_at = None
 
     def _set_expected_charge_state(self, value: bool, time: datetime, keep_offer: bool = False) -> bool:
         """Set the expected charge state; a change ends the current offer of current (QS-538).
@@ -6236,9 +6237,33 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
         )
         return await self._ensure_correct_state(time, probe_only), handled, self._verified_correct_state_time
 
+    def _track_unknown_charge_state(self, time: datetime) -> None:
+        """End the offer of current when the charge state stays unknown too long (QS-538).
+
+        Unknown for `CHARGER_OFFER_MAX_UNKNOWN_STATE_S` over consecutive reads is an
+        outage, not a blip. A stretch without any read (a command in progress, a short
+        unplug) is not counted as unknown time: the clock restarts after it.
+        """
+        last_read_at = self._charge_state_last_read_at
+        self._charge_state_last_read_at = time
+        if self.is_charge_enabled(time) is not None:
+            self._charge_state_unknown_since = None
+        elif (
+            self._charge_state_unknown_since is None
+            or last_read_at is None
+            or (time - last_read_at).total_seconds() > CHARGER_OFFER_MAX_UNKNOWN_STATE_S
+        ):
+            self._charge_state_unknown_since = time
+        elif (time - self._charge_state_unknown_since).total_seconds() >= CHARGER_OFFER_MAX_UNKNOWN_STATE_S:
+            self._charge_offered_since = None
+
     async def _ensure_correct_state(self, time, probe_only: bool = False) -> bool:
 
         one_bad = False
+
+        # QS-538: first, so that a state reset, a reboot wait or a phase mismatch (an outage
+        # can blank the phase switch too) does not hide an unknown charge state
+        self._track_unknown_charge_state(time)
 
         if self.is_in_state_reset():
             _LOGGER.info("Ensure State:%s no correct expected state", self.name)
@@ -6339,13 +6364,6 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
 
             if is_charge_enabled is None:
                 _LOGGER.info("Ensure State:%s is_charge_enabled state unknown", self.name)
-                if self._charge_state_unknown_since is None:
-                    self._charge_state_unknown_since = time
-                elif (time - self._charge_state_unknown_since).total_seconds() >= CHARGER_OFFER_MAX_UNKNOWN_STATE_S:
-                    # QS-538: unknown that long is an outage, not a blip: the offer is interrupted
-                    self._charge_offered_since = None
-            else:
-                self._charge_state_unknown_since = None
             if is_charge_disabled is None:
                 _LOGGER.info("Ensure State:%s is_charge_disabled state unknown", self.name)
 
@@ -6847,15 +6865,13 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
         """
         is_car_stopped_asked_current = self.is_car_stopped_asking_current(time=time)
         result = current_charge
+        is_car_faulty_not_full = False
 
-        if (
-            is_car_stopped_asked_current is True
-            and is_target_percent
-            and self.car is not None
-            and not self.car.is_soc_sensor_distrusted()
-            # an estimate (manual SOC override) is not sensor-backed: keep the legacy force
-            and not self.car.is_in_soc_estimation_mode(time)
-        ):
+        # an estimate (manual SOC override) is not sensor-backed: keep the legacy force
+        trusted_car = (
+            self._trusted_soc_car(time) if is_car_stopped_asked_current is True and is_target_percent else None
+        )
+        if trusted_car is not None:
             # QS-403: the car stopped asking current but a trusted SOC is far below target:
             # the car is faulty, not full — fall through to the normal SOC evaluation.
             # A `None` charge (idle/off command in the SOC callback) is judged on the raw
@@ -6864,23 +6880,24 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
             trusted_soc = (
                 current_charge
                 if current_charge is not None
-                else self.car.get_car_charge_percent_raw_sensor(time, tolerance_seconds=30 * 60)
+                else trusted_car.get_car_charge_percent_raw_sensor(time, tolerance_seconds=CHARGER_RAW_SOC_TOLERANCE_S)
             )
             # Strict `>` on purpose (QS-403): keeps "95 % for a 100 % target" on the charged
             # side, unlike the zero-power check's `>=` on the same constant. Do not harmonise.
             if trusted_soc is not None and target_charge - trusted_soc > CHARGER_CHECK_REAL_POWER_MIN_SOC_DIFF_PERCENT:
                 self.log_info_on_change(
-                    f"stopped_asking_not_full:{self.car.name}",
+                    f"stopped_asking_not_full:{trusted_car.name}",
                     (round(trusted_soc), round(target_charge)),
                     time,
                     "%s car %s stopped asking current but trusted SOC %s%% is far below target %s%%"
                     " — not considered charged",
                     self.name,
-                    self.car.name,
+                    trusted_car.name,
                     trusted_soc,
                     target_charge,
                 )
                 is_car_stopped_asked_current = False
+                is_car_faulty_not_full = True
 
         if is_car_stopped_asked_current is True:
             # force met constraint: a car that stopped asking current is considered charged,
@@ -6905,7 +6922,8 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
             else:
                 if is_target_percent and target_charge >= 100:
                     if strict_full_target:
-                        is_seen_full = self._is_full_car_stopped_asking_current(time)
+                        # the QS-403 verdict "faulty, not full" wins over a raw 100 % reading
+                        is_seen_full = not is_car_faulty_not_full and self._is_full_car_stopped_asking_current(time)
                     else:
                         is_seen_full = (
                             current_charge >= 98
@@ -6934,18 +6952,26 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
 
         return result == target_charge, result
 
+    def _trusted_soc_car(self, time: datetime) -> QSCar | None:
+        """The attached car when its SOC sensor is trusted (not distrusted, not estimating), else None."""
+        car = self.car
+        if car is None or car.is_soc_sensor_distrusted() or car.is_in_soc_estimation_mode(time):
+            return None
+        return car
+
     def _is_full_car_stopped_asking_current(self, time: datetime) -> bool:
         """Fast end of a >= 100 % target (QS-538): raw SOC at 100 % and the car refusing for 10 min.
 
         Never on a reading alone, a Quiet Solar pause or the energy calculus. A car without a
         trusted reading (estimation mode, distrusted sensor, no raw value) has no fast path:
-        only the 20 min "stopped asking" path of `is_car_charged` ends it. The raw sensor is
-        read here only when `current_charge` is known, the QS-403 guard only when it is not:
-        one read per `is_car_charged` call.
+        only the 20 min "stopped asking" path of `is_car_charged` ends it. `is_car_charged`
+        calls it only with a known `current_charge`, and its QS-403 guard reads the raw
+        sensor only without one: one read per `is_car_charged` call.
         """
-        if self.car is None or self.car.is_soc_sensor_distrusted() or self.car.is_in_soc_estimation_mode(time):
+        car = self._trusted_soc_car(time)
+        if car is None:
             return False
-        raw_soc = self.car.get_car_charge_percent_raw_sensor(time, tolerance_seconds=30 * 60)
+        raw_soc = car.get_car_charge_percent_raw_sensor(time, tolerance_seconds=CHARGER_RAW_SOC_TOLERANCE_S)
         if raw_soc is None or raw_soc < 100:
             return False
         return self.is_car_stopped_asking_current(time, for_duration=CHARGER_CHECK_REAL_POWER_WINDOW_S) is True

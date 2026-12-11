@@ -625,7 +625,11 @@ branch when `is_charge_enabled is False` (not on a brief unknown `None`). A
 charger-side outage interrupts it too (review F-006): the "unavailable" early
 return of `ensure_correct_state`, the group skipping a disabled or faulted
 charger, the wait for a requested reboot, and a charge state unknown for at least
-`CHARGER_OFFER_MAX_UNKNOWN_STATE_S` (60 s, timed by `_charge_state_unknown_since`).
+`CHARGER_OFFER_MAX_UNKNOWN_STATE_S` (60 s, `const.py`) over consecutive reads.
+`_track_unknown_charge_state` runs first in `_ensure_correct_state` — before the state
+reset, reboot-wait and phase checks, since an outage can blank the phase switch too
+— and a stretch of more than 60 s without any read restarts its clock, so two
+separate short blips never add up.
 Two
 exceptions: the stop probe's cut **because the car stopped** keeps it
 (`keep_offer=True`), since the SOC callback of the same cycle — possibly after
@@ -644,7 +648,11 @@ asking for 20 min, with the QS-403 guard) or on the fast path
 sensor at >= 100 % (`get_car_charge_percent_raw_sensor(time, tolerance_seconds=30
 * 60)`, not `current_charge`, which the callback bounds by the calculus above
 99 %) and `is_car_stopped_asking_current(time,
-for_duration=CHARGER_CHECK_REAL_POWER_WINDOW_S) is True`. Without a trusted
+for_duration=CHARGER_CHECK_REAL_POWER_WINDOW_S) is True`, unless the QS-403 guard
+judged the car "faulty, not full" in the same call: the guard wins over a raw 100 %
+(the constraint then stays open, until its deadline or the unplug when the car
+draws nothing). The trust test is `_trusted_soc_car`, shared with the guard; the
+raw read uses `CHARGER_RAW_SOC_TOLERANCE_S` (30 min, `const.py`). Without a trusted
 reading there is no fast path: only the 20 min path ends it. `result_calculus`
 is out of the decision (the parameter is gone; the callback still computes and
 logs it). The other callers keep their rules: the agenda removal
