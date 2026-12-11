@@ -1,0 +1,227 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "b8478ba73c5c8ca628b927c53c6c0dc87b1c022f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_task_names.py:35",
+      "title": "EXEMPT types the end-character class twice",
+      "note": "Simpler: the lookahead `(?=$|[\\s,;:)'\"`]|\\.(?=$|[\\s,;:)'\"`])|#\\})` writes the end set `$|[\\s,;:)'\"`]` twice. `(?=\\.?(?:$|[\\s,;:)'\"`])|#\\})` accepts and rejects exactly the same inputs: `QS-466.` and `QS-466.)` pass; `QS-466.#}`, `QS-17.2.md`, `QS-17.*` and `QS-17._notes.md` offend; `QS-466#}` passes. Inside a lookahead, `\\.(?=X)` and `\\.(?:X)` are equivalent, and `\\.?` falls back to no dot. Nothing observable changes, but the story's Contracts pattern and D2 quote the old form, so update them in the same fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:35",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_task_names.py:35",
+      "title": "[discuss] Pre-existing: the QS_SESSIONS_DIR alternative of EXEMPT has no boundary on either side",
+      "note": "Pre-existing: the PR did not change this alternative, so the user decides. Option 1: fix it here with `(?<![A-Za-z0-9_])QS_SESSIONS_DIR(?![A-Za-z0-9_])`. No guarded file has QS_SESSIONS_DIR inside a longer identifier today, and `$QS_SESSIONS_DIR` still passes. Option 2: leave it for a follow-up issue.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:35",
+      "reproduces_when": "a script under scripts/qs/ writes `x = \"QS_SESSIONS_DIRECTORY\"` or `MY_QS_SESSIONS_DIR = 1`: _offending_lines (test_task_names.py:187) strips the embedded QS_SESSIONS_DIR, which leaves `x = \"ECTORY\"` / `MY_ = 1`, and STANDALONE finds no QS",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix here"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_task_names.py:35",
+      "title": "[discuss] EXEMPT does not handle the Jinja whitespace-control close -#}",
+      "note": "Harmless false positive in the strict direction: the guard test fails, and the author writes `QS-466. -#}` (which passes) instead. No template has a citation directly before `-#}` today: every existing `-#}` follows a space. Options: add `-#\\}` next to `#\\}` (more reach for D3), or record it as out of scope.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:35",
+      "reproduces_when": "a template comment that ends `{#- see QS-466-#}`: `-` is in neither the end set nor `#\\}`, and a shorter digit match is followed by a digit, so the line is flagged",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_task_names.py:35",
+      "title": "[discuss] A bare shell argument QS-17 is the space-delimited form of the quoted-name gap D1 keeps",
+      "note": "A regex cannot tell this apart from a space-delimited citation. It comes from D1's whitespace delimiter and is the same class as the `x = \"QS-17\"` gap the user kept (R1-18). A live task name always carries a variable number (`QS-$N`), which still offends, so this needs a hard-coded past-task number used as a path. Options: name it in Out of scope next to the quoted-name gap, or accept it unrecorded.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:35",
+      "reproduces_when": "scripts/worktree-setup.sh holds `cd QS-17` or `git push origin QS-17`: there is whitespace on the left and end of line or whitespace on the right, so EXEMPT strips it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/project-rules.md:43-46",
+      "title": "Doc wording 'a dot that ends the sentence' is looser than the pattern",
+      "note": "Harmless: the mismatch only makes the guard test fail, the author rewords, and nothing is lost. The doc follows the Contracts wording word for word, so a fix changes a Contract entry. Options: reword both docs (and the Contract) to 'a dot followed by one of those end characters (not `#}`)', as the code comment at line 32 says, or keep the Contract wording.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/project-rules.md:43",
+      "reproduces_when": "an agent follows the doc and writes `{# see QS-466.#}`, `see QS-466...` or `see QS-466.]` in a template comment: the pattern at test_task_names.py:35 flags all three",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_task_names.py:35",
+      "title": "No test pins what the left-side allowlist newly flags",
+      "note": "A test-coverage suggestion with no defect. The reviewer says itself that the behaviour follows D1 and no guarded file has these shapes.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ]
+}
