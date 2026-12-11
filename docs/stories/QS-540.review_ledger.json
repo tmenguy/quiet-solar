@@ -61,6 +61,30 @@
         "F-001": "duplicate",
         "F-003": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "7a50ff96ccb7b45b3b08f75bfaff73b6c870d659",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-029": "new",
+        "F-030": "new",
+        "F-031": "new",
+        "F-032": "new",
+        "F-003": "challenged",
+        "F-016": "resolved",
+        "F-017": "resolved",
+        "F-018": "resolved",
+        "F-019": "resolved",
+        "F-021": "resolved",
+        "F-022": "resolved",
+        "F-026": "resolved",
+        "F-027": "resolved",
+        "F-028": "resolved"
+      }
     }
   ],
   "findings": [
@@ -148,21 +172,21 @@
       "id": "F-003",
       "round": 1,
       "source": "qs-review-blind-hunter",
-      "reported_severity": "should-fix",
+      "reported_severity": "nice-to-have",
       "severity_action": "keep",
-      "severity": "should-fix",
-      "where": "scripts/qs/setup_task.py:572",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:576",
       "title": "[discuss] setup --new silently drops a base: label passed in --labels",
-      "note": "The setup agent passes --base and never puts base: in --labels, so this needs a hand-written call. There are two fixes, and they behave differently: take a base: entry in --labels as --base, or refuse it with exit 2 (bad base branch). Which one?",
+      "note": "This raises F-003 again, which the user rejected ('skip') in round 1. The region has changed since then: the round-3 fix of F-016 drops base: labels in any case, and test_new_drops_a_base_label_of_any_case locks that in. Decision: keep the user's skip, or now refuse a base: entry in --labels (exit 2), or read it as --base.",
       "verdict": "CONFIRMED",
-      "evidence": "scripts/qs/setup_task.py:572-578",
-      "reproduces_when": "setup_task.py --new --title T --body-file F --labels kind:bug,target:factory,base:develop with no --base: base:develop is dropped and the issue is filed and cut on the setting's base",
+      "evidence": "scripts/qs/setup_task.py:581",
+      "reproduces_when": "setup_task.py --new ... --labels kind:feature,target:factory,base:integration with no --base: edited() drops base:integration and the issue is filed with base:<setting>",
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
       "state": "rejected",
-      "rejected_by": "user",
-      "decided_round": 1,
+      "rejected_by": "default-skip",
+      "decided_round": 3,
       "history": [
         {
           "round": 1,
@@ -181,6 +205,18 @@
           "from": "rejected",
           "to": "rejected",
           "note": "duplicate: qs-review-blind-hunter (C-2)"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "open",
+          "note": "challenged: qs-review-edge-case-hunter (C-5); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/setup_task.py:572\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/setup_task.py:572-578\", \"reproduces_when\": \"setup_task.py --new --title T --body-file F --labels kind:bug,target:factory,base:develop with no --base: base:develop is dropped and the issue is filed and cut on the setting's base\", \"note\": \"The setup agent passes --base and never puts base: in --labels, so this needs a hand-written call. There are two fixes, and they behave differently: take a base: entry in --labels as --base, or refuse it with exit 2 (bad base branch). Which one?\", \"needs_user\": true, \"grave_if_true\": false}"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     },
@@ -674,7 +710,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -689,6 +725,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:576 and :581 (read_new gets the list filtered by task_base.is_base_label; create_new gets task_base.edited(given, base), which drops base: labels in any case)"
         }
       ]
     },
@@ -708,7 +750,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -723,6 +765,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/task_base.py:56 (_task_branch_problem tests issue_from_branch(value) is not None, used by setting at task_base.py:71)"
         }
       ]
     },
@@ -742,7 +790,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -757,6 +805,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/task_base.py:54-58 (one _task_branch_problem, called by problem at :50 and by setting at :71)"
         }
       ]
     },
@@ -776,7 +830,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -791,6 +845,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:307-312 (check_on_origin uses task_base.remote_heads: str gives exit 1, a set without base gives exit 2); task_base.on_origin is gone (no match in scripts/)"
         }
       ]
     },
@@ -844,7 +904,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -859,6 +919,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/finish_task.py:427-428 (close_args built once, close = shlex.join(['gh', *close_args])) and :459 (run_gh(close_args, ...))"
         }
       ]
     },
@@ -878,7 +944,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -893,6 +959,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Refuse @ like HEAD"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/project_settings.py:146 (if value in (\"HEAD\", \"@\"))"
         }
       ]
     },
@@ -1014,7 +1086,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -1029,6 +1101,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_setup_task.py:2358 (test_a_branch_on_origin_only_keeps_its_base: QS_42 only in base_world.origin, refused with the base main)"
         }
       ]
     },
@@ -1048,7 +1126,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -1063,6 +1141,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_setup_task.py:1673 (ids=[\"not-json\", \"null-dir\", \"too-deep\"])"
         }
       ]
     },
@@ -1082,7 +1166,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -1097,6 +1181,148 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix here"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/worktree-setup.sh:424 (merge-base --is-ancestor \"origin/${BASE}\" \"$BRANCH\")"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/setup_task.py:575",
+      "title": "setup --new does not strip the labels of --labels, so ' base:x' survives beside base:<base>",
+      "note": "Real, but harmless in practice. The setup agent writes --labels kind:K,target:T with no spaces, so only a hand-written call has a leading space. A spaced lane label already stops at validate_declaration (exit 2, before any gh call). create_issue.py:66 passes the base: label to gh unchanged, and gh most likely refuses an unknown label name rather than filing an issue with two base labels. Nothing is lost. The bug already existed with the old startswith filter, and the user declined to handle base: labels in --labels (F-003).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:575",
+      "reproduces_when": "setup_task.py --new --title T --body-file b.md --labels 'kind:feature,target:factory, base:x' written by hand: ' base:x' fails is_base_label (task_base.py:89), so edited() keeps it and create_new gets [..., ' base:x', 'base:main']",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-030",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/project_settings.py:146",
+      "title": "[discuss] base_problem lets *_HEAD pseudo-refs and a lowercase head through, which git reads as other refs",
+      "note": "Decision: the base_problem Contract (story line 73-75) refuses only HEAD and @, and git also accepts FETCH_HEAD, ORIG_HEAD, MERGE_HEAD and, on a case-insensitive filesystem, a lowercase head. It needs a hand-edited setting naming a pseudo-ref, so it is should-fix. Options: (a) extend the Contract to refuse every *_HEAD name and compare HEAD case-insensitively; (b) accept the risk, since a base must already exist on origin. F-022's fix (refuse @ like HEAD) landed as decided; this is a further set of names.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:146",
+      "reproduces_when": ".qs/settings.json holds \"base_branch\": \"FETCH_HEAD\" (or \"head\" on a case-insensitive filesystem), a branch of that name exists on origin, and origin/<base> does not resolve locally: quality_gate._resolve_base_ladder (quality_gate.py:1211) falls back to the bare name, which git resolves to the pseudo-ref or to HEAD",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-031",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/worktree-setup.sh:424",
+      "title": "The divergence warning calls a branch that is only behind its base 'diverged'",
+      "note": "Harmless wording: only the word 'diverged' is wrong. 'Consider rebasing' is still the right advice, nothing is refused, and setup_task does not show this line on success.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:424-425",
+      "reproduces_when": "a local QS_N cut at origin/<base> (setup_task.py:623) with no commits of its own, the base then moves on, and a worktree is created for the existing branch: origin/<base> is not an ancestor of QS_N, so the 'has diverged' warning is printed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-032",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/worktree-setup.sh:424",
+      "title": "The divergence warning fires when origin/<base> does not exist",
+      "note": "Refuted for the scenario given. In the same run, before the fetch and before worktree-setup.sh, resolve_base exits 2 ('<base> does not exist on origin') when the base is not on origin (setup_task.py:352-353, 615). A base deleted after labelling therefore never reaches line 424, and the fetch without prune does not remove an existing origin/<base>. Only a hand run of the script, or a race, can hit it, and the result is still just a misleading warning.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/setup_task.py:352-353",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
         }
       ]
     }
