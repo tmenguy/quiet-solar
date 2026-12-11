@@ -702,17 +702,22 @@ async def test_unknown_state_during_a_phase_mismatch_ends_the_offer():
     assert charger._charge_offered_since is None
 
 
-async def test_qs403_guard_wins_over_the_fast_path():
-    """F-012: a trusted reading far below target (QS-403) keeps the 100 % target open."""
+@pytest.mark.parametrize("refusing_minutes", [10, 15, 25])
+async def test_qs403_guard_wins_over_the_fast_path(refusing_minutes):
+    """F-012: a trusted reading far below target (QS-403) keeps the 100 % target open.
+
+    From the 10th minute of refusal on, before the 20 min path (where the guard itself
+    runs) is reached: the SOC callback asks every cycle.
+    """
     charger, _car, world = _setup("ocpp")
     world.status, world.status_since = CHARGING, T - _minutes(90)
     await _offer_charge(charger, world, T - _minutes(90))
-    world.status, world.status_since = SUSPENDED_EV, T - _minutes(25)
+    world.status, world.status_since = SUSPENDED_EV, T - _minutes(refusing_minutes)
     world.soc = 100  # the raw sensor reads 100, the constraint's value lags at 90
 
-    assert charger.is_car_stopped_asking_current(T) is True
+    assert charger.is_car_stopped_asking_current(T, for_duration=TEN_MIN) is True
     assert charger.is_car_charged(T, 90, 100, True, strict_full_target=True) == (False, 90)
-    # within the guard's margin, the 20 min path still closes
+    # within the guard's margin, a raw 100 % closes it
     assert charger.is_car_charged(T, 96, 100, True, strict_full_target=True) == (True, 100)
 
 

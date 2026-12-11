@@ -6865,7 +6865,6 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
         """
         is_car_stopped_asked_current = self.is_car_stopped_asking_current(time=time)
         result = current_charge
-        is_car_faulty_not_full = False
 
         # an estimate (manual SOC override) is not sensor-backed: keep the legacy force
         trusted_car = (
@@ -6897,7 +6896,6 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
                     target_charge,
                 )
                 is_car_stopped_asked_current = False
-                is_car_faulty_not_full = True
 
         if is_car_stopped_asked_current is True:
             # force met constraint: a car that stopped asking current is considered charged,
@@ -6922,8 +6920,12 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
             else:
                 if is_target_percent and target_charge >= 100:
                     if strict_full_target:
-                        # the QS-403 verdict "faulty, not full" wins over a raw 100 % reading
-                        is_seen_full = not is_car_faulty_not_full and self._is_full_car_stopped_asking_current(time)
+                        # the QS-403 margin wins over a raw 100 % reading, from the fast path's
+                        # 10 min on (the guard above only runs on the 20 min path)
+                        is_seen_full = (
+                            target_charge - current_charge <= CHARGER_CHECK_REAL_POWER_MIN_SOC_DIFF_PERCENT
+                            and self._is_full_car_stopped_asking_current(time)
+                        )
                     else:
                         is_seen_full = (
                             current_charge >= 98

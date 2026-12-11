@@ -648,10 +648,11 @@ asking for 20 min, with the QS-403 guard) or on the fast path
 sensor at >= 100 % (`get_car_charge_percent_raw_sensor(time, tolerance_seconds=30
 * 60)`, not `current_charge`, which the callback bounds by the calculus above
 99 %) and `is_car_stopped_asking_current(time,
-for_duration=CHARGER_CHECK_REAL_POWER_WINDOW_S) is True`, unless the QS-403 guard
-judged the car "faulty, not full" in the same call: the guard wins over a raw 100 %
-(the constraint then stays open, until its deadline or the unplug when the car
-draws nothing). The trust test is `_trusted_soc_car`, shared with the guard; the
+for_duration=CHARGER_CHECK_REAL_POWER_WINDOW_S) is True`, unless `current_charge`
+is more than `CHARGER_CHECK_REAL_POWER_MIN_SOC_DIFF_PERCENT` below the target: the
+QS-403 margin wins over a raw 100 % from the fast path's 10 min on, not only once the
+guard itself runs on the 20 min path (the constraint then stays open, until its
+deadline or the unplug when the car draws nothing). The trust test is `_trusted_soc_car`, shared with the guard; the
 raw read uses `CHARGER_RAW_SOC_TOLERANCE_S` (30 min, `const.py`). Without a trusted
 reading there is no fast path: only the 20 min path ends it. `result_calculus`
 is out of the decision (the parameter is gone; the callback still computes and
