@@ -1441,5 +1441,22 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-030"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this PR at the user request (commit 4c189c50): *_HEAD and HEAD in any case are refused"
+    },
+    {
+      "keys": [
+        "F-033",
+        "F-035"
+      ],
+      "outcome": "dropped",
+      "reason": "user: drop them (unusual hand-chosen base names only)"
+    }
   ]
 }
