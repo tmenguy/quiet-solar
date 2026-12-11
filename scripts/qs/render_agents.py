@@ -29,10 +29,13 @@ the real value when a task is bound, a readable placeholder (``<N>``,
 ``<prefix>_<N>``, ``<worktree>``, ``docs/stories/<prefix>-<N>.story.md``) otherwise.
 Every task name comes from ``task_names.py``; a template never writes the
 prefix: it uses ``[[ project_prefix ]]`` and the ``*_form`` placeholders.
+Nor does it write the base branch (QS-540): ``[[ base_branch ]]`` is the
+task's base — its issue's ``base:`` label, else the project's setting —
+and ``[[ base_ref ]]`` its ``origin/<base>``.
 The variables are listed in ``docs/workflow/agent-templates.md``.
 
 The CLI exits 0 on success, 1 on a render error (``error: …`` on
-stderr), and 2 when the project settings cannot give the prefix (QS-521:
+stderr), and 2 when the project settings cannot give the prefix or the base (QS-521, QS-540:
 the JSON stop ``bad project settings``, or ``directory not found`` for a
 ``--work-dir`` that does not exist, its line on stderr).
 
@@ -51,7 +54,9 @@ from pathlib import Path
 import context as context_mod  # type: ignore[import-not-found]
 import jinja2
 import models  # type: ignore[import-not-found]
+import project_settings  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
+import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers.phases import PHASE_TO_AGENT, PHASE_WORD  # type: ignore[import-not-found]
 
@@ -174,6 +179,7 @@ def build_render_context(
     fetch: bool = True,
     model: str | Mapping[str, str] | None = None,
     names: task_names.TaskNames | None = None,
+    setting: str | None = None,
 ) -> dict:
     """Resolve every render variable for ``work_dir``.
 
@@ -187,6 +193,13 @@ def build_render_context(
     ``task_names.names(work_dir)``. A ``project_settings.SettingsError`` it
     raises is raised as :class:`RenderError`, with the same message.
 
+    ``base_branch`` is the bound task's base, read from ``labels``
+    (``task_base.of_task``), and the project's default base ``setting``
+    when the render is unbound or the labels are not known; ``setting=None``
+    means the setting of ``work_dir``'s main checkout. A
+    ``project_settings.SettingsError`` or ``task_base.TaskBaseError`` is
+    raised as :class:`RenderError`.
+
     The ``task_*`` keys are what the templates print: the bound task's
     value, or a readable placeholder when no task is bound.
 
@@ -198,13 +211,13 @@ def build_render_context(
     ID, a bare alias) is emitted verbatim — the caller owns its validity.
     """
     work_dir = str(work_dir)
-    if names is None:
-        import project_settings  # type: ignore[import-not-found]  # noqa: PLC0415
-
-        try:
+    try:
+        if names is None:
             names = task_names.names(work_dir)
-        except project_settings.SettingsError as exc:
-            raise RenderError(str(exc)) from exc
+        if setting is None:
+            setting = task_base.setting(project_settings.main_checkout_of(work_dir), names)
+    except project_settings.SettingsError as exc:
+        raise RenderError(str(exc)) from exc
     branch = _current_branch(work_dir)
 
     if issue is None and bound is not False:
@@ -226,6 +239,11 @@ def build_render_context(
                 facts_state = "lookup_failed"
         if facts_state == "bound" and title is None:
             title = f"Issue #{issue}"
+
+    try:
+        base = task_base.of_task(labels if bound_task else None, setting, names)
+    except task_base.TaskBaseError as exc:
+        raise RenderError(str(exc)) from exc
 
     axes = targets.parse_axes(labels) if labels is not None else {}
     lane = axes.get("lane") or None
@@ -255,6 +273,9 @@ def build_render_context(
         "branch_form": names.branch("<N>"),
         "ref_form": names.ref("<N>"),
         "parent_story_form": names.story_path("<parent>"),
+        # QS-540: the task's base branch, and its remote-tracking ref.
+        "base_branch": base,
+        "base_ref": f"origin/{base}",
         "model": model,
         "facts_state": facts_state,
         # QS-466: the word of a phase in session titles and setup's question.
@@ -447,9 +468,10 @@ def main(argv: list[str] | None = None) -> int:
     # Without --work-dir, the current directory; one that is gone stops here (QS-521 D14), before os.getcwd().
     names = task_names.require_names(args.work_dir or None)
     work_dir = args.work_dir or os.getcwd()
+    setting = task_base.require_setting(project_settings.main_checkout_of(work_dir), names)
 
     try:
-        written = render_all(work_dir, context=build_render_context(work_dir, names=names))
+        written = render_all(work_dir, context=build_render_context(work_dir, names=names, setting=setting))
     except RenderError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

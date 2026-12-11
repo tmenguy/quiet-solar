@@ -23,13 +23,22 @@ What a run does, by the state it finds:
   A failed check, a draft, a conflict, local work: ``blocked``. When
   GitHub refuses the merge, the PR is read once more: merged meanwhile is
   the clean-up, a new commit is a new wait, anything else ``blocked``.
-- **a merged PR** — the clean-up: what the merge unblocked
-  (``what_next.py``), the main checkout fast-forwarded, its agents
-  rendered, its testmon baseline refreshed, the remote branch deleted, the
-  worktree removed.
+- **a merged PR** — the clean-up: the issue's base label set to the PR's
+  base (``baseRefName``) and, when that base is not the repository's
+  default branch, the issue closed (QS-540 D13: GitHub's ``Fixes #N``
+  closes it only on a merge into the default branch); what the merge
+  unblocked (``what_next.py``); the main checkout fast-forwarded to
+  ``origin/<base>`` when it is on the PR's base, its agents rendered, its
+  testmon baseline refreshed; the remote branch deleted, the worktree
+  removed. A failed label or close is a warning that names the command to
+  run by hand.
 - **no PR, or a PR closed unmerged** — the task is abandoned: the remote
   branch is deleted and the worktree removed, after a ``question`` when the
   PR was closed or the worktree holds local work.
+
+The protected branches — ``main``, ``master``, the project's setting
+``base_branch`` and, once a PR exists, its base — are never taken for a
+task branch nor deleted on origin.
 
 The baseline of main after a merge: when main's tree is identical to the
 worktree's, the worktree's ``.testmondata`` describes main and is copied
@@ -77,8 +86,9 @@ the rerun removes no session twice and still answers ``close_session``.
 After "Keep it open", the session prints :data:`KEPT_OPEN` for the
 worktree removed, or kept.
 
-Project settings that cannot give the prefix (QS-521), read from the main
-checkout before the issue is read from the branch, end the run ``error``
+Project settings that cannot give the prefix or the base (QS-521, QS-540),
+read from the main checkout before the issue is read from the branch, end
+the run ``error``
 before anything: the object then also carries ``error`` (``bad project
 settings``, or ``directory not found``) and ``detail``, and nothing is
 printed on stderr.
@@ -104,6 +114,7 @@ import cleanup_worktree  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import pr_ready  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
+import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 import what_next  # type: ignore[import-not-found]
 
@@ -112,13 +123,12 @@ import what_next  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 
+from utils import IssueReadError, output_json, read_issue, run, run_gh, run_git  # type: ignore[import-not-found]
 from utils import last_line as _last_line  # type: ignore[import-not-found]
-from utils import output_json, run, run_gh, run_git  # type: ignore[import-not-found]
 
 WAIT_S = 180
 ASK_AFTER_S = 1800
 EXIT_CODES = {"done": 0, "blocked": 1, "error": 2, "question": 3, "waiting": 4}
-PROTECTED_BRANCHES = ("main", "master")
 PRODUCT_PREFIX = "custom_components/quiet_solar/"
 
 # QS-498 C10: what the session says after the answer "Keep it open" to
@@ -142,7 +152,7 @@ _BLOCKER_ADVICE = {
     "uncommitted": "commit and push the local files, or drop them",
     "unpushed": "push the local commits, or drop them",
     "draft": "mark the PR ready (gh pr ready {pr})",
-    "conflict": "merge main into the branch in the implement session, and push",
+    "conflict": "merge origin/{base} into the branch in the implement session, and push",
 }
 
 
@@ -156,6 +166,8 @@ class Task:
     main_dir: Path
     branch: str
     issue: int
+    # QS-540: the project's default base, the setting base_branch.
+    setting: str
 
 
 class Stop(Exception):
@@ -263,26 +275,27 @@ def resolve_task(work_dir: str | None) -> Task:
     # QS-521: the names of the run, read once from the main checkout; the first call sets the process's project.
     try:
         names = task_names.names(main=main_dir)
+        setting = task_base.setting(main_dir, names)
     except project_settings.SettingsError as exc:
         raise SettingsStop(exc) from None
     branch = _git(worktree, "branch", "--show-current").stdout.strip()
     issue = names.issue_from_branch(branch) if branch else None
-    if branch in PROTECTED_BRANCHES or issue is None:
+    if branch in task_base.protected(setting) or issue is None:
         raise Stop(
             "error",
             f"the worktree is on '{branch or 'a detached HEAD'}', not on a task branch {names.branch('<N>')}",
         )
-    return Task(work_dir=worktree, main_dir=main_dir, branch=branch, issue=issue)
+    return Task(work_dir=worktree, main_dir=main_dir, branch=branch, issue=issue, setting=setting)
 
 
 def find_pr(task: Task) -> dict[str, Any] | None:
-    """The branch's PR (``number``, ``url``): the open one, else the last merged, else the last closed.
+    """The branch's PR (``number``, ``url``, ``base``): the open one, else the last merged, else the last closed.
 
     A failed read stops the run: it must never be taken for "no PR", which
     would abandon the task.
     """
     result = run_gh(
-        ["pr", "list", "--head", task.branch, "--state", "all", "--json", "number,url,state"],
+        ["pr", "list", "--head", task.branch, "--state", "all", "--json", "number,url,state,baseRefName"],
         check=False,
         cwd=str(task.work_dir),
     )
@@ -295,7 +308,7 @@ def find_pr(task: Task) -> dict[str, Any] | None:
     for state in ("OPEN", "MERGED", "CLOSED"):
         for pr in prs:
             if pr.get("state") == state:
-                return {"number": pr["number"], "url": pr.get("url")}
+                return {"number": pr["number"], "url": pr.get("url"), "base": pr.get("baseRefName") or ""}
     return None
 
 
@@ -331,8 +344,8 @@ def _describe_local(local: dict[str, Any]) -> str:
 # --------------------------------------------------------------------------- #
 
 
-def _delete_remote_branch(task: Task, done: list[str]) -> None:
-    if task.branch in PROTECTED_BRANCHES:
+def _delete_remote_branch(task: Task, done: list[str], pr_base: str | None = None) -> None:
+    if task.branch in task_base.protected(task.setting, pr_base):
         raise Stop("error", f"refusing to delete the protected branch {task.branch}")
     probe = _git(task.main_dir, "ls-remote", "--exit-code", "--heads", "origin", task.branch)
     if probe.returncode == 2:
@@ -378,22 +391,82 @@ def _main_python(task: Task) -> str:
     return str(venv_python) if venv_python.exists() else sys.executable
 
 
-def _update_main(task: Task, done: list[str]) -> bool:
-    """Fast-forward the main checkout to ``origin/main``; False when it is not there afterwards."""
+def _update_main(task: Task, base: str, done: list[str]) -> bool:
+    """Fast-forward the main checkout to ``origin/<base>``, the merged PR's base (D5), when it is on that branch;
+    False when it is not there afterwards."""
     fetch = _git(task.main_dir, "fetch", "origin")
     if fetch.returncode != 0:
         done.append(f"Warning: origin could not be fetched in the main checkout ({_last_line(fetch)}).")
         return False
     branch = _git(task.main_dir, "branch", "--show-current").stdout.strip()
-    if branch != "main":
-        done.append(f"Warning: the main checkout is on '{branch}', not on main: it was left as it is.")
+    if not base or branch != base:
+        done.append(f"Warning: the main checkout is on '{branch}', not on {base}: it was left as it is.")
         return False
-    merge = _git(task.main_dir, "merge", "--ff-only", "origin/main")
+    merge = _git(task.main_dir, "merge", "--ff-only", f"origin/{base}")
     if merge.returncode != 0:
-        done.append(f"Warning: main could not be fast-forwarded ({_last_line(merge)}).")
+        done.append(f"Warning: the main checkout could not be fast-forwarded to origin/{base} ({_last_line(merge)}).")
         return False
-    done.append("Main checkout fast-forwarded to origin/main.")
+    done.append(f"Main checkout fast-forwarded to origin/{base}.")
     return True
+
+
+def _record_base(task: Task, pr: dict[str, Any], done: list[str]) -> None:
+    """After a merge (D13): the issue's base label is the PR's base, and the issue is closed when that base is not
+    the repository's default branch, where ``Fixes #N`` does not close it. Never stops the clean-up: each failure
+    is a ``Warning:`` line that names the command to run by hand."""
+    base, issue = pr["base"], task.issue
+    problem = task_base.problem(base, task_names.names())
+    if problem is not None:
+        done.append(
+            f"Warning: the PR's base {base!r} is not a base this pipeline uses ({problem}): the issue's base label "
+            f"was not set and #{issue} was not closed."
+        )
+        return
+    wanted = task_base.label(base)
+    edit = f"gh issue edit {issue} --add-label {wanted}"
+    close = f"gh issue close {issue} --comment {shlex.quote(f'Merged into {base} by #{pr["number"]}.')}"
+    try:
+        data = read_issue(issue, "state,labels")
+    except (IssueReadError, OSError) as exc:
+        done.append(
+            f"Warning: issue #{issue} could not be read ({exc}): label it by hand ({edit}, removing any other base: "
+            f"label) and, when {base} is not the repository's default branch and the issue is still open, close it "
+            f"({close})."
+        )
+        return
+    others = [name for name in data["labels"] if name.startswith(task_base.LABEL_PREFIX) and name != wanted]
+    if others or wanted not in data["labels"]:
+        edit += "".join(f" --remove-label {name}" for name in others)
+        error = task_base.ensure_label(base)
+        if error is not None:
+            create = f"gh label create {wanted} --color {task_base.LABEL_COLOR}"
+            done.append(f"Warning: the label {wanted} could not be made ({error}): run {create}, then {edit}.")
+        elif (error := task_base.set_label(task.main_dir, issue, base, data["labels"])) is not None:
+            done.append(f"Warning: issue #{issue} could not be labelled {wanted} ({error}): run {edit}.")
+        else:
+            done.append(f"Issue #{issue} labelled {wanted}.")
+    default = run_gh(["repo", "view", "--json", "defaultBranchRef"], check=False, cwd=str(task.main_dir))
+    try:
+        name = json.loads(default.stdout)["defaultBranchRef"]["name"] if default.returncode == 0 else None
+    except ValueError, TypeError, KeyError:
+        name = None
+    if not isinstance(name, str) or not name:
+        done.append(
+            f"Warning: the repository's default branch could not be read ({_last_line(default)}): when it is not "
+            f"{base} and #{issue} is still open, run {close}."
+        )
+        return
+    if name == base or data["state"].upper() != "OPEN":
+        return
+    closed = run_gh(
+        ["issue", "close", str(issue), "--comment", f"Merged into {base} by #{pr['number']}."],
+        check=False,
+        cwd=str(task.main_dir),
+    )
+    if closed.returncode != 0:
+        done.append(f"Warning: issue #{issue} could not be closed ({_last_line(closed)}): run {close}.")
+        return
+    done.append(f"Issue #{issue} closed: merged into {base}.")
 
 
 def _render_main(task: Task, done: list[str]) -> None:
@@ -435,7 +508,7 @@ def _refresh_baseline(task: Task, done: list[str]) -> None:
     source = task.work_dir / ".testmondata"
     main_tree = _tree(task.main_dir)
     if main_tree is None or main_tree != _tree(task.work_dir):
-        why = "main's tree is not the worktree's (something else was merged, or the worktree is not at the PR head)"
+        why = "the main checkout's tree is not the worktree's (something else was merged, or the worktree is not at the PR head)"
     elif not source.is_file():
         why = "the worktree has no testmon baseline"
     else:
@@ -563,7 +636,7 @@ def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None) -> 
         return _result("question", question, pr=pr, question=question, answers=answers)
     done: list[str] = []
     try:
-        _delete_remote_branch(task, done)
+        _delete_remote_branch(task, done, pr["base"] if pr else None)
         record, own = _remove_sessions(task, done)
         _remove_worktree(task, done)
     except Stop as stop:
@@ -595,14 +668,18 @@ def after_merge(
         ]
         return _result("question", question, pr=pr, done=done, question=question, answers=answers)
 
-    merged = f"PR #{pr['number']} is merged into main."
+    base = pr["base"]
+    merged = f"PR #{pr['number']} is merged into {base}."
+    # Before the report: it sees the close (D13).
+    _record_base(task, pr, done)
     unblocked = _unblocked(task)
-    if _update_main(task, done):
+    if _update_main(task, base, done):
         _render_main(task, done)
         _refresh_baseline(task, done)
-    release = _touches_product(task, pr)
+    # release.py ships the default base only.
+    release = base == project_settings.DEFAULT_BASE_BRANCH and _touches_product(task, pr)
     try:
-        _delete_remote_branch(task, done)
+        _delete_remote_branch(task, done, base)
         record, own = _remove_sessions(task, done)
         if args.keep_worktree:
             done.append(f"Worktree kept, with its local work: {task.work_dir}")
@@ -678,7 +755,7 @@ def blocked(pr: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:
     lines = [f"PR #{pr['number']} cannot be merged: {verdict['detail']}."]
     lines += [f"- failed check {check['name']}: {check['link']}" for check in verdict["failed"]]
     hard = [code for code in verdict["blockers"] if code in _BLOCKER_ADVICE]
-    lines += [f"- {code}: {_BLOCKER_ADVICE[code].format(pr=pr['number'])}" for code in hard]
+    lines += [f"- {code}: {_BLOCKER_ADVICE[code].format(pr=pr['number'], base=pr['base'])}" for code in hard]
     if verdict["local"]["uncommitted"]:
         lines.append("Uncommitted or untracked: " + _shown(verdict["local"]["uncommitted"]))
     lines.append("Nothing was merged or removed. Run finish-task again once this is fixed.")

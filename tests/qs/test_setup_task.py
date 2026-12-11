@@ -28,6 +28,72 @@ def _records(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Monke
     return records
 
 
+class BaseWorld:
+    """QS-540: what ``task_base`` answers the setup — the branches on origin, the task branches that exist — and
+    the label calls it received (``("ensure", base)``, ``("set", issue, base, labels)``)."""
+
+    def __init__(self) -> None:
+        self.origin = {"main", "integration", "beta-test", "release_2"}
+        self.branches: set[str] = set()
+        self.calls: list[tuple] = []
+        self.label_error: str | None = None
+        self.origin_error: str | None = None
+        self.branch_error: str | None = None
+        self.on_ensure: Any = None
+
+    def on_origin(self, where: Any, base: str) -> str | None:
+        self.calls.append(("on_origin", base))
+        if self.origin_error is not None:
+            return self.origin_error
+        return None if base in self.origin else f"{base} does not exist on origin"
+
+    def branch_exists(self, where: Any, branch: str) -> bool | str:
+        self.calls.append(("branch_exists", branch))
+        return self.branch_error if self.branch_error is not None else branch in self.branches
+
+    def ensure_label(self, base: str) -> str | None:
+        if self.on_ensure is not None:
+            self.on_ensure()
+        self.calls.append(("ensure", base))
+        return self.label_error
+
+    def set_label(self, where: Any, issue: int, base: str, labels: list[str]) -> str | None:
+        self.calls.append(("set", issue, base, list(labels)))
+        return self.label_error
+
+    def label_calls(self) -> list[tuple]:
+        return [call for call in self.calls if call[0] in ("ensure", "set")]
+
+
+@pytest.fixture(autouse=True)
+def base_world(monkeypatch: pytest.MonkeyPatch) -> BaseWorld:
+    """QS-540: the origin checks and the label calls of the setup are answered here; a case changes the world."""
+    import project_settings
+    import task_base
+
+    world = BaseWorld()
+    for name in ("on_origin", "branch_exists", "ensure_label", "set_label"):
+        monkeypatch.setattr(task_base, name, getattr(world, name))
+    monkeypatch.setattr(project_settings, "subprocess", _RealRefFormat(subprocess.run))
+    return world
+
+
+class _RealRefFormat:
+    """``subprocess`` as ``project_settings`` sees it: ``git check-ref-format`` (the base name check) always runs
+    for real, every other call goes to ``subprocess.run`` as the test has it, faked or not."""
+
+    def __init__(self, real_run: Any) -> None:
+        self._real_run = real_run
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(subprocess, name)
+
+    def run(self, cmd: list[str], **kwargs: Any) -> Any:
+        if cmd[:2] == ["git", "check-ref-format"]:
+            return self._real_run(cmd, **kwargs)
+        return subprocess.run(cmd, **kwargs)
+
+
 def _gh_labels_response(labels: list[str]) -> str:
     return json.dumps({"labels": [{"name": name} for name in labels]})
 
@@ -719,7 +785,7 @@ def test_new_files_the_issue_then_sets_it_up(
         ["--new", "--title", "T", "--body-file", str(body), "--labels", ",".join(labels), "--no-worktree"],
     )
     created = github.issue(seen["issue"])
-    assert (created.title, created.body, created.labels) == ("T", "the user's text\nverbatim", labels)
+    assert (created.title, created.body, created.labels) == ("T", "the user's text\nverbatim", [*labels, "base:main"])
     assert json.loads(capsys.readouterr().out)["branch"] == f"QS_{seen['issue']}"
 
 
@@ -1471,7 +1537,7 @@ def test_a_kept_worktree_is_checked_in_its_own_directory(
     _worktree_setup(monkeypatch, main, calls=calls, settings=True)
     seen = _main(monkeypatch, main, github, _TASK, argv, run=_with_worktree_list(github, _TASK, _listing(main, kept)))
     assert seen["issue"] == 42
-    assert calls[-1][-1] == str(tmp_path / "old")
+    assert calls[-1][-2:] == [str(tmp_path / "old"), "main"]
     assert json.loads(capsys.readouterr().out)["worktree_path"] == str(kept)
 
 
@@ -1589,7 +1655,7 @@ def test_setup_uses_the_configured_worktrees_dir(
     _worktree_setup(monkeypatch, tmp_path, calls=calls, settings=True)
     _main(monkeypatch, tmp_path, github, _TASK, ["42"])
     expected = tmp_path.parent / "local" / tmp_path.name
-    assert calls == [["bash", str(tmp_path / "scripts" / "worktree-setup.sh"), "QS_42", str(expected)]]
+    assert calls == [["bash", str(tmp_path / "scripts" / "worktree-setup.sh"), "QS_42", str(expected), "main"]]
     out = json.loads(capsys.readouterr().out)
     assert out["worktree_path"] == str(expected / "QS_42")
     assert f"  Worktree:  {expected / 'QS_42'}" in out["message"]
@@ -1665,7 +1731,7 @@ def test_existing_worktree_wins_over_the_settings(
         if state == "unreadable":
             (old / listed_name).chmod(0o755)
     expected = old if kept else new
-    assert calls[-1][-1] == str(expected)
+    assert calls[-1][-2:] == [str(expected), "main"]
     assert json.loads(capsys.readouterr().out)["worktree_path"] == str(expected / "QS_42")
 
 
@@ -1732,7 +1798,7 @@ def test_another_prefix_names_every_part_of_the_setup(
     setup_task.main()
     raw = capsys.readouterr().out
     out = json.loads(raw)
-    assert calls == [["bash", str(git_main / "scripts" / "worktree-setup.sh"), "ZZ_42", str(worktrees)]]
+    assert calls == [["bash", str(git_main / "scripts" / "worktree-setup.sh"), "ZZ_42", str(worktrees), "main"]]
     assert out["branch"] == "ZZ_42"
     assert out["worktree_path"].endswith("ZZ_42")
     assert any("ZZ_42 plan a b" in arg for arg in launched[0])
@@ -1796,3 +1862,483 @@ def test_a_prefix_the_settings_cannot_give_stops_every_setup(
     assert err.startswith("error: bad project settings: ")
     assert git_seen == []
     assert github.select("create") == []
+
+
+# ---------------------------------------------------------------------------
+# QS-540 — the task's base
+# ---------------------------------------------------------------------------
+
+
+def _recording_world(gh: Any, labels: list[str], seen: list[list[str]]):
+    world = _fake_world(gh, labels)
+
+    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        seen.append(list(cmd))
+        return world(cmd, **kwargs)
+
+    return fake_run
+
+
+def _base_main(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any, labels: list[str], argv: list[str]
+) -> tuple[dict, list[list[str]], dict]:
+    """``_main`` with ``labels`` on issue 42; returns the payload kwargs, the commands run and the render kwargs."""
+    import render_agents
+
+    github.add(42, labels=labels)
+    seen: list[list[str]] = []
+    rendered: dict = {}
+    real = render_agents.build_render_context
+
+    def build(*args: Any, **kwargs: Any) -> dict:
+        rendered.update(kwargs)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(render_agents, "build_render_context", build)
+    payload = _main(monkeypatch, tmp_path, github, labels, argv, run=_recording_world(github, labels, seen))
+    return payload, seen, rendered
+
+
+def _refused(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    labels: list[str],
+    argv: list[str],
+    world: BaseWorld,
+    code: int = 2,
+) -> dict:
+    """The setup stops with ``code``: no issue filed or labelled, no git fetch, no branch."""
+    seen: list[list[str]] = []
+    github.add(42, labels=labels)
+    with pytest.raises(SystemExit) as exc:
+        _main(monkeypatch, tmp_path, github, labels, argv, run=_recording_world(github, labels, seen))
+    assert exc.value.code == code
+    assert not any(cmd[:2] == ["git", "fetch"] or cmd[:2] == ["git", "branch"] for cmd in seen)
+    assert github.select("create") == []
+    assert world.label_calls() == []
+    return json.loads(capsys.readouterr().out)
+
+
+def test_the_default_base_labels_the_issue_and_cuts_from_origin_main(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    base_world: BaseWorld,
+) -> None:
+    """AC-1: ``main`` checked on origin, the label made and put on the issue, the branch cut from ``origin/main``."""
+    _payload, seen, rendered = _base_main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
+    assert ("on_origin", "main") in base_world.calls
+    assert base_world.label_calls() == [("ensure", "main"), ("set", 42, "main", _TASK)]
+    assert ["git", "branch", "QS_42", "origin/main"] in seen
+    assert rendered["labels"] == [*_TASK, "base:main"]
+    assert rendered["setting"] == "main"
+    out = json.loads(capsys.readouterr().out)
+    assert out["base"] == "main"
+    assert "Base:" not in out["message"]
+
+
+def test_the_checks_come_before_the_fetch(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any, base_world: BaseWorld
+) -> None:
+    """D6: the branch, the base on origin and the label, before ``git fetch``."""
+    order: list[str] = []
+
+    def recorded(name: str) -> Any:
+        method = getattr(base_world, name)
+
+        def call(*args: Any) -> Any:
+            order.append(name)
+            return method(*args)
+
+        return call
+
+    for name in ("branch_exists", "on_origin", "ensure_label", "set_label"):
+        monkeypatch.setattr("task_base." + name, recorded(name))
+    github.add(42, labels=_TASK)
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:2] == ["git", "fetch"]:
+            order.append("fetch")
+        return _fake_world(github, _TASK)(cmd, **kwargs)
+
+    _main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"], run=run)
+    assert order == ["branch_exists", "on_origin", "ensure_label", "set_label", "fetch"]
+
+
+def test_a_labelled_issue_is_not_edited(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any, base_world: BaseWorld
+) -> None:
+    labels = [*_TASK, "base:main"]
+    _base_main(monkeypatch, tmp_path, github, labels, ["42", "--no-worktree"])
+    assert base_world.label_calls() == []
+
+
+def test_the_base_option(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    base_world: BaseWorld,
+) -> None:
+    """AC-3: ``--base integration`` replaces a ``base:main`` label, cuts from ``origin/integration``, and says so."""
+    labels = [*_TASK, "base:main"]
+    _payload, seen, rendered = _base_main(
+        monkeypatch, tmp_path, github, labels, ["42", "--no-worktree", "--base", "integration"]
+    )
+    assert base_world.label_calls() == [("ensure", "integration"), ("set", 42, "integration", labels)]
+    assert ["git", "branch", "QS_42", "origin/integration"] in seen
+    assert rendered["labels"] == [*_TASK, "base:integration"]
+    out = json.loads(capsys.readouterr().out)
+    assert out["base"] == "integration"
+    lines = out["message"].splitlines()
+    branch_line = next(i for i, line in enumerate(lines) if line.startswith("  Branch:"))
+    assert lines[branch_line + 1] == "  Base:      integration"
+
+
+def test_the_base_option_replaces_two_labels_without_a_branch(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any, base_world: BaseWorld
+) -> None:
+    labels = [*_TASK, "base:x", "base:y"]
+    _base_main(monkeypatch, tmp_path, github, labels, ["42", "--no-worktree", "--base", "integration"])
+    assert ("set", 42, "integration", labels) in base_world.calls
+
+
+def test_a_label_without_a_branch_gives_the_base(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    base_world: BaseWorld,
+) -> None:
+    labels = [*_TASK, "base:integration"]
+    _payload, seen, _rendered = _base_main(monkeypatch, tmp_path, github, labels, ["42", "--no-worktree"])
+    assert ["git", "branch", "QS_42", "origin/integration"] in seen
+    assert json.loads(capsys.readouterr().out)["base"] == "integration"
+
+
+def test_the_worktree_script_gets_the_base(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any, base_world: BaseWorld
+) -> None:
+    calls: list[list[str]] = []
+    _worktree_setup(monkeypatch, tmp_path, calls=calls)
+    _base_main(monkeypatch, tmp_path, github, _TASK, ["42", "--base", "integration"])
+    assert calls == [["bash", str(tmp_path / "scripts" / "worktree-setup.sh"), "QS_42", str(tmp_path), "integration"]]
+
+
+def test_the_setting_is_the_default_base(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    base_world: BaseWorld,
+) -> None:
+    """AC-2: with the setting ``beta-test``, no ``Base:`` line (it is the setting's)."""
+    import task_base
+
+    monkeypatch.setattr(task_base, "setting", lambda main, names: "beta-test")
+    _payload, seen, _r = _base_main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
+    assert base_world.label_calls() == [("ensure", "beta-test"), ("set", 42, "beta-test", _TASK)]
+    assert ["git", "branch", "QS_42", "origin/beta-test"] in seen
+    out = json.loads(capsys.readouterr().out)
+    assert out["base"] == "beta-test"
+    assert "Base:" not in out["message"]
+
+
+def test_new_labels_the_issue_at_creation(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    base_world: BaseWorld,
+) -> None:
+    """AC-1, AC-3: the label is made before ``gh issue create``, and joins the labels of the new issue."""
+    body = tmp_path / "body.md"
+    body.write_text("text", encoding="utf-8")
+    base_world.on_ensure = lambda: assert_no_create(github)
+    seen = _main(
+        monkeypatch,
+        tmp_path,
+        github,
+        [*_TASK, "base:integration"],
+        [
+            "--new",
+            "--title",
+            "T",
+            "--body-file",
+            str(body),
+            "--labels",
+            ",".join(_TASK),
+            "--no-worktree",
+            "--base",
+            "integration",
+        ],
+    )
+    assert github.issue(seen["issue"]).labels == [*_TASK, "base:integration"]
+    assert ("on_origin", "integration") in base_world.calls
+    assert [call for call in base_world.calls if call[0] == "branch_exists"] == []
+    assert json.loads(capsys.readouterr().out)["base"] == "integration"
+
+
+def assert_no_create(github: Any) -> None:
+    assert github.select("create") == []
+
+
+@pytest.mark.parametrize("base", ["beta-x", "a..b", "HEAD", "-x", "@{-1}", "a,b", "a" * 46, "QS_12", ""])
+@pytest.mark.parametrize("new", [False, True])
+def test_a_bad_base_option_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    base_world: BaseWorld,
+    base: str,
+    new: bool,
+) -> None:
+    """AC-5: exit 2 ``bad base branch``, with nothing filed, labelled, fetched or cut."""
+    body = tmp_path / "body.md"
+    body.write_text("text", encoding="utf-8")
+    argv = (["--new", "--title", "T", "--body-file", str(body), "--labels", ",".join(_TASK)] if new else ["42"]) + [
+        "--no-worktree",
+        f"--base={base}",
+    ]
+    out = _refused(monkeypatch, capsys, tmp_path, github, _TASK, argv, base_world)
+    assert out["error"] == "bad base branch"
+
+
+def test_release_2_is_a_base(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    _base_main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree", "--base", "release_2"])
+    assert json.loads(capsys.readouterr().out)["base"] == "release_2"
+
+
+@pytest.mark.parametrize(("labels", "named"), [(_TASK, "main"), ([*_TASK, "base:beta-test"], "beta-test")])
+def test_an_existing_branch_keeps_its_base(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    base_world: BaseWorld,
+    labels: list[str],
+    named: str,
+) -> None:
+    """AC-5: a ``--base`` that differs from the base of an existing branch (its label, else the setting)."""
+    base_world.branches.add("QS_42")
+    out = _refused(
+        monkeypatch, capsys, tmp_path, github, labels, ["42", "--no-worktree", "--base", "integration"], base_world
+    )
+    assert out["error"] == "bad base branch"
+    assert named in out["detail"]
+
+
+def test_an_existing_branch_with_its_base_goes_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any, base_world: BaseWorld
+) -> None:
+    base_world.branches.add("QS_42")
+    labels = [*_TASK, "base:integration"]
+    _base_main(monkeypatch, tmp_path, github, labels, ["42", "--no-worktree", "--base", "integration"])
+    assert base_world.label_calls() == []
+
+
+def test_an_existing_branch_with_no_label_gets_the_setting(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any, base_world: BaseWorld
+) -> None:
+    base_world.branches.add("QS_42")
+    _base_main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
+    assert base_world.label_calls() == [("ensure", "main"), ("set", 42, "main", _TASK)]
+
+
+@pytest.mark.parametrize("branch", [True, False])
+@pytest.mark.parametrize("labels", [[*_TASK, "base:x", "base:y"], [*_TASK, "base:a..b"]])
+def test_bad_labels_are_refused(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    base_world: BaseWorld,
+    labels: list[str],
+    branch: bool,
+) -> None:
+    """AC-5: two ``base:`` labels or an invalid one, with a branch, or without a branch and without ``--base``."""
+    if branch:
+        base_world.branches.add("QS_42")
+    out = _refused(monkeypatch, capsys, tmp_path, github, labels, ["42", "--no-worktree"], base_world)
+    assert out["error"] == "bad base branch"
+    assert "base:" in out["detail"]
+
+
+def test_a_base_label_missing_on_origin_names_the_remedy(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    base_world: BaseWorld,
+) -> None:
+    base_world.branches.add("QS_42")
+    labels = [*_TASK, "base:gone"]
+    out = _refused(monkeypatch, capsys, tmp_path, github, labels, ["42", "--no-worktree"], base_world)
+    assert out["error"] == "bad base branch"
+    assert "gone does not exist on origin" in out["detail"]
+    assert "base:" in out["detail"] and "label" in out["detail"]
+
+
+@pytest.mark.parametrize("which", ["origin", "branch"])
+def test_origin_that_cannot_be_read_stops(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    base_world: BaseWorld,
+    which: str,
+) -> None:
+    setattr(base_world, f"{which}_error", "fatal: could not read from remote")
+    out = _refused(monkeypatch, capsys, tmp_path, github, _TASK, ["42", "--no-worktree"], base_world, code=1)
+    assert out["error"] == "could not read origin"
+    assert "could not read from remote" in out["detail"]
+
+
+def test_new_with_a_base_origin_cannot_read(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    base_world: BaseWorld,
+) -> None:
+    body = tmp_path / "body.md"
+    body.write_text("text", encoding="utf-8")
+    base_world.origin_error = "fatal: no network"
+    argv = ["--new", "--title", "T", "--body-file", str(body), "--labels", ",".join(_TASK), "--no-worktree"]
+    out = _refused(monkeypatch, capsys, tmp_path, github, _TASK, argv, base_world, code=1)
+    assert out["error"] == "could not read origin"
+
+
+@pytest.mark.parametrize("new", [False, True])
+def test_a_label_that_cannot_be_made_stops(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    base_world: BaseWorld,
+    new: bool,
+) -> None:
+    body = tmp_path / "body.md"
+    body.write_text("text", encoding="utf-8")
+    base_world.label_error = "gh label create failed: HTTP 403"
+    argv = (["--new", "--title", "T", "--body-file", str(body), "--labels", ",".join(_TASK)] if new else ["42"]) + [
+        "--no-worktree"
+    ]
+    seen: list[list[str]] = []
+    github.add(42, labels=_TASK)
+    with pytest.raises(SystemExit) as exc:
+        _main(monkeypatch, tmp_path, github, _TASK, argv, run=_recording_world(github, _TASK, seen))
+    assert exc.value.code == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "Failed to label the task's base"
+    assert "HTTP 403" in out["detail"]
+    assert github.select("create") == []
+    assert not any(cmd[:2] == ["git", "fetch"] for cmd in seen)
+
+
+def test_new_checks_the_lane_and_the_body_before_the_base(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    base_world: BaseWorld,
+) -> None:
+    argv = [
+        "--new",
+        "--title",
+        "T",
+        "--body-file",
+        str(tmp_path / "missing.md"),
+        "--labels",
+        ",".join(_TASK),
+        "--no-worktree",
+        "--base",
+        "nowhere",
+    ]
+    with pytest.raises(SystemExit) as exc:
+        _main(monkeypatch, tmp_path, github, _TASK, argv)
+    assert exc.value.code == 2
+    assert json.loads(capsys.readouterr().out)["error"] == "the body file could not be read"
+    assert base_world.calls == []
+
+
+def test_new_keeps_one_base_label(monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any) -> None:
+    body = tmp_path / "body.md"
+    body.write_text("text", encoding="utf-8")
+    seen = _main(
+        monkeypatch,
+        tmp_path,
+        github,
+        _TASK,
+        [
+            "--new",
+            "--title",
+            "T",
+            "--body-file",
+            str(body),
+            "--labels",
+            ",".join([*_TASK, "base:other"]),
+            "--no-worktree",
+        ],
+    )
+    assert github.issue(seen["issue"]).labels == [*_TASK, "base:main"]
+
+
+_BAD_BASE = [
+    pytest.param("settings.json", {"base_branch": None}, id="tracked-null"),
+    pytest.param("settings.json", {"base_branch": "HEAD"}, id="tracked-head"),
+    pytest.param("settings.local.json", {"base_branch": "main"}, id="local-key"),
+]
+
+
+@pytest.mark.real_task_base
+@pytest.mark.parametrize(("name", "content"), _BAD_BASE)
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["42"],
+        ["42", "--no-worktree"],
+        ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory"],
+        ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory", "--no-worktree"],
+    ],
+    ids=["issue", "issue-branch-only", "new", "new-branch-only"],
+)
+def test_a_bad_base_setting_stops_every_setup(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    github: Any,
+    base_world: BaseWorld,
+    argv: list[str],
+    name: str,
+    content: Any,
+) -> None:
+    """AC-6: exit 2 naming the file, before anything is created, with and without ``--no-worktree``."""
+    import setup_task
+
+    import utils
+
+    main = tmp_path / "repo"
+    main.mkdir()
+    path = write_settings(main, content, name)
+    github.add(42, labels=_TASK)
+    fake_run, git_seen = _composite_run(github, _TASK, git_ok=False)
+    monkeypatch.setattr(utils, "run", fake_run)
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: main)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["setup_task.py", *argv])
+    with pytest.raises(SystemExit) as exc:
+        setup_task.main()
+    assert exc.value.code == 2
+    data = json.loads(capsys.readouterr().out)
+    assert data["error"] == "bad project settings"
+    assert data["detail"].startswith(str(path))
+    assert git_seen == []
+    assert github.select("create") == []
+    assert base_world.calls == []

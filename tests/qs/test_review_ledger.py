@@ -3661,6 +3661,46 @@ def test_the_loop_refuses_the_default_branch(led: Ledger, mod: ModuleType) -> No
     assert "main" in exc.value.payload["error"]
 
 
+@pytest.mark.parametrize("branch", ["master", "beta-test"])
+def test_the_loop_refuses_every_protected_branch(led: Ledger, mod: ModuleType, branch: str) -> None:
+    """QS-540 AC-2: ``main``, ``master`` and the setting's base (``beta-test`` here)."""
+    _git(led.repo, "checkout", "-q", "-b", branch)
+    with pytest.raises(mod.LedgerError) as exc:
+        mod._branch(mod._Ctx(led.repo, ISSUE, protected=frozenset({"main", "master", "beta-test"})))
+    assert branch in exc.value.payload["error"]
+
+
+def test_the_default_context_protects_main_and_master(mod: ModuleType, tmp_path: Path) -> None:
+    assert mod._Ctx(tmp_path, ISSUE).protected == frozenset({"main", "master"})
+
+
+@pytest.mark.real_task_base
+def test_the_main_reads_the_setting(
+    led: Ledger, mod: ModuleType, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QS-540: the ledger's main protects the setting of the main checkout."""
+    from tests.qs.conftest import write_settings
+
+    write_settings(led.repo, {"base_branch": "beta-test"})
+    monkeypatch.setitem(mod._COMMANDS, "show", lambda ctx, args: {"protected": sorted(ctx.protected)})
+    assert mod.main(["show", "--issue", str(ISSUE), "--root", str(led.repo)]) == 0
+    assert json.loads(capsys.readouterr().out) == {"protected": ["beta-test", "main", "master"]}
+
+
+@pytest.mark.real_task_base
+def test_a_bad_setting_stops_the_ledger(led: Ledger, mod: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
+    """QS-540 AC-6: exit 2, ``bad project settings`` naming the file."""
+    from tests.qs.conftest import write_settings
+
+    path = write_settings(led.repo, {"base_branch": "a..b"})
+    with pytest.raises(SystemExit) as exc:
+        mod.main(["next-round", "--issue", str(ISSUE), "--root", str(led.repo)])
+    assert exc.value.code == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "bad project settings"
+    assert out["detail"].startswith(str(path))
+
+
 # ---------------------------------------------------------------------------
 # QS-521 AC-5 — another prefix names the ledger and its commits
 # ---------------------------------------------------------------------------

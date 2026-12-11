@@ -2,7 +2,8 @@
 
 What is specific to this project, as opposed to the generic pipeline,
 is read from a settings file (QS-514). Read this when you change where
-the task worktrees go, the prefix of the task names, or add a setting.
+the task worktrees go, the prefix of the task names, the base branch of
+the tasks, or add a setting.
 The one reader is `scripts/qs/project_settings.py`.
 
 ## The two files
@@ -14,8 +15,8 @@ The one reader is `scripts/qs/project_settings.py`.
 
 Both are optional. Each is a JSON object, read as UTF-8 (a byte order
 mark is accepted). A key of the local file replaces the same key of the
-tracked file — `worktrees_dir`, not `project_prefix`, which the local
-file may not hold (below); a key the pipeline does not know is ignored.
+tracked file — `worktrees_dir`, not `project_prefix` nor `base_branch`,
+which the local file may not hold (below); a key the pipeline does not know is ignored.
 
 Both are read **in the main checkout** only, never in a worktree's copy:
 a worktree may be at an older commit, and the settings of the project
@@ -108,6 +109,108 @@ are built by `scripts/qs/task_names.py` from this value.
   their branches, worktrees, stories and sessions keep their old names,
   and the scripts no longer see them as tasks. Choose the prefix once,
   before the first task.
+
+## `base_branch`
+
+The branch every task starts from and goes back to, by default
+(QS-540). The setup cuts a task's branch and worktree from
+`origin/<base>`, its PR targets `<base>`, the finish fast-forwards the
+main checkout to it, the agents diff against `origin/<base>`, and the
+quality gate measures the change set against it.
+
+- **The value**: a branch name of at most 45 characters (GitHub's
+  50-character label limit, minus `base:`), holding no `,` (a label
+  list separator), not `HEAD`, that `git check-ref-format --branch`
+  accepts and prints back as it is (so `@{-1}` is refused), and that is
+  not one of this project's task branches (`QS_12`; `release_2` is
+  accepted): a task's finish deletes its own branch, which must never
+  be a base. The shipped file holds `"base_branch": "main"`.
+- **Absent**: with no key, or no tracked file, the base is `main`.
+- **Where it is read**: in the tracked `.qs/settings.json` of the main
+  checkout only, as `project_prefix` is — its copy in the main checkout's
+  working tree, whatever branch the main checkout is on. The key is
+  **refused in `.qs/settings.local.json`**, with an error that names
+  that file.
+- **A file that cannot give it** stops every script that reads it before
+  its first side effect, as for `project_prefix` (exit 2, `bad project
+  settings`, the detail naming the file): the setup (with or without
+  `--no-worktree`, before an issue, a branch or a worktree), `create_pr.py`
+  (before the push), the finish (`error`, nothing touched), the review
+  ledger and `render_agents.py`. The render called by `next_step.py`
+  fails with its usual warning. The quality gate warns and uses `main`.
+
+### A task's base: the `base:<branch>` label
+
+Every task carries its base as the label `base:<branch>` of its issue,
+the default base included (`base:main`). Every phase reads it, in any
+session and any clone: the render (`base_branch`, `base_ref`),
+`create_pr.py` (`gh pr create --base`) and the local quality gate. An
+issue with no `base:` label — a task set up before QS-540 — has the
+setting's base.
+
+`/setup-task --base <branch>` gives a task another base than the
+setting (App fixes a bug on `integration`). The setup creates the label
+in the repository when it is missing (green, "The task's base branch"),
+and refuses a label that differs from `base:<branch>` only in case.
+
+- **A new issue** (`--new`): the base is `--base`, else the setting; its
+  label joins the issue's labels at creation.
+- **An existing issue whose task branch exists** (locally or on
+  origin): its base is its issue's one `base:` label, else the setting.
+  A `--base` that differs is refused, and so are two `base:` labels or an
+  invalid one. An issue with no label gets `base:<its base>`.
+- **An existing issue with no task branch yet**: the base is `--base`,
+  else the one `base:` label, else the setting; every other `base:`
+  label is replaced (a label left by a setup that failed before cutting
+  the branch does not block the corrected re-run). Without `--base`, two
+  `base:` labels or an invalid one are refused.
+
+Every setup checks that the base exists on `origin` — and, for an
+existing issue, whether the task branch exists — before an issue is
+filed or labelled and before `git fetch`. A refusal is exit 2 with
+`"error": "bad base branch"`; origin that cannot be read is exit 1,
+`"could not read origin"`; a label that cannot be made or set is exit 1,
+`"Failed to label the task's base"`. The setup's message gains a
+`Base:` line when the base is not the setting's. `create_pr.py` stops
+(exit 2, `the task's base is unknown`, nothing pushed) when the issue's
+labels cannot be read, or hold two `base:` labels or an invalid one.
+
+A split's slices and a task's dependents take no base from their parent
+or blockers: their own setup takes the setting, or a `--base`.
+
+**A base must already hold QS-540.** The worktree runs the base's own
+scripts and templates: on a base that predates this change they ignore
+the label and `--base`, and the setup's render (the main checkout's
+renderer on the base's templates) may fail.
+
+### After the merge
+
+The finish follows the merged PR's own base (`baseRefName`), even after a
+retarget on GitHub. It fast-forwards the main checkout to `origin/<base>`
+only when the main checkout is on that branch, and otherwise warns and
+leaves it. It makes the issue's base label `base:<base>` (creating the
+label, replacing another `base:` label). When the base is not the
+repository's default branch (`gh repo view --json defaultBranchRef`) —
+where GitHub's `Fixes #N` does not close the issue — it closes the
+issue, if it is still open, with the comment `Merged into <base> by
+#<pr>.`: the issue closes before the fix reaches production, and its
+label says where it went. A failure of any of these calls is a
+`Warning:` line that names the command to run by hand. The release
+suggestion is printed only for a merge into `main`, the branch
+`release.py` ships.
+
+### The protected branches
+
+`main`, `master` and the setting's base — plus, in the finish once a PR
+exists, the PR's base — are never taken for a task branch (the finish,
+the review loop) and never deleted on origin (the finish).
+
+### Changing it
+
+Changing the setting of a project with tasks in flight is not
+supported, nor changing a task's base once its branch exists: a task
+set up before the change keeps its `base:` label, and one with no label
+takes the new setting.
 
 ## `worktrees_dir`
 
@@ -253,8 +356,9 @@ it look gone to the sweep, which then removes their sessions.
 
 Add the key to `project_settings.py` with its own check, so that the
 error names the file — `worktrees_dir` is checked in `load`,
-`project_prefix` in `project_prefix()` — and say which file may hold
-it: both by default, the tracked one only for a fact of the project
-(`project_prefix`). Add it to this doc, and to the shipped file when it
+`project_prefix` in `project_prefix()`, `base_branch` in
+`base_branch()` — and say which file may hold it: both by default, the
+tracked one only for a fact of the project (`project_prefix`,
+`base_branch`). Add it to this doc, and to the shipped file when it
 has a value to ship. A key every reader ignores today is ignored, not
 refused: a newer key in a file does not break an older checkout.

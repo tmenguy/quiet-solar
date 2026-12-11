@@ -68,8 +68,21 @@ def test_get_changed_files_success(monkeypatch):
         return result
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    result = get_changed_files()
+    result = get_changed_files("main")
     assert result == ["custom_components/quiet_solar/foo.py", "tests/test_foo.py"]
+
+
+def test_get_changed_files_diffs_against_the_base_on_origin(monkeypatch):
+    """QS-540 D9: the diff is against ``origin/<base>``, which a local branch of that name may not exist for."""
+    seen = []
+
+    def fake_run(cmd, **kwargs):
+        seen.append(cmd)
+        return MagicMock(returncode=0, stdout="a.py\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert get_changed_files("beta-test") == ["a.py"]
+    assert seen == [["git", "diff", "--name-only", "origin/beta-test...HEAD"]]
 
 
 def test_get_changed_files_empty(monkeypatch):
@@ -81,7 +94,7 @@ def test_get_changed_files_empty(monkeypatch):
         return result
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    result = get_changed_files()
+    result = get_changed_files("main")
     assert result == []
 
 
@@ -93,5 +106,5 @@ def test_get_changed_files_git_error(monkeypatch):
         return result
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    result = get_changed_files()
+    result = get_changed_files("main")
     assert result == []

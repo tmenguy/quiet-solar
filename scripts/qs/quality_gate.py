@@ -876,19 +876,19 @@ _SEED_STATE_SKIPPED = "skipped"
 # correctly selects 0 tests for a no-op re-run (and only a small subset for
 # a single-file edit); without accumulation, pytest-cov would erase
 # `.coverage` and emit a report covering only THIS run, so any line changed
-# vs origin/main but not re-exercised this run would read as uncovered and
+# vs origin/<base> but not re-exercised this run would read as uncovered and
 # diff-cover would FAIL spuriously. Accumulation keeps prior coverage so the
 # changed-line verdict stays correct while the run stays fast. The data is
 # reset only on a fresh select-all baseline (see `_reset_coverage_data`).
 COVERAGE_DATA = REPO_ROOT / ".coverage"
 
-# QS-276 review-fix S1: cap the inner-loop `git fetch origin main` so a
+# QS-276 review-fix S1: cap the inner-loop `git fetch origin <base>` so a
 # dead/slow remote degrades to a stale base + warning instead of hanging
 # the gate. CI re-fetches authoritatively, so a short bound is safe.
 _FETCH_TIMEOUT_SECONDS = 15.0
 
-# QS-290 (S-7): skip the `--impacted` `git fetch origin main` when the
-# per-worktree `FETCH_HEAD` marker shows `origin/main` was fetched more
+# QS-290 (S-7): skip the `--impacted` `git fetch origin <base>` when the
+# per-worktree `FETCH_HEAD` marker shows `origin/<base>` was fetched more
 # recently than this. Repeat inner-loop runs within a TDD burst re-fetch the
 # same ref for nothing.
 #
@@ -896,7 +896,7 @@ _FETCH_TIMEOUT_SECONDS = 15.0
 # set is a SUPERSET — a TTL hit can turn a PASS into a FAIL, never a FAIL into
 # a PASS. (Not turned into a test: that is a property of git's merge-base
 # semantics, so any such test would assert the mock.) After a force-push of
-# main the stale ref may not be an ancestor at all, but the window is 10
+# the base the stale ref may not be an ancestor at all, but the window is 10
 # minutes and the existing code already tolerates a stale base when a fetch
 # fails — so this is not a new class of risk.
 _FETCH_TTL_SECONDS = 600.0
@@ -955,11 +955,74 @@ def _is_ci() -> bool:
 
 # QS-290 S-7: `FETCH_HEAD`'s last field for a fetched branch is
 # `branch '<name>' of <remote-url>`, tab-separated after the sha and an optional
-# `not-for-merge` flag. Verified against real git for `git fetch origin main`,
-# `git fetch origin <other>`, `git fetch upstream main`, and a bare
-# `git fetch origin` (which lists main plus `not-for-merge` siblings). Kept in
-# sync with the branch `_fetch_origin_main` actually fetches.
-_FETCH_HEAD_MAIN_FIELD = "branch 'main' of "
+# `not-for-merge` flag. Verified against real git for `git fetch origin <base>`,
+# `git fetch origin <other>`, `git fetch upstream <base>`, and a bare
+# `git fetch origin` (which lists the base plus `not-for-merge` siblings). Kept in
+# sync with the branch `_fetch_base` actually fetches: the gate's base (QS-540).
+def _fetch_head_field(base: str) -> str:
+    return f"branch '{base}' of "
+
+
+# QS-540 D15: the gate's base branch, resolved once per run (`_gate_base`), and the
+# labels of the task's issue, read at most once per process and shared by the base
+# and the lane check (`_fetch_lane_labels`).
+_GATE_BASE: str | None = None
+_LANE_LABELS: dict[tuple[int, str], list[str] | None] = {}
+
+
+def _gate_base() -> str:
+    """The branch the gate diffs against, resolved once per process (`_resolve_gate_base`)."""
+    global _GATE_BASE  # noqa: PLW0603 - one base per run
+    if _GATE_BASE is None:
+        _GATE_BASE = _resolve_gate_base()
+    return _GATE_BASE
+
+
+def _resolve_gate_base() -> str:
+    """QS-540 D15: `$GITHUB_BASE_REF` when set and not empty (CI on a PR); else the
+    `base:` label of the issue of a task branch; else the project's setting
+    `base_branch` — on a non-task branch, with no `base:` label, or, with a warning,
+    when the task's names or labels cannot be read or hold two or an invalid `base:`
+    label; else, with a warning, when the setting cannot be read, the default base.
+
+    The siblings are imported here, not at load time: a gate copied without its
+    siblings must still load (tests/test_quality_gate.py).
+    """
+    ci_base = os.environ.get("GITHUB_BASE_REF", "").strip()
+    if ci_base:
+        return ci_base
+    import project_settings  # type: ignore[import-not-found]  # noqa: PLC0415
+    import task_base  # type: ignore[import-not-found]  # noqa: PLC0415
+    import task_names  # type: ignore[import-not-found]  # noqa: PLC0415
+
+    labelled, problem = None, None
+    main = project_settings.main_checkout_of(REPO_ROOT)
+    try:
+        names = task_names.names(REPO_ROOT)
+        resolved = _resolve_lane_issue()
+    except project_settings.SettingsError as exc:
+        names, resolved, problem = None, None, f"the task's names cannot be read ({exc})"
+    if names is not None and resolved is not None:
+        issue, branch = resolved
+        labels = _fetch_lane_labels(issue, branch)
+        if labels is None:
+            problem = f"the labels of issue #{issue} could not be read"
+        else:
+            try:
+                labelled = task_base.from_labels(labels, names)
+            except task_base.TaskBaseError as exc:
+                problem = f"the labels of issue #{issue} give no base ({exc})"
+    if labelled is not None:
+        return labelled
+    try:
+        # Names that cannot be read leave the task-branch check out: the same file gives the setting.
+        base = project_settings.base_branch(main) if names is None else task_base.setting(main, names)
+    except project_settings.SettingsError as exc:
+        base = project_settings.DEFAULT_BASE_BRANCH
+        problem = f"the project's setting base_branch cannot be read ({exc})"
+    if problem is not None:
+        _emit("base", f"warning: {problem} — diffing against origin/{base}")
+    return base
 
 
 def _normalize_remote_url(url: str) -> str:
@@ -976,33 +1039,33 @@ def _normalize_remote_url(url: str) -> str:
     return trimmed[: -len(".git")] if trimmed.endswith(".git") else trimmed
 
 
-def _fetch_head_records_origin_main(marker: Path) -> bool:
-    """True iff `FETCH_HEAD` records a fetch that brought **origin's** `main` down.
+def _fetch_head_records_origin_base(marker: Path) -> bool:
+    """True iff `FETCH_HEAD` records a fetch that brought **origin's** base branch down (QS-540: the gate's base).
 
     `FETCH_HEAD` records the last fetch of *anything*. `gh pr checkout <n>`
     (fetches `refs/pull/N/head`), `git fetch origin <other-branch>`, an editor
     plugin fetching tags — each rewrites the marker without advancing
-    `origin/main`. A fresh mtime alone therefore cannot support the claim the
+    `origin/<base>`. A fresh mtime alone therefore cannot support the claim the
     skip line makes, and the "staleness is bounded at 10 minutes" argument
     justifying the whole TTL would not hold.
 
     The REMOTE matters too, not just the branch name: matching only the
-    `branch 'main' of ` prefix accepted any remote's main. Verified in a
-    two-remote clone — after `git fetch upstream main` the marker reads
-    `branch 'main' of …/upstream` while `origin/main`, the ref the base ladder
+    `branch '<base>' of ` prefix accepted any remote's base. Verified in a
+    two-remote clone — after `git fetch upstream <base>` the marker reads
+    `branch '<base>' of …/upstream` while `origin/<base>`, the ref the base ladder
     actually resolves, was never fetched and may be arbitrarily stale. That is
     the standard fork workflow (`origin` = fork, `upstream` = canonical). The URL
     is already in the field being parsed, so checking it costs one cheap
     `git remote get-url`.
 
-    `main` flagged `not-for-merge` still counts — the ref came down, which is all
+    The base flagged `not-for-merge` still counts — the ref came down, which is all
     the TTL needs. Any probe failure, unreadable marker, or absent `origin`
     returns False, i.e. "fetch as usual".
 
-    (Keying the TTL on `refs/remotes/origin/main`'s mtime instead was rejected on
+    (Keying the TTL on the mtime of the base's remote-tracking ref instead was rejected on
     measurement: after a clone that ref is PACKED, so the loose path does not
     exist at all, and even when loose git does not rewrite it when a fetch finds
-    no new commits. A quiet main is the common case, so that marker would make
+    no new commits. A quiet base is the common case, so that marker would make
     the TTL never hit and delete the feature's entire benefit.)
     """
     remote = _run(["git", "remote", "get-url", "origin"])
@@ -1011,21 +1074,22 @@ def _fetch_head_records_origin_main(marker: Path) -> bool:
     origin_url = _normalize_remote_url(remote.stdout)
     if not origin_url:
         return False
+    wanted = _fetch_head_field(_gate_base())
     try:
         content = marker.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False
     for line in content.splitlines():
         field = line.split("\t")[-1].strip()
-        if not field.startswith(_FETCH_HEAD_MAIN_FIELD):
+        if not field.startswith(wanted):
             continue
-        if _normalize_remote_url(field[len(_FETCH_HEAD_MAIN_FIELD) :]) == origin_url:
+        if _normalize_remote_url(field[len(wanted) :]) == origin_url:
             return True
     return False
 
 
 def _fetch_head_age() -> float | None:
-    """Age in seconds since `origin/main` was last fetched, or None if unknown.
+    """Age in seconds since `origin/<base>` was last fetched, or None if unknown.
 
     QS-290 (S-7). The marker path is resolved via
     `git rev-parse --git-path FETCH_HEAD` rather than hardcoded: in a LINKED
@@ -1046,8 +1110,8 @@ def _fetch_head_age() -> float | None:
       retrying even seconds after connectivity returned. The TTL would have
       switched OFF the very warning QS-276 S1 added to keep a failed fetch
       observable;
-    - a marker that records a fetch of something other than **origin's** `main`
-      (see `_fetch_head_records_origin_main`);
+    - a marker that records a fetch of something other than **origin's** base
+      (see `_fetch_head_records_origin_base`);
     - **a future mtime**. The previous
       `max(0.0, …)` clamped an impossible timestamp to age 0.0, skipping the
       fetch for the entire duration of the skew rather than for 10 minutes —
@@ -1068,7 +1132,7 @@ def _fetch_head_age() -> float | None:
         return None
     if stat.st_size == 0:
         return None
-    if not _fetch_head_records_origin_main(marker):
+    if not _fetch_head_records_origin_base(marker):
         return None
     age = time.time() - stat.st_mtime
     if age < 0:
@@ -1081,47 +1145,48 @@ def _fmt_fetch_age(age: float) -> str:
     return f"{int(age)}s" if age < 60 else f"{int(age // 60)}m"
 
 
-def _fetch_origin_main() -> None:
-    """Best-effort `git fetch origin main`, warning on failure.
+def _fetch_base() -> None:
+    """Best-effort `git fetch origin <base>` (the gate's base), warning on failure.
 
-    Ignore failure — an offline dev still resolves a local `main` or the
+    Ignore failure — an offline dev still resolves a local base or the
     upstream merge-base. QS-276 review-fix S1: bound the fetch so a hung/slow
     remote can't block the sub-15s inner loop, and WARN on a non-zero result so
     a silently-failed fetch (offline / timeout) — which leaves a stale
-    `origin/main` whose changed-line set may diverge from CI's — is observable
+    `origin/<base>` whose changed-line set may diverge from CI's — is observable
     instead of pretending the base was fetched fresh.
     """
-    fetch = _run(["git", "fetch", "origin", "main"], timeout=_FETCH_TIMEOUT_SECONDS)
+    base = _gate_base()
+    fetch = _run(["git", "fetch", "origin", base], timeout=_FETCH_TIMEOUT_SECONDS)
     if fetch.returncode != 0:
         _emit(
             "impacted",
-            "warning: `git fetch origin main` failed/timed out — diff base may be stale vs CI",
+            f"warning: `git fetch origin {base}` failed/timed out — diff base may be stale vs CI",
         )
 
 
 def _resolve_diff_base() -> str | None:
-    """Resolve the `--impacted` diff base: fetch `origin/main`, then walk the ladder.
+    """Resolve the `--impacted` diff base: fetch `origin/<base>`, then walk the ladder.
 
-    `origin/main` is fetched first so the local changed-line set matches
+    `origin/<base>` is fetched first so the local changed-line set matches
     CI's. Returns the resolved ref / sha, or None when nothing resolves
     (offline / fresh worktree with no upstream); the caller then warns and
     skips the diff-coverage check. The base is live git, independent of the
     seeded `.testmondata`.
 
-    The fetch is TTL-cached on when `origin/main` was last fetched. If the
+    The fetch is TTL-cached on when `origin/<base>` was last fetched. If the
     base then fails to resolve, the fetch is retried ONCE — a skipped fetch
     must never be the reason we give up.
     """
     age = _fetch_head_age()
     if age is not None and age < _FETCH_TTL_SECONDS:
         skipped_fetch = True
-        _emit("impacted", f"diff base: fetch skipped (origin/main fetched {_fmt_fetch_age(age)} ago)")
+        _emit("impacted", f"diff base: fetch skipped (origin/{_gate_base()} fetched {_fmt_fetch_age(age)} ago)")
     else:
         skipped_fetch = False
-        _fetch_origin_main()
+        _fetch_base()
     base = _resolve_base_ladder()
     if base is None and skipped_fetch:
-        _fetch_origin_main()
+        _fetch_base()
         # The first walk already emitted any shallow-clone warning;
         # repeating it for the same invocation is noise.
         base = _resolve_base_ladder(warn=False)
@@ -1132,17 +1197,18 @@ def _resolve_diff_base() -> str | None:
 
 
 def _resolve_base_ladder(warn: bool = True) -> str | None:
-    """Walk `origin/main` → `main` → upstream merge-base; no fetching.
+    """Walk `origin/<base>` → `<base>` → upstream merge-base, `<base>` the gate's base (QS-540); no fetching.
 
     The one base ladder: the diff-coverage base (`_resolve_diff_base`) and
     the change set (`_change_set`) both come from it.
 
     A candidate ref is only accepted if it shares a merge-base with HEAD: a
-    shallow clone can resolve `origin/main` to a commit with no common
+    shallow clone can resolve `origin/<base>` to a commit with no common
     ancestor, which would diff against unrelated history. `warn=False`
     silences the warning about such a ref.
     """
-    for ref in ("origin/main", "main"):
+    base = _gate_base()
+    for ref in (f"origin/{base}", base):
         if _run(["git", "rev-parse", "--verify", ref]).returncode != 0:
             continue
         if _run(["git", "merge-base", ref, "HEAD"]).returncode == 0:
@@ -1160,7 +1226,7 @@ def _resolve_base_ladder(warn: bool = True) -> str | None:
 
 
 def _change_set(*, untracked: bool) -> list[str] | None:
-    """Every path this branch changes against its merge-base with main, or None when git cannot say.
+    """Every path this branch changes against its merge-base with the gate's base, or None when git cannot say.
 
     The one change-set function. `--impacted` asks with `untracked=True`:
     diff-cover scores untracked files (`--include-untracked`), so they
@@ -1183,13 +1249,13 @@ def _change_set(*, untracked: bool) -> list[str] | None:
     4. `git ls-files --others --exclude-standard` — untracked files, on
        request.
 
-    Scoping every rung to the merge-base (rather than to main's tip) keeps
-    main's own commits since the fork out of the set.
+    Scoping every rung to the merge-base (rather than to the base's tip) keeps
+    the base's own commits since the fork out of the set.
 
     The merge-base is computed before `_resolve_diff_base`'s fetch, so it
     can differ from the one diff-cover uses later. An advance of
-    `origin/main` only shrinks the post-fetch changed set; a force-push of
-    `main` can grow it, which is rare and bounded.
+    `origin/<base>` only shrinks the post-fetch changed set; a force-push of
+    the base can grow it, which is rare and bounded.
 
     **NUL-delimited, never line-delimited.** `core.quotePath` C-quotes
     non-ASCII paths and wraps them in double quotes, so such a path would
@@ -1403,11 +1469,13 @@ _GATE_SOURCES = frozenset(
         "scripts/qs/ci_reconcile_shards.py",
         "scripts/qs/task_names.py",
         "scripts/qs/project_settings.py",
+        "scripts/qs/task_base.py",
         "tests/test_quality_gate.py",
     }
 )
 _HARNESS_TESTS = "tests/qs"
 _PREFIX_GUARD_TESTS = "tests/qs/test_task_names.py"
+_BASE_GUARD_TESTS = "tests/qs/test_base_branch_guard.py"
 _GATE_TESTS = "tests/test_quality_gate.py"
 _UI_ASSETS_PREFIX = "custom_components/quiet_solar/ui/"
 _UI_ASSETS_TESTS = "tests/test_dashboard_rendering.py"
@@ -1425,8 +1493,9 @@ def _impacted_extra_test_paths(paths: list[str] | None) -> list[str]:
       which reads them all;
     - a dashboard template or card resource under `ui/` →
       `tests/test_dashboard_rendering.py`;
-    - a script under `scripts/qs/` → `tests/qs/test_task_names.py`, whose
-      prefix guard reads every script as text (none when `tests/qs` runs).
+    - a script under `scripts/qs/` → `tests/qs/test_task_names.py` and
+      `tests/qs/test_base_branch_guard.py`, whose prefix and base guards read
+      every script as text (none when `tests/qs` runs).
 
     And one file the testmon pass ignores by path: a change to the gate's
     own sources → `tests/test_quality_gate.py`.
@@ -1440,7 +1509,7 @@ def _impacted_extra_test_paths(paths: list[str] | None) -> list[str]:
     if any(targets.classify(p) == "factory" or p.startswith("docs/agents/") for p in non_py):
         extra.append(_HARNESS_TESTS)
     elif any(p.startswith("scripts/qs/") and p.endswith(".py") for p in paths):
-        extra.append(_PREFIX_GUARD_TESTS)
+        extra += [_PREFIX_GUARD_TESTS, _BASE_GUARD_TESTS]
     if any(p in _GATE_SOURCES for p in paths):
         extra.append(_GATE_TESTS)
     if any(p.startswith(_UI_ASSETS_PREFIX) for p in non_py):
@@ -1580,8 +1649,18 @@ def _fetch_lane_labels(issue: int, branch: str) -> list[str] | None:
     """The issue's label names, TTL-cached; None = `gh` unavailable/failed.
 
     ONLY complete declarations are cached, so a backfill-then-re-run can
-    never be re-failed by a stale cache.
+    never be re-failed by a stale cache. The answer, a failure included, is
+    kept for the rest of the process (QS-540 D15): the gate's base and the
+    lane check read the labels once.
     """
+    key = (issue, branch)
+    if key not in _LANE_LABELS:
+        _LANE_LABELS[key] = _read_lane_labels(issue, branch)
+    return _LANE_LABELS[key]
+
+
+def _read_lane_labels(issue: int, branch: str) -> list[str] | None:
+    """`_fetch_lane_labels` without the process's memo."""
     cached = _read_lane_label_cache(issue, branch)
     if cached is not None:
         return cached
@@ -1924,7 +2003,7 @@ def _build_testmon_cmd() -> list[str]:
         # QS-278: accumulate coverage across inner-loop runs. testmon
         # reselects 0 tests for a no-op re-run and only an edit's subset for
         # an incremental change; `--cov-append` keeps the prior runs'
-        # coverage so the diff-cover changed-line verdict (vs origin/main)
+        # coverage so the diff-cover changed-line verdict (vs origin/<base>)
         # stays correct without re-running the whole impacted set every
         # time. The data is reset on a fresh select-all baseline so it can't
         # grow stale across unrelated branch states.
@@ -1974,7 +2053,7 @@ def _emit_reseed_guidance() -> None:
 
     QS-276 review-fix SF-B (#04): the previous "baseline stale" branch was
     removed. diff-cover's pinned default uses three-dot range notation
-    (`merge-base(base, HEAD)...HEAD`), so an advanced `origin/main` does
+    (`merge-base(base, HEAD)...HEAD`), so an advanced `origin/<base>` does
     NOT inflate the changed-line set — the staleness false-FAIL it guarded
     against cannot occur, and the branch only mislabeled genuine
     uncovered-line failures. This single hint remains useful because
@@ -2119,7 +2198,7 @@ def _run_impacted_pass(base: str) -> tuple[str, bool]:
     sys.stdout.flush()
     if dc.returncode != 0:
         # SF-B (#04): the "baseline stale" branch was removed (diff-cover's
-        # three-dot range means an advanced origin/main can't inflate the
+        # three-dot range means an advanced origin/<base> can't inflate the
         # changed-line set, so that scenario never occurs). A non-zero,
         # non-timeout diff-cover is a changed-line coverage gap — possibly a
         # testmon/coverage desync (self-heal-retriable) or a genuine gap.

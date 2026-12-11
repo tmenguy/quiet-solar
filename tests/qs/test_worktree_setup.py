@@ -1,6 +1,6 @@
 """Real-git tests for ``scripts/worktree-setup.sh``.
 
-The ``QS_<N>`` task path: a branch cut from ``origin/main``, published with an
+The ``QS_<N>`` task path: a branch cut from ``origin/<base>``, published with an
 upstream, the worktree seeded from the main checkout; a re-run is a no-op.
 
 The fixture is a bare ``origin`` plus a clone holding a copy of the script,
@@ -107,26 +107,32 @@ def test_a_stale_directory_is_reported_rebuilt(repo: Repo) -> None:
         [],
         ["x"],
         ["QS_42"],
-        ["x", "<dir>"],
-        ["QS_42", "relative/dir"],
-        ["QS_42", "<dir>", "x"],
-        ["42", "<dir>"],
-        ["QS-42", "<dir>"],
-        ["QS_", "<dir>"],
-        ["_42", "<dir>"],
-        ["QS_42x", "<dir>"],
-        ["4QS_42", "<dir>"],
-        ["QS_4 2", "<dir>"],
+        ["QS_42", "<dir>"],
+        ["QS_42", "<dir>", "main", "x"],
+        ["x", "<dir>", "main"],
+        ["QS_42", "relative/dir", "main"],
+        ["42", "<dir>", "main"],
+        ["QS-42", "<dir>", "main"],
+        ["QS_", "<dir>", "main"],
+        ["_42", "<dir>", "main"],
+        ["QS_42x", "<dir>", "main"],
+        ["4QS_42", "<dir>", "main"],
+        ["QS_4 2", "<dir>", "main"],
+        ["QS_42", "<dir>", "a..b"],
+        ["QS_42", "<dir>", "-x"],
+        ["QS_42", "<dir>", "@{-1}"],
+        ["QS_42", "<dir>", ""],
     ],
 )
 def test_usage_errors(repo: Repo, args: list[str]) -> None:
-    """QS-514 AC-7, QS-519 AC-6: the first argument is a task branch, the directory a required absolute path;
-    nothing is created on a usage error."""
+    """QS-514 AC-7, QS-519 AC-6, QS-540: the first argument is a task branch, the directory a required absolute
+    path, the base a branch name; nothing is created on a usage error."""
     given = repo.root / "given"
     res = repo.run(*[str(given) if arg == "<dir>" else arg for arg in args])
     assert res.returncode == 1, res.stdout + res.stderr
-    if args[1:] == ["<dir>"]:  # a good directory: the branch is what is refused
+    if "relative/dir" not in args:  # a good directory: the count, the branch or the base is what is refused
         assert res.stdout.startswith("Usage: "), res.stdout
+        assert "<base>" in res.stdout
     assert not repo.worktrees.exists()
     assert not given.exists()
     assert not (repo.clone / "relative").exists()
@@ -414,3 +420,52 @@ def test_a_failed_content_check_removes_nothing(repo: Repo) -> None:
     assert f"Error: could not list the content of {listed}." in res.stderr.splitlines(), res.stderr
     assert (old / "__pycache__").is_dir()
     assert _listed(repo, "QS_42") == [listed]
+
+
+# --------------------------------------------------------------------------- #
+# QS-540 — the task's base
+# --------------------------------------------------------------------------- #
+
+
+def test_a_new_branch_starts_from_the_base(repo: Repo) -> None:
+    """AC-2, AC-3: a new branch is cut from ``origin/<base>``, which no local branch needs to hold."""
+    (repo.clone / "INTEGRATION.md").write_text("on integration\n")
+    repo.git("checkout", "-q", "-b", "integration")
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "-m", "integration")
+    repo.git("push", "-q", "origin", "integration")
+    repo.git("checkout", "-q", "main")
+    repo.git("branch", "-q", "-D", "integration")
+    res = repo.setup("QS_42", base="integration")
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = repo.worktrees / "QS_42"
+    assert (wt / "INTEGRATION.md").exists()
+    tip = repo.git("rev-parse", "origin/integration").stdout.strip()
+    assert repo.git("merge-base", "HEAD", "origin/integration", cwd=wt).stdout.strip() == tip
+    assert upstream(repo, wt) == "origin/QS_42"
+
+
+def test_the_divergence_warning_names_the_base(repo: Repo) -> None:
+    """D9: an existing branch is compared with ``origin/<base>``."""
+    repo.git("push", "-q", "origin", "main:integration")
+    repo.git("checkout", "-q", "-b", "QS_42")
+    (repo.clone / "X.md").write_text("x\n")
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "-m", "x")
+    repo.git("checkout", "-q", "main")
+    (repo.clone / "Y.md").write_text("y\n")
+    repo.git("checkout", "-q", "-b", "other")
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "-m", "y")
+    repo.git("push", "-q", "origin", "other:integration", "--force")
+    repo.git("checkout", "-q", "main")
+    res = repo.setup("QS_42", base="integration")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "Warning: Branch QS_42 has diverged from origin/integration." in res.stdout
+
+
+def test_no_warning_on_a_branch_that_holds_its_base(repo: Repo) -> None:
+    repo.git("branch", "QS_42")
+    res = repo.setup("QS_42")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "diverged" not in res.stdout

@@ -46,6 +46,8 @@ for each agent (its `model` replaces the context's override). A
 | `project_prefix` | the project's prefix (`project_prefix` of `.qs/settings.json`, `QS` here): the name of the pipeline, and of heredoc markers (`[[ project_prefix ]]_LEDGER`) |
 | `branch_form`, `ref_form` | the placeholders `<prefix>_<N>` and `<prefix>-<N>` built from the project's prefix (`QS_<N>`, `QS-<N>` here), for prose about any task |
 | `parent_story_form` | `docs/stories/<prefix>-<parent>.story.md`, from the project's prefix |
+| `base_branch` | the task's base branch (QS-540): the bound task's `base:<branch>` label, else the project's setting `base_branch` (`main` here); the setting when the render is unbound or the labels could not be read. A template never writes `main` itself ([project-settings.md](project-settings.md)) |
+| `base_ref` | `origin/<base_branch>`, for the diffs and the reads of the base |
 | `model` | per agent, the model id the policy resolves (or the caller's override) |
 | `effort` | per agent, the thinking effort of its model class, or `None` |
 | `stem`, `template` | the agent's name (`qs-<name>`) and its template's file name |

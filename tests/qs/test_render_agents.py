@@ -306,6 +306,8 @@ def _synthetic_context(tmp_path: Path, **over) -> dict:
         "task_branch": "QS_<N>",
         "task_worktree": "<worktree>",
         "task_story": "docs/stories/QS-<N>.story.md",
+        "base_branch": "main",
+        "base_ref": "origin/main",
         "model": "inherit",
         "facts_state": "unbound",
     }
@@ -939,3 +941,130 @@ def test_bad_settings_are_a_render_error(git_main: Path) -> None:
     with pytest.raises(r.RenderError) as exc:
         r.build_render_context(git_main, fetch=False)
     assert str(path) in str(exc.value)
+
+
+# ---------------------------------------------------------------------------
+# QS-540 — the task's base branch
+# ---------------------------------------------------------------------------
+
+
+def test_the_default_base_is_main(tmp_path: Path) -> None:
+    """AC-1: the shipped setting and no label give ``origin/main``."""
+    bound = r.build_render_context(tmp_path, bound=True, issue=7, title="T", labels=["kind:bug"], fetch=False)
+    unbound = r.build_render_context(tmp_path, bound=False, fetch=False)
+    for ctx in (bound, unbound):
+        assert (ctx["base_branch"], ctx["base_ref"]) == ("main", "origin/main")
+
+
+def test_the_label_gives_the_base(tmp_path: Path) -> None:
+    """AC-3: a bound render reads the issue's ``base:`` label."""
+    ctx = r.build_render_context(
+        tmp_path, bound=True, issue=7, title="T", labels=["kind:bug", "base:integration"], fetch=False
+    )
+    assert (ctx["base_branch"], ctx["base_ref"]) == ("integration", "origin/integration")
+
+
+def test_the_setting_gives_the_base(tmp_path: Path) -> None:
+    """AC-2: the setting, given or read, is the base of a task with no label and of an unbound render."""
+    bound = r.build_render_context(
+        tmp_path, bound=True, issue=7, title="T", labels=[], fetch=False, setting="beta-test"
+    )
+    unbound = r.build_render_context(tmp_path, bound=False, fetch=False, setting="beta-test")
+    labelled = r.build_render_context(
+        tmp_path, bound=True, issue=7, title="T", labels=["base:integration"], fetch=False, setting="beta-test"
+    )
+    assert bound["base_ref"] == "origin/beta-test"
+    assert unbound["base_ref"] == "origin/beta-test"
+    assert labelled["base_ref"] == "origin/integration"
+
+
+def test_an_unbound_render_ignores_the_labels(tmp_path: Path) -> None:
+    ctx = r.build_render_context(tmp_path, bound=False, labels=["base:integration"], fetch=False, setting="beta-test")
+    assert ctx["base_branch"] == "beta-test"
+
+
+def test_a_failed_lookup_uses_the_setting(tmp_path: Path, monkeypatch) -> None:
+    """The labels could not be read: the setting, and next_step's lookup_failed warning."""
+    monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_7")
+    monkeypatch.setattr(r.context_mod, "fetch_issue_fields", lambda issue: {"title": "", "labels": [], "body": ""})
+    ctx = r.build_render_context(tmp_path, setting="beta-test")
+    assert ctx["facts_state"] == "lookup_failed"
+    assert ctx["base_branch"] == "beta-test"
+
+
+@pytest.mark.parametrize("labels", [["base:a", "base:b"], ["base:a..b"], ["base:QS_12"]])
+def test_bad_base_labels_are_a_render_error(tmp_path: Path, labels: list[str]) -> None:
+    with pytest.raises(r.RenderError) as exc:
+        r.build_render_context(tmp_path, bound=True, issue=7, title="T", labels=labels, fetch=False)
+    assert labels[0] in str(exc.value)
+
+
+@pytest.mark.real_task_base
+def test_the_render_reads_the_setting_of_the_main_checkout(git_main: Path) -> None:
+    from tests.qs.conftest import write_settings
+
+    write_settings(git_main, {"base_branch": "beta-test"})
+    ctx = r.build_render_context(git_main, bound=False, fetch=False)
+    assert ctx["base_ref"] == "origin/beta-test"
+
+
+@pytest.mark.real_task_base
+def test_the_render_outside_a_repository_uses_main(tmp_path: Path) -> None:
+    ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
+    assert ctx["base_branch"] == "main"
+
+
+@pytest.mark.real_task_base
+@pytest.mark.parametrize("content", [{"base_branch": "a..b"}, {"base_branch": "QS_12"}])
+def test_a_bad_setting_is_a_render_error(git_main: Path, content: dict) -> None:
+    from tests.qs.conftest import write_settings
+
+    path = write_settings(git_main, content)
+    with pytest.raises(r.RenderError) as exc:
+        r.build_render_context(git_main, bound=False, fetch=False)
+    assert str(path) in str(exc.value)
+
+
+def test_the_real_templates_name_the_base(tmp_path: Path) -> None:
+    """AC-2, AC-3: every rendered agent names the task's base, none ``origin/main`` for another base."""
+    ctx = r.build_render_context(
+        tmp_path,
+        bound=True,
+        issue=7,
+        title="T",
+        labels=["kind:feature", "target:factory"],
+        fetch=False,
+        setting="beta-test",
+    )
+    out = tmp_path / "out"
+    r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
+    texts = {f.name: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
+    assert [name for name, text in texts.items() if "origin/main" in text] == []
+    assert "git diff origin/beta-test...HEAD" in texts["qs-implement-setup-task.md"]
+    assert "git fetch origin beta-test" in texts["qs-create-plan.md"]
+    assert "git show origin/beta-test:docs/stories/QS-<parent>.story.md" in texts["qs-create-plan.md"]
+
+
+def test_the_real_templates_name_main_by_default(tmp_path: Path) -> None:
+    ctx = r.build_render_context(
+        tmp_path, bound=True, issue=7, title="T", labels=["kind:feature", "target:factory"], fetch=False
+    )
+    out = tmp_path / "out"
+    r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
+    text = (out / ".claude" / "agents" / "qs-implement-setup-task.md").read_text()
+    assert "git diff origin/main...HEAD" in text
+
+
+@pytest.mark.real_task_base
+def test_the_cli_stops_on_a_bad_setting(git_main: Path, capsys) -> None:
+    import json
+
+    from tests.qs.conftest import write_settings
+
+    path = write_settings(git_main, {"base_branch": "a..b"})
+    with pytest.raises(SystemExit) as exc:
+        r.main(["--work-dir", str(git_main)])
+    assert exc.value.code == 2
+    data = json.loads(capsys.readouterr().out)
+    assert data["error"] == "bad project settings"
+    assert data["detail"].startswith(str(path))

@@ -240,3 +240,9 @@ def test_jobs_that_install_packages_drop_their_credentials(job_name: str) -> Non
     assert checkouts
     for step in checkouts:
         assert step["with"]["persist-credentials"] is False
+
+
+def test_the_quality_gate_runs_on_prs_to_every_branch() -> None:
+    """QS-540 AC-9: no ``branches`` filter, the event types kept."""
+    trigger = _load("pr-quality.yml")[True]["pull_request"]  # YAML 1.1 reads the key `on` as true
+    assert trigger == {"types": ["opened", "synchronize", "reopened"]}

@@ -34,8 +34,10 @@ One of:
   one).
 
 Options passed through to the script: `--no-worktree` (branch only, no
-session) and, with `--issue N`, `--despite-blockers`. The script refuses
-impossible combinations (exit 2); show its `detail`.
+session), `--base <branch>` (the task's base branch, when it is not the
+project's default; it must exist on origin) and, with `--issue N`,
+`--despite-blockers`. The script refuses impossible combinations and a
+bad base (exit 2); show its `detail`.
 
 ## 1. Work out the proposal
 
@@ -64,7 +66,11 @@ and start the `<phase word>` session?"** — the phase word is
 `[[ phase_words["diagnose-task"] ]]` for `bug` · `product` and
 `[[ phase_words["create-plan"] ]]` otherwise. Options `Set it up` ·
 `Change something`. With `--no-worktree` leave the session out of the
-question: no session is started.
+question: no session is started. When the request gives `--base
+<branch>`, add "on base `<base>`" after the lane: "Set up as `<kind>` ·
+`<target>` on base `<base>`, …". Without it, say nothing of the base:
+the script's `Base:` line shows a base that is not the project's
+default.
 
 - `Set it up` is the user's yes to the setup **and** to the session: run
   step 3, with no second question.
@@ -93,7 +99,13 @@ the script would pick anew):
 python scripts/qs/setup_task.py <N> --short-name "<short name>"
 ```
 
-Add `--no-worktree` or `--despite-blockers` when the request has them.
+Add `--no-worktree` or `--despite-blockers` when the request has them,
+and the request's `--base <branch>` to either command:
+
+```bash
+python scripts/qs/setup_task.py <N> --short-name "<short name>" --base <branch>
+```
+
 Give the command a timeout of 300000 ms: it starts the next session.
 
 ## 4. Read the result

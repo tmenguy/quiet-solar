@@ -16,7 +16,7 @@ rules) at the start of a session. Everything else is read on demand:
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |
-| [project-settings.md](project-settings.md) | you change where the task worktrees go or the prefix of the task names, or add a project setting (`.qs/settings.json`) |
+| [project-settings.md](project-settings.md) | you change where the task worktrees go, the prefix of the task names or the base branch of the tasks, or add a project setting (`.qs/settings.json`) |
 
 ## Sources of truth
 
@@ -51,6 +51,19 @@ rules) at the start of a session. Everything else is read on demand:
   `[QS-17]`, `QS-17.story.md`, `QS-17.2.md`, `.qs/review/QS-17`),
   which the guard flags. `task_names.py` is the one file outside the
   check.
+- No script under `scripts/qs/` (but `project_settings.py`, its one
+  home, and `release.py`, which ships the default base), no agent
+  template and not `scripts/worktree-setup.sh` names the base branch:
+  `main` and `master` are the constants `DEFAULT_BASE_BRANCH` and
+  `ALWAYS_PROTECTED` of `project_settings.py`. A task's base is its
+  issue's `base:<branch>` label, else the setting `base_branch`
+  ([project-settings.md](project-settings.md)), read through
+  `scripts/qs/task_base.py` or the render variables `base_branch` and
+  `base_ref`. The gate enforces it on every line, comments included
+  (`tests/qs/test_base_branch_guard.py`): no `origin/main`, no quoted
+  `"main"`, no range `main..` or `...main`, no `origin main`, and in the
+  shell script and the templates no line that holds `git` or `gh` and
+  the word `main` ("the main checkout" stays allowed).
 - How such a file writes about a task name, from now on (no existing
   message changes): a docstring, a comment, a message or a `--help`
   text that describes the shape of a task name writes the placeholder

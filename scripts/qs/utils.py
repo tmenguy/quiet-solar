@@ -268,9 +268,13 @@ def detect_risk_level(changed_files: list[str]) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def get_changed_files() -> list[str]:
-    """Return files changed in this branch vs ``main``."""
-    result = run_git(["diff", "--name-only", "main...HEAD"], check=False)
+def get_changed_files(base: str) -> list[str]:
+    """Return the files changed in this branch since it left ``origin/<base>``; ``[]`` when git fails.
+
+    ``origin/<base>``, not the local ``<base>`` (QS-540 D9): a base such as
+    ``integration`` usually has no local branch.
+    """
+    result = run_git(["diff", "--name-only", f"origin/{base}...HEAD"], check=False)
     if result.returncode != 0:
         return []
     return [f for f in result.stdout.strip().split("\n") if f]

@@ -250,3 +250,56 @@ def test_a_gone_current_directory_stops_the_finish(
     assert out["status"] == "error"
     assert out["error"] == "directory not found"
     assert "current directory" in out["detail"]
+
+
+# --------------------------------------------------------------------------- #
+# QS-540 AC-6 — a base the settings cannot give stops the scripts that read it
+# --------------------------------------------------------------------------- #
+
+BAD_BASE = [
+    pytest.param("settings.json", {"project_prefix": "ZZ", "base_branch": "a..b"}, id="tracked-bad-value"),
+    pytest.param("settings.json", {"project_prefix": "ZZ", "base_branch": "ZZ_3"}, id="tracked-task-branch"),
+    pytest.param("settings.local.json", {"base_branch": "main"}, id="local-key"),
+]
+BASE_READERS = ["create_pr.py", "review_ledger.py", "render_agents.py", "finish_task.py"]
+
+
+@pytest.mark.parametrize(("name", "content"), BAD_BASE)
+@pytest.mark.parametrize("script", BASE_READERS)
+def test_every_base_reader_stops_before_its_first_side_effect(
+    repo: Repo, script: str, name: str, content: object
+) -> None:
+    """QS-540 AC-6: exit 2 ``bad project settings`` naming the file, no ``gh`` call, nothing changed."""
+    if name == "settings.local.json":
+        write_settings(repo.main, {"project_prefix": "ZZ"})
+    path = write_settings(repo.main, content, name)
+    before = repo.state()
+    args, cwd = next((args, cwd) for each, args, cwd in _scripts(repo) if each == script)
+    result = repo.run(script, *args, cwd=cwd)
+    assert result.returncode == 2, (result.stdout, result.stderr)
+    out = json.loads(result.stdout)
+    assert out["error"] == "bad project settings"
+    assert out["detail"].startswith(str(path))
+    assert repo.gh_calls() == []
+    assert repo.state() == before
+
+
+def test_every_base_reader_of_the_contract_is_run() -> None:
+    callers = sorted(
+        path.name
+        for path in SCRIPTS_QS.glob("*.py")
+        if "require_setting(" in path.read_text(encoding="utf-8") and path.name != "task_base.py"
+    )
+    # setup_task.py is checked in-process (tests/qs/test_setup_task.py); finish_task.py reads the setting itself.
+    assert sorted((set(BASE_READERS) - {"finish_task.py"}) | {"setup_task.py"}) == callers
+    assert "task_base.setting(main_dir, names)" in (SCRIPTS_QS / "finish_task.py").read_text(encoding="utf-8")
+
+
+def test_the_render_of_next_step_warns_on_a_bad_base(repo: Repo) -> None:
+    """QS-540 AC-6: the render called by ``next_step.py`` fails, with its existing warning."""
+    path = write_settings(repo.main, {"project_prefix": "ZZ", "base_branch": "a..b"})
+    result = repo.run(
+        "next_step.py", "--next-cmd", "/create-plan", "--work-dir", str(repo.work), "--issue", "7", "--title", "T"
+    )
+    assert "warning: agent render failed" in result.stderr
+    assert str(path) in result.stderr
