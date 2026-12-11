@@ -63,14 +63,14 @@ def _synthetic_templates(tmp_path: Path) -> Path:
     )
     _write(
         tdir / "_macros.md.j2",
-        '[%- macro greet(who) -%]hello [[ who ]] from [[ stem ]][%- endmacro -%]\n',
+        "[%- macro greet(who) -%]hello [[ who ]] from [[ stem ]][%- endmacro -%]\n",
     )
     _write(
         tdir / "qs-synthetic.md.j2",
         '[% extends "_base.md.j2" %]\n'
         '[% import "_macros.md.j2" as m with context %]\n'
         "[% block body %]literal {{issue}} and {% raw %} stay inert\n"
-        "[[ m.greet(\"world\") ]][% endblock %]\n",
+        '[[ m.greet("world") ]][% endblock %]\n',
     )
     return tdir
 
@@ -104,9 +104,7 @@ def test_context_bound_from_kwargs(tmp_path: Path) -> None:
 def test_context_default_model_is_policy(tmp_path: Path) -> None:
     ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
     assert ctx["model"] is None
-    ctx = r.build_render_context(
-        tmp_path, bound=False, fetch=False, model="inherit"
-    )
+    ctx = r.build_render_context(tmp_path, bound=False, fetch=False, model="inherit")
     assert ctx["model"] == "inherit"
 
 
@@ -127,7 +125,8 @@ def test_context_bound_false_forces_unbound(tmp_path: Path, monkeypatch) -> None
 def test_context_branch_qs_number(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_42")
     monkeypatch.setattr(
-        r.context_mod, "fetch_issue_fields",
+        r.context_mod,
+        "fetch_issue_fields",
         lambda issue: {"title": "T", "labels": ["kind:bug", "target:product"], "body": ""},
     )
     ctx = r.build_render_context(tmp_path)
@@ -200,7 +199,8 @@ def test_context_branch_main_is_unbound(tmp_path: Path, monkeypatch) -> None:
 def test_context_lookup_failed_nonzero(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_7")
     monkeypatch.setattr(
-        r.context_mod, "fetch_issue_fields",
+        r.context_mod,
+        "fetch_issue_fields",
         lambda issue: {"title": "", "labels": [], "body": ""},
     )
     ctx = r.build_render_context(tmp_path)
@@ -223,7 +223,11 @@ def test_context_lookup_failed_filenotfound(tmp_path: Path, monkeypatch) -> None
 
 def test_context_title_none_bound_defaults(tmp_path: Path) -> None:
     ctx = r.build_render_context(
-        tmp_path, bound=True, issue=42, labels=[], fetch=False,
+        tmp_path,
+        bound=True,
+        issue=42,
+        labels=[],
+        fetch=False,
     )
     # labels=[] (not None) → lane None; title None → "Issue #42"
     assert ctx["title"] == "Issue #42"
@@ -232,7 +236,12 @@ def test_context_title_none_bound_defaults(tmp_path: Path) -> None:
 
 def test_context_labels_none_lane_none(tmp_path: Path) -> None:
     ctx = r.build_render_context(
-        tmp_path, bound=True, issue=42, title="T", labels=None, fetch=False,
+        tmp_path,
+        bound=True,
+        issue=42,
+        title="T",
+        labels=None,
+        fetch=False,
     )
     assert ctx["lane"] is None
 
@@ -252,7 +261,8 @@ def test_current_branch_oserror(monkeypatch) -> None:
 
 def test_current_branch_nonzero(monkeypatch) -> None:
     monkeypatch.setattr(
-        r, "run_git",
+        r,
+        "run_git",
         lambda *a, **k: subprocess.CompletedProcess(a, 1, "", "err"),
     )
     assert r._current_branch("/x") is None
@@ -260,7 +270,8 @@ def test_current_branch_nonzero(monkeypatch) -> None:
 
 def test_current_branch_ok(monkeypatch) -> None:
     monkeypatch.setattr(
-        r, "run_git",
+        r,
+        "run_git",
         lambda *a, **k: subprocess.CompletedProcess(a, 0, "QS_5\n", ""),
     )
     assert r._current_branch("/x") == "QS_5"
@@ -268,7 +279,8 @@ def test_current_branch_ok(monkeypatch) -> None:
 
 def test_current_branch_empty(monkeypatch) -> None:
     monkeypatch.setattr(
-        r, "run_git",
+        r,
+        "run_git",
         lambda *a, **k: subprocess.CompletedProcess(a, 0, "\n", ""),
     )
     assert r._current_branch("/x") is None
@@ -281,12 +293,21 @@ def test_current_branch_empty(monkeypatch) -> None:
 
 def _synthetic_context(tmp_path: Path, **over) -> dict:
     base = {
-        "branch": None, "issue": None, "title": None, "labels": None,
-        "lane": None, "kind": None, "target": None,
-        "worktree": str(tmp_path), "story_file": None,
-        "task_issue": "<N>", "task_branch": "QS_<N>", "task_worktree": "<worktree>",
+        "branch": None,
+        "issue": None,
+        "title": None,
+        "labels": None,
+        "lane": None,
+        "kind": None,
+        "target": None,
+        "worktree": str(tmp_path),
+        "story_file": None,
+        "task_issue": "<N>",
+        "task_branch": "QS_<N>",
+        "task_worktree": "<worktree>",
         "task_story": "docs/stories/QS-<N>.story.md",
-        "model": "inherit", "facts_state": "unbound",
+        "model": "inherit",
+        "facts_state": "unbound",
     }
     base.update(over)
     return base
@@ -296,8 +317,10 @@ def test_render_custom_delimiters_and_macro(tmp_path: Path) -> None:
     tdir = _synthetic_templates(tmp_path)
     out = tmp_path / "out"
     written = r.render_all(
-        tmp_path, context=_synthetic_context(tmp_path),
-        out_root=out, templates_dir=tdir,
+        tmp_path,
+        context=_synthetic_context(tmp_path),
+        out_root=out,
+        templates_dir=tdir,
     )
     assert written == [out / ".claude" / "agents" / "qs-synthetic.md"]
     text = written[0].read_text()
@@ -442,8 +465,10 @@ def test_policy_error_precedes_any_write(tmp_path: Path) -> None:
     out = tmp_path / "o"
     with pytest.raises(r.RenderError, match=r"qs-synthetic.*models\.py"):
         r.render_all(
-            tmp_path, context=_synthetic_context(tmp_path, model=None),
-            out_root=out, templates_dir=tdir,
+            tmp_path,
+            context=_synthetic_context(tmp_path, model=None),
+            out_root=out,
+            templates_dir=tdir,
         )
     agents = out / ".claude" / "agents"
     assert not agents.exists() or not list(agents.glob("*.md"))
@@ -457,8 +482,10 @@ def test_render_policy_path_resolves_model_and_effort(tmp_path: Path) -> None:
     _write(tdir / "qs-create-plan.md.j2", '[% extends "_base.md.j2" %]')
     out = tmp_path / "o"
     r.render_all(
-        tmp_path, context=_synthetic_context(tmp_path, model=None, lane="feature-factory"),
-        out_root=out, templates_dir=tdir,
+        tmp_path,
+        context=_synthetic_context(tmp_path, model=None, lane="feature-factory"),
+        out_root=out,
+        templates_dir=tdir,
     )
     agents_c = out / ".claude" / "agents"
     assert (agents_c / "qs-finish-task.md").read_text() == f"model={models.MODELS['fast']} effort=None\n"
@@ -506,10 +533,14 @@ def test_render_mapping_leaves_an_unnamed_stem_on_the_policy(tmp_path: Path) -> 
     _write(tdir / "qs-finish-task.md.j2", '[% extends "_base.md.j2" %]')
     out = tmp_path / "o"
     r.render_all(
-        tmp_path, context=_synthetic_context(tmp_path, model={"qs-other": "x"}),
-        out_root=out, templates_dir=tdir,
+        tmp_path,
+        context=_synthetic_context(tmp_path, model={"qs-other": "x"}),
+        out_root=out,
+        templates_dir=tdir,
     )
-    assert (out / ".claude" / "agents" / "qs-finish-task.md").read_text() == f"model={models.MODELS['fast']} effort=None\n"
+    assert (
+        out / ".claude" / "agents" / "qs-finish-task.md"
+    ).read_text() == f"model={models.MODELS['fast']} effort=None\n"
 
 
 def test_default_dirs_work_dir_first(tmp_path: Path) -> None:
@@ -547,7 +578,9 @@ def test_main_render_error(tmp_path: Path, capsys, monkeypatch) -> None:
 def test_main_subprocess(tmp_path: Path) -> None:
     result = subprocess.run(
         [sys.executable, "scripts/qs/render_agents.py", "--work-dir", str(tmp_path)],
-        cwd=REPO_ROOT, capture_output=True, text=True,
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
     )
     assert result.returncode == 0, result.stderr
     assert {p.stem for p in (tmp_path / ".claude" / "agents").glob("*.md")} == r.ORCHESTRATORS | r.SUBAGENTS
@@ -571,18 +604,20 @@ def test_registry_invariants() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _render_real(
-    tmp_path: Path, *, bound: bool, labels: list[str] | None = None, issue: int = 42, names=None
-) -> Path:
+def _render_real(tmp_path: Path, *, bound: bool, labels: list[str] | None = None, issue: int = 42, names=None) -> Path:
     if bound and labels is not None:
         out = tmp_path / ("bound-" + "-".join(lbl.replace(":", "_") for lbl in labels))
     else:
         out = tmp_path / ("bound" if bound else "unbound")
     if bound:
         ctx = r.build_render_context(
-            tmp_path, bound=True, issue=issue, title="A title",
+            tmp_path,
+            bound=True,
+            issue=issue,
+            title="A title",
             labels=labels if labels is not None else ["kind:feature", "target:factory"],
-            fetch=False, names=names,
+            fetch=False,
+            names=names,
         )
     else:
         ctx = r.build_render_context(tmp_path, bound=False, fetch=False, names=names)
@@ -626,9 +661,7 @@ def test_claude_frontmatter_contract(tmp_path: Path) -> None:
         (["kind:bug", "target:product"], "qs-diagnose-task", "deep"),
     ],
 )
-def test_claude_frontmatter_model_by_lane(
-    tmp_path: Path, labels: list[str], stem: str, expected: str
-) -> None:
+def test_claude_frontmatter_model_by_lane(tmp_path: Path, labels: list[str], stem: str, expected: str) -> None:
     out = _render_real(tmp_path, bound=True, labels=labels)
     data = yaml.safe_load(_frontmatter((out / ".claude" / "agents" / f"{stem}.md").read_text()))
     assert data["model"] == models.MODELS[expected]
@@ -659,7 +692,7 @@ def test_bound_render_prints_the_task_values(tmp_path: Path, labels: list[str]) 
             assert not [p for p in _TASK_PLACEHOLDERS if p in text], stem
     plan = (out / ".claude" / "agents" / "qs-create-plan.md").read_text()
     assert "git add docs/stories/QS-42.story.md" in plan
-    assert "--work-dir \"" + str(tmp_path.resolve()) + "\"" in plan
+    assert '--work-dir "' + str(tmp_path.resolve()) + '"' in plan
     assert "--issue 42" in plan
 
 
@@ -750,8 +783,10 @@ def test_render_load_time_template_error_wrapped(tmp_path: Path) -> None:
     )
     with pytest.raises(r.RenderError):
         r.render_all(
-            tmp_path, context=_synthetic_context(tmp_path),
-            out_root=tmp_path / "o", templates_dir=tdir,
+            tmp_path,
+            context=_synthetic_context(tmp_path),
+            out_root=tmp_path / "o",
+            templates_dir=tdir,
         )
 
 
@@ -764,13 +799,16 @@ def test_render_non_utf8_template_wrapped(tmp_path: Path) -> None:
     (tdir / "qs-bad.md.j2").write_bytes(b'[% extends "_base.md.j2" %][% block body %]\xff\xfe[% endblock %]')
     with pytest.raises(r.RenderError):
         r.render_all(
-            tmp_path, context=_synthetic_context(tmp_path),
-            out_root=tmp_path / "o", templates_dir=tdir,
+            tmp_path,
+            context=_synthetic_context(tmp_path),
+            out_root=tmp_path / "o",
+            templates_dir=tdir,
         )
 
 
-@pytest.mark.skipif(hasattr(__import__("os"), "geteuid") and __import__("os").geteuid() == 0,
-                    reason="root bypasses file permissions")
+@pytest.mark.skipif(
+    hasattr(__import__("os"), "geteuid") and __import__("os").geteuid() == 0, reason="root bypasses file permissions"
+)
 def test_render_unreadable_template_wrapped(tmp_path: Path) -> None:
     """QS-357 review-fix #03 M1: an unreadable template file (mode 000)
     raises PermissionError (an OSError) at load — wrap it as RenderError."""
@@ -783,8 +821,10 @@ def test_render_unreadable_template_wrapped(tmp_path: Path) -> None:
     try:
         with pytest.raises(r.RenderError):
             r.render_all(
-                tmp_path, context=_synthetic_context(tmp_path),
-                out_root=tmp_path / "o", templates_dir=tdir,
+                tmp_path,
+                context=_synthetic_context(tmp_path),
+                out_root=tmp_path / "o",
+                templates_dir=tdir,
             )
     finally:
         bad.chmod(0o644)
@@ -797,22 +837,27 @@ def test_render_unreadable_templates_dir_wrapped(tmp_path: Path) -> None:
     empty.mkdir()
     with pytest.raises(r.RenderError):
         r.render_all(
-            tmp_path, context=_synthetic_context(tmp_path),
-            out_root=tmp_path / "o", templates_dir=empty,
+            tmp_path,
+            context=_synthetic_context(tmp_path),
+            out_root=tmp_path / "o",
+            templates_dir=empty,
         )
 
 
 def test_render_discover_oserror_wrapped(tmp_path: Path, monkeypatch) -> None:
     """QS-357 review-fix #03 N9: an OSError from template discovery (e.g. an
     unreadable dir on a platform whose glob raises) is wrapped as RenderError."""
+
     def _boom(_dir):
         raise PermissionError("dir unreadable")
 
     monkeypatch.setattr(r, "_discover_stems", _boom)
     with pytest.raises(r.RenderError, match="templates dir"):
         r.render_all(
-            tmp_path, context=_synthetic_context(tmp_path),
-            out_root=tmp_path / "o", templates_dir=tmp_path,
+            tmp_path,
+            context=_synthetic_context(tmp_path),
+            out_root=tmp_path / "o",
+            templates_dir=tmp_path,
         )
 
 
@@ -842,8 +887,10 @@ def test_render_parent_load_error_wrapped(tmp_path: Path) -> None:
     _write(tdir / "qs-x.md.j2", '[% extends "_base.md.j2" %][% block body %]ok[% endblock %]')
     with pytest.raises(r.RenderError):
         r.render_all(
-            tmp_path, context=_synthetic_context(tmp_path),
-            out_root=tmp_path / "o", templates_dir=tdir,
+            tmp_path,
+            context=_synthetic_context(tmp_path),
+            out_root=tmp_path / "o",
+            templates_dir=tdir,
         )
 
 

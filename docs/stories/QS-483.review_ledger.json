@@ -1,0 +1,667 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "e85a53352aff5e9e190c1e5b54aa6cc78fca9701",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "d499e0d572207ee1c015b67a8b113b31423e4358",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-001": "resolved",
+        "F-002": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "54b990881372a9f0fb8f3d8b1b7e7d99258b75ff",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-003": "resolved",
+        "F-004": "resolved"
+      }
+    },
+    {
+      "n": 4,
+      "head": "59e1c91311847f9972a0698de622abcb1b0d64d7",
+      "added": true,
+      "mode": "full",
+      "flags": [
+        "force-full"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-008": "duplicate"
+      }
+    },
+    {
+      "n": 5,
+      "head": "30d118e6a6c1233f16a7ec41127eaf37ce8d6722",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "reopened",
+        "F-015": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:1262-1276",
+      "title": "[discuss] A root utils/__init__.py or utils.py flips CI's mypy verdict but triggers no --impacted tool check",
+      "note": "Real, and a regression of the F-001 fix. The user had chosen to trigger on utils/** as well as root *.py, and the root-utils-init test row was removed in this delta. The root utils/ directory is tracked (utils/analyze_energy.py), so a single __init__.py there shadows the scripts' `import utils` for mypy. It is should-fix rather than must-fix because it needs a hand-added root package, which the story (line 95) now explicitly leaves to CI. Decision, which changes Contracts rule (b) or (e): (1) keep the narrowed rules and the documented trade-off, with CI as the backstop; (2) bring back the generic root-__init__ check (`p.count('/') == 1 and basename in ('__init__.py', '__init__.pyi')`) together with the root-utils-init test row.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1276",
+      "reproduces_when": "a change set of only ['utils/__init__.py'] (or utils/__init__.pyi) holding a type error: rule (a) rejects it because it is outside LINT_TARGETS (1258), rule (b) rejects it because it is not in _LINT_TOP_INITS (1262, 1295), (c) and (d) do not match, and rule (e) requires no '/' (1276). --impacted runs no ruff and no mypy, then CI's mypy follows `import utils` to the new root package and fails",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Trigger rule: also run ruff and mypy when utils/** or a root *.py/*.pyi changes (Contracts rule (e))"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/quality_gate.py:1278"
+        },
+        {
+          "round": 5,
+          "from": "resolved",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-1); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/quality_gate.py:1254\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/quality_gate.py:1257\", \"reproduces_when\": \"a change set adds utils/__init__.py (or a root utils.py, or any root module named like a script such as create_pr.py) containing a type error: CI's `mypy custom_components/quiet_solar/ scripts/ tests/qs/ tests/test_quality_gate.py` follows the ~100 `import utils` lines in scripts/qs and tests/qs to it and fails, while _path_moves_tool_verdict returns False for it, so --impacted runs no tool check\", \"note\": \"Real. The gap is new because mypy now checks the `import utils` modules. Mypy resolves them against the repo root, where `utils/` exists with no __init__.py, and rules (a)-(d) at quality_gate.py:1257-1272 never match `utils/**` or a root *.py. It needs a hand-added root package, which the story does not claim to handle, and CI catches it, so it is should-fix. Decision: (1) add a trigger rule for utils/** and root *.py/*.pyi (this changes Contracts rules (a)-(d)); (2) make the import resolution stable with mypy_path/explicit_package_bases (changes the mypy config, which D2 keeps unchanged); (3) accept the gap with CI as the backstop and add it to the D7 gap list in the story.\", \"needs_user\": true, \"grave_if_true\": false}"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:1257",
+      "title": "Rule (a) ignores .ipynb, which ruff 0.15 lints and formats by default",
+      "note": "Raised to should-fix. Traced: rule (a) at quality_gate.py:1257 checks only .py/.pyi, and pyproject.toml:1-3 sets no ruff `include`, so a notebook under scripts/ or tests/qs/ turns CI's lint red with no --impacted warning. It needs a notebook added to the factory tree, which the story does not claim to handle, and CI catches it. The hole existed under custom_components/quiet_solar/ before this PR; the PR widens it. Decision (both options change observable behaviour, and option 1 changes Contracts rule (a)): (1) add .ipynb to rule (a), so notebooks stay linted and now trigger the check; (2) set `include`/`extend-exclude` in [tool.ruff] so notebooks are no longer linted; (3) accept the gap with CI as the backstop.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1257",
+      "reproduces_when": "a commit adds scripts/nb.ipynb (or tests/qs/x.ipynb) with a cell holding an unused `import os`: CI's `ruff check scripts/ ...` fails, because pyproject.toml [tool.ruff] sets no `include`, so ruff's default includes *.ipynb. --impacted selects no tool check, because rule (a) accepts only .py/.pyi",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Add .ipynb to rule (a)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/quality_gate.py:1258"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:1274-1279",
+      "title": "[discuss] Rule (e) covers only the root utils/: a new root directory named after a script module shadows it for ruff and mypy, unseen by --impacted",
+      "note": "Real: rule (e) matches only a root *.py/*.pyi or utils/**. A root dir named like models/release/targets/launchers (even holding only non-Python files) can flip ruff's isort sections or mypy's resolution, and --impacted runs no tool. It needs a hand-added root directory, which the story does not claim to handle, and CI catches it, so should-fix. It is a new case, outside the scope the user chose for F-001 (utils/** + root *.py). Decision, which changes Contracts rule (e): (1) widen (e) to any path whose first segment is the name of a module under scripts/qs/ (or any root directory); (2) accept the gap with CI as the backstop and add it to the D7 gap list.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1278",
+      "reproduces_when": "a change set that only adds a root directory named after a script module, e.g. models/__init__.py or release/notes.txt: rules (a)-(e) at quality_gate.py:1258-1279 all return False, so --impacted skips ruff and mypy. CI's ruff then classifies `import models` as first-party (the dir exists under the default src '.', the same effect the story notes describe for utils/), and the import block in tests/qs/test_models.py:17-20 gets I001; or mypy resolves models/__init__.py from the cwd and checks the calls into it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Widen rule (e) to any path whose first segment is utils/ or the name of a module or package in scripts/qs/"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/quality_gate.py:1281"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "tests/test_quality_gate.py:5981",
+      "title": "Guard test reads git ls-files without -z, so a non-ASCII factory path escapes it",
+      "note": "Raised to should-fix. Traced: the guard (an AC-3/D7 deliverable) splits git ls-files output on lines without -z (test_quality_gate.py:5982-5987). A quoted path starts with '\"', matches no prefix in targets.classify, and is silently dropped. It needs a non-ASCII factory filename outside scripts/ and tests/qs/, which the story does not claim to handle. Fix: pass -z and split on \\0, as _change_set does (quality_gate.py:1194-1217).",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_quality_gate.py:5982",
+      "reproduces_when": "a factory .py with a non-ASCII name is tracked outside LINT_TARGETS, e.g. .github/scripts/vérif.py: with the default core.quotePath, git ls-files prints it C-quoted with a leading '\"', targets.classify (targets.py:78-100) returns 'unknown', and the file is left out of `unchecked`, so the guard stays green",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/test_quality_gate.py:5971"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/quality-gate.md:33",
+      "title": "quality-gate.md Cheap checks omits rule (b), the top-level __init__.py trigger",
+      "note": "The omission is real: quality-gate.md:33-39 does not list rule (b). But an agent following the text does nothing wrong. The only effect is that the gate runs more checks than the doc predicts, so this is not a concrete scenario.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:1279-1281",
+      "title": "Rule (e) ignores ruff's default src entry `src/`: src/<script-module>/ flips isort unseen by --impacted",
+      "note": "Real: rule (e) checks only the first path segment, but ruff also resolves first-party names under <root>/src. It needs a hand-added root src/ directory, which the story does not claim to handle, and CI catches it, so should-fix. It is outside the scope the user chose for F-003. Decision: (1) widen Contracts rule (e) to treat a leading src/ like the root; (2) pin `src = [\".\"]` in [tool.ruff] so the default cannot apply (changes the ruff config, not rule (e)); (3) accept the gap with CI as the backstop.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1281",
+      "reproduces_when": "a change set adds only src/models.py, src/models/x.txt or src/release/notes.txt: the first segment 'src' is not in _SCRIPT_MODULE_NAMES, so --impacted skips ruff and mypy. pyproject.toml sets no [tool.ruff] src (only isort known-first-party at pyproject.toml:52), so ruff's default src ['.', 'src'] makes `models` first-party and splits the import group at scripts/qs/launchers/claude.py:47-50, and CI fails with I001",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:1281",
+      "title": "[discuss] Rule (e) misses a root directory named after a third-party package (pytest/, homeassistant/, yaml/)",
+      "note": "Real, but it needs a hand-added root directory named after a third-party package, which the story does not claim to handle, and CI catches it. For the product's imports, the gap existed before this PR. Decision: (1) fail closed on any new top-level directory outside a known set (cheap, but over-triggers); (2) derive the watched names from the installed distributions' top-level modules (exact, but needs I/O at load); (3) accept the gap with CI as the backstop and list it in the story.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1281",
+      "reproduces_when": "a change set adds only pytest/README.md or homeassistant/x.txt: 'pytest' is not in _SCRIPT_MODULE_NAMES, so --impacted skips the tools, while ruff's isort (default src '.') now calls `pytest` first-party and CI reports I001 wherever it sits in a third-party block",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_quality_gate.py:5980",
+      "title": "Non-ASCII guard test runs git init/add with inherited GIT_DIR/GIT_INDEX_FILE/GIT_WORK_TREE",
+      "note": "Traced: lines 5982 and 5986, and the ls-files at 5970, pass the caller's environment unchanged. Every other throwaway-repo test in the repo clears the GIT_* overrides first (tests/qs/conftest.py:227, tests/qs/_gitrepo.py:74, tests/qs/test_pr_ready.py:57, tests/qs/test_finish_task.py:124, tests/qs/test_review_ledger.py:66). It needs GIT_* variables exported, which is not normal use, so should-fix. Fix: delete GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE and GIT_COMMON_DIR with monkeypatch.delenv before the git calls.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_quality_gate.py:5982",
+      "reproduces_when": "pytest runs with GIT_INDEX_FILE or GIT_DIR exported (e.g. from a git hook or a shell that exported GIT_DIR): `git add -A` at tests/test_quality_gate.py:5986 stages tmp_path's files into the outer repo's index, and _tracked_python_files (5970) reads that index",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-fit-auditor (C-1)"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:1280",
+      "title": "Rule (e) misses a root symlink or submodule named after a script module (bare path, no slash)",
+      "note": "Raised to should-fix: a concrete scenario traced in the code. It needs a hand-added root symlink or submodule, which the story does not claim to handle, and CI catches it. Fix within the decided rule (e), with no Contracts change: in the no-slash branch also return True when p is in _SCRIPT_MODULE_NAMES.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1280",
+      "reproduces_when": "a change set adds a root symlink `models -> some/dir` or a gitlink at `models`: git lists it as the bare path `models`, line 1280 returns 'models'.endswith(('.py', '.pyi')) = False, so --impacted skips the tools, while ruff's isort sees a directory `models` (is_dir follows the symlink; a gitlink is checked out as a directory) and flips the section, so CI gets I001",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/quality_gate.py:1306",
+      "title": "_script_module_names reads the working tree, so an untracked scripts/qs/ file adds a watched name",
+      "note": "Harmless: it can only over-trigger, which costs one extra cheap run, and nothing is missed or lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1310",
+      "reproduces_when": "an untracked scripts/qs/scratch.py exists and a change set adds root scratch/x.txt: --impacted runs ruff and mypy",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 4,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/launchers/test_claude_launcher.py:737",
+      "title": "Reformat moved `# type: ignore[arg-type]` onto the `**kwargs,` line, leaving `*args,` uncovered for mypy",
+      "note": "Refuted: [tool.mypy] disables the arg-type error code project-wide (pyproject.toml:67-74), so mypy cannot report arg-type on the `*args,` line. Three reviewers ran mypy over LINT_TARGETS at head and it passed.",
+      "verdict": "REFUTED",
+      "evidence": "pyproject.toml:74",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:1258",
+      "title": "[discuss] A directory symlink or submodule under a directory target moves mypy's verdict but triggers nothing",
+      "note": "Real, but it needs a symlink or submodule committed under scripts/, tests/qs/ or custom_components/quiet_solar/. The story handles only the bare root name (Contracts (e), story:98), and CI catches it, so should-fix. It is a decision: (1) treat any suffix-less path under a directory entry of LINT_TARGETS as a trigger, which changes Contracts rule (a); (2) add a guard assertion that git ls-files -s shows no mode 120000/160000 entry under the directory targets; (3) accept the gap with CI as the backstop and list it in D7.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1258",
+      "reproduces_when": "a commit adds a directory symlink scripts/link -> ../other where other/bad.py has a type error: the change set is ['scripts/link'], which has no suffix, so rules (a)-(e) at quality_gate.py:1258-1284 all return False and --impacted runs no tool. CI's `mypy scripts/` follows the link and fails",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 4,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:1419",
+      "title": "A pyproject.toml-only change never runs the test that guards the ruff first-party pin",
+      "note": "Traced. It needs a later edit that breaks the pin the Contracts set, and CI catches it, so should-fix. Fix: run tests/test_quality_gate.py when pyproject.toml changes, either by adding it to _GATE_SOURCES or by mapping it to _GATE_TESTS in _impacted_extra_test_paths.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1465",
+      "reproduces_when": "a change set that edits only pyproject.toml and drops `src = []` (or drops tests/utils from known-first-party): pyproject.toml is factory (targets.py:50), so _impacted_extra_test_paths adds only tests/qs (quality_gate.py:1461). pyproject.toml is not in _GATE_SOURCES (1419-1429), so tests/test_quality_gate.py::test_disk_layout_does_not_move_ruff_first_party_names (:3239) does not run, and ruff on today's tree stays green. --impacted passes and CI fails",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "tests/test_quality_gate.py:6064",
+      "title": "D7 guard misses a tracked factory .py whose path matches .gitignore (ruff skips it, mypy checks it)",
+      "note": "Raised to should-fix. This is a concrete scenario that silently breaks D7's promise that no factory Python file escapes ruff. It needs a force-added path that matches .gitignore, which the story does not claim to handle. Fix: in the guard, assert that `git ls-files -ci --exclude-standard` returns no .py/.pyi under LINT_TARGETS.",
+      "verdict": "CONFIRMED",
+      "evidence": ".gitignore:17",
+      "reproduces_when": "git add -f scripts/qs/lib/helper.py holding an unused import: .gitignore:17 ignores lib/, and ruff (respect_gitignore defaults to true) skips the file in both `ruff check` and `ruff format --check`, locally and in CI. The guard at tests/test_quality_gate.py:6070 only matches prefixes, so it stays green",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/test_quality_gate.py:5995",
+      "title": "Nothing pins the -z of the D7 guard's git ls-files any more",
+      "note": "The F-004 fix is still in place: the D7 guard calls `git ls-files -z` and splits on NUL (tests/test_quality_gate.py:5997). Only a future edit that drops -z could expose the gap, and today no tracked non-ASCII factory path exists, so there is no concrete runtime scenario.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-006",
+        "F-007"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this PR: ruff first-party names pinned in pyproject.toml (src = []), verified RESOLVED in round 4"
+    },
+    {
+      "keys": [
+        "F-008"
+      ],
+      "outcome": "dropped",
+      "reason": "the test it concerned was removed when the trigger was simplified (1d3e1db3)"
+    },
+    {
+      "keys": [
+        "F-009",
+        "F-012",
+        "F-013",
+        "F-014",
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "user: drop all follow-ups; rare cases, CI runs the same commands and is the backstop"
+    },
+    {
+      "keys": [
+        "F-001"
+      ],
+      "outcome": "dropped",
+      "reason": "user: drop all follow-ups; the root-package case is left to CI, which runs the same commands (story Contracts rule (e))"
+    }
+  ]
+}

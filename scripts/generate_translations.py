@@ -21,7 +21,7 @@ COMPONENT = "quiet_solar"
 COMPONENT_DIR = Path("custom_components") / COMPONENT
 STRINGS_PATH = COMPONENT_DIR / "strings.json"
 EN_JSON_PATH = COMPONENT_DIR / "translations" / "en.json"
-HA_STRINGS_PATH = Path("custom_components") / ".." / "scripts"  / "strings_from_homeassistant.json"
+HA_STRINGS_PATH = Path("custom_components") / ".." / "scripts" / "strings_from_homeassistant.json"
 
 # ---------------------------------------------------------------------------
 # Reference substitution (extracted from HA core script/translations/util.py)
@@ -68,9 +68,7 @@ def _substitute_one(value: str, flat: dict[str, str]) -> str:
     return result
 
 
-def substitute_references(
-    translations: dict[str, Any], flat: dict[str, str]
-) -> dict[str, Any]:
+def substitute_references(translations: dict[str, Any], flat: dict[str, str]) -> dict[str, Any]:
     """Recursively resolve all [%key:...%] references in a translations dict."""
     result: dict[str, Any] = {}
     for key, value in translations.items():

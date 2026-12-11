@@ -1341,7 +1341,9 @@ def test_bad_settings_stop_the_finish_before_anything(env: Env, capsys, name: st
 
 
 @pytest.mark.real_task_names
-def test_a_session_added_meanwhile_stays_in_the_kept_record(zz_env: Env, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_session_added_meanwhile_stays_in_the_kept_record(
+    zz_env: Env, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Review F-001: the record is trimmed under its lock from its current content, not from the copy read first."""
     import cleanup_worktree  # type: ignore[import-not-found]
     from launchers import sessions  # type: ignore[import-not-found]

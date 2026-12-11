@@ -36,9 +36,7 @@ def test_phase_to_agent_values_match_qs_prefix() -> None:
     from launchers.phases import PHASE_TO_AGENT  # type: ignore[import-not-found]
 
     for phase, agent in PHASE_TO_AGENT.items():
-        assert agent == f"qs-{phase}", (
-            f"Expected mapping {phase!r} → 'qs-{phase}', got {agent!r}"
-        )
+        assert agent == f"qs-{phase}", f"Expected mapping {phase!r} → 'qs-{phase}', got {agent!r}"
 
 
 @pytest.mark.parametrize("phase", _KNOWN_PHASES)
@@ -162,7 +160,6 @@ def test_resolve_raises_unknown_phase_error_specifically() -> None:
         resolve_agent_for_next_cmd("bogus-phase")
     assert excinfo.value.value == "bogus-phase"
     assert "create-plan" in excinfo.value.known
-
 
 
 def test_every_phase_has_a_word() -> None:

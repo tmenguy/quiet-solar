@@ -25,6 +25,7 @@ def _run_main(
     argv: list[str],
 ) -> tuple[list[str], dict[str, Any]]:
     import create_issue
+
     import utils
 
     seen: list[str] = []
@@ -39,9 +40,7 @@ def _run_main(
     return seen, json.loads(capsys.readouterr().out)
 
 
-def test_labels_passthrough_reaches_gh(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_labels_passthrough_reaches_gh(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     cmd, out = _run_main(
         monkeypatch,
         capsys,
@@ -53,9 +52,7 @@ def test_labels_passthrough_reaches_gh(
     assert out["branch"] == "QS_42"
 
 
-def test_no_labels_means_no_label_flag(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_no_labels_means_no_label_flag(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     cmd, _out = _run_main(monkeypatch, capsys, ["--title", "t"])
     assert "--label" not in cmd
 
@@ -77,6 +74,7 @@ def _run_linked(
     ``sys.exit(0)`` fails here instead of passing as code 0.
     """
     import create_issue
+
     import utils
 
     monkeypatch.setattr(utils, "run", fake)
@@ -186,6 +184,7 @@ def test_bad_link_flag_is_refused_before_creation(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], argv: list[str]
 ) -> None:
     import create_issue
+
     import utils
 
     fake = _fake()
@@ -202,6 +201,7 @@ def test_output_without_link_flags_is_byte_identical(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     import create_issue
+
     import utils
 
     fake = _fake()
@@ -262,9 +262,7 @@ def test_create_linked_creates_labels_and_links(monkeypatch: pytest.MonkeyPatch)
 
     fake = _linked_fake(monkeypatch)
 
-    out = create_issue.create_linked(
-        "Slice two", "Slice 2 of QS-467", ["kind:feature", "target:factory"], 467, [471]
-    )
+    out = create_issue.create_linked("Slice two", "Slice 2 of QS-467", ["kind:feature", "target:factory"], 467, [471])
 
     assert out["issue_number"] == 500
     assert out["url"] == "https://github.com/tmenguy/quiet-solar/issues/500"
@@ -319,6 +317,7 @@ def test_main_error_output_and_exit_code_are_unchanged(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     import create_issue
+
     import utils
 
     fake = _fake()

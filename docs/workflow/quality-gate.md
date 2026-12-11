@@ -30,10 +30,14 @@ shows every problem:
 1. **Lane check** — the issue must carry one `kind:*` and one `target:*`
    label (else exit 1); files outside the declared target are listed as
    a warning.
-2. **Cheap checks**, chosen by the change set: ruff and mypy when a
-   Python file of the package or a tool config changed, ruff alone for a
-   Python file under `scripts/qs/`, the translations check when
-   `strings.json` or a generator input changed.
+2. **Cheap checks**, chosen by the change set: ruff (lint and format)
+   and mypy, always together, when a Python file or a notebook of the
+   product or of the factory (`LINT_TARGETS`: `scripts/`, `tests/qs/`,
+   `tests/test_quality_gate.py`) changed, a Python file at the repo root
+   did (it can shadow a script module), or a tool config did; the
+   translations check when `strings.json` or a generator input changed.
+   Ruff's first-party names are pinned in `pyproject.toml` (`src = []`),
+   so a new directory cannot re-sort imports.
 3. **Doc drift** — `check_doc_drift.py` on the change set (see
    [project-rules.md](project-rules.md) "Doc maintenance").
 4. **Tests testmon cannot select** — testmon only fingerprints `.py`
@@ -73,7 +77,8 @@ side check failed; 3 testmon or diff-cover is not installed
 `.github/workflows/pr-quality.yml` runs on every PR to `main`; every step
 is a `quality_gate.py --ci` job:
 
-- `lint` (ruff lint and format) and `typecheck` (mypy);
+- `lint` (ruff lint and format) and `typecheck` (mypy), on the product
+  and on every factory Python file — the commands `--impacted` runs;
 - four test shards, then `aggregate`: translations freshness, the shards'
   test counts, and combined coverage at 100%. Its job name,
   `Tests (100% Coverage)`, is the required status check on `main`:

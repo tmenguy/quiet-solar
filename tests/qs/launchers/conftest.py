@@ -58,7 +58,8 @@ def _add_scripts_qs_to_syspath() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def _neutralize_cli_floor_guard(
-    _add_scripts_qs_to_syspath: None, monkeypatch: pytest.MonkeyPatch,
+    _add_scripts_qs_to_syspath: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> object:
     """Stop every ``build_payload`` call spawning the real ``claude --version``.
 
@@ -84,7 +85,8 @@ def _neutralize_cli_floor_guard(
 
 @pytest.fixture
 def real_cli_floor_guard(
-    _neutralize_cli_floor_guard: object, monkeypatch: pytest.MonkeyPatch,
+    _neutralize_cli_floor_guard: object,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Undo the autouse no-op so a test exercises the real floor guard.
 
@@ -99,7 +101,9 @@ def real_cli_floor_guard(
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     monkeypatch.setattr(
-        claude_launcher, "_warn_if_cli_below_floor", _neutralize_cli_floor_guard,
+        claude_launcher,
+        "_warn_if_cli_below_floor",
+        _neutralize_cli_floor_guard,
     )
 
 

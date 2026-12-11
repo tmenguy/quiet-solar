@@ -224,15 +224,17 @@ class FakeGitHub:
         nodes = []
         for issue in page:
             parent = self.parent_of(issue.number)
-            nodes.append({
-                "number": issue.number,
-                "title": issue.title,
-                "createdAt": issue.created_at,
-                "repository": {"nameWithOwner": issue.repo},
-                "labels": {"nodes": [{"name": name} for name in issue.labels]},
-                "parent": None if parent is None else self._ref(parent),
-                "blockedBy": {"nodes": [self._ref(m) for m in self.blockers_of(issue.number)]},
-            })
+            nodes.append(
+                {
+                    "number": issue.number,
+                    "title": issue.title,
+                    "createdAt": issue.created_at,
+                    "repository": {"nameWithOwner": issue.repo},
+                    "labels": {"nodes": [{"name": name} for name in issue.labels]},
+                    "parent": None if parent is None else self._ref(parent),
+                    "blockedBy": {"nodes": [self._ref(m) for m in self.blockers_of(issue.number)]},
+                }
+            )
         connection = {"pageInfo": {"hasNextPage": end < len(open_issues), "endCursor": str(end)}, "nodes": nodes}
         return _done(cmd, json.dumps({"data": {"repository": {"issues": connection}}}))
 

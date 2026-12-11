@@ -23,9 +23,7 @@ SCRIPT = REPO_ROOT / "scripts" / "qs" / "cleanup_worktree.py"
 
 
 def _git(cwd: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=cwd, capture_output=True, text=True, check=True
-    ).stdout
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout
 
 
 @pytest.fixture
@@ -80,7 +78,9 @@ def test_launched_from_inside_the_worktree_still_removes_it(main_and_worktree) -
     main, work = main_and_worktree
     result = subprocess.run(
         [sys.executable, str(SCRIPT), "--work-dir", str(work), "--issue", "77", "--force"],
-        cwd=work, capture_output=True, text=True,
+        cwd=work,
+        capture_output=True,
+        text=True,
     )
     assert result.returncode == 0, result.stderr
     out = json.loads(result.stdout)
@@ -89,9 +89,7 @@ def test_launched_from_inside_the_worktree_still_removes_it(main_and_worktree) -
     assert "QS_77" in _branches(main)
 
 
-def test_dir_gone_errors(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
+def test_dir_gone_errors(main_and_worktree, monkeypatch, capsys) -> None:
     """S3(c): a missing dir reports an error."""
     import shutil
 
@@ -106,18 +104,14 @@ def test_dir_gone_errors(
 # --- M1: never rmtree the main checkout or an unregistered path --------------
 
 
-def test_m1_refuses_a_subdirectory_of_a_linked_worktree(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
+def test_m1_refuses_a_subdirectory_of_a_linked_worktree(main_and_worktree, monkeypatch, capsys) -> None:
     """M1: a subdirectory of a worktree is not itself a registered worktree."""
     main, work = main_and_worktree
     sub = work / "sub"
     sub.mkdir()
     (sub / "keep.txt").write_text("keep\n")
     monkeypatch.chdir(main)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(sub), "--issue", "77", "--force"]
-    )
+    out = _run_main(monkeypatch, capsys, ["--work-dir", str(sub), "--issue", "77", "--force"])
     assert out["status"] == "error"
     assert sub.exists()
 
@@ -134,16 +128,12 @@ def test_m1_refuses_an_unrelated_clone(main_and_worktree, monkeypatch, capsys) -
     _git(other, "commit", "-q", "-m", "init")
     _git(other, "checkout", "-q", "-b", "QS_77")
     monkeypatch.chdir(main)  # the process runs from THIS repo's main checkout
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(other), "--issue", "77", "--force"]
-    )
+    out = _run_main(monkeypatch, capsys, ["--work-dir", str(other), "--issue", "77", "--force"])
     assert out["status"] == "error"
     assert other.exists()
 
 
-def test_m1_refuses_when_main_worktree_undeterminable(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
+def test_m1_refuses_when_main_worktree_undeterminable(main_and_worktree, monkeypatch, capsys) -> None:
     """M1 (c): with no resolvable main worktree, ownership can't be proven — refuse
     and touch nothing (never rmtree)."""
     import cleanup_worktree
@@ -156,9 +146,7 @@ def test_m1_refuses_when_main_worktree_undeterminable(
 
     # N1: ownership resolution goes through _main_worktree_or_fallback.
     monkeypatch.setattr(cleanup_worktree, "_main_worktree_or_fallback", boom)
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force"]
-    )
+    out = _run_main(monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force"])
     assert out["status"] == "error"
     assert work.exists()
 
@@ -188,9 +176,7 @@ def test_remove_worktree_refuses_an_unregistered_path(main_and_worktree, monkeyp
     assert sub.exists()
 
 
-def test_remove_worktree_refuses_an_unreadable_registration(
-    main_and_worktree, monkeypatch
-) -> None:
+def test_remove_worktree_refuses_an_unreadable_registration(main_and_worktree, monkeypatch) -> None:
     import cleanup_worktree
 
     main, work = main_and_worktree
@@ -217,9 +203,7 @@ def test_remove_worktree_refuses_when_main_undeterminable(main_and_worktree, mon
     assert work.exists()
 
 
-def test_plain_removal_refuses_the_main_checkout(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
+def test_plain_removal_refuses_the_main_checkout(main_and_worktree, monkeypatch, capsys) -> None:
     """M1: the removal path is guarded by remove_worktree."""
     main, work = main_and_worktree
     monkeypatch.chdir(main)
@@ -283,9 +267,7 @@ def test_registered_branch_resolves_symlinked_paths(main_and_worktree, tmp_path)
 # --- S4 (#04): leftover dir from a partially failed remove is retryable --------
 
 
-def test_leftover_dir_after_failed_remove_is_cleaned_on_retry(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
+def test_leftover_dir_after_failed_remove_is_cleaned_on_retry(main_and_worktree, monkeypatch, capsys) -> None:
     """S4 (#04): a partially failed ``git worktree remove`` can drop the
     registration (and its admin dir) yet leave the worktree directory — with its
     ``.git`` file — behind. A re-run recognises that leftover via its ``.git``
@@ -325,9 +307,7 @@ def test_leftover_dir_after_failed_remove_is_cleaned_on_retry(
     assert not work.exists()
 
 
-def test_absent_leftover_with_foreign_gitdir_is_refused(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
+def test_absent_leftover_with_foreign_gitdir_is_refused(main_and_worktree, monkeypatch, capsys) -> None:
     """S4 (#04): an 'absent' dir whose ``.git`` gitdir points into another repo is
     not ours — refuse and leave it (and its contents) intact."""
     import cleanup_worktree
@@ -348,9 +328,7 @@ def test_absent_leftover_with_foreign_gitdir_is_refused(
     assert work.exists() and (work / "keep.txt").exists()
 
 
-def test_abandoned_gitdir_rejects_a_missing_and_a_directory_dotgit(
-    main_and_worktree, tmp_path
-) -> None:
+def test_abandoned_gitdir_rejects_a_missing_and_a_directory_dotgit(main_and_worktree, tmp_path) -> None:
     """S4 (#04): the ownership proof rejects a missing ``.git`` and a ``.git``
     *directory* (a clone / main checkout), and accepts only a matching gitdir file."""
     import cleanup_worktree
@@ -378,9 +356,7 @@ def test_abandoned_gitdir_rejects_a_missing_and_a_directory_dotgit(
 # --- S1 (#05): a plain-``mv``'d worktree keeps a live admin dir → refuse -------
 
 
-def test_mvd_worktree_with_live_admin_dir_is_refused(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
+def test_mvd_worktree_with_live_admin_dir_is_refused(main_and_worktree, monkeypatch, capsys) -> None:
     """S1 (#05): a worktree relocated with plain ``mv`` (not ``git worktree move``)
     keeps a *live* admin dir registered under its old path. Its new path looks
     unregistered ('absent') and its ``.git`` gitdir still resolves under this
@@ -393,9 +369,7 @@ def test_mvd_worktree_with_live_admin_dir_is_refused(
     work.rename(moved)  # plain mv: <common>/worktrees/QS_77 admin dir stays live
     # sanity: the moved path is unregistered, its .git still points into our repo
     assert cleanup_worktree_module()._registered_branch(main, moved)[0] == "absent"
-    out = _run_main(
-        monkeypatch, capsys, ["--work-dir", str(moved), "--issue", "77", "--force"]
-    )
+    out = _run_main(monkeypatch, capsys, ["--work-dir", str(moved), "--issue", "77", "--force"])
     assert out["status"] == "error"
     assert moved.exists() and (moved / "wip.txt").read_text() == "precious\n"
 
@@ -481,9 +455,7 @@ def test_abandoned_gitdir_rejects_an_unreadable_dotgit(main_and_worktree, tmp_pa
         os.chmod(dotgit, 0o644)
 
 
-def test_abandoned_gitdir_rejects_missing_empty_and_relative_gitdir(
-    main_and_worktree, tmp_path
-) -> None:
+def test_abandoned_gitdir_rejects_missing_empty_and_relative_gitdir(main_and_worktree, tmp_path) -> None:
     """S2 (#05): a ``.git`` file with no ``gitdir:`` line (line ~353), an empty
     value (line ~356) and a relative gitdir resolved against work_dir (line ~359)
     all return False."""
@@ -506,9 +478,7 @@ def test_abandoned_gitdir_rejects_missing_empty_and_relative_gitdir(
     assert cleanup_worktree._abandoned_worktree_gitdir(main, relative) is False
 
 
-def test_abandoned_gitdir_false_when_common_dir_is_none(
-    main_and_worktree, tmp_path, monkeypatch
-) -> None:
+def test_abandoned_gitdir_false_when_common_dir_is_none(main_and_worktree, tmp_path, monkeypatch) -> None:
     """S2 (#05): with a valid absolute gitdir but no resolvable common dir, the
     proof returns False (line ~362)."""
     import cleanup_worktree
@@ -549,9 +519,7 @@ def test_task_path_prune_exception_is_swallowed(main_and_worktree, monkeypatch, 
 # --- S5 (#04): coverage for the newly reachable branches ----------------------
 
 
-def test_registered_branch_reports_unreadable_when_list_fails(
-    main_and_worktree, monkeypatch
-) -> None:
+def test_registered_branch_reports_unreadable_when_list_fails(main_and_worktree, monkeypatch) -> None:
     """S5: a failing ``git worktree list --porcelain`` maps to 'unreadable'."""
     import cleanup_worktree
 
@@ -568,9 +536,7 @@ def test_registered_branch_reports_unreadable_when_list_fails(
     assert kind == "unreadable" and branch is None
 
 
-def test_remove_worktree_reports_a_git_remove_failure_with_dir_present(
-    main_and_worktree, monkeypatch
-) -> None:
+def test_remove_worktree_reports_a_git_remove_failure_with_dir_present(main_and_worktree, monkeypatch) -> None:
     """S5: git worktree remove fails and the dir is still present — the error is
     returned (the rmtree fallback also fails), nothing silently dropped."""
     import cleanup_worktree
@@ -621,9 +587,7 @@ def test_remove_worktree_resolves_main_via_fallback(main_and_worktree, monkeypat
 # --- N2 (#04): task path — rmtree succeeded but remove_worktree flagged error --
 
 
-def test_removal_error_with_dir_gone_reports_removed_task_path(
-    main_and_worktree, monkeypatch, capsys
-) -> None:
+def test_removal_error_with_dir_gone_reports_removed_task_path(main_and_worktree, monkeypatch, capsys) -> None:
     """N2 (#04): when remove_worktree reports an error but the dir is actually
     gone, prune the stale registration and report ``removed`` with the error
     noted."""

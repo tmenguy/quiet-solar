@@ -17,6 +17,8 @@ from tests.qs._fake_github import STDERR_422, FakeGitHub, flag_of
 
 START = "<!-- qs-links:start -->"
 END = "<!-- qs-links:end -->"
+
+
 @pytest.fixture
 def gh(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
     import utils  # type: ignore[import-not-found]
@@ -514,7 +516,13 @@ def test_read_links_blocker_carries_title_and_state_reason(gh: FakeGitHub) -> No
     links = issue_links.read_links(5)
 
     assert links["blocked_by"] == [
-        {"number": 1, "title": "Blocker 1", "state": "closed", "state_reason": "not_planned", "closed_at": "2026-12-02T10:00:00Z"},
+        {
+            "number": 1,
+            "title": "Blocker 1",
+            "state": "closed",
+            "state_reason": "not_planned",
+            "closed_at": "2026-12-02T10:00:00Z",
+        },
         {"number": 2, "title": "Blocker 2", "state": "closed", "state_reason": "duplicate", "closed_at": None},
         {"number": 3, "title": "Blocker 3", "state": "closed", "state_reason": "", "closed_at": None},
         {"number": 4, "title": "Blocker 4", "state": "open", "state_reason": "", "closed_at": None},
@@ -593,7 +601,13 @@ def test_read_open_issues_other_repo(gh: FakeGitHub) -> None:
     assert issues[10]["labels"] == ["kind:feature"]
     assert issues[10]["blocked_by"] == [
         {"number": 12, "title": "B12", "state": "open", "state_reason": "", "closed_at": None},
-        {"number": 13, "title": "B13", "state": "closed", "state_reason": "completed", "closed_at": "2026-12-04T10:00:00Z"},
+        {
+            "number": 13,
+            "title": "B13",
+            "state": "closed",
+            "state_reason": "completed",
+            "closed_at": "2026-12-04T10:00:00Z",
+        },
     ]
     assert issues[11]["parent"] is None
 
@@ -659,7 +673,9 @@ def test_read_open_issues_hidden_links_are_not_fatal(gh: FakeGitHub) -> None:
             _bulk_answer([_open_node(20)], [{"type": "X", "path": ["repository", "issues", "nodes", 0, "blockedBy"]}]),
             id="error-on-a-whole-blocker-list",
         ),
-        pytest.param(set(), _bulk_answer([_open_node(20)], [{"type": "X", "message": "boom"}]), id="error-without-path"),
+        pytest.param(
+            set(), _bulk_answer([_open_node(20)], [{"type": "X", "message": "boom"}]), id="error-without-path"
+        ),
         pytest.param(
             set(),
             _bulk_answer(
@@ -667,7 +683,9 @@ def test_read_open_issues_hidden_links_are_not_fatal(gh: FakeGitHub) -> None:
                     _open_node(
                         20,
                         blockedBy={
-                            "nodes": [{k: v for k, v in _blocker_node(3, "CLOSED", "COMPLETED").items() if k != "closedAt"}]
+                            "nodes": [
+                                {k: v for k, v in _blocker_node(3, "CLOSED", "COMPLETED").items() if k != "closedAt"}
+                            ]
                         },
                     )
                 ]
@@ -717,7 +735,13 @@ def test_read_open_issues_normalises_state(gh: FakeGitHub) -> None:
     [issue] = issue_links.read_open_issues()
 
     assert issue["blocked_by"] == [
-        {"number": 3, "title": "Blocker 3", "state": "closed", "state_reason": "not_planned", "closed_at": "2026-12-02T00:00:00Z"},
+        {
+            "number": 3,
+            "title": "Blocker 3",
+            "state": "closed",
+            "state_reason": "not_planned",
+            "closed_at": "2026-12-02T00:00:00Z",
+        },
         {"number": 4, "title": "Blocker 4", "state": "open", "state_reason": "", "closed_at": None},
     ]
 
@@ -955,13 +979,15 @@ def _block(*lines: str, eol: str = "\n") -> str:
         pytest.param("Text\n\n" + _block("- Born from: #11"), "Text", id="at-the-end"),
         pytest.param(_block("- Born from: #11") + "\n", "", id="alone"),
         pytest.param(
-            "intro\n\n" + _block("- Blocked by: #12") + "\n\ntrailer kept\n", "intro\n\ntrailer kept\n", id="in-the-middle"
+            "intro\n\n" + _block("- Blocked by: #12") + "\n\ntrailer kept\n",
+            "intro\n\ntrailer kept\n",
+            id="in-the-middle",
         ),
+        pytest.param("intro\r\n\r\n" + _block("- Born from: #11", eol="\r\n") + "\r\n", "intro", id="crlf"),
         pytest.param(
-            "intro\r\n\r\n" + _block("- Born from: #11", eol="\r\n") + "\r\n", "intro", id="crlf"
-        ),
-        pytest.param(
-            "log:\n````text\ntruncated\n````\n\n   " + _block("- Born from: #11"), "log:\n````text\ntruncated\n````", id="indented-marker"
+            "log:\n````text\ntruncated\n````\n\n   " + _block("- Born from: #11"),
+            "log:\n````text\ntruncated\n````",
+            id="indented-marker",
         ),
     ],
 )

@@ -94,11 +94,12 @@ TRANSLATIONS_EN = SRC_DIR / "translations" / "en.json"
 # the interpreter running the gate is the one the job installed the tools in.
 VENV_PYTHON = str(VENV_BIN / "python") if (VENV_BIN / "python").exists() else sys.executable
 
-# What the lint and type checks cover, relative to the repo root. Ruff covers
-# the harness scripts too; mypy and the coverage requirement stop at the product.
+# What the lint and type checks cover, relative to the repo root: ruff and
+# mypy run on the product and on every factory Python file (a guard test in
+# `tests/test_quality_gate.py` keeps that true); only the coverage requirement
+# stops at the product. An entry ending in `/` is a directory, any other a file.
 PRODUCT_PACKAGE = "custom_components/quiet_solar/"
-HARNESS_SCRIPTS = "scripts/qs/"
-LINT_TARGETS = (PRODUCT_PACKAGE, HARNESS_SCRIPTS)
+LINT_TARGETS = ("custom_components/quiet_solar/", "scripts/", "tests/qs/", "tests/test_quality_gate.py")
 
 
 # diff-cover runs through the interpreter, like ruff and mypy: a CI runner
@@ -112,8 +113,13 @@ def _ruff_cmd(*args: str) -> list[str]:
 
 
 def _mypy_cmd() -> list[str]:
-    """The mypy command, shared by CI and `--impacted`."""
-    return [VENV_PYTHON, "-m", "mypy", PRODUCT_PACKAGE]
+    """The mypy command over `LINT_TARGETS`, shared by CI and `--impacted`."""
+    return [VENV_PYTHON, "-m", "mypy", *LINT_TARGETS]
+
+
+def _in_lint_targets(p: str) -> bool:
+    """True iff repo-relative path `p` lies under a directory entry of `LINT_TARGETS` or is a file entry."""
+    return any(p.startswith(t) if t.endswith("/") else p == t for t in LINT_TARGETS)
 
 
 def _run(cmd: list[str], cwd: str | None = None, timeout: float | None = None) -> subprocess.CompletedProcess[str]:
@@ -775,7 +781,7 @@ _CHEAP_GATE_ORDER = ("ruff_format", "ruff_lint", "mypy", "translations")
 _CHEAP_GATE_HINTS: dict[str, str] = {
     "ruff_format": f"fix: venv/bin/ruff format {' '.join(LINT_TARGETS)}",
     "ruff_lint": f"rerun: venv/bin/ruff check {' '.join(LINT_TARGETS)} (add --fix to auto-fix)",
-    "mypy": f"rerun: venv/bin/python -m mypy {PRODUCT_PACKAGE}",
+    "mypy": f"rerun: venv/bin/python -m mypy {' '.join(LINT_TARGETS)}",
 }
 
 
@@ -1235,8 +1241,10 @@ def _change_set(*, untracked: bool) -> list[str] | None:
 # statement of the root pins on its own.
 _CHEAP_TOOL_CONFIG_PATHS = frozenset({"pyproject.toml", "requirements.txt", "requirements_test.txt"})
 
-# Basenames that, if ADDED at the repo root or under `custom_components/`, would
-# OVERRIDE the root ruff/mypy config and so can flip the CI verdict (QS-371 S2).
+# Basenames that, if ADDED at the repo root or under a top-level directory of
+# `LINT_TARGETS` (`_LINT_TOP_DIRS`), would OVERRIDE the root ruff config and so
+# can flip the CI verdict (QS-371 S2). Mypy reads only the config of the
+# directory it runs in, so its two names over-trigger: one cheap run, accepted.
 # None exist today; the trigger fires the moment one is added.
 _CHEAP_TOOL_CONFIG_BASENAMES = frozenset(
     {"pyproject.toml", "ruff.toml", ".ruff.toml", "mypy.ini", ".mypy.ini", "setup.cfg"}
@@ -1244,24 +1252,28 @@ _CHEAP_TOOL_CONFIG_BASENAMES = frozenset(
 
 
 def _path_moves_tool_verdict(p: str) -> bool:
-    """True iff path `p` can change the ruff/mypy verdict on the package (S2)."""
-    # (a) any `.py` / `.pyi` under the package (a stub overrides its module).
-    if p.startswith(_CHEAP_PACKAGE_PREFIX) and (p.endswith(".py") or p.endswith(".pyi")):
+    """True iff path `p` can change the ruff/mypy verdict on `LINT_TARGETS` (S2)."""
+    # (a) any `.py` / `.pyi` the tools check (a stub overrides its module), or
+    # a notebook, which ruff lints and formats by default.
+    if p.endswith(_LINT_SUFFIXES) and _in_lint_targets(p):
         return True
-    # (b) the package's parent __init__ / its stub (import-path shape).
-    if p in {"custom_components/__init__.py", "custom_components/__init__.pyi"}:
+    # (b) the `__init__` (or its stub) directly in a top-level directory: it
+    # changes how mypy names the modules under it (import-path shape).
+    if p in _LINT_TOP_INITS:
         return True
     # (c) the repo-root dependency / config files (exact paths).
     if p in _CHEAP_TOOL_CONFIG_PATHS:
         return True
     # (d) a config basename that would override the root config, added at the
-    # repo root (no `/`) or anywhere under `custom_components/`. Ruff/mypy pick
-    # the closest config walking up from the target, so a config anywhere in
-    # `custom_components/` (not just the package dir) can flip CI's verdict.
+    # repo root (no `/`) or anywhere under a top-level directory. Ruff picks
+    # the closest config walking up from each file, so a config anywhere in
+    # those trees (not just in a target) can flip CI's verdict.
     basename = p.rsplit("/", 1)[-1]
-    if basename in _CHEAP_TOOL_CONFIG_BASENAMES and ("/" not in p or p.startswith(_CHEAP_COMPONENTS_PREFIX)):
+    if basename in _CHEAP_TOOL_CONFIG_BASENAMES and ("/" not in p or p.startswith(_LINT_TOP_DIRS)):
         return True
-    return False
+    # (e) a root `*.py`/`*.pyi`: mypy resolves the scripts' bare-name imports
+    # (`import utils`) from the repo root, so one can shadow a script module.
+    return "/" not in p and p.endswith((".py", ".pyi"))
 
 
 # The translations generator's inputs (`generate_translations.py` reads only
@@ -1275,11 +1287,15 @@ _CHEAP_TRANSLATIONS_PATHS = frozenset(
     }
 )
 _CHEAP_TRANSLATIONS_PREFIX = "custom_components/quiet_solar/translations/"
-_CHEAP_PACKAGE_PREFIX = "custom_components/quiet_solar/"
-# The `custom_components/` tree (broader than the package dir): an override
-# ruff/mypy config anywhere under it — not just the package dir — flips CI's
-# verdict, because the tools walk up from the target to the closest config.
-_CHEAP_COMPONENTS_PREFIX = "custom_components/"
+# The top-level directories of `LINT_TARGETS` (`custom_components/`,
+# `scripts/`, `tests/`), derived so the trigger follows the targets: an
+# override config anywhere under one of them moves the verdict, because ruff
+# walks up from each file to the closest config.
+_LINT_TOP_DIRS = tuple(sorted({t.split("/", 1)[0] + "/" for t in LINT_TARGETS}))
+_LINT_TOP_INITS = frozenset(f"{d}__init__.{ext}" for d in _LINT_TOP_DIRS for ext in ("py", "pyi"))
+# What rule (a) accepts under `LINT_TARGETS`: Python sources, their stubs,
+# and the notebooks ruff checks by default.
+_LINT_SUFFIXES = (".py", ".pyi", ".ipynb")
 
 
 def _impacted_cheap_gate_names(paths: list[str] | None) -> list[str]:
@@ -1291,13 +1307,10 @@ def _impacted_cheap_gate_names(paths: list[str] | None) -> list[str]:
     if paths is None:
         return list(_CHEAP_GATE_ORDER)
     tools = any(_path_moves_tool_verdict(p) for p in paths)
-    harness = any(p.startswith(HARNESS_SCRIPTS) and p.endswith(".py") for p in paths)
     translations = any(p in _CHEAP_TRANSLATIONS_PATHS or p.startswith(_CHEAP_TRANSLATIONS_PREFIX) for p in paths)
     names: list[str] = []
-    if tools or harness:
-        names.extend(("ruff_format", "ruff_lint"))
     if tools:
-        names.append("mypy")
+        names.extend(("ruff_format", "ruff_lint", "mypy"))
     if translations:
         names.append("translations")
     return names
@@ -2138,17 +2151,18 @@ def check_impacted() -> int:
     translations check of its aggregate job, on a change set that can move
     their verdict (`_impacted_cheap_gate_names`, the canonical statement):
 
-    - `ruff_format`, `ruff_lint` and `mypy` iff any path (a) is a
-      `.py`/`.pyi` under `custom_components/quiet_solar/`, or (b) is
-      `custom_components/__init__.py` or `custom_components/__init__.pyi`, or
-      (c) is exactly `pyproject.toml`, `requirements.txt` or
-      `requirements_test.txt`, or (d) has a basename in
+    - `ruff_format`, `ruff_lint` and `mypy`, always together, iff any path
+      (a) is a `.py`/`.pyi`/`.ipynb` under `LINT_TARGETS` (the product and
+      every factory Python file: `_in_lint_targets`), or (b) is the `__init__.py` or
+      `__init__.pyi` directly in a top-level directory of `LINT_TARGETS`
+      (`custom_components/`, `scripts/`, `tests/`), or (c) is exactly
+      `pyproject.toml`, `requirements.txt` or `requirements_test.txt`, or (d)
+      has a basename in
       `{pyproject.toml, ruff.toml, .ruff.toml, mypy.ini, .mypy.ini, setup.cfg}`
-      at the repo root or anywhere under `custom_components/` — such a file
-      would OVERRIDE the root ruff/mypy config (none exists today).
-    - `ruff_format` and `ruff_lint` also iff any path is a `.py` under
-      `scripts/qs/`. Ruff always covers both the package and `scripts/qs/`;
-      mypy covers the package only.
+      at the repo root or anywhere under one of those top-level directories —
+      such a file would OVERRIDE the root ruff config (none exists today), or
+      (e) is a `.py`/`.pyi` at the repo root, which can shadow a script
+      module that the scripts import by bare name.
     - `translations` iff any path is a generator input:
       `custom_components/quiet_solar/strings.json`, anything under
       `custom_components/quiet_solar/translations/`,
@@ -2730,14 +2744,14 @@ def _suite_env(**extra: str) -> dict[str, str]:
 
 
 def ci_lint() -> int:
-    """Ruff lint and format check, on the product and on the harness scripts."""
+    """Ruff lint and format check, on the product and on every factory Python file."""
     lint = _step("ruff_lint", _ruff_cmd("check"))
     fmt = _step("ruff_format", _ruff_cmd("format", "--check"))
     return lint or fmt
 
 
 def ci_typecheck() -> int:
-    """mypy, on the product package."""
+    """mypy, on the product and on every factory Python file."""
     return _step("mypy", _mypy_cmd())
 
 

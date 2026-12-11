@@ -144,9 +144,7 @@ def test_the_planners_can_launch_the_implement_phase() -> None:
 
 def test_the_finish_is_offered_not_handed_off() -> None:
     """QS-466 AC-11: no prompt hands off to finish-task with next_step.py; the finish runs as a sub-agent."""
-    handing_off = sorted(
-        name for name, text in _prompts().items() if re.search(r'--next-cmd\s+"?/?finish-task', text)
-    )
+    handing_off = sorted(name for name, text in _prompts().items() if re.search(r'--next-cmd\s+"?/?finish-task', text))
     assert not handing_off, handing_off
     for stem in FINISH_OFFERERS:
         text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")

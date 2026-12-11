@@ -92,9 +92,7 @@ def test_parse_axes_task_lane(targets) -> None:
     assert axes == {"kind": "bug", "target": "product", "lane": "bug-product"}
 
 
-@pytest.mark.parametrize(
-    "extra", [[], ["scale:task"], ["scale:other"], ["scale:task", "scale:epic"]]
-)
+@pytest.mark.parametrize("extra", [[], ["scale:task"], ["scale:other"], ["scale:task", "scale:epic"]])
 def test_parse_axes_ignores_scale_labels(targets, extra: list[str]) -> None:
     """QS-473 (AC-1): two axes only — a ``scale:*`` label is an unknown
     label like any other, never read."""
@@ -155,9 +153,7 @@ def test_validate_declaration_two_axes(targets, labels: list[str]) -> None:
         (["scale:task"], ["target", "kind"]),
     ],
 )
-def test_validate_declaration_two_axes_refusals(
-    targets, labels: list[str], expected_missing: list[str]
-) -> None:
+def test_validate_declaration_two_axes_refusals(targets, labels: list[str], expected_missing: list[str]) -> None:
     """A missing, double or unknown-valued axis is refused; ``missing``
     names only ``target`` / ``kind``."""
     ok, missing, message = targets.validate_declaration(labels)
@@ -197,9 +193,7 @@ def test_validate_declaration_partial_reports_only_missing_axes(targets) -> None
 
 
 def test_validate_declaration_two_targets_is_invalid(targets) -> None:
-    ok, missing, message = targets.validate_declaration(
-        ["kind:bug", "target:product", "target:factory"]
-    )
+    ok, missing, message = targets.validate_declaration(["kind:bug", "target:product", "target:factory"])
     assert not ok
     assert "target" in missing
     # Executable remedy: remove BOTH, then re-add the chosen one.
@@ -208,9 +202,7 @@ def test_validate_declaration_two_targets_is_invalid(targets) -> None:
 
 
 def test_validate_declaration_two_kinds_is_invalid(targets) -> None:
-    ok, missing, message = targets.validate_declaration(
-        ["kind:bug", "kind:feature", "target:product"]
-    )
+    ok, missing, message = targets.validate_declaration(["kind:bug", "kind:feature", "target:product"])
     assert not ok
     assert "kind" in missing
     assert 'gh issue edit <N> --remove-label "kind:bug,kind:feature"' in message

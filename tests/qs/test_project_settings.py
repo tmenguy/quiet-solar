@@ -345,7 +345,24 @@ def test_a_check_git_cannot_answer_says_it_failed(main: Path, monkeypatch: pytes
 # --------------------------------------------------------------------------- #
 
 GOOD_PREFIXES = ["QS", "zz9", "A", "Ab" + "c" * 14, "x1Y2"]
-BAD_PREFIXES: list[Any] = [None, 3, 3.5, True, ["QS"], {"a": 1}, "", "7x", "a-b", "a_b", "QS\n", "Q S", "A" * 17, "é", "Qé", "QＳ"]
+BAD_PREFIXES: list[Any] = [
+    None,
+    3,
+    3.5,
+    True,
+    ["QS"],
+    {"a": 1},
+    "",
+    "7x",
+    "a-b",
+    "a_b",
+    "QS\n",
+    "Q S",
+    "A" * 17,
+    "é",
+    "Qé",
+    "QＳ",
+]
 
 
 def test_no_file_gives_no_prefix(main: Path) -> None:

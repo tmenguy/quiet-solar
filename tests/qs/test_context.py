@@ -61,6 +61,8 @@ GH_PR_BOOM = "boom: gh pr list"
 RaiseTarget = Literal["issue", "pr", "fallback"]
 
 REPO = "tmenguy/quiet-solar"
+
+
 class _Interrupt(BaseException):
     """A ``BaseException`` that is *not* an ``Exception`` (review fix #02 R1).
 
@@ -164,11 +166,17 @@ def _make_fake_run(
                 "body": body,
                 "repository": {"nameWithOwner": REPO},
                 "labels": {"nodes": [{"name": name} for name in labels]},
-                "parent": None if parent is None else {"number": parent, "state": "OPEN", "repository": {"nameWithOwner": REPO}},
+                "parent": None
+                if parent is None
+                else {"number": parent, "state": "OPEN", "repository": {"nameWithOwner": REPO}},
                 "blockedBy": {
                     "nodes": [
                         {
-                            "number": b[0], "title": f"Blocker {b[0]}", "state": b[1], "stateReason": None, "closedAt": None,
+                            "number": b[0],
+                            "title": f"Blocker {b[0]}",
+                            "state": b[1],
+                            "stateReason": None,
+                            "closedAt": None,
                             "repository": {"nameWithOwner": b[2] if len(b) > 2 else REPO},
                         }
                         for b in blockers
@@ -406,9 +414,7 @@ def test_gh_calls_run_concurrently(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
     assert _select(recorder, GH_ISSUE_FALLBACK) == []
 
 
-def test_parallel_gh_calls_get_devnull_stdin(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_parallel_gh_calls_get_devnull_stdin(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Concurrent ``gh`` children must not share the caller's stdin.
 
     Serialized, at most one ``gh`` could ever prompt for auth; overlapped,
@@ -536,11 +542,10 @@ def test_gh_failure_paths(
     commands too.
     """
     import context  # type: ignore[import-not-found]
+
     import utils  # type: ignore[import-not-found]
 
-    fake_run, recorder = _make_fake_run(
-        branch="QS_42", repo_root=tmp_path, gh_rc=gh_rc, raise_on=raise_on
-    )
+    fake_run, recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path, gh_rc=gh_rc, raise_on=raise_on)
     monkeypatch.setattr(utils, "run", fake_run)
     monkeypatch.setattr("sys.argv", ["context.py"])
 
@@ -570,9 +575,7 @@ def test_gh_failure_paths(
         assert ctx["pr_url"] == PR_URL
 
 
-def test_both_gh_calls_raising_surfaces_both(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_both_gh_calls_raising_surfaces_both(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """When both ``gh`` calls raise, neither exception is silently discarded.
 
     ``concurrent.futures`` never logs an unretrieved future exception, so
@@ -581,11 +584,10 @@ def test_both_gh_calls_raising_surfaces_both(
     the sibling failure as a note (review fix #01 S1).
     """
     import context  # type: ignore[import-not-found]
+
     import utils  # type: ignore[import-not-found]
 
-    fake_run, recorder = _make_fake_run(
-        branch="QS_42", repo_root=tmp_path, raise_on=("issue", "pr")
-    )
+    fake_run, recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path, raise_on=("issue", "pr"))
     monkeypatch.setattr(utils, "run", fake_run)
     monkeypatch.setattr("sys.argv", ["context.py"])
 
@@ -597,9 +599,7 @@ def test_both_gh_calls_raising_surfaces_both(
     assert any(GH_PR_BOOM in note for note in _notes(exc.value))
 
 
-def test_local_git_failure_surfaces_sibling_gh_error(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_local_git_failure_surfaces_sibling_gh_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """A failing local git lookup propagates without swallowing the ``gh`` error.
 
     Reproduces the real shape: ``git branch --show-current`` succeeds while
@@ -610,11 +610,10 @@ def test_local_git_failure_surfaces_sibling_gh_error(
     as a note instead of disappearing (review fix #01 S1).
     """
     import context  # type: ignore[import-not-found]
+
     import utils  # type: ignore[import-not-found]
 
-    fake_run, recorder = _make_fake_run(
-        branch="QS_42", repo_root=tmp_path, raise_on=("pr",), git_root_fails=True
-    )
+    fake_run, recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path, raise_on=("pr",), git_root_fails=True)
     monkeypatch.setattr(utils, "run", fake_run)
     monkeypatch.setattr("sys.argv", ["context.py"])
 
@@ -628,9 +627,7 @@ def test_local_git_failure_surfaces_sibling_gh_error(
     assert len(_select(recorder, GH_PR)) == 1
 
 
-def test_base_exception_in_worker_still_drains_sibling(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_base_exception_in_worker_still_drains_sibling(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """A ``BaseException`` from a worker must not skip the drain.
 
     ``ThreadPoolExecutor`` catches ``BaseException`` in its work item and
@@ -640,6 +637,7 @@ def test_base_exception_in_worker_still_drains_sibling(
     reopened on a narrow path (review fix #02 R1).
     """
     import context  # type: ignore[import-not-found]
+
     import utils  # type: ignore[import-not-found]
 
     fake_run, recorder = _make_fake_run(
@@ -655,9 +653,7 @@ def test_base_exception_in_worker_still_drains_sibling(
     assert any(GH_PR_BOOM in note for note in _notes(exc.value))
 
 
-def test_pr_only_failure_propagates_without_a_note(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_pr_only_failure_propagates_without_a_note(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """A PR-only hard failure raises — the other half of the AC5 ordering.
 
     No case reached the ``raise pr_exc`` leg: the parametrized rows never
@@ -669,6 +665,7 @@ def test_pr_only_failure_propagates_without_a_note(
     gate cannot catch it; only this case can (review fix #03 D).
     """
     import context  # type: ignore[import-not-found]
+
     import utils  # type: ignore[import-not-found]
 
     fake_run, recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path, raise_on=("pr",))
@@ -735,6 +732,7 @@ LINK_KEYS = ["parent", "parent_story", "open_blockers", "links_state"]
 
 def _context(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **fake_kwargs: object) -> tuple[dict, list[_Call]]:
     import context  # type: ignore[import-not-found]
+
     import utils  # type: ignore[import-not-found]
 
     fake_run, recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path, **fake_kwargs)  # type: ignore[arg-type]
@@ -803,8 +801,13 @@ def test_unreadable_links_fall_back_to_issue_view(
 
     old_copy = "<!-- qs-links:start -->\n- Born from: #467\n- Blocked by: #471\n<!-- qs-links:end -->"
     fake_run, recorder = _make_fake_run(
-        branch="QS_42", repo_root=tmp_path, title="Real title", body=f"Real body\n\n{old_copy}",
-        labels=["kind:feature", "target:factory"], gh_rc=gh_rc, graphql_answer=answer,
+        branch="QS_42",
+        repo_root=tmp_path,
+        title="Real title",
+        body=f"Real body\n\n{old_copy}",
+        labels=["kind:feature", "target:factory"],
+        gh_rc=gh_rc,
+        graphql_answer=answer,
     )
     monkeypatch.setattr(utils, "run", fake_run)
 
@@ -831,13 +834,20 @@ def test_a_link_github_does_not_show_makes_the_links_unknown(monkeypatch: pytest
     """A blocker answered as null is a doubt: never reported as "not blocked"."""
     repo = {"nameWithOwner": REPO}
     node = {
-        "number": 42, "title": "Fake title", "body": "", "repository": repo, "labels": {"nodes": []},
-        "parent": None, "blockedBy": {"nodes": [None]},
+        "number": 42,
+        "title": "Fake title",
+        "body": "",
+        "repository": repo,
+        "labels": {"nodes": []},
+        "parent": None,
+        "blockedBy": {"nodes": [None]},
     }
-    answer = json.dumps({
-        "data": {"repository": {"issue": node}},
-        "errors": [{"type": "INTERNAL", "path": ["repository", "issue", "blockedBy", "nodes", 0], "message": "x"}],
-    })
+    answer = json.dumps(
+        {
+            "data": {"repository": {"issue": node}},
+            "errors": [{"type": "INTERNAL", "path": ["repository", "issue", "blockedBy", "nodes", 0], "message": "x"}],
+        }
+    )
 
     ctx, _recorder = _context(monkeypatch, tmp_path, graphql_answer=answer)
 

@@ -320,8 +320,12 @@ def test_a_notice_of_a_session_no_longer_recorded_has_no_command(
     ("zone", "at"), [("America/New_York", "0001-01-01T00:00:00+00:00"), ("Asia/Tokyo", "9999-12-31T23:59:59+00:00")]
 )
 def test_a_notice_whose_date_cannot_be_shown_is_skipped(
-    main: Path, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
-    zone: str, at: str,
+    main: Path,
+    fake_claude: FakeClaude,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    zone: str,
+    at: str,
 ) -> None:
     """F-012: the sweep never raises: a notice it cannot write out is skipped, with a warning on stderr."""
     monkeypatch.setenv("TZ", zone)
@@ -585,7 +589,8 @@ def test_the_sweep_never_raises(main: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
 
 @pytest.mark.parametrize(
-    ("error", "gone"), [(FileNotFoundError, True), (NotADirectoryError, True), (PermissionError, False), (OSError, False)]
+    ("error", "gone"),
+    [(FileNotFoundError, True), (NotADirectoryError, True), (PermissionError, False), (OSError, False)],
 )
 def test_only_a_worktree_that_does_not_exist_is_gone(
     main: Path, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch, error: type, gone: bool
@@ -618,7 +623,9 @@ def test_only_a_worktree_that_does_not_exist_is_gone(
         ("", "", "aaaa1111", False),
     ],
 )
-def test_is_current_session(monkeypatch: pytest.MonkeyPatch, job: str, current: str, short: str, expected: bool) -> None:
+def test_is_current_session(
+    monkeypatch: pytest.MonkeyPatch, job: str, current: str, short: str, expected: bool
+) -> None:
     """F-017: a background session keeps its job (``$CLAUDE_JOB_DIR``) across /clear, not its session id."""
     monkeypatch.setenv("CLAUDE_JOB_DIR", job)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", current)

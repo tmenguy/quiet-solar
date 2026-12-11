@@ -40,10 +40,14 @@ def test_valid_phase_emits_payload_and_exits_zero(tmp_path: Path) -> None:
     """Valid phase → JSON payload on stdout, exit 0. CWD-independent."""
     result = _run(
         [
-            "--next-cmd", "create-plan",
-            "--work-dir", _work_dir(tmp_path),
-            "--issue", "42",
-            "--title", "Fix bug",
+            "--next-cmd",
+            "create-plan",
+            "--work-dir",
+            _work_dir(tmp_path),
+            "--issue",
+            "42",
+            "--title",
+            "Fix bug",
         ],
         cwd=str(tmp_path),  # outside the repo — AC-9
     )
@@ -83,10 +87,22 @@ def test_a_failed_launch_exits_zero(tmp_path: Path) -> None:
     work_dir.mkdir()
     result = subprocess.run(
         [
-            sys.executable, str(NEXT_STEP_PY), "--next-cmd", "implement-task", "--work-dir", str(work_dir),
-            "--issue", "42", "--title", "Fix bug", "--launch",
+            sys.executable,
+            str(NEXT_STEP_PY),
+            "--next-cmd",
+            "implement-task",
+            "--work-dir",
+            str(work_dir),
+            "--issue",
+            "42",
+            "--title",
+            "Fix bug",
+            "--launch",
         ],
-        capture_output=True, text=True, cwd=str(tmp_path), env=env,
+        capture_output=True,
+        text=True,
+        cwd=str(tmp_path),
+        env=env,
     )
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
@@ -100,10 +116,21 @@ def test_without_launch_the_cli_starts_nothing(tmp_path: Path) -> None:
     env, log = _fake_claude(tmp_path, bg_exit=0)
     result = subprocess.run(
         [
-            sys.executable, str(NEXT_STEP_PY), "--next-cmd", "implement-task", "--work-dir", str(tmp_path),
-            "--issue", "42", "--title", "Fix bug",
+            sys.executable,
+            str(NEXT_STEP_PY),
+            "--next-cmd",
+            "implement-task",
+            "--work-dir",
+            str(tmp_path),
+            "--issue",
+            "42",
+            "--title",
+            "Fix bug",
         ],
-        capture_output=True, text=True, cwd=str(tmp_path), env=env,
+        capture_output=True,
+        text=True,
+        cwd=str(tmp_path),
+        env=env,
     )
     assert result.returncode == 0, result.stderr
     assert "--bg" not in (log.read_text() if log.exists() else "")
@@ -113,10 +140,14 @@ def test_slash_form_accepted_for_back_compat(tmp_path: Path) -> None:
     """Slash form continues to work — old callers pass ``/create-plan``."""
     result = _run(
         [
-            "--next-cmd", "/create-plan",
-            "--work-dir", _work_dir(tmp_path),
-            "--issue", "42",
-            "--title", "Fix bug",
+            "--next-cmd",
+            "/create-plan",
+            "--work-dir",
+            _work_dir(tmp_path),
+            "--issue",
+            "42",
+            "--title",
+            "Fix bug",
         ],
         cwd=str(tmp_path),
     )
@@ -129,10 +160,14 @@ def test_unknown_phase_emits_error_json_and_exits_nonzero(tmp_path: Path) -> Non
     """Unknown phase → JSON error on stdout, non-zero exit."""
     result = _run(
         [
-            "--next-cmd", "bogus-phase",
-            "--work-dir", _work_dir(tmp_path),
-            "--issue", "42",
-            "--title", "Fix bug",
+            "--next-cmd",
+            "bogus-phase",
+            "--work-dir",
+            _work_dir(tmp_path),
+            "--issue",
+            "42",
+            "--title",
+            "Fix bug",
         ],
         cwd=str(tmp_path),
     )
@@ -144,23 +179,30 @@ def test_unknown_phase_emits_error_json_and_exits_nonzero(tmp_path: Path) -> Non
     assert "release" in payload["known"]
 
 
-@pytest.mark.parametrize("phase", [
-    "setup-task",
-    "create-plan",
-    "implement-task",
-    "implement-setup-task",
-    "diagnose-task",
-    "finish-task",
-    "release",
-])
+@pytest.mark.parametrize(
+    "phase",
+    [
+        "setup-task",
+        "create-plan",
+        "implement-task",
+        "implement-setup-task",
+        "diagnose-task",
+        "finish-task",
+        "release",
+    ],
+)
 def test_every_known_phase_resolves(phase: str, tmp_path: Path) -> None:
     """Every known phase resolves end-to-end via the CLI."""
     result = _run(
         [
-            "--next-cmd", phase,
-            "--work-dir", _work_dir(tmp_path),
-            "--issue", "42",
-            "--title", "Title",
+            "--next-cmd",
+            phase,
+            "--work-dir",
+            _work_dir(tmp_path),
+            "--issue",
+            "42",
+            "--title",
+            "Title",
         ],
         cwd=str(tmp_path),
     )
@@ -169,19 +211,22 @@ def test_every_known_phase_resolves(phase: str, tmp_path: Path) -> None:
     assert payload["agent"] == f"qs-{phase}"
 
 
-
-
 @pytest.mark.parametrize("bad_work_dir", ["", "   ", "\t"])
 def test_next_step_rejects_empty_work_dir(
-    tmp_path: Path, bad_work_dir: str,
+    tmp_path: Path,
+    bad_work_dir: str,
 ) -> None:
     """Empty / whitespace ``--work-dir`` exits 2 via parser.error."""
     result = _run(
         [
-            "--next-cmd", "create-plan",
-            "--work-dir", bad_work_dir,
-            "--issue", "42",
-            "--title", "T",
+            "--next-cmd",
+            "create-plan",
+            "--work-dir",
+            bad_work_dir,
+            "--issue",
+            "42",
+            "--title",
+            "T",
         ],
         cwd=str(tmp_path),
     )
@@ -193,10 +238,14 @@ def test_empty_or_whitespace_next_cmd_rejected(bad_next_cmd: str, tmp_path: Path
     """Empty / whitespace-only --next-cmd → JSON error + exit 1."""
     result = _run(
         [
-            "--next-cmd", bad_next_cmd,
-            "--work-dir", _work_dir(tmp_path),
-            "--issue", "42",
-            "--title", "Title",
+            "--next-cmd",
+            bad_next_cmd,
+            "--work-dir",
+            _work_dir(tmp_path),
+            "--issue",
+            "42",
+            "--title",
+            "Title",
         ],
         cwd=str(tmp_path),
     )
@@ -219,10 +268,18 @@ def test_render_import_error_warns_and_still_emits_payload(
 
     monkeypatch.setitem(sys.modules, "render_agents", None)  # import → ImportError
     monkeypatch.setattr(
-        sys, "argv",
+        sys,
+        "argv",
         [
-            "next_step.py", "--next-cmd", "create-plan", "--work-dir", str(tmp_path),
-            "--issue", "42", "--title", "T",
+            "next_step.py",
+            "--next-cmd",
+            "create-plan",
+            "--work-dir",
+            str(tmp_path),
+            "--issue",
+            "42",
+            "--title",
+            "T",
         ],
     )
     with pytest.raises(SystemExit) as exc:
@@ -245,10 +302,18 @@ def test_render_render_error_warns_and_still_emits_payload(
 
     monkeypatch.setattr(render_agents, "render_all", _boom)
     monkeypatch.setattr(
-        sys, "argv",
+        sys,
+        "argv",
         [
-            "next_step.py", "--next-cmd", "create-plan", "--work-dir", str(tmp_path),
-            "--issue", "42", "--title", "T",
+            "next_step.py",
+            "--next-cmd",
+            "create-plan",
+            "--work-dir",
+            str(tmp_path),
+            "--issue",
+            "42",
+            "--title",
+            "T",
         ],
     )
     with pytest.raises(SystemExit) as exc:
@@ -261,8 +326,15 @@ def test_render_render_error_warns_and_still_emits_payload(
 
 def _handoff_argv(work_dir: str) -> list[str]:
     return [
-        "next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir,
-        "--issue", "42", "--title", "T",
+        "next_step.py",
+        "--next-cmd",
+        "create-plan",
+        "--work-dir",
+        work_dir,
+        "--issue",
+        "42",
+        "--title",
+        "T",
     ]
 
 
@@ -299,9 +371,7 @@ def test_handoff_survives_load_time_template_error(
     tdir = tmp_path / "tpl"
     tdir.mkdir()
     (tdir / "_base.md.j2").write_text("[% block body %][% endblock %]\n")
-    (tdir / "qs-bad.md.j2").write_text(
-        '[% extends "_base.md.j2" %][% block body %][[ 1 + [% endblock %]'
-    )
+    (tdir / "qs-bad.md.j2").write_text('[% extends "_base.md.j2" %][% block body %][[ 1 + [% endblock %]')
     monkeypatch.setattr(render_agents, "_default_templates_dir", lambda wd: tdir)
     monkeypatch.setattr(sys, "argv", _handoff_argv(str(tmp_path)))
 
@@ -324,9 +394,7 @@ def test_handoff_survives_non_utf8_template(
     tdir = tmp_path / "tpl"
     tdir.mkdir()
     (tdir / "_base.md.j2").write_text("[% block body %][% endblock %]\n")
-    (tdir / "qs-bad.md.j2").write_bytes(
-        b'[% extends "_base.md.j2" %][% block body %]\xff\xfe[% endblock %]'
-    )
+    (tdir / "qs-bad.md.j2").write_bytes(b'[% extends "_base.md.j2" %][% block body %]\xff\xfe[% endblock %]')
     monkeypatch.setattr(render_agents, "_default_templates_dir", lambda wd: tdir)
     monkeypatch.setattr(sys, "argv", _handoff_argv(str(tmp_path)))
 
@@ -351,9 +419,7 @@ def _capturing_build_payload(seen: dict):
     return build_payload
 
 
-def test_handoff_passes_render_context_lane(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_handoff_passes_render_context_lane(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     import next_step
     import render_agents
 
@@ -370,9 +436,7 @@ def test_handoff_passes_render_context_lane(
     assert seen["lane"] == "bug-factory"
 
 
-def test_handoff_passes_no_lane_after_render_error(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_handoff_passes_no_lane_after_render_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     import next_step
     import render_agents
 
