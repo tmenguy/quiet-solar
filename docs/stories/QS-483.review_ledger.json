@@ -655,6 +655,13 @@
       ],
       "outcome": "dropped",
       "reason": "user: drop all follow-ups; rare cases, CI runs the same commands and is the backstop"
+    },
+    {
+      "keys": [
+        "F-001"
+      ],
+      "outcome": "dropped",
+      "reason": "user: drop all follow-ups; the root-package case is left to CI, which runs the same commands (story Contracts rule (e))"
     }
   ]
 }
