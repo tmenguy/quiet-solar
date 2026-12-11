@@ -44,6 +44,23 @@
         "F-003": "resolved",
         "F-004": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "59e1c91311847f9972a0698de622abcb1b0d64d7",
+      "added": true,
+      "mode": "full",
+      "flags": [
+        "force-full"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-008": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -340,6 +357,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-fit-auditor (C-1)"
         }
       ]
     },
@@ -408,6 +431,142 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 4,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/launchers/test_claude_launcher.py:737",
+      "title": "Reformat moved `# type: ignore[arg-type]` onto the `**kwargs,` line, leaving `*args,` uncovered for mypy",
+      "note": "Refuted: [tool.mypy] disables the arg-type error code project-wide (pyproject.toml:67-74), so mypy cannot report arg-type on the `*args,` line. Three reviewers ran mypy over LINT_TARGETS at head and it passed.",
+      "verdict": "REFUTED",
+      "evidence": "pyproject.toml:74",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:1258",
+      "title": "[discuss] A directory symlink or submodule under a directory target moves mypy's verdict but triggers nothing",
+      "note": "Real, but it needs a symlink or submodule committed under scripts/, tests/qs/ or custom_components/quiet_solar/. The story handles only the bare root name (Contracts (e), story:98), and CI catches it, so should-fix. It is a decision: (1) treat any suffix-less path under a directory entry of LINT_TARGETS as a trigger, which changes Contracts rule (a); (2) add a guard assertion that git ls-files -s shows no mode 120000/160000 entry under the directory targets; (3) accept the gap with CI as the backstop and list it in D7.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1258",
+      "reproduces_when": "a commit adds a directory symlink scripts/link -> ../other where other/bad.py has a type error: the change set is ['scripts/link'], which has no suffix, so rules (a)-(e) at quality_gate.py:1258-1284 all return False and --impacted runs no tool. CI's `mypy scripts/` follows the link and fails",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 4,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:1419",
+      "title": "A pyproject.toml-only change never runs the test that guards the ruff first-party pin",
+      "note": "Traced. It needs a later edit that breaks the pin the Contracts set, and CI catches it, so should-fix. Fix: run tests/test_quality_gate.py when pyproject.toml changes, either by adding it to _GATE_SOURCES or by mapping it to _GATE_TESTS in _impacted_extra_test_paths.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1465",
+      "reproduces_when": "a change set that edits only pyproject.toml and drops `src = []` (or drops tests/utils from known-first-party): pyproject.toml is factory (targets.py:50), so _impacted_extra_test_paths adds only tests/qs (quality_gate.py:1461). pyproject.toml is not in _GATE_SOURCES (1419-1429), so tests/test_quality_gate.py::test_disk_layout_does_not_move_ruff_first_party_names (:3239) does not run, and ruff on today's tree stays green. --impacted passes and CI fails",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "tests/test_quality_gate.py:6064",
+      "title": "D7 guard misses a tracked factory .py whose path matches .gitignore (ruff skips it, mypy checks it)",
+      "note": "Raised to should-fix. This is a concrete scenario that silently breaks D7's promise that no factory Python file escapes ruff. It needs a force-added path that matches .gitignore, which the story does not claim to handle. Fix: in the guard, assert that `git ls-files -ci --exclude-standard` returns no .py/.pyi under LINT_TARGETS.",
+      "verdict": "CONFIRMED",
+      "evidence": ".gitignore:17",
+      "reproduces_when": "git add -f scripts/qs/lib/helper.py holding an unused import: .gitignore:17 ignores lib/, and ruff (respect_gitignore defaults to true) skips the file in both `ruff check` and `ruff format --check`, locally and in CI. The guard at tests/test_quality_gate.py:6070 only matches prefixes, so it stays green",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
