@@ -12,6 +12,21 @@
         "F-001": "new",
         "F-002": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "d499e0d572207ee1c015b67a8b113b31423e4358",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-001": "resolved",
+        "F-002": "resolved"
+      }
     }
   ],
   "findings": [
@@ -31,7 +46,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -46,6 +61,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Trigger rule: also run ruff and mypy when utils/** or a root *.py/*.pyi changes (Contracts rule (e))"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/quality_gate.py:1278"
         }
       ]
     },
@@ -65,7 +86,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -80,6 +101,114 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Add .ipynb to rule (a)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/quality_gate.py:1258"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:1274-1279",
+      "title": "[discuss] Rule (e) covers only the root utils/: a new root directory named after a script module shadows it for ruff and mypy, unseen by --impacted",
+      "note": "Real: rule (e) matches only a root *.py/*.pyi or utils/**. A root dir named like models/release/targets/launchers (even holding only non-Python files) can flip ruff's isort sections or mypy's resolution, and --impacted runs no tool. It needs a hand-added root directory, which the story does not claim to handle, and CI catches it, so should-fix. It is a new case, outside the scope the user chose for F-001 (utils/** + root *.py). Decision, which changes Contracts rule (e): (1) widen (e) to any path whose first segment is the name of a module under scripts/qs/ (or any root directory); (2) accept the gap with CI as the backstop and add it to the D7 gap list.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1278",
+      "reproduces_when": "a change set that only adds a root directory named after a script module, e.g. models/__init__.py or release/notes.txt: rules (a)-(e) at quality_gate.py:1258-1279 all return False, so --impacted skips ruff and mypy. CI's ruff then classifies `import models` as first-party (the dir exists under the default src '.', the same effect the story notes describe for utils/), and the import block in tests/qs/test_models.py:17-20 gets I001; or mypy resolves models/__init__.py from the cwd and checks the calls into it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Widen rule (e) to any path whose first segment is utils/ or the name of a module or package in scripts/qs/"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "tests/test_quality_gate.py:5981",
+      "title": "Guard test reads git ls-files without -z, so a non-ASCII factory path escapes it",
+      "note": "Raised to should-fix. Traced: the guard (an AC-3/D7 deliverable) splits git ls-files output on lines without -z (test_quality_gate.py:5982-5987). A quoted path starts with '\"', matches no prefix in targets.classify, and is silently dropped. It needs a non-ASCII factory filename outside scripts/ and tests/qs/, which the story does not claim to handle. Fix: pass -z and split on \\0, as _change_set does (quality_gate.py:1194-1217).",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_quality_gate.py:5982",
+      "reproduces_when": "a factory .py with a non-ASCII name is tracked outside LINT_TARGETS, e.g. .github/scripts/vérif.py: with the default core.quotePath, git ls-files prints it C-quoted with a leading '\"', targets.classify (targets.py:78-100) returns 'unknown', and the file is left out of `unchecked`, so the guard stays green",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/quality-gate.md:33",
+      "title": "quality-gate.md Cheap checks omits rule (b), the top-level __init__.py trigger",
+      "note": "The omission is real: quality-gate.md:33-39 does not list rule (b). But an agent following the text does nothing wrong. The only effect is that the gate runs more checks than the doc predicts, so this is not a concrete scenario.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
