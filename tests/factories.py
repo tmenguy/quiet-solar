@@ -1057,11 +1057,10 @@ class TestChargerDouble:
             setattr(self, key, value)
 
     def _set_expected_charge_state(self, value: bool, time: datetime, keep_offer: bool = False) -> bool:
-        """Mirror QSChargerGeneric._set_expected_charge_state (QS-538)."""
-        changed = self._expected_charge_state.set(value, time)
-        if changed and not keep_offer:
-            self._charge_offered_since = None
-        return changed
+        """Run the production QSChargerGeneric._set_expected_charge_state on this double (QS-538)."""
+        from custom_components.quiet_solar.ha_model.charger import QSChargerGeneric
+
+        return QSChargerGeneric._set_expected_charge_state(self, value, time, keep_offer)
 
     def set_expected_num_active_phases(self, num_phases: int, time: datetime) -> None:
         """Mirror QSChargerGeneric.set_expected_num_active_phases (QS-381)."""

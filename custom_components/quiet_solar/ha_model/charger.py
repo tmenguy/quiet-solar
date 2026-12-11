@@ -266,6 +266,10 @@ CHARGER_START_RETRY_REARM_S = 15 * 60
 # QS-381: longest wait for a requested reboot. A reboot that never happens must not keep
 # the charger (and its budgeting group) waiting forever.
 CHARGER_REBOOT_WAIT_TIMEOUT_S = 10 * 60
+# QS-538: a charge state (`is_charge_enabled`) unknown for this long is an outage: it
+# interrupts the offer of current that gates the "zero power" fallback of
+# `is_car_stopped_asking_current`. A shorter blip keeps the offer.
+CHARGER_OFFER_MAX_UNKNOWN_STATE_S = 60
 # QS-376: minimum spacing of the OCPP StatusNotification nudge sent while an OCPP
 # charger holds `charge_control` unavailable on a plugged, not-charging connector.
 CHARGER_OCPP_STATUS_NUDGE_S = 5 * 60
@@ -949,6 +953,8 @@ class QSChargerGroup(LogOnChangeMixin):
             # QS-346: a faulted charger drops out of the budgeting group entirely, so it
             # is never handed an amp budget while a human has to go unplug/replug it.
             if charger.qs_enable_device is False or charger.is_charger_faulted(time):
+                # QS-538: a disabled or faulted charger interrupts the offer of current
+                charger._charge_offered_since = None
                 # QS-306: evict rather than leave a stale entry, so the first status
                 # line after a re-enable inside the 900 s window is not suppressed —
                 # the log needs a marker that the charger is back under management.
@@ -2570,6 +2576,9 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
         # Solar pause, zero power means the pause, not a car that stopped asking. It describes
         # the charger: a car reattribution without unplug keeps it, an unplug clears it.
         self._charge_offered_since: datetime | None = None
+        # QS-538: since when `_ensure_correct_state` has read an unknown charge state
+        # (None while it reads a known one); see CHARGER_OFFER_MAX_UNKNOWN_STATE_S.
+        self._charge_state_unknown_since: datetime | None = None
 
         self.charge_state = STATE_UNKNOWN
 
@@ -3429,6 +3438,7 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
         self._phases_observed_change_at = None
         self._last_amp_change_time = None
         self._charge_offered_since = None
+        self._charge_state_unknown_since = None
 
     def _set_expected_charge_state(self, value: bool, time: datetime, keep_offer: bool = False) -> bool:
         """Set the expected charge state; a change ends the current offer of current (QS-538).
@@ -6202,6 +6212,8 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
 
         if self.is_charger_unavailable(time=time):
             _LOGGER.info("ensure_correct_state: %s not available", self.name)
+            # QS-538: an unavailable charger interrupts the offer of current
+            self._charge_offered_since = None
             # return None in ths particular case as nothing frm this charger will be actionable
             return None, False, None
 
@@ -6234,6 +6246,8 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
 
         if one_bad is False:
             if self._asked_for_reboot_at_time is not None:
+                # QS-538: a reboot interrupts the offer of current
+                self._charge_offered_since = None
                 is_reboot_done = await self.check_if_reboot_happened(
                     from_time=self._asked_for_reboot_at_time, to_time=time
                 )
@@ -6325,6 +6339,13 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
 
             if is_charge_enabled is None:
                 _LOGGER.info("Ensure State:%s is_charge_enabled state unknown", self.name)
+                if self._charge_state_unknown_since is None:
+                    self._charge_state_unknown_since = time
+                elif (time - self._charge_state_unknown_since).total_seconds() >= CHARGER_OFFER_MAX_UNKNOWN_STATE_S:
+                    # QS-538: unknown that long is an outage, not a blip: the offer is interrupted
+                    self._charge_offered_since = None
+            else:
+                self._charge_state_unknown_since = None
             if is_charge_disabled is None:
                 _LOGGER.info("Ensure State:%s is_charge_disabled state unknown", self.name)
 

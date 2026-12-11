@@ -621,7 +621,12 @@ cleared by every change of `_expected_charge_state` (all go through
 the stop probe), by `_reset_state_machine()` / `reset()`, by the unplug block of
 `check_load_activity_and_constraints` (outside `if self.car:`: a charger whose car
 was taken elsewhere runs no `reset()`), and by the "not allowed but wanted"
-branch when `is_charge_enabled is False` (not on an unknown `None`). Two
+branch when `is_charge_enabled is False` (not on a brief unknown `None`). A
+charger-side outage interrupts it too (review F-006): the "unavailable" early
+return of `ensure_correct_state`, the group skipping a disabled or faulted
+charger, the wait for a requested reboot, and a charge state unknown for at least
+`CHARGER_OFFER_MAX_UNKNOWN_STATE_S` (60 s, timed by `_charge_state_unknown_since`).
+Two
 exceptions: the stop probe's cut **because the car stopped** keeps it
 (`keep_offer=True`), since the SOC callback of the same cycle — possibly after
 `stop_charge()`, whose switch stop is not blocking — must still see the stop; and

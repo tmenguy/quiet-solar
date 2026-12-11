@@ -28,6 +28,7 @@ from custom_components.quiet_solar.const import (
 )
 from custom_components.quiet_solar.ha_model.charger import (
     CHARGER_CHECK_REAL_POWER_WINDOW_S,
+    CHARGER_OFFER_MAX_UNKNOWN_STATE_S,
     CHARGER_START_RETRY_REARM_S,
     CHARGER_STOP_CAR_ASKING_FOR_CURRENT_TO_STOP_S,
     STATE_CMD_RETRY_NUMBER,
@@ -36,8 +37,8 @@ from custom_components.quiet_solar.ha_model.charger import (
     WallboxChargerStatus,
 )
 from custom_components.quiet_solar.home_model.commands import CMD_AUTO_GREEN_ONLY, CMD_IDLE, copy_command
-from custom_components.quiet_solar.home_model.constraints import LoadConstraint
 from tests.factories import (
+    create_charge_percent_constraint,
     create_charger,
     create_ocpp_charger,
     make_charger_group,
@@ -114,7 +115,9 @@ class World:
                 entity_id=entity_id, state="on" if self.switch_on else "off", last_updated=T, attributes={}
             )
         if entity_id == self.charger.charger_status_sensor and self.status is not None:
-            return SimpleNamespace(entity_id=entity_id, state=self.status, last_updated=self.status_since, attributes={})
+            return SimpleNamespace(
+                entity_id=entity_id, state=self.status, last_updated=self.status_since, attributes={}
+            )
         return None
 
     def _status_duration(self, entity_id, states_vals, num_seconds_before, time, invert_val_probe=False, **_kw):
@@ -190,22 +193,16 @@ async def _qs_pause(charger, world: World, at: datetime) -> None:
     await charger._ensure_correct_state(at)
 
 
-class _SocConstraint:
-    """The SOC constraint fields the callback reads, with the real "met" rule (99.5 % for 100)."""
+def _SocConstraint(current_value: float, target_value: float):
+    """A real SOC constraint (met at 99.5 % for 100) with a short history.
 
-    def __init__(self, current_value: float, target_value: float) -> None:
-        self.current_value = current_value
-        self.target_value = target_value
-        # short constraint history: stay on the plain "use the sensor" path
-        self.first_value_update = T - _minutes(5)
-        self.last_value_update = T - _minutes(1)
-        self.last_value_change_update = T - _minutes(5)
-
-    def is_constraint_met(self, time: datetime, current_value: float | None = None) -> bool:
-        ct = LoadConstraint()
-        ct.target_value = self.target_value
-        ct.current_value = current_value
-        return ct.is_constraint_met(time=time, current_value=current_value)
+    The short history keeps the callback on its plain "use the sensor" path.
+    """
+    ct = create_charge_percent_constraint(time=T - _minutes(5), initial_value=current_value, target_value=target_value)
+    ct.first_value_update = T - _minutes(5)
+    ct.last_value_update = T - _minutes(1)
+    ct.last_value_change_update = T - _minutes(5)
+    return ct
 
 
 def _setup_soc_callback(charger, delta_added: float = 0.0) -> None:
@@ -340,14 +337,20 @@ async def test_generic_zero_power_10_min_completes():
     assert charger.is_car_charged(T, 99, 100, True, strict_full_target=True) == (True, 100)
 
 
-@pytest.mark.parametrize("kind", ["ocpp", "generic"])
-async def test_car_stopped_less_than_10_min_stays_open(kind):
+@pytest.mark.parametrize(
+    ("kind", "charging", "refusing"),
+    [
+        ("ocpp", CHARGING, SUSPENDED_EV),
+        ("wallbox", WallboxChargerStatus.CHARGING.value, WallboxChargerStatus.WAITING_FOR_CAR.value),
+        ("generic", None, None),
+    ],
+)
+async def test_car_stopped_less_than_10_min_stays_open(kind, charging, refusing):
     charger, _car, world = _setup(kind)
-    if kind == "ocpp":
-        world.status, world.status_since = CHARGING, T - _minutes(60)
+    world.status, world.status_since = charging, T - _minutes(60)
     await _offer_charge(charger, world, T - _minutes(60))
-    if kind == "ocpp":
-        world.status, world.status_since = SUSPENDED_EV, T - _minutes(9)
+    if refusing is not None:
+        world.status, world.status_since = refusing, T - _minutes(9)
     world.power_zero_since = T - _minutes(9)
 
     assert charger.is_car_charged(T, 99, 100, True, strict_full_target=True) == (False, 99)
@@ -600,6 +603,63 @@ async def test_offer_kept_when_probe_cuts_a_stopped_car():
     # the next resume clears the kept offer
     world.switch_on = None
     await _qs_budget(charger, True, T + _minutes(1))
+    assert charger._charge_offered_since is None
+
+
+async def test_offer_cleared_when_charger_unavailable():
+    charger, _car, _world = await _offered()
+    charger.is_charger_unavailable = MagicMock(return_value=True)
+
+    assert await charger.ensure_correct_state(T) == (None, False, None)
+
+    assert charger._charge_offered_since is None
+
+
+@pytest.mark.parametrize("cause", ["faulted", "disabled"])
+async def test_offer_cleared_when_group_skips_the_charger(cause):
+    charger, _car, _world = await _offered()
+    if cause == "faulted":
+        charger.is_charger_faulted = MagicMock(return_value=True)
+    else:
+        charger.qs_enable_device = False
+
+    actionable, _ = await charger.charger_group.ensure_correct_state(T)
+
+    assert actionable == []
+    assert charger._charge_offered_since is None
+
+
+async def test_offer_cleared_while_waiting_for_a_reboot():
+    charger, _car, _world = await _offered()
+    charger._asked_for_reboot_at_time = T - _minutes(2)
+    charger.check_if_reboot_happened = AsyncMock(return_value=False)
+
+    assert await charger._ensure_correct_state(T) is False
+
+    assert charger._charge_offered_since is None
+
+
+async def test_offer_cleared_when_charge_state_stays_unknown():
+    charger, _car, world = await _offered()
+    world.switch_on = None
+    unknown_from = T - _minutes(5)
+
+    await charger._ensure_correct_state(unknown_from, probe_only=True)
+    almost = unknown_from + timedelta(seconds=CHARGER_OFFER_MAX_UNKNOWN_STATE_S - 1)
+    await charger._ensure_correct_state(almost, probe_only=True)
+    assert charger._charge_offered_since == T - _minutes(60)  # a blip keeps the offer
+
+    # known again: the unknown clock restarts
+    world.switch_on = True
+    await charger._ensure_correct_state(almost + timedelta(seconds=7), probe_only=True)
+    assert charger._charge_state_unknown_since is None
+    world.switch_on = None
+    restart = almost + timedelta(seconds=14)
+    await charger._ensure_correct_state(restart, probe_only=True)
+    assert charger._charge_offered_since == T - _minutes(60)
+
+    # unknown for the whole limit: an outage, the offer is interrupted
+    await charger._ensure_correct_state(restart + timedelta(seconds=CHARGER_OFFER_MAX_UNKNOWN_STATE_S), probe_only=True)
     assert charger._charge_offered_since is None
 
 
