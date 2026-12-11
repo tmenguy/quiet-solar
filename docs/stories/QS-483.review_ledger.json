@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "e85a53352aff5e9e190c1e5b54aa6cc78fca9701",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:1254",
+      "title": "[discuss] A root utils/__init__.py or utils.py flips CI's mypy verdict but triggers no --impacted tool check",
+      "note": "Real. The gap is new because mypy now checks the `import utils` modules. Mypy resolves them against the repo root, where `utils/` exists with no __init__.py, and rules (a)-(d) at quality_gate.py:1257-1272 never match `utils/**` or a root *.py. It needs a hand-added root package, which the story does not claim to handle, and CI catches it, so it is should-fix. Decision: (1) add a trigger rule for utils/** and root *.py/*.pyi (this changes Contracts rules (a)-(d)); (2) make the import resolution stable with mypy_path/explicit_package_bases (changes the mypy config, which D2 keeps unchanged); (3) accept the gap with CI as the backstop and add it to the D7 gap list in the story.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1257",
+      "reproduces_when": "a change set adds utils/__init__.py (or a root utils.py, or any root module named like a script such as create_pr.py) containing a type error: CI's `mypy custom_components/quiet_solar/ scripts/ tests/qs/ tests/test_quality_gate.py` follows the ~100 `import utils` lines in scripts/qs and tests/qs to it and fails, while _path_moves_tool_verdict returns False for it, so --impacted runs no tool check",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Trigger rule: also run ruff and mypy when utils/** or a root *.py/*.pyi changes (Contracts rule (e))"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:1257",
+      "title": "Rule (a) ignores .ipynb, which ruff 0.15 lints and formats by default",
+      "note": "Raised to should-fix. Traced: rule (a) at quality_gate.py:1257 checks only .py/.pyi, and pyproject.toml:1-3 sets no ruff `include`, so a notebook under scripts/ or tests/qs/ turns CI's lint red with no --impacted warning. It needs a notebook added to the factory tree, which the story does not claim to handle, and CI catches it. The hole existed under custom_components/quiet_solar/ before this PR; the PR widens it. Decision (both options change observable behaviour, and option 1 changes Contracts rule (a)): (1) add .ipynb to rule (a), so notebooks stay linted and now trigger the check; (2) set `include`/`extend-exclude` in [tool.ruff] so notebooks are no longer linted; (3) accept the gap with CI as the backstop.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1257",
+      "reproduces_when": "a commit adds scripts/nb.ipynb (or tests/qs/x.ipynb) with a cell holding an unused `import os`: CI's `ruff check scripts/ ...` fails, because pyproject.toml [tool.ruff] sets no `include`, so ruff's default includes *.ipynb. --impacted selects no tool check, because rule (a) accepts only .py/.pyi",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Add .ipynb to rule (a)"
+        }
+      ]
+    }
+  ]
+}
