@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "380c6210ff59f29204d037215ecdae85c2a76b91",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/workflow/project-settings.md:236",
+      "title": "The doc's escaped example shows a raw é, not the \\u00e9 json.dumps prints",
+      "note": "Confirmed: line 236 has a raw U+00E9, but _terms_problem prints json.dumps(term) with ensure_ascii=True, so the error shows \"\\u00e9nergie\" (the form D3 gives). The example contradicts the sentence it illustrates. Fix: write it as \"\\u00e9nergie\". Graded should-fix, not must-fix: the doc does say what AC-5 asks ('escaped as JSON writes it'); only the example is wrong.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/project-settings.md:236",
+      "reproduces_when": "project_terms: [\"acme\", \"énergie\"] in .qs/settings.json: the error (scripts/qs/project_settings.py:135, plain json.dumps, ensure_ascii=True) prints \"\\u00e9nergie\", while the doc's example of 'escaped as JSON writes it' shows a raw \"énergie\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_project_traces.py:460",
+      "title": "The seven issue terms are typed out again instead of imported from test_project_settings",
+      "note": "Duplicates: the parametrization of test_a_term_outside_the_rule_stops (tests/qs/test_project_traces.py:460-470) copies the first seven entries of _OUTSIDE_THE_RULE (tests/qs/test_project_settings.py:576), with the same ids. The repo already imports test tables across modules (tests/qs/test_task_names.py:20 imports BAD_PREFIXES, GOOD_PREFIXES from tests.qs.test_project_settings). Fix: expose the seven issue terms as a named public table in test_project_settings.py, build the AC-1 table from it, and import it in test_project_traces.py.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_project_settings.py:576",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/workflow/project-settings.md:232",
+      "title": "[discuss] The doc says a space in a term matches any run of whitespace, but term_pattern matches ASCII whitespace only",
+      "note": "Confirmed: with re.ASCII, \\s matches only [ \\t\\n\\r\\f\\v], so 'any run of whitespace' is wrong for Unicode spaces. This needs an unusual input (a non-ASCII space in a pipeline file), so should-fix. The same claim was already at project-settings.md:246 and project_traces.py:14. The reviewer tagged it [discuss], so you decide: (a) write 'ASCII whitespace' at line 232, and also at line 246 and in the project_traces.py docstring if they are fixed in this PR; (b) drop re.ASCII from \\s in term_pattern, which D5 rules out; (c) leave it for a follow-up, since the wording is older than this PR.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_traces.py:170",
+      "reproduces_when": "a pipeline file holds \"Home\\u00a0Assistant\" (a non-breaking space) and project_terms lists \"Home Assistant\": term_pattern compiles \\s+ with re.ASCII (project_traces.py:171), so the ratchet does not count the trace the doc says it counts",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix all 3: 'ASCII whitespace' at doc line 232, line 246 and the project_traces.py docstring"
+        }
+      ]
+    }
+  ]
+}
