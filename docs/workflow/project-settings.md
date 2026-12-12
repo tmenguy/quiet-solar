@@ -229,11 +229,11 @@ traces"). The list itself is the project's: read it in
   words (`!` to `~`) separated by single spaces, the first character an
   ASCII letter (`[A-Za-z][!-~]*(?: [!-~]+)*`, matched in full): the
   only terms the ratchet counts as written — it folds ASCII case only, a
-  space in a term matches any run of whitespace but another whitespace
-  character matches only itself, and a term of digits, or one that
+  space in a term matches any run of ASCII whitespace but another
+  whitespace character matches only itself, and a term of digits, or one that
   starts with digits, would count inside past-task references. A term
   outside this rule is refused with an error that names the term,
-  escaped as JSON writes it (`"Big\tCorp"`, `"énergie"`), and the
+  escaped as JSON writes it (`"Big\tCorp"`, `"\u00e9nergie"`), and the
   file. Each also does not hold the prefix of the task names, in any case,
   where no ASCII letter or digit touches it (the ratchet counts the
   prefix already, past-task references set apart: such a term would
@@ -243,8 +243,9 @@ traces"). The list itself is the project's: read it in
 - **How a term matches**: in any ASCII case, where no ASCII letter or
   digit touches it on either side — `_`, `-`, `.` and `/` delimit it, so
   a term counts in a path or an identifier, not inside a longer word nor
-  in its plural. A space inside a term matches any run of whitespace,
-  line breaks included. An inflected form that should count is a term of
+  in its plural. A space inside a term matches any run of ASCII
+  whitespace, line breaks included; a non-breaking space or another
+  Unicode space in the text does not match it. An inflected form that should count is a term of
   its own.
 - **Absent**: with no key, or no tracked file, there is no term: only
   the prefix is counted.

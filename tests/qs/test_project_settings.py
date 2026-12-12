@@ -573,7 +573,8 @@ def test_a_term_the_caller_calls_the_prefix_is_refused(main: Path) -> None:
     assert ps.project_terms(main) == ["acme", "Zz"]
 
 
-_OUTSIDE_THE_RULE = [
+# The terms of the issue the ratchet cannot count as written; test_project_traces.py imports them.
+ISSUE_TERMS = [
     pytest.param("Big\tCorp", id="tab"),
     pytest.param("Home\nAssistant", id="newline"),
     pytest.param("Big\u00a0Corp", id="nbsp"),
@@ -581,6 +582,9 @@ _OUTSIDE_THE_RULE = [
     pytest.param("545 fix", id="leading-digits"),
     pytest.param("17", id="digits"),
     pytest.param("\u00e9nergie", id="non-ascii"),
+]
+_OUTSIDE_THE_RULE = [
+    *ISSUE_TERMS,
     pytest.param("Acme\x7fCorp", id="del"),
     pytest.param(".json", id="leading-punctuation"),
     pytest.param("", id="empty"),
