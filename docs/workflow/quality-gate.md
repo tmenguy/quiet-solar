@@ -120,8 +120,9 @@ harness run: `--confcutdir` removes the conftest only.
   exactly `success` (skipped, cancelled and failure all fail).
 - **In `--impacted`** — a separate testmon pass, in the testmon
   environment `harness` of the same `.testmondata` (the product keeps
-  `default`), with no coverage. It runs when a factory file or a
-  `docs/agents/` doc changed, or when the change set is unknown. Beyond
+  `default`), with no coverage. It runs when a factory file, a
+  `docs/agents/` doc or `tests/__init__.py` (which every harness run
+  imports) changed, or when the change set is unknown. Beyond
   what testmon follows in-process, the change set selects:
   - all of `tests/qs` — one run with `--testmon-noselect`, every test, the
     data refreshed — for a non-Python factory file (a template, a doc,
@@ -131,7 +132,9 @@ harness run: `--confcutdir` removes the conftest only.
   - for a changed `scripts/qs` module: the prefix and base guards
     (`test_task_names.py`, `test_base_branch_guard.py`, which read every
     script as text), and the modules of the subprocess closure: the
-    module reaches every script that imports it or runs it (a string
+    module reaches every script that imports it (its package's
+    `__init__.py` reaches those that import a module of the package) or
+    runs it (a string
     constant, not a docstring or a comment, that names `<script>.py` at a
     word boundary), directly or not, and a `tests/qs` module is selected
     when one of its string constants names one of those scripts — by its
@@ -289,8 +292,9 @@ It installs the copy when the harness run gave usable data, else the
 product file. Its exit codes: 0 replaced; 1 left as it was (a crash or a
 collection error of the product run, an unusable file, another seed took
 over); 3 testmon is not installed; 4 replaced, but the harness run was
-red — failing tests (exit 1), a crash (exit 2 or more) or unusable data
-— which is not a failure of the seed: the product's baseline is in. Its
+red — failing tests (exit 1), a crash (exit 2 or more, or a kill by a
+signal: a negative code) or unusable data — which is not a failure of
+the seed: the product's baseline is in. Its
 marker (`.testmondata.seed-status`) records `returncode`,
 `harness_returncode` and, for unusable data, `harness_problem`, and
 `finished` once the harness run and the swap are done.
@@ -300,7 +304,7 @@ its harness run, and its exit code never depends on it: a marker that is
 missing or unreadable, a `running` one whose pid is dead, `incomplete`,
 `skipped`, and `ok` with no or a zero `harness_returncode` print
 nothing; a `running` one whose pid is alive prints that the seed still
-runs; an `ok` one with a `harness_returncode` of 1 or more, or a
+runs; an `ok` one with a non-zero `harness_returncode` (a kill by a signal included), or a
 `harness_problem`, prints `[harness] FAIL (…)`, with the date the seed
 finished (or "at an unknown time") and the command that clears it: a
 seed on the main checkout,

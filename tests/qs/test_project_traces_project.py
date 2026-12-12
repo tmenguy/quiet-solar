@@ -8,20 +8,13 @@ tree against ``.qs/traces-baseline.json``. It keeps that module's mark,
 from __future__ import annotations
 
 import json
-from typing import Any
 
 import pytest
 
 from tests.qs._paths import PROJECT_ROOT
-from tests.qs.test_project_traces import BASELINE
+from tests.qs.test_project_traces import BASELINE, _pt
 
 pytestmark = [pytest.mark.real_task_names, pytest.mark.project_check]
-
-
-def _pt() -> Any:
-    import project_traces  # type: ignore[import-not-found]
-
-    return project_traces
 
 
 # --------------------------------------------------------------------------- #

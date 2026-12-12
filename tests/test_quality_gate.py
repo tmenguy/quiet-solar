@@ -7030,19 +7030,40 @@ class TestHarnessSplit:
         """Review F-006: the path `--quick` accepts (it resolves) is routed by what it resolves to."""
         link = tmp_path / "link"
         link.symlink_to(quality_gate.REPO_ROOT, target_is_directory=True)
+        root = quality_gate.REPO_ROOT
+        # Review F-006 (round 2): pytest gets the canonical spelling, or it loads the product conftest by the other one.
         harness_file = str(link / "tests" / "qs" / "test_utils.py")
-        assert quality_gate._split_test_paths([harness_file]) == ([], [harness_file])
+        assert quality_gate._split_test_paths([harness_file]) == ([], [str(root / "tests" / "qs" / "test_utils.py")])
         assert quality_gate._split_test_paths([str(link / "tests")]) == (
-            [str(link / "tests")],
-            [str(quality_gate.REPO_ROOT / "tests" / "qs")],
+            [str(root / "tests")],
+            [str(root / "tests" / "qs")],
         )
         node = f"{link / 'tests' / 'qs' / 'test_utils.py'}::test_x"
-        assert quality_gate._split_test_paths([node]) == ([], [node])
+        assert quality_gate._split_test_paths([node]) == ([], [f"{root / 'tests' / 'qs' / 'test_utils.py'}::test_x"])
 
     def test_a_case_variant_of_the_harness_is_the_harness(self) -> None:
         if not (quality_gate.REPO_ROOT / "TESTS").exists():
             pytest.skip("a case-sensitive file system: the spelling names no harness file")
-        assert quality_gate._split_test_paths(["Tests/QS/test_utils.py"]) == ([], ["Tests/QS/test_utils.py"])
+        canonical = str(quality_gate.REPO_ROOT / "tests" / "qs" / "test_utils.py")
+        assert quality_gate._split_test_paths(["Tests/QS/test_utils.py"]) == ([], [canonical])
+
+    def test_a_case_variant_harness_run_loads_no_product_conftest(self, tmp_path: Path) -> None:
+        """Review F-006 (round 2): the command built for a case variant runs without the product conftest."""
+        if not (quality_gate.REPO_ROOT / "TESTS").exists():
+            pytest.skip("a case-sensitive file system: the spelling names no harness file")
+        cmds: list[list[str]] = []
+
+        def stream(cmd: list[str], total_tests: int | None = None) -> dict:
+            cmds.append(cmd)
+            return {"name": "pytest", "passed": True, "returncode": 0, "detail": "", "stderr": ""}
+
+        with (
+            patch.object(quality_gate, "_collect_test_count", return_value=1),
+            patch.object(quality_gate, "_stream_pytest", side_effect=stream),
+        ):
+            quality_gate.check_pytest_files(["Tests/QS/test_utils.py"])
+        [cmd] = cmds
+        assert str(quality_gate.REPO_ROOT / "tests" / "qs" / "test_utils.py") in cmd
 
     def test_harness_cmd(self) -> None:
         assert quality_gate._harness_cmd(["tests/qs"], "-n", "auto") == [
@@ -7438,6 +7459,15 @@ class TestSubprocessClosure:
         selected = quality_gate._subprocess_closure_tests(["scripts/qs/launchers/sessions.py"], quality_gate.REPO_ROOT)
         assert "tests/qs/test_no_real_sessions_project.py" in selected
 
+    def test_a_package_init_reaches_the_scripts_that_import_its_submodules(self, closure_tree: Path) -> None:
+        """Review F-021: `import a.b` and `from a.b import x` run `a/__init__.py` too."""
+        _put(closure_tree, "scripts/qs/deep.py", "from launchers.sessions import Z\n")
+        _put(closure_tree, "scripts/qs/dotted.py", "import launchers.sessions\n")
+        _put(closure_tree, "tests/qs/test_deep.py", "S = 'deep.py'\n")
+        _put(closure_tree, "tests/qs/test_dotted.py", "S = 'dotted.py'\n")
+        selected = self._sel(closure_tree, "scripts/qs/launchers/__init__.py")
+        assert {"test_deep.py", "test_dotted.py"} <= set(selected)
+
     def test_a_shared_basename_needs_its_directory(self, closure_tree: Path) -> None:
         """`sessions.py` is not unique: a bare name does not select, the name with its directory does."""
         assert "test_sessions_bare.py" not in self._sel(closure_tree, "scripts/qs/launchers/sessions.py")
@@ -7474,8 +7504,30 @@ class TestHarnessSelection:
             ["docs/agents/concepts/charger-budgeting.md"],
             [".github/workflows/pr-quality.yml"],
             ["scripts/qs/utils.py", "docs/workflow/overview.md"],
+            # Review F-029: the non-Python factory files the old extra-tests table pinned, on the real classifier.
+            [".claude/commands/implement-task.md"],
+            [".claude/settings.json"],
+            [".qs/settings.json"],
+            [".qs/traces-baseline.json"],
+            ["docs/workflow/project-rules.md"],
+            ["CLAUDE.md"],
+            ["pyproject.toml"],
         ],
-        ids=["unknown", "worktree-setup", "template", "docs-agents", "workflow", "mixed"],
+        ids=[
+            "unknown",
+            "worktree-setup",
+            "template",
+            "docs-agents",
+            "workflow",
+            "mixed",
+            "command",
+            "claude-settings",
+            "qs-settings",
+            "traces-baseline",
+            "project-rules",
+            "claude-md",
+            "pyproject",
+        ],
     )
     def test_what_testmon_cannot_follow_selects_all(self, paths: list[str] | None) -> None:
         assert quality_gate._harness_selection(paths) == "all"
@@ -7527,9 +7579,18 @@ class TestHarnessSelection:
             "tests/qs/test_project_check_guard.py"
         ]
 
-    def test_a_product_or_neutral_change_selects_nothing(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize(
+        "paths",
+        [
+            ["custom_components/quiet_solar/const.py", "README.md"],
+            ["custom_components/quiet_solar/strings.json"],
+            ["README.md"],
+            ["docs/stories/QS-12.story.md"],
+        ],
+    )
+    def test_a_product_or_neutral_change_selects_nothing(self, tmp_path: Path, paths: list[str]) -> None:
         root = self._tree(tmp_path, 6)
-        assert quality_gate._harness_selection(["custom_components/quiet_solar/const.py", "README.md"], root) == []
+        assert quality_gate._harness_selection(paths, root) == []
 
     @pytest.mark.parametrize(
         ("paths", "runs"),
@@ -7537,6 +7598,8 @@ class TestHarnessSelection:
             (None, True),
             (["scripts/qs/utils.py"], True),
             (["tests/qs/test_utils.py"], True),
+            # Review F-022: every harness run imports the `tests` package.
+            (["tests/__init__.py"], True),
             (["docs/agents/concepts/charger-budgeting.md"], True),
             ([".github/workflows/pr-quality.yml"], True),
             (["custom_components/quiet_solar/const.py"], False),

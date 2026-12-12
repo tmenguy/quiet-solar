@@ -684,13 +684,17 @@ def _split_test_paths(paths: list[str]) -> tuple[list[str], list[str]]:
             side.append(path)
 
     for raw in paths:
-        file_part = raw.split("::", 1)[0]
-        side = _test_path_side(Path(os.path.normpath(REPO_ROOT / file_part)))
+        file_part, sep, node = raw.partition("::")
+        side, canonical = _test_path_side(Path(os.path.normpath(REPO_ROOT / file_part)))
+        # A spelling matched on disk is passed as its canonical path: pytest matches
+        # `--confcutdir` and `--ignore` by spelling (review F-006).
+        spelled = raw if canonical is None else f"{canonical}{sep}{node}"
         if side == "harness":
-            add(harness, raw)
+            add(harness, spelled)
         elif side == "both":
-            add(product, raw)
-            add(harness, str(REPO_ROOT / _HARNESS_TESTS) if Path(file_part).is_absolute() else _HARNESS_TESTS)
+            add(product, spelled)
+            covered = canonical is not None or Path(file_part).is_absolute()
+            add(harness, str(REPO_ROOT / _HARNESS_TESTS) if covered else _HARNESS_TESTS)
         else:
             add(product, raw)
     return product, harness
@@ -703,13 +707,14 @@ def _same_file(a: Path, b: Path) -> bool:
         return False
 
 
-def _test_path_side(absolute: Path) -> str:
+def _test_path_side(absolute: Path) -> tuple[str, Path | None]:
     """`harness`, `both` (it covers `tests/qs` and more) or `product`, for a normalised absolute test path.
 
     By its spelling under `REPO_ROOT` first; else by what it is on disk, so
     that a spelling `--quick` accepts (it resolves the path: a symlinked
     prefix, another letter case on a case-insensitive volume) is routed as
-    the file it names (review F-006).
+    the file it names (review F-006). The second item is the canonical path
+    under `REPO_ROOT` when the side came from the disk, else None.
     """
     try:
         rel = absolute.relative_to(REPO_ROOT).as_posix()
@@ -717,15 +722,17 @@ def _test_path_side(absolute: Path) -> str:
         rel = None
     if rel is not None:
         if rel == _HARNESS_TESTS or rel.startswith(_HARNESS_TESTS + "/"):
-            return "harness"
+            return "harness", None
         if rel in (".", "tests"):
-            return "both"
-    if _same_file(absolute, REPO_ROOT) or _same_file(absolute, TESTS_DIR):
-        return "both"
+            return "both", None
+    for directory in (REPO_ROOT, TESTS_DIR):
+        if _same_file(absolute, directory):
+            return "both", directory
     harness_dir = REPO_ROOT / _HARNESS_TESTS
-    if any(_same_file(candidate, harness_dir) for candidate in (absolute, *absolute.parents)):
-        return "harness"
-    return "product"
+    for candidate in (absolute, *absolute.parents):
+        if _same_file(candidate, harness_dir):
+            return "harness", harness_dir / absolute.relative_to(candidate)
+    return "product", None
 
 
 def _harness_cmd(paths: list[str], *extra: str) -> list[str]:
@@ -1612,6 +1619,8 @@ _UI_ASSETS_TESTS = "tests/test_dashboard_rendering.py"
 
 
 _HARNESS_GUARD_TESTS = "tests/qs/test_project_check_guard.py"
+# Every harness run imports the `tests` package, though `targets` classifies it as product (review F-022).
+_HARNESS_PACKAGE_INIT = "tests/__init__.py"
 _HARNESS_ENV = "harness"
 _PRODUCT_ENV = "default"
 
@@ -1800,7 +1809,8 @@ def _import_targets(root: Path, module: Path, tree: ast.Module, package: str = "
 
     `package` is the dotted name of `root` (`""` for `scripts/qs`, whose
     modules are imported by bare name; `tests.qs` for the tests). `from a
-    import x` also names `a/x.py` when it exists.
+    import x` also names `a/x.py` when it exists, and `a.b` names the
+    package `a/__init__.py` as well, which Python runs first.
     """
     found: set[Path] = set()
     prefix = package.split(".") if package else []
@@ -1809,13 +1819,19 @@ def _import_targets(root: Path, module: Path, tree: ast.Module, package: str = "
             for alias in node.names:
                 names = alias.name.split(".")
                 if names[: len(prefix)] == prefix:
-                    found.update(_module_files(root, names[len(prefix) :]))
+                    parts = names[len(prefix) :]
+                    # `import a.b` runs `a/__init__.py` too (review F-021).
+                    for depth in range(1, len(parts) + 1):
+                        found.update(_module_files(root, parts[:depth]))
         elif isinstance(node, ast.ImportFrom):
             where = _import_base(node, module, root, package)
             if where is None:
                 continue
             base, parts = where
-            found.update(_module_files(base, parts))
+            for depth in range(1, len(parts) + 1):
+                found.update(_module_files(base, parts[:depth]))
+            if not parts:
+                found.update(_module_files(base, parts))
             for alias in node.names:
                 found.update(_module_files(base, [*parts, alias.name]))
     return found
@@ -1935,10 +1951,14 @@ def _harness_selection(paths: list[str] | None, root: Path = REPO_ROOT) -> Harne
 
 
 def _harness_runs(paths: list[str] | None) -> bool:
-    """Whether `--impacted` runs the harness pass for the change set `paths`: what `_harness_selection` can select."""
+    """Whether `--impacted` runs the harness pass for the change set `paths`: what `_harness_selection` can
+    select, and `tests/__init__.py`, which every harness run imports."""
     if paths is None:
         return True
-    return any(targets.classify(p) in ("factory", "unknown") or p.startswith("docs/agents/") for p in paths)
+    return any(
+        targets.classify(p) in ("factory", "unknown") or p.startswith("docs/agents/") or p == _HARNESS_PACKAGE_INIT
+        for p in paths
+    )
 
 
 def _testmon_cmd_tail() -> list[str]:
