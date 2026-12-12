@@ -71,6 +71,8 @@ def _lane_check_isolated(tmp_path_factory: pytest.TempPathFactory):
 _REAL_IMPACTED_CHEAP_CHECKS = quality_gate._impacted_cheap_checks
 _REAL_IMPACTED_DOC_DRIFT = quality_gate._impacted_doc_drift
 _REAL_IMPACTED_EXTRA_TESTS = quality_gate._impacted_extra_tests
+# QS-547 R4-22: no `check_impacted` test starts a real harness run, nor reads the developer's real seed marker.
+_REAL_IMPACTED_HARNESS = quality_gate._impacted_harness
 
 
 @pytest.fixture(autouse=True)
@@ -85,6 +87,7 @@ def _cheap_checks_isolated():
         patch.object(quality_gate, "_impacted_cheap_checks", return_value=[]),
         patch.object(quality_gate, "_impacted_doc_drift", return_value=[]),
         patch.object(quality_gate, "_impacted_extra_tests", return_value=[]),
+        patch.object(quality_gate, "_impacted_harness", return_value=[]),
     ):
         yield
 
@@ -2096,12 +2099,20 @@ class TestBuildImpactedCmds:
         assert "not integration" not in cmd
         assert "-m" not in cmd[3:]  # no marker filter beyond `python -m pytest`
 
-    def test_testmon_cmd_ignores_only_the_selftest_file(self) -> None:
-        """review-fix MF1: exactly one --ignore, targeting the testmon self-tests."""
+    def test_testmon_cmd_ignores_only_the_selftest_file_and_the_harness(self) -> None:
+        """review-fix MF1: the testmon self-tests; QS-547: `tests/qs`, which has its own pass. Nothing else."""
         with patch.object(quality_gate, "_pytest_workers", return_value=None):
             cmd = quality_gate._build_testmon_cmd()
         ignores = [a for a in cmd if a.startswith("--ignore=")]
-        assert ignores == [f"--ignore={quality_gate.TESTS_DIR / 'test_quality_gate.py'}"]
+        assert ignores == [f"--ignore={quality_gate.TESTS_DIR / 'test_quality_gate.py'}", "--ignore=tests/qs"]
+        assert not [arg for arg in cmd if not arg.startswith("-") and "tests/qs" in arg]
+
+    def test_testmon_cmd_ends_with_the_shared_tail(self) -> None:
+        """Review F-010: the product pass and the harness passes take their progress and worker flags from one place."""
+        with patch.object(quality_gate, "_pytest_workers", return_value="auto"):
+            cmd = quality_gate._build_testmon_cmd()
+            tail = quality_gate._testmon_cmd_tail()
+        assert cmd[-len(tail) :] == tail
 
     def test_testmon_cmd_adds_workers_with_xdist(self) -> None:
         with patch.object(quality_gate, "_pytest_workers", return_value="auto"):
@@ -2136,7 +2147,7 @@ class TestCheckImpacted:
         repo's `.coverage.*` shards mid-suite."""
         root = tmp_path_factory.mktemp("tmdb")
         db = root / ".testmondata"
-        db.write_bytes(b"x")
+        _testmon_db(db)
         with (
             patch.object(quality_gate, "TESTMON_DATA", db),
             patch.object(quality_gate, "COVERAGE_DATA", root / ".coverage"),
@@ -2320,7 +2331,7 @@ class TestCheckImpacted:
         keeps prior runs' coverage of changed-vs-origin lines)."""
         xml = tmp_path / "coverage.xml"
         present_db = tmp_path / ".testmondata"
-        present_db.write_bytes(b"x")
+        _testmon_db(present_db)
 
         def _emit_xml(*_a: object, **_k: object) -> dict:
             xml.write_text("<coverage/>")
@@ -2749,7 +2760,7 @@ class TestImpactedNonPyEarlyExit:
         Tests exercising the COLD path re-patch `TESTMON_DATA` themselves.
         """
         db = tmp_path_factory.mktemp("warm") / ".testmondata"
-        db.write_bytes(b"warm-baseline")
+        _testmon_db(db)
         with patch.object(quality_gate, "TESTMON_DATA", db):
             yield
 
@@ -2828,11 +2839,11 @@ class TestImpactedNonPyEarlyExit:
         The same sidecar signature covers an in-flight `--seed-testmon` /
         rebuild, whose window is minutes long on a 7 000-test suite.
 
-        Note this test does NOT use the class's `_warm_baseline` fixture shape:
-        that writes 13 bytes of non-SQLite, which pins *size*, not usability.
+        The primary is a testmon-shaped file with product rows (QS-547): warm on
+        its own, so the sidecar alone makes it cold.
         """
         db = tmp_path / ".testmondata"
-        db.write_bytes(b"\x00" * 4096)
+        _testmon_db(db)
         assert quality_gate.__dict__  # sanity: module imported
         with patch.object(quality_gate, "TESTMON_DATA", db):
             assert quality_gate._testmon_baseline_warm() is True  # control
@@ -2843,7 +2854,7 @@ class TestImpactedNonPyEarlyExit:
         """End-to-end: an interrupted/in-flight baseline must fall through to
         the full pass rather than returning a vacuous 0."""
         db = tmp_path / ".testmondata"
-        db.write_bytes(b"\x00" * 4096)
+        _testmon_db(db)
         (tmp_path / ".testmondata-wal").write_bytes(b"stale frames")
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
@@ -2859,7 +2870,7 @@ class TestImpactedNonPyEarlyExit:
     def test_primary_alone_still_early_exits(self, tmp_path: Path) -> None:
         """Negative half: no sidecars → warm → the fast path survives."""
         db = tmp_path / ".testmondata"
-        db.write_bytes(b"\x00" * 4096)
+        _testmon_db(db)
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
@@ -2936,10 +2947,24 @@ class TestImpactedNonPyEarlyExit:
         mock_base.assert_called_once()  # past the early exit: the diff base was asked for
         assert not db.exists(), "the corrupt baseline must have been purged"
 
+    def test_a_baseline_with_harness_rows_only_does_not_early_exit(self, tmp_path: Path) -> None:
+        """QS-547 AC-5 (e): no product rows → no product baseline → the doc-only change takes no early exit."""
+        db = _testmon_db(tmp_path / ".testmondata", envs=("harness",))
+        with (
+            patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
+            patch.object(quality_gate, "_clean_orphan_cov_shards"),
+            patch.object(quality_gate, "_ensure_testmon_db_safe"),
+            patch.object(quality_gate, "TESTMON_DATA", db),
+            _patch_early_exit(["docs/a.md"]),
+            patch.object(quality_gate, "_resolve_diff_base", return_value=None) as mock_base,
+        ):
+            assert quality_gate.check_impacted() == 0
+        mock_base.assert_called_once()
+
     def test_warm_baseline_still_early_exits(self, tmp_path: Path) -> None:
         """The negative half: the fast path must NOT be silently disabled."""
         warm = tmp_path / ".testmondata"
-        warm.write_bytes(b"warm-baseline")
+        _testmon_db(warm, envs=("default", "harness"))
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
@@ -3049,7 +3074,7 @@ class TestImpactedCheapChecks:
         repo's real testmon DB or `.coverage.*` shards."""
         root = tmp_path_factory.mktemp("tmdb")
         db = root / ".testmondata"
-        db.write_bytes(b"x")
+        _testmon_db(db)
         with (
             patch.object(quality_gate, "TESTMON_DATA", db),
             patch.object(quality_gate, "COVERAGE_DATA", root / ".coverage"),
@@ -3709,7 +3734,7 @@ class TestCheckImpactedSelfHeal:
     @staticmethod
     def _incremental_db(tmp_path: Path) -> Path:
         db = tmp_path / ".testmondata"
-        db.write_bytes(b"warm-baseline")  # present + non-empty → was_incremental True
+        _testmon_db(db)  # present + non-empty → was_incremental True
         return db
 
     def test_incremental_false_fail_recovers_to_pass(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -3860,7 +3885,7 @@ class TestCheckImpactedSelfHeal:
         First pass: warm incremental baseline → changed-line miss (triggers
         self-heal). Second pass (post-rebuild): selected tests fail."""
         db = tmp_path / ".testmondata"
-        db.write_bytes(b"warm-baseline")  # present + non-empty → was_incremental True
+        _testmon_db(db)  # present + non-empty → was_incremental True
         xml = tmp_path / "coverage.xml"
 
         def _stream(*_a: object, **_k: object) -> dict:
@@ -3909,7 +3934,7 @@ class TestSelfHealJournal:
     def _impacted(self, tmp_path: Path, verdicts: list[str], *, warm: bool = True) -> tuple[int, list[dict]]:
         db = tmp_path / ".testmondata"
         if warm:
-            db.write_bytes(b"warm-baseline")
+            _testmon_db(db)
         journal = tmp_path / "git" / "qs-gate-journal.jsonl"
         journal.parent.mkdir()
         with (
@@ -3995,11 +4020,20 @@ class TestTestmonAvailable:
         assert "diff_cover" not in cmd[-1]  # narrower than _impacted_tooling_available
 
 
-def _testmon_db(path: Path, *, tests: int = 3, version: int = 14, note: str = "") -> Path:
-    """A small SQLite file that passes for a testmon baseline; `note` tells two of them apart."""
+def _testmon_db(
+    path: Path, *, tests: int = 3, version: int = 14, note: str = "", envs: tuple[str, ...] = ("default",)
+) -> Path:
+    """A small SQLite file shaped like a testmon baseline (QS-547: `environment`, and `test_execution` rows
+    with an `environment_id`): `tests` rows in each of `envs`; `note` tells two of them apart."""
     conn = sqlite3.connect(str(path))
-    conn.execute("CREATE TABLE test_execution (id INTEGER PRIMARY KEY, note TEXT)")
-    conn.executemany("INSERT INTO test_execution (note) VALUES (?)", [(note,)] * tests)
+    conn.execute(
+        "CREATE TABLE environment (id INTEGER PRIMARY KEY ASC, environment_name TEXT, system_packages TEXT,"
+        " python_version TEXT)"
+    )
+    conn.execute("CREATE TABLE test_execution (id INTEGER PRIMARY KEY, environment_id INTEGER, note TEXT)")
+    for env_id, env in enumerate(envs, start=1):
+        conn.execute("INSERT INTO environment VALUES (?, ?, '', '3.14')", (env_id, env))
+        conn.executemany("INSERT INTO test_execution (environment_id, note) VALUES (?, ?)", [(env_id, note)] * tests)
     conn.execute(f"PRAGMA user_version = {version}")
     conn.commit()
     conn.close()
@@ -4072,9 +4106,18 @@ class TestSeedTestmon:
     def _checkout(self, baseline_dir: Path) -> Iterator[None]:
         self.root = baseline_dir
         self.current = _testmon_db(baseline_dir / ".testmondata", note="old")
+
+        def harness_copies(token: str) -> tuple[int | None, str | None]:
+            """QS-547 R5-20: the harness step stubbed as a green run that copies the product file."""
+            if (quality_gate._read_seed_marker() or {}).get("token") != token:
+                return None, None
+            shutil.copyfile(quality_gate.SEED_SIDE, quality_gate._harness_seed_path())
+            return 0, None
+
         with (
             patch.object(quality_gate, "_testmon_available", return_value=True),
             patch.object(quality_gate, "_build_seed_testmon_cmd", return_value=["SEED_CMD"]),
+            patch.object(quality_gate, "_seed_harness", side_effect=harness_copies),
         ):
             yield
 
@@ -4108,7 +4151,7 @@ class TestSeedTestmon:
         ]
         assert not (self.root / ".coverage").exists()
         marker = self._marker()
-        assert (marker["state"], marker["returncode"]) == ("ok", rc)
+        assert (marker["state"], marker["returncode"], marker["harness_returncode"]) == ("ok", rc, 0)
         assert "finished" in marker and "started" in marker and "pid" not in marker
 
     def test_the_previous_baseline_serves_during_the_run(self) -> None:
@@ -4153,7 +4196,13 @@ class TestSeedTestmon:
 
     def test_what_a_killed_seed_left_is_removed_first(self) -> None:
         seen: dict = {}
-        for name in (".testmondata.next", ".testmondata.next-wal", ".testmondata.next-shm"):
+        for name in (
+            ".testmondata.next",
+            ".testmondata.next-wal",
+            ".testmondata.next-shm",
+            ".testmondata.next.harness",
+            ".testmondata.next.harness-wal",
+        ):
             (self.root / name).write_bytes(b"left by a killed seed")
 
         def fake(*_a: object, **_k: object) -> dict:
@@ -4233,13 +4282,13 @@ class TestSeedTestmonCmd:
         """Seeding is the heaviest testmon pass, so it runs under -n auto."""
         with patch.object(quality_gate, "_pytest_workers", return_value="auto"):
             cmd = quality_gate._build_seed_testmon_cmd()
-        assert cmd[:5] == [quality_gate.VENV_PYTHON, "-m", "pytest", "--testmon", "-q"]
+        assert cmd[:6] == [quality_gate.VENV_PYTHON, "-m", "pytest", "--testmon", "--ignore=tests/qs", "-q"]
         assert cmd[cmd.index("-n") + 1] == "auto"
 
     def test_seed_cmd_serial_without_xdist(self) -> None:
         with patch.object(quality_gate, "_pytest_workers", return_value=None):
             cmd = quality_gate._build_seed_testmon_cmd()
-        assert cmd == [quality_gate.VENV_PYTHON, "-m", "pytest", "--testmon", "-q"]
+        assert cmd == [quality_gate.VENV_PYTHON, "-m", "pytest", "--testmon", "--ignore=tests/qs", "-q"]
 
     def test_stream_pytest_adds_the_given_environment(self) -> None:
         seen: dict = {}
@@ -4669,29 +4718,62 @@ class TestFinishSeed:
         current = _testmon_db(baseline_dir / ".testmondata", note="old")
         _testmon_db(quality_gate.SEED_SIDE, note="new")
         quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "me"}))
-        assert quality_gate._finish_seed("me", None, returncode=0) is True
+        assert quality_gate._finish_seed("me", None, quality_gate.SEED_SIDE, returncode=0) is True
         assert _db_note(current) == "new"
-        assert json.loads(quality_gate.SEED_STATUS.read_text()) == {"state": "ok", "token": "me", "returncode": 0}
+        marker = json.loads(quality_gate.SEED_STATUS.read_text())
+        assert isinstance(marker.pop("finished"), float)
+        assert marker == {"state": "ok", "token": "me", "returncode": 0}
+
+    def test_the_harness_copy_is_installed_and_the_product_file_removed(self, baseline_dir: Path) -> None:
+        current = _testmon_db(baseline_dir / ".testmondata", note="old")
+        _testmon_db(quality_gate.SEED_SIDE, note="product")
+        copy = _testmon_db(quality_gate._harness_seed_path(), note="both", envs=("default", "harness"))
+        (baseline_dir / f"{copy.name}-shm").write_bytes(b"")
+        quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "me"}))
+        assert quality_gate._finish_seed("me", None, copy, returncode=0, harness_returncode=0) is True
+        assert _db_note(current) == "both"
+        assert sorted(p.name for p in baseline_dir.glob(".testmondata.next*")) == []
+
+    def test_the_product_file_is_installed_and_the_copy_removed(self, baseline_dir: Path) -> None:
+        current = _testmon_db(baseline_dir / ".testmondata", note="old")
+        _testmon_db(quality_gate.SEED_SIDE, note="product")
+        _testmon_db(quality_gate._harness_seed_path(), note="both")
+        quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "me"}))
+        assert quality_gate._finish_seed("me", None, quality_gate.SEED_SIDE, harness_returncode=2) is True
+        assert _db_note(current) == "product"
+        assert sorted(p.name for p in baseline_dir.glob(".testmondata.next*")) == []
+
+    def test_nothing_to_install_is_a_problem(self, baseline_dir: Path) -> None:
+        current = _testmon_db(baseline_dir / ".testmondata", note="old")
+        quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "me"}))
+        assert quality_gate._finish_seed("me", None, None) is False
+        assert _db_note(current) == "old"
+        assert json.loads(quality_gate.SEED_STATUS.read_text())["problem"] == "nothing to install"
 
     def test_owner_with_a_problem_drops_the_side_file(self, baseline_dir: Path) -> None:
         current = _testmon_db(baseline_dir / ".testmondata", note="old")
         _testmon_db(quality_gate.SEED_SIDE, note="new")
+        _testmon_db(quality_gate._harness_seed_path(), note="new")
         quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "me"}))
         assert quality_gate._finish_seed("me", "pytest exited 3", returncode=3) is False
         assert _db_note(current) == "old"
         assert not quality_gate.SEED_SIDE.exists()
+        assert not quality_gate._harness_seed_path().exists()
         marker = json.loads(quality_gate.SEED_STATUS.read_text())
+        assert isinstance(marker.pop("finished"), float)
         assert marker == {"state": "incomplete", "token": "me", "problem": "pytest exited 3", "returncode": 3}
 
     @pytest.mark.parametrize("marker", [{"state": "running", "token": "winner"}, None], ids=["foreign", "missing"])
     def test_non_owner_touches_nothing(self, baseline_dir: Path, marker: dict | None) -> None:
         current = _testmon_db(baseline_dir / ".testmondata", note="old")
         _testmon_db(quality_gate.SEED_SIDE, note="the winner's")
+        _testmon_db(quality_gate._harness_seed_path(), note="the winner's")
         if marker is not None:
             quality_gate.SEED_STATUS.write_text(json.dumps(marker))
-        assert quality_gate._finish_seed("me", None, returncode=0) is False
+        assert quality_gate._finish_seed("me", None, quality_gate.SEED_SIDE, returncode=0) is False
         assert _db_note(current) == "old"
         assert _db_note(quality_gate.SEED_SIDE) == "the winner's"
+        assert _db_note(quality_gate._harness_seed_path()) == "the winner's"
         assert (json.loads(quality_gate.SEED_STATUS.read_text()) if marker else None) == marker
 
     def test_without_the_lock_nothing_is_installed(self, baseline_dir: Path) -> None:
@@ -4699,7 +4781,7 @@ class TestFinishSeed:
         _testmon_db(quality_gate.SEED_SIDE, note="new")
         quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "me"}))
         with patch.object(quality_gate, "_seed_lock", _fake_lock_factory(False)):
-            assert quality_gate._finish_seed("me", None) is False
+            assert quality_gate._finish_seed("me", None, quality_gate.SEED_SIDE) is False
         assert _db_note(current) == "old"
         assert json.loads(quality_gate.SEED_STATUS.read_text())["problem"] == "the seed lock is held"
 
@@ -4708,7 +4790,7 @@ class TestFinishSeed:
         _testmon_db(quality_gate.SEED_SIDE, note="new")
         quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "me"}))
         with patch.object(quality_gate, "_install_baseline", side_effect=OSError("read-only file system")):
-            assert quality_gate._finish_seed("me", None) is False
+            assert quality_gate._finish_seed("me", None, quality_gate.SEED_SIDE) is False
         assert _db_note(current) == "old"
         assert "read-only file system" in json.loads(quality_gate.SEED_STATUS.read_text())["problem"]
 
@@ -4850,7 +4932,16 @@ class TestImpactedDeps:
         gi = (Path(__file__).resolve().parent.parent / ".gitignore").read_text()
         assert any(line.strip() == ".testmondata.seed-status" for line in gi.splitlines())
 
-    @pytest.mark.parametrize("name", [".testmondata.next", ".testmondata.next-wal", ".testmondata.next.copy"])
+    @pytest.mark.parametrize(
+        "name",
+        [
+            ".testmondata.next",
+            ".testmondata.next-wal",
+            ".testmondata.next.copy",
+            ".testmondata.next.harness",
+            ".testmondata.next.harness-wal",
+        ],
+    )
     def test_side_baseline_gitignored(self, name: str) -> None:
         """A seed in flight must not make the checkout look dirty: a release and finish-task refuse a dirty tree."""
         root = Path(__file__).resolve().parent.parent
@@ -4858,7 +4949,9 @@ class TestImpactedDeps:
         assert result.returncode == 0
 
 
-def _run_testmon(repo: Path, *, cov: bool = False, xml: Path | None = None) -> subprocess.CompletedProcess[str]:
+def _run_testmon(
+    repo: Path, *args: str, cov: bool = False, xml: Path | None = None
+) -> subprocess.CompletedProcess[str]:
     """Run `pytest --testmon` in an isolated subprocess inside `repo`.
 
     Plugin autoload is disabled so the host's pytest-homeassistant /
@@ -4870,7 +4963,7 @@ def _run_testmon(repo: Path, *, cov: bool = False, xml: Path | None = None) -> s
     # Inside a seed run, `TESTMON_DATAFILE` names the side baseline: these
     # tests are about `<repo>/.testmondata`.
     env.pop("TESTMON_DATAFILE", None)
-    cmd = [quality_gate.VENV_PYTHON, "-m", "pytest", "--testmon", "-q", "-p", "testmon.pytest_testmon"]
+    cmd = [quality_gate.VENV_PYTHON, "-m", "pytest", "--testmon", "-q", "-p", "testmon.pytest_testmon", *args]
     if cov:
         assert xml is not None
         cmd += ["-p", "pytest_cov", "--cov=pkg", "--cov-report=", f"--cov-report=xml:{xml}"]
@@ -5022,6 +5115,12 @@ class TestSeedIntegrationRealTestmon:
         (repo / "tests" / "test_calc.py").write_text(
             "from pkg.calc import add\n\n\ndef test_add():\n    assert add(1, 2) == 3\n"
         )
+        # QS-547: a harness test, seeded in its own environment; the root pytest.ini puts the data at the root.
+        (repo / "pytest.ini").write_text("[pytest]\n")
+        (repo / "tests" / "qs").mkdir()
+        (repo / "tests" / "qs" / "test_h.py").write_text(
+            "from pkg.calc import add\n\n\ndef test_h():\n    assert add(2, 2) == 4\n"
+        )
         # A test that writes down what a test sees while the seed runs.
         (repo / "tests" / "test_probe.py").write_text(
             "import os\nimport pathlib\n\n\n"
@@ -5053,16 +5152,23 @@ class TestSeedIntegrationRealTestmon:
         # After it, the baseline is the new one, alone.
         conn = sqlite3.connect(str(baseline))
         try:
-            assert conn.execute("SELECT count(*) FROM test_execution").fetchone()[0] == 2
+            rows = conn.execute(
+                "SELECT e.environment_name, count(*) FROM test_execution t"
+                " JOIN environment e ON t.environment_id = e.id GROUP BY 1 ORDER BY 1"
+            ).fetchall()
         finally:
             conn.close()
+        assert rows == [("default", 2), ("harness", 1)]
         assert sorted(p.name for p in repo.glob(".testmondata*")) == [
             ".testmondata",
             ".testmondata.seed-status",
             ".testmondata.seed-status.lock",
         ]
-        assert json.loads((repo / ".testmondata.seed-status").read_text())["state"] == "ok"
-        assert _selected_count(_run_testmon(repo)) == 0
+        marker = json.loads((repo / ".testmondata.seed-status").read_text())
+        assert (marker["state"], marker["returncode"], marker["harness_returncode"]) == ("ok", 0, 0)
+        # AC-6: right after the seed, with no change, both passes select 0 tests.
+        assert _selected_count(_run_testmon(repo, "--ignore=tests/qs")) == 0
+        assert _selected_count(_run_testmon(repo, "tests/qs", "--confcutdir=tests/qs", "--testmon-env=harness")) == 0
 
 
 @pytest.mark.integration
@@ -5593,7 +5699,7 @@ class TestLaneCheckImpactedCallSite:
     def _testmon_db_present(self, tmp_path_factory: pytest.TempPathFactory):
         root = tmp_path_factory.mktemp("tmdb-lane")
         db = root / ".testmondata"
-        db.write_bytes(b"x")
+        _testmon_db(db)
         with (
             patch.object(quality_gate, "TESTMON_DATA", db),
             patch.object(quality_gate, "COVERAGE_DATA", root / ".coverage"),
@@ -6222,20 +6328,21 @@ class TestFullRun:
             patch.object(quality_gate, "ci_typecheck", check("typecheck")),
             patch.object(quality_gate, "ci_translations", check("translations")),
             patch.object(quality_gate, "full_suite", check("tests")),
+            patch.object(quality_gate, "ci_harness", check("harness")),
             patch.object(quality_gate, "_change_set", side_effect=AssertionError("the full run reads no change set")),
             patch.object(quality_gate, "_run", side_effect=AssertionError("the full run captures nothing")),
         ):
             return quality_gate.full_run(), ran
 
     def test_everything_runs_and_passes(self, capsys: pytest.CaptureFixture[str]) -> None:
-        assert self._run() == (0, ["lint", "typecheck", "translations", "tests"])
+        assert self._run() == (0, ["lint", "typecheck", "translations", "tests", "harness"])
         assert "All quality gates passed." in capsys.readouterr().out
 
     def test_a_failure_does_not_stop_the_later_checks(self, capsys: pytest.CaptureFixture[str]) -> None:
-        rc, ran = self._run(lint=1, tests=5)
+        rc, ran = self._run(lint=1, tests=5, harness=1)
         assert rc == 1
-        assert ran == ["lint", "typecheck", "translations", "tests"]
-        assert "FAILED gates: lint, tests" in capsys.readouterr().out
+        assert ran == ["lint", "typecheck", "translations", "tests", "harness"]
+        assert "FAILED gates: lint, tests, harness" in capsys.readouterr().out
 
     def test_exit_code_is_the_failing_checks_own(self, capsys: pytest.CaptureFixture[str]) -> None:
         assert self._run(tests=5)[0] == 5
@@ -6361,66 +6468,67 @@ class TestCiCli:
 
 
 class TestImpactedExtraTests:
-    QS = "tests/qs"
+    """What `--impacted` runs outright besides the harness run (QS-547: `tests/qs` and its guards left)."""
+
     GATE = "tests/test_quality_gate.py"
     UI = "tests/test_dashboard_rendering.py"
-    NAMES = "tests/qs/test_task_names.py"
-    BASE = "tests/qs/test_base_branch_guard.py"
-    TRACES = "tests/qs/test_project_traces.py"
+    TRACES = "tests/qs/test_project_traces_project.py"
 
     @pytest.mark.parametrize(
-        ("paths", "expected"),
+        ("paths", "selection", "expected"),
         [
-            (["scripts/qs/agent_templates/qs-implement-task.md.j2"], ["tests/qs"]),
-            ([".claude/commands/implement-task.md"], ["tests/qs"]),
-            ([".claude/settings.json"], ["tests/qs"]),
-            ([".qs/settings.json"], ["tests/qs"]),
-            (["docs/workflow/project-rules.md"], ["tests/qs"]),
-            ([".github/workflows/pr-quality.yml"], ["tests/qs"]),
-            (["scripts/worktree-setup.sh"], ["tests/qs"]),
-            (["pyproject.toml"], ["tests/qs"]),
-            (["CLAUDE.md"], ["tests/qs"]),
-            (["docs/agents/concepts/charger-budgeting.md"], ["tests/qs"]),
-            # The ratchet's other parts and its own files are non-Python factory files (<prefix>-545 D10).
-            (["docs/workflow/overview.md"], ["tests/qs"]),
-            ([".claude/commands/setup-task.md"], ["tests/qs"]),
-            ([".qs/traces-baseline.json"], ["tests/qs"]),
-            (["scripts/qs/quality_gate.py"], [NAMES, BASE, TRACES, "tests/test_quality_gate.py"]),
-            (["tests/test_quality_gate.py"], ["tests/test_quality_gate.py"]),
-            (["scripts/qs/targets.py"], [NAMES, BASE, TRACES, "tests/test_quality_gate.py"]),
-            (["scripts/qs/check_doc_drift.py"], [NAMES, BASE, TRACES, "tests/test_quality_gate.py"]),
-            (["scripts/qs/task_base.py"], [NAMES, BASE, TRACES, "tests/test_quality_gate.py"]),
-            # A script's lines are read as text by the prefix guard (QS-520 F-005) and the base guard (QS-540),
-            # and a harness script's or test's by the ratchet on the project's traces (<prefix>-545 D10).
-            (["scripts/qs/review_ledger.py"], [NAMES, BASE, TRACES]),
-            (["scripts/qs/launchers/claude.py"], [NAMES, BASE, TRACES]),
-            (["tests/qs/test_targets.py"], [TRACES]),
+            (["scripts/qs/agent_templates/qs-implement-task.md.j2"], "all", []),
+            ([".claude/commands/implement-task.md"], "all", []),
+            (["docs/agents/concepts/charger-budgeting.md"], "all", []),
+            ([".qs/traces-baseline.json"], "all", []),
+            (["scripts/qs/quality_gate.py"], [], [TRACES, "tests/test_quality_gate.py"]),
+            (["tests/test_quality_gate.py"], None, ["tests/test_quality_gate.py"]),
+            (["scripts/qs/targets.py"], [], [TRACES, "tests/test_quality_gate.py"]),
+            (["scripts/qs/check_doc_drift.py"], [], [TRACES, "tests/test_quality_gate.py"]),
+            (["scripts/qs/task_base.py"], [], [TRACES, "tests/test_quality_gate.py"]),
+            # A harness script's or test's lines are read as text by the ratchet (<prefix>-545 D10, QS-547 D19).
+            (["scripts/qs/review_ledger.py"], [], [TRACES]),
+            (["scripts/qs/launchers/claude.py"], ["tests/qs/test_task_names.py"], [TRACES]),
+            (["tests/qs/test_targets.py"], [], [TRACES]),
             (
                 ["tests/qs/launchers/test_claude.py", "tests/test_quality_gate.py"],
+                [],
                 [TRACES, "tests/test_quality_gate.py"],
             ),
-            (["scripts/qs/what_next.py", "scripts/worktree-setup.sh"], ["tests/qs"]),
-            (["custom_components/quiet_solar/ui/quiet_solar_dashboard_template.yaml.j2"], [UI]),
-            (["custom_components/quiet_solar/ui/resources/qs-car-card.js"], [UI]),
+            # The whole of tests/qs runs: the ratchet test with it.
+            (["scripts/qs/what_next.py", "scripts/worktree-setup.sh"], "all", []),
+            (["scripts/qs/quality_gate.py"], "all", ["tests/test_quality_gate.py"]),
+            (["custom_components/quiet_solar/ui/quiet_solar_dashboard_template.yaml.j2"], None, [UI]),
+            (["custom_components/quiet_solar/ui/resources/qs-car-card.js"], None, [UI]),
             # What testmon follows on its own, or what no test reads.
-            (["scripts/generate_translations.py"], []),
-            (["tests/test_qs_utils.py"], []),
-            (["custom_components/quiet_solar/ui/dashboard.py"], []),
-            (["custom_components/quiet_solar/home_model/load.py"], []),
-            (["custom_components/quiet_solar/strings.json"], []),
-            (["docs/stories/QS-12.story.md"], []),
-            (["README.md"], []),
-            ([], []),
+            (["scripts/generate_translations.py"], None, []),
+            (["custom_components/quiet_solar/ui/dashboard.py"], None, []),
+            (["custom_components/quiet_solar/home_model/load.py"], None, []),
+            (["docs/stories/QS-12.story.md"], None, []),
+            ([], None, []),
             (
                 ["scripts/qs/quality_gate.py", "docs/workflow/overview.md", "custom_components/quiet_solar/ui/a.j2"],
-                ["tests/qs", "tests/test_quality_gate.py", UI],
+                "all",
+                ["tests/test_quality_gate.py", UI],
             ),
-            (None, ["tests/qs", "tests/test_quality_gate.py", UI]),
+            (None, "all", ["tests/test_quality_gate.py", UI]),
         ],
         ids=lambda value: "+".join(value) if isinstance(value, list) and value else None,
     )
-    def test_which_test_paths_a_change_set_calls_for(self, paths: list[str] | None, expected: list[str]) -> None:
-        assert quality_gate._impacted_extra_test_paths(paths) == expected
+    def test_which_test_paths_a_change_set_calls_for(
+        self, paths: list[str] | None, selection: Any, expected: list[str]
+    ) -> None:
+        """AC-5 (j): the pins stub `_harness_selection`, so they do not depend on the real tree."""
+        stub = selection if selection is not None else AssertionError("no harness selection needed")
+        with patch.object(quality_gate, "_harness_selection", side_effect=lambda _p: stub) as select:
+            assert quality_gate._impacted_extra_test_paths(paths) == expected
+        if selection is None:
+            select.assert_not_called()
+
+    def test_a_selection_passed_in_is_not_computed_again(self) -> None:
+        with patch.object(quality_gate, "_harness_selection", side_effect=AssertionError("computed again")):
+            assert quality_gate._impacted_extra_test_paths(["scripts/qs/utils.py"], []) == [self.TRACES]
+            assert quality_gate._impacted_extra_test_paths(["scripts/qs/utils.py"], "all") == []
 
     def test_nothing_runs_when_nothing_is_called_for(self) -> None:
         with patch.object(quality_gate, "check_pytest_files") as run:
@@ -6430,16 +6538,34 @@ class TestImpactedExtraTests:
     def test_the_paths_run_without_coverage_and_pass(self, capsys: pytest.CaptureFixture[str]) -> None:
         with patch.object(quality_gate, "check_pytest_files", return_value={"name": "pytest", "passed": True}) as run:
             assert _REAL_IMPACTED_EXTRA_TESTS(["docs/workflow/overview.md", "scripts/qs/quality_gate.py"]) == []
-        run.assert_called_once_with(["tests/qs", "tests/test_quality_gate.py"])
+        run.assert_called_once_with(["tests/test_quality_gate.py"])
         assert "[extra-tests] PASS" in capsys.readouterr().err
 
     def test_a_failure_is_reported_with_the_command_to_rerun(self, capsys: pytest.CaptureFixture[str]) -> None:
         failed = {"name": "pytest", "passed": False, "detail": "FAILED tests/qs/test_x.py::test_y", "stderr": ""}
         with patch.object(quality_gate, "check_pytest_files", return_value=failed):
-            assert _REAL_IMPACTED_EXTRA_TESTS(["CLAUDE.md"]) == ["extra_tests"]
+            assert _REAL_IMPACTED_EXTRA_TESTS(["scripts/qs/review_ledger.py"], []) == ["extra_tests"]
         err = capsys.readouterr().err
         assert "[extra-tests] FAILED tests/qs/test_x.py::test_y" in err
-        assert "quality_gate.py --quick tests/qs" in err
+        assert f"quality_gate.py --quick {self.TRACES}" in err
+
+    def test_the_ratchet_test_runs_in_a_harness_invocation(self) -> None:
+        """AC-5 (j): `check_pytest_files` routes it to the harness side, with `--confcutdir=tests/qs`, no testmon."""
+        cmds: list[list[str]] = []
+
+        def stream(cmd: list[str], total_tests: int | None = None) -> dict:
+            cmds.append(cmd)
+            return {"name": "pytest", "passed": True, "returncode": 0, "detail": "", "stderr": ""}
+
+        with (
+            patch.object(quality_gate, "_collect_test_count", return_value=1),
+            patch.object(quality_gate, "_stream_pytest", side_effect=stream),
+        ):
+            assert _REAL_IMPACTED_EXTRA_TESTS(["tests/qs/test_targets.py"], []) == []
+        [cmd] = cmds
+        assert str(quality_gate.REPO_ROOT / self.TRACES) in cmd
+        assert _CONFCUT_HARNESS in cmd
+        assert not [arg for arg in cmd if "testmon" in arg]
 
 
 class TestImpactedDocDrift:
@@ -6475,12 +6601,12 @@ class TestImpactedDocDrift:
 
 
 class TestImpactedSideChecksWiring:
-    """Doc drift and the extra tests fail the gate the way a cheap check does."""
+    """Doc drift, the extra tests and the harness run fail the gate the way a cheap check does."""
 
     @pytest.fixture(autouse=True)
     def _warm_baseline(self, tmp_path: Path):
         db = tmp_path / ".testmondata"
-        db.write_bytes(b"x")
+        _testmon_db(db)
         with (
             patch.object(quality_gate, "TESTMON_DATA", db),
             patch.object(quality_gate, "COVERAGE_DATA", tmp_path / ".coverage"),
@@ -6490,53 +6616,112 @@ class TestImpactedSideChecksWiring:
             yield
 
     @pytest.mark.parametrize(
-        ("doc_drift", "extra", "expected_rc", "last_line"),
+        ("doc_drift", "extra", "harness", "expected_rc", "last_line"),
         [
-            ([], [], 0, None),
-            (["doc_drift"], [], 1, "[impacted] FAIL (checks failed: doc_drift)"),
-            ([], ["extra_tests"], 1, "[impacted] FAIL (checks failed: extra_tests)"),
-            (["doc_drift"], ["extra_tests"], 1, "[impacted] FAIL (checks failed: doc_drift, extra_tests)"),
+            ([], [], [], 0, None),
+            (["doc_drift"], [], [], 1, "[impacted] FAIL (checks failed: doc_drift)"),
+            ([], ["extra_tests"], [], 1, "[impacted] FAIL (checks failed: extra_tests)"),
+            ([], [], ["harness_tests"], 1, "[impacted] FAIL (checks failed: harness_tests)"),
+            (
+                ["doc_drift"],
+                ["extra_tests"],
+                ["harness_tests"],
+                1,
+                "[impacted] FAIL (checks failed: doc_drift, extra_tests, harness_tests)",
+            ),
         ],
-        ids=["all-pass", "doc-drift", "extra-tests", "both"],
+        ids=["all-pass", "doc-drift", "extra-tests", "harness", "all"],
     )
     def test_a_side_failure_fails_a_passing_tail(
         self,
         doc_drift: list[str],
         extra: list[str],
+        harness: list[str],
         expected_rc: int,
         last_line: str | None,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         paths = ["docs/workflow/overview.md"]
+        order: list[str] = []
+
+        def tail_step(**_k: Any) -> int:
+            order.append("tail")
+            return 0
+
+        def harness_step(*_a: Any) -> list[str]:
+            order.append("harness")
+            return harness
+
         with (
             _patch_early_exit(paths),
             patch.object(quality_gate, "_impacted_doc_drift", return_value=doc_drift) as drift,
             patch.object(quality_gate, "_impacted_extra_tests", return_value=extra) as extra_tests,
-            patch.object(quality_gate, "_check_impacted_tail", return_value=0) as tail,
+            patch.object(quality_gate, "_check_impacted_tail", side_effect=tail_step) as tail,
+            patch.object(quality_gate, "_impacted_harness", side_effect=harness_step) as harness_mock,
         ):
             assert quality_gate.check_impacted() == expected_rc
         drift.assert_called_once_with(paths)
-        extra_tests.assert_called_once_with(paths)
+        # R11-18: the selection is computed once, and handed to both.
+        extra_tests.assert_called_once_with(paths, "all")
+        harness_mock.assert_called_once_with(paths, "all")
         tail.assert_called_once()
+        assert order == ["tail", "harness"]  # D12
         if last_line:
             assert capsys.readouterr().err.splitlines()[-1] == last_line
 
-    def test_a_harness_only_change_set_runs_the_harness_tests_before_the_early_exit(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """No `.py` changed: the testmon pass has nothing to do, the harness tests still run."""
-        failed = {"name": "pytest", "passed": False, "detail": "FAILED tests/qs/x", "stderr": ""}
+    def test_a_product_only_change_set_computes_no_harness_selection(self) -> None:
         with (
-            _patch_early_exit(["scripts/qs/agent_templates/_macros.md.j2"]),
-            patch.object(quality_gate, "_impacted_extra_tests", _REAL_IMPACTED_EXTRA_TESTS),
-            patch.object(quality_gate, "check_pytest_files", return_value=failed) as run,
-            patch.object(quality_gate, "_resolve_diff_base", side_effect=AssertionError("early exit expected")),
+            _patch_early_exit(["custom_components/quiet_solar/const.py"]),
+            patch.object(quality_gate, "_harness_selection", side_effect=AssertionError("parsed")),
+            patch.object(quality_gate, "_impacted_extra_tests", return_value=[]) as extra_tests,
+            patch.object(quality_gate, "_check_impacted_tail", return_value=0),
         ):
-            assert quality_gate.check_impacted() == 1
-        run.assert_called_once_with(["tests/qs"])
+            assert quality_gate.check_impacted() == 0
+        extra_tests.assert_called_once_with(["custom_components/quiet_solar/const.py"], None)
+
+    @pytest.mark.parametrize("tail", ["early-exit", "red", "self-heal", "no-base"])
+    def test_the_harness_runs_after_any_tail(
+        self, tail: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """AC-5 (h): the real `_impacted_harness`, its pytest stubbed red, runs after the tail whatever it returned."""
+        monkeypatch.setattr(quality_gate, "_main_checkout_seed_marker", lambda: None)
+        ran: list[list[str]] = []
+
+        def stream(cmd: list[str], total_tests: int | None = None, env: Any = None) -> dict:
+            ran.append(cmd)
+            return {"name": "pytest", "passed": False, "returncode": 1, "detail": "FAILED tests/qs/x", "stderr": ""}
+
+        paths = ["scripts/qs/agent_templates/_macros.md.j2"]
+        tails = {
+            "early-exit": None,
+            "red": 1,
+            "self-heal": 0,
+            "no-base": 0,
+        }
+        patches = [
+            _patch_early_exit(paths),
+            patch.object(quality_gate, "_impacted_harness", _REAL_IMPACTED_HARNESS),
+            patch.object(quality_gate, "_stream_pytest", side_effect=stream),
+        ]
+        if tail == "early-exit":
+            patches.append(
+                patch.object(quality_gate, "_resolve_diff_base", side_effect=AssertionError("early exit expected"))
+            )
+        elif tail == "no-base":
+            patches.append(patch.object(quality_gate, "_resolve_diff_base", return_value=None))
+        else:
+            patches.append(patch.object(quality_gate, "_check_impacted_tail", return_value=tails[tail]))
+        with contextlib.ExitStack() as stack:
+            for item in patches:
+                stack.enter_context(item)
+            rc = quality_gate.check_impacted()
+        assert rc == 1
+        assert ran and all(_CONFCUT_HARNESS in cmd for cmd in ran)
         err = capsys.readouterr().err
-        assert "no Python files changed" in err
-        assert err.splitlines()[-1] == "[impacted] FAIL (checks failed: extra_tests)"
+        if tail == "early-exit":
+            assert err.index("no Python files changed") < err.index("[harness]")
+        assert "harness_tests" in err.splitlines()[-1]
+        assert _BY_HAND in err
 
 
 # --------------------------------------------------------------------------- #
@@ -6792,3 +6977,1097 @@ class TestGateBaseConsumers:
         with patch.object(quality_gate, "_run", side_effect=run):
             assert quality_gate._change_set(untracked=False) == ["a.py"]
         assert ["git", "merge-base", "origin/integration", "HEAD"] in seen
+
+
+# --- QS-547: the harness tests run on their own ---
+
+
+_IGNORE_HARNESS = "--ignore=tests/qs"
+_CONFCUT_HARNESS = "--confcutdir=tests/qs"
+_BY_HAND = "pytest tests/qs --confcutdir=tests/qs"
+
+
+class TestHarnessSplit:
+    """AC-2: every product pytest command ignores `tests/qs`; every `tests/qs` run is `_harness_cmd`'s."""
+
+    @pytest.mark.parametrize(
+        ("paths", "expected"),
+        [
+            (["tests"], (["tests"], ["tests/qs"])),
+            (["tests/"], (["tests/"], ["tests/qs"])),
+            (["."], (["."], ["tests/qs"])),
+            (["tests/qs"], ([], ["tests/qs"])),
+            (["tests/qs/"], ([], ["tests/qs/"])),
+            (["tests/qs/x.py::t"], ([], ["tests/qs/x.py::t"])),
+            (["tests/qs/agents/test_a.py"], ([], ["tests/qs/agents/test_a.py"])),
+            (["tests/test_foo.py"], (["tests/test_foo.py"], [])),
+            (["tests/test_foo.py::test_x"], (["tests/test_foo.py::test_x"], [])),
+            (["tests/qsx/test_a.py"], (["tests/qsx/test_a.py"], [])),
+            (["tests/test_foo.py", "tests/qs/x.py"], (["tests/test_foo.py"], ["tests/qs/x.py"])),
+            (["tests", "tests/qs"], (["tests"], ["tests/qs"])),
+        ],
+        ids=lambda v: repr(v) if isinstance(v, list) else "",
+    )
+    def test_each_path_goes_to_its_side(self, paths: list[str], expected: tuple[list[str], list[str]]) -> None:
+        assert quality_gate._split_test_paths(paths) == expected
+
+    def test_absolute_paths_are_routed_the_same_way(self) -> None:
+        root = quality_gate.REPO_ROOT
+        assert quality_gate._split_test_paths([str(root / "tests" / "qs" / "x.py")]) == (
+            [],
+            [str(root / "tests" / "qs" / "x.py")],
+        )
+        assert quality_gate._split_test_paths([str(root / "tests")]) == (
+            [str(root / "tests")],
+            [str(root / "tests" / "qs")],
+        )
+        assert quality_gate._split_test_paths([str(root / "tests" / "test_a.py")]) == (
+            [str(root / "tests" / "test_a.py")],
+            [],
+        )
+
+    def test_a_symlinked_spelling_of_the_harness_is_the_harness(self, tmp_path: Path) -> None:
+        """Review F-006: the path `--quick` accepts (it resolves) is routed by what it resolves to."""
+        link = tmp_path / "link"
+        link.symlink_to(quality_gate.REPO_ROOT, target_is_directory=True)
+        root = quality_gate.REPO_ROOT
+        # Review F-006 (round 2): pytest gets the canonical spelling, or it loads the product conftest by the other one.
+        harness_file = str(link / "tests" / "qs" / "test_utils.py")
+        assert quality_gate._split_test_paths([harness_file]) == ([], [str(root / "tests" / "qs" / "test_utils.py")])
+        assert quality_gate._split_test_paths([str(link / "tests")]) == (
+            [str(root / "tests")],
+            [str(root / "tests" / "qs")],
+        )
+        node = f"{link / 'tests' / 'qs' / 'test_utils.py'}::test_x"
+        assert quality_gate._split_test_paths([node]) == ([], [f"{root / 'tests' / 'qs' / 'test_utils.py'}::test_x"])
+
+    def test_a_case_variant_of_the_harness_is_the_harness(self) -> None:
+        if not (quality_gate.REPO_ROOT / "TESTS").exists():
+            pytest.skip("a case-sensitive file system: the spelling names no harness file")
+        canonical = str(quality_gate.REPO_ROOT / "tests" / "qs" / "test_utils.py")
+        assert quality_gate._split_test_paths(["Tests/QS/test_utils.py"]) == ([], [canonical])
+
+    def test_a_case_variant_harness_run_loads_no_product_conftest(self, tmp_path: Path) -> None:
+        """Review F-006 (round 2): the command built for a case variant runs without the product conftest."""
+        if not (quality_gate.REPO_ROOT / "TESTS").exists():
+            pytest.skip("a case-sensitive file system: the spelling names no harness file")
+        cmds: list[list[str]] = []
+
+        def stream(cmd: list[str], total_tests: int | None = None) -> dict:
+            cmds.append(cmd)
+            return {"name": "pytest", "passed": True, "returncode": 0, "detail": "", "stderr": ""}
+
+        with (
+            patch.object(quality_gate, "_collect_test_count", return_value=1),
+            patch.object(quality_gate, "_stream_pytest", side_effect=stream),
+        ):
+            quality_gate.check_pytest_files(["Tests/QS/test_utils.py"])
+        [cmd] = cmds
+        assert str(quality_gate.REPO_ROOT / "tests" / "qs" / "test_utils.py") in cmd
+
+    def test_harness_cmd(self) -> None:
+        assert quality_gate._harness_cmd(["tests/qs"], "-n", "auto") == [
+            quality_gate.VENV_PYTHON,
+            "-m",
+            "pytest",
+            "tests/qs",
+            _CONFCUT_HARNESS,
+            "-n",
+            "auto",
+        ]
+        with pytest.raises(ValueError, match="no path"):
+            quality_gate._harness_cmd([])
+
+    def test_the_collect_probe_takes_the_invocations_flags(self) -> None:
+        fake = _fake_popen(collect_stdout="3 tests collected\n")
+        with patch.object(quality_gate.subprocess, "Popen", fake):
+            assert quality_gate._collect_test_count(["/x/tests/qs"], _CONFCUT_HARNESS) == 3
+        assert fake.calls[0][-2:] == ["/x/tests/qs", _CONFCUT_HARNESS]
+
+    def test_the_stream_probe_counts_the_product_only(self) -> None:
+        seen: list[tuple[list[str], tuple[str, ...]]] = []
+
+        def count(targets: list[str], *extra: str) -> int:
+            seen.append((targets, extra))
+            return 3
+
+        fake = _fake_popen(run_stdout="3 passed in 0.1s\n")
+        with (
+            patch.object(quality_gate, "_collect_test_count", side_effect=count),
+            patch.object(quality_gate.subprocess, "Popen", fake),
+        ):
+            quality_gate._stream_pytest(["pytest"], total_tests=None)
+        assert seen == [([str(quality_gate.TESTS_DIR)], (_IGNORE_HARNESS,))]
+
+
+class TestCheckPytestFilesSides:
+    """AC-2: `--quick` and the extra tests run each side in its own invocation; either side fails the verdict."""
+
+    @staticmethod
+    def _run(paths: list[str], fails: tuple[str, ...] = ()) -> tuple[dict, list[list[str]], list[tuple]]:
+        cmds: list[list[str]] = []
+        counts: list[tuple] = []
+
+        def count(targets: list[str], *extra: str) -> int:
+            counts.append((tuple(targets), extra))
+            return 3
+
+        def stream(cmd: list[str], total_tests: int | None = None) -> dict:
+            cmds.append(cmd)
+            side = "harness" if _CONFCUT_HARNESS in cmd else "product"
+            ok = side not in fails
+            return {
+                "name": "pytest",
+                "passed": ok,
+                "returncode": 0 if ok else 1,
+                "detail": "" if ok else f"{side} broke",
+                "stderr": "" if ok else f"{side} stderr",
+            }
+
+        with (
+            patch.object(quality_gate, "_has_xdist", return_value=True),
+            patch.object(quality_gate, "_collect_test_count", side_effect=count),
+            patch.object(quality_gate, "_stream_pytest", side_effect=stream),
+        ):
+            result = quality_gate.check_pytest_files(paths)
+        return result, cmds, counts
+
+    def test_a_product_path_runs_once_and_ignores_the_harness(self) -> None:
+        result, cmds, counts = self._run(["tests/test_x.py"])
+        assert result["passed"]
+        [cmd] = cmds
+        assert _IGNORE_HARNESS in cmd
+        assert _CONFCUT_HARNESS not in cmd
+        assert counts == [((str(quality_gate.REPO_ROOT / "tests/test_x.py"),), (_IGNORE_HARNESS,))]
+
+    def test_a_harness_path_runs_once_through_harness_cmd(self) -> None:
+        result, cmds, counts = self._run(["tests/qs/test_a.py"])
+        assert result["passed"]
+        [cmd] = cmds
+        target = str(quality_gate.REPO_ROOT / "tests/qs/test_a.py")
+        assert cmd[: len(quality_gate._harness_cmd([target]))] == quality_gate._harness_cmd([target])
+        assert _IGNORE_HARNESS not in cmd
+        assert counts == [((target,), (_CONFCUT_HARNESS,))]
+
+    def test_mixed_paths_run_two_invocations(self) -> None:
+        result, cmds, counts = self._run(["tests/test_x.py", "tests/qs/test_a.py"])
+        assert result["passed"]
+        assert [_IGNORE_HARNESS in cmd for cmd in cmds] == [True, False]
+        assert [_CONFCUT_HARNESS in cmd for cmd in cmds] == [False, True]
+        assert [extra for _, extra in counts] == [(_IGNORE_HARNESS,), (_CONFCUT_HARNESS,)]
+
+    def test_tests_runs_the_product_and_the_harness(self) -> None:
+        _, cmds, _ = self._run(["tests"])
+        assert len(cmds) == 2
+        assert str(quality_gate.REPO_ROOT / "tests") in cmds[0]
+        assert str(quality_gate.REPO_ROOT / "tests" / "qs") in cmds[1]
+
+    @pytest.mark.parametrize("failing", ["product", "harness"])
+    def test_either_side_fails_the_verdict(self, failing: str) -> None:
+        result, cmds, _ = self._run(["tests/test_x.py", "tests/qs/test_a.py"], fails=(failing,))
+        assert len(cmds) == 2
+        assert result["passed"] is False
+        assert f"[{failing}] {failing} broke" in result["detail"]
+        assert f"[{failing}] {failing} stderr" in result["stderr"]
+        assert (_BY_HAND in result["detail"]) is (failing == "harness")
+
+    def test_the_hint_and_both_sides_lead_the_detail(self) -> None:
+        """Review F-008: `--quick` prints the first 5 lines of `detail`; the sides and the hint come first."""
+        tail = "\n".join(f"line {i}" for i in range(12))
+
+        def stream(cmd: list[str], total_tests: int | None = None) -> dict:
+            return {"name": "pytest", "passed": False, "returncode": 1, "detail": tail, "stderr": ""}
+
+        with (
+            patch.object(quality_gate, "_collect_test_count", return_value=3),
+            patch.object(quality_gate, "_stream_pytest", side_effect=stream),
+        ):
+            result = quality_gate.check_pytest_files(["tests/test_x.py", "tests/qs/test_a.py"])
+        head = result["detail"].split("\n")[:5]
+        assert any(line.startswith("[product] FAIL") for line in head)
+        assert any(line.startswith("[harness] FAIL") and _BY_HAND in line for line in head)
+
+    def test_both_sides_failing_report_both(self) -> None:
+        result, _, _ = self._run(["tests"], fails=("product", "harness"))
+        assert result["passed"] is False
+        assert "[product] product broke" in result["detail"]
+        assert "[harness] harness broke" in result["detail"]
+
+    def test_quick_with_mixed_paths_fails_if_the_harness_fails(self, capsys: pytest.CaptureFixture[str]) -> None:
+        def stream(cmd: list[str], total_tests: int | None = None) -> dict:
+            ok = _CONFCUT_HARNESS not in cmd
+            return {"name": "pytest", "passed": ok, "returncode": 0 if ok else 1, "detail": "", "stderr": ""}
+
+        with (
+            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_x.py", "tests/qs/test_a.py"]),
+            patch.object(quality_gate, "_collect_test_count", return_value=1),
+            patch.object(quality_gate, "_stream_pytest", side_effect=stream),
+            pytest.raises(SystemExit) as exc,
+        ):
+            quality_gate.main()
+        assert exc.value.code == 1
+        assert _BY_HAND in capsys.readouterr().out
+
+
+class TestHarnessCiJob:
+    """AC-2, AC-3: `--ci harness`, and the full run's `harness` check."""
+
+    def test_ci_harness_runs_all_of_tests_qs_on_its_own(self, capsys: pytest.CaptureFixture[str]) -> None:
+        steps = _Steps({"harness": 1})
+        with patch.object(quality_gate, "_step", steps):
+            assert quality_gate.ci_harness() == 1
+        assert steps.cmd("harness") == quality_gate._harness_cmd(["tests/qs"], "-n", "auto")
+        assert steps.env("harness")["TZ"] == "Europe/Paris"
+        assert _BY_HAND in capsys.readouterr().out
+
+    def test_a_green_harness_job_prints_no_hint(self, capsys: pytest.CaptureFixture[str]) -> None:
+        with patch.object(quality_gate, "_step", _Steps()):
+            assert quality_gate.ci_harness() == 0
+        assert _BY_HAND not in capsys.readouterr().out
+
+    def test_harness_is_a_ci_job_with_its_own_branch(self) -> None:
+        assert "harness" in quality_gate.CI_JOBS
+        with (
+            patch.object(quality_gate, "ci_harness", return_value=3) as harness,
+            patch.object(quality_gate, "ci_doc_drift") as drift,
+        ):
+            assert quality_gate.run_ci_job("harness", shard=None, artifacts=Path("."), branch=None) == 3
+        harness.assert_called_once_with()
+        drift.assert_not_called()
+
+    def test_the_ci_flag_reaches_the_job(self) -> None:
+        with (
+            patch("sys.argv", ["quality_gate.py", "--ci", "harness"]),
+            patch.object(quality_gate, "ci_harness", return_value=0) as harness,
+            pytest.raises(SystemExit) as exc,
+        ):
+            quality_gate.main()
+        assert exc.value.code == 0
+        harness.assert_called_once_with()
+
+    @pytest.mark.parametrize("name", ["full_suite", "ci_shard", "record_total"])
+    def test_every_product_command_ignores_the_harness(self, name: str, tmp_path: Path) -> None:
+        steps = _Steps()
+        collected = subprocess.CompletedProcess([], 0, stdout="4 tests collected\n", stderr="")
+        with (
+            patch.object(quality_gate, "_step", steps),
+            patch.object(quality_gate.subprocess, "run", return_value=collected) as run,
+        ):
+            if name == "full_suite":
+                quality_gate.full_suite()
+                cmd = steps.cmd("tests")
+            elif name == "ci_shard":
+                quality_gate.ci_shard(2, tmp_path)
+                cmd = steps.cmd("shard 2/4")
+            else:
+                quality_gate._record_collected_total(tmp_path)
+                cmd = run.call_args.args[0]
+        assert _IGNORE_HARNESS in cmd
+        # `--ignore` does not apply to a path named on the command line (R6-7).
+        assert not [arg for arg in cmd if not arg.startswith("-") and "tests/qs" in arg]
+
+
+# --- QS-547 task 3: the harness's testmon environment, selection and seed ---
+
+
+class TestTestmonEnvironments:
+    """D12, D14: the product reads `default` rows, the harness `harness` rows, in one file."""
+
+    @pytest.mark.parametrize(
+        ("envs", "default", "harness"),
+        [
+            ((), False, False),
+            (("default",), True, False),
+            (("harness",), False, True),
+            (("default", "harness"), True, True),
+        ],
+        ids=["none", "default", "harness", "both"],
+    )
+    def test_env_seeded(self, tmp_path: Path, envs: tuple[str, ...], default: bool, harness: bool) -> None:
+        db = _testmon_db(tmp_path / "db", envs=envs)
+        assert quality_gate._testmon_env_seeded(db, "default") is default
+        assert quality_gate._testmon_env_seeded(db, "harness") is harness
+
+    def test_an_environment_without_rows_is_not_seeded(self, tmp_path: Path) -> None:
+        db = _testmon_db(tmp_path / "db", tests=0, envs=("default", "harness"))
+        assert quality_gate._testmon_env_seeded(db, "default") is False
+
+    @pytest.mark.parametrize("state", ["missing", "corrupt", "wal"])
+    def test_an_unusable_file_is_cold(self, tmp_path: Path, state: str) -> None:
+        db = tmp_path / "db"
+        if state == "corrupt":
+            db.write_bytes(b"not a sqlite database")
+        elif state == "wal":
+            _testmon_db(db, envs=("default", "harness"))
+            (tmp_path / "db-wal").write_bytes(b"frames")
+        assert quality_gate._testmon_env_seeded(db, "harness") is False
+        assert quality_gate._read_testmon_state(db).status == ("missing" if state == "missing" else "unreadable")
+
+    @pytest.mark.parametrize(
+        ("envs", "problem"),
+        [
+            (("default",), None),
+            (("default", "harness"), None),
+            (("harness",), "no test in the environment default"),
+            ((), "no test"),
+        ],
+        ids=["default", "both", "harness-only", "none"],
+    )
+    def test_a_baseline_needs_default_rows_only(
+        self, baseline_dir: Path, envs: tuple[str, ...], problem: str | None
+    ) -> None:
+        found = quality_gate._baseline_problem(_testmon_db(baseline_dir / "db", envs=envs))
+        assert found is None if problem is None else problem in (found or "")
+
+    def test_adopt_accepts_a_baseline_without_harness_rows(self, baseline_dir: Path) -> None:
+        source = _testmon_db(baseline_dir / "source", note="adopted")
+        assert quality_gate.adopt_testmon(source) == 0
+        assert _db_note(quality_gate.TESTMON_DATA) == "adopted"
+
+    def test_adopt_refuses_a_baseline_without_default_rows(self, baseline_dir: Path) -> None:
+        source = _testmon_db(baseline_dir / "source", envs=("harness",))
+        assert quality_gate.adopt_testmon(source) == 1
+
+    @pytest.mark.parametrize(
+        ("state", "select_all"),
+        [("missing", True), ("harness-only", True), ("default", False), ("corrupt", False), ("wal", False)],
+    )
+    def test_the_product_pass_selects_all_without_default_rows(
+        self, tmp_path: Path, state: str, select_all: bool
+    ) -> None:
+        """AC-5 (e): no product rows → select-all and the coverage reset; an unreadable file keeps today's reading."""
+        db = tmp_path / ".testmondata"
+        if state == "harness-only":
+            _testmon_db(db, envs=("harness",))
+        elif state == "default":
+            _testmon_db(db)
+        elif state == "corrupt":
+            db.write_bytes(b"not a sqlite database")
+        elif state == "wal":
+            _testmon_db(db)
+            (tmp_path / ".testmondata-wal").write_bytes(b"frames")
+        with (
+            patch.object(quality_gate, "TESTMON_DATA", db),
+            patch.object(quality_gate, "COVERAGE_XML", tmp_path / "coverage.xml"),
+            patch.object(quality_gate, "_reset_coverage_data") as reset,
+            patch.object(quality_gate, "_stream_pytest", return_value={"passed": False}),
+        ):
+            verdict, ran_select_all = quality_gate._run_impacted_pass("origin/main")
+        assert verdict == quality_gate._IMPACTED_TESTS_FAILED
+        assert ran_select_all is select_all
+        assert reset.called is select_all
+
+    def test_warm_needs_default_rows(self, tmp_path: Path) -> None:
+        db = tmp_path / ".testmondata"
+        with patch.object(quality_gate, "TESTMON_DATA", db):
+            _testmon_db(db, envs=("harness",))
+            assert quality_gate._testmon_baseline_warm() is False
+            db.unlink()
+            _testmon_db(db, envs=("default", "harness"))
+            assert quality_gate._testmon_baseline_warm() is True
+
+
+def _put(root: Path, rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+@pytest.fixture
+def closure_tree(tmp_path: Path) -> Path:
+    """A small `scripts/qs` and `tests/qs` for D4's rule."""
+    scripts = {
+        "scripts/qs/check_doc_drift.py": "import names\n",
+        "scripts/qs/quality_gate.py": "import subprocess\nsubprocess.run(['python', 'check_doc_drift.py'])\n",
+        "scripts/qs/names.py": "X = 1\n",
+        "scripts/qs/task_names.py": "Y = 1\n",
+        "scripts/qs/finish_task.py": '"""Runs quality_gate.py, says the docstring only."""\nimport task_names\n',
+        "scripts/qs/launchers/__init__.py": "",
+        "scripts/qs/launchers/sessions.py": "Z = 1\n",
+        "scripts/qs/launchers/claude.py": "from launchers import sessions\n",
+        "scripts/qs/other/sessions.py": "W = 1\n",
+        "scripts/qs/launch.py": "import subprocess\nsubprocess.run(['python', 'launchers/claude.py'])\n",
+    }
+    tests = {
+        "tests/qs/__init__.py": "",
+        "tests/qs/test_gate.py": "SCRIPT = 'scripts/qs/quality_gate.py'\n",
+        "tests/qs/test_drift.py": "from pathlib import Path\nS = Path('x') / 'check_doc_drift.py'\n",
+        "tests/qs/test_names.py": "S = 'task_names.py'\n",
+        "tests/qs/test_docstring.py": '"""Runs quality_gate.py."""\n# also check_doc_drift.py in a comment\nX = 1\n',
+        "tests/qs/test_launch.py": "S = 'launch.py'\n",
+        "tests/qs/test_sessions_dir.py": "from pathlib import Path\nS = Path('s') / 'launchers' / 'sessions.py'\n",
+        "tests/qs/test_sessions_bare.py": "S = 'sessions.py'\n",
+        "tests/qs/_runner.py": "SCRIPT = 'quality_gate.py'\n",
+        "tests/qs/test_via_helper.py": "from tests.qs._runner import SCRIPT\n",
+        "tests/qs/sub/__init__.py": "",
+        "tests/qs/sub/conftest.py": "SCRIPT = 'names.py'\n",
+        "tests/qs/sub/test_under_conftest.py": "X = 1\n",
+        "tests/qs/test_gone.py": "S = 'gone.py'\n",
+        # F-002: a child process that imports the module by name.
+        "tests/qs/test_child_import.py": "CODE = 'import sys; from launchers import sessions; print(1)'\n",
+        "tests/qs/test_child_top.py": "CODE = 'import sys; import task_names'\n",
+    }
+    for rel, text in {**scripts, **tests}.items():
+        _put(tmp_path, rel, text)
+    return tmp_path
+
+
+class TestSubprocessClosure:
+    """AC-5 (d): a change to a module that tests run only as a subprocess selects their modules."""
+
+    @staticmethod
+    def _sel(root: Path, *changed: str) -> list[str]:
+        return [p.removeprefix("tests/qs/") for p in quality_gate._subprocess_closure_tests(list(changed), root)]
+
+    def test_a_script_run_by_another_script(self, closure_tree: Path) -> None:
+        """check_doc_drift.py is run by quality_gate.py: the modules that run either are selected."""
+        assert self._sel(closure_tree, "scripts/qs/check_doc_drift.py") == [
+            "test_drift.py",
+            "test_gate.py",
+            "test_via_helper.py",
+        ]
+
+    def test_through_an_import(self, closure_tree: Path) -> None:
+        """names.py is imported by check_doc_drift.py, which quality_gate.py runs; a conftest that names it covers its directory."""
+        assert self._sel(closure_tree, "scripts/qs/names.py") == [
+            "sub/test_under_conftest.py",
+            "test_drift.py",
+            "test_gate.py",
+            "test_via_helper.py",
+        ]
+
+    def test_names_py_does_not_match_task_names_py(self, closure_tree: Path) -> None:
+        assert "test_names.py" not in self._sel(closure_tree, "scripts/qs/names.py")
+        assert self._sel(closure_tree, "scripts/qs/task_names.py") == ["test_child_top.py", "test_names.py"]
+
+    def test_from_a_package_import_a_module_is_an_edge(self, closure_tree: Path) -> None:
+        """`from launchers import sessions` (launchers/claude.py) is an edge to launchers/sessions.py."""
+        assert self._sel(closure_tree, "scripts/qs/launchers/sessions.py") == [
+            "test_child_import.py",
+            "test_launch.py",
+            "test_sessions_dir.py",
+        ]
+
+    def test_a_child_process_that_imports_the_module_by_name(self, closure_tree: Path) -> None:
+        """Review F-002: `import <module>` / `from <package> import <module>` in a string run as a child process."""
+        assert "test_child_import.py" in self._sel(closure_tree, "scripts/qs/launchers/sessions.py")
+        assert "test_child_top.py" in self._sel(closure_tree, "scripts/qs/task_names.py")
+        assert "test_child_top.py" not in self._sel(closure_tree, "scripts/qs/names.py")
+        assert "test_child_import.py" not in self._sel(closure_tree, "scripts/qs/other/sessions.py")
+
+    def test_on_the_real_tree_a_child_import_of_sessions_is_selected(self) -> None:
+        selected = quality_gate._subprocess_closure_tests(["scripts/qs/launchers/sessions.py"], quality_gate.REPO_ROOT)
+        assert "tests/qs/test_no_real_sessions_project.py" in selected
+
+    def test_a_package_init_reaches_the_scripts_that_import_its_submodules(self, closure_tree: Path) -> None:
+        """Review F-021: `import a.b` and `from a.b import x` run `a/__init__.py` too."""
+        _put(closure_tree, "scripts/qs/deep.py", "from launchers.sessions import Z\n")
+        _put(closure_tree, "scripts/qs/dotted.py", "import launchers.sessions\n")
+        _put(closure_tree, "tests/qs/test_deep.py", "S = 'deep.py'\n")
+        _put(closure_tree, "tests/qs/test_dotted.py", "S = 'dotted.py'\n")
+        selected = self._sel(closure_tree, "scripts/qs/launchers/__init__.py")
+        assert {"test_deep.py", "test_dotted.py"} <= set(selected)
+
+    def test_a_shared_basename_needs_its_directory(self, closure_tree: Path) -> None:
+        """`sessions.py` is not unique: a bare name does not select, the name with its directory does."""
+        assert "test_sessions_bare.py" not in self._sel(closure_tree, "scripts/qs/launchers/sessions.py")
+        assert "test_sessions_dir.py" not in self._sel(closure_tree, "scripts/qs/other/sessions.py")
+
+    def test_docstrings_and_comments_do_not_count(self, closure_tree: Path) -> None:
+        assert "test_docstring.py" not in self._sel(closure_tree, "scripts/qs/check_doc_drift.py")
+        # finish_task.py names quality_gate.py in its docstring only: no edge.
+        assert self._sel(closure_tree, "scripts/qs/quality_gate.py") == ["test_gate.py", "test_via_helper.py"]
+
+    def test_a_deleted_module_matches_by_its_own_name(self, closure_tree: Path) -> None:
+        assert self._sel(closure_tree, "scripts/qs/gone.py") == ["test_gone.py"]
+
+    def test_only_scripts_qs_python_modules_count(self, closure_tree: Path) -> None:
+        assert self._sel(closure_tree, "tests/qs/test_gate.py", "docs/x.md", "scripts/qs/agent_templates/a.j2") == []
+
+    def test_on_the_real_tree_check_doc_drift_selects_the_gate_runners(self) -> None:
+        """AC-5 (d), the pinned script-to-script edge, on this repository's own scripts."""
+        selected = quality_gate._subprocess_closure_tests(["scripts/qs/check_doc_drift.py"], quality_gate.REPO_ROOT)
+        runners = quality_gate._subprocess_closure_tests(["scripts/qs/quality_gate.py"], quality_gate.REPO_ROOT)
+        assert runners
+        assert set(runners) <= set(selected)
+
+
+class TestHarnessSelection:
+    """AC-5 (b), (c), (f), (g), (i): what the harness run takes beyond testmon."""
+
+    @pytest.mark.parametrize(
+        "paths",
+        [
+            None,
+            ["scripts/worktree-setup.sh"],
+            ["scripts/qs/agent_templates/qs-implement-task.md.j2"],
+            ["docs/agents/concepts/charger-budgeting.md"],
+            [".github/workflows/pr-quality.yml"],
+            ["scripts/qs/utils.py", "docs/workflow/overview.md"],
+            # Review F-029: the non-Python factory files the old extra-tests table pinned, on the real classifier.
+            [".claude/commands/implement-task.md"],
+            [".claude/settings.json"],
+            [".qs/settings.json"],
+            [".qs/traces-baseline.json"],
+            ["docs/workflow/project-rules.md"],
+            ["CLAUDE.md"],
+            ["pyproject.toml"],
+        ],
+        ids=[
+            "unknown",
+            "worktree-setup",
+            "template",
+            "docs-agents",
+            "workflow",
+            "mixed",
+            "command",
+            "claude-settings",
+            "qs-settings",
+            "traces-baseline",
+            "project-rules",
+            "claude-md",
+            "pyproject",
+        ],
+    )
+    def test_what_testmon_cannot_follow_selects_all(self, paths: list[str] | None) -> None:
+        assert quality_gate._harness_selection(paths) == "all"
+
+    @staticmethod
+    def _tree(tmp_path: Path, modules: int) -> Path:
+        for i in range(modules - 2):
+            _put(tmp_path, f"tests/qs/test_m{i}.py", "X = 1\n")
+        _put(tmp_path, "tests/qs/test_task_names_project.py", "X = 1\n")
+        _put(tmp_path, "tests/qs/test_base_branch_guard.py", "X = 1\n")
+        _put(tmp_path, "tests/qs/_helper.py", "X = 1\n")
+        _put(tmp_path, "scripts/qs/a.py", "X = 1\n")
+        return tmp_path
+
+    def test_below_half_gives_the_modules(self, tmp_path: Path) -> None:
+        """AC-5 (g): 2 of 6 modules (one fewer than half) → the testmon pass plus those modules."""
+        root = self._tree(tmp_path, 6)
+        assert quality_gate._harness_selection(["scripts/qs/a.py"], root) == [
+            "tests/qs/test_base_branch_guard.py",
+            "tests/qs/test_task_names_project.py",
+        ]
+
+    def test_exactly_half_gives_all(self, tmp_path: Path) -> None:
+        """AC-5 (g): 2 of 4 modules → one `--testmon-noselect` run."""
+        root = self._tree(tmp_path, 4)
+        assert quality_gate._harness_selection(["scripts/qs/a.py"], root) == "all"
+
+    def test_guard_modules_count_once(self, tmp_path: Path) -> None:
+        """AC-5 (g): the guards named by the rule and by the closure are one selection each."""
+        root = self._tree(tmp_path, 6)
+        _put(root, "tests/qs/test_task_names_project.py", "S = 'a.py'\n")
+        assert quality_gate._harness_selection(["scripts/qs/a.py"], root) == [
+            "tests/qs/test_base_branch_guard.py",
+            "tests/qs/test_task_names_project.py",
+        ]
+
+    def test_a_missing_guard_module_is_not_selected(self, tmp_path: Path) -> None:
+        root = self._tree(tmp_path, 6)
+        (root / "tests/qs/test_base_branch_guard.py").unlink()
+        assert quality_gate._harness_selection(["scripts/qs/a.py"], root) == ["tests/qs/test_task_names_project.py"]
+
+    def test_the_guard_triggers_name_the_modules_that_scan_the_scripts(self) -> None:
+        """The prefix and base guards' scans of the real tree are where the trigger points (after <prefix>-548)."""
+        root = quality_gate.REPO_ROOT
+        assert "def test_no_script_writes_the_prefix" in (root / quality_gate._PREFIX_GUARD_TESTS).read_text()
+        assert "def test_the_tree_names_no_base_branch" in (root / quality_gate._BASE_GUARD_TESTS).read_text()
+
+    def test_a_harness_test_module_selects_the_project_check_guard(self, tmp_path: Path) -> None:
+        """AC-5 (i): the guard reads the modules as text, which testmon cannot follow."""
+        root = self._tree(tmp_path, 6)
+        _put(root, "tests/qs/test_project_check_guard.py", "X = 1\n")
+        _put(root, "tests/qs/test_m5.py", "X = 1\n")
+        _put(root, "tests/qs/test_m6.py", "X = 1\n")
+        assert quality_gate._harness_selection(["tests/qs/agents/_rendered.py"], root) == [
+            "tests/qs/test_project_check_guard.py"
+        ]
+
+    @pytest.mark.parametrize(
+        "paths",
+        [
+            ["custom_components/quiet_solar/const.py", "README.md"],
+            ["custom_components/quiet_solar/strings.json"],
+            ["README.md"],
+            ["docs/stories/QS-12.story.md"],
+        ],
+    )
+    def test_a_product_or_neutral_change_selects_nothing(self, tmp_path: Path, paths: list[str]) -> None:
+        root = self._tree(tmp_path, 6)
+        assert quality_gate._harness_selection(paths, root) == []
+
+    @pytest.mark.parametrize(
+        ("paths", "runs"),
+        [
+            (None, True),
+            (["scripts/qs/utils.py"], True),
+            (["tests/qs/test_utils.py"], True),
+            # Review F-022: every harness run imports the `tests` package.
+            (["tests/__init__.py"], True),
+            (["docs/agents/concepts/charger-budgeting.md"], True),
+            ([".github/workflows/pr-quality.yml"], True),
+            (["custom_components/quiet_solar/const.py"], False),
+            (["tests/test_solver.py"], False),
+            (["README.md"], False),
+            ([], False),
+        ],
+    )
+    def test_harness_runs(self, paths: list[str] | None, runs: bool) -> None:
+        assert quality_gate._harness_runs(paths) is runs
+
+
+class TestImpactedHarness:
+    """D12, D15, D17: the post-tail harness step, its runs and its verdict."""
+
+    @pytest.fixture(autouse=True)
+    def _isolated(self, tmp_path: Path) -> Iterator[None]:
+        self.db = tmp_path / ".testmondata"
+        with (
+            patch.object(quality_gate, "TESTMON_DATA", self.db),
+            patch.object(quality_gate, "_main_checkout_seed_marker", return_value=None),
+            patch.object(quality_gate, "_pytest_workers", return_value=None),
+        ):
+            yield
+
+    def _run(
+        self, paths: list[str] | None, selection: Any, red: tuple[int, ...] = ()
+    ) -> tuple[list[str], list[list[str]]]:
+        cmds: list[list[str]] = []
+
+        def stream(cmd: list[str], total_tests: int | None = None, env: Any = None) -> dict:
+            cmds.append(cmd)
+            ok = len(cmds) - 1 not in red
+            return {
+                "name": "pytest",
+                "passed": ok,
+                "returncode": 0 if ok else 1,
+                "detail": "" if ok else "boom",
+                "stderr": "",
+            }
+
+        with patch.object(quality_gate, "_stream_pytest", side_effect=stream):
+            return _REAL_IMPACTED_HARNESS(paths, selection), cmds
+
+    def test_all_is_one_noselect_run(self) -> None:
+        _testmon_db(self.db, envs=("default", "harness"))
+        failed, cmds = self._run(None, "all")
+        assert failed == []
+        assert cmds == [
+            quality_gate._harness_cmd(
+                ["tests/qs"],
+                "--testmon",
+                "--testmon-env=harness",
+                "--testmon-noselect",
+                "-q",
+                "-o",
+                "console_output_style=count",
+            )
+        ]
+
+    def test_modules_run_after_the_testmon_pass(self) -> None:
+        _testmon_db(self.db, envs=("default", "harness"))
+        failed, cmds = self._run(["scripts/qs/utils.py"], ["tests/qs/test_task_names.py"])
+        assert failed == []
+        assert cmds[0] == quality_gate._harness_cmd(
+            ["tests/qs"], "--testmon", "--testmon-env=harness", "-q", "-o", "console_output_style=count"
+        )
+        assert cmds[1] == quality_gate._harness_cmd(
+            ["tests/qs/test_task_names.py"], "-q", "-o", "console_output_style=count"
+        )
+
+    def test_an_empty_selection_runs_the_testmon_pass_only(self) -> None:
+        _testmon_db(self.db, envs=("default", "harness"))
+        _, cmds = self._run(["scripts/generate_translations.py"], [])
+        assert len(cmds) == 1 and "--testmon-noselect" not in cmds[0]
+
+    @pytest.mark.parametrize("envs", [(), ("default",)], ids=["no-file", "product-only"])
+    def test_a_cold_harness_environment_runs_everything_once(self, envs: tuple[str, ...]) -> None:
+        """D14: a missing or dropped `harness` environment runs all of tests/qs, never fewer tests."""
+        if envs:
+            _testmon_db(self.db, envs=envs)
+        _, cmds = self._run(["scripts/qs/utils.py"], ["tests/qs/test_task_names.py"])
+        assert len(cmds) == 1 and "--testmon-noselect" in cmds[0]
+
+    def test_the_selection_is_computed_when_not_given(self) -> None:
+        with patch.object(quality_gate, "_harness_selection", return_value="all") as select:
+            _, cmds = self._run(["scripts/worktree-setup.sh"], None)
+        select.assert_called_once_with(["scripts/worktree-setup.sh"])
+        assert "--testmon-noselect" in cmds[0]
+
+    def test_a_product_change_set_runs_nothing(self) -> None:
+        failed, cmds = self._run(["custom_components/quiet_solar/const.py"], None)
+        assert (failed, cmds) == ([], [])
+
+    @pytest.mark.parametrize("red", [(0,), (1,)], ids=["testmon-pass", "modules"])
+    def test_either_run_failing_is_harness_tests(
+        self, red: tuple[int, ...], capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _testmon_db(self.db, envs=("default", "harness"))
+        failed, cmds = self._run(["scripts/qs/utils.py"], ["tests/qs/test_a.py"], red=red)
+        assert failed == ["harness_tests"]
+        assert len(cmds) == 2
+        err = capsys.readouterr().err
+        assert "[harness] boom" in err and _BY_HAND in err and err.splitlines()[-1] == "[harness] FAIL"
+
+
+class TestMainCheckoutSeedMarker:
+    """D17, AC-6: `--impacted` prints what the main checkout's seed marker says, and never fails on it."""
+
+    @pytest.fixture(autouse=True)
+    def _main(self, tmp_path: Path) -> Iterator[None]:
+        self.main = tmp_path / "main"
+        self.main.mkdir()
+        fake_ps = MagicMock()
+        fake_ps.main_checkout_of.return_value = self.main
+        with (
+            patch.dict(sys.modules, {"project_settings": fake_ps}),
+            patch.object(quality_gate, "TESTMON_DATA", tmp_path / ".testmondata"),
+        ):
+            yield
+
+    def _write(self, marker: object) -> None:
+        text = marker if isinstance(marker, str) else json.dumps(marker)
+        (self.main / quality_gate.SEED_STATUS.name).write_text(text)
+
+    def _impacted(self, paths: list[str] | None, capsys: pytest.CaptureFixture[str]) -> tuple[list[str], str]:
+        with patch.object(quality_gate, "_stream_pytest", side_effect=AssertionError("no run")):
+            failed = _REAL_IMPACTED_HARNESS(paths, [])
+        return failed, capsys.readouterr().err
+
+    @pytest.mark.parametrize(
+        "marker",
+        [
+            None,
+            "not json",
+            {"state": "running", "pid": 2**30},
+            {"state": "running", "pid": True},
+            {"state": "running"},
+            {"state": "incomplete", "harness_returncode": 1},
+            {"state": "skipped"},
+            {"state": "ok", "returncode": 0},
+            {"state": "ok", "returncode": 1, "harness_returncode": 0},
+        ],
+        ids=[
+            "missing",
+            "unreadable",
+            "running-dead",
+            "running-bool",
+            "running-no-pid",
+            "incomplete",
+            "skipped",
+            "ok-old",
+            "ok-green",
+        ],
+    )
+    def test_quiet_states(self, marker: object, capsys: pytest.CaptureFixture[str]) -> None:
+        if marker is not None:
+            self._write(marker)
+        failed, err = self._impacted(["custom_components/quiet_solar/const.py"], capsys)
+        assert failed == []
+        assert "[harness]" not in err
+
+    def test_a_running_seed_is_reported_as_running(self, capsys: pytest.CaptureFixture[str]) -> None:
+        self._write({"state": "running", "pid": os.getpid()})
+        failed, err = self._impacted(["custom_components/quiet_solar/const.py"], capsys)
+        assert failed == []
+        assert "still running" in err and "FAIL" not in err
+
+    @pytest.mark.parametrize(
+        ("marker", "what"),
+        [
+            ({"state": "ok", "harness_returncode": 1, "finished": 1_765_000_000.0}, "FAIL (exit 1)"),
+            ({"state": "ok", "harness_returncode": 0, "harness_problem": "no harness rows"}, "FAIL (no harness rows)"),
+            ({"state": "ok", "harness_returncode": 3, "finished": "yesterday"}, "FAIL (exit 3)"),
+            ({"state": "ok", "harness_returncode": -9}, "FAIL (exit -9)"),
+        ],
+        ids=["red", "problem", "bad-date", "killed"],
+    )
+    def test_a_red_seed_prints_the_fail_line_on_any_change_set(
+        self, marker: dict, what: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self._write(marker)
+        failed, err = self._impacted(["custom_components/quiet_solar/const.py"], capsys)
+        assert failed == []  # informational: the exit code does not change
+        [line] = [ln for ln in err.splitlines() if ln.startswith("[harness]")]
+        assert what in line
+        assert quality_gate._SEED_TESTMON_CMD in line
+        if isinstance(marker.get("finished"), float):
+            assert datetime.fromtimestamp(marker["finished"]).strftime("%Y-%m-%d %H:%M") in line
+        else:
+            assert "at an unknown time" in line
+
+    def test_a_failed_lookup_is_a_missing_marker(self, capsys: pytest.CaptureFixture[str]) -> None:
+        broken = MagicMock()
+        broken.main_checkout_of.side_effect = RuntimeError("no git")
+        with patch.dict(sys.modules, {"project_settings": broken}):
+            assert quality_gate._main_checkout_seed_marker() is None
+        none = MagicMock()
+        none.main_checkout_of.return_value = None
+        with patch.dict(sys.modules, {"project_settings": none}):
+            assert quality_gate._main_checkout_seed_marker() is None
+
+    def test_the_marker_reader_takes_a_path(self, tmp_path: Path) -> None:
+        self._write({"state": "ok"})
+        assert quality_gate._read_seed_marker(self.main / quality_gate.SEED_STATUS.name) == {"state": "ok"}
+        assert quality_gate._read_seed_marker(tmp_path / "nowhere") is None
+
+
+_REAL_SEED_HARNESS = quality_gate._seed_harness
+
+
+class TestSeedHarness:
+    """The seed's table (Contracts), one test per row, with the real `_seed_harness`."""
+
+    @pytest.fixture(autouse=True)
+    def _checkout(self, baseline_dir: Path) -> Iterator[None]:
+        self.root = baseline_dir
+        self.current = _testmon_db(baseline_dir / ".testmondata", note="old")
+        with (
+            patch.object(quality_gate, "_testmon_available", return_value=True),
+            patch.object(quality_gate, "_build_seed_testmon_cmd", return_value=["SEED_CMD"]),
+            patch.object(quality_gate, "_collect_test_count", return_value=5),
+            patch.object(quality_gate, "_pytest_workers", return_value=None),
+        ):
+            yield
+
+    def _marker(self) -> dict:
+        return json.loads(quality_gate.SEED_STATUS.read_text())
+
+    def _runs(self, product_rc: int, harness_rc: int, *, harness_rows: bool = True, preempt: bool = False):
+        calls: list[tuple[list[str], dict | None]] = []
+
+        def fake(cmd: list[str], total_tests: int | None = None, env: dict[str, str] | None = None) -> dict:
+            calls.append((cmd, env))
+            if cmd == ["SEED_CMD"]:
+                _testmon_db(quality_gate.SEED_SIDE, note="product")
+                if preempt:
+                    quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "winner"}))
+                return {"returncode": product_rc}
+            copy = quality_gate._harness_seed_path()
+            assert env == {"TESTMON_DATAFILE": copy.name}
+            if harness_rows:
+                conn = sqlite3.connect(str(copy))
+                conn.execute("INSERT INTO environment VALUES (9, 'harness', '', '3.14')")
+                conn.execute("INSERT INTO test_execution (environment_id, note) VALUES (9, 'both')")
+                conn.execute("UPDATE test_execution SET note = 'both'")
+                conn.commit()
+                conn.close()
+            return {"returncode": harness_rc}
+
+        return fake, calls
+
+    def _seed(self, product_rc: int, harness_rc: int, **kw: Any) -> tuple[int, list, str]:
+        fake, calls = self._runs(product_rc, harness_rc, **kw)
+        with patch.object(quality_gate, "_stream_pytest", side_effect=fake):
+            rc = quality_gate.seed_testmon()
+        return rc, calls
+
+    def _leftovers(self) -> list[str]:
+        return sorted(p.name for p in self.root.glob(".testmondata.next*"))
+
+    def test_a_crashed_product_run_installs_nothing_and_runs_no_harness(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        rc, calls = self._seed(2, 0)
+        assert rc == 1
+        assert len(calls) == 1
+        assert _db_note(self.current) == "old"
+        assert "harness_returncode" not in self._marker()
+        assert "harness: FAIL" not in capsys.readouterr().err
+
+    @pytest.mark.parametrize("product_rc", [0, 1])
+    def test_a_green_harness_run_installs_both_environments(
+        self, product_rc: int, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        rc, calls = self._seed(product_rc, 0)
+        assert rc == 0
+        assert calls[1][0] == quality_gate._harness_testmon_cmd(select=True)
+        assert _db_note(self.current) == "both"
+        assert quality_gate._testmon_env_seeded(self.current, "harness")
+        marker = self._marker()
+        assert (marker["state"], marker["returncode"], marker["harness_returncode"]) == ("ok", product_rc, 0)
+        assert self._leftovers() == []
+        assert "harness: FAIL" not in capsys.readouterr().err
+
+    def test_failing_harness_tests_install_both_and_exit_4(self, capsys: pytest.CaptureFixture[str]) -> None:
+        rc, _ = self._seed(0, 1)
+        assert rc == 4
+        assert _db_note(self.current) == "both"
+        assert self._marker()["harness_returncode"] == 1
+        err = capsys.readouterr().err
+        assert "harness: FAIL (exit 1)" in err and _BY_HAND in err
+        assert self._leftovers() == []
+
+    def test_a_crashed_harness_run_installs_the_product_file(self, capsys: pytest.CaptureFixture[str]) -> None:
+        rc, _ = self._seed(0, 3)
+        assert rc == 4
+        assert _db_note(self.current) == "product"
+        assert not quality_gate._testmon_env_seeded(self.current, "harness")
+        marker = self._marker()
+        assert (marker["state"], marker["harness_returncode"]) == ("ok", 3)
+        assert "harness_problem" not in marker
+        assert "harness: FAIL (exit 3)" in capsys.readouterr().err
+        assert self._leftovers() == []
+
+    @pytest.mark.parametrize("signal_rc", [-9, -15])
+    def test_a_harness_run_killed_by_a_signal_installs_the_product_file(
+        self, signal_rc: int, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Review F-001: a negative code is a crash, not a usable run."""
+        rc, _ = self._seed(0, signal_rc)
+        assert rc == 4
+        assert _db_note(self.current) == "product"
+        assert self._marker()["harness_returncode"] == signal_rc
+        assert f"harness: FAIL (exit {signal_rc})" in capsys.readouterr().err
+        assert self._leftovers() == []
+
+    def test_finished_is_stamped_after_the_swap(self) -> None:
+        """Review F-017: `finished` is set after the harness run and the swap."""
+        swapped: list[float] = []
+        real_install = quality_gate._install_baseline
+
+        def install(new: Path) -> None:
+            real_install(new)
+            swapped.append(time.time())
+
+        with patch.object(quality_gate, "_install_baseline", side_effect=install):
+            assert self._seed(0, 0)[0] == 0
+        assert swapped and self._marker()["finished"] >= swapped[0]
+
+    def test_an_unusable_copy_installs_the_product_file(self, capsys: pytest.CaptureFixture[str]) -> None:
+        rc, _ = self._seed(0, 0, harness_rows=False)
+        assert rc == 4
+        assert _db_note(self.current) == "product"
+        marker = self._marker()
+        assert marker["harness_returncode"] == 0
+        assert "no test in the environment harness" in marker["harness_problem"]
+        assert "harness: FAIL (" in capsys.readouterr().err
+        assert self._leftovers() == []
+
+    def test_a_seed_preempted_after_its_product_run_runs_no_harness(self) -> None:
+        rc, calls = self._seed(0, 0, preempt=True)
+        assert rc == 1
+        assert len(calls) == 1
+        assert _db_note(self.current) == "old"
+        assert self._marker() == {"state": "running", "token": "winner"}
+        assert _db_note(quality_gate.SEED_SIDE) == "product"
+
+    def test_a_seed_preempted_during_its_harness_run_touches_nothing(self) -> None:
+        fake, _ = self._runs(0, 0)
+
+        def taken_during_harness(cmd: list[str], total_tests: int | None = None, env: Any = None) -> dict:
+            result = fake(cmd, total_tests, env)
+            if cmd != ["SEED_CMD"]:
+                quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "winner"}))
+            return result
+
+        with patch.object(quality_gate, "_stream_pytest", side_effect=taken_during_harness):
+            assert quality_gate.seed_testmon() == 1
+        assert _db_note(self.current) == "old"
+        assert self._marker() == {"state": "running", "token": "winner"}
+        assert quality_gate._harness_seed_path().exists()
+
+    def test_an_unusable_product_file_runs_no_harness(self) -> None:
+        def empty(cmd: list[str], total_tests: int | None = None, env: Any = None) -> dict:
+            _testmon_db(quality_gate.SEED_SIDE, envs=("harness",))
+            return {"returncode": 0}
+
+        with patch.object(quality_gate, "_stream_pytest", side_effect=empty) as stream:
+            assert quality_gate.seed_testmon() == 1
+        assert stream.call_count == 1
+        assert "no test in the environment default" in self._marker()["problem"]
+        assert self._leftovers() == []
+
+    def test_the_lock_held_at_the_copy_installs_the_product_file(self) -> None:
+        fake, _ = self._runs(0, 0)
+        lock_calls = {"n": 0}
+        real_lock = quality_gate._seed_lock
+
+        @contextlib.contextmanager
+        def lock() -> Iterator[bool]:
+            lock_calls["n"] += 1
+            if lock_calls["n"] == 3:  # claim, fold of the product file, then the copy
+                yield False
+                return
+            with real_lock() as held:
+                yield held
+
+        with (
+            patch.object(quality_gate, "_stream_pytest", side_effect=fake),
+            patch.object(quality_gate, "_seed_lock", lock),
+        ):
+            assert quality_gate.seed_testmon() == 4
+        assert _db_note(self.current) == "product"
+        assert self._marker()["harness_problem"] == "the seed lock is held"
+
+
+@pytest.mark.integration
+class TestHarnessEnvironmentIntegration:
+    """AC-5 (a), (e), AC-6: two real testmon passes, `default` and `harness`, in one `.testmondata`."""
+
+    PRODUCT = ("--ignore=tests/qs",)
+    HARNESS = ("tests/qs", "--confcutdir=tests/qs", "--testmon-env=harness")
+
+    @pytest.fixture
+    def repo(self, tmp_path: Path) -> Path:
+        if not quality_gate._testmon_available():
+            pytest.skip("pytest-testmon not importable")
+        repo = tmp_path / "repo"
+        _put(repo, "pytest.ini", "[pytest]\n")  # R4-16: the data lands at the root, as here
+        _put(repo, "pkg/__init__.py", "")
+        _put(repo, "pkg/calc.py", "def add(a, b):\n    return a + b\n")
+        _put(repo, "pkg/h.py", "def h():\n    return 1\n")
+        _put(repo, "tests/test_calc.py", "from pkg.calc import add\n\n\ndef test_add():\n    assert add(1, 2) == 3\n")
+        _put(
+            repo,
+            "tests/conftest.py",
+            "raise RuntimeError('the product conftest is never loaded by the harness pass')\n",
+        )
+        _put(repo, "tests/qs/test_h.py", "from pkg.h import h\n\n\ndef test_h():\n    assert h() == 1\n")
+        return repo
+
+    def _envs(self, repo: Path) -> tuple[bool, bool]:
+        db = repo / ".testmondata"
+        return quality_gate._testmon_env_seeded(db, "default"), quality_gate._testmon_env_seeded(db, "harness")
+
+    def test_each_pass_keeps_to_its_environment(self, repo: Path) -> None:
+        (repo / "tests" / "conftest.py").write_text("")
+        product = _run_testmon(repo, *self.PRODUCT)
+        assert _selected_count(product) == 1, product.stdout + product.stderr
+        harness = _run_testmon(repo, *self.HARNESS, "--testmon-noselect")
+        assert _selected_count(harness) == 1, harness.stdout + harness.stderr
+        assert self._envs(repo) == (True, True)
+        # (a) the harness pass selects the test whose in-process code changed, the product pass nothing.
+        (repo / "pkg" / "h.py").write_text("def h():\n    return 1 + 0\n")
+        assert _selected_count(_run_testmon(repo, *self.HARNESS)) == 1
+        assert _selected_count(_run_testmon(repo, *self.PRODUCT)) == 0
+        assert self._envs(repo) == (True, True)  # neither pass erases the other's data
+        # R3-19, R7-12: a second run in a row is warm on both sides: no `-wal` left, both select 0.
+        assert not (repo / ".testmondata-wal").exists() or (repo / ".testmondata-wal").stat().st_size == 0
+        assert _selected_count(_run_testmon(repo, *self.HARNESS)) == 0
+        assert _selected_count(_run_testmon(repo, *self.PRODUCT)) == 0
+        with patch.object(quality_gate, "TESTMON_DATA", repo / ".testmondata"):
+            assert quality_gate._testmon_baseline_warm() is True
+            assert quality_gate._testmon_env_seeded(quality_gate.TESTMON_DATA, "harness") is True
+
+    def test_the_harness_pass_never_loads_the_product_conftest(self, repo: Path) -> None:
+        harness = _run_testmon(repo, *self.HARNESS)
+        assert _selected_count(harness) == 1, harness.stdout + harness.stderr
+
+    def test_harness_rows_alone_make_the_product_pass_select_all(self, repo: Path) -> None:
+        """(e): a file with harness rows only is no product baseline."""
+        (repo / "tests" / "conftest.py").write_text("")
+        _run_testmon(repo, *self.HARNESS)
+        assert self._envs(repo) == (False, True)
+        with (
+            patch.object(quality_gate, "TESTMON_DATA", repo / ".testmondata"),
+            patch.object(quality_gate, "COVERAGE_XML", repo / "coverage.xml"),
+            patch.object(quality_gate, "_reset_coverage_data") as reset,
+            patch.object(quality_gate, "_stream_pytest", return_value={"passed": False}),
+        ):
+            assert quality_gate._testmon_baseline_warm() is False
+            assert quality_gate._run_impacted_pass("HEAD")[1] is True
+        reset.assert_called_once()
+        assert _selected_count(_run_testmon(repo, *self.PRODUCT)) == 1

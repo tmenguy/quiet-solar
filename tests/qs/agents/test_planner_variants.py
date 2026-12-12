@@ -12,11 +12,12 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs.agents._rendered import REPO_ROOT, collapsed, section
+from tests.qs._paths import AGENT_TEMPLATES
+from tests.qs.agents._rendered import collapsed, section
 
 import render_agents  # type: ignore[import-not-found]  # isort: skip
 
-TEMPLATES = REPO_ROOT / "scripts" / "qs" / "agent_templates"
+TEMPLATES = AGENT_TEMPLATES
 PLANNERS = ("qs-create-plan", "qs-diagnose-task")
 LABEL_SETS = [
     ["kind:feature", "target:product"],

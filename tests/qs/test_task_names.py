@@ -16,19 +16,16 @@ from typing import Any
 
 import pytest
 
+from tests.qs._paths import HARNESS_SCRIPTS
 from tests.qs.conftest import git_commit_all, write_settings
 from tests.qs.test_project_settings import BAD_PREFIXES, GOOD_PREFIXES
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS_QS = REPO_ROOT / "scripts" / "qs"
-TEMPLATES = SCRIPTS_QS / "agent_templates"
-WORKTREE_SETUP = REPO_ROOT / "scripts" / "worktree-setup.sh"
-
 # The guard's patterns come from task_names.py, the one module that may write the prefix (<prefix>-545 D5), fed the
-# setting ``project_prefix`` of the tree they check (<prefix>-548 D2). This module builds them at collection, before
-# the autouse fixture of conftest.py puts scripts/qs on sys.path: it puts the path there itself, as
-# test_render_agents.py does (idempotent with the fixture).
-sys.path.insert(0, str(SCRIPTS_QS))
+# setting ``project_prefix`` of the tree they check (<prefix>-548 D2); the scans of this installation's tree are in
+# test_task_names_project.py (QS-547). This module builds them at collection, before the autouse fixture of
+# conftest.py puts scripts/qs on sys.path: it puts the path there itself, as test_render_agents.py does (idempotent
+# with the fixture).
+sys.path.insert(0, str(HARNESS_SCRIPTS))
 
 import project_settings as _project_settings_at_collection  # type: ignore[import-not-found]  # noqa: E402
 import task_names as _task_names_at_collection  # type: ignore[import-not-found]  # noqa: E402
@@ -62,7 +59,6 @@ def guard_patterns(names: Any) -> tuple[re.Pattern[str], re.Pattern[str]]:
     return names.standalone_prefix(), exempt
 
 
-GUARD_NAMES = guard_names(REPO_ROOT)
 PINNED_STANDALONE, PINNED_EXEMPT = guard_patterns(PINNED_NAMES)
 
 
@@ -131,7 +127,7 @@ def test_task_names_loads_only_re() -> None:
         "print(sorted(m for m in ('dataclasses', 'inspect', 'typing') if m in sys.modules))"
     )
     result = subprocess.run(
-        [sys.executable, "-I", "-S", "-c", probe, str(SCRIPTS_QS)], capture_output=True, text=True, check=True
+        [sys.executable, "-I", "-S", "-c", probe, str(HARNESS_SCRIPTS)], capture_output=True, text=True, check=True
     )
     assert result.stdout.strip() == "[]"
 
@@ -281,14 +277,14 @@ def _same(one: re.Pattern[str], other: re.Pattern[str]) -> bool:
 
 
 def test_the_guard_patterns_are_built_from_task_names() -> None:
-    """AC-1, AC-10: the guard's patterns are those of the tree's names; the pinned ones, those of the default."""
-    tree = guard_names(REPO_ROOT)
-    assert GUARD_NAMES.prefix == tree.prefix
-    standalone, exempt = guard_patterns(tree)
+    """AC-1, AC-10: the pinned patterns are those of the default's names; those of this installation's tree are
+    checked in test_task_names_project.py (QS-547 D21)."""
     assert not {"STANDALONE", "EXEMPT"} & set(globals()), "every check builds its patterns from its names"
-    assert standalone.pattern == tree.standalone_prefix().pattern
-    assert exempt.pattern.endswith("|" + tree.past_task_reference().pattern)
-    assert exempt.flags == tree.past_task_reference().flags
+    other = _task_names_at_collection.TaskNames("AB")
+    standalone, exempt = guard_patterns(other)
+    assert standalone.pattern == other.standalone_prefix().pattern
+    assert exempt.pattern.endswith("|" + other.past_task_reference().pattern)
+    assert exempt.flags == other.past_task_reference().flags
     assert PINNED_STANDALONE.pattern == PINNED_NAMES.standalone_prefix().pattern
     assert _same(PINNED_EXEMPT, guard_patterns(PINNED_NAMES)[1])
 
@@ -367,30 +363,19 @@ def test_the_session_variable_is_exempt_by_its_name() -> None:
     assert not exempt.search(SESSIONS_DIR_ENV + "_OLD")
 
 
-def test_the_guard_module_collects_on_its_own() -> None:
-    result = subprocess.run(
-        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", __file__],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-
-
 # --------------------------------------------------------------------------- #
 # AC-4 — no other script writes the prefix
 # --------------------------------------------------------------------------- #
 
 
-def _offending_lines(text: str, names: Any = GUARD_NAMES) -> list[tuple[int, str]]:
+def _offending_lines(text: str, names: Any) -> list[tuple[int, str]]:
     """Every line of ``text`` — code, string, docstring or comment — that holds a standalone prefix of ``names``
     once its exemptions are removed, with its number."""
     standalone, exempt = guard_patterns(names)
     return [(n, line) for n, line in enumerate(text.splitlines(), 1) if standalone.search(exempt.sub("", line))]
 
 
-def script_offences(path: Path, names: Any = GUARD_NAMES) -> list[str]:
+def script_offences(path: Path, names: Any) -> list[str]:
     """What ``path`` does that only ``task_names.py`` may do, one line each: every line that writes the
     prefix, docstrings and comments included, and every read of ``PROJECT_PREFIX`` or of a ``.prefix``."""
     text = path.read_text(encoding="utf-8")
@@ -412,13 +397,6 @@ def script_offences(path: Path, names: Any = GUARD_NAMES) -> list[str]:
         ):
             offences.append(f"{path.name}:{node.lineno}: reads an attribute prefix")
     return offences
-
-
-def test_no_script_writes_the_prefix() -> None:
-    scripts = sorted(path for path in SCRIPTS_QS.rglob("*.py") if path.name != "task_names.py")
-    assert scripts
-    offences = [line for path in scripts for line in script_offences(path)]
-    assert offences == []
 
 
 @pytest.mark.parametrize(
@@ -480,7 +458,7 @@ def test_the_script_guard_sees_what_it_must(tmp_path: Path, source: str, offends
 def test_the_script_guard_lets_render_agents_read_the_prefix(tmp_path: Path) -> None:
     path = tmp_path / "render_agents.py"
     path.write_text("x = names.prefix\n", encoding="utf-8")
-    assert script_offences(path) == []
+    assert script_offences(path, PINNED_NAMES) == []
 
 
 # --------------------------------------------------------------------------- #
@@ -488,24 +466,16 @@ def test_the_script_guard_lets_render_agents_read_the_prefix(tmp_path: Path) -> 
 # --------------------------------------------------------------------------- #
 
 
-def template_offences(text: str, names: Any = GUARD_NAMES) -> list[str]:
+def template_offences(text: str, names: Any) -> list[str]:
     """Every line of a template, Jinja comments included, that holds a standalone prefix of ``names`` once its
     exemptions are removed."""
     return [line for _, line in _offending_lines(text, names)]
 
 
-def shell_offences(text: str, names: Any = GUARD_NAMES) -> list[str]:
+def shell_offences(text: str, names: Any) -> list[str]:
     """Every line of a shell script, comments included, that holds a standalone prefix of ``names`` once its
     exemptions are removed."""
     return [line for _, line in _offending_lines(text, names)]
-
-
-def test_no_template_writes_the_prefix() -> None:
-    templates = sorted(TEMPLATES.glob("*.j2"))
-    assert templates
-    offences = {path.name: template_offences(path.read_text(encoding="utf-8")) for path in templates}
-    assert {name: lines for name, lines in offences.items() if lines} == {}
-    assert shell_offences(WORKTREE_SETUP.read_text(encoding="utf-8")) == []
 
 
 @pytest.mark.parametrize(
@@ -810,7 +780,7 @@ def require_names_offences(path: Path) -> list[str]:
 
 def test_only_a_main_stops() -> None:
     """QS-521 D8: only a script's ``main`` prints the bad-settings error and exits."""
-    scripts = sorted(SCRIPTS_QS.rglob("*.py"))
+    scripts = sorted(HARNESS_SCRIPTS.rglob("*.py"))
     assert [line for path in scripts for line in require_names_offences(path)] == []
     assert any("require_names(" in path.read_text(encoding="utf-8") for path in scripts if path.name != "task_names.py")
     assert any(

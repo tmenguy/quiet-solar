@@ -15,16 +15,20 @@ Modes:
                              selects for the change set, requires 100% coverage
                              of the changed lines (diff-cover), and runs what the
                              change set can break and testmon cannot see: ruff,
-                             mypy and translations, the doc-drift check, and the
-                             harness tests when a harness file changed.
+                             mypy and translations, the doc-drift check, and,
+                             after the product tail, the harness tests' run
+                             (testmon env `harness`) when the change set calls
+                             for it.
     --quick PATH [PATH ...]  The cited test paths only, no coverage. For
                              iterating on a test.
     (no argument)            Everything CI checks on the tree, in one process:
-                             lint, type check, translations, the whole suite at
-                             100% coverage. No shortcut of any kind.
+                             lint, type check, translations, the product suite
+                             at 100% coverage, then the harness tests
+                             (`tests/qs`) in their own run. No shortcut of any
+                             kind.
     --ci JOB                 One job of `.github/workflows/pr-quality.yml`:
-                             lint, typecheck, shard (with --shard N), aggregate,
-                             doc-drift. --artifacts DIR is where a shard writes
+                             lint, typecheck, shard (with --shard N), harness,
+                             aggregate, doc-drift. --artifacts DIR is where a shard writes
                              its coverage data, JUnit report and test count, and
                              where aggregate reads them (default: the repo root).
     --lane-check             The lane declaration of the task's issue against
@@ -32,7 +36,9 @@ Modes:
                              detached checkout (CI).
     --seed-testmon           Build a new .testmondata with `pytest --testmon`
                              (no coverage, no verdict) beside the current one,
-                             and replace it when the run succeeds. finish-task
+                             the product's tests (env `default`) then the
+                             harness's (env `harness`), and replace it when the
+                             product run succeeds. finish-task
                              runs it on main with --detached.
     --adopt-testmon PATH     Replace .testmondata with a copy of the baseline at
                              PATH, when that one is usable and no seed runs
@@ -49,13 +55,17 @@ Exit codes:
     1 = a check failed (the dumb path exits with the failing command's code)
     2 = argument error
     3 = --impacted, --seed-testmon: testmon / diff-cover not importable
+    4 = --seed-testmon: the baseline was replaced, but the harness tests' run
+        was red (it is not a failure of the seed: the product's baseline is in)
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import contextlib
 import fcntl
+import functools
 import json
 import os
 import re
@@ -72,7 +82,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 # A sibling module, found because the script directory is on `sys.path`. It
 # owns path classification and the lane truth table. Standard library only,
@@ -416,8 +426,11 @@ _COLLECT_TIMEOUT_SECONDS = 60.0
 _COLLECT_REAP_TIMEOUT_SECONDS = 5.0
 
 
-def _collect_test_count(targets: list[str]) -> int | None:
+def _collect_test_count(targets: list[str], *extra: str) -> int | None:
     """Return the number of tests `pytest --collect-only -q` finds under `targets`.
+
+    `extra` are the flags of the invocation the count is for: a product run
+    passes `--ignore=tests/qs`, a harness run `--confcutdir=tests/qs` (QS-547).
 
     QS-290 (S-1): extracted from `_stream_pytest` so ONE probe can serve
     two consumers — the progress denominator AND the xdist-or-serial worker
@@ -447,7 +460,7 @@ def _collect_test_count(targets: list[str]) -> int | None:
     NOT inherit `COVERAGE_CORE` — coverage is inactive during collection,
     and the count must never pay the sysmon tracer's cost.
     """
-    count_cmd = [VENV_PYTHON, "-m", "pytest", "--collect-only", "-q", *targets]
+    count_cmd = [VENV_PYTHON, "-m", "pytest", "--collect-only", "-q", *targets, *extra]
     count_proc = subprocess.Popen(
         count_cmd,
         stdout=subprocess.PIPE,
@@ -500,8 +513,8 @@ def _stream_pytest(
     `total_tests` — ONE parameter, three modes:
 
     - `None` → collect the denominator here, against the whole `TESTS_DIR`
-      tree. That is the seed path's (`seed_testmon`) semantics: it really
-      does run everything.
+      tree but `tests/qs`. That is the product seed's (`seed_testmon`)
+      semantics: it really does run every product test.
     - `_LEARN_FROM_STREAM` → unknown; read it off the run's own `[N/M]`
       progress suffix. `_run_impacted_pass` uses this because testmon's
       selection size is unknowable up front, and `check_pytest_files` uses it
@@ -524,7 +537,7 @@ def _stream_pytest(
     if learn_from_stream:
         total_tests = 0
     elif total_tests is None:
-        total_tests = _collect_test_count([str(TESTS_DIR)]) or 0
+        total_tests = _collect_test_count([str(TESTS_DIR)], _HARNESS_IGNORE) or 0
 
     milestone_every = max(1, total_tests // 10) if total_tests > 0 else 50
 
@@ -644,34 +657,109 @@ def _stream_pytest(
     }
 
 
-def check_pytest_files(test_files: list[str]) -> dict:
-    """Run pytest on specific test paths (files or directories), no coverage.
+# QS-547: the harness's tests, `tests/qs`, run in their own pytest invocation,
+# which never loads the product conftest (`tests/conftest.py`): pytest loads a
+# conftest only from `--confcutdir` down. Every product invocation ignores them.
+_HARNESS_TESTS = "tests/qs"
+_HARNESS_IGNORE = f"--ignore={_HARNESS_TESTS}"
+_HARNESS_CONFCUTDIR = f"--confcutdir={_HARNESS_TESTS}"
+_HARNESS_BY_HAND = f"pytest {_HARNESS_TESTS} {_HARNESS_CONFCUTDIR}"
+_HARNESS_HINT = f"the harness tests run without the product conftest; by hand: {_HARNESS_BY_HAND}"
 
-    Serves `--quick` and the extra tests of `--impacted`.
 
-    Serial fast path: xdist's spin-up (one whole-target collection per
-    worker, each re-importing the HA-heavy conftest) costs several seconds
-    regardless of how few tests run. Measured on a 43-test target: serial
-    11.5 s vs xdist 16.8 s (pytest phase). So a target at or below
-    `_SERIAL_MAX_TESTS` runs single-process, and says so. One
-    `--collect-only` probe (`_collect_test_count`) serves BOTH that decision
-    and the progress denominator. A missing xdist falls back to serial
-    silently.
+def _split_test_paths(paths: list[str]) -> tuple[list[str], list[str]]:
+    """Route test paths to the product invocation and to the harness one: `(product, harness)`.
+
+    A path under `tests/qs` (a node id by its file, an absolute path alike)
+    is the harness's. `tests`, `tests/` and `.` cover both: the product side
+    keeps the path (its invocation ignores `tests/qs`) and the harness side
+    gets `tests/qs`. Every other path is the product's. Each side keeps its
+    order, without repeats.
     """
-    if not test_files:
-        return {"name": "pytest (no test files changed)", "passed": True, "detail": ""}
+    product: list[str] = []
+    harness: list[str] = []
 
-    abs_files = [str(REPO_ROOT / f) for f in test_files]
+    def add(side: list[str], path: str) -> None:
+        if path not in side:
+            side.append(path)
+
+    for raw in paths:
+        file_part, sep, node = raw.partition("::")
+        side, canonical = _test_path_side(Path(os.path.normpath(REPO_ROOT / file_part)))
+        # A spelling matched on disk is passed as its canonical path: pytest matches
+        # `--confcutdir` and `--ignore` by spelling (review F-006).
+        spelled = raw if canonical is None else f"{canonical}{sep}{node}"
+        if side == "harness":
+            add(harness, spelled)
+        elif side == "both":
+            add(product, spelled)
+            covered = canonical is not None or Path(file_part).is_absolute()
+            add(harness, str(REPO_ROOT / _HARNESS_TESTS) if covered else _HARNESS_TESTS)
+        else:
+            add(product, raw)
+    return product, harness
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def _test_path_side(absolute: Path) -> tuple[str, Path | None]:
+    """`harness`, `both` (it covers `tests/qs` and more) or `product`, for a normalised absolute test path.
+
+    By its spelling under `REPO_ROOT` first; else by what it is on disk, so
+    that a spelling `--quick` accepts (it resolves the path: a symlinked
+    prefix, another letter case on a case-insensitive volume) is routed as
+    the file it names (review F-006). The second item is the canonical path
+    under `REPO_ROOT` when the side came from the disk, else None.
+    """
+    try:
+        rel = absolute.relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        rel = None
+    if rel is not None:
+        if rel == _HARNESS_TESTS or rel.startswith(_HARNESS_TESTS + "/"):
+            return "harness", None
+        if rel in (".", "tests"):
+            return "both", None
+    for directory in (REPO_ROOT, TESTS_DIR):
+        if _same_file(absolute, directory):
+            return "both", directory
+    harness_dir = REPO_ROOT / _HARNESS_TESTS
+    for candidate in (absolute, *absolute.parents):
+        if _same_file(candidate, harness_dir):
+            return "harness", harness_dir / absolute.relative_to(candidate)
+    return "product", None
+
+
+def _harness_cmd(paths: list[str], *extra: str) -> list[str]:
+    """The pytest command of a harness run on `paths`: its own invocation, no product conftest."""
+    if not paths:
+        raise ValueError("a harness run needs a path: no path given")
+    return [VENV_PYTHON, "-m", "pytest", *paths, _HARNESS_CONFCUTDIR, *extra]
+
+
+def _run_test_side(paths: list[str], *, harness: bool) -> dict:
+    """One invocation of `check_pytest_files`: the product's or the harness's."""
+    abs_files = [str(REPO_ROOT / f) for f in paths]
+    flags = (_HARNESS_CONFCUTDIR,) if harness else (_HARNESS_IGNORE,)
     # Narrow the collect-only probe to the cited paths so we don't walk the
     # whole `tests/` tree just to count one file's tests (review-fix #01
-    # finding 2).
-    count = _collect_test_count(abs_files)
+    # finding 2). It takes the invocation's own flags.
+    count = _collect_test_count(abs_files, *flags)
     workers = _resolve_files_workers(count)
     # `-o console_output_style=count` matches the impacted pass. It is what makes
     # the unknown-count path (`_LEARN_FROM_STREAM` below) able to learn a
     # denominator at all: under the default style pytest prints `[NN%]`, the
     # `[N/M]` shape never appears, and mid-run progress silently vanishes.
-    cmd = [VENV_PYTHON, "-m", "pytest", *abs_files, "-q", "-o", "console_output_style=count"]
+    style = ["-q", "-o", "console_output_style=count"]
+    if harness:
+        cmd = _harness_cmd(abs_files, *style)
+    else:
+        cmd = [VENV_PYTHON, "-m", "pytest", *abs_files, _HARNESS_IGNORE, *style]
     if workers is not None:
         cmd.extend(["-n", workers])
     # An unknown count (`None`) must NOT be forwarded: `_stream_pytest` would
@@ -679,6 +767,55 @@ def check_pytest_files(test_files: list[str]) -> dict:
     # maps to the explicit learn-from-the-stream sentinel rather than to `0`,
     # which is a real (authoritative) count.
     return _stream_pytest(cmd, total_tests=count if count is not None else _LEARN_FROM_STREAM)
+
+
+def check_pytest_files(test_files: list[str]) -> dict:
+    """Run pytest on specific test paths (files or directories), no coverage.
+
+    Serves `--quick` and the extra tests of `--impacted`.
+
+    The paths are split by `_split_test_paths`: the product's run in one
+    invocation, which ignores `tests/qs`, the harness's in another, built by
+    `_harness_cmd` (QS-547). An empty side starts nothing. The verdict is one
+    result: it passes when both sides pass, and a failing side's output is
+    labelled with its side.
+
+    Serial fast path: xdist's spin-up (one whole-target collection per
+    worker, each re-importing the HA-heavy conftest) costs several seconds
+    regardless of how few tests run. Measured on a 43-test target: serial
+    11.5 s vs xdist 16.8 s (pytest phase). So a target at or below
+    `_SERIAL_MAX_TESTS` runs single-process, and says so. One
+    `--collect-only` probe per side (`_collect_test_count`) serves BOTH that
+    decision and the progress denominator. A missing xdist falls back to
+    serial silently.
+    """
+    if not test_files:
+        return {"name": "pytest (no test files changed)", "passed": True, "detail": ""}
+
+    product, harness = _split_test_paths(test_files)
+    sides = [("product", product, False), ("harness", harness, True)]
+    results = [(name, _run_test_side(paths, harness=is_harness)) for name, paths, is_harness in sides if paths]
+    if len(results) == 1 and results[0][0] == "product":
+        return results[0][1]
+    failing = [(name, result) for name, result in results if not result["passed"]]
+    # One line per failing side first, the harness's with its by-hand command:
+    # `--quick` prints only the first lines of `detail` (review F-008).
+    detail = [f"[{name}] FAIL" + (f" — {_HARNESS_HINT}" if name == "harness" else "") for name, _ in failing]
+    stderr: list[str] = []
+    for name, result in failing:
+        if result.get("detail"):
+            detail.append(f"[{name}] {result['detail']}")
+        if result.get("stderr"):
+            stderr.append(f"[{name}] {result['stderr']}")
+    return {
+        "name": "pytest",
+        "passed": not failing,
+        "returncode": next((result.get("returncode", 1) for _, result in failing), 0),
+        "coverage": None,
+        "missing": [],
+        "detail": "\n".join(detail),
+        "stderr": "\n".join(stderr),
+    }
 
 
 def _captured_check(name: str, cmd: list[str]) -> dict:
@@ -1473,51 +1610,55 @@ _GATE_SOURCES = frozenset(
         "tests/test_quality_gate.py",
     }
 )
-_HARNESS_TESTS = "tests/qs"
-_PREFIX_GUARD_TESTS = "tests/qs/test_task_names.py"
+# The prefix guard's scan of the real tree, with this installation's prefix (QS-547, after <prefix>-548).
+_PREFIX_GUARD_TESTS = "tests/qs/test_task_names_project.py"
 _BASE_GUARD_TESTS = "tests/qs/test_base_branch_guard.py"
-_TRACES_TESTS = "tests/qs/test_project_traces.py"
+_TRACES_TESTS = "tests/qs/test_project_traces_project.py"
 _GATE_TESTS = "tests/test_quality_gate.py"
 _UI_ASSETS_PREFIX = "custom_components/quiet_solar/ui/"
 _UI_ASSETS_TESTS = "tests/test_dashboard_rendering.py"
 
 
-def _impacted_extra_test_paths(paths: list[str] | None) -> list[str]:
+_HARNESS_GUARD_TESTS = "tests/qs/test_project_check_guard.py"
+# Every harness run imports the `tests` package, though `targets` classifies it as product (review F-022).
+_HARNESS_PACKAGE_INIT = "tests/__init__.py"
+_HARNESS_ENV = "harness"
+_PRODUCT_ENV = "default"
+
+# A harness selection: `"all"` (one `--testmon-noselect` run of `tests/qs`) or the
+# test modules to run after the harness testmon pass.
+HarnessSelection = Literal["all"] | list[str]
+
+
+def _impacted_extra_test_paths(paths: list[str] | None, selection: HarnessSelection | None = None) -> list[str]:
     """The test paths `--impacted` runs outright, because testmon cannot select them.
 
     testmon fingerprints `.py` files only, so a test that reads another kind
     of file is never selected when that file changes:
 
-    - a non-Python harness file (agent templates, `.claude/`, `.github/`,
-      `docs/workflow/`, shell scripts, root config: whatever `targets`
-      classifies as factory) or a doc under `docs/agents/` → `tests/qs`,
-      which reads them all;
     - a dashboard template or card resource under `ui/` →
       `tests/test_dashboard_rendering.py`;
-    - a script under `scripts/qs/` → `tests/qs/test_task_names.py` and
-      `tests/qs/test_base_branch_guard.py`, whose prefix and base guards read
-      every script as text (none when `tests/qs` runs);
     - a `.py` file under `scripts/qs/` or `tests/qs/` →
-      `tests/qs/test_project_traces.py`, the ratchet that counts the
-      project's traces in the pipeline's files as text (none when
-      `tests/qs` runs; every other file it reads is a non-Python factory
-      file, which runs `tests/qs`).
+      `tests/qs/test_project_traces_project.py`, the ratchet that counts the
+      project's traces in the pipeline's files as text, unless the harness
+      run takes all of `tests/qs` (`selection`, computed here when the
+      caller passes none). `check_pytest_files` runs it in a harness
+      invocation.
 
     And one file the testmon pass ignores by path: a change to the gate's
     own sources → `tests/test_quality_gate.py`.
 
-    `None` (unknown change set) selects everything: fail-closed.
+    The other harness tests are the harness run's (`_impacted_harness`,
+    QS-547). `None` (unknown change set) selects everything: fail-closed.
     """
     if paths is None:
-        return [_HARNESS_TESTS, _GATE_TESTS, _UI_ASSETS_TESTS]
+        return [_GATE_TESTS, _UI_ASSETS_TESTS]
     non_py = [p for p in paths if not p.endswith(".py")]
     extra: list[str] = []
-    if any(targets.classify(p) == "factory" or p.startswith("docs/agents/") for p in non_py):
-        extra.append(_HARNESS_TESTS)
-    else:
-        if any(p.startswith("scripts/qs/") and p.endswith(".py") for p in paths):
-            extra += [_PREFIX_GUARD_TESTS, _BASE_GUARD_TESTS]
-        if any(p.startswith(("scripts/qs/", "tests/qs/")) and p.endswith(".py") for p in paths):
+    if any(p.startswith(("scripts/qs/", "tests/qs/")) and p.endswith(".py") for p in paths):
+        if selection is None:
+            selection = _harness_selection(paths)
+        if selection != "all":
             extra.append(_TRACES_TESTS)
     if any(p in _GATE_SOURCES for p in paths):
         extra.append(_GATE_TESTS)
@@ -1526,9 +1667,9 @@ def _impacted_extra_test_paths(paths: list[str] | None) -> list[str]:
     return extra
 
 
-def _impacted_extra_tests(paths: list[str] | None) -> list[str]:
+def _impacted_extra_tests(paths: list[str] | None, selection: HarnessSelection | None = None) -> list[str]:
     """Run the extra test paths, no coverage; return `["extra_tests"]` when they fail."""
-    extra = _impacted_extra_test_paths(paths)
+    extra = _impacted_extra_test_paths(paths, selection)
     if not extra:
         return []
     _emit("extra-tests", f"running {' '.join(extra)} (changed files testmon cannot follow)")
@@ -1542,6 +1683,394 @@ def _impacted_extra_tests(paths: list[str] | None) -> list[str]:
     _emit("extra-tests", f"rerun: python scripts/qs/quality_gate.py --quick {' '.join(extra)}")
     _emit("extra-tests", "FAIL")
     return ["extra_tests"]
+
+
+# ---------------------------------------------------------------------------
+# QS-547: the harness run of `--impacted`
+# ---------------------------------------------------------------------------
+
+_WORD_EDGE = r"[A-Za-z0-9_]"
+
+
+def _string_constants(tree: ast.AST) -> list[str]:
+    """Every string constant of `tree` but the docstrings (f-string pieces included)."""
+    docstrings: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+                docstrings.add(id(first.value))
+    return [
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings
+    ]
+
+
+def _parse(path: Path) -> ast.Module | None:
+    try:
+        return ast.parse(path.read_text(encoding="utf-8"))
+    except OSError, SyntaxError, ValueError:
+        return None
+
+
+@functools.cache
+def _name_pattern(name: str) -> re.Pattern[str]:
+    """`name` where no letter, digit or `_` touches it on either side."""
+    return re.compile(rf"(?<!{_WORD_EDGE}){re.escape(name)}(?!{_WORD_EDGE})")
+
+
+class _Texts(NamedTuple):
+    """A module's string constants (docstrings left out), joined once, and as stripped pieces."""
+
+    joined: str
+    pieces: frozenset[str]
+
+
+def _texts(tree: ast.AST) -> _Texts:
+    constants = _string_constants(tree)
+    return _Texts("\n".join(constants), frozenset(text.strip("/") for text in constants))
+
+
+@functools.cache
+def _import_pattern(rel: str) -> re.Pattern[str]:
+    """The script `rel` (relative to `scripts/qs`) imported by name in code held by a string (review F-002).
+
+    `import <module>` and `from <module> import …`, and for a module in a
+    package, `from <package> import …, <name>, …`. An `__init__.py` is its
+    package.
+    """
+    dotted = rel.removesuffix(".py").replace("/", ".").removesuffix(".__init__")
+    forms = [rf"\bimport\s+{re.escape(dotted)}(?!\w)", rf"\bfrom\s+{re.escape(dotted)}\s+import\b"]
+    if "." in dotted:
+        package, name = dotted.rsplit(".", 1)
+        forms.append(rf"\bfrom\s+{re.escape(package)}\s+import\s+[^\n;]*?(?<![\w.]){re.escape(name)}(?!\w)")
+    return re.compile("|".join(forms))
+
+
+def _names_script(texts: _Texts, rel: str, unique: bool) -> bool:
+    """Whether `texts` name the script `rel` (relative to `scripts/qs`), to run or to import it.
+
+    By its relative path; by its basename when that basename is unique under
+    `scripts/qs`; else by its basename together with its directory's name as
+    another piece (`HARNESS_SCRIPTS / "launchers" / "sessions.py"`); each at
+    a word boundary. An `__init__.py` never matches by basename. Or by an
+    import of it written in a string, which a child process runs.
+    """
+
+    def holds(name: str) -> bool:
+        return name in texts.joined and _name_pattern(name).search(texts.joined) is not None
+
+    if "import" in texts.joined and _import_pattern(rel).search(texts.joined):
+        return True
+    if "/" in rel and holds(rel):
+        return True
+    base = rel.rsplit("/", 1)[-1]
+    if base == "__init__.py" or not holds(base):
+        return False
+    if unique or "/" not in rel:
+        return True
+    directory = rel.rsplit("/", 1)[0].rsplit("/", 1)[-1]
+    return any(piece == directory or piece.endswith("/" + directory) for piece in texts.pieces)
+
+
+def _import_base(node: ast.ImportFrom, module: Path, root: Path, package: str) -> tuple[Path, list[str]] | None:
+    """Where `from … import …` in `module` looks: `(directory, module parts)`, or None outside `package`.
+
+    A relative import counts from `module`'s directory; an absolute one must
+    start with `package` (dotted, `""` for top-level modules), which maps to
+    `root`.
+    """
+    if node.level:
+        base = module.parent
+        for _ in range(node.level - 1):
+            base = base.parent
+        return base, node.module.split(".") if node.module else []
+    if not node.module:
+        return None
+    names = node.module.split(".")
+    prefix = package.split(".") if package else []
+    if names[: len(prefix)] != prefix:
+        return None
+    return root, names[len(prefix) :]
+
+
+def _module_files(base: Path, parts: list[str]) -> list[Path]:
+    """The files that the module `parts` under `base` can be: `<x>.py` or `<x>/__init__.py`."""
+    if not parts:
+        candidates = [base / "__init__.py"]
+    else:
+        target = base.joinpath(*parts)
+        candidates = [target.with_suffix(".py"), target / "__init__.py"]
+    return [candidate for candidate in candidates if candidate.is_file()]
+
+
+def _import_targets(root: Path, module: Path, tree: ast.Module, package: str = "") -> set[Path]:
+    """The files under `root` that `module` imports, at top level and in functions.
+
+    `package` is the dotted name of `root` (`""` for `scripts/qs`, whose
+    modules are imported by bare name; `tests.qs` for the tests). `from a
+    import x` also names `a/x.py` when it exists, and `a.b` names the
+    package `a/__init__.py` as well, which Python runs first.
+    """
+    found: set[Path] = set()
+    prefix = package.split(".") if package else []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                names = alias.name.split(".")
+                if names[: len(prefix)] == prefix:
+                    parts = names[len(prefix) :]
+                    # `import a.b` runs `a/__init__.py` too (review F-021).
+                    for depth in range(1, len(parts) + 1):
+                        found.update(_module_files(root, parts[:depth]))
+        elif isinstance(node, ast.ImportFrom):
+            where = _import_base(node, module, root, package)
+            if where is None:
+                continue
+            base, parts = where
+            for depth in range(1, len(parts) + 1):
+                found.update(_module_files(base, parts[:depth]))
+            if not parts:
+                found.update(_module_files(base, parts))
+            for alias in node.names:
+                found.update(_module_files(base, [*parts, alias.name]))
+    return found
+
+
+def _subprocess_closure_tests(changed: list[str], root: Path) -> list[str]:
+    """The `tests/qs` modules that run a script whose closure holds a changed `scripts/qs` module (D4).
+
+    A changed module reaches itself and every script that imports it (an
+    `import` anywhere in the file) or runs it (a string constant, not a
+    docstring, that names `<script>.py` at a word boundary), directly or
+    not. A test module is selected when one of its string constants names
+    one of those scripts, or imports it in code a child process runs; a
+    helper (`_*.py`, `conftest.py`) that does passes the selection to the
+    modules that import it, and a conftest to the test modules below it.
+    Pure: it reads the tree under `root`, and returns repository-relative
+    paths, sorted.
+    """
+    scripts = root / "scripts" / "qs"
+    tests = root / "tests" / "qs"
+    prefix = "scripts/qs/"
+    changed_rels = sorted({p[len(prefix) :] for p in changed if p.startswith(prefix) and p.endswith(".py")})
+    if not changed_rels:
+        return []
+    files = sorted(scripts.rglob("*.py")) if scripts.is_dir() else []
+    rels = {f: f.relative_to(scripts).as_posix() for f in files}
+    every_rel = {*rels.values(), *changed_rels}
+    basenames: dict[str, int] = {}
+    for rel in every_rel:
+        base = rel.rsplit("/", 1)[-1]
+        basenames[base] = basenames.get(base, 0) + 1
+
+    def unique(rel: str) -> bool:
+        return basenames.get(rel.rsplit("/", 1)[-1], 0) <= 1
+
+    # affected_by[x] = the scripts that change when x changes
+    affected_by: dict[str, set[str]] = {}
+    for module, rel in rels.items():
+        tree = _parse(module)
+        if tree is None:
+            continue
+        for target in _import_targets(scripts, module, tree):
+            affected_by.setdefault(rels[target], set()).add(rel)
+        texts = _texts(tree)
+        for other in every_rel:
+            if other != rel and _names_script(texts, other, unique(other)):
+                affected_by.setdefault(other, set()).add(rel)
+    reached = set(changed_rels)
+    todo = list(changed_rels)
+    while todo:
+        for nxt in affected_by.get(todo.pop(), set()) - reached:
+            reached.add(nxt)
+            todo.append(nxt)
+
+    if not tests.is_dir():
+        return []
+    test_files = sorted(tests.rglob("*.py"))
+    trees = {f: tree for f in test_files if (tree := _parse(f)) is not None}
+
+    def is_helper(path: Path) -> bool:
+        return path.name.startswith("_") or path.name == "conftest.py"
+
+    naming: set[Path] = set()
+    for f, tree in trees.items():
+        texts = _texts(tree)
+        if any(_names_script(texts, r, unique(r)) for r in reached):
+            naming.add(f)
+    selected = {f for f in naming if not is_helper(f)}
+    carriers = [f for f in naming if is_helper(f)]
+    seen = set(carriers)
+    imports = {f: _import_targets(tests, f, tree, "tests.qs") for f, tree in trees.items()} if carriers else {}
+    while carriers:
+        helper = carriers.pop()
+        if helper.name == "conftest.py":
+            users = {f for f in test_files if f.is_relative_to(helper.parent) and f != helper}
+        else:
+            users = {f for f, targets_of in imports.items() if helper in targets_of}
+        for user in users:
+            if is_helper(user):
+                if user not in seen:
+                    seen.add(user)
+                    carriers.append(user)
+            else:
+                selected.add(user)
+    return sorted(f.relative_to(root).as_posix() for f in selected if f.name.startswith("test_"))
+
+
+def _harness_selection(paths: list[str] | None, root: Path = REPO_ROOT) -> HarnessSelection:
+    """What the harness run selects beyond testmon, for the change set `paths` (D4, D15).
+
+    `"all"` for an unknown change set, for a non-Python factory path or a
+    doc under `docs/agents/` (testmon cannot follow them), and when the
+    selection holds at least half of the `test_*.py` modules under
+    `tests/qs`. Else the selected modules: the guard modules when a
+    `scripts/qs` module changed (they read every script as text), the
+    modules of the subprocess closure (`_subprocess_closure_tests`), and
+    the project-check guard when a `tests/qs` module changed (it reads the
+    modules as text).
+    """
+    if paths is None:
+        return "all"
+    non_py = [p for p in paths if not p.endswith(".py")]
+    if any(targets.classify(p) == "factory" or p.startswith("docs/agents/") for p in non_py):
+        return "all"
+    tests = root / _HARNESS_TESTS
+    candidates: list[str] = []
+    if any(p.startswith("scripts/qs/") and p.endswith(".py") for p in paths):
+        candidates += [_PREFIX_GUARD_TESTS, _BASE_GUARD_TESTS]
+        candidates += _subprocess_closure_tests(paths, root)
+    if any(p.startswith(_HARNESS_TESTS + "/") and p.endswith(".py") for p in paths):
+        candidates.append(_HARNESS_GUARD_TESTS)
+    selected = sorted({c for c in candidates if (root / c).is_file()})
+    total = len(list(tests.rglob("test_*.py"))) if tests.is_dir() else 0
+    if selected and 2 * len(selected) >= total:
+        return "all"
+    return selected
+
+
+def _harness_runs(paths: list[str] | None) -> bool:
+    """Whether `--impacted` runs the harness pass for the change set `paths`: what `_harness_selection` can
+    select, and `tests/__init__.py`, which every harness run imports."""
+    if paths is None:
+        return True
+    return any(
+        targets.classify(p) in ("factory", "unknown") or p.startswith("docs/agents/") or p == _HARNESS_PACKAGE_INIT
+        for p in paths
+    )
+
+
+def _testmon_cmd_tail() -> list[str]:
+    """The flags a testmon run shares with the product pass: count-style progress, its workers."""
+    tail = ["-q", "-o", "console_output_style=count"]
+    workers = _pytest_workers()
+    if workers is not None:
+        tail.extend(["-n", workers])
+    return tail
+
+
+def _harness_testmon_cmd(*, select: bool) -> list[str]:
+    """The harness testmon pass on `tests/qs`, env `harness`; `select=False` runs every test, data refreshed."""
+    flags = ["--testmon", f"--testmon-env={_HARNESS_ENV}"]
+    if not select:
+        flags.append("--testmon-noselect")
+    return _harness_cmd([_HARNESS_TESTS], *flags, *_testmon_cmd_tail())
+
+
+def _fmt_local(stamp: object) -> str | None:
+    """`stamp` (a UNIX time) as local `YYYY-MM-DD HH:MM`, or None when it is not a number."""
+    if isinstance(stamp, bool) or not isinstance(stamp, int | float):
+        return None
+    try:
+        return datetime.fromtimestamp(stamp).strftime("%Y-%m-%d %H:%M")
+    except OverflowError, OSError, ValueError:
+        return None
+
+
+def _main_checkout_seed_marker() -> dict | None:
+    """The seed marker of the main checkout (D17); None when it or the main checkout cannot be read."""
+    try:
+        import project_settings  # type: ignore[import-not-found]  # noqa: PLC0415
+
+        main = project_settings.main_checkout_of(REPO_ROOT)
+    except Exception:  # noqa: BLE001 — a failed lookup is a missing marker
+        return None
+    if main is None:
+        return None
+    return _read_seed_marker(Path(main) / SEED_STATUS.name)
+
+
+def _report_main_seed() -> None:
+    """Print what the main checkout's seed marker says about the harness tests (D17); never fails."""
+    marker = _main_checkout_seed_marker()
+    if marker is None:
+        return
+    state = marker.get("state")
+    if state == _SEED_STATE_RUNNING:
+        pid = marker.get("pid")
+        if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0 and _pid_alive(pid):
+            _emit("harness", "the main checkout's seed is still running: its harness result is not known yet")
+        return
+    if state != _SEED_STATE_OK:
+        return
+    code = marker.get("harness_returncode")
+    red = isinstance(code, int) and not isinstance(code, bool) and code != 0
+    problem = marker.get("harness_problem")
+    if not (red or problem):
+        return
+    finished = _fmt_local(marker.get("finished"))
+    when = f"finished {finished}" if finished else "finished at an unknown time"
+    what = f"exit {code}" if red else str(problem)
+    _emit(
+        "harness",
+        f"FAIL ({what}) in the main checkout's last seed, {when}; "
+        f"it clears with a seed on the main checkout: {_SEED_TESTMON_CMD}",
+    )
+
+
+def _impacted_harness(paths: list[str] | None, selection: HarnessSelection | None = None) -> list[str]:
+    """The harness run of `--impacted`, after the product tail; `["harness_tests"]` when it fails (D12).
+
+    It first prints the main checkout's seed marker (D17). Then, when the
+    change set calls for it (`_harness_runs`): one `--testmon-noselect` run
+    of `tests/qs` when the selection is `"all"` or the `harness` environment
+    has no rows yet (a cold environment is never read as "nothing to run");
+    else the harness testmon pass, then the selected modules in a plain run.
+    """
+    _report_main_seed()
+    if not _harness_runs(paths):
+        return []
+    if selection is None:
+        selection = _harness_selection(paths)
+    if selection != "all" and not _testmon_env_seeded(TESTMON_DATA, _HARNESS_ENV):
+        _emit("harness", "no harness testmon data yet: running all of tests/qs once")
+        selection = "all"
+    runs: list[list[str]] = []
+    if selection == "all":
+        _emit("harness", "running all of tests/qs (testmon env harness, nothing deselected)")
+        runs.append(_harness_testmon_cmd(select=False))
+    else:
+        _emit("harness", "selecting harness tests (testmon env harness)")
+        runs.append(_harness_testmon_cmd(select=True))
+        if selection:
+            _emit("harness", f"running {' '.join(selection)} (scripts they run, files testmon cannot follow)")
+            runs.append(_harness_cmd(selection, *_testmon_cmd_tail()))
+    passed = True
+    for cmd in runs:
+        result = _stream_pytest(cmd, total_tests=_LEARN_FROM_STREAM)
+        if not result["passed"]:
+            passed = False
+            for text in (result.get("detail", ""), result.get("stderr", "")):
+                for ln in text.splitlines():
+                    _emit("harness", ln)
+    if passed:
+        _emit("harness", "PASS")
+        return []
+    _emit("harness", _HARNESS_HINT)
+    _emit("harness", "FAIL")
+    return ["harness_tests"]
 
 
 def _with_side_checks(rc: int, failed: list[str]) -> int:
@@ -2008,6 +2537,8 @@ def _build_testmon_cmd() -> list[str]:
         # self-tests (which never cover production code, so the diff-cover
         # verdict is unaffected) and leaves every domain test selectable.
         f"--ignore={TESTS_DIR / 'test_quality_gate.py'}",
+        # QS-547: the harness tests have their own pass, env `harness`.
+        _HARNESS_IGNORE,
         f"--cov={SRC_DIR}",
         # QS-278: accumulate coverage across inner-loop runs. testmon
         # reselects 0 tests for a no-op re-run and only an edit's subset for
@@ -2019,18 +2550,13 @@ def _build_testmon_cmd() -> list[str]:
         "--cov-append",
         "--cov-report=",
         f"--cov-report=xml:{COVERAGE_XML}",
-        "-q",
-        # QS-290 (S-5): print `[current/total]` instead of `[NN%]` so
-        # `_stream_pytest` can read the SELECTED-test denominator off the run
-        # itself. This replaced a whole-tree `--collect-only` subprocess that
-        # cost ~30% of the whole zero-work gate AND produced the wrong number
-        # for this path (`done (0/6912)` — the tree, not the selection).
-        "-o",
-        "console_output_style=count",
+        # QS-290 (S-5): `_testmon_cmd_tail` prints `[current/total]` instead of
+        # `[NN%]` so `_stream_pytest` can read the SELECTED-test denominator off
+        # the run itself. This replaced a whole-tree `--collect-only` subprocess
+        # that cost ~30% of the whole zero-work gate AND produced the wrong
+        # number for this path (`done (0/6912)` — the tree, not the selection).
+        *_testmon_cmd_tail(),
     ]
-    workers = _pytest_workers()
-    if workers is not None:
-        cmd.extend(["-n", workers])
     return cmd
 
 
@@ -2129,7 +2655,11 @@ def _testmon_baseline_warm() -> bool:
         # FileNotFoundError (vanished baseline) plus any other transient stat
         # failure — treat all as cold.
         return False
-    return not any((TESTMON_DATA.parent / (TESTMON_DATA.name + suffix)).exists() for suffix in ("-wal", "-shm"))
+    if any((TESTMON_DATA.parent / (TESTMON_DATA.name + suffix)).exists() for suffix in ("-wal", "-shm")):
+        return False
+    # QS-547 D12: the file also holds the harness's environment; only rows of
+    # the product's make the product pass select against it.
+    return _testmon_env_seeded(TESTMON_DATA, _PRODUCT_ENV)
 
 
 def _run_impacted_pass(base: str) -> tuple[str, bool]:
@@ -2162,7 +2692,11 @@ def _run_impacted_pass(base: str) -> tuple[str, bool]:
     # intentional. `ran_select_all` records this select-all decision for the
     # caller's self-heal gate: a baseline purged by hygiene means this pass IS
     # the clean select-all, so no retry can improve on it.
-    ran_select_all = not TESTMON_DATA.exists()
+    # QS-547 D12: a file holding no product rows (only the harness's) select-alls
+    # too. One that cannot be read, or has a non-empty `-wal`, keeps today's
+    # reading: it exists, so no select-all.
+    state = _read_testmon_state(TESTMON_DATA)
+    ran_select_all = state.status == "missing" or (state.status == "ok" and _PRODUCT_ENV not in state.envs)
     if ran_select_all:
         _reset_coverage_data()
     # QS-276 review-fix SF1 (#05): delete any stale coverage.xml from a
@@ -2309,8 +2843,19 @@ def check_impacted() -> int:
         return 1
 
     paths = _change_set(untracked=True)
-    failed = [*_impacted_cheap_checks(paths), *_impacted_doc_drift(paths), *_impacted_extra_tests(paths)]
+    # QS-547 R11-18: the harness selection is computed once; a change set the
+    # harness run does not take parses nothing.
+    selection = _harness_selection(paths) if _harness_runs(paths) else None
+    failed = [
+        *_impacted_cheap_checks(paths),
+        *_impacted_doc_drift(paths),
+        *_impacted_extra_tests(paths, selection),
+    ]
     rc = _check_impacted_tail(early_exit_paths=paths, was_incremental=was_incremental)
+    # QS-547 D12: the harness run comes after the product tail, whatever it
+    # returned, so that its testmon data never makes the product side skip the
+    # coverage reset of a select-all run.
+    failed += _impacted_harness(paths, selection)
     return _with_side_checks(rc, failed)
 
 
@@ -2441,39 +2986,71 @@ def _fold_wal(db: Path) -> None:
         conn.close()
 
 
-def _baseline_problem(db: Path) -> str | None:
-    """Why `db` cannot serve as a testmon baseline, or None when it can.
+class _TestmonState(NamedTuple):
+    """What a read-only look at a testmon file finds.
 
-    A usable baseline is a readable SQLite file with the schema the installed
-    testmon expects and at least one recorded test, whose main file is the
-    whole database: a write-ahead log with content means a run was killed, or
-    is still writing. The file is read as it is, without a lock and without
-    creating a sidecar beside it.
+    `status` is `missing`, `unreadable` (not SQLite, not testmon's, or a
+    non-empty `-wal`: the main file is not the whole database) or `ok`;
+    `detail` says why it is unreadable; `envs` are the environments with
+    recorded tests.
     """
+
+    status: str
+    detail: str = ""
+    user_version: int | None = None
+    envs: frozenset[str] = frozenset()
+
+
+def _read_testmon_state(db: Path) -> _TestmonState:
+    """Read `db` as it is: no lock, no sidecar created (`mode=ro&immutable=1`), the WAL ignored."""
     if not db.is_file():
-        return f"{db} does not exist"
+        return _TestmonState("missing", f"{db} does not exist")
     wal = _sidecars(db)[0]
     try:
         if wal.stat().st_size > 0:
-            return f"{wal.name} is not empty: a run was killed, or is still writing"
+            return _TestmonState("unreadable", f"{wal.name} is not empty: a run was killed, or is still writing")
     except OSError:
         pass
     try:
         conn = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
         try:
             stored = int(conn.execute("PRAGMA user_version").fetchone()[0])
-            tests = int(conn.execute("SELECT count(*) FROM test_execution").fetchone()[0])
+            rows = conn.execute(
+                "SELECT DISTINCT e.environment_name FROM test_execution t JOIN environment e ON t.environment_id = e.id"
+            ).fetchall()
         finally:
             conn.close()
     except (sqlite3.Error, TypeError, ValueError) as exc:
-        return f"{db.name} is not a readable testmon database ({exc})"
+        return _TestmonState("unreadable", f"{db.name} is not a readable testmon database ({exc})")
+    return _TestmonState("ok", user_version=stored, envs=frozenset(str(row[0]) for row in rows))
+
+
+def _testmon_env_seeded(db: Path, env: str) -> bool:
+    """True when `db` is readable and records tests in the testmon environment `env` (QS-547)."""
+    state = _read_testmon_state(db)
+    return state.status == "ok" and env in state.envs
+
+
+def _baseline_problem(db: Path) -> str | None:
+    """Why `db` cannot serve as a testmon baseline, or None when it can.
+
+    A usable baseline is a readable SQLite file with the schema the installed
+    testmon expects and recorded tests in the product's environment,
+    `default`; the harness's, `harness`, is optional (QS-547 D14). Its main
+    file is the whole database: a write-ahead log with content means a run
+    was killed, or is still writing. The file is read as it is, without a
+    lock and without creating a sidecar beside it.
+    """
+    state = _read_testmon_state(db)
+    if state.status != "ok":
+        return state.detail
     expected = _testmon_schema_version()
     if expected is None:
         return "testmon is not importable, so the schema it expects is unknown"
-    if stored != expected:
-        return f"{db.name} has schema version {stored}, testmon expects {expected}"
-    if tests == 0:
-        return f"{db.name} records no test"
+    if state.user_version != expected:
+        return f"{db.name} has schema version {state.user_version}, testmon expects {expected}"
+    if _PRODUCT_ENV not in state.envs:
+        return f"{db.name} records no test in the environment {_PRODUCT_ENV}"
     return None
 
 
@@ -2525,10 +3102,11 @@ def _pid_alive(pid: int) -> bool:
     return True
 
 
-def _read_seed_marker() -> dict | None:
-    """The `SEED_STATUS` marker, or None when it is missing, unreadable or not a JSON object."""
+def _read_seed_marker(path: Path | None = None) -> dict | None:
+    """The seed marker at `path` (`SEED_STATUS`, read at call time, by default), or None when it is
+    missing, unreadable or not a JSON object."""
     try:
-        marker = json.loads(SEED_STATUS.read_text(encoding="utf-8"))
+        marker = json.loads((path or SEED_STATUS).read_text(encoding="utf-8"))
     except OSError, ValueError:
         return None
     if not isinstance(marker, dict):
@@ -2670,44 +3248,116 @@ def _claim_and_preempt(token: str, pid: int, pgid: int | None, started: float) -
             _terminate_process_group(pred_pgid, pred_pid)
 
 
-def _finish_seed(token: str, problem: str | None, **fields: object) -> bool:
-    """End the seed `token`: swap the side baseline in, or drop it; write the completion marker.
+def _harness_seed_path() -> Path:
+    """The copy of `SEED_SIDE` the seed's harness run writes into, derived at call time (QS-547)."""
+    return SEED_SIDE.with_name(SEED_SIDE.name + ".harness")
 
-    `problem` is why the pytest run gave no baseline, or None. Under the seed
-    lock, and only while the marker still carries `token`: a seed that was
-    preempted touches nothing, since the marker and the side file belong to
-    the seed that replaced it. Returns True when the baseline was replaced.
+
+def _finish_seed(token: str, problem: str | None, install: Path | None = None, **fields: object) -> bool:
+    """End the seed `token`: swap `install` in, or nothing; write the completion marker.
+
+    `install` is the file to install (the harness copy, or `SEED_SIDE`), or
+    None when nothing is; `problem` is why there is no baseline, or None.
+    The marker's `finished` is stamped here, after the swap.
+    Under the seed lock, and only while the marker still carries `token`: a
+    seed that was preempted touches nothing, since the marker and the side
+    files belong to the seed that replaced it. Whichever of `SEED_SIDE` and
+    the harness copy is not installed is removed. Returns True when the
+    baseline was replaced.
     """
     with _seed_lock() as locked:
         marker = _read_seed_marker()
         if marker is None or marker.get("token") != token:
             return False
+        if problem is None and install is None:
+            problem = "nothing to install"
         if problem is None and not locked:
             problem = "the seed lock is held"
-        if problem is None:
+        if problem is None and install is not None:
             try:
-                if SEED_SIDE.is_file():
-                    _fold_wal(SEED_SIDE)
-                problem = _baseline_problem(SEED_SIDE)
+                if install.is_file():
+                    _fold_wal(install)
+                problem = _baseline_problem(install)
                 if problem is None:
-                    _install_baseline(SEED_SIDE)
+                    _install_baseline(install)
             except (OSError, sqlite3.Error) as exc:
                 problem = f"the new baseline could not be installed: {exc}"
+        for side in (SEED_SIDE, _harness_seed_path()):
+            if problem is not None or side != install:
+                _remove_db(side)
+        # `finished`: after the harness run and the swap (QS-547, review F-017).
+        finished = time.time()
         if problem is None:
-            _write_seed_status(_SEED_STATE_OK, token=token, **fields)
+            _write_seed_status(_SEED_STATE_OK, token=token, **fields, finished=finished)
             return True
-        _remove_db(SEED_SIDE)
-        _write_seed_status(_SEED_STATE_INCOMPLETE, token=token, problem=problem, **fields)
+        _write_seed_status(_SEED_STATE_INCOMPLETE, token=token, problem=problem, **fields, finished=finished)
         return False
+
+
+def _seed_owned(token: str) -> bool:
+    marker = _read_seed_marker()
+    return marker is not None and marker.get("token") == token
+
+
+def _seed_harness(token: str) -> tuple[int | None, str | None]:
+    """The seed's harness step: `harness` rows into a copy of `SEED_SIDE`; `(pytest code, problem)`.
+
+    The caller has folded and checked `SEED_SIDE`. Under the seed lock, and
+    while the marker carries `token`, the copy is made; the harness run
+    happens outside the lock, under the token; then, under the lock again,
+    the copy's WAL is folded and the copy checked. The code is None when the
+    run did not happen (the token is gone, or the lock held); the problem is
+    None when the copy is usable. A copy with no `harness` rows after an exit
+    0 or 1 is a problem. An exit 2 or more leaves the copy out, with no
+    problem: the caller installs the product file.
+    """
+    copy = _harness_seed_path()
+    with _seed_lock() as locked:
+        if not _seed_owned(token):
+            return None, None
+        if not locked:
+            return None, "the seed lock is held"
+        try:
+            _remove_db(copy)
+            shutil.copyfile(SEED_SIDE, copy)
+        except OSError as exc:
+            return None, f"the harness copy failed: {exc}"
+    _emit("seed-testmon", f"adding the harness tests' data in {copy.name} (pytest --testmon --testmon-env=harness)")
+    count = _collect_test_count([str(REPO_ROOT / _HARNESS_TESTS)], _HARNESS_CONFCUTDIR)
+    result = _stream_pytest(
+        _harness_testmon_cmd(select=True),
+        total_tests=count if count is not None else _LEARN_FROM_STREAM,
+        env={"TESTMON_DATAFILE": copy.name},
+    )
+    rc = result.get("returncode", 0)
+    if rc >= 2 or rc < 0:  # a crash, a collection error, or a kill by a signal (review F-001)
+        return rc, None
+    with _seed_lock() as locked:
+        if not _seed_owned(token):
+            return rc, None
+        if not locked:
+            return rc, "the seed lock is held"
+        try:
+            if copy.is_file():
+                _fold_wal(copy)
+            problem = _baseline_problem(copy)
+            if problem is None and not _testmon_env_seeded(copy, _HARNESS_ENV):
+                problem = f"{copy.name} records no test in the environment {_HARNESS_ENV}"
+        except (OSError, sqlite3.Error) as exc:
+            problem = f"the harness copy could not be read: {exc}"
+    return rc, problem
 
 
 def seed_testmon(detached: bool = False) -> int:
     """Build a fresh testmon baseline and swap it in; no coverage, no verdict.
 
-    The whole suite runs under `pytest --testmon`, writing `SEED_SIDE`;
-    `.testmondata` is replaced only when that run left a usable baseline. A
-    failing test still gives one (pytest exit 1); a collection error or a
-    crash (exit 2 and above) does not, and the previous baseline stays.
+    The product's tests run under `pytest --testmon`, env `default`, writing
+    `SEED_SIDE`; then the harness's (`tests/qs`, env `harness`) into a copy
+    of it (`_seed_harness`, QS-547). `.testmondata` is replaced only when the
+    product run left a usable baseline: with the copy when the harness run
+    gave one too, else with the product file. A failing test still gives a
+    baseline (pytest exit 1); a collection error or a crash (exit 2 and above)
+    does not, and the previous baseline stays.
 
     testmon is pointed at the side file by `TESTMON_DATAFILE`, set to the
     file's name and not to its absolute path. testmon resolves it against
@@ -2718,10 +3368,12 @@ def seed_testmon(detached: bool = False) -> int:
 
     A seed claims the marker and kills a seed still running here (`detached`
     puts this one in its own process group, so that the next can do the
-    same).
+    same). The lock is held for the claim, the fold and copy, and the swap;
+    the two pytest runs happen outside it, under the marker's token.
 
     Returns 0 when the baseline was replaced, 1 when it was left as it was,
-    3 when testmon is not importable.
+    3 when testmon is not importable, 4 when it was replaced but the harness
+    run was red (its tests failed, it crashed, or its data was unusable).
     """
     token = uuid.uuid4().hex
     if not _testmon_available():
@@ -2732,28 +3384,62 @@ def seed_testmon(detached: bool = False) -> int:
     started = time.time()
     _claim_and_preempt(token, os.getpid(), pgid, started)
     _remove_db(SEED_SIDE)  # what a killed seed left behind
+    _remove_db(_harness_seed_path())
     _emit("seed-testmon", f"building the next baseline in {SEED_SIDE.name} (pytest --testmon)")
     result = _stream_pytest(_build_seed_testmon_cmd(), env={"TESTMON_DATAFILE": SEED_SIDE.name})
     rc = result.get("returncode", 0)
+    harness_rc: int | None = None
+    harness_problem: str | None = None
+    install: Path | None = None
     problem = f"pytest exited {rc} (collection error or crash)" if rc >= 2 else None
-    replaced = _finish_seed(token, problem, started=started, finished=time.time(), returncode=rc)
-    if replaced:
-        _emit("seed-testmon", f"{TESTMON_DATA.name} replaced")
-    else:
+    if problem is None:
+        with _seed_lock() as locked:
+            if not _seed_owned(token):
+                _emit("seed-testmon", f"{TESTMON_DATA.name} left as it was: another seed took over")
+                return 1
+            if not locked:
+                problem = "the seed lock is held"
+            else:
+                try:
+                    if SEED_SIDE.is_file():
+                        _fold_wal(SEED_SIDE)
+                    problem = _baseline_problem(SEED_SIDE)
+                except (OSError, sqlite3.Error) as exc:
+                    problem = f"the new baseline could not be read: {exc}"
+    if problem is None:
+        harness_rc, harness_problem = _seed_harness(token)
+        usable = harness_rc is not None and 0 <= harness_rc < 2 and harness_problem is None
+        install = _harness_seed_path() if usable else SEED_SIDE
+    fields: dict[str, object] = {"started": started, "returncode": rc}
+    if problem is None:
+        fields["harness_returncode"] = harness_rc
+        if harness_problem is not None:
+            fields["harness_problem"] = harness_problem
+    replaced = _finish_seed(token, problem, install, **fields)
+    if not replaced:
         marker = _read_seed_marker() or {}
         why = marker.get("problem") if marker.get("token") == token else "another seed took over"
         _emit("seed-testmon", f"{TESTMON_DATA.name} left as it was: {why}")
-    return 0 if replaced else 1
+        return 1
+    _emit("seed-testmon", f"{TESTMON_DATA.name} replaced")
+    if harness_rc == 0 and harness_problem is None:
+        return 0
+    if harness_problem is not None:
+        _emit("seed-testmon", f"harness: FAIL ({harness_problem})")
+    else:
+        _emit("seed-testmon", f"harness: FAIL (exit {harness_rc})")
+    _emit("seed-testmon", _HARNESS_HINT)
+    return 4
 
 
 def _build_seed_testmon_cmd() -> list[str]:
-    """The seed's pytest argv: the whole suite under `--testmon`, in parallel when xdist is there.
+    """The seed's product pytest argv: the whole suite but `tests/qs` under `--testmon`, in parallel when xdist is there.
 
     Unlike `_build_testmon_cmd` it does not ignore
     `tests/test_quality_gate.py`: the baseline covers every test, or a later
     change to the gate would select them all.
     """
-    cmd = [VENV_PYTHON, "-m", "pytest", "--testmon", "-q"]
+    cmd = [VENV_PYTHON, "-m", "pytest", "--testmon", _HARNESS_IGNORE, "-q"]
     workers = _pytest_workers()
     if workers is not None:
         cmd.extend(["-n", workers])
@@ -2811,7 +3497,7 @@ def adopt_testmon(source: Path) -> int:
 # same shards; a test keeps the two in step.
 CI_SPLITS = 4
 
-CI_JOBS = ("lint", "typecheck", "shard", "aggregate", "doc-drift")
+CI_JOBS = ("lint", "typecheck", "shard", "harness", "aggregate", "doc-drift")
 
 
 def _step(name: str, cmd: list[str], env: dict[str, str] | None = None) -> int:
@@ -2860,7 +3546,7 @@ def _record_collected_total(artifacts: Path) -> int:
     The aggregate job reconciles the shards' executed tests against it, so
     a shard that silently drops tests is caught.
     """
-    cmd = [VENV_PYTHON, "-m", "pytest", "tests/", "--collect-only", "-q"]
+    cmd = [VENV_PYTHON, "-m", "pytest", "tests/", _HARNESS_IGNORE, "--collect-only", "-q"]
     print(f"[collect] $ {shlex.join(cmd)}", flush=True)
     proc = subprocess.run(
         cmd,
@@ -2912,6 +3598,7 @@ def ci_shard(shard: int, artifacts: Path) -> int:
         "-m",
         "pytest",
         "tests/",
+        _HARNESS_IGNORE,
         "-n",
         "auto",
         "--splits",
@@ -2964,13 +3651,26 @@ def ci_doc_drift(branch: str | None) -> int:
     return _step("doc-drift", _doc_drift_cmd(paths, branch))
 
 
+def ci_harness() -> int:
+    """The harness tests, all of `tests/qs`, in their own pytest run (QS-547).
+
+    No coverage: the product's coverage is the shards'. A failure names the
+    command that runs them by hand.
+    """
+    rc = _step("harness", _harness_cmd([_HARNESS_TESTS], "-n", "auto"), _suite_env())
+    if rc:
+        print(f"[harness] {_HARNESS_HINT}", flush=True)
+    return rc
+
+
 def full_suite() -> int:
-    """The whole suite in one pytest run, at 100% coverage."""
+    """The whole product suite in one pytest run, at 100% coverage; the harness tests are `ci_harness`'s."""
     cmd = [
         VENV_PYTHON,
         "-m",
         "pytest",
         "tests/",
+        _HARNESS_IGNORE,
         "-n",
         "auto",
         f"--cov={PRODUCT_PACKAGE.rstrip('/')}",
@@ -2991,6 +3691,7 @@ def full_run() -> int:
         ("typecheck", ci_typecheck),
         ("translations", ci_translations),
         ("tests", full_suite),
+        ("harness", ci_harness),
     ]
     codes = [(name, check()) for name, check in checks]
     failed = [name for name, rc in codes if rc]
@@ -3008,6 +3709,8 @@ def run_ci_job(job: str, *, shard: int | None, artifacts: Path, branch: str | No
     if job == "shard":
         assert shard is not None
         return ci_shard(shard, artifacts)
+    if job == "harness":
+        return ci_harness()
     if job == "aggregate":
         return ci_aggregate(artifacts)
     return ci_doc_drift(branch)

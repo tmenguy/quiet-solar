@@ -19,9 +19,9 @@ from pathlib import Path
 
 import pytest
 
+from tests.qs._paths import HARNESS_SCRIPTS
 from tests.qs.conftest import git_commit_all, write_settings
 
-SCRIPTS_QS = Path(__file__).resolve().parents[2] / "scripts" / "qs"
 SOURCE = "custom_components/quiet_solar/foo.py"
 
 _FAKE_GH = f"""#!{sys.executable}
@@ -41,7 +41,7 @@ class Repo:
 
     def run(self, script: str, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [sys.executable, str(SCRIPTS_QS / script), *args],
+            [sys.executable, str(HARNESS_SCRIPTS / script), *args],
             cwd=str(cwd or self.work),
             env=self.env,
             capture_output=True,
@@ -167,12 +167,12 @@ def test_every_script_stops_before_its_first_side_effect(repo: Repo, script: str
 def test_every_script_of_the_contract_is_run() -> None:
     callers = sorted(
         path.name
-        for path in SCRIPTS_QS.glob("*.py")
+        for path in HARNESS_SCRIPTS.glob("*.py")
         if "require_names(" in path.read_text(encoding="utf-8") and path.name != "task_names.py"
     )
     # setup_task.py is checked in-process (tests/qs/test_setup_task.py); finish_task.py reads the names itself.
     assert sorted((set(SCRIPT_NAMES) - {"finish_task.py"}) | {"setup_task.py"}) == callers
-    assert "task_names.names(main=" in (SCRIPTS_QS / "finish_task.py").read_text(encoding="utf-8")
+    assert "task_names.names(main=" in (HARNESS_SCRIPTS / "finish_task.py").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize(
@@ -287,12 +287,12 @@ def test_every_base_reader_stops_before_its_first_side_effect(
 def test_every_base_reader_of_the_contract_is_run() -> None:
     callers = sorted(
         path.name
-        for path in SCRIPTS_QS.glob("*.py")
+        for path in HARNESS_SCRIPTS.glob("*.py")
         if "require_setting(" in path.read_text(encoding="utf-8") and path.name != "task_base.py"
     )
     # setup_task.py is checked in-process (tests/qs/test_setup_task.py); finish_task.py reads the setting itself.
     assert sorted((set(BASE_READERS) - {"finish_task.py"}) | {"setup_task.py"}) == callers
-    assert "task_base.setting(main_dir, names)" in (SCRIPTS_QS / "finish_task.py").read_text(encoding="utf-8")
+    assert "task_base.setting(main_dir, names)" in (HARNESS_SCRIPTS / "finish_task.py").read_text(encoding="utf-8")
 
 
 def test_the_render_of_next_step_warns_on_a_bad_base(repo: Repo) -> None:

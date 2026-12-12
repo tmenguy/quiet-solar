@@ -18,6 +18,8 @@ from typing import Any
 
 import pytest
 
+from tests.qs._paths import HARNESS_SCRIPTS
+
 PR = 485
 
 
@@ -652,7 +654,7 @@ def test_exit_codes() -> None:
 
 def test_script_runs_as_a_command(repo: Repo) -> None:
     """``python scripts/qs/pr_ready.py`` prints the JSON verdict (bad arguments: no gh needed)."""
-    script = Path(__file__).resolve().parents[2] / "scripts" / "qs" / "pr_ready.py"
+    script = HARNESS_SCRIPTS / "pr_ready.py"
     result = subprocess.run(
         [sys.executable, str(script), "--pr", "-3", "--work-dir", str(repo.work)], capture_output=True, text=True
     )

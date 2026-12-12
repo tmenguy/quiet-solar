@@ -21,10 +21,8 @@ from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS_QS = REPO_ROOT / "scripts" / "qs"
-TEMPLATES = SCRIPTS_QS / "agent_templates"
-WORKTREE_SETUP = REPO_ROOT / "scripts" / "worktree-setup.sh"
+from tests.qs._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS, WORKTREE_SETUP, harness_relative
+
 EXEMPT = ("project_settings.py", "release.py")
 
 _B = r"(?:main|master)"
@@ -52,15 +50,15 @@ def offends(line: str, *, shell: bool) -> bool:
 def offences(path: Path, *, shell: bool) -> list[str]:
     lines = path.read_text(encoding="utf-8").splitlines()
     return [
-        f"{path.relative_to(REPO_ROOT)}:{n}: {line.strip()[:80]}"
+        f"{harness_relative(path)}:{n}: {line.strip()[:80]}"
         for n, line in enumerate(lines, 1)
         if offends(line, shell=shell)
     ]
 
 
 def guarded() -> list[tuple[Path, bool]]:
-    scripts = [(path, False) for path in sorted(SCRIPTS_QS.rglob("*.py")) if path.name not in EXEMPT]
-    templates = [(path, True) for path in sorted(TEMPLATES.glob("*.j2"))]
+    scripts = [(path, False) for path in sorted(HARNESS_SCRIPTS.rglob("*.py")) if path.name not in EXEMPT]
+    templates = [(path, True) for path in sorted(AGENT_TEMPLATES.glob("*.j2"))]
     return [*scripts, *templates, (WORKTREE_SETUP, True)]
 
 
@@ -71,7 +69,7 @@ def test_the_tree_names_no_base_branch() -> None:
 
 
 def test_the_guard_reads_what_it_must() -> None:
-    files = {path.relative_to(REPO_ROOT).as_posix() for path, _ in guarded()}
+    files = {harness_relative(path) for path, _ in guarded()}
     assert "scripts/qs/quality_gate.py" in files
     assert "scripts/qs/launchers/claude.py" in files
     assert "scripts/qs/agent_templates/_implement.md.j2" in files

@@ -15,8 +15,9 @@ from pathlib import Path
 
 import pytest
 
-SCRIPTS_QS = Path(__file__).resolve().parents[3] / "scripts" / "qs"
-NEXT_STEP_PY = SCRIPTS_QS / "next_step.py"
+from tests.qs._paths import HARNESS_SCRIPTS
+
+NEXT_STEP_PY = HARNESS_SCRIPTS / "next_step.py"
 
 
 def _work_dir(tmp_path: Path) -> str:
@@ -26,13 +27,13 @@ def _work_dir(tmp_path: Path) -> str:
     return str(work)
 
 
-def _run(args: list[str], *, cwd: str | None = None) -> subprocess.CompletedProcess[str]:
-    """Run ``next_step.py`` with the given args."""
+def _run(args: list[str], *, cwd: str) -> subprocess.CompletedProcess[str]:
+    """Run ``next_step.py`` with the given args, in ``cwd`` (a temporary directory: never the repository)."""
     return subprocess.run(
         [sys.executable, str(NEXT_STEP_PY), *args],
         capture_output=True,
         text=True,
-        cwd=cwd or str(SCRIPTS_QS),
+        cwd=cwd,
     )
 
 
