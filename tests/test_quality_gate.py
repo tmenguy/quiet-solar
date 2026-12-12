@@ -7536,7 +7536,7 @@ class TestHarnessSelection:
     def _tree(tmp_path: Path, modules: int) -> Path:
         for i in range(modules - 2):
             _put(tmp_path, f"tests/qs/test_m{i}.py", "X = 1\n")
-        _put(tmp_path, "tests/qs/test_task_names.py", "X = 1\n")
+        _put(tmp_path, "tests/qs/test_task_names_project.py", "X = 1\n")
         _put(tmp_path, "tests/qs/test_base_branch_guard.py", "X = 1\n")
         _put(tmp_path, "tests/qs/_helper.py", "X = 1\n")
         _put(tmp_path, "scripts/qs/a.py", "X = 1\n")
@@ -7547,7 +7547,7 @@ class TestHarnessSelection:
         root = self._tree(tmp_path, 6)
         assert quality_gate._harness_selection(["scripts/qs/a.py"], root) == [
             "tests/qs/test_base_branch_guard.py",
-            "tests/qs/test_task_names.py",
+            "tests/qs/test_task_names_project.py",
         ]
 
     def test_exactly_half_gives_all(self, tmp_path: Path) -> None:
@@ -7558,16 +7558,22 @@ class TestHarnessSelection:
     def test_guard_modules_count_once(self, tmp_path: Path) -> None:
         """AC-5 (g): the guards named by the rule and by the closure are one selection each."""
         root = self._tree(tmp_path, 6)
-        _put(root, "tests/qs/test_task_names.py", "S = 'a.py'\n")
+        _put(root, "tests/qs/test_task_names_project.py", "S = 'a.py'\n")
         assert quality_gate._harness_selection(["scripts/qs/a.py"], root) == [
             "tests/qs/test_base_branch_guard.py",
-            "tests/qs/test_task_names.py",
+            "tests/qs/test_task_names_project.py",
         ]
 
     def test_a_missing_guard_module_is_not_selected(self, tmp_path: Path) -> None:
         root = self._tree(tmp_path, 6)
         (root / "tests/qs/test_base_branch_guard.py").unlink()
-        assert quality_gate._harness_selection(["scripts/qs/a.py"], root) == ["tests/qs/test_task_names.py"]
+        assert quality_gate._harness_selection(["scripts/qs/a.py"], root) == ["tests/qs/test_task_names_project.py"]
+
+    def test_the_guard_triggers_name_the_modules_that_scan_the_scripts(self) -> None:
+        """The prefix and base guards' scans of the real tree are where the trigger points (after <prefix>-548)."""
+        root = quality_gate.REPO_ROOT
+        assert "def test_no_script_writes_the_prefix" in (root / quality_gate._PREFIX_GUARD_TESTS).read_text()
+        assert "def test_the_tree_names_no_base_branch" in (root / quality_gate._BASE_GUARD_TESTS).read_text()
 
     def test_a_harness_test_module_selects_the_project_check_guard(self, tmp_path: Path) -> None:
         """AC-5 (i): the guard reads the modules as text, which testmon cannot follow."""

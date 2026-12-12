@@ -1610,7 +1610,8 @@ _GATE_SOURCES = frozenset(
         "tests/test_quality_gate.py",
     }
 )
-_PREFIX_GUARD_TESTS = "tests/qs/test_task_names.py"
+# The prefix guard's scan of the real tree, with this installation's prefix (QS-547, after <prefix>-548).
+_PREFIX_GUARD_TESTS = "tests/qs/test_task_names_project.py"
 _BASE_GUARD_TESTS = "tests/qs/test_base_branch_guard.py"
 _TRACES_TESTS = "tests/qs/test_project_traces_project.py"
 _GATE_TESTS = "tests/test_quality_gate.py"

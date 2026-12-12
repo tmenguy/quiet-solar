@@ -38,11 +38,35 @@ each rule, under the same heading, is in
   agent template and no shell script writes the prefix: they take their
   names from that module, or from the render variables
   ([agent-templates.md](agent-templates.md)). The gate enforces it on
-  every line of a script, a template and the shell script — code,
-  strings, docstrings and comments alike
-  (`tests/qs/test_task_names.py`) — but the exemptions the project
-  names, such as past-task references and the module that writes the
-  names.
+  every line of a script under `scripts/qs/`, of an agent template and
+  of `scripts/worktree-setup.sh` — code, strings, docstrings and
+  comments alike (`tests/qs/test_task_names_project.py`, with the prefix of the
+  tree it checks): a standalone `<prefix>`, one no ASCII letter or digit
+  touches, is flagged, and so is, in a script, a read of
+  `PROJECT_PREFIX` or of a `.prefix` attribute; except for the following
+  exemptions and the ones the project names:
+  - `scripts/qs/task_names.py`, the module that writes the names, is
+    outside the check; `render_agents.py` may read `.prefix`, which it
+    hands to the templates, and any script may read `sys.prefix`;
+  - a past-task reference `<prefix>-<digits>` that stands alone: after
+    the start of the line, whitespace, `(`, a quote or a backtick;
+    before the end of the line, whitespace, `` , ; ) ' " ` ``, a `:`
+    that whitespace or the end of the line follows, or a Jinja-comment
+    close `#}`; one dot may come between the digits and any of these
+    but `#}`. Anything else on either side makes it part of a name or a
+    path (`review_<prefix>-17`, `branch=<prefix>-17`, `[<prefix>-17]`,
+    `<prefix>-17.story.md`, `<prefix>-17.2.md`, `.qs/review/<prefix>-17`),
+    which the guard flags;
+  - the harness's own session variable, the name `SESSIONS_DIR_ENV` of
+    `scripts/qs/launchers/sessions.py` holds, as a whole identifier.
+
+  In a template, the exempt forms stand only inside a Jinja comment.
+  `tests/qs/test_render_agents.py` checks the rendered agents with no
+  exception, but for the default prefix only (`PROJECT_PREFIX` of
+  `task_names.py`): in a project with another prefix, nothing checks
+  that rule yet (#547 moves the check to the project's prefix).
+  (Lowercase `qs` in paths is no trace: the ratchet's
+  prefix match is case-sensitive.)
 - No script under `scripts/qs/` (but `project_settings.py`, its one
   home, and `release.py`, which ships the default base), no agent
   template and not `scripts/worktree-setup.sh` names the base branch:

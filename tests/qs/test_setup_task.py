@@ -1783,7 +1783,7 @@ def test_another_prefix_names_every_part_of_the_setup(
     from launchers import sessions
 
     import utils
-    from tests.qs.test_task_names import EXEMPT, STANDALONE
+    from tests.qs.test_task_names import PINNED_EXEMPT, PINNED_STANDALONE
 
     write_settings(git_main, {"project_prefix": "ZZ"})
     monkeypatch.setattr(sessions, "record_path", lambda _w, issue: _records / task_names.names().sessions_record(issue))
@@ -1813,7 +1813,7 @@ def test_another_prefix_names_every_part_of_the_setup(
     assert out["worktree_path"].endswith("ZZ_42")
     assert any("ZZ_42 plan a b" in arg for arg in launched[0])
     assert json.loads((_records / "ZZ_42.json").read_text())["sessions"][0]["title"] == "ZZ_42 plan a b"
-    assert not STANDALONE.search(EXEMPT.sub("", raw))
+    assert not PINNED_STANDALONE.search(PINNED_EXEMPT.sub("", raw))
 
 
 _BAD_PREFIX = [

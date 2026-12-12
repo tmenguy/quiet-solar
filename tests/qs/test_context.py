@@ -867,7 +867,7 @@ def test_another_prefix_finds_its_story(
 ) -> None:
     import utils  # type: ignore[import-not-found]
     from tests.qs.conftest import write_settings
-    from tests.qs.test_task_names import EXEMPT, STANDALONE
+    from tests.qs.test_task_names import PINNED_EXEMPT, PINNED_STANDALONE
 
     write_settings(git_main, {"project_prefix": "ZZ"})
     story = git_main / "docs" / "stories" / "ZZ-7.story.md"
@@ -881,4 +881,4 @@ def test_another_prefix_finds_its_story(
     out = json.loads(raw)
     assert out["issue"] == 7
     assert out["story_file"].endswith("docs/stories/ZZ-7.story.md")
-    assert not STANDALONE.search(EXEMPT.sub("", raw))
+    assert not PINNED_STANDALONE.search(PINNED_EXEMPT.sub("", raw))

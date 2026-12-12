@@ -130,7 +130,7 @@ harness run: `--confcutdir` removes the conftest only.
     doc, an unknown change set, or a selection that holds at least half of
     the `test_*.py` modules under `tests/qs`;
   - for a changed `scripts/qs` module: the prefix and base guards
-    (`test_task_names.py`, `test_base_branch_guard.py`, which read every
+    (`test_task_names_project.py`, `test_base_branch_guard.py`, which read every
     script as text), and the modules of the subprocess closure: the
     module reaches every script that imports it (its package's
     `__init__.py` reaches those that import a module of the package) or

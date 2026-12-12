@@ -40,7 +40,7 @@ import render_agents as r  # type: ignore[import-not-found]  # noqa: E402
 import targets  # type: ignore[import-not-found]  # noqa: E402
 import task_names  # type: ignore[import-not-found]  # noqa: E402
 
-from tests.qs.test_task_names import STANDALONE  # noqa: E402
+from tests.qs.test_task_names import PINNED_STANDALONE  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Synthetic-template helpers
@@ -722,7 +722,9 @@ def test_render_with_another_prefix_writes_no_qs(tmp_path: Path, monkeypatch) ->
         agents = _render_real(tmp_path, bound=bound, issue=7, names=zz) / ".claude" / "agents"
         texts = {f.name: f.read_text() for f in agents.glob("*.md")}
         assert texts
-        assert {name: STANDALONE.findall(text) for name, text in texts.items() if STANDALONE.search(text)} == {}
+        assert {
+            name: PINNED_STANDALONE.findall(text) for name, text in texts.items() if PINNED_STANDALONE.search(text)
+        } == {}
         assert "the ZZ pipeline" in texts["qs-create-plan.md"]
         assert "ZZ_FINDINGS" in texts["qs-implement-setup-task.md"]
         plans[bound] = texts["qs-create-plan.md"]
@@ -747,7 +749,9 @@ def test_every_lane_renders_no_qs_with_another_prefix(tmp_path: Path, monkeypatc
     agents = _render_real(tmp_path, bound=True, labels=labels, issue=7, names=task_names.TaskNames("ZZ"))
     texts = {f.name: f.read_text() for f in (agents / ".claude" / "agents").glob("*.md")}
     assert texts
-    assert {name: STANDALONE.findall(text) for name, text in texts.items() if STANDALONE.search(text)} == {}
+    assert {
+        name: PINNED_STANDALONE.findall(text) for name, text in texts.items() if PINNED_STANDALONE.search(text)
+    } == {}
 
 
 def test_a_failed_lookup_renders_no_qs_with_another_prefix(tmp_path: Path, monkeypatch) -> None:
@@ -760,7 +764,9 @@ def test_a_failed_lookup_renders_no_qs_with_another_prefix(tmp_path: Path, monke
     r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
     texts = {f.name: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
     assert texts
-    assert {name: STANDALONE.findall(text) for name, text in texts.items() if STANDALONE.search(text)} == {}
+    assert {
+        name: PINNED_STANDALONE.findall(text) for name, text in texts.items() if PINNED_STANDALONE.search(text)
+    } == {}
 
 
 def test_unbound_render_prints_placeholders(tmp_path: Path) -> None:
@@ -924,7 +930,9 @@ def test_the_render_reads_the_prefix_of_the_work_dirs_project(git_main: Path, tm
     out = tmp_path / "out"
     r.render_all(work, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
     texts = {f.name: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
-    assert {name: STANDALONE.findall(text) for name, text in texts.items() if STANDALONE.search(text)} == {}
+    assert {
+        name: PINNED_STANDALONE.findall(text) for name, text in texts.items() if PINNED_STANDALONE.search(text)
+    } == {}
     plan = texts["qs-create-plan.md"]
     assert "ZZ_7" in plan
     assert "docs/stories/ZZ-7.story.md" in plan
