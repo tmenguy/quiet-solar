@@ -16,18 +16,14 @@ from typing import Any
 
 import pytest
 
+from tests.qs._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS, WORKTREE_SETUP
 from tests.qs.conftest import git_commit_all, write_settings
 from tests.qs.test_project_settings import BAD_PREFIXES, GOOD_PREFIXES
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS_QS = REPO_ROOT / "scripts" / "qs"
-TEMPLATES = SCRIPTS_QS / "agent_templates"
-WORKTREE_SETUP = REPO_ROOT / "scripts" / "worktree-setup.sh"
 
 # The guard's patterns come from task_names.py, the one module that may write the prefix (<prefix>-545 D5). This
 # module builds them at collection, before the autouse fixture of conftest.py puts scripts/qs on sys.path: it
 # puts the path there itself, as test_render_agents.py does (idempotent with the fixture).
-sys.path.insert(0, str(SCRIPTS_QS))
+sys.path.insert(0, str(HARNESS_SCRIPTS))
 
 import task_names as _task_names_at_collection  # type: ignore[import-not-found]  # noqa: E402
 
@@ -110,7 +106,7 @@ def test_task_names_loads_only_re() -> None:
         "print(sorted(m for m in ('dataclasses', 'inspect', 'typing') if m in sys.modules))"
     )
     result = subprocess.run(
-        [sys.executable, "-I", "-S", "-c", probe, str(SCRIPTS_QS)], capture_output=True, text=True, check=True
+        [sys.executable, "-I", "-S", "-c", probe, str(HARNESS_SCRIPTS)], capture_output=True, text=True, check=True
     )
     assert result.stdout.strip() == "[]"
 
@@ -262,17 +258,6 @@ def test_the_guard_patterns_are_built_from_task_names() -> None:
     assert EXEMPT.flags == names.past_task_reference().flags
 
 
-def test_the_guard_module_collects_on_its_own() -> None:
-    result = subprocess.run(
-        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", __file__],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-
-
 # --------------------------------------------------------------------------- #
 # AC-4 — no other script writes the prefix
 # --------------------------------------------------------------------------- #
@@ -307,7 +292,7 @@ def script_offences(path: Path) -> list[str]:
 
 
 def test_no_script_writes_the_prefix() -> None:
-    scripts = sorted(path for path in SCRIPTS_QS.rglob("*.py") if path.name != "task_names.py")
+    scripts = sorted(path for path in HARNESS_SCRIPTS.rglob("*.py") if path.name != "task_names.py")
     assert scripts
     offences = [line for path in scripts for line in script_offences(path)]
     assert offences == []
@@ -393,7 +378,7 @@ def shell_offences(text: str) -> list[str]:
 
 
 def test_no_template_writes_the_prefix() -> None:
-    templates = sorted(TEMPLATES.glob("*.j2"))
+    templates = sorted(AGENT_TEMPLATES.glob("*.j2"))
     assert templates
     offences = {path.name: template_offences(path.read_text(encoding="utf-8")) for path in templates}
     assert {name: lines for name, lines in offences.items() if lines} == {}
@@ -702,7 +687,7 @@ def require_names_offences(path: Path) -> list[str]:
 
 def test_only_a_main_stops() -> None:
     """QS-521 D8: only a script's ``main`` prints the bad-settings error and exits."""
-    scripts = sorted(SCRIPTS_QS.rglob("*.py"))
+    scripts = sorted(HARNESS_SCRIPTS.rglob("*.py"))
     assert [line for path in scripts for line in require_names_offences(path)] == []
     assert any("require_names(" in path.read_text(encoding="utf-8") for path in scripts if path.name != "task_names.py")
     assert any(

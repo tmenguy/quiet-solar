@@ -18,8 +18,9 @@ from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "scripts" / "qs" / "cleanup_worktree.py"
+from tests.qs._paths import HARNESS_SCRIPTS
+
+SCRIPT = HARNESS_SCRIPTS / "cleanup_worktree.py"
 
 
 def _git(cwd: Path, *args: str) -> str:

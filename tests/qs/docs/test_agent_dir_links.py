@@ -17,7 +17,9 @@ from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+from tests.qs._paths import PROJECT_ROOT
+
+pytestmark = pytest.mark.project_check
 
 # Markdown link target that lands on a rendered agent file, at any depth
 # of ``../`` prefix.
@@ -25,17 +27,17 @@ _AGENT_LINK_RE = re.compile(r"\]\([^)]*\.claude/agents/[^)]+\.md\)")
 
 
 def _scanned_files() -> list[Path]:
-    files: list[Path] = [REPO_ROOT / "CLAUDE.md"]
+    files: list[Path] = [PROJECT_ROOT / "CLAUDE.md"]
     for root in ("docs/workflow", "docs/agents"):
-        files.extend(sorted((REPO_ROOT / root).rglob("*.md")))
+        files.extend(sorted((PROJECT_ROOT / root).rglob("*.md")))
     return [f for f in files if f.is_file()]
 
 
-@pytest.mark.parametrize("path", _scanned_files(), ids=lambda p: str(p.relative_to(REPO_ROOT)))
+@pytest.mark.parametrize("path", _scanned_files(), ids=lambda p: str(p.relative_to(PROJECT_ROOT)))
 def test_no_links_to_rendered_agent_files(path: Path) -> None:
     hits = _AGENT_LINK_RE.findall(path.read_text(encoding="utf-8"))
     assert not hits, (
-        f"{path.relative_to(REPO_ROOT)} links to a rendered agent file "
+        f"{path.relative_to(PROJECT_ROOT)} links to a rendered agent file "
         f"{hits}; link to the template under scripts/qs/agent_templates/ "
         f"instead (QS-357 AC12)."
     )

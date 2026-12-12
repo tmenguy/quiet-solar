@@ -67,8 +67,11 @@ pytest tests/test_solver.py::test_name -v                        # one test, to 
   takes 10 to 15 minutes. CI runs it on every PR and is the authority on
   whole-repo coverage.
 - Raw `pytest` only with a `::` node id: it is the direct way to run one
-  test. For a file or a directory, use `--quick`: raw `pytest` bypasses
-  the gate's parallelism and settings.
+  test; a `tests/qs` node id needs `--confcutdir=tests/qs`, or the product
+  conftest loads. For a file or a directory, use `--quick`: raw `pytest`
+  bypasses the gate's parallelism and settings. The one exception is
+  `pytest tests/qs --confcutdir=tests/qs`, the harness tests by hand; a
+  bare `pytest` is kept off `tests/qs` from the repository root only.
 
 When `--impacted` fails, its output names the failing check and the
 command that reproduces it. Exit 3 means the test tooling is missing:

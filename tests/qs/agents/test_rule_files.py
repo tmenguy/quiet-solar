@@ -4,6 +4,10 @@
 holds the project's part, under the same headings, each section pointing to the
 method's. ``docs/workflow/method.md`` is the method's part of ``CLAUDE.md``, which
 imports it: the code reviewers review it as code, like the root ``CLAUDE.md``.
+
+The tests that read this installation's ``docs/workflow/`` and ``CLAUDE.md``
+are in ``test_rule_files_project.py`` (QS-547 D6); these read the agents
+rendered from the templates, and strings.
 """
 
 from __future__ import annotations
@@ -11,24 +15,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from tests.qs.agents._rendered import REPO_ROOT, agents_dir, collapsed, without_fences
+from tests.qs.agents._rendered import agents_dir, without_fences
 
-WORKFLOW = REPO_ROOT / "docs" / "workflow"
-RULES = WORKFLOW / "rules.md"
-PROJECT_RULES = WORKFLOW / "project-rules.md"
 RULES_PATH = "docs/workflow/rules.md"
 PROJECT_RULES_PATH = "docs/workflow/project-rules.md"
-METHOD_HEADINGS = [
-    "Sources of truth",
-    "Lanes",
-    "Tests",
-    "The quality gate",
-    "Doc maintenance",
-    "Issues from a task",
-    "Commits",
-]
-EXCEPT = "(except `docs/workflow/method.md`)"
-AS_CODE = "the root `CLAUDE.md` and the page it imports, `docs/workflow/method.md`"
 
 
 def _sections(path: Path) -> list[tuple[str, str]]:
@@ -46,38 +36,6 @@ def _headings(path: Path) -> list[str]:
     return [heading for heading, _ in _sections(path)]
 
 
-def test_the_method_rules_have_their_headings_and_open_on_the_project_part() -> None:
-    """AC-1: the headings of the contract, in order; the opening names the project's file."""
-    text = RULES.read_text(encoding="utf-8")
-    assert _headings(RULES) == METHOD_HEADINGS
-    opening = text.split("\n## ", 1)[0]
-    assert "[project-rules.md](project-rules.md)" in opening
-    assert "| [overview.md](overview.md) |" in opening  # the on-demand table
-
-
-def test_each_project_section_points_to_the_method_section() -> None:
-    """AC-3: a subset of the method's headings plus ``Product rules``; each points to its own."""
-    project = _sections(PROJECT_RULES)
-    headings = [heading for heading, _ in project]
-    method = set(_headings(RULES))
-    assert len(headings) == len(set(headings)), headings
-    assert set(headings) <= method | {"Product rules"}
-    assert {"Lanes", "The quality gate", "Doc maintenance"} <= set(headings)
-    for heading, body in project:
-        if heading == "Product rules":
-            continue
-        first = body.strip().split("\n", 1)[0]
-        assert first == f'The method\'s rule: [rules.md](rules.md) "{heading}".', heading
-        assert heading in method, heading
-
-
-def test_claude_md_imports_the_method_page() -> None:
-    """Contracts: the import line stands on its own, outside any code block."""
-    text = (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    assert _imports(text) == ["docs/workflow/method.md"]
-    assert (WORKFLOW / "method.md").read_text(encoding="utf-8").startswith("# The development method\n")
-
-
 def test_rules_are_read_before_project_rules() -> None:
     """AC-5: every rendered agent that names the project's rules names the method's first."""
     readers = []
@@ -90,21 +48,6 @@ def test_rules_are_read_before_project_rules() -> None:
         assert first_rules != -1, path.stem
         assert first_rules < text.find(PROJECT_RULES_PATH), path.stem
     assert readers
-
-
-def test_the_imported_page_is_code_for_the_reviewers() -> None:
-    """AC-11: every definition of agent text excepts ``method.md``; it is code next to ``CLAUDE.md``."""
-    expected = {
-        "qs-review-correctness-hunter": (2, True),
-        "qs-review-fit-auditor": (1, True),
-        "qs-review-edge-case-hunter": (1, False),
-    }
-    for stem, (excepts, as_code) in expected.items():
-        text = collapsed((agents_dir() / f"{stem}.md").read_text(encoding="utf-8"))
-        assert text.count(EXCEPT) == excepts, stem
-        assert (AS_CODE in text) is as_code, stem
-    review = collapsed((WORKFLOW / "adversarial-review.md").read_text(encoding="utf-8"))
-    assert review.count(EXCEPT) == 2
 
 
 def test_sections_keep_duplicates_and_skip_fenced_headings(tmp_path: Path) -> None:

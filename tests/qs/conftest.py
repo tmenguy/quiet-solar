@@ -31,7 +31,7 @@ from pathlib import Path
 
 import pytest
 
-SCRIPTS_QS_DIR = Path(__file__).resolve().parents[2] / "scripts" / "qs"
+from tests.qs._paths import HARNESS_SCRIPTS
 
 
 @pytest.fixture(autouse=True)
@@ -49,12 +49,10 @@ def _temp_dir_is_tmp_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 def _add_scripts_qs_to_syspath() -> Iterator[None]:
     """Make the ``scripts/qs`` modules importable as top-level."""
     added = False
-    path_str = str(SCRIPTS_QS_DIR)
-    # Resolve once so the per-module path comparison is symmetric with
-    # the fixture's setup. ``SCRIPTS_QS_DIR`` is already resolved at
-    # module load via ``Path(__file__).resolve().parents[...]``, so
-    # this is effectively a re-pin against future refactoring.
-    scripts_qs_resolved = SCRIPTS_QS_DIR
+    path_str = str(HARNESS_SCRIPTS)
+    # ``HARNESS_SCRIPTS`` is already resolved (``tests/qs/_paths.py``), so
+    # the per-module path comparison is symmetric with the fixture's setup.
+    scripts_resolved = HARNESS_SCRIPTS
     if path_str not in sys.path:
         sys.path.insert(0, path_str)
         added = True
@@ -81,7 +79,7 @@ def _add_scripts_qs_to_syspath() -> Iterator[None]:
                 mod_path = Path(mod_file).resolve()
             except OSError, RuntimeError:
                 continue
-            if mod_path.is_relative_to(scripts_qs_resolved):
+            if mod_path.is_relative_to(scripts_resolved):
                 sys.modules.pop(name, None)
         # Guard the removal in case a parallel fixture already popped
         # the entry — without the guard, ``list.remove`` raises
