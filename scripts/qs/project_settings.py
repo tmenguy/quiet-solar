@@ -1,8 +1,10 @@
 """The project's settings: ``.qs/settings.json`` and its per-machine override (QS-514, QS-521, QS-540, QS-545).
 
-Two files, both optional, read in the **main checkout**, never in a
-worktree's copy (which may be at an older commit) — but by
-``project_traces.py``, which reads those of the tree it checks:
+Two files, both optional. Where they are read depends on what the read
+is for: a check of a tree's own files against a setting (the ratchet,
+``project_traces.py``, and the prefix guard) reads those of the tree it
+checks; every other read, those of the **main checkout**, never a
+worktree's copy (which may be at an older commit):
 
 - ``.qs/settings.json``, tracked;
 - ``.qs/settings.local.json``, ignored by git: a key it holds replaces
@@ -89,7 +91,10 @@ def load(main: str | Path) -> dict[str, Any]:
 
 
 def project_prefix(main: str | Path) -> str | None:
-    """The prefix the settings of the main checkout ``main`` give, ``None`` when they give none; runs no git command.
+    """The prefix the settings of the tree ``main`` give, ``None`` when they give none; runs no git command.
+
+    ``main`` is the main checkout for every read that names a task, the
+    tree it checks for the ratchet and the prefix guard.
 
     ``None`` when ``.qs/settings.json`` does not exist or holds no
     ``project_prefix``. Raises :class:`SettingsError`, whose message starts

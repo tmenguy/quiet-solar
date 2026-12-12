@@ -3728,7 +3728,7 @@ def test_a_bad_setting_stops_the_ledger(led: Ledger, mod: ModuleType, capsys: py
 def test_another_prefix_names_the_ledger_and_its_commits(
     mod: ModuleType, _repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from tests.qs.test_task_names import EXEMPT, STANDALONE
+    from tests.qs.test_task_names import PINNED_EXEMPT, PINNED_STANDALONE
 
     _git(_repo, "checkout", "-q", "-b", "ZZ_7")
     _commit(_repo, ".qs/settings.json", json.dumps({"project_prefix": "ZZ"}))
@@ -3740,4 +3740,4 @@ def test_another_prefix_names_the_ledger_and_its_commits(
     assert (_repo / "docs" / "stories" / "ZZ-7.review_ledger.json").is_file()
     assert not (_repo / LEDGER_REL).exists()
     assert _git(_repo, "log", "-1", "--format=%s").startswith("ZZ-7:")
-    assert not STANDALONE.search(EXEMPT.sub("", json.dumps(started)))
+    assert not PINNED_STANDALONE.search(PINNED_EXEMPT.sub("", json.dumps(started)))

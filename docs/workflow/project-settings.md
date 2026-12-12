@@ -19,11 +19,18 @@ tracked file — `worktrees_dir`, not `project_prefix`, `base_branch` nor
 `project_terms`, which the local file may not hold (below); a key the
 pipeline does not know is ignored.
 
-Both are read **in the main checkout** only, never in a worktree's copy:
-a worktree may be at an older commit, and the settings of the project
-are the main checkout's. To try a new value, edit the files of the main
-checkout. The one exception is the ratchet on the project's traces
-(`project_terms`, below), which reads the files of the tree it checks.
+Where a setting is read depends on what the read is for. A check that
+counts or flags the text of a tree's own files against the setting —
+the ratchet on the project's traces (`project_terms`, `project_prefix`,
+the baseline) and the prefix guard (`project_prefix`) — reads the files
+of the tree it checks: a PR that changes the setting is checked with its
+own value, locally as in CI. Every other read — naming a task, finding
+its story, its base, where its worktree goes, the gate's lane check and
+its diff base, the doc-drift check, the setup and the finish — reads
+**the main checkout**, never a worktree's copy: a worktree may be at an
+older commit, and the project's settings are the main checkout's. For
+these reads, to try a new value, edit the files of the main checkout;
+the ratchet and the guard take the value of the tree they check.
 
 A file that cannot be read or decoded, is not JSON or not an object, or
 holds a `worktrees_dir` that is not a valid value (below; `null`
@@ -50,11 +57,13 @@ are built by `scripts/qs/task_names.py` from this value.
 - **Absent**: with no key, or no tracked file, the prefix is `QS`. A
   worktree that merged main may run against a main checkout that is not
   pulled yet.
-- **Where it is read**: in the tracked `.qs/settings.json` of the main
-  checkout only — its copy in the main checkout's working tree,
-  committed or not; never a worktree's copy. The key is **refused in
-  `.qs/settings.local.json`**: the prefix is a fact of the project, not
-  of a machine. Every script that needs a task name stops on it, with
+- **Where it is read**: in the tracked `.qs/settings.json`, by the rule
+  above. Every read that names a task reads the main checkout's — its
+  copy in the main checkout's working tree, committed or not; never a
+  worktree's copy. The ratchet and the prefix guard
+  (`tests/qs/test_task_names.py`) read the copy of the tree they check.
+  The key is **refused in `.qs/settings.local.json`**: the prefix is a
+  fact of the project, not of a machine. Every script that needs a task name stops on it, with
   an error that names the local file.
 - **A file that cannot give it** — the tracked file cannot be read, is
   not a JSON object, or holds a value that is not valid; or the key in
@@ -62,7 +71,9 @@ are built by `scripts/qs/task_names.py` from this value.
   its first side effect (an issue filed, a file written, a git command
   that changes something): exit 2,
   `{"error": "bad project settings", "detail": "<the file and what is wrong>"}`
-  on stdout and its line on stderr. No script guesses `QS`. The setup
+  on stdout and its line on stderr; the prefix guard's test module
+  fails at collection, with the error that names the file. No script
+  guesses `QS`. The setup
   stops before an issue, a branch or a worktree is created, with or
   without `--no-worktree`. `finish_task.py` ends `error` with the same
   `error` and `detail` keys in its object, and touches nothing. A
@@ -129,7 +140,7 @@ quality gate measures the change set against it.
   be a base. The shipped file holds `"base_branch": "main"`.
 - **Absent**: with no key, or no tracked file, the base is `main`.
 - **Where it is read**: in the tracked `.qs/settings.json` of the main
-  checkout only, as `project_prefix` is — its copy in the main checkout's
+  checkout only, as every read that names a task — its copy in the main checkout's
   working tree, whatever branch the main checkout is on. The key is
   **refused in `.qs/settings.local.json`**, with an error that names
   that file.
@@ -245,11 +256,11 @@ traces"). The list itself is the project's: read it in
   the prefix is counted.
 - **Where it is read**: in the tracked `.qs/settings.json` only; the key
   is **refused in `.qs/settings.local.json`**, with an error that names
-  that file. Unlike every other key, the ratchet reads it — and
-  `project_prefix`, and the baseline — **from the tree it checks**
-  (`--root`, by default the repository of the script), not from the main
-  checkout: a PR that adds a term or lowers the baseline is checked with
-  its own files, locally as in CI.
+  that file. The ratchet, a check of a tree's own files, reads it — with
+  `project_prefix` and the baseline — **from the tree it checks**
+  (`--root`, by default the repository of the script), by the rule of
+  [the two files](#the-two-files): a PR that adds a term or lowers the
+  baseline is checked with its own files, locally as in CI.
 - **A file that cannot give it** stops the ratchet: exit 2,
   `"error": "bad project settings"`, the detail naming the file. No
   other script reads the key.
