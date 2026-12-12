@@ -8,7 +8,7 @@ with ``ast`` and fails on:
 
 1. a bare ``__file__`` (an ``ast.Name``; ``mod.__file__`` and strings do not count);
 2. an import of ``_paths`` in any other form than
-   ``from tests.qs._paths import <names>``;
+   ``from tests.qs._paths import <names>`` (a ``*`` included);
 3. ``PROJECT_ROOT`` imported (under any alias) by a helper (``_*.py``,
    ``conftest.py``) or by a module not marked ``project_check``; and
    ``project_check`` set anywhere but as the module-level ``pytestmark`` of
@@ -18,8 +18,10 @@ with ``ast`` and fails on:
 5. in an unmarked module, on a ``_paths`` name itself: ``.parent`` or
    ``.parents``, ``/`` with a string literal holding ``..``,
    ``os.path.dirname(…)``, or ``Path(…)`` followed by ``.parent`` or ``.parents``;
-6. in an unmarked module, the attribute ``rootpath``, ``rootdir`` or
-   ``invocation_params``;
+6. in an unmarked module, the attribute ``rootpath``, ``rootdir``,
+   ``invocation_params``, ``inipath`` or ``invocation_dir``, or ``.path`` /
+   ``.fspath`` read on ``request``, ``node`` or ``item`` (``request.node.path``
+   included): the test's own file;
 7. a name imported from a ``tests.qs`` module that took it from ``_paths``
    or bound it at module level to an expression using a ``_paths`` name
    (every module imports ``_paths`` directly); and an unmarked module
@@ -47,6 +49,7 @@ What it does not cover, and is written down in ``docs/workflow/quality-gate.md``
 from __future__ import annotations
 
 import ast
+import sys
 import textwrap
 from pathlib import Path
 
@@ -54,9 +57,18 @@ import pytest
 
 from tests.qs._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS, HARNESS_TESTS, WORKTREE_SETUP, harness_relative
 
+# The gate's import resolver serves the guard too (review F-011); it is imported at collection, before the
+# autouse fixture of conftest.py puts scripts/qs on sys.path (idempotent with the fixture).
+sys.path.insert(0, str(HARNESS_SCRIPTS))
+
+from quality_gate import _import_base, _module_files  # type: ignore[import-not-found]  # noqa: E402
+
 _PATHS_MODULE = "tests.qs._paths"
 _PACKAGE = "tests.qs"
-_ROOT_ATTRS = frozenset({"rootpath", "rootdir", "invocation_params"})
+_ROOT_ATTRS = frozenset({"rootpath", "rootdir", "invocation_params", "inipath", "invocation_dir"})
+# A test item's own file: the equivalent of `__file__` (review F-004).
+_ITEM_PATH_ATTRS = frozenset({"path", "fspath"})
+_ITEM_OWNERS = frozenset({"request", "node", "item"})
 _PARENT_ATTRS = frozenset({"parent", "parents"})
 _MARK = "project_check"
 
@@ -129,41 +141,20 @@ class _Module:
 
 def _resolve(root: Path, module: _Module, node: ast.ImportFrom) -> Path | None:
     """The file under ``root`` that ``node`` imports from: absolute ``tests.qs.<x>`` or relative."""
-    if node.level == 0:
-        if not node.module or not node.module.startswith(_PACKAGE + "."):
-            return None
-        parts = node.module[len(_PACKAGE) + 1 :].split(".")
-        base = root
-    else:
-        base = module.path.parent
-        for _ in range(node.level - 1):
-            base = base.parent
-        parts = node.module.split(".") if node.module else []
-    target = base.joinpath(*parts)
-    for candidate in (target.with_suffix(".py"), target / "__init__.py"):
-        if parts and candidate.is_file():
-            return candidate
-    return None
+    where = _import_base(node, module.path, root, _PACKAGE)
+    if where is None or not where[1]:
+        return None
+    files = _module_files(*where)
+    return files[0] if files else None
 
 
 def _imported_submodules(root: Path, module: _Module, node: ast.ImportFrom) -> list[Path]:
     """``from tests.qs.x import y`` where ``y`` is itself a module: the files it names."""
-    if node.level == 0:
-        if not node.module or not (node.module == _PACKAGE or node.module.startswith(_PACKAGE + ".")):
-            return []
-        base = root.joinpath(*node.module[len(_PACKAGE) :].lstrip(".").split(".")) if node.module != _PACKAGE else root
-    else:
-        base = module.path.parent
-        for _ in range(node.level - 1):
-            base = base.parent
-        if node.module:
-            base = base.joinpath(*node.module.split("."))
-    found = []
-    for alias in node.names:
-        for candidate in (base / f"{alias.name}.py", base / alias.name / "__init__.py"):
-            if candidate.is_file():
-                found.append(candidate)
-    return found
+    where = _import_base(node, module.path, root, _PACKAGE)
+    if where is None:
+        return []
+    base, parts = where
+    return [path for alias in node.names for path in _module_files(base, [*parts, alias.name])]
 
 
 def _parents(tree: ast.AST) -> dict[int, ast.AST]:
@@ -202,7 +193,8 @@ def _module_offences(root: Path, module: _Module, modules: dict[Path, _Module]) 
         if isinstance(node, ast.ImportFrom):
             last = (node.module or "").split(".")[-1]
             direct = node.level == 0 and node.module == _PATHS_MODULE
-            if (last == "_paths" and not direct) or any(alias.name == "_paths" for alias in node.names):
+            star = direct and any(alias.name == "*" for alias in node.names)
+            if (last == "_paths" and not direct) or star or any(alias.name == "_paths" for alias in node.names):
                 found.append((node.lineno, "rule 2: import _paths only as from tests.qs._paths import <names>"))
             # Rule 3: PROJECT_ROOT.
             if direct and any(alias.name == "PROJECT_ROOT" for alias in node.names):
@@ -258,6 +250,13 @@ def _module_offences(root: Path, module: _Module, modules: dict[Path, _Module]) 
         # Rule 6.
         if isinstance(node, ast.Attribute) and node.attr in _ROOT_ATTRS:
             found.append((node.lineno, f"rule 6: reads {node.attr}"))
+        if isinstance(node, ast.Attribute) and node.attr in _ITEM_PATH_ATTRS:
+            owner = node.value
+            owner_name = (
+                owner.id if isinstance(owner, ast.Name) else owner.attr if isinstance(owner, ast.Attribute) else ""
+            )
+            if owner_name in _ITEM_OWNERS:
+                found.append((node.lineno, f"rule 6: reads the test's own {node.attr}"))
 
     # Rule 7.
     for node in ast.walk(tree):
@@ -376,6 +375,12 @@ _OFFENDING = {
         _SCRIPTS + "from pathlib import Path\nx = Path(HARNESS_SCRIPTS).parent\n",
         "rule 5",
     ),
+    "a star import": ("test_a.py", "from tests.qs._paths import *\nx = PROJECT_ROOT\n", "rule 2"),
+    "request.path": ("test_a.py", "def test_x(request):\n    return request.path.parents[2]\n", "rule 6"),
+    "request.node.path": ("test_a.py", "def test_x(request):\n    return request.node.path\n", "rule 6"),
+    "request.fspath": ("test_a.py", "def test_x(request):\n    return request.fspath\n", "rule 6"),
+    "inipath": ("test_a.py", "def test_x(pytestconfig):\n    return pytestconfig.inipath.parent\n", "rule 6"),
+    "invocation_dir": ("test_a.py", "def test_x(request):\n    return request.config.invocation_dir\n", "rule 6"),
     "rootpath": ("test_a.py", "def test_x(request):\n    return request.config.rootpath\n", "rule 6"),
     "rootdir": ("test_a.py", "def test_x(pytestconfig):\n    return pytestconfig.rootdir\n", "rule 6"),
     "invocation_params": (
@@ -470,6 +475,10 @@ _PASSING = {
         "test_a.py",
         "import pytest\nfrom tests.qs._paths import PROJECT_ROOT\n"
         + "pytestmark = [pytest.mark.real_task_names, pytest.mark.project_check]\n",
+    ),
+    "a path attribute of something else": (
+        "test_a.py",
+        "import os\ndef test_x(tmp_path):\n    return [entry.path for entry in os.scandir(tmp_path)]\n",
     ),
     "a helper using a _paths name for itself": (
         "_helper.py",

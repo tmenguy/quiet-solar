@@ -685,20 +685,47 @@ def _split_test_paths(paths: list[str]) -> tuple[list[str], list[str]]:
 
     for raw in paths:
         file_part = raw.split("::", 1)[0]
-        absolute = Path(os.path.normpath(REPO_ROOT / file_part))
-        try:
-            rel = absolute.relative_to(REPO_ROOT).as_posix()
-        except ValueError:
-            add(product, raw)
-            continue
-        if rel == _HARNESS_TESTS or rel.startswith(_HARNESS_TESTS + "/"):
+        side = _test_path_side(Path(os.path.normpath(REPO_ROOT / file_part)))
+        if side == "harness":
             add(harness, raw)
-        elif rel in (".", "tests"):
+        elif side == "both":
             add(product, raw)
             add(harness, str(REPO_ROOT / _HARNESS_TESTS) if Path(file_part).is_absolute() else _HARNESS_TESTS)
         else:
             add(product, raw)
     return product, harness
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def _test_path_side(absolute: Path) -> str:
+    """`harness`, `both` (it covers `tests/qs` and more) or `product`, for a normalised absolute test path.
+
+    By its spelling under `REPO_ROOT` first; else by what it is on disk, so
+    that a spelling `--quick` accepts (it resolves the path: a symlinked
+    prefix, another letter case on a case-insensitive volume) is routed as
+    the file it names (review F-006).
+    """
+    try:
+        rel = absolute.relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        rel = None
+    if rel is not None:
+        if rel == _HARNESS_TESTS or rel.startswith(_HARNESS_TESTS + "/"):
+            return "harness"
+        if rel in (".", "tests"):
+            return "both"
+    if _same_file(absolute, REPO_ROOT) or _same_file(absolute, TESTS_DIR):
+        return "both"
+    harness_dir = REPO_ROOT / _HARNESS_TESTS
+    if any(_same_file(candidate, harness_dir) for candidate in (absolute, *absolute.parents)):
+        return "harness"
+    return "product"
 
 
 def _harness_cmd(paths: list[str], *extra: str) -> list[str]:
@@ -764,15 +791,15 @@ def check_pytest_files(test_files: list[str]) -> dict:
     if len(results) == 1 and results[0][0] == "product":
         return results[0][1]
     failing = [(name, result) for name, result in results if not result["passed"]]
-    detail: list[str] = []
+    # One line per failing side first, the harness's with its by-hand command:
+    # `--quick` prints only the first lines of `detail` (review F-008).
+    detail = [f"[{name}] FAIL" + (f" — {_HARNESS_HINT}" if name == "harness" else "") for name, _ in failing]
     stderr: list[str] = []
     for name, result in failing:
         if result.get("detail"):
             detail.append(f"[{name}] {result['detail']}")
         if result.get("stderr"):
             stderr.append(f"[{name}] {result['stderr']}")
-        if name == "harness":
-            detail.append(f"[harness] {_HARNESS_HINT}")
     return {
         "name": "pytest",
         "passed": not failing,
@@ -1683,20 +1710,49 @@ def _name_pattern(name: str) -> re.Pattern[str]:
     return re.compile(rf"(?<!{_WORD_EDGE}){re.escape(name)}(?!{_WORD_EDGE})")
 
 
-def _names_script(constants: list[str], rel: str, unique: bool) -> bool:
-    """Whether `constants` name the script `rel` (relative to `scripts/qs`) at a word boundary.
+class _Texts(NamedTuple):
+    """A module's string constants (docstrings left out), joined once, and as stripped pieces."""
+
+    joined: str
+    pieces: frozenset[str]
+
+
+def _texts(tree: ast.AST) -> _Texts:
+    constants = _string_constants(tree)
+    return _Texts("\n".join(constants), frozenset(text.strip("/") for text in constants))
+
+
+@functools.cache
+def _import_pattern(rel: str) -> re.Pattern[str]:
+    """The script `rel` (relative to `scripts/qs`) imported by name in code held by a string (review F-002).
+
+    `import <module>` and `from <module> import …`, and for a module in a
+    package, `from <package> import …, <name>, …`. An `__init__.py` is its
+    package.
+    """
+    dotted = rel.removesuffix(".py").replace("/", ".").removesuffix(".__init__")
+    forms = [rf"\bimport\s+{re.escape(dotted)}(?!\w)", rf"\bfrom\s+{re.escape(dotted)}\s+import\b"]
+    if "." in dotted:
+        package, name = dotted.rsplit(".", 1)
+        forms.append(rf"\bfrom\s+{re.escape(package)}\s+import\s+[^\n;]*?(?<![\w.]){re.escape(name)}(?!\w)")
+    return re.compile("|".join(forms))
+
+
+def _names_script(texts: _Texts, rel: str, unique: bool) -> bool:
+    """Whether `texts` name the script `rel` (relative to `scripts/qs`), to run or to import it.
 
     By its relative path; by its basename when that basename is unique under
     `scripts/qs`; else by its basename together with its directory's name as
-    another piece (`HARNESS_SCRIPTS / "launchers" / "sessions.py"`). An
-    `__init__.py` never matches by basename.
+    another piece (`HARNESS_SCRIPTS / "launchers" / "sessions.py"`); each at
+    a word boundary. An `__init__.py` never matches by basename. Or by an
+    import of it written in a string, which a child process runs.
     """
 
-    joined = "\n".join(constants)
-
     def holds(name: str) -> bool:
-        return name in joined and _name_pattern(name).search(joined) is not None
+        return name in texts.joined and _name_pattern(name).search(texts.joined) is not None
 
+    if "import" in texts.joined and _import_pattern(rel).search(texts.joined):
+        return True
     if "/" in rel and holds(rel):
         return True
     base = rel.rsplit("/", 1)[-1]
@@ -1705,33 +1761,63 @@ def _names_script(constants: list[str], rel: str, unique: bool) -> bool:
     if unique or "/" not in rel:
         return True
     directory = rel.rsplit("/", 1)[0].rsplit("/", 1)[-1]
-    return any(text.strip("/") == directory or text.rstrip("/").endswith("/" + directory) for text in constants)
+    return any(piece == directory or piece.endswith("/" + directory) for piece in texts.pieces)
 
 
-def _import_targets(scripts: Path, module: Path, tree: ast.Module) -> set[Path]:
-    """The `scripts/qs` files `module` imports, at top level and in functions."""
-    found: set[Path] = set()
+def _import_base(node: ast.ImportFrom, module: Path, root: Path, package: str) -> tuple[Path, list[str]] | None:
+    """Where `from … import …` in `module` looks: `(directory, module parts)`, or None outside `package`.
 
-    def candidates(base: Path, parts: list[str]) -> list[Path]:
+    A relative import counts from `module`'s directory; an absolute one must
+    start with `package` (dotted, `""` for top-level modules), which maps to
+    `root`.
+    """
+    if node.level:
+        base = module.parent
+        for _ in range(node.level - 1):
+            base = base.parent
+        return base, node.module.split(".") if node.module else []
+    if not node.module:
+        return None
+    names = node.module.split(".")
+    prefix = package.split(".") if package else []
+    if names[: len(prefix)] != prefix:
+        return None
+    return root, names[len(prefix) :]
+
+
+def _module_files(base: Path, parts: list[str]) -> list[Path]:
+    """The files that the module `parts` under `base` can be: `<x>.py` or `<x>/__init__.py`."""
+    if not parts:
+        candidates = [base / "__init__.py"]
+    else:
         target = base.joinpath(*parts)
-        return [target.with_suffix(".py"), target / "__init__.py"] if parts else [base / "__init__.py"]
+        candidates = [target.with_suffix(".py"), target / "__init__.py"]
+    return [candidate for candidate in candidates if candidate.is_file()]
 
+
+def _import_targets(root: Path, module: Path, tree: ast.Module, package: str = "") -> set[Path]:
+    """The files under `root` that `module` imports, at top level and in functions.
+
+    `package` is the dotted name of `root` (`""` for `scripts/qs`, whose
+    modules are imported by bare name; `tests.qs` for the tests). `from a
+    import x` also names `a/x.py` when it exists.
+    """
+    found: set[Path] = set()
+    prefix = package.split(".") if package else []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                found.update(c for c in candidates(scripts, alias.name.split(".")) if c.is_file())
+                names = alias.name.split(".")
+                if names[: len(prefix)] == prefix:
+                    found.update(_module_files(root, names[len(prefix) :]))
         elif isinstance(node, ast.ImportFrom):
-            if node.level:
-                base = module.parent
-                for _ in range(node.level - 1):
-                    base = base.parent
-            else:
-                base = scripts
-            parts = node.module.split(".") if node.module else []
-            found.update(c for c in candidates(base, parts) if c.is_file())
-            package = base.joinpath(*parts)
+            where = _import_base(node, module, root, package)
+            if where is None:
+                continue
+            base, parts = where
+            found.update(_module_files(base, parts))
             for alias in node.names:
-                found.update(c for c in candidates(package, [alias.name]) if c.is_file())
+                found.update(_module_files(base, [*parts, alias.name]))
     return found
 
 
@@ -1742,10 +1828,11 @@ def _subprocess_closure_tests(changed: list[str], root: Path) -> list[str]:
     `import` anywhere in the file) or runs it (a string constant, not a
     docstring, that names `<script>.py` at a word boundary), directly or
     not. A test module is selected when one of its string constants names
-    one of those scripts; a helper (`_*.py`, `conftest.py`) that names one
-    passes the selection to the modules that import it, and a conftest to the
-    test modules below it. Pure: it reads the tree under `root`, and returns
-    repository-relative paths, sorted.
+    one of those scripts, or imports it in code a child process runs; a
+    helper (`_*.py`, `conftest.py`) that does passes the selection to the
+    modules that import it, and a conftest to the test modules below it.
+    Pure: it reads the tree under `root`, and returns repository-relative
+    paths, sorted.
     """
     scripts = root / "scripts" / "qs"
     tests = root / "tests" / "qs"
@@ -1755,8 +1842,9 @@ def _subprocess_closure_tests(changed: list[str], root: Path) -> list[str]:
         return []
     files = sorted(scripts.rglob("*.py")) if scripts.is_dir() else []
     rels = {f: f.relative_to(scripts).as_posix() for f in files}
+    every_rel = {*rels.values(), *changed_rels}
     basenames: dict[str, int] = {}
-    for rel in {*rels.values(), *changed_rels}:
+    for rel in every_rel:
         base = rel.rsplit("/", 1)[-1]
         basenames[base] = basenames.get(base, 0) + 1
 
@@ -1771,8 +1859,8 @@ def _subprocess_closure_tests(changed: list[str], root: Path) -> list[str]:
             continue
         for target in _import_targets(scripts, module, tree):
             affected_by.setdefault(rels[target], set()).add(rel)
-        texts = _string_constants(tree)
-        for other in {*rels.values(), *changed_rels}:
+        texts = _texts(tree)
+        for other in every_rel:
             if other != rel and _names_script(texts, other, unique(other)):
                 affected_by.setdefault(other, set()).add(rel)
     reached = set(changed_rels)
@@ -1785,22 +1873,26 @@ def _subprocess_closure_tests(changed: list[str], root: Path) -> list[str]:
     if not tests.is_dir():
         return []
     test_files = sorted(tests.rglob("*.py"))
-    trees = {f: _parse(f) for f in test_files}
+    trees = {f: tree for f in test_files if (tree := _parse(f)) is not None}
 
     def is_helper(path: Path) -> bool:
         return path.name.startswith("_") or path.name == "conftest.py"
 
-    constants = {f: _string_constants(tree) for f, tree in trees.items() if tree is not None}
-    naming = {f for f, texts in constants.items() if any(_names_script(texts, r, unique(r)) for r in reached)}
+    naming: set[Path] = set()
+    for f, tree in trees.items():
+        texts = _texts(tree)
+        if any(_names_script(texts, r, unique(r)) for r in reached):
+            naming.add(f)
     selected = {f for f in naming if not is_helper(f)}
     carriers = [f for f in naming if is_helper(f)]
     seen = set(carriers)
+    imports = {f: _import_targets(tests, f, tree, "tests.qs") for f, tree in trees.items()} if carriers else {}
     while carriers:
         helper = carriers.pop()
         if helper.name == "conftest.py":
             users = {f for f in test_files if f.is_relative_to(helper.parent) and f != helper}
         else:
-            users = {f for f, tree in trees.items() if tree is not None and helper in _test_imports(tests, f, tree)}
+            users = {f for f, targets_of in imports.items() if helper in targets_of}
         for user in users:
             if is_helper(user):
                 if user not in seen:
@@ -1809,35 +1901,6 @@ def _subprocess_closure_tests(changed: list[str], root: Path) -> list[str]:
             else:
                 selected.add(user)
     return sorted(f.relative_to(root).as_posix() for f in selected if f.name.startswith("test_"))
-
-
-def _test_imports(tests: Path, module: Path, tree: ast.Module) -> set[Path]:
-    """The `tests/qs` files a test module imports: `tests.qs.<x>` or relative."""
-    found: set[Path] = set()
-    for node in ast.walk(tree):
-        names: list[tuple[Path, list[str]]] = []
-        if isinstance(node, ast.ImportFrom):
-            if node.level:
-                base = module.parent
-                for _ in range(node.level - 1):
-                    base = base.parent
-                parts = node.module.split(".") if node.module else []
-            elif node.module and (node.module == "tests.qs" or node.module.startswith("tests.qs.")):
-                base = tests
-                parts = node.module.split(".")[2:]
-            else:
-                continue
-            names.append((base, parts))
-            names.extend((base, [*parts, alias.name]) for alias in node.names)
-        elif isinstance(node, ast.Import):
-            names.extend(
-                (tests, alias.name.split(".")[2:]) for alias in node.names if alias.name.startswith("tests.qs.")
-            )
-        for base, parts in names:
-            if parts:
-                target = base.joinpath(*parts)
-                found.update(c for c in (target.with_suffix(".py"), target / "__init__.py") if c.is_file())
-    return found
 
 
 def _harness_selection(paths: list[str] | None, root: Path = REPO_ROOT) -> HarnessSelection:
@@ -1932,7 +1995,7 @@ def _report_main_seed() -> None:
     if state != _SEED_STATE_OK:
         return
     code = marker.get("harness_returncode")
-    red = isinstance(code, int) and not isinstance(code, bool) and code >= 1
+    red = isinstance(code, int) and not isinstance(code, bool) and code != 0
     problem = marker.get("harness_problem")
     if not (red or problem):
         return
@@ -2466,18 +2529,13 @@ def _build_testmon_cmd() -> list[str]:
         "--cov-append",
         "--cov-report=",
         f"--cov-report=xml:{COVERAGE_XML}",
-        "-q",
-        # QS-290 (S-5): print `[current/total]` instead of `[NN%]` so
-        # `_stream_pytest` can read the SELECTED-test denominator off the run
-        # itself. This replaced a whole-tree `--collect-only` subprocess that
-        # cost ~30% of the whole zero-work gate AND produced the wrong number
-        # for this path (`done (0/6912)` — the tree, not the selection).
-        "-o",
-        "console_output_style=count",
+        # QS-290 (S-5): `_testmon_cmd_tail` prints `[current/total]` instead of
+        # `[NN%]` so `_stream_pytest` can read the SELECTED-test denominator off
+        # the run itself. This replaced a whole-tree `--collect-only` subprocess
+        # that cost ~30% of the whole zero-work gate AND produced the wrong
+        # number for this path (`done (0/6912)` — the tree, not the selection).
+        *_testmon_cmd_tail(),
     ]
-    workers = _pytest_workers()
-    if workers is not None:
-        cmd.extend(["-n", workers])
     return cmd
 
 
@@ -3179,6 +3237,7 @@ def _finish_seed(token: str, problem: str | None, install: Path | None = None, *
 
     `install` is the file to install (the harness copy, or `SEED_SIDE`), or
     None when nothing is; `problem` is why there is no baseline, or None.
+    The marker's `finished` is stamped here, after the swap.
     Under the seed lock, and only while the marker still carries `token`: a
     seed that was preempted touches nothing, since the marker and the side
     files belong to the seed that replaced it. Whichever of `SEED_SIDE` and
@@ -3205,10 +3264,12 @@ def _finish_seed(token: str, problem: str | None, install: Path | None = None, *
         for side in (SEED_SIDE, _harness_seed_path()):
             if problem is not None or side != install:
                 _remove_db(side)
+        # `finished`: after the harness run and the swap (QS-547, review F-017).
+        finished = time.time()
         if problem is None:
-            _write_seed_status(_SEED_STATE_OK, token=token, **fields)
+            _write_seed_status(_SEED_STATE_OK, token=token, **fields, finished=finished)
             return True
-        _write_seed_status(_SEED_STATE_INCOMPLETE, token=token, problem=problem, **fields)
+        _write_seed_status(_SEED_STATE_INCOMPLETE, token=token, problem=problem, **fields, finished=finished)
         return False
 
 
@@ -3242,17 +3303,13 @@ def _seed_harness(token: str) -> tuple[int | None, str | None]:
             return None, f"the harness copy failed: {exc}"
     _emit("seed-testmon", f"adding the harness tests' data in {copy.name} (pytest --testmon --testmon-env=harness)")
     count = _collect_test_count([str(REPO_ROOT / _HARNESS_TESTS)], _HARNESS_CONFCUTDIR)
-    cmd = _harness_cmd([_HARNESS_TESTS], "--testmon", f"--testmon-env={_HARNESS_ENV}", "-q")
-    workers = _pytest_workers()
-    if workers is not None:
-        cmd.extend(["-n", workers])
     result = _stream_pytest(
-        cmd,
+        _harness_testmon_cmd(select=True),
         total_tests=count if count is not None else _LEARN_FROM_STREAM,
         env={"TESTMON_DATAFILE": copy.name},
     )
     rc = result.get("returncode", 0)
-    if rc >= 2:
+    if rc >= 2 or rc < 0:  # a crash, a collection error, or a kill by a signal (review F-001)
         return rc, None
     with _seed_lock() as locked:
         if not _seed_owned(token):
@@ -3330,14 +3387,13 @@ def seed_testmon(detached: bool = False) -> int:
                     problem = f"the new baseline could not be read: {exc}"
     if problem is None:
         harness_rc, harness_problem = _seed_harness(token)
-        usable = harness_rc is not None and harness_rc < 2 and harness_problem is None
+        usable = harness_rc is not None and 0 <= harness_rc < 2 and harness_problem is None
         install = _harness_seed_path() if usable else SEED_SIDE
     fields: dict[str, object] = {"started": started, "returncode": rc}
     if problem is None:
         fields["harness_returncode"] = harness_rc
         if harness_problem is not None:
             fields["harness_problem"] = harness_problem
-    fields["finished"] = time.time()
     replaced = _finish_seed(token, problem, install, **fields)
     if not replaced:
         marker = _read_seed_marker() or {}

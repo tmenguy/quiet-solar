@@ -2107,6 +2107,13 @@ class TestBuildImpactedCmds:
         assert ignores == [f"--ignore={quality_gate.TESTS_DIR / 'test_quality_gate.py'}", "--ignore=tests/qs"]
         assert not [arg for arg in cmd if not arg.startswith("-") and "tests/qs" in arg]
 
+    def test_testmon_cmd_ends_with_the_shared_tail(self) -> None:
+        """Review F-010: the product pass and the harness passes take their progress and worker flags from one place."""
+        with patch.object(quality_gate, "_pytest_workers", return_value="auto"):
+            cmd = quality_gate._build_testmon_cmd()
+            tail = quality_gate._testmon_cmd_tail()
+        assert cmd[-len(tail) :] == tail
+
     def test_testmon_cmd_adds_workers_with_xdist(self) -> None:
         with patch.object(quality_gate, "_pytest_workers", return_value="auto"):
             cmd = quality_gate._build_testmon_cmd()
@@ -4713,7 +4720,9 @@ class TestFinishSeed:
         quality_gate.SEED_STATUS.write_text(json.dumps({"state": "running", "token": "me"}))
         assert quality_gate._finish_seed("me", None, quality_gate.SEED_SIDE, returncode=0) is True
         assert _db_note(current) == "new"
-        assert json.loads(quality_gate.SEED_STATUS.read_text()) == {"state": "ok", "token": "me", "returncode": 0}
+        marker = json.loads(quality_gate.SEED_STATUS.read_text())
+        assert isinstance(marker.pop("finished"), float)
+        assert marker == {"state": "ok", "token": "me", "returncode": 0}
 
     def test_the_harness_copy_is_installed_and_the_product_file_removed(self, baseline_dir: Path) -> None:
         current = _testmon_db(baseline_dir / ".testmondata", note="old")
@@ -4751,6 +4760,7 @@ class TestFinishSeed:
         assert not quality_gate.SEED_SIDE.exists()
         assert not quality_gate._harness_seed_path().exists()
         marker = json.loads(quality_gate.SEED_STATUS.read_text())
+        assert isinstance(marker.pop("finished"), float)
         assert marker == {"state": "incomplete", "token": "me", "problem": "pytest exited 3", "returncode": 3}
 
     @pytest.mark.parametrize("marker", [{"state": "running", "token": "winner"}, None], ids=["foreign", "missing"])
@@ -7016,6 +7026,24 @@ class TestHarnessSplit:
             [],
         )
 
+    def test_a_symlinked_spelling_of_the_harness_is_the_harness(self, tmp_path: Path) -> None:
+        """Review F-006: the path `--quick` accepts (it resolves) is routed by what it resolves to."""
+        link = tmp_path / "link"
+        link.symlink_to(quality_gate.REPO_ROOT, target_is_directory=True)
+        harness_file = str(link / "tests" / "qs" / "test_utils.py")
+        assert quality_gate._split_test_paths([harness_file]) == ([], [harness_file])
+        assert quality_gate._split_test_paths([str(link / "tests")]) == (
+            [str(link / "tests")],
+            [str(quality_gate.REPO_ROOT / "tests" / "qs")],
+        )
+        node = f"{link / 'tests' / 'qs' / 'test_utils.py'}::test_x"
+        assert quality_gate._split_test_paths([node]) == ([], [node])
+
+    def test_a_case_variant_of_the_harness_is_the_harness(self) -> None:
+        if not (quality_gate.REPO_ROOT / "TESTS").exists():
+            pytest.skip("a case-sensitive file system: the spelling names no harness file")
+        assert quality_gate._split_test_paths(["Tests/QS/test_utils.py"]) == ([], ["Tests/QS/test_utils.py"])
+
     def test_harness_cmd(self) -> None:
         assert quality_gate._harness_cmd(["tests/qs"], "-n", "auto") == [
             quality_gate.VENV_PYTHON,
@@ -7121,6 +7149,22 @@ class TestCheckPytestFilesSides:
         assert f"[{failing}] {failing} broke" in result["detail"]
         assert f"[{failing}] {failing} stderr" in result["stderr"]
         assert (_BY_HAND in result["detail"]) is (failing == "harness")
+
+    def test_the_hint_and_both_sides_lead_the_detail(self) -> None:
+        """Review F-008: `--quick` prints the first 5 lines of `detail`; the sides and the hint come first."""
+        tail = "\n".join(f"line {i}" for i in range(12))
+
+        def stream(cmd: list[str], total_tests: int | None = None) -> dict:
+            return {"name": "pytest", "passed": False, "returncode": 1, "detail": tail, "stderr": ""}
+
+        with (
+            patch.object(quality_gate, "_collect_test_count", return_value=3),
+            patch.object(quality_gate, "_stream_pytest", side_effect=stream),
+        ):
+            result = quality_gate.check_pytest_files(["tests/test_x.py", "tests/qs/test_a.py"])
+        head = result["detail"].split("\n")[:5]
+        assert any(line.startswith("[product] FAIL") for line in head)
+        assert any(line.startswith("[harness] FAIL") and _BY_HAND in line for line in head)
 
     def test_both_sides_failing_report_both(self) -> None:
         result, _, _ = self._run(["tests"], fails=("product", "harness"))
@@ -7338,6 +7382,9 @@ def closure_tree(tmp_path: Path) -> Path:
         "tests/qs/sub/conftest.py": "SCRIPT = 'names.py'\n",
         "tests/qs/sub/test_under_conftest.py": "X = 1\n",
         "tests/qs/test_gone.py": "S = 'gone.py'\n",
+        # F-002: a child process that imports the module by name.
+        "tests/qs/test_child_import.py": "CODE = 'import sys; from launchers import sessions; print(1)'\n",
+        "tests/qs/test_child_top.py": "CODE = 'import sys; import task_names'\n",
     }
     for rel, text in {**scripts, **tests}.items():
         _put(tmp_path, rel, text)
@@ -7370,11 +7417,26 @@ class TestSubprocessClosure:
 
     def test_names_py_does_not_match_task_names_py(self, closure_tree: Path) -> None:
         assert "test_names.py" not in self._sel(closure_tree, "scripts/qs/names.py")
-        assert self._sel(closure_tree, "scripts/qs/task_names.py") == ["test_names.py"]
+        assert self._sel(closure_tree, "scripts/qs/task_names.py") == ["test_child_top.py", "test_names.py"]
 
     def test_from_a_package_import_a_module_is_an_edge(self, closure_tree: Path) -> None:
         """`from launchers import sessions` (launchers/claude.py) is an edge to launchers/sessions.py."""
-        assert self._sel(closure_tree, "scripts/qs/launchers/sessions.py") == ["test_launch.py", "test_sessions_dir.py"]
+        assert self._sel(closure_tree, "scripts/qs/launchers/sessions.py") == [
+            "test_child_import.py",
+            "test_launch.py",
+            "test_sessions_dir.py",
+        ]
+
+    def test_a_child_process_that_imports_the_module_by_name(self, closure_tree: Path) -> None:
+        """Review F-002: `import <module>` / `from <package> import <module>` in a string run as a child process."""
+        assert "test_child_import.py" in self._sel(closure_tree, "scripts/qs/launchers/sessions.py")
+        assert "test_child_top.py" in self._sel(closure_tree, "scripts/qs/task_names.py")
+        assert "test_child_top.py" not in self._sel(closure_tree, "scripts/qs/names.py")
+        assert "test_child_import.py" not in self._sel(closure_tree, "scripts/qs/other/sessions.py")
+
+    def test_on_the_real_tree_a_child_import_of_sessions_is_selected(self) -> None:
+        selected = quality_gate._subprocess_closure_tests(["scripts/qs/launchers/sessions.py"], quality_gate.REPO_ROOT)
+        assert "tests/qs/test_no_real_sessions_project.py" in selected
 
     def test_a_shared_basename_needs_its_directory(self, closure_tree: Path) -> None:
         """`sessions.py` is not unique: a bare name does not select, the name with its directory does."""
@@ -7649,8 +7711,9 @@ class TestMainCheckoutSeedMarker:
             ({"state": "ok", "harness_returncode": 1, "finished": 1_765_000_000.0}, "FAIL (exit 1)"),
             ({"state": "ok", "harness_returncode": 0, "harness_problem": "no harness rows"}, "FAIL (no harness rows)"),
             ({"state": "ok", "harness_returncode": 3, "finished": "yesterday"}, "FAIL (exit 3)"),
+            ({"state": "ok", "harness_returncode": -9}, "FAIL (exit -9)"),
         ],
-        ids=["red", "problem", "bad-date"],
+        ids=["red", "problem", "bad-date", "killed"],
     )
     def test_a_red_seed_prints_the_fail_line_on_any_change_set(
         self, marker: dict, what: str, capsys: pytest.CaptureFixture[str]
@@ -7751,7 +7814,7 @@ class TestSeedHarness:
     ) -> None:
         rc, calls = self._seed(product_rc, 0)
         assert rc == 0
-        assert calls[1][0] == quality_gate._harness_cmd(["tests/qs"], "--testmon", "--testmon-env=harness", "-q")
+        assert calls[1][0] == quality_gate._harness_testmon_cmd(select=True)
         assert _db_note(self.current) == "both"
         assert quality_gate._testmon_env_seeded(self.current, "harness")
         marker = self._marker()
@@ -7778,6 +7841,31 @@ class TestSeedHarness:
         assert "harness_problem" not in marker
         assert "harness: FAIL (exit 3)" in capsys.readouterr().err
         assert self._leftovers() == []
+
+    @pytest.mark.parametrize("signal_rc", [-9, -15])
+    def test_a_harness_run_killed_by_a_signal_installs_the_product_file(
+        self, signal_rc: int, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Review F-001: a negative code is a crash, not a usable run."""
+        rc, _ = self._seed(0, signal_rc)
+        assert rc == 4
+        assert _db_note(self.current) == "product"
+        assert self._marker()["harness_returncode"] == signal_rc
+        assert f"harness: FAIL (exit {signal_rc})" in capsys.readouterr().err
+        assert self._leftovers() == []
+
+    def test_finished_is_stamped_after_the_swap(self) -> None:
+        """Review F-017: `finished` is set after the harness run and the swap."""
+        swapped: list[float] = []
+        real_install = quality_gate._install_baseline
+
+        def install(new: Path) -> None:
+            real_install(new)
+            swapped.append(time.time())
+
+        with patch.object(quality_gate, "_install_baseline", side_effect=install):
+            assert self._seed(0, 0)[0] == 0
+        assert swapped and self._marker()["finished"] >= swapped[0]
 
     def test_an_unusable_copy_installs_the_product_file(self, capsys: pytest.CaptureFixture[str]) -> None:
         rc, _ = self._seed(0, 0, harness_rows=False)

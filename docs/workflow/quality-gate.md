@@ -136,7 +136,9 @@ harness run: `--confcutdir` removes the conftest only.
     word boundary), directly or not, and a `tests/qs` module is selected
     when one of its string constants names one of those scripts — by its
     path under `scripts/qs`, by its basename when it is unique there, or
-    by its basename and its directory's name. A helper (`_*.py`,
+    by its basename and its directory's name — or imports it by name in
+    code a child process runs (`import <module>`, `from <module> import`,
+    `from <package> import <name>`). A helper (`_*.py`,
     `conftest.py`) that names one passes the selection to the modules
     that import it, or that its directory holds. A script started by
     `python -m` or by a name built at run time is not seen;
@@ -167,12 +169,15 @@ the repository root: `HARNESS_SCRIPTS`, `AGENT_TEMPLATES`,
 `harness_relative()`, and `PROJECT_ROOT` (this installation). The guard
 `tests/qs/test_project_check_guard.py` reads every other module with
 `ast` and fails on a bare `__file__`; an import of `_paths` in another
-form than `from tests.qs._paths import <names>`; `PROJECT_ROOT` in a
+form than `from tests.qs._paths import <names>` (a `*` included);
+`PROJECT_ROOT` in a
 helper or in an unmarked module, or `project_check` set anywhere but as a
 module-level `pytestmark`; in an unmarked module, a `_paths` name under a
 `cwd=` or after `"-C"`, a `.parent`/`.parents`, a `/ ".."`, a
 `dirname()` or a `Path(…).parent` on a `_paths` name, and a read of
-`rootpath`, `rootdir` or `invocation_params`; a `_paths` name taken from
+`rootpath`, `rootdir`, `invocation_params`, `inipath`, `invocation_dir`,
+or the test's own file (`.path` or `.fspath` on `request`, `node` or
+`item`); a `_paths` name taken from
 another `tests/qs` module; and an unmarked module importing from a marked
 one. Its limits:
 
