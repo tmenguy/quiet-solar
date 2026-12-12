@@ -63,7 +63,6 @@ def guard_patterns(names: Any) -> tuple[re.Pattern[str], re.Pattern[str]]:
 
 
 GUARD_NAMES = guard_names(REPO_ROOT)
-STANDALONE, EXEMPT = guard_patterns(GUARD_NAMES)
 PINNED_STANDALONE, PINNED_EXEMPT = guard_patterns(PINNED_NAMES)
 
 
@@ -282,12 +281,11 @@ def _same(one: re.Pattern[str], other: re.Pattern[str]) -> bool:
 
 
 def test_the_guard_patterns_are_built_from_task_names() -> None:
-    """AC-1, AC-10: the module's patterns are those of the tree's names; the pinned ones, those of the default."""
+    """AC-1, AC-10: the guard's patterns are those of the tree's names; the pinned ones, those of the default."""
     tree = guard_names(REPO_ROOT)
     assert GUARD_NAMES.prefix == tree.prefix
     standalone, exempt = guard_patterns(tree)
-    assert _same(STANDALONE, standalone)
-    assert _same(EXEMPT, exempt)
+    assert not {"STANDALONE", "EXEMPT"} & set(globals()), "every check builds its patterns from its names"
     assert standalone.pattern == tree.standalone_prefix().pattern
     assert exempt.pattern.endswith("|" + tree.past_task_reference().pattern)
     assert exempt.flags == tree.past_task_reference().flags

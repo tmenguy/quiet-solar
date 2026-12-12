@@ -60,9 +60,12 @@ each rule, under the same heading, is in
   - the harness's own session variable, the name `SESSIONS_DIR_ENV` of
     `scripts/qs/launchers/sessions.py` holds, as a whole identifier.
 
-  In a template, the exempt forms stand only inside a Jinja comment,
-  since `tests/qs/test_render_agents.py` checks the rendered agents with
-  no exception. (Lowercase `qs` in paths is no trace: the ratchet's
+  In a template, the exempt forms stand only inside a Jinja comment.
+  `tests/qs/test_render_agents.py` checks the rendered agents with no
+  exception, but for the default prefix only (`PROJECT_PREFIX` of
+  `task_names.py`): in a project with another prefix, nothing checks
+  that rule yet (#547 moves the check to the project's prefix).
+  (Lowercase `qs` in paths is no trace: the ratchet's
   prefix match is case-sensitive.)
 - No script under `scripts/qs/` (but `project_settings.py`, its one
   home, and `release.py`, which ships the default base), no agent
