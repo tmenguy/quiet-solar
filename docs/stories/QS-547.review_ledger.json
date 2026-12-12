@@ -1218,5 +1218,14 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "user: belongs to the harness's side, in the step that gives the harness its own run and dependencies"
+    }
   ]
 }
