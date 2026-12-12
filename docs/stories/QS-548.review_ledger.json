@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "1ef8f0e01a30f32755465aeb50166782f186ced2",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_task_names.py:66",
+      "title": "The module-level STANDALONE and EXEMPT are a leftover: no check reads them any more",
+      "note": "Leftover: STANDALONE, EXEMPT = guard_patterns(GUARD_NAMES) (test_task_names.py:66) has no user left. _offending_lines rebuilds its own pair with guard_patterns(names) (line 391), so the real-file tests do not use it, and every outside importer moved to PINNED_STANDALONE / PINNED_EXEMPT. The only readers are the asserts at lines 289-290. Fixing it touches a Contract entry (story lines 80-81, 104-106: the pair stays 'for the module's real-file checks') and AC-1 (which asserts on the pair). Decide: (a) drop the pair and its two asserts, and amend the Contract and AC-1; or (b) keep the Contract and make it true: _offending_lines uses STANDALONE/EXEMPT when names is GUARD_NAMES.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_task_names.py:391",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Drop the pair and its two asserts; amend the story's Contract and AC-1"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/workflow/rules.md:63",
+      "title": "[discuss] The 'only inside a Jinja comment' rule that rules.md states for any <prefix> is enforced for QS only",
+      "note": "Real, but only in a project whose prefix is not QS. The story pins the render checks to QS on purpose (D11) and defers the other-prefix run to #547, so this is should-fix, not must-fix. Still, rules.md:63-65 states in <prefix> form that test_render_agents.py enforces the Jinja-comment-only rule. Decide: (a) also search the tree's STANDALONE on the ZZ render (it breaks if a tree's prefix is ever ZZ); or (b) limit the rules.md sentence, or the story's out-of-scope note, to say the rendered-agent half follows the tree's prefix only once #547 lands.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_render_agents.py:727",
+      "reproduces_when": "the tree's .qs/settings.json holds {\"project_prefix\": \"AB\"} and an agent template writes 'see AB-466' outside a Jinja comment: template_offences under GUARD_NAMES (AB) exempts it as a past-task reference, and the four ZZ render tests (test_render_agents.py:727,754,769,935) search only PINNED_STANDALONE (QS), so AB-466 ships in the rendered agents",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Reword rules.md: the rendered-agent check looks only for the default prefix until #547's slice 2 moves it to the sample's prefix and rewrites the sentence"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_task_names.py:319",
+      "title": "The guard's refusal of bad settings is tested for a non-JSON tracked file only",
+      "note": "An untested case, not a bug: project_settings's own tests already cover the local-file and invalid-value errors, and guard_names calls project_prefix directly. No runtime scenario.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ]
+}
