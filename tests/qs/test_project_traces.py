@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from tests.qs.conftest import write_settings
+from tests.qs.test_project_settings import ISSUE_TERMS
 
 pytestmark = pytest.mark.real_task_names
 
@@ -455,6 +456,14 @@ def test_a_term_holding_the_prefix_stops(tmp_path: Path, capsys: pytest.CaptureF
     root = tmp_path / "tree"
     write_settings(root, {"project_prefix": "ZZ", "project_terms": ["acme", term]})
     _assert_stop(*run(root, capsys), "bad project settings", "settings.json")
+
+
+@pytest.mark.parametrize("term", ISSUE_TERMS)
+def test_a_term_outside_the_rule_stops(tree: Path, capsys: pytest.CaptureFixture[str], term: str) -> None:
+    """Review F-020, F-021, F-022 of QS-545: a term the ratchet cannot count as written stops it."""
+    write_settings(tree, {"project_prefix": "ZZ", "project_terms": ["acme", term]})
+    named = f"settings.json: project_terms: {json.dumps(term)} must be printable ASCII"
+    _assert_stop(*run(tree, capsys), "bad project settings", named)
 
 
 @pytest.mark.parametrize("mode", [[], ["--json"]])

@@ -11,8 +11,9 @@ up, and no file outside the baseline may hold a trace.
 What counts:
 
 - a term, in any ASCII case, where no ASCII letter or digit touches it
-  on either side; a space inside a term matches any run of whitespace,
-  line breaks included, and the match counts on the line where it starts;
+  on either side; a space inside a term matches any run of ASCII
+  whitespace, line breaks included, and the match counts on the line
+  where it starts;
 - the prefix, case-sensitive, that no ASCII letter or digit touches, once
   the past-task references ``<prefix>-<digits>`` (counted apart, not
   traces) are taken out of the line (``TaskNames.past_task_reference``).
@@ -166,7 +167,7 @@ def pipeline_files(root: Path) -> list[tuple[str, Part]]:
 
 
 def term_pattern(term: str) -> re.Pattern[str]:
-    """``term`` in any ASCII case, not touched by an ASCII letter or digit, each run of spaces as whitespace."""
+    """``term`` in any ASCII case, not touched by an ASCII letter or digit, each run of spaces as ASCII whitespace."""
     words = r"\s+".join(re.escape(word) for word in re.split(" +", term))
     return re.compile(rf"(?<![A-Za-z0-9]){words}(?![A-Za-z0-9])", re.IGNORECASE | re.ASCII)
 

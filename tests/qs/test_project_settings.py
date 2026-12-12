@@ -522,9 +522,10 @@ def test_the_terms_are_returned_in_file_order(main: Path, monkeypatch: pytest.Mo
         raise AssertionError("a command ran")
 
     monkeypatch.setattr(subprocess, "run", no_call)
-    write_settings(main, {"project_terms": ["widget", "Acme Corp", "acme_x", "w.json", "w9"]})
-    assert _ps().project_terms(main) == ["widget", "Acme Corp", "acme_x", "w.json", "w9"]
-    assert _ps().project_terms(main, lambda text: None) == ["widget", "Acme Corp", "acme_x", "w.json", "w9"]
+    terms = ["widget", "Acme Corp", "acme_x", "w.json", "w9", "a-b c.d/e"]
+    write_settings(main, {"project_terms": terms})
+    assert _ps().project_terms(main) == terms
+    assert _ps().project_terms(main, lambda text: None) == terms
 
 
 @pytest.mark.parametrize(
@@ -572,18 +573,37 @@ def test_a_term_the_caller_calls_the_prefix_is_refused(main: Path) -> None:
     assert ps.project_terms(main) == ["acme", "Zz"]
 
 
-@pytest.mark.parametrize(
-    ("term", "why"),
-    [("17", "holds no ASCII letter"), ("Big  Corp", "a run of whitespace"), ("Big\t Corp", "a run of whitespace")],
-)
-def test_a_refused_term_is_named(main: Path, term: str, why: str) -> None:
-    """Review F-012, F-017: one validation rule, the error names the term."""
+# The terms of the issue the ratchet cannot count as written; test_project_traces.py imports them.
+ISSUE_TERMS = [
+    pytest.param("Big\tCorp", id="tab"),
+    pytest.param("Home\nAssistant", id="newline"),
+    pytest.param("Big\u00a0Corp", id="nbsp"),
+    pytest.param("Big  Corp", id="two-spaces"),
+    pytest.param("545 fix", id="leading-digits"),
+    pytest.param("17", id="digits"),
+    pytest.param("\u00e9nergie", id="non-ascii"),
+]
+_OUTSIDE_THE_RULE = [
+    *ISSUE_TERMS,
+    pytest.param("Acme\x7fCorp", id="del"),
+    pytest.param(".json", id="leading-punctuation"),
+    pytest.param("", id="empty"),
+    pytest.param(" acme", id="leading-space"),
+    pytest.param("acme\n", id="trailing-newline"),
+]
+
+
+@pytest.mark.parametrize("term", _OUTSIDE_THE_RULE)
+def test_a_refused_term_is_named(main: Path, term: str) -> None:
+    """Review F-012, F-017, F-020, F-021, F-022 of QS-545: one rule, the error names the term and the file."""
     ps = _ps()
     path = write_settings(main, {"project_terms": ["acme", term]})
     with pytest.raises(ps.SettingsError) as exc:
         ps.project_terms(main)
-    assert str(exc.value).startswith(f"{path}: project_terms: {json.dumps(term)} ")
-    assert why in str(exc.value)
+    assert str(exc.value) == (
+        f"{path}: project_terms: {json.dumps(term)} must be printable ASCII, start with a letter and separate "
+        "its words with single spaces"
+    )
 
 
 @pytest.mark.real_task_names
