@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "cf2c3a871e09e4ede38b9eaeba2c9564a4252b36",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/agents/concepts/testing-layers.md:86-93",
+      "title": "[discuss] Non-Python change-set paragraph does not cover an unknown change set",
+      "note": "Real but harmless. When the change set is unknown (a git failure), more tests run than the paragraph says, never fewer, and nothing is lost. The reviewer cited lines 1514-1515; the fail-closed branch is at 1511-1512. Decision (tagged [discuss]): keep the paragraph as it is, since the plan scoped it to the usual case, or add a short qualifier such as 'when git can list the change set'.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1511-1512",
+      "reproduces_when": "--impacted on a warm testmon baseline when the git change-set query fails (paths is None): _impacted_extra_test_paths(None) returns tests/qs, tests/test_quality_gate.py and tests/test_dashboard_rendering.py, and quality_gate.py:2341 skips the early exit, so testmon does its full pass",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    }
+  ]
+}
