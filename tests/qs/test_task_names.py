@@ -24,25 +24,46 @@ SCRIPTS_QS = REPO_ROOT / "scripts" / "qs"
 TEMPLATES = SCRIPTS_QS / "agent_templates"
 WORKTREE_SETUP = REPO_ROOT / "scripts" / "worktree-setup.sh"
 
-# The guard's patterns come from task_names.py, the one module that may write the prefix (<prefix>-545 D5). This
-# module builds them at collection, before the autouse fixture of conftest.py puts scripts/qs on sys.path: it
-# puts the path there itself, as test_render_agents.py does (idempotent with the fixture).
+# The guard's patterns come from task_names.py, the one module that may write the prefix (<prefix>-545 D5), fed the
+# setting ``project_prefix`` of the tree they check (<prefix>-548 D2). This module builds them at collection, before
+# the autouse fixture of conftest.py puts scripts/qs on sys.path: it puts the path there itself, as
+# test_render_agents.py does (idempotent with the fixture).
 sys.path.insert(0, str(SCRIPTS_QS))
 
+import project_settings as _project_settings_at_collection  # type: ignore[import-not-found]  # noqa: E402
 import task_names as _task_names_at_collection  # type: ignore[import-not-found]  # noqa: E402
+from launchers.sessions import SESSIONS_DIR_ENV  # type: ignore[import-not-found]  # noqa: E402
 
-_GUARD_NAMES = _task_names_at_collection.TaskNames(_task_names_at_collection.PROJECT_PREFIX)
-# A standalone ``QS``: not part of a longer word (``QSDataHandler``, ``qs-sessions``).
-STANDALONE = _GUARD_NAMES.standalone_prefix()
-# What any guarded file may still write: the harness's own variable ``QS_SESSIONS_DIR`` as a whole identifier
-# (not in ``MY_QS_SESSIONS_DIR``), and a past task (``TaskNames.past_task_reference``). Anything else on either
-# side of a ``<prefix>-<digits>`` makes it part of a name or a path, which is not exempt: ``review_QS-17``,
-# ``branch=QS-17``, ``QS-17:main``, ``.qs/review/QS-17``, ``QS-17.story.md``, ``QS-17.2.md``, ``QS-17.*``,
-# ``QS-17_notes.md``.
-EXEMPT = re.compile(
-    rf"(?<![A-Za-z0-9_]){re.escape(_GUARD_NAMES.prefix)}_SESSIONS_DIR(?![A-Za-z0-9_])"
-    rf"|{_GUARD_NAMES.past_task_reference().pattern}"
-)
+# The default prefix's names, for the tables whose rows write it (<prefix>-548 D10, D11).
+PINNED_NAMES = _task_names_at_collection.TaskNames(_task_names_at_collection.PROJECT_PREFIX)
+
+
+def guard_names(root: Path) -> Any:
+    """The names of the prefix that the setting ``project_prefix`` of the tree ``root`` gives, else of the default
+    prefix — the fallback of ``task_names.names``. Reads ``.qs/settings.json`` through ``project_settings``, runs
+    no git command and sets no state of ``task_names``; raises ``project_settings.SettingsError``, naming the file,
+    on settings that cannot give the prefix."""
+    prefix = _project_settings_at_collection.project_prefix(root)
+    return _task_names_at_collection.TaskNames(prefix or _task_names_at_collection.PROJECT_PREFIX)
+
+
+def guard_patterns(names: Any) -> tuple[re.Pattern[str], re.Pattern[str]]:
+    """``(standalone, exempt)`` for ``names``. ``standalone`` is a standalone ``<prefix>``: not part of a longer
+    word (``<prefix>DataHandler``). ``exempt`` is what any guarded file may still write: the harness's own session
+    variable, the name ``SESSIONS_DIR_ENV`` holds, as a whole identifier; and a past task
+    (``TaskNames.past_task_reference``). Anything else on either side of a ``<prefix>-<digits>`` makes it part of a
+    name or a path, which is not exempt: ``review_<prefix>-17``, ``branch=<prefix>-17``, ``<prefix>-17:main``,
+    ``<prefix>-17.story.md``, ``<prefix>-17.2.md``, ``<prefix>-17_notes.md``."""
+    past = names.past_task_reference()
+    exempt = re.compile(
+        rf"(?<![A-Za-z0-9_]){re.escape(SESSIONS_DIR_ENV)}(?![A-Za-z0-9_])|{past.pattern}",
+        past.flags,
+    )
+    return names.standalone_prefix(), exempt
+
+
+GUARD_NAMES = guard_names(REPO_ROOT)
+PINNED_STANDALONE, PINNED_EXEMPT = guard_patterns(PINNED_NAMES)
 
 
 def _tn() -> Any:
@@ -98,7 +119,7 @@ def test_another_prefix_gives_every_name_with_it() -> None:
         names.branch_glob(),
     ]
     assert all("ZZ" in name for name in built)
-    assert not any(STANDALONE.search(name) for name in built)
+    assert not any(PINNED_NAMES.standalone_prefix().search(name) for name in built)
     assert names.branch(7) == "ZZ_7"
     assert names.story_path(7) == "docs/stories/ZZ-7.story.md"
 
@@ -255,11 +276,95 @@ def test_the_prefix_is_escaped_in_the_guard_patterns() -> None:
     assert names.past_task_reference().findall("A.B-7 AxB-7") == ["A.B-7"]
 
 
+def _same(one: re.Pattern[str], other: re.Pattern[str]) -> bool:
+    return (one.pattern, one.flags) == (other.pattern, other.flags)
+
+
 def test_the_guard_patterns_are_built_from_task_names() -> None:
-    names = _tn().TaskNames(_tn().PROJECT_PREFIX)
-    assert STANDALONE.pattern == names.standalone_prefix().pattern
-    assert EXEMPT.pattern.endswith("|" + names.past_task_reference().pattern)
-    assert EXEMPT.flags == names.past_task_reference().flags
+    """AC-1, AC-10: the guard's patterns are those of the tree's names; the pinned ones, those of the default."""
+    tree = guard_names(REPO_ROOT)
+    assert GUARD_NAMES.prefix == tree.prefix
+    standalone, exempt = guard_patterns(tree)
+    assert not {"STANDALONE", "EXEMPT"} & set(globals()), "every check builds its patterns from its names"
+    assert standalone.pattern == tree.standalone_prefix().pattern
+    assert exempt.pattern.endswith("|" + tree.past_task_reference().pattern)
+    assert exempt.flags == tree.past_task_reference().flags
+    assert PINNED_STANDALONE.pattern == PINNED_NAMES.standalone_prefix().pattern
+    assert _same(PINNED_EXEMPT, guard_patterns(PINNED_NAMES)[1])
+
+
+@pytest.mark.real_task_names
+def test_the_guard_reads_the_prefix_of_the_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """AC-1: the setting of the tree it checks, with no git command and no state left in ``task_names``."""
+    write_settings(tmp_path, {"project_prefix": "AB"})
+    sentinel = object()
+    with monkeypatch.context() as patch:
+        patch.setattr(_task_names_at_collection, "_project", sentinel)
+        _no_git(patch)
+        names = guard_names(tmp_path)
+        assert _task_names_at_collection._project is sentinel
+    assert names.prefix == "AB"
+    assert guard_names(tmp_path).prefix == _tn().names(main=tmp_path).prefix
+
+
+def test_the_guard_falls_back_to_the_default_prefix(tmp_path: Path) -> None:
+    """No settings file, or one without the key: the default prefix, as ``task_names.names`` gives."""
+    assert guard_names(tmp_path).prefix == PINNED_NAMES.prefix
+    write_settings(tmp_path, {"worktrees_dir": "../wt"})
+    assert guard_names(tmp_path).prefix == PINNED_NAMES.prefix
+
+
+def test_the_guard_refuses_settings_that_cannot_give_the_prefix(tmp_path: Path) -> None:
+    path = write_settings(tmp_path, "not json")
+    with pytest.raises(_project_settings_at_collection.SettingsError) as exc:
+        guard_names(tmp_path)
+    assert str(path) in str(exc.value)
+
+
+def test_the_guard_flags_the_prefix_of_its_project(tmp_path: Path) -> None:
+    """AC-2: a project whose prefix is ``AB`` has a guard that checks ``AB``."""
+    write_settings(tmp_path, {"project_prefix": "AB"})
+    path = tmp_path / "some_script.py"
+    path.write_text('x = "AB_" + str(n)\n', encoding="utf-8")
+    assert len(script_offences(path, guard_names(tmp_path))) == 1
+    assert script_offences(path, PINNED_NAMES) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "offends"),
+    [
+        ("AB_12", True),
+        ("# the AB pipeline", True),
+        ("review_AB-17", True),
+        ("AB-17.story.md", True),
+        ("AB_SESSIONS_DIR", True),
+        (f"# AB reads {SESSIONS_DIR_ENV}", True),
+        ("Cites AB-466.", False),
+        ("(AB-17)", False),
+        ("ABDataHandler", False),
+        (f"{PINNED_NAMES.prefix}_12", False),
+    ],
+)
+def test_the_guard_sees_another_prefix(text: str, offends: bool) -> None:
+    """AC-3: the line table, under ``AB``."""
+    assert bool(_offending_lines(text, _task_names_at_collection.TaskNames("AB"))) is offends
+
+
+def test_the_guard_checks_take_the_names() -> None:
+    """AC-3: the template and the shell checks follow the names they are given."""
+    other = _task_names_at_collection.TaskNames("AB")
+    for check in (template_offences, shell_offences):
+        assert check("the AB pipeline", other) == ["the AB pipeline"]
+        assert check("the AB pipeline", PINNED_NAMES) == []
+
+
+def test_the_session_variable_is_exempt_by_its_name() -> None:
+    """AC-4: the harness's own name, as a whole identifier, not one built from the prefix."""
+    exempt = guard_patterns(_task_names_at_collection.TaskNames("AB"))[1]
+    assert exempt.fullmatch(SESSIONS_DIR_ENV)
+    assert not exempt.search("AB_SESSIONS_DIR")
+    assert not exempt.search("MY_" + SESSIONS_DIR_ENV)
+    assert not exempt.search(SESSIONS_DIR_ENV + "_OLD")
 
 
 def test_the_guard_module_collects_on_its_own() -> None:
@@ -278,17 +383,20 @@ def test_the_guard_module_collects_on_its_own() -> None:
 # --------------------------------------------------------------------------- #
 
 
-def _offending_lines(text: str) -> list[tuple[int, str]]:
-    """Every line of ``text`` — code, string, docstring or comment — that holds a standalone ``QS`` once
-    ``EXEMPT`` is removed, with its number."""
-    return [(n, line) for n, line in enumerate(text.splitlines(), 1) if STANDALONE.search(EXEMPT.sub("", line))]
+def _offending_lines(text: str, names: Any = GUARD_NAMES) -> list[tuple[int, str]]:
+    """Every line of ``text`` — code, string, docstring or comment — that holds a standalone prefix of ``names``
+    once its exemptions are removed, with its number."""
+    standalone, exempt = guard_patterns(names)
+    return [(n, line) for n, line in enumerate(text.splitlines(), 1) if standalone.search(exempt.sub("", line))]
 
 
-def script_offences(path: Path) -> list[str]:
+def script_offences(path: Path, names: Any = GUARD_NAMES) -> list[str]:
     """What ``path`` does that only ``task_names.py`` may do, one line each: every line that writes the
     prefix, docstrings and comments included, and every read of ``PROJECT_PREFIX`` or of a ``.prefix``."""
     text = path.read_text(encoding="utf-8")
-    offences = [f"{path.name}:{n}: writes the prefix in {line.strip()[:60]!r}" for n, line in _offending_lines(text)]
+    offences = [
+        f"{path.name}:{n}: writes the prefix in {line.strip()[:60]!r}" for n, line in _offending_lines(text, names)
+    ]
     for node in ast.walk(ast.parse(text)):
         if isinstance(node, ast.ImportFrom) and any(alias.name == "PROJECT_PREFIX" for alias in node.names):
             offences.append(f"{path.name}:{node.lineno}: imports PROJECT_PREFIX")
@@ -366,7 +474,7 @@ def test_no_script_writes_the_prefix() -> None:
 def test_the_script_guard_sees_what_it_must(tmp_path: Path, source: str, offends: bool) -> None:
     path = tmp_path / "some_script.py"
     path.write_text(source + "\n", encoding="utf-8")
-    assert bool(script_offences(path)) is offends
+    assert bool(script_offences(path, PINNED_NAMES)) is offends
 
 
 def test_the_script_guard_lets_render_agents_read_the_prefix(tmp_path: Path) -> None:
@@ -380,16 +488,16 @@ def test_the_script_guard_lets_render_agents_read_the_prefix(tmp_path: Path) -> 
 # --------------------------------------------------------------------------- #
 
 
-def template_offences(text: str) -> list[str]:
-    """Every line of a template, Jinja comments included, that holds a standalone ``QS`` once ``EXEMPT`` is
-    removed."""
-    return [line for _, line in _offending_lines(text)]
+def template_offences(text: str, names: Any = GUARD_NAMES) -> list[str]:
+    """Every line of a template, Jinja comments included, that holds a standalone prefix of ``names`` once its
+    exemptions are removed."""
+    return [line for _, line in _offending_lines(text, names)]
 
 
-def shell_offences(text: str) -> list[str]:
-    """Every line of a shell script, comments included, that holds a standalone ``QS`` once ``EXEMPT`` is
-    removed."""
-    return [line for _, line in _offending_lines(text)]
+def shell_offences(text: str, names: Any = GUARD_NAMES) -> list[str]:
+    """Every line of a shell script, comments included, that holds a standalone prefix of ``names`` once its
+    exemptions are removed."""
+    return [line for _, line in _offending_lines(text, names)]
 
 
 def test_no_template_writes_the_prefix() -> None:
@@ -434,7 +542,7 @@ def test_no_template_writes_the_prefix() -> None:
     ],
 )
 def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
-    assert bool(template_offences(text)) is offends
+    assert bool(template_offences(text, PINNED_NAMES)) is offends
 
 
 @pytest.mark.parametrize(
@@ -465,7 +573,7 @@ def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
     ],
 )
 def test_the_shell_guard_sees_what_it_must(text: str, offends: bool) -> None:
-    assert bool(shell_offences(text)) is offends
+    assert bool(shell_offences(text, PINNED_NAMES)) is offends
 
 
 # --------------------------------------------------------------------------- #

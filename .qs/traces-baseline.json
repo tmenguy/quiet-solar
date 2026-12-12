@@ -70,7 +70,7 @@
   "tests/qs/test_sweep_sessions.py": 6,
   "tests/qs/test_targets.py": 12,
   "tests/qs/test_task_base.py": 19,
-  "tests/qs/test_task_names.py": 146,
+  "tests/qs/test_task_names.py": 132,
   "tests/qs/test_utils.py": 14,
   "tests/qs/test_what_next.py": 14,
   "tests/qs/test_worktree_setup.py": 117
