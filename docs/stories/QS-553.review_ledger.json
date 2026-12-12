@@ -13,6 +13,21 @@
         "F-002": "new",
         "F-003": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "b274ce7b6fb2662617901773f14122e1ffe413c1",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-005": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
     }
   ],
   "findings": [
@@ -32,7 +47,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -47,6 +62,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/project-settings.md:236"
         }
       ]
     },
@@ -66,7 +87,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -81,6 +102,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_project_settings.py:577"
         }
       ]
     },
@@ -100,7 +127,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -115,6 +142,80 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix all 3: 'ASCII whitespace' at doc line 232, line 246 and the project_traces.py docstring"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/project-settings.md:232"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/project-settings.md:246",
+      "title": "'any run of ASCII whitespace' is wider than re.ASCII \\s, which leaves out the separators \\x1c-\\x1f",
+      "note": "Refuted: in the usual sense (C isspace, POSIX [:space:]), 'ASCII whitespace' means exactly the six characters that \\s matches under re.ASCII (project_traces.py:172). \\x1c-\\x1f are control separators; only Python's str.isspace counts them as whitespace. So the wording at project-settings.md:246, project_traces.py:14 and :170 matches the code. A pipeline file with \\x1f between the words of a term is not a scenario the story covers.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/project_traces.py:172",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_project_settings.py:589",
+      "title": "No case of _OUTSIDE_THE_RULE covers a single trailing space (\"acme \")",
+      "note": "No runtime scenario. The suite already covers this case: [\"acme \"] is at tests/qs/test_project_settings.py:544 in test_a_bad_term_list_names_the_tracked_file, which fails if _TERM is loosened to accept a trailing space. Only the exact-message check in _OUTSIDE_THE_RULE does not cover it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
