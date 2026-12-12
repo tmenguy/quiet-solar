@@ -13,6 +13,20 @@
         "F-002": "new",
         "F-003": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "38cb2979e57c925a88a1b7c194cfe18f7fb869ab",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-005": "new",
+        "F-001": "resolved",
+        "F-002": "resolved"
+      }
     }
   ],
   "findings": [
@@ -32,7 +46,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -47,6 +61,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Drop the pair and its two asserts; amend the story's Contract and AC-1"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_task_names.py:65-66 (module-level STANDALONE/EXEMPT gone, only GUARD_NAMES and PINNED_* left); tests/qs/test_task_names.py:288 asserts neither name exists; docs/stories/QS-548.story.md:80 Contract amended (review F-001)"
         }
       ]
     },
@@ -66,7 +86,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -81,6 +101,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Reword rules.md: the rendered-agent check looks only for the default prefix until #547's slice 2 moves it to the sample's prefix and rewrites the sentence"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/rules.md:63-67 now says the rendered-agent check covers the default prefix only, and #547 moves it to the project's prefix"
         }
       ]
     },
@@ -112,6 +138,74 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_task_names.py:65",
+      "title": "[discuss] A valid lowercase or everyday-word prefix (qs, PR, CI) makes the guard fail on the method's own unchanged files",
+      "note": "Real: _PREFIX [A-Za-z][A-Za-z0-9]{0,15} accepts 'qs'/'PR'/'CI', and the guard now follows the tree's prefix. Graded should-fix, not must-fix: quiet-solar uses QS, the story tests AB, and no project with such a prefix exists yet. Decide: (a) restrict the prefix shape, e.g. uppercase and not a word the method's files use, in project_settings._PREFIX and task_names._TASK_DIR_SHAPE together (changes the project_prefix contract); or (b) document in rules.md and project-settings.md that the prefix must not appear as a standalone word in the method's files, and make rules.md's 'Lowercase qs in paths is no trace' sentence conditional on an uppercase prefix; or (c) leave it for #547.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:68",
+      "reproduces_when": "the tree's .qs/settings.json holds {\"project_prefix\": \"qs\"} (or \"PR\", \"CI\"): GUARD_NAMES takes that prefix, and standalone_prefix (task_names.py:132, only ASCII letters and digits count as boundaries) matches 'qs' in 'scripts/qs/' and '.qs/settings.json', and 'PR' in the prose 'the PR', so test_no_script_writes_the_prefix and test_no_template_writes_the_prefix fail on unchanged method files",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/project-settings.md:75",
+      "title": "project-settings.md names only the guard's module as failing at collection on bad settings",
+      "note": "Accurate but harmless: failing at collection is the behaviour D8 intends, and every error names the file. The doc only understates how many modules fail, so it misleads no one into a wrong action.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_render_agents.py:42",
+      "reproduces_when": "the tracked .qs/settings.json is not JSON or holds project_prefix 'A-B': test_render_agents.py also fails to collect through its module-level import of PINNED_STANDALONE",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
