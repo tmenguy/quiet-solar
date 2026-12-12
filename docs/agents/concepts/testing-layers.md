@@ -83,13 +83,14 @@ NON-NEGOTIABLE — and a test-impact subset can never prove it. So the
 guarantee is split: `--impacted` proves *changed lines* locally; the
 **whole-repo 100% gate runs authoritatively in CI** on every PR.
 
-**Non-Python change sets check nothing (QS-290).** A change set with no
-`.py` file exits early and verifies nothing — see
-[project-rules.md](../../workflow/project-rules.md) "Non-Python change
-sets" for the canonical statement and what to run instead.
-Exception (QS-371): a change set touching a lint/type-config or
-translations-source path still runs the CI-mirrored cheap checks — see
-the `check_impacted` docstring.
+**Non-Python change sets (QS-290).** testmon sees only `.py` files, so
+on a warm testmon baseline (the usual case), for a non-Python file
+`--impacted` runs only the tests that step 4 of
+[quality-gate.md](../../workflow/quality-gate.md) "`--impacted`" lists
+for that kind of file. Any other non-Python change, such as
+`config/configuration.jinja` (read by
+`tests/test_config_jinja_rendering.py`), runs no test: run `--quick` on
+the tests that read it.
 
 **Hard limitation — read this.** `--impacted` guarantees the lines you
 *changed* are covered. It does **not** detect coverage lost in

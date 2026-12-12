@@ -8438,9 +8438,10 @@ def test_pool_card_uses_safenumber_for_sensor_reads():
     """Review-fix #01 S3 — AC-6 dedicated test. Pool reads its three
     sensor states via `this._safeNumber(sensor, default)` for
     `targetHours`, `hoursRun`, and `defaultDuration`. This is the
-    hardened family pattern (`project-rules.md`, "Safe numeric coercion
-    (S8, water-boiler)") that guards against `NaN` propagation from
-    degenerate sensor states (`""` / `unknown` / `unavailable`).
+    hardened family pattern (`docs/agents/concepts/dashboard-and-cards.md`,
+    "Hardened JS-card patterns", S8 bullet "Safe numeric coercion") that
+    guards against `NaN` propagation from degenerate sensor states
+    (`""` / `unknown` / `unavailable`).
 
     The test asserts the `_safeNumber(` prefix per variable name but
     does NOT pin the default value — that lets #01 N5 (changing
