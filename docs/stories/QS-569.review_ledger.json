@@ -18,6 +18,26 @@
         "F-007": "new",
         "F-008": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "4196760f6f306d4727e62a444419e06afd2b1c7d",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved"
+      }
     }
   ],
   "findings": [
@@ -37,7 +57,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -52,6 +72,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_render_agents.py:716-726"
         }
       ]
     },
@@ -71,7 +97,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -86,6 +112,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/quality_gate.py:2899-2905"
         }
       ]
     },
@@ -105,7 +137,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -120,6 +152,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: print the seed's failing ids above the hint"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/quality_gate.py:3385-3387"
         }
       ]
     },
@@ -139,7 +177,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -154,6 +192,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/quality-gate.md:86-91"
         }
       ]
     },
@@ -173,7 +217,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -188,6 +232,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: print the tail and stderr in the product pass"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/quality_gate.py:2756-2758"
         }
       ]
     },
@@ -207,7 +257,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -222,6 +272,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix here, with the F-005 change"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/quality_gate.py:2756-2758"
         }
       ]
     },
@@ -287,6 +343,142 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:2756",
+      "title": "The emit-a-failed-pytest-result loop is copied into four steps",
+      "note": "Duplicates: _impacted_extra_tests (quality_gate.py:1712-1716) emits a failed result's detail, then stderr, then failed_ids under one tag; _run_impacted_pass (2756-2760) now repeats it with the tag 'impacted', and _impacted_harness (2100-2102) repeats the detail/stderr part. Fix: a small _emit_failed_run(tag, result) helper used whole by the extra tests and the product pass, and for each run's detail/stderr by the harness run, which keeps its own grouped id loop (2108).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1712-1716",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_quality_gate.py:6626",
+      "title": "A doc_drift parametrize column that is [] in every remaining case",
+      "note": "Simpler: the doc_drift column of test_a_side_failure_fails_a_passing_tail is [] in all four cases (6629-6638). Drop the column and its argument, patch _impacted_doc_drift with return_value=[] (6664), and keep drift.assert_called_once_with(paths) (6670).",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_quality_gate.py:6627-6639",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:3483-3487",
+      "title": "The seed prints the rerun-the-failing-ones hint when no test failed",
+      "note": "Raised from nice-to-have: real, but it needs concurrent seeds or a rejected harness copy, which the story does not claim to handle. The hint then says to rerun failing ids that do not exist, and an agent may fall back to a raw directory run. F-003's case (exit 1 with failing tests) is fixed; this is a different case. Fix: print _HARNESS_HINT only when harness_rc >= 1.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:3483-3487",
+      "reproduces_when": "--seed-testmon where _seed_harness returns (None, 'the seed lock is held') (quality_gate.py:3371-3372), or a harness run that exits 0 with a copy _testmon_env_seeded rejects (3400-3401): the log ends with 'harness: FAIL (<problem>)' and _HARNESS_HINT, with no [seed-testmon] FAILED line above",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/quality_gate.py:669-678",
+      "title": "Hypothetical: a nested pytest summary in captured output would be read as the real one",
+      "note": "Hypothetical: only a failing test whose captured output holds a nested pytest summary at column 0 would trigger it; today's nested-pytest tests capture or prefix that output.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
