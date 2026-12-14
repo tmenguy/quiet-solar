@@ -94,6 +94,25 @@
         "F-020": "duplicate",
         "F-024": "duplicate"
       }
+    },
+    {
+      "n": 4,
+      "head": "6e44b6c5169c9bd930eececf00fe11dfb30075d3",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-041": "new",
+        "F-042": "new",
+        "F-043": "new",
+        "F-044": "new",
+        "F-045": "new",
+        "F-046": "new",
+        "F-047": "new",
+        "F-032": "resolved",
+        "F-037": "resolved"
+      }
     }
   ],
   "findings": [
@@ -1341,7 +1360,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -1356,6 +1375,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/quality_gate.py:1618 (_SCRIPT_GUARD_TESTS holds tests/qs/test_task_names.py, whose test_only_a_main_stops is at tests/qs/test_task_names.py:781); scripts/qs/quality_gate.py:1946 selects it on any scripts/qs/*.py change; docs/workflow/quality-gate.md:133 lists it"
         }
       ]
     },
@@ -1511,7 +1536,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -1526,6 +1551,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: rule 7 also reads ast.Import of tests.qs.<x> (user rule: critical / real gap)"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_project_check_guard.py:264-274 (rule 7 now walks ast.Import of tests.qs.<x> and flags an unmarked importer of a marked module); must-offend case at tests/qs/test_project_check_guard.py:464"
         }
       ]
     },
@@ -1625,6 +1656,244 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-041",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:1616",
+      "title": "_SCRIPT_GUARD_TESTS misses test_project_prefix.py, which also reads every script as text",
+      "note": "Real, but the gap was already on main: test_project_prefix.py was never selected there, and QS-520 F-008 left it for a follow-up. The story's D4 says the selection is 'as today'. What is new is that this round's comment (quality_gate.py:1616) and the story's Decisions line now claim the tuple holds every module that reads all scripts as text, which is wrong. Decision: (a) add tests/qs/test_project_prefix.py to _SCRIPT_GUARD_TESTS, the trigger-name test and quality-gate.md:133 (this widens the selection and the story's Decisions line), or (b) narrow the comment and the story text and leave the module for a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_project_prefix.py:167-174; tests/qs/test_project_prefix.py:287-294; scripts/qs/quality_gate.py:1616-1618",
+      "reproduces_when": "a change set with only a scripts/qs script not in SCRIPT_NAMES / BASE_READERS (e.g. a new scripts/qs/brand_new.py) that adds a require_names( or require_setting( call: _harness_selection gives the three guards and the closure, not test_project_prefix.py; testmon cannot follow its text scan, so --impacted's harness pass is green and CI's Harness tests fails",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-042",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_project_check_guard.py:263",
+      "title": "[discuss] A _paths name reached as an attribute through `import tests.qs.<x>` is not seen by rule 7",
+      "note": "Not must-fix: the Contract for rule 7 (story l. 123-126) is about a name N *imported* from H, and an attribute read through a module alias is not that form. No module in the real tree uses it. Still, the guard misses this route, and the docstring's 'What it does not cover' list does not name it. Decision (tagged [discuss]): (a) flag an attribute read of an exported _paths name on a module bound by `import tests.qs.<x>` / `from tests.qs import <x>`, or (b) list the route among the guard's limits in the docstring and in quality-gate.md.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_project_check_guard.py:264-274 (the Import branch checks only marked/unmarked); tests/qs/test_project_check_guard.py:286-291 (the exported-name check runs only on ImportFrom names); tests/qs/test_project_check_guard.py:229 (rule 5 sees only ast.Name in the module's own paths_names)",
+      "reproduces_when": "unmarked tests/qs/test_a.py has `from tests.qs._paths import HARNESS_SCRIPTS`; unmarked tests/qs/test_b.py has `import tests.qs.test_a as a` and `ROOT = a.HARNESS_SCRIPTS.parent.parent` (or `from tests.qs import test_a` then `test_a.HARNESS_SCRIPTS.parent`): check(root) returns []",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-043",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "tests/qs/test_project_check_guard.py:264",
+      "title": "Dynamic imports (importlib.import_module, __import__) of a marked module get past rule 7 and are not listed as a limit",
+      "note": "Raised from nice-to-have: the scenario is concrete and verified. A static ast guard cannot follow a dynamic import, but its docstring promises a complete list of what it does not cover, and this route is missing from it (F-037 proposed listing it, and the user chose the Import-branch fix instead). Fix: add dynamic imports to the limits in the docstring and in quality-gate.md.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_project_check_guard.py:263-276 (rule 7 looks only at ast.Import / ast.ImportFrom); tests/qs/test_project_check_guard.py:33-47 (the limits list does not mention dynamic imports)",
+      "reproduces_when": "an unmarked tests/qs module calls importlib.import_module(\"tests.qs.test_x_project\") or __import__(\"tests.qs.test_x_project\"), where test_x_project.py is marked: check(root) returns []",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-044",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_project_check_guard.py:267",
+      "title": "The new rule-7 loop rebinds `names`, the _paths aliases rules 4 and 5 read",
+      "note": "No runtime scenario. Nothing after line 267 reads `names`. mypy does not fail either, because pyproject.toml:70 and :77 disable the 'assignment' and 'index' codes. Renaming the variable (e.g. `dotted`) is hygiene only.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-045",
+      "round": 4,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/test_quality_gate.py",
+      "title": "test_a_script_change_selects_every_guard_module is vacuous when the real tree's selection is \"all\"",
+      "note": "The short-circuit is real, but the finding is harmless. The real tree holds 63 tests/qs test modules, and release.py's closure is far below half of them, so the test checks the tuple today. Dropping _SCRIPT_GUARD_TESTS would also fail the tmp_path tests test_below_half_gives_the_modules / test_guard_modules_count_once (tests/test_quality_gate.py:7552), which assert the GUARDS list exactly.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_quality_gate.py:7585-7587; tests/test_quality_gate.py:7552-7555",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-046",
+      "round": 4,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/quality-gate.md:133",
+      "title": "quality-gate.md lists test_task_names.py under \"the prefix and base guards\", and the line runs past the wrap width",
+      "note": "Wording only. The parenthesis still says correctly why each module is selected ('which read every script as text'), so a reader following it does nothing wrong. 'the prefix, main and base guards' plus a re-wrap of line 133 would match quality_gate.py:1616-1617.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/quality-gate.md:132-133",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-047",
+      "round": 4,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_project_check_guard.py:264",
+      "title": "The ast.Import branch of rule 7 may report one offence per alias of the same marked module",
+      "note": "check() reports `sorted(set(_module_offences(...)))`. Two aliases of the same module on one line give the same (lineno, message) tuple, so the duplicate is removed and only one line is reported.",
+      "verdict": "REFUTED",
+      "evidence": "tests/qs/test_project_check_guard.py:301",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "verifier: skip"
