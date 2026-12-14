@@ -1,0 +1,403 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "811ded22e02f999dac2b010c33fbb17d117c043d",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "tests/qs/test_literal_guard.py:85-100",
+      "title": "[discuss] The exempt function region is wider than the contract",
+      "note": "Contracts exempts 'a test function whose decorators hold pytest.mark.default_prefix_values', but _exempt_lines (line 90) exempts any FunctionDef/AsyncFunctionDef with that decorator. That breaks the contract, and no region case covers it. The quality-gate.md text (line 294) and the module docstring say 'a function marked', which is the wider reading. Decide: (a) limit the region to collected test functions (name starting with 'test') and add a region case for a marked non-test function; or (b) change the Contracts entry to 'a function whose decorators hold …', matching the code and quality-gate.md.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_literal_guard.py:90",
+      "reproduces_when": "an unmarked test_*.py module holds a non-test helper (e.g. def _branch(): return '<default prefix>_17') decorated @pytest.mark.default_prefix_values, used by unmarked tests: _exempt_lines exempts its lines and the guard reports nothing",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Reword the contract: the Contracts entry says 'a function whose decorators hold pytest.mark.default_prefix_values', matching the code and quality-gate.md"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_literal_guard.py:64",
+      "title": "_module_marked duplicates the project-check guard's pytestmark parser",
+      "note": "Duplicates: tests/qs/test_project_check_guard.py:91 _declares_mark(tree) already walks tree.body for an Assign/AnnAssign to pytestmark and tests for the mark, or a list/tuple holding it. _module_marked (test_literal_guard.py:64-75) repeats that walk and differs only in the mark names. Give _declares_mark a marks parameter and import it here, or move it to a shared tests/qs/_*.py helper. _holds_mark stays for the decorator and pytest.param regions.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_project_check_guard.py:91",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_literal_guard.py:236",
+      "title": "_tree duplicates the project-check guard's test-tree builder",
+      "note": "Duplicates: tests/qs/test_project_check_guard.py:423 _tree(tmp_path, files) already writes a tests/qs-like root from a {relative path: dedented source} dict. Its extra __init__.py touches change no verdict of the literal guard's region tests: the __init__.py files are empty helpers with no offence, and the one under .hidden is skipped. Share one builder between the two guards.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_project_check_guard.py:423",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_default_prefix_proof_project.py:41",
+      "title": "The proof re-implements the gate's FAILED summary parser",
+      "note": "Duplicates: scripts/qs/quality_gate.py:662 _failed_id_lines(stdout_lines) already returns pytest's FAILED/ERROR summary lines, and only those after the 'short test summary info' separator. The proof's _FAILED regex (line 41) scans the whole stdout, so a captured output line starting with 'FAILED ' becomes failed[0] and is passed to the control run. Import _failed_id_lines, as test_project_check_guard.py:70 imports quality_gate helpers, then keep the FAILED lines and remove the 'FAILED ' prefix and the ' - <message>' suffix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:662",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_literal_guard.py:145",
+      "title": "splitlines numbers lines differently from ast",
+      "note": "Hypothetical: needs a form feed, \\x1c-\\x1e, \\x85 or U+2028/2029 in a tests/qs module, and none has one. Splitting on '\\n' would keep line numbers in step with ast.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_literal_guard.py:83",
+      "title": "A mark on a class is no exemption",
+      "note": "Hypothetical: tests/qs has no test classes, and Contracts names only functions and pytest.param. The guard fails loudly in this case, so nothing slips through.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_literal_guard.py:144",
+      "title": "A UTF-8 BOM crashes the scan",
+      "note": "Hypothetical: no tests/qs module is saved with a BOM. The read is at line 147 (read_text(encoding='utf-8')); 'utf-8-sig' would avoid the crash.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_default_prefix_proof_project.py:38",
+      "title": "FORCE_COLOR or PY_COLORS breaks the FAILED parsing",
+      "note": "Hypothetical: nothing in the repo or CI sets FORCE_COLOR or PY_COLORS. If it were set, the proof would fail loudly ('no test of … failed'), not pass wrongly. Passing --color=no to the nested run (line 118) would remove the risk.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_default_prefix_proof_project.py:38",
+      "title": "A node id holding ' - ' is cut",
+      "note": "Hypothetical: no parametrize id in the part modules contains ' - ', and a cut id would fail the case loudly. C-4's fix touches the same parser.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_default_prefix_proof_project.py:97",
+      "title": "An anchor with a nested call could break the script's syntax",
+      "note": "Hypothetical: today's require_names(...) and names(main=...) call sites contain no nested parentheses. It would only happen after a future refactor.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_default_prefix_proof_project.py:120",
+      "title": "The nested run has no timeout",
+      "note": "Hypothetical: none of the six changed scripts has a polling loop on these paths, so no real change blocks the nested run.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
