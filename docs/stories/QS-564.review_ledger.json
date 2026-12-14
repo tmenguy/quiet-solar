@@ -14,6 +14,20 @@
         "F-003": "new",
         "F-004": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "4f36fa61f5ecc4ea94caf3e2477242fe6dd43c12",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-006": "new",
+        "F-001": "resolved",
+        "F-002": "resolved"
+      }
     }
   ],
   "findings": [
@@ -33,7 +47,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -48,6 +62,18 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "accepted",
+          "note": "duplicate: qs-review-edge-case-hunter (C-2)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: custom_components/quiet_solar/ha_model/charger.py:2815-2819"
         }
       ]
     },
@@ -67,7 +93,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -82,6 +108,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-564.story.md:300-329"
         }
       ]
     },
@@ -147,6 +179,74 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:6656",
+      "title": "[discuss] SOC accumulator cursor freezes for a charger with no power measure once another group charger charged after the cursor",
+      "note": "Traced: charger.py:2550 blocks the group fallback and the charger's own energy is None, so inc is None (charger.py:6656). accumulate_soc_delta then leaves the cursor where it is (car.py:1824-1826). The next window [cursor, now] is longer and still holds the other charge, which stays in the status history for 3 days (device.py:1415). The estimated SOC, and so the constraint value, freezes while the car charges, until the cursor is reset or the history is pruned. Before the PR it did not freeze: the full-window test failed and the group's energy was overcounted instead. D5 covers no-measure chargers, but the story describes the limitation only for delta_begin, the probe window and delta_added. The user must decide: (a) D5 also covers this freeze in estimation mode, and the story's blast radius says so; or (b) advance the cursor on a blocked slice, which drops that slice's energy (under-estimate) instead of freezing; or (c) another fallback for the blocked slice.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/car.py:1824",
+      "reproduces_when": "a group with a group power sensor and dync_group_chargers_only; a QSChargerGeneric charger with no accurate and no secondary power sensor (get_device_real_energy returns None, device.py:1028) charging a car in SOC estimation mode (no SOC sensor, stale API or manual override); a Wallbox/OCPP charger of the same group whose status history shows a charge-enabled state at any moment after soc_integration_cursor",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: document only — the story's blast radius and D5 state that the estimate can stay frozen in estimation mode for a charger with no power sensor at all"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:2804",
+      "title": "Hypothetical: docstring says 'without a status history to read, the instantaneous reading decides', but an empty history with a status sensor and values returns False",
+      "note": "Hypothetical: attach_ha_state_to_probe always seeds one history entry when hass is set (device.py:1283-1284), so an empty history with a status sensor never happens in a real run. 'No status history to read' in the docstring matches the story's D4 meaning (no sensor or no charge-enabled values).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
