@@ -10,7 +10,8 @@ from pathlib import Path
 import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs.conftest import FakeClaude
+from tests.qs._sample import SAMPLE_SETTINGS
+from tests.qs.conftest import FakeClaude, write_settings
 
 SCRIPT = HARNESS_SCRIPTS / "sweep_sessions.py"
 
@@ -36,9 +37,12 @@ def _main(cwd: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixt
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
+    """A main checkout with the sample's ``.qs/settings.json`` (read from disk, no commit): the script run as a child
+    process reads them too."""
     main = tmp_path / "repo"
     main.mkdir()
     subprocess.run(["git", "init", "-q", str(main)], check=True)
+    write_settings(main, SAMPLE_SETTINGS)
     (main / "sub").mkdir()
     return main
 
@@ -48,15 +52,15 @@ def test_the_command_prints_what_it_removed(repo: Path, fake_claude: FakeClaude)
     ghost = {
         "id": "aaaa1111",
         "kind": "background",
-        "name": "QS_42 plan a b",
-        "cwd": str(repo.parent / "repo-worktrees" / "QS_42"),
+        "name": "SMP_42 plan a b",
+        "cwd": str(repo.parent / "repo-worktrees" / "SMP_42"),
     }
     fake_claude.agents([ghost])
     result = _run(repo / "sub")
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
         "listing_error": None,
-        "message": "Removed a session whose worktree is gone: QS_42 plan a b (aaaa1111).",
+        "message": "Removed a session whose worktree is gone: SMP_42 plan a b (aaaa1111).",
     }
     assert ["rm", "aaaa1111"] in fake_claude.calls()
 
@@ -89,15 +93,15 @@ def test_the_warning_comes_before_the_notices(
         "issue": 42,
         "id": "bbbb2222",
         "phase": "implement-task",
-        "title": "QS_42 implem a b",
+        "title": "SMP_42 implem a b",
         "short_name": "a b",
-        "worktree": str(repo.parent / "repo-worktrees" / "QS_42"),
+        "worktree": str(repo.parent / "repo-worktrees" / "SMP_42"),
     }
     assert sessions.append_notice(sessions.sessions_dir(repo), notice)
     fake_claude.agents("{not json")
     message = _main(repo, monkeypatch, capsys)[1]["message"].splitlines()
     assert message[0].startswith("Warning: the running sessions could not be read")
-    assert message[1].startswith("QS_42 implem a b (bbbb2222) was archived on ")
+    assert message[1].startswith("SMP_42 implem a b (bbbb2222) was archived on ")
 
 
 def test_outside_a_repository_is_exit_one(

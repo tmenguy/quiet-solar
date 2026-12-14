@@ -343,7 +343,7 @@ def test_render_warns_on_unbound_facts(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     """QS-357 review-fix #01 S1: warn when the handoff render is task-agnostic
-    (branch does not resolve to a QS_<N> issue) despite a known --issue."""
+    (branch does not resolve to a <prefix>_<N> issue) despite a known --issue."""
     import next_step
     import render_agents
 

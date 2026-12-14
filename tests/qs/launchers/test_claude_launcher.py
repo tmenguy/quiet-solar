@@ -44,28 +44,28 @@ def test_build_payload_unknown_phase_raises() -> None:
 
 
 def test_session_title() -> None:
-    """QS-466 C2: ``QS_<N> <phase word> <short name>``."""
+    """QS-466 C2: ``<prefix>_<N> <phase word> <short name>``."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    assert claude_launcher.session_title(466, "/create-plan", "launch agents auto") == "QS_466 plan launch agents auto"
-    assert claude_launcher.session_title(7, "diagnose-task", "x") == "QS_7 diag x"
-    assert claude_launcher.session_title(7, "implement-setup-task", "x") == "QS_7 implem x"
+    assert claude_launcher.session_title(466, "/create-plan", "launch agents auto") == "SMP_466 plan launch agents auto"
+    assert claude_launcher.session_title(7, "diagnose-task", "x") == "SMP_7 diag x"
+    assert claude_launcher.session_title(7, "implement-setup-task", "x") == "SMP_7 implem x"
 
 
 def test_launch_argv_has_no_model_and_no_permission_flag() -> None:
     """QS-466 C1: the exact argv; no ``--model``, ``--permission-mode`` or skip flag."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    argv = claude_launcher.launch_argv("qs-implement-task", "QS_1 implem a b", "/implement-task")
+    argv = claude_launcher.launch_argv("qs-implement-task", "SMP_1 implem a b", "/implement-task")
     assert argv == [
         "claude",
         "--bg",
         "--agent",
         "qs-implement-task",
         "-n",
-        "QS_1 implem a b",
+        "SMP_1 implem a b",
         "--remote-control",
-        "QS_1 implem a b",
+        "SMP_1 implem a b",
         "Start the implement-task phase.",
     ]
 
@@ -75,7 +75,7 @@ def test_manual_command_quotes_every_part() -> None:
 
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    argv = claude_launcher.launch_argv("qs-test agent's-name", "QS_1 plan it's", "create-plan")
+    argv = claude_launcher.launch_argv("qs-test agent's-name", "SMP_1 plan it's", "create-plan")
     line = claude_launcher.manual_command("/tmp/a dir", argv)
     assert line.startswith("cd '/tmp/a dir' && claude --bg")
     assert shlex.split(line) == ["cd", "/tmp/a dir", "&&", *argv]
@@ -883,7 +883,7 @@ def test_second_clone_is_not_pinned(tmp_path: Path) -> None:
 
     ``utils.is_worktree`` cannot see this: ``get_main_worktree()`` takes no
     ``cwd``, so run from a cwd inside a different repo it reports the other
-    repo's root, and the clone (or even quiet-solar's own main checkout)
+    repo's root, and the clone (or even the project's own main checkout)
     compares unequal → ``True``. A clone's ``.git`` is a *directory*, which
     is what guard 2 now checks.
     """
@@ -1968,7 +1968,7 @@ class _Claude:
         from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
         self.calls: list[tuple[list[str], dict]] = []
-        self.bg = bg if bg is not None else _proc(0, stdout="backgrounded · d689aff2 · QS_466 plan x\n")
+        self.bg = bg if bg is not None else _proc(0, stdout="backgrounded · d689aff2 · SMP_466 plan x\n")
         self.agents = (
             agents if agents is not None else [{"id": "d689aff2", "sessionId": _FULL_ID, "kind": "background"}]
         )
@@ -2000,7 +2000,7 @@ def _proc(code: int, stdout: str = "", stderr: str = "") -> subprocess.Completed
 
 
 def _record(records: Path, issue: int) -> dict:
-    return json.loads((records / f"QS_{issue}.json").read_text(encoding="utf-8"))
+    return json.loads((records / f"SMP_{issue}.json").read_text(encoding="utf-8"))
 
 
 def test_launch_runs_the_background_command_in_the_work_dir(
@@ -2030,9 +2030,9 @@ def test_launch_runs_the_background_command_in_the_work_dir(
         "--agent",
         "qs-create-plan",
         "-n",
-        "QS_466 plan launch agents auto",
+        "SMP_466 plan launch agents auto",
         "--remote-control",
-        "QS_466 plan launch agents auto",
+        "SMP_466 plan launch agents auto",
         "Start the create-plan phase.",
     ]
     assert kwargs["cwd"] == str(work_dir)
@@ -2040,7 +2040,7 @@ def test_launch_runs_the_background_command_in_the_work_dir(
     assert kwargs["timeout"] == 60
     assert payload["launch_error"] is None
     assert payload["message"] == (
-        'Started "QS_466 plan launch agents auto" (session d689aff2). '
+        'Started "SMP_466 plan launch agents auto" (session d689aff2). '
         "It is in the desktop app's sidebar and on the phone.\n"
         "In a terminal: claude attach d689aff2"
     )
@@ -2065,7 +2065,7 @@ def test_a_launch_is_recorded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _
                 "phase": "implement-setup-task",
                 "id": "d689aff2",
                 "session_id": _FULL_ID,
-                "title": "QS_466 implem claude code automatic",
+                "title": "SMP_466 implem claude code automatic",
             }
         ],
     }
@@ -2115,7 +2115,7 @@ def test_a_failed_launch_gives_the_manual_command(
         str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n", launch=True
     )
     assert payload["launch_error"] is not None and error in payload["launch_error"]
-    argv = claude_launcher.launch_argv("qs-create-plan", "QS_5 plan s n", "create-plan")
+    argv = claude_launcher.launch_argv("qs-create-plan", "SMP_5 plan s n", "create-plan")
     assert payload["message"] == (
         f"The session did not start: {payload['launch_error']}\n"
         "It may have started anyway: look for it with claude agents before starting it by hand.\n"
@@ -2138,7 +2138,7 @@ def test_without_launch_nothing_is_started(tmp_path: Path, monkeypatch: pytest.M
     assert payload["phase_agent_pinned"] is True
     assert _settings(work_dir)["agent"] == "qs-create-plan"
     assert payload["launch_error"] is None
-    argv = claude_launcher.launch_argv("qs-create-plan", "QS_5 plan s n", "create-plan")
+    argv = claude_launcher.launch_argv("qs-create-plan", "SMP_5 plan s n", "create-plan")
     assert payload["message"] == (
         "Not started. To start it by hand (such a session is not recorded: archiving it does not stop it):\n"
         f"  {claude_launcher.manual_command(str(work_dir), argv)}"
@@ -2180,18 +2180,18 @@ def test_a_phase_already_running_is_not_started_twice(
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
     from launchers import sessions  # type: ignore[import-not-found]
 
-    path = _record_under_tmp / "QS_6.json"
+    path = _record_under_tmp / "SMP_6.json"
     record = sessions.empty()
     record["short_name"] = "s n"
-    sessions.add_session(record, phase="create-plan", id="old00000", session_id=None, title="QS_6 plan s n")
-    sessions.add_session(record, phase="implement-task", id="d689aff2", session_id=_FULL_ID, title="QS_6 implem s n")
+    sessions.add_session(record, phase="create-plan", id="old00000", session_id=None, title="SMP_6 plan s n")
+    sessions.add_session(record, phase="implement-task", id="d689aff2", session_id=_FULL_ID, title="SMP_6 implem s n")
     sessions.save(path, record)
     fake = _Claude(monkeypatch)
     payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="/implement-task", launch=True)
     assert fake.bg_calls() == []
     assert payload["launch_error"] is None
     assert payload["message"] == (
-        '"QS_6 implem s n" is already running (session d689aff2). Open it and tell it to go on.\n'
+        '"SMP_6 implem s n" is already running (session d689aff2). Open it and tell it to go on.\n'
         "If you archived it, it cannot be opened: remove it with claude rm d689aff2, then start it again."
     )
     assert len(_record(_record_under_tmp, 6)["sessions"]) == 2
@@ -2206,8 +2206,8 @@ def test_a_recorded_session_no_longer_listed_is_started_again(
     from launchers import sessions  # type: ignore[import-not-found]
 
     record = sessions.empty()
-    sessions.add_session(record, phase="create-plan", id="gone0000", session_id=None, title="QS_6 plan s n")
-    sessions.save(_record_under_tmp / "QS_6.json", record)
+    sessions.add_session(record, phase="create-plan", id="gone0000", session_id=None, title="SMP_6 plan s n")
+    sessions.save(_record_under_tmp / "SMP_6.json", record)
     fake = _Claude(monkeypatch)
     claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
     assert len(fake.bg_calls()) == 1
@@ -2228,7 +2228,7 @@ def test_a_session_started_but_not_recorded_says_so(
     else:
         blocker = tmp_path / "blocker"
         blocker.write_text("x")
-        monkeypatch.setattr(sessions, "record_path", lambda _w, _i: blocker / "QS_1.json")
+        monkeypatch.setattr(sessions, "record_path", lambda _w, _i: blocker / "SMP_1.json")
     _Claude(monkeypatch)
     payload = claude_launcher.build_payload(str(tmp_path), 1, "T", next_cmd="create-plan", launch=True)
     assert payload["launch_error"] is None
@@ -2316,8 +2316,8 @@ def test_a_phase_whose_listing_cannot_be_read_is_not_started(
     from launchers import sessions  # type: ignore[import-not-found]
 
     record = sessions.empty()
-    sessions.add_session(record, phase="implement-task", id="d689aff2", session_id=None, title="QS_6 implem s n")
-    sessions.save(_record_under_tmp / "QS_6.json", record)
+    sessions.add_session(record, phase="implement-task", id="d689aff2", session_id=None, title="SMP_6 implem s n")
+    sessions.save(_record_under_tmp / "SMP_6.json", record)
     fake = _Claude(monkeypatch, agents="not a list")
     payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="implement-task", launch=True)
     assert fake.bg_calls() == []
@@ -2352,9 +2352,9 @@ def test_the_other_implement_phase_counts_as_running(
 
     record = sessions.empty()
     sessions.add_session(
-        record, phase="implement-setup-task", id="d689aff2", session_id=_FULL_ID, title="QS_6 implem s n"
+        record, phase="implement-setup-task", id="d689aff2", session_id=_FULL_ID, title="SMP_6 implem s n"
     )
-    sessions.save(_record_under_tmp / "QS_6.json", record)
+    sessions.save(_record_under_tmp / "SMP_6.json", record)
     fake = _Claude(monkeypatch)
     payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="implement-task", launch=True)
     assert fake.bg_calls() == []
@@ -2376,7 +2376,7 @@ def test_the_record_is_locked_during_the_launch(
     held: list[bool] = []
 
     def try_the_lock() -> None:
-        with open(sessions.lock_path(_record_under_tmp / "QS_6.json"), "a") as other:
+        with open(sessions.lock_path(_record_under_tmp / "SMP_6.json"), "a") as other:
             try:
                 fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:

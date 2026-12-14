@@ -19,8 +19,10 @@ from pathlib import Path
 import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
+from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES
 
 SCRIPT = HARNESS_SCRIPTS / "cleanup_worktree.py"
+BRANCH = SAMPLE_NAMES.branch(77)
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -30,17 +32,17 @@ def _git(cwd: Path, *args: str) -> str:
 @pytest.fixture
 def main_and_worktree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
     cfg = tmp_path / "gitconfig"
-    cfg.write_text("[user]\n\tname = T\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n")
+    cfg.write_text(f"[user]\n\tname = T\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = {SAMPLE_BASE}\n")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(cfg))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     main = tmp_path / "repo"
     main.mkdir()
-    _git(main, "init", "-q", "-b", "main")
+    _git(main, "init", "-q", "-b", SAMPLE_BASE)
     (main / "README.md").write_text("x\n")
     _git(main, "add", ".")
     _git(main, "commit", "-q", "-m", "init")
-    work = tmp_path / "repo-worktrees" / "QS_77"
-    _git(main, "worktree", "add", "-q", "-b", "QS_77", str(work))
+    work = tmp_path / "repo-worktrees" / BRANCH
+    _git(main, "worktree", "add", "-q", "-b", BRANCH, str(work))
     return main, work
 
 
@@ -68,10 +70,10 @@ def test_removal_keeps_the_branch(main_and_worktree, monkeypatch, capsys) -> Non
         "branch_deleted": False,
         "branch_delete_error": None,
         "branch_absent": False,
-        "message": "Worktree QS_77 fully cleaned up.",
+        "message": "Worktree SMP_77 fully cleaned up.",
     }
     assert not work.exists()
-    assert "QS_77" in _branches(main)
+    assert BRANCH in _branches(main)
 
 
 def test_launched_from_inside_the_worktree_still_removes_it(main_and_worktree) -> None:
@@ -87,7 +89,7 @@ def test_launched_from_inside_the_worktree_still_removes_it(main_and_worktree) -
     out = json.loads(result.stdout)
     assert out["status"] == "removed", out
     assert not work.exists()
-    assert "QS_77" in _branches(main)
+    assert BRANCH in _branches(main)
 
 
 def test_dir_gone_errors(main_and_worktree, monkeypatch, capsys) -> None:
@@ -118,16 +120,16 @@ def test_m1_refuses_a_subdirectory_of_a_linked_worktree(main_and_worktree, monke
 
 
 def test_m1_refuses_an_unrelated_clone(main_and_worktree, monkeypatch, capsys) -> None:
-    """M1: an unrelated clone that happens to be on QS_N is not registered in this
+    """M1: an unrelated clone that happens to be on the task branch is not registered in this
     repo's worktree list — refuse."""
     main, work = main_and_worktree
     other = main.parent / "unrelated"
     other.mkdir()
-    _git(other, "init", "-q", "-b", "main")
+    _git(other, "init", "-q", "-b", SAMPLE_BASE)
     (other / "a.txt").write_text("x\n")
     _git(other, "add", ".")
     _git(other, "commit", "-q", "-m", "init")
-    _git(other, "checkout", "-q", "-b", "QS_77")
+    _git(other, "checkout", "-q", "-b", BRANCH)
     monkeypatch.chdir(main)  # the process runs from THIS repo's main checkout
     out = _run_main(monkeypatch, capsys, ["--work-dir", str(other), "--issue", "77", "--force"])
     assert out["status"] == "error"
@@ -262,7 +264,7 @@ def test_registered_branch_resolves_symlinked_paths(main_and_worktree, tmp_path)
     via_link = alias / work.name
     assert str(via_link) != str(work)
     kind, branch = cleanup_worktree._registered_branch(main, via_link)
-    assert kind == "branch" and branch == "QS_77"
+    assert kind == "branch" and branch == BRANCH
 
 
 # --- S4 (#04): leftover dir from a partially failed remove is retryable --------
@@ -293,7 +295,7 @@ def test_leftover_dir_after_failed_remove_is_cleaned_on_retry(main_and_worktree,
     )
     common = cleanup_worktree._git_common_dir(main)
     assert common is not None
-    admin = Path(common) / "worktrees" / "QS_77"
+    admin = Path(common) / "worktrees" / BRANCH
     # Recreate exactly the leftover a partial failure would leave: the directory
     # with its original .git file plus a content file, registration dropped and
     # admin dir gone.
@@ -322,7 +324,7 @@ def test_absent_leftover_with_foreign_gitdir_is_refused(main_and_worktree, monke
     )
     work.mkdir(parents=True, exist_ok=True)
     other = main.parent / "elsewhere"
-    (work / ".git").write_text(f"gitdir: {other}/.git/worktrees/QS_77\n")
+    (work / ".git").write_text(f"gitdir: {other}/.git/worktrees/SMP_77\n")
     (work / "keep.txt").write_text("keep\n")
     error = cleanup_worktree.remove_worktree(work)
     assert error is not None and "not a registered linked worktree" in error
@@ -350,7 +352,7 @@ def test_abandoned_gitdir_rejects_a_missing_and_a_directory_dotgit(main_and_work
     assert common is not None
     ours = tmp_path / "ours"
     ours.mkdir()
-    (ours / ".git").write_text(f"gitdir: {common}/worktrees/QS_gone\n")  # admin dir pruned
+    (ours / ".git").write_text(f"gitdir: {common}/worktrees/SMP_gone\n")  # admin dir pruned
     assert cleanup_worktree._abandoned_worktree_gitdir(main, ours) is True
 
 
@@ -366,8 +368,8 @@ def test_mvd_worktree_with_live_admin_dir_is_refused(main_and_worktree, monkeypa
     main, work = main_and_worktree
     monkeypatch.chdir(main)
     (work / "wip.txt").write_text("precious\n")  # uncommitted work we must not lose
-    moved = work.parent / "QS_77_moved"
-    work.rename(moved)  # plain mv: <common>/worktrees/QS_77 admin dir stays live
+    moved = work.parent / "SMP_77_moved"
+    work.rename(moved)  # plain mv: <common>/worktrees/SMP_77 admin dir stays live
     # sanity: the moved path is unregistered, its .git still points into our repo
     assert cleanup_worktree_module()._registered_branch(main, moved)[0] == "absent"
     out = _run_main(monkeypatch, capsys, ["--work-dir", str(moved), "--issue", "77", "--force"])
@@ -392,7 +394,7 @@ def test_abandoned_gitdir_rejects_a_live_admin_dir(main_and_worktree, tmp_path) 
     assert common is not None
     live = tmp_path / "live"
     live.mkdir()
-    (live / ".git").write_text(f"gitdir: {common}/worktrees/QS_77\n")  # QS_77 admin dir is live
+    (live / ".git").write_text(f"gitdir: {common}/worktrees/SMP_77\n")  # its admin dir is live
     assert cleanup_worktree._abandoned_worktree_gitdir(main, live) is False
 
 
@@ -475,7 +477,7 @@ def test_abandoned_gitdir_rejects_missing_empty_and_relative_gitdir(main_and_wor
 
     relative = tmp_path / "relative"
     relative.mkdir()
-    (relative / ".git").write_text("gitdir: ../elsewhere/.git/worktrees/QS_1\n")
+    (relative / ".git").write_text("gitdir: ../elsewhere/.git/worktrees/SMP_1\n")
     assert cleanup_worktree._abandoned_worktree_gitdir(main, relative) is False
 
 
@@ -487,7 +489,7 @@ def test_abandoned_gitdir_false_when_common_dir_is_none(main_and_worktree, tmp_p
     main, _work = main_and_worktree
     d = tmp_path / "ok"
     d.mkdir()
-    (d / ".git").write_text("gitdir: /abs/repo/.git/worktrees/QS_1\n")
+    (d / ".git").write_text("gitdir: /abs/repo/.git/worktrees/SMP_1\n")
     monkeypatch.setattr(cleanup_worktree, "_git_common_dir", lambda mw: None)
     assert cleanup_worktree._abandoned_worktree_gitdir(main, d) is False
 

@@ -2,7 +2,7 @@
 
 ``utils.run`` is patched with a runner that answers ``gh`` itself and passes
 ``git`` on to the real ``utils.run``: a real git repository in ``tmp_path``
-serves the local check. The clock and the sleep are the module's ``_now`` /
+serves the local check: the sample project, on the task branch of issue 485. The clock and the sleep are the module's ``_now`` /
 ``_sleep`` hooks, driven by a fake clock, so no test sleeps.
 """
 
@@ -19,8 +19,10 @@ from typing import Any
 import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
+from tests.qs._sample import SAMPLE_NAMES, make_sample
 
 PR = 485
+BRANCH = SAMPLE_NAMES.branch(PR)
 
 
 # --------------------------------------------------------------------------- #
@@ -50,24 +52,11 @@ class Repo:
 
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
-    """A bare origin and a clone on branch ``QS_485``, pushed; isolated git config."""
-    gitconfig = tmp_path / "gitconfig"
-    gitconfig.write_text("[user]\n\tname = QS Test\n\temail = qs@example.invalid\n[init]\n\tdefaultBranch = main\n")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gitconfig))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
-    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
-        monkeypatch.delenv(key, raising=False)
-    origin = tmp_path / "origin.git"
-    work = tmp_path / "work"
-    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
-    subprocess.run(["git", "clone", "-q", str(origin), str(work)], check=True, capture_output=True)
-    r = Repo(origin=origin, work=work)
-    (work / ".gitignore").write_text("ignored.txt\n")
-    r.git("add", ".gitignore")
-    r.git("commit", "-q", "-m", "base")
-    r.git("checkout", "-q", "-b", "QS_485")
-    r.git("push", "-q", "-u", "origin", "QS_485")
+    """The sample project's origin and main checkout, on the task branch ``SMP_485``, pushed; isolated git config."""
+    sample = make_sample(tmp_path, monkeypatch, files={".gitignore": "ignored.txt\n"})
+    r = Repo(origin=sample.origin, work=sample.main)
+    r.git("checkout", "-q", "-b", BRANCH)
+    r.git("push", "-q", "-u", "origin", BRANCH)
     return r
 
 
@@ -128,7 +117,7 @@ class FakeGh:
             "isDraft": False,
             "mergeable": "MERGEABLE",
             "mergeStateStatus": "CLEAN",
-            "headRefName": "QS_485",
+            "headRefName": BRANCH,
             **fields,
         }
 
@@ -221,7 +210,7 @@ def test_ready_with_has_hooks(env, capsys) -> None:
 def test_ready_when_local_head_is_behind_pr_head(env, capsys) -> None:
     repo, fake, _clock, pr_ready = env
     pr_head = repo.commit("later.txt")
-    repo.git("push", "-q", "origin", "QS_485")
+    repo.git("push", "-q", "origin", BRANCH)
     repo.git("reset", "-q", "--hard", "HEAD~1")
     fake.views = [ok(fake.view(headRefOid=pr_head))]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
@@ -312,7 +301,7 @@ def test_last_reading_never_starts_after_the_deadline(env, capsys, monkeypatch) 
 
 def test_no_checks_reported_is_pending(env, capsys) -> None:
     repo, fake, _clock, pr_ready = env
-    fake.checks = [(1, "", "no checks reported on the 'QS_485' branch")]
+    fake.checks = [(1, "", "no checks reported on the 'SMP_485' branch")]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=15))
     assert (rc, out["status"]) == (4, "pending")
     assert out["checks"]["total"] == 0
@@ -533,11 +522,9 @@ def test_late_failure_keeps_last_verdict(env, capsys) -> None:
 def test_missing_head_is_fetched(env, capsys, tmp_path: Path) -> None:
     repo, fake, _clock, pr_ready = env
     other = tmp_path / "other"
-    subprocess.run(
-        ["git", "clone", "-q", "-b", "QS_485", str(repo.origin), str(other)], check=True, capture_output=True
-    )
+    subprocess.run(["git", "clone", "-q", "-b", BRANCH, str(repo.origin), str(other)], check=True, capture_output=True)
     pr_head = repo.commit("pushed-elsewhere.txt", cwd=other)
-    repo.git("push", "-q", "origin", "QS_485", cwd=other)
+    repo.git("push", "-q", "origin", BRANCH, cwd=other)
     assert subprocess.run(["git", "cat-file", "-e", f"{pr_head}^{{commit}}"], cwd=repo.work).returncode != 0
     fake.views = [ok(fake.view(headRefOid=pr_head))]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))

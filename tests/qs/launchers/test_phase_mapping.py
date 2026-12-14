@@ -2,7 +2,7 @@
 
 Lives in ``scripts/qs/launchers/phases.py`` and is imported by both
 ``claude.py`` and ``next_step.py``. The mapping covers every phase the
-QS pipeline knows about; ``resolve_agent_for_next_cmd`` accepts either
+pipeline knows about; ``resolve_agent_for_next_cmd`` accepts either
 the slash form (``"/create-plan"``) or the bare phase name and raises
 ``ValueError`` for anything it does not know.
 """
@@ -25,7 +25,7 @@ _KNOWN_PHASES = (
 
 
 def test_phase_to_agent_covers_every_known_phase() -> None:
-    """Every QS phase has an entry in the mapping."""
+    """Every phase of the pipeline has an entry in the mapping."""
     from launchers.phases import PHASE_TO_AGENT  # type: ignore[import-not-found]
 
     assert set(PHASE_TO_AGENT) == set(_KNOWN_PHASES)

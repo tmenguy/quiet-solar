@@ -1,0 +1,627 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "28a9f2f37d7c98dc07aec95d11f9402e9ffbfb71",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "0b0765b198a7fe9828d7ad0ff33305e9f2375d2c",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-001": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "349b39f529dc698836af9de73153c55ffd011316",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-015": "duplicate"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_session_guard.py:108-115",
+      "title": "The guard and sweep-sessions fixtures commit without isolating git from the developer's config",
+      "note": "Confirmed: guard (test_session_guard.py:112-114) and repo (test_sweep_sessions.py:43-45) now commit with no HOME/XDG_CONFIG_HOME/GIT_CONFIG_GLOBAL/GIT_CONFIG_NOSYSTEM isolation, unlike git_main (conftest.py:231-249) and make_sample. CI is unaffected, and the situation (a developer's global signing or hooks config) is not one the story claims to handle, so it stays should-fix. Fix: drop the commit (project_settings._tracked_only reads the file from disk, project_settings.py:178-191), or isolate the fixtures as git_main does.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_session_guard.py:114",
+      "reproduces_when": "a developer whose global git config sets commit.gpgsign=true (signer unavailable or prompting) or a core.hooksPath with a failing pre-commit hook runs pytest on tests/qs/test_session_guard.py or tests/qs/test_sweep_sessions.py: git_commit_all (tests/qs/conftest.py:252-271, only user.name/user.email overridden) fails at fixture setup",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_session_guard.py:114 and tests/qs/test_sweep_sessions.py:45: both fixtures write the sample's settings with write_settings and no longer commit; git_commit_all is no longer imported"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_render_agents.py:155",
+      "title": "A past-task reference in a docstring was rewritten to the sample's prefix",
+      "note": "Confirmed (diff: 'QS-519:' became 'SMP-519:'), but it only changes a docstring. No behaviour changes and no AC is breached: K1 lists what may keep QS and does not require it. Graded down to nice-to-have. The fix is to restore 'QS-519:'.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_render_agents.py:155",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_render_agents.py:757",
+      "title": "The rendered-agents leak scan is written four times",
+      "note": "Duplicates: the same comprehension `{name: leaked_prefixes(text, exempt=False) for name, text in texts.items() if leaked_prefixes(text, exempt=False)}` appears at test_render_agents.py:727-731, 756-758, 771-773 and 962-964. Each copy calls leaked_prefixes twice per agent. Replace all four with one module helper, `_leaks(texts) -> {name: found for name, text in texts.items() if (found := leaked_prefixes(text, exempt=False))}`.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_render_agents.py:727-731",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_render_agents.py:611: one helper `_leaks(texts)` with a walrus, called by all four leak checks"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "PR #570 body, AC-10 section",
+      "title": "The PR body gives only part of the ratchet's per-part summary",
+      "note": "Raised to must-fix because AC-10 is not met as written. AC-10 says 'The PR body shows the per-part summary before and after', and project_traces.py prints one line per part (scripts/qs/project_traces.py:361). The body shows only the tests/qs part, and five part lines are missing, the docs/workflow one among them. The code is fine; the fix is to paste the full per-part output for the merge base and for the head into the PR body.",
+      "verdict": "CONFIRMED",
+      "evidence": "PR body, AC-10: \"Before: `tests/qs/**/*.py: 75 files, 1014 traces in 39 files` · prefix 853 · total 1288. After: `tests/qs/**/*.py: 77 files, 404 traces in 24 files` · prefix 247 · total 678.\"",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: PR body, AC-10: \"`python scripts/qs/project_traces.py`, per part, on the merge base (before) and on this PR (after)\" — both blocks list all six part lines (e.g. \"docs/workflow/**/*.md: 14 files, 82 traces in 12 files, 14 past-task references\") plus the prefix, term and total lines"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/_sample.py:131-140",
+      "title": "A files entry for .qs/settings.json can disagree with Sample.settings",
+      "note": "Hypothetical: no caller passes .qs/settings.json in files.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/_sample.py:110-112",
+      "title": "make_sample cannot build a sample whose settings lack a key",
+      "note": "Hypothetical: tests about an absent setting use git_main, as the story intends.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "tests/qs/_sample.py:106",
+      "title": "[discuss] make_sample puts the origin on the overridden base, not on trunk as contract C-1 says",
+      "note": "This breaks the Contracts entry for make_sample (origin `git init --bare -b trunk`, clone on trunk tracking origin/trunk) whenever settings override base_branch. No current caller does this. Decide: (a) keep the contract — always build on trunk (SAMPLE_BASE) and change test_sample.py:87-88; or (b) amend the contract and AC-1 so the origin and clone follow the tracked base, and the Design line 'pushes trunk:<base>' too.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/_sample.py:106",
+      "reproduces_when": "make_sample(root, monkeypatch, settings={\"base_branch\": \"develop\"}): the origin is `init --bare -b develop` (l.131), the clone is checked out on develop (l.135) and pushes develop (l.149), so there is no trunk branch; tests/qs/test_sample.py:87-88 asserts this. A caller that follows Design and pushes trunk:<base> fails",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Amend the contract: origin and clone follow the tracked base; update C-1, AC-1 and the Design line about trunk:<base>; no code change."
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-556.story.md:99-103 (C-1 contract: origin `git init --bare -b <base>`, clone on `<base>` tracking `origin/<base>`), docs/stories/QS-556.story.md:167-170 (World built on trunk, pushes `trunk:<base>`), docs/stories/QS-556.story.md:270-271 (AC-1: on the overridden base when `settings` names one)"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_cleanup_worktree.py:33",
+      "title": "The cleanup-worktree fixture still builds its own git world, without HOME isolation",
+      "note": "Duplicates: make_sample (_sample.py:90) always adds a bare origin and a clone, but main_and_worktree is a repository with no remote. The story's Design (l.176-179) says such a repository 'keeps its shape and takes the sample's names', and this PR did only that (init -b SAMPLE_BASE, branch SMP_77). Replacing the fixture with make_sample is not the planned change. Its GIT_CONFIG_GLOBAL already replaces the developer's ~/.gitconfig, and this fixture shape predates the PR.",
+      "verdict": "REFUTED",
+      "evidence": "tests/qs/test_cleanup_worktree.py:33-46; docs/stories/QS-556.story.md:176-179",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_finish_task.py:1645-1650",
+      "title": "A bad-settings row commits settings with no project_prefix, so its world contradicts the task-branch rule it tests",
+      "note": "Real but latent. The row passes today only because the conftest stub answers SMP while the committed settings say the default prefix: the test's world contradicts itself. It breaks only if the test reads the real names, which the story does not claim to handle. Fix: commit '{\"project_prefix\": \"SMP\", \"base_branch\": \"SMP_12\"}' (or build it from SAMPLE_SETTINGS).",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_finish_task.py:1648",
+      "reproduces_when": "test_a_bad_base_setting_stops_the_finish_before_anything[settings.json-{\"base_branch\": \"SMP_12\"}] run with the in-process names read from the committed file (real_task_names): make_world l.151 commits the raw text with no project_prefix, so the prefix is the default and SMP_12 is a legal base. The row no longer tests the task-branch rule",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_finish_task.py:1643-1644: both settings.json rows are json.dumps({**SAMPLE_SETTINGS, \"base_branch\": ...}), so project_prefix SMP is committed with SAMPLE_NAMES.branch(12)"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_finish_task.py:150",
+      "title": "make_world writes, merges and commits the settings a second time after make_sample",
+      "note": "Simpler: in make_world, add '.qs/settings.json': text (text = settings_text, or json.dumps({**SAMPLE_SETTINGS, **settings})) to the files passed to make_sample, and drop l.150-154. files are applied last in make_sample's single commit (_sample.py:141), and make_sample's own settings stay the sample's, so the origin and main stay on trunk. No test reads the extra 'settings' commit, and this also removes the 'nothing to commit' failure when the text equals the tracked one.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_finish_task.py:150-154; tests/qs/_sample.py:137-142",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_finish_task.py:138-142: the settings text goes into make_sample's files (applied last in its single commit, tests/qs/_sample.py:136-148); the second write/commit/push is gone"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/_sample.py:126",
+      "title": "make_sample describes its git isolation twice",
+      "note": "Simpler: after the monkeypatch loops (l.122-125), os.environ already holds the isolation and lacks _CLEARED, so `env = dict(os.environ)` gives the same dict. The _CLEARED filter and env.update(isolation) on l.126-127 repeat the isolation.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/_sample.py:122-127",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/_sample.py:126: env = dict(os.environ) after the monkeypatch setenv/delenv loops (l.122-125)"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "PR #570 AC-4 comment and count table",
+      "title": "The PR's AC-4 comment and count table are slightly out of date",
+      "note": "Counts are off but nothing is left unclassified. Command 2 matches 4 lines in _gitrepo.py (table says 5) and 5 in test_review_ledger.py (table says 6). Refresh the table and the comment's line numbers before merge.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/_sample.py:124-127",
+      "title": "make_sample does not clear the developer's GIT_AUTHOR_*, GIT_COMMITTER_*, GIT_CONFIG_COUNT/PARAMETERS or GIT_OBJECT_DIRECTORY",
+      "note": "Hypothetical: none of these variables is set in real runs, and no test asserts the author.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/_sample.py:122-127",
+      "title": "A test using both git_main and make_sample depends on fixture order",
+      "note": "Hypothetical: no test combines git_main and make_sample.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/_sample.py:78-81",
+      "title": "Sample.worktrees and Sample.settings ignore a worktrees_dir setting or a files entry for the settings",
+      "note": "Hypothetical: no caller passes worktrees_dir or a files entry for .qs/settings.json. The files half restates F-005 (rejected, default-skip); the worktrees_dir half is new.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-1)"
+        }
+      ]
+    }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "not yet (the user chose not to file it now)"
+    }
+  ]
+}

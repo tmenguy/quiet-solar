@@ -750,7 +750,7 @@ def test_read_open_issues_normalises_state(gh: FakeGitHub) -> None:
 # QS-472 — fenced lines, retitle-and-mark, removing a link
 # ---------------------------------------------------------------------------
 
-MARKER = "> Narrowed to slice 1 — the later slices are its sub-issues (story QS-10, section Split)."
+MARKER = "> Narrowed to slice 1 — the later slices are its sub-issues (story SMP-10, section Split)."
 
 
 def test_fenced_lines_flags_the_delimiter_lines() -> None:
@@ -1077,7 +1077,7 @@ def test_filed_already_adopts_by_title_parent_and_opening(monkeypatch: pytest.Mo
     """Same title, no other parent, the expected first line: lowest first; an unreadable body is returned."""
     import issue_links  # type: ignore[import-not-found]
 
-    bodies = {5: "Slice 2 of QS-1\n\nbrief", 3: "Slice 2 of QS-1", 7: "Other opening", 9: "Slice 2 of QS-1"}
+    bodies = {5: "Slice 2 of SMP-1\n\nbrief", 3: "Slice 2 of SMP-1", 7: "Other opening", 9: "Slice 2 of SMP-1"}
 
     def read_links(number: int) -> dict[str, Any]:
         if number == 11:
@@ -1095,7 +1095,7 @@ def test_filed_already_adopts_by_title_parent_and_opening(monkeypatch: pytest.Mo
         {"number": 11, "title": "T", "parent": None},
     ]
 
-    found, failed = issue_links.filed_already(open_issues, "T", "Slice 2 of QS-1", 1)
+    found, failed = issue_links.filed_already(open_issues, "T", "Slice 2 of SMP-1", 1)
 
     assert found == [3, 5]
     assert [number for number, _exc in failed] == [11]

@@ -20,7 +20,7 @@ from tests.qs._fake_github import FakeGitHub
 
 N = 472
 LABELS = "kind:feature,target:factory"
-MARKER = f"> Narrowed to slice 1 — the later slices are its sub-issues (story QS-{N}, section Split)."
+MARKER = f"> Narrowed to slice 1 — the later slices are its sub-issues (story SMP-{N}, section Split)."
 ROWS = [
     ("1 — Slice one", f"#{N}", "the first part", "—"),
     ("2 — Slice two", "(to file)", "the second part", f"#{N}"),
@@ -51,7 +51,7 @@ def _story(
     table = ["| Slice | Issue | Delivers | Blocked by |", "|---|---|---|---|"]
     table += [f"| {' | '.join(row)} |" for row in (ROWS if rows is None else rows)]
     parts = [
-        "# QS-472 — Original title",
+        "# SMP-472 — Original title",
         "## Task breakdown\n\n1. Something.",
         f"{heading}\n\n{prose}",
         "\n".join(table),
@@ -142,7 +142,7 @@ def test_check_prints_the_parsed_plan_without_any_gh_call(
             "title": "Slice two",
             "labels": ["kind:feature", "target:factory"],
             "body": (
-                f"Slice 2 of QS-{N}\n\n## Why this exists\n\nWhy 2.\n\n## Scope\n\n- scope 2\n\n## Done when\n\n- done 2"
+                f"Slice 2 of SMP-{N}\n\n## Why this exists\n\nWhy 2.\n\n## Scope\n\n- scope 2\n\n## Done when\n\n- done 2"
             ),
             "blocked_by": f"#{N}",
             "issue": None,
@@ -152,7 +152,7 @@ def test_check_prints_the_parsed_plan_without_any_gh_call(
             "title": "Slice three",
             "labels": ["kind:feature", "target:factory"],
             "body": (
-                f"Slice 3 of QS-{N}\n\n## Why this exists\n\nWhy 3.\n\n## Scope\n\n- scope 3\n\n## Done when\n\n- done 3"
+                f"Slice 3 of SMP-{N}\n\n## Why this exists\n\nWhy 3.\n\n## Scope\n\n- scope 3\n\n## Done when\n\n- done 3"
             ),
             "blocked_by": 2,
             "issue": None,
@@ -382,7 +382,7 @@ def test_check_reads_the_story_of_the_issue_by_default(
 
     stories = tmp_path / "docs" / "stories"
     stories.mkdir(parents=True)
-    (stories / f"QS-{N}.story.md").write_text(_story(), encoding="utf-8")
+    (stories / f"SMP-{N}.story.md").write_text(_story(), encoding="utf-8")
 
     assert split_task.main(["--issue", str(N), "--check"]) == 0
     assert json.loads(capsys.readouterr().out)["order"] == [2, 3]
@@ -450,9 +450,9 @@ def test_run_files_the_chain_then_retitles_the_task(
     assert two.labels == ["kind:feature", "target:factory"]
     assert three.labels == ["kind:feature", "target:product"]
     assert two.body == (
-        f"Slice 2 of QS-{N}\n\n## Why this exists\n\nWhy 2.\n\n## Scope\n\n- scope 2\n\n## Done when\n\n- done 2"
+        f"Slice 2 of SMP-{N}\n\n## Why this exists\n\nWhy 2.\n\n## Scope\n\n- scope 2\n\n## Done when\n\n- done 2"
     )
-    assert three.body.startswith(f"Slice 3 of QS-{N}\n\n## Why this exists\n")
+    assert three.body.startswith(f"Slice 3 of SMP-{N}\n\n## Why this exists\n")
     assert (gh.parent_of(500), gh.blockers_of(500)) == (N, [N])
     assert (gh.parent_of(501), gh.blockers_of(501)) == (N, [500])
     # The task changes only once its slices exist, in one PATCH — the only
@@ -640,7 +640,7 @@ def test_started_is_unknown_when_a_first_read_fails(
 def test_a_failed_candidate_read_exits_1_without_a_write(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    gh.add(480, title="Slice three", body=f"Slice 3 of QS-{N}\n", parent=N)
+    gh.add(480, title="Slice three", body=f"Slice 3 of SMP-{N}\n", parent=N)
     gh.explode = {"read:480"}
 
     rc, out = _run(capsys, tmp_path, _story())
@@ -656,7 +656,7 @@ def test_a_filed_slice_is_adopted_by_its_number(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     # Slice 2: closed, no parent (its parent link failed), retitled by hand — its first line says what it is.
-    gh.add(480, title="Renamed by hand", body=f"Slice 2 of QS-{N}\n\ntext\n", state="CLOSED")
+    gh.add(480, title="Renamed by hand", body=f"Slice 2 of SMP-{N}\n\ntext\n", state="CLOSED")
     # Slice 3: its body was rewritten — its title says what it is.
     gh.add(481, title="Slice three", body="Rewritten.\n", parent=N)
 
@@ -677,7 +677,7 @@ def test_a_closed_issue_is_never_the_last_slice(
 ) -> None:
     """Review F-002: the hand-over to a closed last slice would hold nothing."""
     gh.add(600, title="Waits for the task", blocked_by=[N])
-    gh.add(481, title="Slice three", body=f"Slice 3 of QS-{N}\n", parent=N, state="CLOSED", state_reason="NOT_PLANNED")
+    gh.add(481, title="Slice three", body=f"Slice 3 of SMP-{N}\n", parent=N, state="CLOSED", state_reason="NOT_PLANNED")
 
     rc, out = _run(capsys, tmp_path, _filed(_story(), {3: 481}))
 
@@ -693,8 +693,8 @@ def test_a_closed_issue_is_never_the_last_slice(
 def test_a_filed_slice_that_was_itself_split_is_adopted(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    marker_of_480 = "> Narrowed to slice 1 — the later slices are its sub-issues (story QS-480, section Split)."
-    gh.add(480, title="A narrower title", body=f"{marker_of_480}\r\n\r\nSlice 2 of QS-{N}\r\n\r\ntext", parent=N)
+    marker_of_480 = "> Narrowed to slice 1 — the later slices are its sub-issues (story SMP-480, section Split)."
+    gh.add(480, title="A narrower title", body=f"{marker_of_480}\r\n\r\nSlice 2 of SMP-{N}\r\n\r\ntext", parent=N)
 
     rc, out = _run(capsys, tmp_path, _filed(_story(), {2: 480}))
 
@@ -705,10 +705,10 @@ def test_a_filed_slice_that_was_itself_split_is_adopted(
 @pytest.mark.parametrize(
     "setup",
     [
-        {"title": "Slice three", "body": f"Slice 3 of QS-{N}\n", "parent": 467},
+        {"title": "Slice three", "body": f"Slice 3 of SMP-{N}\n", "parent": 467},
         {"title": "Something else", "body": "Something else.\n", "parent": N},
-        {"title": "Slice two", "body": f"Slice 2 of QS-{N}\n", "parent": N},
-        {"title": "Other", "body": "> Narrowed to slice 1 — x\n\nSlice 3 of QS-471\n", "parent": N},
+        {"title": "Slice two", "body": f"Slice 2 of SMP-{N}\n", "parent": N},
+        {"title": "Other", "body": "> Narrowed to slice 1 — x\n\nSlice 3 of SMP-471\n", "parent": N},
     ],
     ids=["another-parent", "not-a-slice", "another-slice", "slice-of-another-task"],
 )
@@ -751,7 +751,7 @@ def test_a_bad_follow_up_pick_stops_before_any_write(
 def test_a_slice_of_the_chain_is_never_a_picked_follow_up(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    gh.add(480, title="Slice two", body=f"Slice 2 of QS-{N}\n", parent=N, blocked_by=[N])
+    gh.add(480, title="Slice two", body=f"Slice 2 of SMP-{N}\n", parent=N, blocked_by=[N])
     prose = PROSE + "\n\nFollow-ups handed over: #480"
 
     rc, out = _run(capsys, tmp_path, _story(prose=prose))
@@ -765,8 +765,8 @@ def test_adoption_by_title_needs_the_first_line(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     gh.add(480, title="Slice two", body="An unrelated issue with the same title.\n")
-    gh.add(481, title="Slice two", body=f"Slice 2 of QS-{N}\n", parent=467)  # another task's child
-    gh.add(482, title="Slice two", body=f"Slice 2 of QS-{N}\n", state="CLOSED")  # not in the open list
+    gh.add(481, title="Slice two", body=f"Slice 2 of SMP-{N}\n", parent=467)  # another task's child
+    gh.add(482, title="Slice two", body=f"Slice 2 of SMP-{N}\n", state="CLOSED")  # not in the open list
 
     rc, out = _run(capsys, tmp_path, _story())
 
@@ -779,7 +779,7 @@ def test_adoption_by_title_takes_the_lowest_number_and_lists_the_others(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     for number in (483, 481, 482):
-        gh.add(number, title="Slice two", body=f"Slice 2 of QS-{N}\n\ntext\n", parent=N if number != 482 else None)
+        gh.add(number, title="Slice two", body=f"Slice 2 of SMP-{N}\n\ntext\n", parent=N if number != 482 else None)
 
     rc, out = _run(capsys, tmp_path, _story())
 
@@ -820,7 +820,7 @@ def test_a_retitle_that_raises_is_recorded(gh: FakeGitHub, capsys: pytest.Captur
 def test_an_adopted_slice_whose_links_cannot_be_read_is_recorded(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path, how: str
 ) -> None:
-    gh.add(480, title="Slice two", body=f"Slice 2 of QS-{N}\n", parent=N, blocked_by=[N])
+    gh.add(480, title="Slice two", body=f"Slice 2 of SMP-{N}\n", parent=N, blocked_by=[N])
     reads = {"count": 0}
     original = gh._on_read
 
@@ -934,7 +934,7 @@ def test_an_adopted_slice_without_a_parent_is_not_handed_over(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     """Blocked by the task, not a sub-issue of it — but a slice of the chain."""
-    gh.add(480, title="Slice two", body=f"Slice 2 of QS-{N}\n", blocked_by=[N])
+    gh.add(480, title="Slice two", body=f"Slice 2 of SMP-{N}\n", blocked_by=[N])
 
     rc, out = _run(capsys, tmp_path, _filed(_story(), {2: 480}))
 
@@ -977,8 +977,8 @@ def test_handover_previews_both_groups_and_writes_nothing(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     _waiting(gh)
-    gh.add(480, title="Slice two", body=f"Slice 2 of QS-{N}\n", blocked_by=[N])
-    gh.add(481, title="Slice three", body=f"Slice 3 of QS-{N}\n", parent=N, blocked_by=[N])
+    gh.add(480, title="Slice two", body=f"Slice 2 of SMP-{N}\n", blocked_by=[N])
+    gh.add(481, title="Slice three", body=f"Slice 3 of SMP-{N}\n", parent=N, blocked_by=[N])
 
     rc, out = _run(capsys, tmp_path, _filed(_story(), {2: 480, 3: 481}), "--handover")
 

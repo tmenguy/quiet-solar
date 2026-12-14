@@ -28,7 +28,7 @@ def test_find_pr_for_branch_found(monkeypatch):
         return result
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    result = find_pr_for_branch("QS_51")
+    result = find_pr_for_branch("SMP_51")
     assert result is not None
     assert result["pr_number"] == 42
     assert result["url"] == "https://github.com/org/repo/pull/42"
@@ -43,7 +43,7 @@ def test_find_pr_for_branch_not_found(monkeypatch):
         return result
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    result = find_pr_for_branch("QS_99")
+    result = find_pr_for_branch("SMP_99")
     assert result is None
 
 
@@ -55,7 +55,7 @@ def test_find_pr_for_branch_gh_error(monkeypatch):
         return result
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    result = find_pr_for_branch("QS_51")
+    result = find_pr_for_branch("SMP_51")
     assert result is None
 
 
@@ -71,7 +71,7 @@ def test_get_changed_files_success(monkeypatch):
         return result
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    result = get_changed_files("main")
+    result = get_changed_files("trunk")
     assert result == ["custom_components/quiet_solar/foo.py", "tests/test_foo.py"]
 
 
@@ -97,7 +97,7 @@ def test_get_changed_files_empty(monkeypatch):
         return result
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    result = get_changed_files("main")
+    result = get_changed_files("trunk")
     assert result == []
 
 
@@ -109,7 +109,7 @@ def test_get_changed_files_git_error(monkeypatch):
         return result
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    result = get_changed_files("main")
+    result = get_changed_files("trunk")
     assert result == []
 
 

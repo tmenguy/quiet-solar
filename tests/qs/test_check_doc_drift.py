@@ -31,6 +31,7 @@ from typing import Any
 import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
+from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES
 from tests.qs.conftest import write_settings
 
 # Module-level constant for the script's path (review-fix #01 N5): a future
@@ -1059,7 +1060,7 @@ def _stale_repo(tmp_path: Path) -> Path:
 
 
 def _write_story(repo: Path, issue: int, body: str) -> Path:
-    story = repo / "docs" / "stories" / f"QS-{issue}.story.md"
+    story = repo / SAMPLE_NAMES.story_path(issue)
     story.parent.mkdir(parents=True, exist_ok=True)
     story.write_text(body, encoding="utf-8")
     return story
@@ -1113,16 +1114,16 @@ def test_story_is_found_from_the_task_branch(tmp_path: Path) -> None:
     _write_story(repo, 34, f"Doc-OK: {DOC} — not concerned\n")
 
     mod = _import_module()
-    assert mod.main(["--repo-root", str(repo), "--branch", "QS_34", "--paths", SOURCE]) == 0
+    assert mod.main(["--repo-root", str(repo), "--branch", SAMPLE_NAMES.branch(34), "--paths", SOURCE]) == 0
     # Another task's story, and a branch that is no task branch, declare nothing.
-    assert mod.main(["--repo-root", str(repo), "--branch", "QS_35", "--paths", SOURCE]) == 1
+    assert mod.main(["--repo-root", str(repo), "--branch", SAMPLE_NAMES.branch(35), "--paths", SOURCE]) == 1
     assert mod.main(["--repo-root", str(repo), "--branch", "harness-simplification", "--paths", SOURCE]) == 1
 
 
 def test_story_is_found_from_the_current_branch(tmp_path: Path) -> None:
     repo = _stale_repo(tmp_path)
     _write_story(repo, 34, f"Doc-OK: {DOC} — not concerned\n")
-    subprocess.run(["git", "init", "-q", "-b", "QS_34", str(repo)], check=True)
+    subprocess.run(["git", "init", "-q", "-b", SAMPLE_NAMES.branch(34), str(repo)], check=True)
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--paths", SOURCE]) == 0
@@ -1133,8 +1134,8 @@ def test_without_a_story_only_a_modified_doc_satisfies(tmp_path: Path, capsys: p
     repo = _stale_repo(tmp_path)
 
     mod = _import_module()
-    assert mod.main(["--repo-root", str(repo), "--branch", "main", "--paths", SOURCE]) == 1
-    assert mod.main(["--repo-root", str(repo), "--branch", "main", "--paths", SOURCE, DOC]) == 0
+    assert mod.main(["--repo-root", str(repo), "--branch", SAMPLE_BASE, "--paths", SOURCE]) == 1
+    assert mod.main(["--repo-root", str(repo), "--branch", SAMPLE_BASE, "--paths", SOURCE, DOC]) == 0
     capsys.readouterr()
 
 
@@ -1146,7 +1147,7 @@ def test_stale_doc_output_names_both_ways_out(tmp_path: Path, capsys: pytest.Cap
     assert mod.main(["--repo-root", str(repo), "--story", str(story), "--paths", SOURCE]) == 1
     out = capsys.readouterr().out
     assert f"update {DOC}" in out
-    assert "docs/stories/QS-12.story.md" in out
+    assert SAMPLE_NAMES.story_path(12) in out
     assert f"Doc-OK: {DOC} — " in out
 
 
@@ -1154,7 +1155,7 @@ def test_missing_story_file_exits_2(tmp_path: Path) -> None:
     repo = _stale_repo(tmp_path)
 
     mod = _import_module()
-    assert mod.main(["--repo-root", str(repo), "--story", "docs/stories/QS-99.story.md", "--paths", SOURCE]) == 2
+    assert mod.main(["--repo-root", str(repo), "--story", SAMPLE_NAMES.story_path(99), "--paths", SOURCE]) == 2
 
 
 def test_json_reports_the_story_and_the_declared_docs(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -1166,19 +1167,20 @@ def test_json_reports_the_story_and_the_declared_docs(tmp_path: Path, capsys: py
     payload = json.loads(capsys.readouterr().out)
     assert payload["stale_docs"] == []
     assert payload["doc_ok"] == [{"doc": DOC, "reason": "not concerned"}]
-    assert payload["story"] == "docs/stories/QS-12.story.md"
+    assert payload["story"] == SAMPLE_NAMES.story_path(12)
 
 
 def test_a_zero_padded_branch_is_read_as_its_number(tmp_path: Path) -> None:
-    """QS-519 F-011: ``QS_007`` is issue 7 here as in every other reader, so its story is ``QS-7.story.md``."""
+    """QS-519 F-011: ``<prefix>_007`` is issue 7 here as in every other reader, so its story is
+    ``<prefix>-7.story.md``."""
     mod = _import_module()
     stories = tmp_path / "docs" / "stories"
     stories.mkdir(parents=True)
-    (stories / "QS-007.story.md").write_text("old form\n", encoding="utf-8")
-    assert mod._find_story(tmp_path, "QS_007") is None
-    (stories / "QS-7.story.md").write_text("story\n", encoding="utf-8")
-    assert mod._find_story(tmp_path, "QS_007") == stories / "QS-7.story.md"
-    assert mod._find_story(tmp_path, "QS_٣") is None
+    (stories / "SMP-007.story.md").write_text("old form\n", encoding="utf-8")
+    assert mod._find_story(tmp_path, "SMP_007") is None
+    (stories / "SMP-7.story.md").write_text("story\n", encoding="utf-8")
+    assert mod._find_story(tmp_path, "SMP_007") == stories / "SMP-7.story.md"
+    assert mod._find_story(tmp_path, "SMP_٣") is None
 
 
 # ---------------------------------------------------------------------------
@@ -1203,7 +1205,7 @@ def test_another_prefix_finds_its_story(tmp_path: Path, capsys: pytest.CaptureFi
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--branch", "ZZ_7", "--paths", SOURCE, "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["story"] == "docs/stories/ZZ-7.story.md"
-    assert mod.main(["--repo-root", str(repo), "--branch", "QS_7", "--paths", SOURCE]) == 1
+    assert mod.main(["--repo-root", str(repo), "--branch", "SMP_7", "--paths", SOURCE]) == 1
 
 
 @pytest.mark.real_task_names
@@ -1221,7 +1223,7 @@ def test_bad_settings_stop_the_story_lookup(tmp_path: Path, capsys: pytest.Captu
 @pytest.mark.real_task_names
 @pytest.mark.parametrize(
     ("branch", "paths", "code"),
-    [("ZZ_7", [], 0), ("main", [SOURCE], 1)],
+    [("ZZ_7", [], 0), (SAMPLE_BASE, [SOURCE], 1)],
     ids=["no-drift", "not-a-task-branch"],
 )
 def test_no_settings_are_read_without_a_story_lookup(

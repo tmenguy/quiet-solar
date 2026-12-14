@@ -17,16 +17,16 @@ def test_run_env_is_merged_over_os_environ(monkeypatch: pytest.MonkeyPatch) -> N
     """``env=`` overlays the given keys on ``os.environ`` — never replaces it."""
     import utils
 
-    monkeypatch.setenv("QS_UTILS_BASE", "kept")
-    monkeypatch.setenv("QS_UTILS_OVERRIDE", "old")
+    monkeypatch.setenv("SAMPLE_UTILS_BASE", "kept")
+    monkeypatch.setenv("SAMPLE_UTILS_OVERRIDE", "old")
     result = utils.run(
         [
             sys.executable,
             "-c",
-            "import os; print(os.environ['QS_UTILS_BASE'], "
-            "os.environ['QS_UTILS_OVERRIDE'], os.environ['QS_UTILS_NEW'])",
+            "import os; print(os.environ['SAMPLE_UTILS_BASE'], "
+            "os.environ['SAMPLE_UTILS_OVERRIDE'], os.environ['SAMPLE_UTILS_NEW'])",
         ],
-        env={"QS_UTILS_OVERRIDE": "new", "QS_UTILS_NEW": "added"},
+        env={"SAMPLE_UTILS_OVERRIDE": "new", "SAMPLE_UTILS_NEW": "added"},
     )
     assert result.stdout.split() == ["kept", "new", "added"]
 
@@ -49,17 +49,17 @@ def test_run_without_env_passes_none(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize(
     ("branch", "expected"),
     [
-        ("QS_369", 369),
-        ("QS_7", 7),
-        ("QS_369_1", None),  # #398: int() accepts "369_1" as 3691
-        ("QS_", None),
-        ("QS_abc", None),
-        ("QS_ 369", None),
-        ("main", None),
+        ("SMP_369", 369),
+        ("SMP_7", 7),
+        ("SMP_369_1", None),  # #398: int() accepts "369_1" as 3691
+        ("SMP_", None),
+        ("SMP_abc", None),
+        ("SMP_ 369", None),
+        ("trunk", None),
     ],
 )
 def test_get_issue_from_branch_accepts_only_pure_digits(branch: str, expected: int | None) -> None:
-    """Only ``QS_<digits>`` names an issue, as in ``quality_gate.py`` (#398)."""
+    """Only ``<prefix>_<digits>`` names an issue, as in ``quality_gate.py`` (#398)."""
     import utils
 
     assert utils.get_issue_from_branch(branch) == expected

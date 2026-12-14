@@ -28,7 +28,7 @@ def test_record_path_is_under_the_git_common_dir(tmp_path: Path, monkeypatch: py
     monkeypatch.delenv("QS_SESSIONS_DIR")
     sessions = _sessions()
     repo = _repo(tmp_path)
-    assert sessions.record_path(str(repo), 466) == (repo / ".git").resolve() / "qs-sessions" / "QS_466.json"
+    assert sessions.record_path(str(repo), 466) == (repo / ".git").resolve() / "qs-sessions" / "SMP_466.json"
 
 
 def test_record_path_is_none_for_a_missing_dir(tmp_path: Path) -> None:
@@ -44,7 +44,7 @@ def test_record_path_is_none_outside_a_repository(tmp_path: Path) -> None:
 
 def test_a_missing_record_is_empty_and_silent(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     sessions = _sessions()
-    assert sessions.load(tmp_path / "QS_1.json") == {"short_name": None, "sessions": []}
+    assert sessions.load(tmp_path / "SMP_1.json") == {"short_name": None, "sessions": []}
     assert sessions.load(None) == {"short_name": None, "sessions": []}
     assert capsys.readouterr().err == ""
 
@@ -63,19 +63,19 @@ def test_a_missing_record_is_empty_and_silent(tmp_path: Path, capsys: pytest.Cap
 )
 def test_an_unreadable_record_counts_as_empty(tmp_path: Path, capsys: pytest.CaptureFixture[str], content: str) -> None:
     sessions = _sessions()
-    path = tmp_path / "QS_1.json"
+    path = tmp_path / "SMP_1.json"
     path.write_text(content, encoding="utf-8")
     record = sessions.load(path)
     assert record == {"short_name": None, "sessions": []}
     assert "warning" in capsys.readouterr().err
     # ... and it is rewritten by the next save.
-    sessions.add_session(record, phase="create-plan", id="abcd1234", session_id=None, title="QS_1 plan x")
+    sessions.add_session(record, phase="create-plan", id="abcd1234", session_id=None, title="SMP_1 plan x")
     assert sessions.save(path, record)
     assert sessions.load(path)["sessions"][0]["id"] == "abcd1234"
 
 
 def test_an_unreadable_file_counts_as_empty(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    path = tmp_path / "QS_1.json"
+    path = tmp_path / "SMP_1.json"
     path.mkdir()  # a directory: reading it raises OSError
     assert _sessions().load(path) == {"short_name": None, "sessions": []}
     assert "cannot be read" in capsys.readouterr().err
@@ -86,7 +86,7 @@ def test_an_unreadable_file_counts_as_empty(tmp_path: Path, capsys: pytest.Captu
 
 def test_save_and_load_round_trip(tmp_path: Path) -> None:
     sessions = _sessions()
-    path = tmp_path / "deep" / "qs-sessions" / "QS_7.json"
+    path = tmp_path / "deep" / "qs-sessions" / "SMP_7.json"
     record = sessions.empty()
     sessions.resolve_short_name(record, "launch agents auto", "ignored")
     sessions.add_session(record, phase="create-plan", id="d689aff2", session_id="d689aff2-full", title="T")
@@ -103,7 +103,7 @@ def test_a_save_that_fails_warns_and_returns_false(tmp_path: Path, capsys: pytes
     sessions = _sessions()
     blocker = tmp_path / "file"
     blocker.write_text("x")
-    assert sessions.save(blocker / "qs-sessions" / "QS_1.json", sessions.empty()) is False
+    assert sessions.save(blocker / "qs-sessions" / "SMP_1.json", sessions.empty()) is False
     assert "could not be written" in capsys.readouterr().err
 
 
@@ -141,7 +141,7 @@ def test_locked_is_exclusive_and_released(tmp_path: Path) -> None:
     import fcntl
 
     sessions = _sessions()
-    path = tmp_path / "deep" / "QS_1.json"
+    path = tmp_path / "deep" / "SMP_1.json"
     with sessions.locked(path):
         with open(sessions.lock_path(path), "a") as other:
             with pytest.raises(BlockingIOError):
@@ -165,7 +165,7 @@ def test_locked_runs_unlocked_when_flock_fails(tmp_path: Path, monkeypatch: pyte
 
     monkeypatch.setattr(sessions.fcntl, "flock", failing_flock)
     ran: list[bool] = []
-    with sessions.locked(tmp_path / "QS_1.json"):
+    with sessions.locked(tmp_path / "SMP_1.json"):
         ran.append(True)
     assert ran == [True]
     assert operations == [fcntl.LOCK_EX]
@@ -183,7 +183,7 @@ def test_a_body_error_propagates_when_flock_fails(tmp_path: Path, monkeypatch: p
 
     monkeypatch.setattr(sessions.fcntl, "flock", failing_flock)
     with pytest.raises(ValueError, match="from the body"):
-        with sessions.locked(tmp_path / "QS_1.json"):
+        with sessions.locked(tmp_path / "SMP_1.json"):
             raise ValueError("from the body")
 
 
@@ -193,7 +193,7 @@ def test_locked_without_a_path_or_a_usable_directory_does_not_lock(tmp_path: Pat
         pass
     blocker = tmp_path / "file"
     blocker.write_text("x")
-    with sessions.locked(blocker / "QS_1.json"):  # the directory cannot be made: no lock, no error
+    with sessions.locked(blocker / "SMP_1.json"):  # the directory cannot be made: no lock, no error
         pass
 
 
@@ -221,7 +221,7 @@ def test_the_sessions_directory_can_be_set(tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.setenv("QS_SESSIONS_DIR", str(chosen))
     repo = _repo(tmp_path)
     assert sessions.sessions_dir(repo) == chosen
-    assert sessions.record_path(repo, 498) == chosen / "QS_498.json"
+    assert sessions.record_path(repo, 498) == chosen / "SMP_498.json"
     assert sessions.write_guard_state(chosen, "abcd1234", "connected")
     assert (chosen / "guard" / "abcd1234").read_text(encoding="utf-8") == "connected"
     assert sessions.append_notice(chosen, _notice())
@@ -351,9 +351,9 @@ def _notice(**changes: object) -> dict:
         "issue": 498,
         "id": "7e61b548",
         "phase": "implement-setup-task",
-        "title": "QS_498 implem ghost sessions sweep",
+        "title": "SMP_498 implem ghost sessions sweep",
         "short_name": "ghost sessions sweep",
-        "worktree": "/x/quiet-solar-worktrees/QS_498",
+        "worktree": "/x/sample-worktrees/SMP_498",
     }
     notice.update(changes)
     return notice
@@ -417,16 +417,16 @@ def test_a_notice_file_that_cannot_be_taken(tmp_path: Path) -> None:
 def test_drop_sessions_keeps_the_rest_of_the_record(tmp_path: Path) -> None:
     """AC-5, in part: the removed ids leave the record; the short name and the other sessions stay."""
     sessions = _sessions()
-    path = tmp_path / "QS_42.json"
+    path = tmp_path / "SMP_42.json"
     record = sessions.empty()
     record["short_name"] = "a b"
     for sid in ("aaaa1111", "bbbb2222", "cccc3333"):
-        sessions.add_session(record, phase="create-plan", id=sid, session_id=None, title=f"QS_42 plan {sid}")
+        sessions.add_session(record, phase="create-plan", id=sid, session_id=None, title=f"SMP_42 plan {sid}")
     sessions.save(path, record)
     sessions.drop_sessions(path, ["aaaa1111", "cccc3333"])
     assert sessions.load(path) == {
         "short_name": "a b",
-        "sessions": [{"phase": "create-plan", "id": "bbbb2222", "session_id": None, "title": "QS_42 plan bbbb2222"}],
+        "sessions": [{"phase": "create-plan", "id": "bbbb2222", "session_id": None, "title": "SMP_42 plan bbbb2222"}],
     }
 
 
@@ -434,11 +434,11 @@ def test_drop_sessions_creates_no_file(tmp_path: Path, capsys: pytest.CaptureFix
     """AC-5, in part: no record, a record that cannot be used, no path: nothing is written, no lock either."""
     sessions = _sessions()
     sessions.drop_sessions(None, ["aaaa1111"])
-    sessions.drop_sessions(tmp_path / "QS_1.json", ["aaaa1111"])
+    sessions.drop_sessions(tmp_path / "SMP_1.json", ["aaaa1111"])
     assert list(tmp_path.iterdir()) == []
-    broken = tmp_path / "QS_2.json"
+    broken = tmp_path / "SMP_2.json"
     broken.write_text("{not json", encoding="utf-8")
     sessions.drop_sessions(broken, ["aaaa1111"])
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["QS_2.json"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["SMP_2.json"]
     assert broken.read_text(encoding="utf-8") == "{not json"
     assert capsys.readouterr().err == ""

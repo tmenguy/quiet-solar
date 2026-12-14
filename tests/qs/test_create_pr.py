@@ -44,7 +44,7 @@ def _make_fake_run(
         seen.append(list(cmd))
         head = cmd[:3]
         if head == GIT_BRANCH:
-            return subprocess.CompletedProcess(cmd, 0, stdout="QS_42\n", stderr="")
+            return subprocess.CompletedProcess(cmd, 0, stdout="SMP_42\n", stderr="")
         if head == GH_PR_LIST:
             return subprocess.CompletedProcess(cmd, 0, stdout="[]", stderr="")
         if head == GIT_PUSH:
@@ -162,7 +162,7 @@ def test_crossing_diff_injects_lane_note(monkeypatch: pytest.MonkeyPatch, capsys
             "scripts/qs/targets.py",
             "custom_components/quiet_solar/solver.py",
             "tests/test_solver.py",
-            "docs/stories/QS-42.story.md",  # neutral — never listed
+            "docs/stories/SMP-42.story.md",  # neutral — never listed
         ],
     )
     _run_main(monkeypatch, fake_run)
@@ -170,7 +170,7 @@ def test_crossing_diff_injects_lane_note(monkeypatch: pytest.MonkeyPatch, capsys
     assert "## Lane note" in body
     assert "custom_components/quiet_solar/solver.py" in body
     assert "tests/test_solver.py" in body
-    assert "docs/stories/QS-42.story.md" not in body
+    assert "docs/stories/SMP-42.story.md" not in body
 
 
 def test_no_crossing_means_no_lane_note(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
@@ -209,7 +209,7 @@ def test_non_dict_issue_json_stops_before_the_push(
     def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
         head = cmd[:3]
         if head == GIT_BRANCH:
-            return subprocess.CompletedProcess(cmd, 0, stdout="QS_42\n", stderr="")
+            return subprocess.CompletedProcess(cmd, 0, stdout="SMP_42\n", stderr="")
         if head == GH_PR_LIST:
             return subprocess.CompletedProcess(cmd, 0, stdout="[]", stderr="")
         if head == GIT_PUSH:
@@ -282,12 +282,13 @@ def _created(seen: list[list[str]]) -> list[str]:
 
 
 def test_the_pr_goes_to_main_by_default(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """AC-1: no ``base:`` label and the shipped setting: ``--base main``, the diff against ``origin/main``."""
+    """AC-1: no ``base:`` label: the project's setting (the sample's ``trunk``) is ``--base`` and the diff is against
+    ``origin/<setting>``."""
     fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"], changed_files=["a.py"])
     _run_main(monkeypatch, fake_run)
     create = _created(seen)
-    assert create[create.index("--base") + 1] == "main"
-    assert ["git", "diff", "--name-only", "origin/main...HEAD"] in seen
+    assert create[create.index("--base") + 1] == "trunk"
+    assert ["git", "diff", "--name-only", "origin/trunk...HEAD"] in seen
 
 
 def test_the_pr_goes_to_the_labelled_base(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

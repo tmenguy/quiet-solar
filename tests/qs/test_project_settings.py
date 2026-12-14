@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from tests.qs._sample import SAMPLE_NAMES
 from tests.qs.conftest import write_settings
 
 
@@ -170,42 +171,42 @@ def test_directory_inside_the_repository(git_main: Path, tmp_path: Path) -> None
     alias.symlink_to(git_main.parent)
     for main in (git_main, alias / "repo"):
         # The main checkout itself, and its .git: refused, each with its own text.
-        itself = ps.unignored_problem(main, main, "QS_0")
-        in_git = ps.unignored_problem(main, main / ".git" / "wt", "QS_0")
+        itself = ps.unignored_problem(main, main, SAMPLE_NAMES.branch(0))
+        in_git = ps.unignored_problem(main, main / ".git" / "wt", SAMPLE_NAMES.branch(0))
         assert itself is not None and "main checkout itself" in itself
         assert in_git is not None and "main checkout's .git" in in_git
-        assert "main checkout's .git" in (ps.unignored_problem(main, main / ".git", "QS_0") or "")
+        assert "main checkout's .git" in (ps.unignored_problem(main, main / ".git", SAMPLE_NAMES.branch(0)) or "")
         # Not ignored: the line to add, from the repository root.
-        problem = ps.unignored_problem(main, main / ".worktrees", "QS_0")
+        problem = ps.unignored_problem(main, main / ".worktrees", SAMPLE_NAMES.branch(0))
         assert problem is not None and "/.worktrees/" in problem
         assert ".gitignore" in problem and ".git/info/exclude" in problem
-        nested = ps.unignored_problem(main, main / "a" / "b", "QS_0")
+        nested = ps.unignored_problem(main, main / "a" / "b", SAMPLE_NAMES.branch(0))
         assert nested is not None and "/a/b/" in nested
 
     (git_main / ".gitignore").write_text("/.worktrees/\n")
     (git_main / ".git" / "info").mkdir(exist_ok=True)
     (git_main / ".git" / "info" / "exclude").write_text("/a/\n")
     for main in (git_main, alias / "repo"):
-        assert ps.unignored_problem(main, main / ".worktrees", "QS_0") is None
-        assert ps.unignored_problem(main, main / "a" / "b", "QS_0") is None
+        assert ps.unignored_problem(main, main / ".worktrees", SAMPLE_NAMES.branch(0)) is None
+        assert ps.unignored_problem(main, main / "a" / "b", SAMPLE_NAMES.branch(0)) is None
 
 
 def test_a_directory_whose_name_starts_with_a_dash(git_main: Path) -> None:
     """F-001: the path is given to git after ``--``, never read as an option."""
     ps = _ps()
-    problem = ps.unignored_problem(git_main, git_main / "-wt", "QS_0")
+    problem = ps.unignored_problem(git_main, git_main / "-wt", SAMPLE_NAMES.branch(0))
     assert problem is not None and "/-wt/" in problem
     (git_main / ".gitignore").write_text("/-wt/\n")
-    assert ps.unignored_problem(git_main, git_main / "-wt", "QS_0") is None
+    assert ps.unignored_problem(git_main, git_main / "-wt", SAMPLE_NAMES.branch(0)) is None
 
 
 def test_a_directory_whose_name_starts_with_a_colon(git_main: Path) -> None:
     """F-024: ``:wt`` is not read as pathspec magic (which would check ``wt``)."""
     ps = _ps()
     (git_main / ".gitignore").write_text("/wt/\n")
-    problem = ps.unignored_problem(git_main, git_main / ":wt", "QS_0")
+    problem = ps.unignored_problem(git_main, git_main / ":wt", SAMPLE_NAMES.branch(0))
     assert problem is not None and "/:wt/" in problem
-    assert ps.unignored_problem(git_main, git_main / "wt", "QS_0") is None
+    assert ps.unignored_problem(git_main, git_main / "wt", SAMPLE_NAMES.branch(0)) is None
 
 
 def test_the_probe_is_the_name_git_is_asked_about(git_main: Path) -> None:
@@ -213,7 +214,7 @@ def test_the_probe_is_the_name_git_is_asked_about(git_main: Path) -> None:
     ps = _ps()
     (git_main / ".gitignore").write_text("/wt/ZZ_*\n")
     assert ps.unignored_problem(git_main, git_main / "wt", "ZZ_0") is None
-    assert ps.unignored_problem(git_main, git_main / "wt", "QS_0") is not None
+    assert ps.unignored_problem(git_main, git_main / "wt", SAMPLE_NAMES.branch(0)) is not None
 
 
 @pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root writes anywhere")
@@ -284,18 +285,20 @@ def test_paths_written_in_another_case(git_main: Path) -> None:
     ps = _ps()
     (git_main / ".gitignore").write_text("/.GIT/wt/\n/wt/\n")
     other_case = git_main.parent / git_main.name.upper()
-    assert "main checkout's .git" in (ps.unignored_problem(git_main, git_main / ".GIT" / "wt", "QS_0") or "")
-    assert "main checkout itself" in (ps.unignored_problem(git_main, other_case, "QS_0") or "")
-    nested = ps.unignored_problem(git_main, other_case / "tasks", "QS_0")
+    assert "main checkout's .git" in (
+        ps.unignored_problem(git_main, git_main / ".GIT" / "wt", SAMPLE_NAMES.branch(0)) or ""
+    )
+    assert "main checkout itself" in (ps.unignored_problem(git_main, other_case, SAMPLE_NAMES.branch(0)) or "")
+    nested = ps.unignored_problem(git_main, other_case / "tasks", SAMPLE_NAMES.branch(0))
     assert nested is not None and "/tasks/" in nested
-    assert ps.unignored_problem(git_main, other_case / "wt", "QS_0") is None
+    assert ps.unignored_problem(git_main, other_case / "wt", SAMPLE_NAMES.branch(0)) is None
 
 
 def test_the_global_excludes_count(git_main: Path) -> None:
     ignore = Path(os.environ["XDG_CONFIG_HOME"]) / "git" / "ignore"
     ignore.parent.mkdir(parents=True)
     ignore.write_text(".wt/\n")
-    assert _ps().unignored_problem(git_main, git_main / ".wt", "QS_0") is None
+    assert _ps().unignored_problem(git_main, git_main / ".wt", SAMPLE_NAMES.branch(0)) is None
 
 
 def test_a_directory_outside_needs_no_git_call(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -305,25 +308,25 @@ def test_a_directory_outside_needs_no_git_call(main: Path, monkeypatch: pytest.M
         raise AssertionError(f"a command ran: {cmd}")
 
     monkeypatch.setattr(ps.subprocess, "run", no_call)
-    assert ps.unignored_problem(main, main.parent / "repo-worktrees", "QS_0") is None
-    assert ps.unignored_problem(main, main.parent / "repo2", "QS_0") is None
-    assert ps.unignored_problem(main, Path("/elsewhere"), "QS_0") is None
+    assert ps.unignored_problem(main, main.parent / "repo-worktrees", SAMPLE_NAMES.branch(0)) is None
+    assert ps.unignored_problem(main, main.parent / "repo2", SAMPLE_NAMES.branch(0)) is None
+    assert ps.unignored_problem(main, Path("/elsewhere"), SAMPLE_NAMES.branch(0)) is None
 
 
 def test_a_check_git_cannot_answer_says_it_failed(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ps = _ps()
     # A real git, in a directory that is no repository: exit 128.
-    problem = ps.unignored_problem(main, main / ".worktrees", "QS_0")
+    problem = ps.unignored_problem(main, main / ".worktrees", SAMPLE_NAMES.branch(0))
     assert problem is not None and "could not check" in problem and "git" in problem
     monkeypatch.setattr(ps.subprocess, "run", lambda cmd, **_k: subprocess.CompletedProcess(cmd, 2, "", ""))
-    problem = ps.unignored_problem(main, main / ".worktrees", "QS_0")
+    problem = ps.unignored_problem(main, main / ".worktrees", SAMPLE_NAMES.branch(0))
     assert problem is not None and "exited 2" in problem
 
     def missing(cmd: list[str], **_k: Any) -> Any:
         raise FileNotFoundError("git")
 
     monkeypatch.setattr(ps.subprocess, "run", missing)
-    problem = ps.unignored_problem(main, main / ".worktrees", "QS_0")
+    problem = ps.unignored_problem(main, main / ".worktrees", SAMPLE_NAMES.branch(0))
     assert problem is not None and "git" in problem
 
 
@@ -331,19 +334,19 @@ def test_a_check_git_cannot_answer_says_it_failed(main: Path, monkeypatch: pytes
 # QS-521 AC-2 — the project's prefix, from the tracked file
 # --------------------------------------------------------------------------- #
 
-GOOD_PREFIXES = ["QS", "zz9", "A", "Ab" + "c" * 14, "x1Y2"]
+GOOD_PREFIXES = ["SMP", "zz9", "A", "Ab" + "c" * 14, "x1Y2"]
 BAD_PREFIXES: list[Any] = [
     None,
     3,
     3.5,
     True,
-    ["QS"],
+    ["SMP"],
     {"a": 1},
     "",
     "7x",
     "a-b",
     "a_b",
-    "QS\n",
+    "SMP\n",
     "Q S",
     "A" * 17,
     "é",
@@ -428,8 +431,8 @@ def test_the_prefix_runs_no_git_command(main: Path, monkeypatch: pytest.MonkeyPa
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("value", ["QS", "ZZ", None, 3, ""])
-@pytest.mark.parametrize("tracked", [None, {"project_prefix": "QS"}])
+@pytest.mark.parametrize("value", ["SMP", "ZZ", None, 3, ""])
+@pytest.mark.parametrize("tracked", [None, {"project_prefix": "SMP"}])
 def test_the_key_in_the_local_file_names_it(main: Path, value: Any, tracked: Any) -> None:
     ps = _ps()
     if tracked is not None:
@@ -734,9 +737,9 @@ def test_a_bad_base_names_the_tracked_file(main: Path, value: Any) -> None:
 
 
 def test_a_task_shaped_setting_is_left_to_task_base(main: Path) -> None:
-    write_settings(main, {"base_branch": "QS_12"})
-    assert _ps().base_problem("QS_12") is None
-    assert _ps().base_branch(main) == "QS_12"
+    write_settings(main, {"base_branch": "SMP_12"})
+    assert _ps().base_problem("SMP_12") is None
+    assert _ps().base_branch(main) == "SMP_12"
 
 
 def test_the_problem_runs_git_only_on_a_plausible_string(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -816,11 +819,11 @@ def test_what_git_cannot_take_is_refused_without_git(monkeypatch: pytest.MonkeyP
 def test_an_extra_check_names_the_tracked_file(main: Path) -> None:
     """Review F-005: the caller's own check runs on the tracked value, its error names the tracked file."""
     ps = _ps()
-    path = write_settings(main, {"base_branch": "QS_12"})
+    path = write_settings(main, {"base_branch": "SMP_12"})
     with pytest.raises(ps.SettingsError) as exc:
         ps.base_branch(main, lambda value: f"{value} is shaped like a task branch")
-    assert str(exc.value) == f"{path}: base_branch: QS_12 is shaped like a task branch"
-    assert ps.base_branch(main, lambda value: None) == "QS_12"
+    assert str(exc.value) == f"{path}: base_branch: SMP_12 is shaped like a task branch"
+    assert ps.base_branch(main, lambda value: None) == "SMP_12"
 
 
 def test_the_extra_check_is_not_run_on_the_default(main: Path) -> None:

@@ -3,7 +3,7 @@ be imported as top-level (``launchers.claude`` etc.), matching how
 ``next_step.py`` and ``setup_task.py`` import them at runtime.
 
 We tear sys.path back down after each test and pop any modules that came in
-from the QS scripts dir, so a single pytest session can both import the
+from the harness's scripts dir, so a single pytest session can both import the
 launcher modules in-process AND subprocess-invoke ``next_step.py`` (which
 runs in its own interpreter and is unaffected).
 """
@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
+from tests.qs._sample import SAMPLE_NAMES
 
 
 @pytest.fixture(autouse=True)
@@ -126,5 +127,5 @@ def _record_under_tmp(
     from launchers import sessions  # type: ignore[import-not-found]
 
     records = tmp_path_factory.mktemp("qs-sessions")
-    monkeypatch.setattr(sessions, "record_path", lambda _work_dir, issue: records / f"QS_{issue}.json")
+    monkeypatch.setattr(sessions, "record_path", lambda _work_dir, issue: records / SAMPLE_NAMES.sessions_record(issue))
     return records

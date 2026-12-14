@@ -17,7 +17,7 @@ It stands in for ``utils.run`` and answers the command families
 - the bulk GraphQL read of every open issue (QS-470 — the query text
   holds ``issues(``), paged by ``page_size``, newest first; its cursor is
   the index of the next issue;
-- ``git ls-remote --heads origin refs/heads/QS_*`` (QS-470), answered
+- ``git ls-remote --heads origin refs/heads/<prefix>_*`` (QS-470), answered
   from ``branches``.
 
 It is **stateful**: a POST adds its link to what the next read returns, a

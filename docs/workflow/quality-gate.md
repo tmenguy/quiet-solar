@@ -202,6 +202,30 @@ one. Its limits:
   from a harness module's `__file__` (`Path(task_names.__file__)`) or a
   root a script exports (`quality_gate.REPO_ROOT`).
 
+**The sample project.** What the harness code run in the pytest process
+sees by default is a sample project, `tests/qs/_sample.py`: prefix
+`SMP`, base `trunk`, product `src/sample/`. The conftest makes the
+in-process `task_names.names` answer the sample's names and
+`task_base.setting` answer `trunk`, with no file read and no git
+command; a test marked `real_task_names` or `real_task_base` reads the
+settings of the repository it is given instead. A test whose code needs
+a real repository builds one with `make_sample` or the `sample` fixture:
+a bare origin on `trunk`, its clone (the main checkout), the sample's
+settings tracked, and git isolated from the developer's configuration
+in the process environment too. Expected names come from `SAMPLE_NAMES`,
+so a script that writes the harness's default prefix or `main` where it
+should read the settings fails a test. The leak checks look for the
+sample's prefix and for the default prefix (`task_names.PROJECT_PREFIX`),
+through `leaked_prefixes` of `tests/qs/test_task_names.py`.
+
+**`default_prefix_values`.** A test, a parametrize case or a module
+whose subject is the harness's default prefix, or a name that holds it
+(the session variable's exemption), and that writes it as a literal,
+carries this marker: on the function, on the case
+(`pytest.param(…, marks=…)`) or as a module-level `pytestmark`. A test
+that only reads `task_names.PROJECT_PREFIX`, to compare with it or to
+look for its leak, stays unmarked.
+
 ## CI
 
 `.github/workflows/pr-quality.yml` runs on every PR, whatever its base
