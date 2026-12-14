@@ -126,19 +126,20 @@ def make_world(
     The main checkout and the origin are on the sample's base; another
     ``base`` is pushed from it. ``settings`` updates the sample's tracked
     ``.qs/settings.json``; ``settings_text``, when given, is that file's raw
-    text. Either is committed and pushed on the sample's base, so the main
-    checkout stays clean.
+    text. Either is in the sample's one commit, as a file, so the main
+    checkout stays clean and on the sample's base.
     """
     root = tmp_path.resolve()
-    sample = make_sample(
-        root,
-        monkeypatch,
-        files={
-            ".gitignore": ".testmondata*\n*.log\n.gate-*\n.rendered\n",
-            "scripts/qs/quality_gate.py": GATE_STUB,
-            "scripts/qs/render_agents.py": RENDER_STUB,
-        },
-    )
+    files = {
+        ".gitignore": ".testmondata*\n*.log\n.gate-*\n.rendered\n",
+        "scripts/qs/quality_gate.py": GATE_STUB,
+        "scripts/qs/render_agents.py": RENDER_STUB,
+    }
+    if settings is not None or settings_text is not None:
+        files[".qs/settings.json"] = (
+            settings_text if settings_text is not None else json.dumps({**SAMPLE_SETTINGS, **(settings or {})})
+        )
+    sample = make_sample(root, monkeypatch, files=files)
     world = World(
         root=root,
         origin=sample.origin,
@@ -147,11 +148,6 @@ def make_world(
         branch=branch,
         base=base,
     )
-    if settings is not None or settings_text is not None:
-        text = settings_text if settings_text is not None else json.dumps({**SAMPLE_SETTINGS, **(settings or {})})
-        (world.main / ".qs" / "settings.json").write_text(text)
-        world.git("commit", "-q", "-am", "settings")
-        world.git("push", "-q", "origin", SAMPLE_BASE)
     if base != SAMPLE_BASE:
         world.git("push", "-q", "origin", f"{SAMPLE_BASE}:{base}")
         world.git("fetch", "-q", "origin")
@@ -1644,8 +1640,8 @@ def test_the_setting_is_protected(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 @pytest.mark.parametrize(
     ("name", "content"),
     [
-        ("settings.json", '{"base_branch": "a..b"}'),
-        ("settings.json", '{"base_branch": "SMP_12"}'),
+        ("settings.json", json.dumps({**SAMPLE_SETTINGS, "base_branch": "a..b"})),
+        ("settings.json", json.dumps({**SAMPLE_SETTINGS, "base_branch": SAMPLE_NAMES.branch(12)})),
         ("settings.local.json", '{"base_branch": "trunk"}'),
     ],
 )

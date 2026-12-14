@@ -123,8 +123,7 @@ def make_sample(
         monkeypatch.setenv(key, value)
     for key in _CLEARED:
         monkeypatch.delenv(key, raising=False)
-    env = {key: value for key, value in os.environ.items() if key not in _CLEARED}
-    env.update(isolation)
+    env = dict(os.environ)
 
     origin = root / "origin.git"
     main = root / "repo"
