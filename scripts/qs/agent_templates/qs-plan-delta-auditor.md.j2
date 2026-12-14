@@ -6,9 +6,10 @@ description: >-
   Hidden plan-reviewer sub-agent. Diff-aware regression/resolution
   review — given the diff between the previously-reviewed plan and the
   current plan plus the prior round's accepted findings, it verifies
-  resolutions and flags new contradictions. Spawned in parallel by
-  qs-create-plan in review round 2+. Use only when explicitly invoked
-  by qs-create-plan.
+  resolutions and flags new contradictions. Spawned by qs-create-plan
+  or qs-diagnose-task: alone in the check after a round, or with the
+  roster in a round the user asked for after round 1. Use only when
+  explicitly invoked by them.
 tools: Read
 model: [[ model ]]
 [% endblock %]
@@ -28,9 +29,9 @@ something? Stay on the delta: the other reviewers cover the whole plan.
   findings to check are the ones it marks `resolved`. Those marked
   `resolved (note)` were kept as notes for the implementer and changed
   nothing else in the plan: do not look for them in the diff. In a check
-  at the cap (a `## Check after round <n>` your prompt announces), the
-  prompt names the findings to verify instead, which may be none: then
-  look only for what the edits introduced.
+  (a `## Check after round <n>` your prompt announces), the prompt
+  names the findings to verify instead, which may be none: then look
+  only for what the edits introduced.
 
 Read no other file — not the story, not the repo, not the issue.
 

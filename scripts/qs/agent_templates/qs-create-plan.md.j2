@@ -74,18 +74,17 @@ they have content: `Out of scope`, `Open questions`, `Follow-ups`,
 [% endif %]
 [% endblock %]
 [% block roster %]
-- `qs-plan-critic`, `qs-plan-concrete-planner`, `qs-plan-dev-proxy` —
-  nothing more;
-- `qs-plan-scope-guardian`, `qs-plan-premise-checker` — the issue body;
+- `qs-plan-concrete-planner` — nothing more;
+[% if target != "factory" %]
+- `qs-plan-dev-proxy` — nothing more;
+[% endif %]
+- `qs-plan-scope-guardian` — the issue body;
 [% if can_split %]
-- `qs-plan-slice-auditor`, in round 1 — the issue body, and the task's
-  `kind` and `target`. It runs again in a later round only when the
-  story's `Split` section appeared or changed since the last review:
+- `qs-plan-slice-auditor`, only when the story has a `Split` section
+  that appeared or changed since the last review, or the user asked
+  about a split — the issue body, and the task's `kind` and `target`.
   `docs/workflow/split.md`, "Review", says how to tell, and what each
   round of a split story records for that;
-[% else %]
-- `qs-plan-slice-auditor`, in round 1 only — the issue body, and the
-  task's `kind` and `target`;
 [% endif %]
 [% endblock %]
 [% block exit %]

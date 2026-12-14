@@ -128,7 +128,7 @@ def _in_order(text: str, fragments: list[str]) -> None:
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_planners_ask_the_next_step_with_a_recommendation(tmp_path: Path, labels: list[str]) -> None:
-    """QS-523 AC-1, AC-2, AC-4, QS-560 AC-1: the next step is one question whose recommendation follows five rules."""
+    """QS-523 AC-1, AC-2, AC-4, QS-572 AC-5: the next step is one question whose recommendation follows three rules."""
     for stem, text in _render(tmp_path, labels).items():
         assert text.index("**Status line.**") < text.index("**Next-step question.**"), stem
         step = collapsed(section(text, "**Next-step question.**", "## REVIEW"))
@@ -141,13 +141,12 @@ def test_planners_ask_the_next_step_with_a_recommendation(tmp_path: Path, labels
             [
                 "1. a `critical` finding is still `open`",
                 "a `discuss` finding is still `open`",
-                "2. the review record holds 3 rounds or more",
-                "3. no round has run yet, or only round 1 has",
-                "4. the last round accepted a `critical` or `redesign` finding",
-                f"{_CONTRACT[stem]} changed since the last round, whatever the cause",
-                "5. otherwise → `Finalize`",
+                "2. no round has run yet → `Review`",
+                "3. otherwise → `Finalize`",
+                "A plan review is one round",
             ],
         )
+        assert "4. " not in step and "3 rounds" not in step and "by itself" not in step, stem
         assert "the story changed since its last review" not in step, stem
         assert "as the status line counts it" not in step, stem
         assert "(recommended)" in step, stem
@@ -159,36 +158,39 @@ def test_planners_ask_the_next_step_with_a_recommendation(tmp_path: Path, labels
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_triage_ends_with_the_next_step_question(tmp_path: Path, labels: list[str]) -> None:
-    """QS-523 AC-3: round 1's `discuss` questions are asked before round 2; every review ends on the question."""
+    """QS-523 AC-3, QS-572 AC-5: a round's `discuss` questions, then the check, then the question; no automatic
+    round 2."""
     for stem, text in _render(tmp_path, labels).items():
         triage = collapsed(section(text, "## TRIAGE", "## FINALIZE"))
         _in_order(
             triage,
             [
-                "When round 1 accepted a `critical` finding",
-                "ask round 1's `discuss` questions",
+                "After the round, ask its `discuss` questions",
+                "run the check when it is due",
+                "No round follows by itself",
                 "next-step question",
             ],
         )
-        assert triage.index("next-step question") > triage.index("When round 1 accepted a `critical` finding"), stem
+        assert "run round 2 right after" not in triage, stem
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_finalize_from_the_question_skips_the_advisory_repeat(tmp_path: Path, labels: list[str]) -> None:
-    """QS-523 AC-7, QS-560 AC-2: the advisory review question follows the next-step rules, and is skipped after a
-    `Finalize` picked from the next-step question."""
+    """QS-523 AC-7, QS-572 AC-5: the advisory review question is asked only when no round has run, and is skipped
+    after a `Finalize` picked from the next-step question; a contract changed at the alignment check runs the check."""
     for stem, text in _render(tmp_path, labels).items():
         advisory = collapsed(section(text, "### Advisory questions", "### Commit and hand off"))
         _in_order(
             advisory,
             [
+                f"{_CONTRACT[stem]} changed at the alignment check, run the check",
                 "picked `Finalize` from the next-step question",
                 "on the current story version",
-                "the next-step rules would recommend `Review`",
-                f"{_CONTRACT[stem]} changed at the alignment check",
+                "When no round has run",
                 "run a review before shipping?",
             ],
         )
+        assert "the cap" not in advisory, stem
         assert "The story changed since its last review" not in advisory, stem
 
 
@@ -217,14 +219,11 @@ def test_a_session_that_did_not_run_the_last_review_counts_the_story_as_changed(
 ) -> None:
     """QS-523 review F-013: a resumed session cannot tell a change from the status line.
 
-    QS-560 AC-1: the next-step rules no longer read the status line; rule 3 reads round 1 from the review record,
-    which a resumed session has too.
+    QS-560 AC-1: the next-step rules no longer read the status line.
     """
     for text in _render(tmp_path, labels).values():
         status = collapsed(section(text, "**Status line.**", "**Next-step question.**"))
         _in_order(status, ["A story never reviewed counts as changed", "did not run the last review"])
-        step = collapsed(section(text, "**Next-step question.**", "## REVIEW"))
-        _in_order(step, ["3. no round has run yet, or only round 1 has", "the review record's `## Round 1`", "4. "])
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
@@ -263,13 +262,44 @@ def test_triage_drops_what_does_not_matter(tmp_path: Path, labels: list[str]) ->
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
-def test_the_check_at_the_cap_is_announced_and_finalize_goes_on(tmp_path: Path, labels: list[str]) -> None:
+def test_the_check_is_announced_and_finalize_goes_on(tmp_path: Path, labels: list[str]) -> None:
     """QS-560 review F-002, F-003: the delta auditor's prompt announces the check, and a check run from FINALIZE
-    goes on to the advisory questions instead of asking the next-step question again."""
+    goes on to the advisory questions instead of asking the next-step question again. QS-572 D5: the check follows
+    any round, not only the third."""
     for stem, text in _render(tmp_path, labels).items():
-        check = collapsed(section(text, "**The check at the cap.**", "## FINALIZE"))
+        check = collapsed(section(text, "**The check.**", "## FINALIZE"))
+        _in_order(check, ["It is due when the last round accepted a `critical` or `redesign` finding"])
+        assert "the cap" not in check, stem
         _in_order(check, ["its prompt announcing the check", "`## Check after round <n>`", "the unified diff"])
         _in_order(
             check,
             ["then ask the next-step question", "for a check run from FINALIZE, go on to the advisory questions"],
         )
+
+
+def _roster(text: str) -> str:
+    return section(text, "A review is always the whole roster", "Each returns ranked findings")
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_the_round_1_roster_follows_the_lane(tmp_path: Path, labels: list[str]) -> None:
+    """QS-572 AC-5: factory plans get two reviewers, product (and unknown) plans the dev proxy too; diagnoses
+    their two; the slice auditor only for a split, never for a bug; no critic, no premise checker."""
+    rendered = _render(tmp_path, labels)
+    plan, diagnosis = _roster(rendered["qs-create-plan"]), _roster(rendered["qs-diagnose-task"])
+    reviewers = set(re.findall(r"^- `(qs-[a-z-]+)`", plan, re.MULTILINE))
+    expected = {"qs-plan-concrete-planner", "qs-plan-scope-guardian", "qs-plan-delta-auditor"}
+    if "target:factory" not in labels:
+        expected.add("qs-plan-dev-proxy")
+    if "kind:bug" not in labels:
+        expected.add("qs-plan-slice-auditor")
+        assert "only when the story has a `Split` section" in collapsed(plan)
+    assert reviewers == expected
+    assert set(re.findall(r"^- `(qs-[a-z-]+)`", diagnosis, re.MULTILINE)) == {
+        "qs-diag-root-cause-skeptic",
+        "qs-diag-fix-minimalist",
+        "qs-plan-delta-auditor",
+    }
+    for text in rendered.values():
+        assert "qs-plan-" + "critic" not in text and "qs-plan-" + "premise" not in text
+        assert "in a round the user asked for after round 1" in collapsed(_roster(text))

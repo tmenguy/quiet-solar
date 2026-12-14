@@ -91,12 +91,12 @@ The planner drives a loop the user steers:
 - **REVIEW** (on demand, offered once per stable version by the
   next-step question: `Finalize`, `Review` or `Keep discussing`, the one
   the planner recommends first, from fixed rules) — the plan reviewers
-  in parallel; see [adversarial-review.md](adversarial-review.md).
-  Round 2 runs by itself, once, when round 1 accepted a `critical`
-  finding. The cap is 3 rounds; past it, a correction is read by the
-  check at the cap, the delta auditor alone
-  ([adversarial-review.md](adversarial-review.md), "What the planner
-  does with the findings").
+  in parallel, the lane's roster; see
+  [adversarial-review.md](adversarial-review.md). A plan review is one
+  round: after it, a correction is read by the check, the delta auditor
+  alone ([adversarial-review.md](adversarial-review.md), "What the
+  planner does with the findings"); a second round runs only on the
+  user's request.
 - **TRIAGE** — the planner accepts, rejects (with a reason) or defers
   each finding itself; only the `discuss` findings that change
   behaviour, scope or a contract go to the user, in one batch (the
@@ -107,9 +107,9 @@ The planner drives a loop the user steers:
 - **FINALIZE** (on the user's go) — the alignment check (closed
   questions: the principle first, then the durable decisions and what the
   plan does in concrete cases; every question offers `Don't care, follow
-  the plan`, which takes the story's choice); if the next-step rules
-  would recommend a review, or critical findings are open, the planner
-  says so and the user decides whether to review again — skipped after a `Finalize`
+  the plan`, which takes the story's choice); if no review has run, or
+  critical findings are open, the planner says so and the user decides
+  whether to review — skipped after a `Finalize`
   picked from the next-step question on the same story version; file the
   split, if any; commit and push the story; start the implement session
   without asking.
@@ -129,9 +129,9 @@ record and `.qs/explain/`.
 `.qs/`, `docs/`, `.github/`, the harness tests (`tests/qs/`,
 `tests/test_quality_gate.py`), top-level config and the story. The
 review ledger is written only by `review_ledger.py`.
-**Output**: a PR (summary, quality checklist, risk assessment), reviewed
-and fixed, its follow-ups offered, and one PR comment summarising the
-review.
+**Output**: a PR (summary, the `Fixes #` line and the story link — no
+evidence: [rules.md](rules.md) "Pull requests"), reviewed and fixed,
+its follow-ups offered, and one PR comment summarising the review.
 **Next phase**: none — the finish runs inside this session.
 
 1. Read the story. When the branch already has an open PR, go straight
@@ -151,7 +151,8 @@ review.
    asking.
 5. The review loop: repeat `review_ledger.py next-round` and do its
    action, as [adversarial-review.md](adversarial-review.md) "The
-   code-review loop" describes. The agent conducts: it never reviews the
+   code-review loop" describes — for a factory task, round 1 and at
+   most a check of its must-fix fixes ("The factory loop"). The agent conducts: it never reviews the
    code or judges a finding itself; the reviewers report, the finding
    verifier grades, the script decides, the user settles what is theirs.
    A fix that would change a `Contracts` entry or an acceptance criterion

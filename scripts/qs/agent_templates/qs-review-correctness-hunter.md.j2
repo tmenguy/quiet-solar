@@ -142,8 +142,7 @@ severity section — the finding verifier grades the final severity.
 - Report under `#### must-fix` or `#### should-fix` only: the verifier
   gives a verdict to both, and grades.
 - Do not search for unhandled input boundaries one by one
-  (`qs-review-edge-case-hunter` does), for bugs visible without the repo
-  (`qs-review-blind-hunter` does), or for broken rules and duplicates
+  (`qs-review-edge-case-hunter` does), or for broken rules and duplicates
   (`qs-review-fit-auditor` does). A defect of those kinds that you see
   while tracing the code is still reported, provided it can carry a
   `Reproduces when:` line.

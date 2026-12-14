@@ -24,18 +24,15 @@ _EFFORT_LEVELS = {"low", "medium", "high", "xhigh", "max"}
 _CLAUDE_ALIASES = {"opus", "fable", "sonnet", "haiku"}
 
 _FLAT_TABLE = [
-    ("qs-plan-critic", "deep"),
     ("qs-plan-concrete-planner", "deep"),
     ("qs-plan-dev-proxy", "deep"),
     ("qs-plan-scope-guardian", "frontier"),
-    ("qs-plan-premise-checker", "deep"),
     ("qs-plan-delta-auditor", "light"),
     ("qs-plan-slice-auditor", "deep"),
     ("qs-diag-root-cause-skeptic", "deep"),
     ("qs-diag-fix-minimalist", "frontier"),
     ("qs-implement-task", "deep"),
     ("qs-implement-setup-task", "deep"),
-    ("qs-review-blind-hunter", "deep"),
     ("qs-review-edge-case-hunter", "deep"),
     ("qs-review-correctness-hunter", "deep"),
     ("qs-review-fit-auditor", "frontier"),

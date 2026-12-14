@@ -1,9 +1,10 @@
-"""Tests for ``scripts/qs/create_pr.py`` — the Lane note (QS-332 B5).
+"""Tests for ``scripts/qs/create_pr.py`` — the PR body and the Lane note (QS-332 B5).
 
 Machine-owned, no agent involvement: a cross-target diff injects a
 ``## Lane note`` section recomputed from ``targets.classify`` — never
 relayed from gate output. The PR body always holds ``Fixes #<issue>``
-and never a ``Refs`` line of the script's own (QS-473 C6).
+and the story link, and never a ``Refs`` line of the script's own
+(QS-473 C6), nor a ticked check (QS-572 D15).
 """
 
 from __future__ import annotations
@@ -13,6 +14,8 @@ import subprocess
 from typing import Any
 
 import pytest
+
+from tests.qs._sample import SAMPLE_NAMES
 
 PR_URL = "https://github.com/tmenguy/quiet-solar/pull/99\n"
 
@@ -79,52 +82,62 @@ def _run_main(monkeypatch: pytest.MonkeyPatch, fake_run, argv: list[str] | None 
     monkeypatch.setattr(utils, "run", fake_run)
     monkeypatch.setattr(
         "sys.argv",
-        ["create_pr.py", "--title", "t", "--summary", "- s", "--risk", "LOW", *(argv or [])],
+        ["create_pr.py", "--title", "t", "--summary", "- s", *(argv or [])],
     )
     create_pr.main()
 
 
-def _expected_plain_body() -> str:
-    """Today's body, byte-for-byte, for issue 42 / summary '- s' / risk LOW."""
-    risk_lines = [
-        "- [ ] CRITICAL (solver, constraints, charger budgeting)",
-        "- [ ] HIGH (load base, constants, orchestration)",
-        "- [ ] MEDIUM (device-specific: car, person, battery, solar)",
-        "- [x] LOW (platforms, UI, docs)",
-    ]
+def _expected_plain_body(issue: int = 42) -> str:
+    """The body, byte-for-byte, for ``issue`` / summary '- s': the summary, the issue and story lines, the footer."""
     return f"""## Summary
 - s
 
-Fixes #42
-
-## Testing
-- [x] Tests added/updated for new behavior
-- [x] 100% coverage verified
-- [x] No flaky tests introduced
-
-## Code quality
-- [x] Ruff passes (lint + format)
-- [x] MyPy passes
-- [x] No new `# type: ignore` or `noqa` without justification
-
-## Risk assessment
-{chr(10).join(risk_lines)}
+Fixes #{issue}
+Story: {SAMPLE_NAMES.story_path(issue)}
 
 ---
 Generated with [Claude Code](https://claude.com/claude-code)"""
 
 
-def test_no_crossing_body_is_byte_identical_to_today(
+def test_no_crossing_body_is_the_summary_and_the_links(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """QS-572 AC-4: no testing, code-quality or risk section; the output has no ``risks``."""
     fake_run, seen = _make_fake_run(
         issue_body="plain brief",
         issue_labels=["kind:feature", "target:factory"],
         changed_files=["scripts/qs/targets.py", "docs/workflow/lanes/bug-product.md"],
     )
     _run_main(monkeypatch, fake_run)
-    assert _created_body(seen) == _expected_plain_body()
-    assert json.loads(capsys.readouterr().out)["pr_number"] == 99
+    body = _created_body(seen)
+    assert body == _expected_plain_body()
+    assert "[x]" not in body and "Risk" not in body
+    out = json.loads(capsys.readouterr().out)
+    assert out["pr_number"] == 99 and "risks" not in out
+
+
+def test_the_story_line_follows_the_issue_flag(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """QS-572 AC-4: ``--issue`` names the issue and the story, on any branch."""
+    fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"], changed_files=["a.py"])
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:3] == GIT_BRANCH:
+            seen.append(list(cmd))
+            return subprocess.CompletedProcess(cmd, 0, stdout="some-branch\n", stderr="")
+        return fake_run(cmd, **kwargs)
+
+    _run_main(monkeypatch, run, ["--issue", "17"])
+    assert _created_body(seen) == _expected_plain_body(17)
+
+
+def test_risk_is_no_longer_a_flag(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"])
+    with pytest.raises(SystemExit) as exc:
+        _run_main(monkeypatch, fake_run, ["--risk", "LOW"])
+    assert exc.value.code == 2
+    assert seen == []
 
 
 @pytest.mark.parametrize(
@@ -168,9 +181,10 @@ def test_crossing_diff_injects_lane_note(monkeypatch: pytest.MonkeyPatch, capsys
     _run_main(monkeypatch, fake_run)
     body = _created_body(seen)
     assert "## Lane note" in body
+    assert body.startswith(_expected_plain_body().split("---")[0] + "## Lane note\n")
     assert "custom_components/quiet_solar/solver.py" in body
     assert "tests/test_solver.py" in body
-    assert "docs/stories/SMP-42.story.md" not in body
+    assert "docs/stories/SMP-42.story.md" not in body.split("## Lane note")[1]  # the story line is above
 
 
 def test_no_crossing_means_no_lane_note(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

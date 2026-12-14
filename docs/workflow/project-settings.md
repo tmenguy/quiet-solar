@@ -273,8 +273,8 @@ traces"). The list itself is the project's: read it in
   other script reads the key.
 - **Changing it** changes the counts: rewrite the baseline in the same
   PR (delete `.qs/traces-baseline.json`, then run
-  `python scripts/qs/project_traces.py --lower`), and name in the PR the
-  files whose count rose.
+  `python scripts/qs/project_traces.py --lower`), and name in the commit
+  message the files whose count rose.
 
 ## `worktrees_dir`
 

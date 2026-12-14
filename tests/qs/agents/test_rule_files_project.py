@@ -24,6 +24,7 @@ METHOD_HEADINGS = [
     "The quality gate",
     "Doc maintenance",
     "Issues from a task",
+    "Pull requests",
     "Commits",
 ]
 EXCEPT = "(except `docs/workflow/method.md`)"

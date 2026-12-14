@@ -305,8 +305,8 @@ a trace:
   the baseline with today's counts (files at 0 drop out). It refuses,
   writing nothing and naming the cause, when a count would rise or a new
   file has a trace:
-  **a raise is a hand edit** of the baseline, which the PR shows and
-  names with its reason. Renaming or moving a traced file is one: move
+  **a raise is a hand edit** of the baseline, its reason in the commit
+  message. Renaming or moving a traced file is one: move
   its entry by hand.
 - **Starting or resetting a baseline** — with no baseline file the check
   fails, every traced file listed; `--lower` then writes the file from

@@ -37,7 +37,7 @@ SCRIPT_PATH = HARNESS_SCRIPTS / "review_ledger.py"
 ISSUE = 7
 BRANCH = SAMPLE_NAMES.branch(ISSUE)
 LEDGER_REL = SAMPLE_NAMES.ledger_path(ISSUE)
-AXES = {"kind": "feature", "target": "factory", "lane": "feature-factory"}
+AXES = {"kind": "feature", "target": "product", "lane": "feature-product"}
 
 
 # ---------------------------------------------------------------------------
@@ -186,7 +186,7 @@ class Ledger:
         self.path = repo / LEDGER_REL
         self.consolidates = True
         self.gh = FakeGh()
-        # No network in these tests: the branch is "in sync", the lane is the feature one.
+        # No network in these tests: the branch is "in sync", the lane is feature × product.
         self.real = {name: getattr(mod, name) for name in ("_sync", "_task_axes")}
         monkeypatch.setattr(mod, "_sync", lambda ctx: _head(repo))
         monkeypatch.setattr(mod, "_task_axes", lambda issue: dict(AXES))
@@ -786,7 +786,7 @@ INPUT_REL = SAMPLE_NAMES.review_dir(ISSUE)
 
 
 def _entry(title: str, where: str = "a.py:1", severity: str = "should-fix") -> dict[str, str]:
-    return {"source": "qs-review-blind-hunter", "severity": severity, "where": where, "title": title, "body": "why"}
+    return {"source": "qs-review-edge-case-hunter", "severity": severity, "where": where, "title": title, "body": "why"}
 
 
 def test_consolidate_keys_the_findings_and_writes_the_verifier_input(led: Ledger) -> None:
@@ -1146,7 +1146,6 @@ def test_start_round_first_round_is_full(led: Ledger) -> None:
         "head": _head(led.repo),
         "reason": None,
         "roster": [
-            "qs-review-blind-hunter",
             "qs-review-edge-case-hunter",
             "qs-review-correctness-hunter",
             "qs-review-fit-auditor",
@@ -1471,7 +1470,10 @@ def test_script_main_entry(_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None
 def test_scenario_1_accept_then_resolved_plus_a_repeat(led: Ledger) -> None:
     _accepted_round1(led)
     out = led.round(
-        _obj([_finding(source="qs-review-blind-hunter", kind="DUPLICATE", ref="F-001")], [_check("F-001", "RESOLVED")])
+        _obj(
+            [_finding(source="qs-review-correctness-hunter", kind="DUPLICATE", ref="F-001")],
+            [_check("F-001", "RESOLVED")],
+        )
     )
     assert out == {"findings": {"C-1": {"id": "F-001", "effect": "duplicate"}}, "checks": {"F-001": "resolved"}}
     assert led.finding("F-001")["state"] == "resolved"
@@ -1816,7 +1818,7 @@ def test_fix08_f059_recovery_hint_points_to_next_round_without_restating_routing
 # start-round: the roster
 # ---------------------------------------------------------------------------
 
-_BLIND, _EDGE, _ACCEPT = "qs-review-blind-hunter", "qs-review-edge-case-hunter", "qs-review-acceptance-auditor"
+_EDGE, _ACCEPT = "qs-review-edge-case-hunter", "qs-review-acceptance-auditor"
 _REGRESSION = "qs-review-regression-proof"
 _CORRECT, _FIT = "qs-review-correctness-hunter", "qs-review-fit-auditor"
 
@@ -1826,22 +1828,35 @@ def test_start_round_roster_follows_the_lane(led: Ledger, mod: ModuleType, bug: 
     """The reviewers of a full and of a delta round come from the issue's lane — no flag."""
     lane = "bug-product" if bug else "feature-product"
     led.monkeypatch.setattr(mod, "_task_axes", lambda issue: {"kind": "x", "target": "product", "lane": lane})
-    full = [_EDGE, _CORRECT, _FIT, _REGRESSION] if bug else [_BLIND, _EDGE, _CORRECT, _FIT, _ACCEPT]
-    delta = [_EDGE, _CORRECT] if bug else [_EDGE, _BLIND, _CORRECT]  # no fit auditor in a delta round
-    for text, mode, roster in (("one", "full", full), ("two", "full", full), ("three", "delta", delta)):
+    last = _REGRESSION if bug else _ACCEPT
+    first = [_EDGE, _CORRECT, _FIT, last]
+    second = [_EDGE, _CORRECT, last]  # the fit auditor runs in round 1 only
+    delta = [_EDGE, _CORRECT]
+    for text, mode, roster in (("one", "full", first), ("two", "full", second), ("three", "delta", delta)):
         _commit(led.repo, "a.py", f"{text}, again\n")
         out = led.start()
         assert (out["mode"], out["roster"]) == (mode, roster)
         led.add(_obj())
         led.commit_ledger()
-    assert mod._roster(bug, "check") == []  # a check round has no reviewer
+
+
+@pytest.mark.parametrize("bug", [False, True])
+def test_roster_table(mod: ModuleType, bug: bool) -> None:
+    """QS-572 AC-1 — the roster of every (lane column, mode, round)."""
+    last = _REGRESSION if bug else _ACCEPT
+    for n in (1, 2, 3, 6):
+        assert mod._roster(bug, "full", n) == ([_EDGE, _CORRECT, _FIT, last] if n == 1 else [_EDGE, _CORRECT, last])
+        assert mod._roster(bug, "delta", n) == [_EDGE, _CORRECT]
+        assert mod._roster(bug, "check", n) == []  # a check round has no reviewer
+    rosters = [mod._roster(bug, mode, n) for mode in ("full", "delta", "check") for n in (1, 2, 3)]
+    assert {name for roster in rosters for name in roster} == {_EDGE, _CORRECT, _FIT, last}
 
 
 @pytest.mark.parametrize(
     ("flag", "full"),
     [
         ("--bug-product", [_EDGE, _CORRECT, _FIT, _REGRESSION]),
-        ("--no-bug-product", [_BLIND, _EDGE, _CORRECT, _FIT, _ACCEPT]),
+        ("--no-bug-product", [_EDGE, _CORRECT, _FIT, _ACCEPT]),
     ],
 )
 def test_start_round_roster_flag_overrides_the_lane(led: Ledger, mod: ModuleType, flag: str, full: list[str]) -> None:
@@ -1850,6 +1865,7 @@ def test_start_round_roster_flag_overrides_the_lane(led: Ledger, mod: ModuleType
 
     led.monkeypatch.setattr(mod, "_task_axes", unread)
     assert led.start(flag)["roster"] == full
+    assert "lane" not in led.data()  # QS-572 D13: no lane recorded, the product rules apply
 
 
 @pytest.mark.parametrize("labels", [None, ["kind:bug"], ["kind:bug", "kind:feature", "target:product"]])
@@ -3182,7 +3198,7 @@ def test_followup_files_a_group_as_one_linked_issue(led: Ledger, issues: FakeIss
         {
             "title": "Fix the lock",
             "body": f"Follow-up of {SAMPLE_NAMES.ref(ISSUE)}\n\n{_BODY}",
-            "labels": ["kind:bug", "target:factory"],
+            "labels": ["kind:bug", "target:product"],
             "parent": ISSUE,
             "blocked_by": [ISSUE],  # a finding builds on the task's unmerged change
         }
@@ -3198,8 +3214,8 @@ def test_followup_files_a_group_as_one_linked_issue(led: Ledger, issues: FakeIss
 def test_followup_free_discovery_is_not_blocked_and_may_land_elsewhere(led: Ledger, issues: FakeIssues) -> None:
     _late(led)
     _story(led, _D1)
-    out = _file(led, "D-1", "Retry", "--target", "product", kind="feature")
-    assert (issues.created[0]["blocked_by"], issues.created[0]["labels"]) == ([], ["kind:feature", "target:product"])
+    out = _file(led, "D-1", "Retry", "--target", "factory", kind="feature")
+    assert (issues.created[0]["blocked_by"], issues.created[0]["labels"]) == ([], ["kind:feature", "target:factory"])
     assert out["blocked"] is False
 
 
@@ -3259,17 +3275,17 @@ def test_followup_iceberg_is_filed_alone_as_a_feature_of_the_task_area(led: Ledg
     )
     assert (
         "own area"
-        in led.fail("followup", "--keys", "D-1", "--title", "T", "--kind", "bug", "--target", "product", stdin=_BODY)[
+        in led.fail("followup", "--keys", "D-1", "--title", "T", "--kind", "bug", "--target", "factory", stdin=_BODY)[
             "error"
         ]
     )
     _file(led, "D-1", "Iceberg: rework the poller")
-    assert issues.created[0]["labels"] == ["kind:feature", "target:factory"]
+    assert issues.created[0]["labels"] == ["kind:feature", "target:product"]
 
 
 def test_followup_a_finding_lands_in_the_task_area(led: Ledger, issues: FakeIssues) -> None:
     _late(led)
-    err = led.fail("followup", "--keys", "F-001", "--title", "T", "--kind", "bug", "--target", "product", stdin=_BODY)
+    err = led.fail("followup", "--keys", "F-001", "--title", "T", "--kind", "bug", "--target", "factory", stdin=_BODY)
     assert "own area" in err["error"] and issues.created == []
 
 
@@ -3777,3 +3793,213 @@ def test_another_prefix_names_the_ledger_and_its_commits(
     assert not (_repo / LEDGER_REL).exists()
     assert _git(_repo, "log", "-1", "--format=%s").startswith("ZZ-7:")
     assert leaked_prefixes(json.dumps(started), exempt=True) == []
+
+
+# ---------------------------------------------------------------------------
+# QS-572 — the lane in the ledger, and the factory code-review loop
+# ---------------------------------------------------------------------------
+
+_FACTORY = {"kind": "feature", "target": "factory", "lane": "feature-factory"}
+
+
+def _factory(led: Ledger) -> None:
+    """The task is a factory one: round 1 reads it from the labels and records it."""
+    led.monkeypatch.setattr(led.mod, "_task_axes", lambda issue: dict(_FACTORY))
+
+
+def _labels_unread(led: Ledger) -> None:
+    def unread(issue: int) -> dict[str, str]:
+        raise AssertionError("the labels are read once, at round 1")
+
+    led.monkeypatch.setattr(led.mod, "_task_axes", unread)
+
+
+def _f_should_fix_round_1(led: Ledger) -> None:
+    """Factory round 1 accepted a should-fix only (F-001)."""
+    _factory(led)
+    led.round(_obj([_finding(severity="should-fix")]), {"F-001": ("accepted", None)})
+
+
+def _f_must_fix_round_1(led: Ledger, *should: str) -> None:
+    """Factory round 1 accepted the must-fix F-001 (and the should-fix ``should`` keys), then the fix is committed."""
+    _factory(led)
+    findings = [_finding()] + [_finding(key, severity="should-fix") for key in should]
+    decisions = {f"F-{i:03d}": ("accepted", None) for i in range(1, len(findings) + 1)}
+    led.round(_obj(findings), decisions)
+    _commit(led.repo, "a.py", "the fix\n")
+
+
+def test_start_round_records_the_lane_at_round_1(led: Ledger) -> None:
+    """QS-572 AC-2 — the lane is read from the labels once, and recorded."""
+    _factory(led)
+    led.start()
+    assert led.data()["lane"] == "feature-factory"
+    led.add(_obj([_finding()]))
+    led.set("F-001", "accepted")
+    led.ok("close-round")
+    _commit(led.repo, "a.py", "fix\n")
+    _labels_unread(led)
+    assert led.start()["roster"] == []  # round 2 reads the recorded lane: a factory check round
+
+
+def test_a_ledger_without_a_lane_runs_the_product_loop(led: Ledger) -> None:
+    """QS-572 AC-2 — an in-flight ledger (no ``lane``) keeps today's loop, its roster read from the labels."""
+    _factory(led)
+    led.round(_obj([_finding(severity="should-fix")]), {"F-001": ("accepted", None)})
+    data = led.data()
+    del data["lane"]
+    led.write(data)
+    led.commit_ledger()
+    assert led.next()["action"] == "fix-then-review"
+    _commit(led.repo, "a.py", "fix\n")
+    out = led.start()
+    assert (out["mode"], out["roster"]) == ("full", [_EDGE, _CORRECT, _ACCEPT])
+    assert "lane" not in led.data()
+
+
+def test_factory_round_1_with_should_fix_only_ends_with_an_unreviewed_fix(led: Ledger, issues: FakeIssues) -> None:
+    """QS-572 AC-3 — fix-then-finish, then ``cap --decision fixed``, then done; no follow-up candidate."""
+    _f_should_fix_round_1(led)
+    out = led.next()
+    assert (out["action"], out["fix"], out["max"]) == ("fix-then-finish", ["F-001"], 2)
+    assert [f["id"] for f in out["findings"]] == ["F-001"]
+    _commit(led.repo, "a.py", "the fix\n")
+    assert led.next()["action"] == "fix-then-finish"  # a committed fix opens no round
+    assert led.ok("cap", "--decision", "fixed") == {
+        "decision": "fixed",
+        "closed": {"round": 1, "note": None, "decision": "fixed"},
+    }
+    assert led.next()["action"] == "done"
+    assert _fu(led)["candidates"] == []
+    pushed = _pushes(led)
+    led.ok("finish")
+    assert pushed and "not reviewed" in led.gh.comments[0]["body"].splitlines()[2]
+
+
+def test_factory_round_1_must_fix_leads_to_a_check_round(led: Ledger) -> None:
+    """QS-572 AC-3 — round 2 is a check round (no reviewer), whatever the fix touched."""
+    _f_must_fix_round_1(led)
+    assert led.next()["action"] == "review"
+    out = led.start()
+    assert (out["round"], out["mode"], out["roster"], out["brief"]) == (2, "check", [], None)
+    assert out["reason"]
+
+
+def test_factory_fix_without_a_commit_is_a_check_round(led: Ledger) -> None:
+    _factory(led)
+    led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
+    assert led.next()["action"] == "fix-then-review"
+    out = led.start("--fixed-no-commit")
+    assert (out["round"], out["mode"], out["roster"]) == (2, "check", [])
+
+
+def test_factory_round_2_resolved_is_done(led: Ledger) -> None:
+    _f_must_fix_round_1(led)
+    led.round(_obj([], [_check("F-001")]))
+    assert led.next()["action"] == "done"
+
+
+def test_factory_round_2_still_present_must_fix_asks_the_cap(led: Ledger) -> None:
+    """QS-572 D2 — "fix, no further review" or "leave as a follow-up"; never a round 3."""
+    _f_must_fix_round_1(led)
+    led.round(_obj([], [_check("F-001", "STILL-PRESENT")]), {"F-001": ("accepted", None)})
+    out = led.next()
+    assert (out["action"], out["reason"], out["max"], out["fix"]) == ("ask-user", "cap", 2, ["F-001"])
+    question = out["question"]
+    assert question["text"] == "Round 2 is the last review of a factory task: F-001 (a title) still to fix."
+    assert [o["label"] for o in question["options"]] == ["fix, no further review", "leave as a follow-up"]
+    assert "cap --issue 7 --decision fixed" in question["options"][0]["then"]
+    assert "cap --issue 7 --decision finish" in question["options"][1]["then"]
+    assert "factory" in led.fail("cap", "--decision", "extend")["error"]
+    _commit(led.repo, "a.py", "fixed again\n")
+    assert led.next()["action"] == "ask-user"  # no review of the late fix
+    led.ok("cap", "--decision", "fixed")
+    assert led.next()["action"] == "done"
+    assert _fu(led)["candidates"] == []
+
+
+def test_factory_cap_left_as_a_follow_up(led: Ledger) -> None:
+    _f_must_fix_round_1(led)
+    led.round(_obj([], [_check("F-001", "STILL-PRESENT")]), {"F-001": ("accepted", None)})
+    led.ok("cap", "--decision", "finish")
+    assert led.next()["action"] == "done"
+    assert [(c["key"], c["why"]) for c in _fu(led)["candidates"]] == [("F-001", "unfixed-at-stop")]
+
+
+def test_factory_round_2_still_present_should_fix_is_fixed_then_finished(led: Ledger) -> None:
+    """A should-fix left after the check is fixed with no further review."""
+    _f_must_fix_round_1(led, "C-2")
+    led.round(
+        _obj([], [_check("F-001"), _check("F-002", "STILL-PRESENT")]),
+        {"F-002": ("accepted", None)},
+    )
+    out = led.next()
+    assert (out["action"], out["fix"]) == ("fix-then-finish", ["F-002"])
+
+
+@pytest.mark.parametrize(("decision", "candidates"), [("fixed", []), ("finish", ["F-001"])])
+def test_factory_unverified_check_asks_without_a_rerun(led: Ledger, decision: str, candidates: list[str]) -> None:
+    _f_must_fix_round_1(led)
+    led.round(_obj(mode="fallback"))
+    out = led.next()
+    assert (out["action"], out["reason"], out["unchecked"]) == ("ask-user", "unverified", ["F-001"])
+    labels = [o["label"] for o in out["question"]["options"]]
+    assert labels == ["keep the fixes unchecked", "leave as a follow-up"]
+    assert "cap --issue 7 --decision fixed" in out["question"]["options"][0]["then"]
+    led.ok("cap", "--decision", decision)
+    assert led.next()["action"] == "done"
+    assert [c["key"] for c in _fu(led)["candidates"]] == candidates
+
+
+@pytest.mark.parametrize("rounds", [1, 2])
+def test_factory_code_after_a_clean_round_is_done(led: Ledger, rounds: int) -> None:
+    """QS-572 D14 — CI judges code committed after the last review."""
+    if rounds == 1:
+        _factory(led)
+        led.round(_obj())
+    else:
+        _f_must_fix_round_1(led)
+        led.round(_obj([], [_check("F-001")]))
+    _commit(led.repo, "a.py", "landed after the review\n")
+    assert led.next()["action"] == "done"
+
+
+@pytest.mark.parametrize("flags", [(), ("--force-full",)])
+def test_factory_refuses_a_round_2_without_a_must_fix(led: Ledger, flags: tuple[str, ...]) -> None:
+    _f_should_fix_round_1(led)
+    _commit(led.repo, "a.py", "the fix\n")
+    before = led.path.read_bytes()
+    err = led.fail("start-round", *flags)
+    assert "must-fix" in err["error"] and err["hint"]
+    assert led.path.read_bytes() == before
+
+
+def test_factory_refuses_a_round_3(led: Ledger) -> None:
+    _f_must_fix_round_1(led)
+    led.round(_obj([], [_check("F-001")]))
+    _commit(led.repo, "a.py", "more\n")
+    err = led.fail("start-round", "--force-full")
+    assert "round 3" in err["error"] and err["hint"]
+
+
+def test_cap_fixed_is_refused_in_a_product_lane(led: Ledger) -> None:
+    _accepting_rounds(led, 4)
+    before = led.path.read_bytes()
+    assert "factory" in led.fail("cap", "--decision", "fixed")["error"]
+    assert led.path.read_bytes() == before
+
+
+def test_cap_fixed_is_refused_on_a_dirty_worktree(led: Ledger) -> None:
+    _f_should_fix_round_1(led)
+    (led.repo / "a.py").write_text("half a fix\n", encoding="utf-8")
+    before = led.path.read_bytes()
+    assert led.fail("cap", "--decision", "fixed")["files"] == ["a.py"]
+    assert led.path.read_bytes() == before
+
+
+@pytest.mark.parametrize("decision", ["fixed", "finish"])
+def test_factory_cap_requires_its_question(led: Ledger, decision: str) -> None:
+    """``fixed`` answers fix-then-finish or a question, ``finish`` a question only."""
+    _factory(led)
+    led.round(_obj([_finding()]), {"F-001": ("accepted", None)})  # fix-then-review: round 2 is due
+    assert led.fail("cap", "--decision", decision)["action"] == "fix-then-review"

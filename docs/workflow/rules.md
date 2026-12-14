@@ -88,7 +88,7 @@ each rule, under the same heading, is in
   six parts the ratchet counts (`scripts/qs/project_traces.py`,
   [quality-gate.md](quality-gate.md)). A change that removes traces
   lowers the baseline (`--lower`); a raise is a hand edit of
-  `.qs/traces-baseline.json`, named in the PR with its reason. The rule
+  `.qs/traces-baseline.json`, its reason in the commit message. The rule
   is the method's; only the word list is the project's.
 - How such a file writes about a task name, from now on (no existing
   message changes): a docstring, a comment, a message or a `--help`
@@ -182,6 +182,15 @@ fix stays minimal.
 - A bug never splits. A feature too large for one PR may be split into
   slices, and a split dropped: [split.md](split.md) ("Dropping a
   split").
+
+## Pull requests
+
+- The PR body is the summary, the `Fixes #` line, the story link and
+  what `scripts/qs/create_pr.py` writes. It is not evidence: no rule,
+  prompt or acceptance criterion asks it to show a check, a count, an
+  output or a reason. A check is proven by the gate and CI, a reason
+  lives in the story or the commit message.
+- A proof missing from the PR body is never a review finding.
 
 ## Commits
 

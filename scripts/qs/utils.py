@@ -256,43 +256,6 @@ def find_story_file(issue: int) -> Path | None:
 
 
 # ---------------------------------------------------------------------------
-# Risk detection
-# ---------------------------------------------------------------------------
-
-
-_RISK_MAP: dict[str, list[str]] = {
-    "CRITICAL": ["solver.py", "constraints.py", "charger.py", "dynamic_group.py"],
-    "HIGH": ["load.py", "const.py", "ha_model/home.py", "ha_model/device.py"],
-    "MEDIUM": [
-        "ha_model/person.py",
-        "ha_model/car.py",
-        "ha_model/battery.py",
-        "ha_model/solar.py",
-        "config_flow.py",
-    ],
-    "LOW": [
-        "sensor.py",
-        "switch.py",
-        "number.py",
-        "select.py",
-        "button.py",
-        "ui/",
-    ],
-}
-
-
-def detect_risk_level(changed_files: list[str]) -> list[str]:
-    """Determine risk levels from changed file paths."""
-    levels: set[str] = set()
-    for f in changed_files:
-        for level, patterns in _RISK_MAP.items():
-            if any(p in f for p in patterns):
-                levels.add(level)
-    order = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
-    return sorted(levels, key=order.index) if levels else ["LOW"]
-
-
-# ---------------------------------------------------------------------------
 # Commit + PR plumbing
 # ---------------------------------------------------------------------------
 
