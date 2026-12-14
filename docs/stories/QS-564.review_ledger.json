@@ -39,6 +39,22 @@
       "effects": {
         "F-005": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "35261db0ffb5ef2e717d4b21155b63e47b4d6bdc",
+      "added": true,
+      "mode": "full",
+      "flags": [
+        "force-full"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "reopened",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new"
+      }
     }
   ],
   "findings": [
@@ -46,21 +62,21 @@
       "id": "F-001",
       "round": 1,
       "source": "qs-review-edge-case-hunter",
-      "reported_severity": "should-fix",
-      "severity_action": "keep",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
       "severity": "should-fix",
-      "where": "custom_components/quiet_solar/ha_model/charger.py:2800-2819",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:2838-2873",
       "title": "was_charge_enabled_in_window walks the whole status history of the window on every call, no early exit",
-      "note": "Traced: with count_only_duration=True the loop at device.py:1095-1131 never breaks, the status sensor is probed and appended every poll (charger.py:2633, device.py:1398), and the cursor, delta_added, delta_begin and probe windows each call it for every other charger (charger.py:6550, 6656-6702). The old guard stopped at the first entry that was not charge-enabled. This costs CPU on the event loop in normal use, but every result stays correct, so it is should-fix, not must-fix. Fix: return as soon as one charge-enabled entry has a positive span, which gives the same answer, since only > 0 matters.",
+      "note": "Cheaper: the same-time rewrite of the last status entry, which happens every cycle, clears the kept runs (charger.py:2871). Even without that clear, the identity check at charger.py:2844 fails because the base class swaps in a new tuple (device.py:1401). So every cycle, each charger's runs are rebuilt from its whole 3-day status history. That brings back F-001's whole-history read on the event loop. Alternative with the same result: clear only for an insert before the last entry (state_time < history[-1][0]). For a same-time replace, re-derive only the tail: undo the last entry's effect on the last run, then read it again from last_idx, because the replaced value may flip charge-enabled. Add a read-count test that replays same-time add_to_history / is_charger_faulted(t) writes between guard calls, for a charging and an idle charger. Graded should-fix, not must-fix: every answer stays correct and no acceptance criterion or Contract covers the cost, the same grading as F-001.",
       "verdict": "CONFIRMED",
-      "evidence": "custom_components/quiet_solar/ha_model/device.py:1095",
-      "reproduces_when": "a group of wallboxes without an accurate sensor, with a group power sensor and dync_group_chargers_only; a car plugged with a non-idle command for hours at a stable SOC, so the delta_added window (ct.last_value_change_update) and the delta_begin window (ct.first_value_update) at charger.py:6665/6691 span thousands of 4 s status-history entries for each other charger, and no other charger is charging, so any() never short-circuits",
+      "evidence": "custom_components/quiet_solar/ha_model/charger.py:2871",
+      "reproduces_when": "a dynamic charger group of Wallbox/OCPP chargers with status sensors in normal operation: each loads cycle calls is_charger_faulted(time) more than once with the same time (is_load_active at home.py:3019/3038/3127 -> charger.py:6226). Each call reaches get_last_state_value_duration(<status>_no_filters) -> add_to_history(..., ignore_unfiltered=False) (device.py:1053), and the FAKE_GETTER branch (device.py:1305-1311) rewrites the filtered status entry at `time`. The second write replaces the last entry (device.py:1400-1401), the override clears _charge_enabled_runs (charger.py:2871), and the next was_charge_enabled_in_window from another charger's SOC or zero-power guard rebuilds the runs from index 0 over the whole status history (charger.py:2850-2854)",
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "resolved",
-      "rejected_by": null,
-      "decided_round": 1,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
       "history": [
         {
           "round": 1,
@@ -85,6 +101,18 @@
           "from": "accepted",
           "to": "resolved",
           "note": "check RESOLVED: custom_components/quiet_solar/ha_model/charger.py:2815-2819"
+        },
+        {
+          "round": 4,
+          "from": "resolved",
+          "to": "open",
+          "note": "reopened: qs-review-fit-auditor (C-1); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"custom_components/quiet_solar/ha_model/charger.py:2800-2819\", \"verdict\": \"CONFIRMED\", \"evidence\": \"custom_components/quiet_solar/ha_model/device.py:1095\", \"reproduces_when\": \"a group of wallboxes without an accurate sensor, with a group power sensor and dync_group_chargers_only; a car plugged with a non-idle command for hours at a stable SOC, so the delta_added window (ct.last_value_change_update) and the delta_begin window (ct.first_value_update) at charger.py:6665/6691 span thousands of 4 s status-history entries for each other charger, and no other charger is charging, so any() never short-circuits\", \"note\": \"Traced: with count_only_duration=True the loop at device.py:1095-1131 never breaks, the status sensor is probed and appended every poll (charger.py:2633, device.py:1398), and the cursor, delta_added, delta_begin and probe windows each call it for every other charger (charger.py:6550, 6656-6702). The old guard stopped at the first entry that was not charge-enabled. This costs CPU on the event loop in normal use, but every result stays correct, so it is should-fix, not must-fix. Fix: return as soon as one charge-enabled entry has a positive span, which gives the same answer, since only > 0 matters.\", \"needs_user\": false, \"grave_if_true\": false}"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     },
@@ -264,6 +292,108 @@
         },
         {
           "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 4,
+      "source": "qs-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "PR #568 body",
+      "title": "PR body no longer describes the shipped mechanism: no D-1 section and no D-1 red output",
+      "note": "The PR body Summary still says the history is 'read in place from the window's end — review round 1, F-001' and records only the F-001 red run (pr_body.md:37-44). It does not cover the kept runs or their invalidation rule, and it lacks the D-1 red block ('assert 21630 < 100') that the story records. docs/workflow/lanes/bug-product.md:44-45 asks for the red output in the story and the PR body.",
+      "verdict": "CONFIRMED",
+      "evidence": ".qs/review/QS-564/pr_body.md:3",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 4,
+      "source": "qs-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-564.story.md",
+      "title": "F-001 red output was recorded on the round-1 version of its test, not the shipped one",
+      "note": "A documentation nit with no runtime scenario. The story already labels that red run 'on the round-1 code', and it says the test was later changed to warm the runs first.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 4,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:2828",
+      "title": "Hypothetical: was_charge_enabled_in_window no longer polls the live status at end_time before reading",
+      "note": "Hypothetical: status changes reach the history through the state-change listener, so no real run was shown affected. This re-raises F-004's one-poll lag (default-skip), but the region has changed since that decision.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
