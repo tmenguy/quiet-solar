@@ -2690,6 +2690,47 @@ async def test_home_finish_setup_initializes_devices(
     dummy_device.update_states.assert_called()
 
 
+async def test_home_finish_setup_refreshes_persons_after_all_restored(
+    hass: HomeAssistant,
+    home_config_entry: ConfigEntry,
+) -> None:
+    """QS-565 review F-002: a person's prediction reads the other persons'
+    histories, so finish_setup forces every person's forecast once every
+    device has run its post-home init."""
+    await hass.config_entries.async_setup(home_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    data_handler = hass.data[DOMAIN][DATA_HANDLER]
+    home = data_handler.home
+    calls = MagicMock()
+
+    class DummyDevice(HADeviceMixin, AbstractDevice):
+        def __init__(self, name: str):
+            self._enabled = True
+            self.home = None
+            self.config_entry_initialized = True
+            self.root_device_post_home_init = getattr(calls, f"{name}_post_init")
+            self.update_person_forecast = getattr(calls, f"{name}_forecast")
+            self.update_states = AsyncMock()
+            self.name = name
+
+    person_a = DummyDevice("a")
+    person_b = DummyDevice("b")
+    home._all_devices = [person_a, person_b]
+    home._persons = [person_a, person_b]
+    home._all_loads = [SimpleNamespace(externally_initialized_constraints=True)]
+    home._disabled_devices = []
+    home._init_completed = False
+
+    time = datetime(2026, 1, 15, 10, 0, tzinfo=pytz.UTC)
+    assert await home.finish_setup(time) is True
+
+    names = [c[0] for c in calls.mock_calls]
+    assert names == ["a_post_init", "b_post_init", "a_forecast", "b_forecast"]
+    calls.a_forecast.assert_called_once_with(time, force_update=True)
+    calls.b_forecast.assert_called_once_with(time, force_update=True)
+
+
 async def test_home_recompute_people_historical_data_delta_branch(
     hass: HomeAssistant,
     home_config_entry: ConfigEntry,

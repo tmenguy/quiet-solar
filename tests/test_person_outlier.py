@@ -22,10 +22,12 @@ from custom_components.quiet_solar.const import (
     CONF_PERSON_PERSON_ENTITY,
     DOMAIN,
     MAX_PERSON_MILEAGE_HISTORICAL_DATA_RECORDS,
+    PERSON_MILEAGE_MIN_RECORDS_FOR_HOME_THRESHOLD,
     PERSON_MILEAGE_NUM_GOOD_SAMPLES,
+    PERSON_MILEAGE_OUTLIER_FACTOR,
+    PERSON_MILEAGE_OUTLIER_MIN_KM,
     PERSON_MILEAGE_RECURRENCE_WINDOW_DAYS,
 )
-from custom_components.quiet_solar import const as qs_const
 from custom_components.quiet_solar.ha_model.home import QSHome
 from custom_components.quiet_solar.ha_model.person import QSPerson
 
@@ -568,6 +570,39 @@ def test_one_record_bucket_above_home_threshold_predicts_nothing(hass: HomeAssis
 
 def test_outlier_constants() -> None:
     """QS-565 AC-6: the tuned outlier constants."""
-    assert qs_const.PERSON_MILEAGE_OUTLIER_FACTOR == 2.0
-    assert qs_const.PERSON_MILEAGE_OUTLIER_MIN_KM == 80.0
-    assert getattr(qs_const, "PERSON_MILEAGE_MIN_RECORDS_FOR_HOME_THRESHOLD", None) == 5
+    assert PERSON_MILEAGE_OUTLIER_FACTOR == 2.0
+    assert PERSON_MILEAGE_OUTLIER_MIN_KM == 80.0
+    assert PERSON_MILEAGE_MIN_RECORDS_FOR_HOME_THRESHOLD == 5
+
+
+def test_sparse_bucket_own_threshold_keeps_habitual_long_commute(hass: HomeAssistant) -> None:
+    """QS-565 review F-001: on a sparse bucket, a person holding at least 5
+    records in total uses max(home threshold, own all-weekday threshold) —
+    a regular 100 km commuter keeps the commute in a home whose threshold is
+    the 80 km floor."""
+    person = _make_person(hass)  # alone in the home: home threshold = 80 km
+    mondays = [_entry(MON_2026_08_10, w, km) for w, km in enumerate([100.0, 100.0, 100.0, 20.0])]
+    tuesday = _entry(MON_2026_08_10 + timedelta(days=1), 0, 100.0)
+
+    # 5 records in total, all-weekday median 100 → own threshold 200 km.
+    _set_history(person, mondays + [tuesday])
+    mileage, _ = person._get_best_week_day_guess(0, _recent_now(person))
+    assert mileage == 100.0  # last 2 Mondays are (100, 20)
+
+    # A 100 then 130 km pair, beyond the rescue's 20% tolerance, is kept too.
+    pair = [_entry(MON_2026_08_10, 0, 100.0), _entry(MON_2026_08_10, 1, 130.0)]
+    others = [_entry(MON_2026_08_10 + timedelta(days=1), w, 100.0) for w in range(3)]
+    _set_history(person, pair + others)
+    mileage_pair, _ = person._get_best_week_day_guess(0, _recent_now(person))
+    assert mileage_pair == 130.0
+
+
+def test_sparse_bucket_own_threshold_needs_five_records(hass: HomeAssistant) -> None:
+    """QS-565 review F-001: with exactly 4 records in total the person's own
+    threshold does not apply; the home threshold (80 km floor) flags the
+    100 km Mondays and the short Monday is predicted."""
+    person = _make_person(hass)
+    mondays = [_entry(MON_2026_08_10, w, km) for w, km in enumerate([100.0, 100.0, 100.0, 20.0])]
+    _set_history(person, mondays)
+    mileage, _ = person._get_best_week_day_guess(0, _recent_now(person))
+    assert mileage == 20.0

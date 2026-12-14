@@ -171,28 +171,45 @@ class QSPerson(HADeviceMixin, AbstractDevice):
             )
         self.serializable_historical_data = serialized_hist_data
 
-    def _home_mileage_threshold(self) -> float:
-        """Return the mileage above which a record is suspicious on a sparse bucket.
+    @staticmethod
+    def _all_weekdays_mileage_threshold(person: QSPerson) -> float | None:
+        """Return ``person``'s all-weekday threshold, ``None`` below the record bar.
 
-        Each other person of the home holding at least
-        ``PERSON_MILEAGE_MIN_RECORDS_FOR_HOME_THRESHOLD`` records (all
-        weekdays) gives ``max(PERSON_MILEAGE_OUTLIER_MIN_KM,
-        PERSON_MILEAGE_OUTLIER_FACTOR x median of their mileages)``; the home
-        threshold is the min of these, ``PERSON_MILEAGE_OUTLIER_MIN_KM`` when
-        no other person qualifies or the person has no home.
+        ``max(PERSON_MILEAGE_OUTLIER_MIN_KM, PERSON_MILEAGE_OUTLIER_FACTOR x
+        median of all their mileages)``, once ``person`` holds at least
+        ``PERSON_MILEAGE_MIN_RECORDS_FOR_HOME_THRESHOLD`` records.
+        """
+        mileages = [e[1] for e in person.historical_mileage_data]
+        if len(mileages) < PERSON_MILEAGE_MIN_RECORDS_FOR_HOME_THRESHOLD:
+            return None
+        return max(PERSON_MILEAGE_OUTLIER_MIN_KM, PERSON_MILEAGE_OUTLIER_FACTOR * statistics.median(mileages))
+
+    def _home_mileage_threshold(self) -> float:
+        """Return the min of the other persons' all-weekday thresholds.
+
+        Only the other persons of the home holding enough records count; it is
+        ``PERSON_MILEAGE_OUTLIER_MIN_KM`` when none qualifies or the person
+        has no home.
         """
         thresholds: list[float] = []
         if self.home:
             for person in self.home._persons:
                 if person is self:
                     continue
-                mileages = [e[1] for e in person.historical_mileage_data]
-                if len(mileages) < PERSON_MILEAGE_MIN_RECORDS_FOR_HOME_THRESHOLD:
-                    continue
-                thresholds.append(
-                    max(PERSON_MILEAGE_OUTLIER_MIN_KM, PERSON_MILEAGE_OUTLIER_FACTOR * statistics.median(mileages))
-                )
+                threshold = self._all_weekdays_mileage_threshold(person)
+                if threshold is not None:
+                    thresholds.append(threshold)
         return min(thresholds, default=PERSON_MILEAGE_OUTLIER_MIN_KM)
+
+    def _sparse_mileage_threshold(self) -> float:
+        """Return the threshold of a sparse bucket: the home threshold, raised
+        to the person's own all-weekday threshold when they hold enough records
+        (a regular long commute is never an outlier of its own history)."""
+        home_threshold = self._home_mileage_threshold()
+        own_threshold = self._all_weekdays_mileage_threshold(self)
+        if own_threshold is None:
+            return home_threshold
+        return max(home_threshold, own_threshold)
 
     def _is_suspicious_mileage(
         self,
@@ -207,13 +224,12 @@ class QSPerson(HADeviceMixin, AbstractDevice):
         ``statistics.median`` (``entry`` excluded by its day key), and the
         record is suspicious above ``PERSON_MILEAGE_OUTLIER_FACTOR`` x baseline
         and above ``PERSON_MILEAGE_OUTLIER_MIN_KM``. On a sparser bucket the
-        record is suspicious above the home threshold
-        (``_home_mileage_threshold``).
+        record is suspicious above ``_sparse_mileage_threshold``.
         """
         entry_day = entry[0]
         others = [e[1] for e in bucket if e[0] != entry_day]
         if len(others) < PERSON_MILEAGE_MIN_SAMPLES_FOR_OUTLIER_DETECTION:
-            return entry[1] > self._home_mileage_threshold()
+            return entry[1] > self._sparse_mileage_threshold()
         baseline = statistics.median(others)
         return entry[1] > PERSON_MILEAGE_OUTLIER_FACTOR * baseline and entry[1] > PERSON_MILEAGE_OUTLIER_MIN_KM
 
@@ -228,7 +244,7 @@ class QSPerson(HADeviceMixin, AbstractDevice):
         ``bucket`` is the same-weekday record list (built once by the caller);
         ``now`` is the local prediction time. A record is an outlier when it is
         suspicious (``_is_suspicious_mileage``: the person threshold when the
-        bucket is dense enough, the home threshold otherwise) unless it is
+        bucket is dense enough, the sparse threshold otherwise) unless it is
         rescued by the live-pattern recurrence rule: rescue applies only
         to the 2 most recent records of the weekday bucket, and only when BOTH
         are suspicious, mutually similar, within

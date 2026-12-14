@@ -579,7 +579,8 @@ class TestPersonForecast:
         # Monday (weekday 0)
         monday = datetime(2024, 6, 10, 0, 0, 0, tzinfo=pytz.UTC)  # This is a Monday
         monday_leave = datetime(2024, 6, 10, 8, 0, 0, tzinfo=pytz.UTC)
-        person.add_to_mileage_history(monday, 100.0, monday_leave)
+        # Under the 80 km home-threshold floor: a lone record above it is an outlier (QS-565).
+        person.add_to_mileage_history(monday, 60.0, monday_leave)
 
         # Test on a Sunday (will predict for Monday)
         sunday = datetime(2024, 6, 16, 20, 0, 0, tzinfo=pytz.UTC)  # Sunday evening
@@ -587,8 +588,7 @@ class TestPersonForecast:
         leave_time, mileage = person._compute_person_next_need(sunday)
 
         # Should predict Monday's pattern
-        if mileage is not None:
-            assert mileage == 100.0
+        assert mileage == 60.0
 
     @pytest.mark.asyncio
     async def test_update_person_forecast_caches_result(

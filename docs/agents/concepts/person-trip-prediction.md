@@ -68,7 +68,10 @@ tomorrow's predicted trips with margin.
   weekdays) gives `max(80 km, 2.0 × median of all their mileages)`; the
   home threshold is the **min** of these, and 80 km when no other person
   qualifies (or the person has no home). The person's own records never
-  count.
+  count in the home threshold, but they can raise it: a person holding at
+  least 5 records in total uses `max(home threshold, max(80 km, 2.0 ×
+  median of all their own mileages))`, so a regular long commute is not
+  an outlier of its own history (QS-565 review).
 - **Live-pattern recurrence rescue**: a suspicious record is kept only
   when it is one of the **2 most recent** records of its weekday bucket
   and that last-2 pair is a *live pattern* — BOTH suspicious, mutually
@@ -95,8 +98,6 @@ tomorrow's predicted trips with margin.
   rises, the records stop being suspicious, and the prediction decays
   over a few weeks after the habit ends — the immediate-reversion
   guarantee applies to the minority regime only.
-- Prediction confidence: if history is sparse or pattern match is
-  weak, fall back to a conservative (over-charged) target.
 
 **Car side**:
 
