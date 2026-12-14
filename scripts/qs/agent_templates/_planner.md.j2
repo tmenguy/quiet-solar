@@ -103,35 +103,23 @@ next: keep [[ "discussing" if plan else "diagnosing" ]] · "review" · "show [[ 
 ```
 
 **Next-step question.** Ask it at the end of every review, once the
-round's `discuss` answers are integrated — when round 1 accepted a
-`critical` finding and round 2 runs by itself, after round 2 only — and,
-in place of offering a review, when the story looks stable: once per
-version, the end-of-review question counting as that version's offer.
-One question in the decision format, with three options: `Finalize`,
-`Review` and `[[ keep ]]`. The first rule that applies picks the
-recommended one:
+round's `discuss` answers are integrated and the check (TRIAGE) has run
+when it is due — and, in place of offering a review, when the story
+looks stable: once per version, the end-of-review question counting as
+that version's offer. One question in the decision format, with three
+options: `Finalize`, `Review` and `[[ keep ]]`. The first rule that
+applies picks the recommended one:
 
 1. a `critical` finding is still `open` in the review record (deferred
    ones included), or a `discuss` finding is still `open` there (a
    question the user dismissed, or answered "not sure yet") →
    `[[ keep ]]`;
-2. the review record holds 3 rounds or more — its `## Round <n>`
-   sections, the cap; a `## Check after round <n>` is not a round —
-   → `Finalize`, after the check at the cap (TRIAGE) when it is due;
-3. no round has run yet, or only round 1 has and the story changed for
-   its findings or its `discuss` answers — read from the review
-   record's `## Round 1`: a row `resolved` or `resolved (note)`, or a
-   `discuss` answer — → `Review`;
-4. the last round accepted a `critical` or `redesign` finding, or
-   [[ contract ]] changed since the last round, whatever the cause — a
-   `discuss` answer, an edit in [[ mode ]], an answer of the alignment
-   check — after that round's triage: an edit you made while triaging
-   its findings does not count, nor a change a new session did not see
-   → `Review`;
-5. otherwise → `Finalize`.
+2. no round has run yet → `Review`;
+3. otherwise → `Finalize`.
 
-At the cap, the user's "review" still runs a full round, and the
-question after it recommends `Finalize` again.
+A plan review is one round. A second one runs only on the user's
+"review" (REVIEW), and the question after it recommends `Finalize`
+again.
 
 The recommended option comes first, " (recommended)" appended to its
 label, and its description gives the reason: the rule that fired, with
@@ -151,10 +139,11 @@ reviewer reads itself; from round 2 on, the path of the review record
 too (see TRIAGE); and:
 
 [% block roster %][% endblock %]
-- `qs-plan-delta-auditor`, from round 2 on — a unified diff between the
-  story as last reviewed and the story now, which you write from the
-  two texts you hold in this session. When you no longer hold the
-  reviewed text (a new session), run the round without this reviewer.
+- `qs-plan-delta-auditor`, in a round the user asked for after round 1
+  — a unified diff between the story as last reviewed and the story
+  now, which you write from the two texts you hold in this session.
+  When you no longer hold the reviewed text (a new session), run the
+  round without this reviewer.
 
 Each returns ranked findings in five categories (`critical`, `redesign`,
 `improve`, `clarify`, `discuss`), or "No findings.".
@@ -211,35 +200,36 @@ the alternative you turned down; the counts (accepted / rejected /
 deferred); and the rejected findings with their reason — the user may
 reopen any of them.
 
-When round 1 accepted a `critical` finding, run round 2 right after
-correcting the story — without asking, and only once. Before it, ask
-round 1's `discuss` questions and integrate the answers. Every other
-round is on the user's request. Every review ends with the next-step
-question; its `[[ keep ]]` answer goes back to [[ mode ]].
+After the round, ask its `discuss` questions and integrate the answers,
+then run the check when it is due (below). No round follows by itself:
+a later round is on the user's request. Every review ends with the
+next-step question; its `[[ keep ]]` answer goes back to [[ mode ]].
 
-**The check at the cap.** Once the review record holds 3 rounds, the
-correction of a round is checked by the delta auditor alone — a check,
-not a round. It is due when the last round (round 3, or a later one the
-user asked for) accepted a `critical` or `redesign` finding and no check
-has run since, or when [[ contract ]] changed since the last round or
-check, after its triage (as in rule 4 of the next-step question). Run it
-once, by itself, when the next-step question is due — right after the
-round's correction, or when the story looks stable after an edit in
-[[ mode ]]; in FINALIZE, [[ contract ]] changed at the alignment check
-runs it before the advisory questions. Spawn `qs-plan-delta-auditor`
-alone, its prompt announcing the check — "a check at the cap,
-`## Check after round <n>`" — and holding the unified diff of the story since the last
-round or check, which you write from the two texts as for round 2, the
-path of the review record, and the findings to verify — the accepted
-`critical` and `redesign` rows — or "none" when only a contract
-changed. A session that no longer holds the text from before skips the
-check and says so. Record it as `## Check after round <n>` in the
-review record, with the same table, its ids continuing the `R<n>-<k>`
-of round `<n>`; the cap does not count it. Triage its findings as usual
-(rule 1 of the next-step question applies to them), with no further
-check, even when that triage changes a contract; then ask the
-next-step question — or, for a check run from FINALIZE, go on to the
-advisory questions.
+**The check.** The correction of a round is checked by the delta
+auditor alone — a check, not a round. It is due, once a round has run
+(before, there is nothing to check), when the last round
+accepted a `critical` or `redesign` finding and no check has run since,
+or when [[ contract ]] changed since the last round or check, whatever
+the cause — a `discuss` answer, an edit in [[ mode ]], an answer of the
+alignment check — after that round's triage: an edit you made while
+triaging its findings does not count, nor a change a new session did
+not see. Run it once, by itself, when the next-step question is due —
+right after the round's correction, or when the story looks stable
+after an edit in [[ mode ]]; in FINALIZE, [[ contract ]] changed at the
+alignment check runs it before the advisory questions. Spawn
+`qs-plan-delta-auditor` alone, its prompt announcing the check — "a
+check, `## Check after round <n>`" — and holding the unified diff of
+the story since the last round or check, which you write from the two
+texts as for a later round, the path of the review record, and the
+findings to verify — the accepted `critical` and `redesign` rows — or
+"none" when only a contract changed. A session that no longer holds the
+text from before skips the check and says so. Record it as
+`## Check after round <n>` in the review record, with the same table,
+its ids continuing the `R<n>-<k>` of round `<n>`: it is not a round.
+Triage its findings as usual (rule 1 of the next-step question applies
+to them), with no further check, even when that triage changes a
+contract; then ask the next-step question — or, for a check run from
+FINALIZE, go on to the advisory questions.
 
 ## FINALIZE
 
@@ -366,15 +356,14 @@ follow-up.
 
 ### Advisory questions
 
-You ask, the user decides; nothing here blocks. At the cap, when
-[[ contract ]] changed at the alignment check, run the check at the cap
-(TRIAGE) first. When the user picked
-`Finalize` from the next-step question on the current story version, skip
-the next two questions — that question already showed the same facts;
-a change made during the alignment check is a new version and cancels
-the skip. Whenever the next-step rules would recommend `Review` —
-[[ contract ]] changed at the alignment check included (rule 4) — ask
-"run a review before shipping? (yes / ship anyway)".
+You ask, the user decides; nothing here blocks. When [[ contract ]]
+changed at the alignment check after a round, run the check (TRIAGE)
+first. When the
+user picked `Finalize` from the next-step question on the current story
+version, skip the next two questions — that question already showed the
+same facts; a change made during the alignment check is a new version
+and cancels the skip. When no round has run (rule 2 of the next-step
+question), ask "run a review before shipping? (yes / ship anyway)".
 `critical` findings are still `open` → list them, and ask whether to
 proceed.
 [% if can_split %]

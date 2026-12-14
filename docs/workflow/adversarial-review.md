@@ -8,16 +8,19 @@ reviewer misses what its lens does not look at: a "completeness"
 reviewer does not think about scope creep, a "scope" reviewer does not
 enumerate edge cases.
 
-- The **plan review** runs on demand inside the planner's mode loop:
-  round 1 runs the five global plan reviewers, round 2+ adds the
-  diff-aware `qs-plan-delta-auditor`; `qs-create-plan` also runs
-  `qs-plan-slice-auditor` in round 1, and later only when the story's
-  `Split` section appeared or changed.
+- The **plan review** runs on demand inside the planner's mode loop, and
+  is **one round**: the lane's plan reviewers, then — when that round's
+  correction calls for it — the diff-aware `qs-plan-delta-auditor`
+  alone, a check. A second round runs only on the user's request.
+  `qs-create-plan` runs `qs-plan-slice-auditor` only when the story's
+  `Split` section appeared or changed, or the user asked about a split.
 - The **code review** is a loop the implement agent runs on its own PR,
   in the same session, right after opening it: a reviewer fan-out, one
   **finding verifier** over their consolidated output, the fixes, then
   another round — until `scripts/qs/review_ledger.py` says it is over.
-  There is no separate review phase.
+  There is no separate review phase. A factory task's loop is short:
+  round 1, then at most a check of its must-fix fixes; CI judges the
+  rest ("The factory loop").
 - The **bug × product** lane has its own rosters — two diagnosis
   reviewers in `diagnose-task`, and a bug roster in the review loop; see
   [lanes/bug-product.md](lanes/bug-product.md).
@@ -53,7 +56,7 @@ the acceptance criteria with their `Verified by:`, the tasks and the
 files they touch — not how each function is written (`plan_holds`,
 rendered in `qs-create-plan` and `qs-plan-concrete-planner`).
 
-## Plan reviewers (spawned by `qs-create-plan`)
+## Plan reviewers (spawned by `qs-create-plan` and `qs-diagnose-task`)
 
 Each gets the story's path, which it reads itself, plus what its row
 says (from round 2 on, the path of the review record too), and returns findings
@@ -64,24 +67,30 @@ reviewer never asks the user itself.
 
 | Reviewer | Sees | Looks for |
 |---|---|---|
-| `qs-plan-critic` | the plan text only — no repo, no issue, no rules | contradictions, hand-waving, missing failure modes, untestable acceptance criteria; a plan that cannot stand alone is a finding |
 | `qs-plan-concrete-planner` | plan + repo, read-only | vague or non-existent paths, vague test specs; every acceptance criterion has a `Verified by:`, every contract a task touches is in `Contracts`, every file that must change is assigned to a task |
 | `qs-plan-dev-proxy` | plan + project rules and context + the code the tasks land in | what would make the implementer fail (layer boundaries, async anti-patterns, missing context, coverage infeasibility), and whether the plan fits the code: a mechanism duplicating an existing one, the wrong layer, a bypassed single source of truth |
 | `qs-plan-scope-guardian` | plan + issue body + repo | scope against the issue: over-engineering, gold-plating, silent expansion — and too little, as a `discuss`. It names each `Contracts` entry, criterion, task or extra section that no requirement and no `Decisions` row stands behind (a removal is `redesign`); a part that could leave as its own issue is `discuss` |
-| `qs-plan-premise-checker` | plan + issue body + repo | every claim about existing code, a tool or a root cause, checked against the repo: the contradicting `path:line`, or "no evidence found" |
 | `qs-plan-slice-auditor` | plan + issue body + the task's `kind` and `target` + repo | one release or several: a smaller self-sufficient perimeter (a feature without a `Split` section), each slice's scope and dependencies (a feature with one), whether a bug fix is minimal. A missing split or a different cut is always `discuss`. It also runs once when an implement agent splits a story before its PR |
-| `qs-plan-delta-auditor` (round 2+) | the diff between the previously reviewed story and the current one, plus the review record, whose last round names the findings marked `resolved` | whether the edits resolved each of those findings, and what they broke. It reads nothing else, and answers "No delta to review." on an empty diff |
+| `qs-plan-delta-auditor` (the check; a requested round 2+) | the diff between the previously reviewed story and the current one, plus the review record, whose last round names the findings marked `resolved` | whether the edits resolved each of those findings, and what they broke. It reads nothing else, and answers "No delta to review." on an empty diff |
 
-Round 1 runs the first five, and the slice auditor in `qs-create-plan`.
-Round 2+ runs the five again on the whole story, plus the delta auditor,
-whose diff the orchestrator writes from the two texts it holds (a new
-session that no longer holds the reviewed text skips it); the slice
-auditor runs again only when the `Split` section appeared or changed
-([split.md](split.md), "Review"). A review runs on the
+The roster of a round follows the lane:
+
+| Planner | Lane | Roster |
+|---|---|---|
+| `qs-create-plan` | `target:factory` | concrete planner, scope guardian |
+| `qs-create-plan` | `target:product` (or a target not known at render time) | concrete planner, scope guardian, dev proxy |
+| `qs-diagnose-task` | `bug-product` | `qs-diag-root-cause-skeptic`, `qs-diag-fix-minimalist` ([lanes/bug-product.md](lanes/bug-product.md)) |
+
+`qs-create-plan` adds the slice auditor to a round only when the
+story's `Split` section appeared or changed since the last review
+([split.md](split.md), "Review"), or when the user asked about a split;
+a bug's plan never runs it. A plan review is **one round**, on the
 user's request — the planner offers it once per stable version, through
-its next-step question — except round 2, which runs by itself, once,
-when round 1 accepted a `critical` finding, and the check at the cap
-(below), which runs the delta auditor alone.
+its next-step question. No round follows by itself: a second one runs
+only when the user asks, the same roster on the whole story plus the
+delta auditor, whose diff the orchestrator writes from the two texts it
+holds (a new session that no longer holds the reviewed text skips it).
+The check (below) runs the delta auditor alone.
 
 ### What the planner does with the findings
 
@@ -100,43 +109,36 @@ marked `(planner's call)`, named among its debatable calls. After a
 review its message holds the `discuss` questions, the debatable
 decisions it took with their alternative, one line of counts, and the
 rejected list, which the user may reopen. Once the `discuss` answers are
-integrated (before round 2 when it runs by itself, which ends the review
-instead), the review ends with the next-step question: `Finalize`,
-`Review` or `Keep discussing` (`Keep diagnosing` in a diagnosis), the
-option recommended by the first of five rules that applies:
+integrated, and the check has run when it is due, the review ends with
+the next-step question: `Finalize`, `Review` or `Keep discussing`
+(`Keep diagnosing` in a diagnosis), the option recommended by the first
+of three rules that applies:
 
 1. a `critical` or `discuss` finding still `open` in the review record
    → keep discussing;
-2. the review record holds 3 rounds or more (the cap) → `Finalize`,
-   after the check at the cap when it is due;
-3. no round has run yet, or only round 1 has and its findings or its
-   `discuss` answers changed the story (read from the record's
-   `## Round 1`) → `Review`: round 2 is the normal end;
-4. the last round accepted a `critical` or `redesign` finding, or a
-   contract changed since the last round's triage, whatever the cause
-   (a `discuss` answer, an edit in discussion, an answer of the
-   alignment check; not the planner's own corrections while triaging)
-   → `Review`;
-5. otherwise → `Finalize`.
+2. no round has run yet → `Review`;
+3. otherwise → `Finalize`.
 
-**The check at the cap.** At the cap the user's "review" still runs a
-full round. When the last round accepted a `critical` or `redesign`
-finding, or a contract changed since its triage, the delta auditor
-alone reads the correction — a check, not a round, run once when the
-next-step question is due (in FINALIZE, before the advisory questions
-when the alignment check changed a contract). Its prompt holds the diff
-since the last round or check and the findings to verify, or none when
-only a contract changed; a session that no longer holds the text from
-before skips it. It is recorded as `## Check after round <n>`, ids
-continuing `R<n>-<k>`, and the cap does not count it. Its findings are
-triaged as usual, with no further check; then the next-step question
-recommends `Finalize` (unless an open `critical` or `discuss` finding
-remains). The FINALIZE advisory question "run a review before
-shipping?" follows the same rules: it is asked when they would
-recommend `Review`.
+**The check.** After a round, the delta auditor alone reads the
+correction — a check, not a round — when the round accepted a
+`critical` or `redesign` finding, or when a contract changed since the
+round's triage, whatever the cause (a `discuss` answer, an edit in
+discussion, an answer of the alignment check; not the planner's own
+corrections while triaging). It runs once when the next-step question is
+due (in FINALIZE, before the advisory questions when the alignment
+check changed a contract). Its prompt holds the diff since the last
+round or check and the findings to verify, or none when only a contract
+changed; a session that no longer holds the text from before skips it.
+It is recorded as `## Check after round <n>`, ids continuing
+`R<n>-<k>`. Its findings are triaged as usual, with no further check;
+then the next-step question recommends `Finalize` (unless an open
+`critical` or `discuss` finding remains). The FINALIZE advisory
+question "run a review before shipping?" is asked only when no round
+has run.
 
-In round 1 every accepted finding is folded into the document. From
-round 2 on, only an accepted `critical` or `redesign` finding is: every
+In round 1 every accepted finding is folded into the document. In a
+round the user asked for after it, only an accepted `critical` or
+`redesign` finding is: every
 accepted finding adds text, and the next round attacks that text. An
 accepted `improve` or `clarify` finding becomes one line under the story's
 `Notes for the implementer`, marked `resolved (note)`; the delta
@@ -166,17 +168,12 @@ procedure of each is in the planner prompts.
 
 Each reviews the PR and returns findings as `must-fix` / `should-fix` /
 `nice-to-have` — the **reviewer's** severity, which the finding verifier
-may raise or lower. All but the blind hunter may prefix a finding with
+may raise or lower. Each may prefix a finding with
 `[discuss]` when it is a decision for the user rather than a fix. Every
 reviewer gets the same prompt, the round's `brief` printed by
 `review_ledger.py start-round`: the command that prints the diff to
 review, the story path, and the ledger path to ignore.
 
-- **`qs-review-blind-hunter`** — the diff only, no repo file, no story:
-  bugs visible from the change set (off-by-one, swapped arguments,
-  broken string literals, missing error handling, security smells).
-  Reports only `must-fix` / `should-fix`, each with a `Reproduces when:`
-  scenario; style and TODOs are left to ruff and mypy.
 - **`qs-review-edge-case-hunter`** — the diff plus the repo, read-only:
   unhandled boundaries (empty / None / 0 / negative / max inputs, cold
   start, concurrent state, partial failure, retry, cache miss). In a
@@ -206,7 +203,7 @@ review, the story path, and the ledger path to ignore.
   intent only, and the rule sources: `CLAUDE.md` and the page it imports
   (`docs/workflow/method.md`), `docs/workflow/rules.md`,
   `docs/workflow/project-rules.md`, `docs/workflow/project-context.md`.
-  Code only, tests included, in full rounds only (see "Rosters");
+  Code only, tests included, in round 1 only (see "Rosters");
   never agent text. Six
   checks, each with its evidence line in place of a runtime scenario:
   a written rule broken (`Rule:`, the sentence quoted — the layer
@@ -222,14 +219,21 @@ review, the story path, and the ledger path to ignore.
   already carries, with the same code, on the same kind of statement,
   as the `# type: ignore[import-not-found]` of a sibling import in
   `scripts/qs/` or `tests/qs/`. A `# pragma: no cover` is always asked.
-- **`qs-review-acceptance-auditor`** — the diff plus the story: a
-  traceability matrix of the acceptance criteria (implemented? tested?
-  — a criterion verified by a named manual check is audited by doing
-  that check on the diff), and any deviation from a `Contracts` entry — a must-fix, a contract
-  being binding. It does not re-litigate the design.
+- **`qs-review-acceptance-auditor`** — the diff plus the story, two
+  questions only: a traceability matrix of the acceptance criteria
+  (implemented? tested? — a criterion verified by a named manual check
+  is audited by doing that check on the diff), and any deviation from a
+  `Contracts` entry — a must-fix, a contract being binding. It does not
+  re-litigate the design, and never reads the PR body (below).
 - **`qs-review-regression-proof`** (bug × product lane) — the diff plus
   the diagnosis story: does the fix remove the diagnosed cause, with a
-  recorded red test? See [lanes/bug-product.md](lanes/bug-product.md).
+  red test whose output the story records? See
+  [lanes/bug-product.md](lanes/bug-product.md).
+
+**The PR body is not evidence.** It holds the summary, the `Fixes #`
+line, the story link and what `create_pr.py` writes
+([rules.md](rules.md), "Pull requests"). No reviewer reads it for proof,
+and what it shows or lacks is never a finding.
 
 ## The code-review loop
 
@@ -248,6 +252,7 @@ repeat:  review_ledger.py next-round   →   do its `action`
 | `review` | `start-round` (syncs the branch with origin, opens the round, names the `roster` and the reviewers' `brief`); spawn the roster; merge the findings and pipe them to `consolidate` (it keys them and writes the verifier's input files); spawn the finding verifier; pipe its answer to `add` (`add --fallback` when it gave none) |
 | `triage` | `triage` applies the default decisions; the user is asked only what `user` lists (each finding shown with its title and a link to its `where`), each answer recorded with `set`; `close-round` commits the ledger |
 | `fix-then-review` | fix exactly the `findings` listed (proven by tests, the same gates) and commit; the next `start-round` pushes |
+| `fix-then-finish` | a factory task whose reviews are over: fix the `findings` listed, commit, then `cap --decision fixed`; the fix is not reviewed |
 | `ask-user` | show the `findings` the `question` names (ID, title, link to `where`), ask the `question` the answer carries — the round cap, or an unverified round — and do the `then` of the option chosen |
 | `done` | `followups` lists what the loop leaves behind; the agent recommends, the user decides, `followup` files or drops each one; `finish` commits, pushes and posts the PR comment; offer the finish, run as a `qs-finish-task` sub-agent |
 
@@ -259,6 +264,9 @@ the prefix ([project-settings.md](project-settings.md)).
 
 ### Stop rule
 
+These are the product lanes' rules; a factory task follows "The factory
+loop" below.
+
 - **Round 1** is a full review. A clean round 1 ends the loop.
 - **Round 2** is a full review again, when round 1 accepted a finding.
 - **Then delta rounds** — against the last reviewed head — while the
@@ -269,8 +277,7 @@ the prefix ([project-settings.md](project-settings.md)).
   on, when the fix of the last round touched no code: every changed
   path is text (`docs/` (except `docs/workflow/method.md`),
   `scripts/qs/agent_templates/`), or the fix left
-  no commit at all (a PR-description edit, declared with
-  `--fixed-no-commit`). No reviewer runs: the verifier alone checks the
+  no commit at all (declared with `--fixed-no-commit`). No reviewer runs: the verifier alone checks the
   accepted findings. It counts toward the cap, and a fix that did not
   land reopens its finding. A text-only change after a round that
   accepted nothing is new text, and reviewers read it (a delta round).
@@ -294,27 +301,60 @@ the prefix ([project-settings.md](project-settings.md)).
   "Finish" closes the loop: what is committed afterwards is reviewed
   only if the user asks to review again.
 
+### The factory loop
+
+`start-round` records the task's lane in the ledger (`"lane"`) when it
+opens round 1, from the issue's labels; `next-round`, `triage` and `cap`
+read it there. A ledger without a lane — one started before, or a
+roster chosen by hand with `--bug-product` / `--no-bug-product` —
+follows the product rules. A factory lane (`feature-factory`,
+`bug-factory`):
+
+- **Round 1** is a full review, triaged as in any lane (round ≤ 2).
+- **Round 2** opens only when round 1 accepted a `must-fix`, and is a
+  `check` round: the verifier alone checks round 1's accepted fixes,
+  whatever paths the fix touched, with or without `--fixed-no-commit`.
+- **The end of the reviews** — round 1 accepted findings, none of them a
+  `must-fix`, or round 2 is recorded: `next-round` answers
+  `fix-then-finish` while an accepted finding is left. The agent fixes,
+  commits, and runs `cap --decision fixed` (refused while the worktree
+  has uncommitted changes), recorded in `"closed"` with
+  `"decision": "fixed"`; the next answer is `done`. Those findings are
+  not follow-up candidates; the PR comment says the last fixes were not
+  reviewed.
+- **A must-fix still present after round 2** → the question "Round 2 is
+  the last review of a factory task: … still to fix.", options
+  `fix, no further review` (the steps of `fix-then-finish`) and
+  `leave as a follow-up` (`cap --decision finish`).
+- **An unverified round-2 check** → `keep the fixes unchecked`
+  (`cap --decision fixed`) or `leave as a follow-up`
+  (`cap --decision finish`); no re-run.
+- **Code committed after a round that left nothing to fix** → `done`:
+  no round opens, CI judges it.
+- `start-round` refuses a round 2 when round 1 accepted no `must-fix`,
+  and any round 3; `cap --decision extend` is refused.
+
 ### Rosters
 
-`start-round` picks the roster from the round's mode and the task's
-lane, read from the issue's labels; it fails when they cannot be read.
-`--bug-product` / `--no-bug-product` choose the column by hand.
+`start-round` picks the roster from the round's mode and number and the
+task's lane — the one the ledger recorded, else the issue's labels; it
+fails when they cannot be read. `--bug-product` / `--no-bug-product`
+choose the column by hand.
 
 | Round | Roster | `bug-product` lane |
 |---|---|---|
-| full | blind-hunter, edge-case-hunter, correctness-hunter, fit-auditor, acceptance-auditor | edge-case-hunter, correctness-hunter, fit-auditor, regression-proof |
-| delta | edge-case-hunter, blind-hunter, correctness-hunter | edge-case-hunter, correctness-hunter |
+| full, round 1 | edge-case-hunter, correctness-hunter, fit-auditor, acceptance-auditor | edge-case-hunter, correctness-hunter, fit-auditor, regression-proof |
+| full, round ≥ 2 | edge-case-hunter, correctness-hunter, acceptance-auditor | edge-case-hunter, correctness-hunter, regression-proof |
+| delta | edge-case-hunter, correctness-hunter | edge-case-hunter, correctness-hunter |
 | check | no reviewer | no reviewer |
 
 In a delta round the edge-case hunter and the correctness hunter skip
-agent text: a text change in such a round is read by the blind hunter
-only, and by no reviewer in the `bug-product` lane.
+agent text: a text change in such a round is read by no reviewer, and
+is left to CI and the user.
 
-The fit auditor runs in every full round, a late one included, and in
-no delta round: the roster follows the round's mode, not its number. A
-delta round is always round 3 or later, where a `should-fix` is neither
-fixed nor asked about — and a confirmed fit-auditor finding is
-`should-fix` unless it meets the grid's `must-fix` row. What a delta
+The fit auditor runs in round 1 only: its findings are `should-fix` by
+design, fixed in round 1 — a confirmed fit-auditor finding is
+`should-fix` unless it meets the grid's `must-fix` row. What a later
 round no longer reports, on the fix it reviews:
 
 - a follow-up candidate — a rule the fix breaks, a duplicate or a
@@ -324,8 +364,6 @@ round no longer reports, on the fix it reviews:
   on the correctness hunter (API use, the pitfalls of the project's
   stack) and the edge-case hunter, neither of which looks for rule
   breaches.
-
-Both are caught again if a later round is full.
 
 ### The finding verifier grades
 
@@ -438,7 +476,8 @@ sends back through `triage`.
 
 `followups` lists what the loop leaves behind: the late should-fix
 findings, the findings accepted and left unfixed when the user stopped
-the loop, the findings the user left for a follow-up (`set --followup`,
+the loop (in a factory task, every finding still accepted; none after
+`cap --decision fixed`), the findings the user left for a follow-up (`set --followup`,
 `why: "user-follow-up"`), and the story's discovery lines (`D-<n>` under
 `### Found during implementation`; a line that does not parse is listed
 in `malformed`). A finding left for a follow-up stays a candidate when a

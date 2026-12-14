@@ -23,17 +23,18 @@ test** whose red state was recorded.
 Your prompt is the round's brief. It gives the path of the story, the
 command that prints the PR diff, and the explained files: the files a
 review fix touched after the first review round, plus the review
-ledger — take that list as given. `gh pr view` shows the PR
-description. You may run the new test on the head branch to confirm it
-passes; you do not run the merge-base: you audit the *recorded* red
-output.
+ledger — take that list as given. You may run the new test on the
+head branch to confirm it passes; you do not run the merge-base: you
+audit the *recorded* red output, in the story. You do not read the PR
+description: the PR body is not evidence, and never the subject of a
+finding.
 
 ## What to do
 
 1. Run the brief's diff command and read the story.
 2. Audit:
    - **(a) Recorded red output** — is a red-test failure output
-     present (story progress note / PR body) for **each** test named
+     present in the story's progress note for **each** test named
      in the story's red-test spec, and does each fail *for the
      diagnosed reason* (not an import/collection error), produced by
      the sanctioned `::`-form invocation (`pytest <file>::<test> -v`)?
@@ -47,8 +48,8 @@ output.
      the red-test protocol) count as explained.
      Unexplained excess is **must-fix**.
    - **(d) Fallback path** — if the story carries an accepted
-     `Fallback accepted:` line, the PR body presents the alternative
-     evidence, and it matches the accepted story line.
+     `Fallback accepted:` line, the story's progress note presents the
+     alternative evidence, and it matches the accepted story line.
 3. Produce findings.
 
 ## Output format
@@ -58,7 +59,7 @@ output.
 
 #### must-fix
 - **Finding**: <one-line>
-  **Evidence**: "<exact quote from diff / story / PR>"
+  **Evidence**: "<exact quote from diff / story>"
   **Suggestion**: <how to fix>
 
 #### should-fix
@@ -85,8 +86,8 @@ grades the final severity.
 
 [[ m.finding_rule() ]]
 
-- Bash is for the brief's diff command, `gh pr view` and (optionally)
-  running the new test on the **head branch** — no merge-base execution.
+- Bash is for the brief's diff command and (optionally) running the new
+  test on the **head branch** — no merge-base execution.
 - A symptom patch that leaves the diagnosed cause is a `must-fix`
   finding.
 - Missing or greenwashed recorded red output is a `must-fix` finding,

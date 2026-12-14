@@ -308,10 +308,10 @@ python scripts/qs/review_ledger.py next-round --issue [[ task_issue ]]
 2. **Spawn the reviewers.** Spawn exactly the agents of `roster`, all in
    one message (they run in parallel), each with `brief` as its whole
    prompt — never another reviewer's findings. An empty `roster` is a
-   `check` round: the last fix changed no code, so the verifier alone
-   checks it. A reviewer that fails, or returns nothing usable ("No
-   findings." is a valid answer), is spawned once more; if it fails
-   again, ask the user whether to go on without it.
+   `check` round: the verifier alone checks the last fixes. A reviewer
+   that fails, or returns nothing usable ("No findings." is a valid
+   answer), is spawned once more; if it fails again, ask the user
+   whether to go on without it.
 3. **Consolidate.** Merge the findings that report the same problem at
    the same place into one entry. Every reviewer finding ends up in an
    entry: you do not drop one because you disagree with it — the
@@ -411,10 +411,11 @@ progress: finish it.
 
 Commit with the implementation's `git add` line (it leaves the ledger
 out), message `[[ task_ref ]]: fix review round <round>`; the next round
-pushes it. A fix that leaves no commit — an edit of the PR description,
-or a finding that turns out to need no change — would be asked for
-again: do the action `review` now, opening the round with
-`--fixed-no-commit`.
+pushes it. A fix that leaves no commit — a finding that turns out to
+need no change — would be asked for again: do the action `review` now,
+opening the round with `--fixed-no-commit`. Action `fix-then-finish` (a
+factory task's last fix): fix, commit — no commit, never `--fixed-no-commit`,
+when nothing changes — then `python scripts/qs/review_ledger.py cap --issue [[ task_issue ]] --decision fixed`.
 
 #### Action `ask-user`
 

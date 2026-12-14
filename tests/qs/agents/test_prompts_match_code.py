@@ -15,7 +15,7 @@ import re
 
 import pytest
 
-from tests.qs.agents._rendered import agents_dir, section
+from tests.qs.agents._rendered import agents_dir, collapsed, section
 
 import review_ledger  # type: ignore[import-not-found]  # isort: skip
 import targets  # type: ignore[import-not-found]  # isort: skip
@@ -53,9 +53,28 @@ def test_verifier_example_is_accepted_by_the_ledger() -> None:
 
 
 def test_every_rostered_reviewer_is_a_rendered_agent() -> None:
-    stems = {stem for bug in (False, True) for mode in ("full", "delta") for stem in review_ledger._roster(bug, mode)}
+    stems = {
+        stem
+        for bug in (False, True)
+        for mode in ("full", "delta")
+        for n in (1, 2, 3)
+        for stem in review_ledger._roster(bug, mode, n)
+    }
     assert stems, "no reviewer found: the scan is broken"
     assert not sorted(stem for stem in stems if not (agents_dir() / f"{stem}.md").is_file())
+
+
+@pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
+def test_implement_agents_pass_create_pr_only_the_flags_it_accepts(stem: str) -> None:
+    """QS-572 AC-4: every flag the agent passes to ``create_pr.py`` is one of its parser's."""
+    import create_pr  # type: ignore[import-not-found]
+
+    accepted = {opt for action in create_pr.build_parser()._actions for opt in action.option_strings}
+    text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
+    calls = [rest for script, rest in _CALL_RE.findall(text) if script == "create_pr"]
+    assert calls, "no create_pr.py call found: the scan is broken"
+    passed = {flag for rest in calls for flag in _FLAG_RE.findall(rest)}
+    assert passed and not sorted(passed - accepted)
 
 
 def test_verifier_names_every_scenario_exempt_reviewer() -> None:
@@ -165,3 +184,13 @@ def test_the_setup_agent_passes_the_base_through() -> None:
     calls = [rest for script, rest in _CALL_RE.findall(text) if script == "setup_task"]
     assert any("--base" in _FLAG_RE.findall(rest) for rest in calls)
     assert "on base `<base>`" in section(text, "## 2. Ask once", "## 3. Run the setup")
+
+
+@pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
+def test_fix_then_finish_never_opens_a_round(stem: str) -> None:
+    """QS-572 review F-005: a factory task's last fix that leaves no commit goes straight to ``cap --decision fixed``:
+    ``start-round`` would refuse the round ``--fixed-no-commit`` asks for."""
+    text = collapsed((agents_dir() / f"{stem}.md").read_text(encoding="utf-8"))
+    finish = text[text.index("Action `fix-then-finish`") :]
+    finish = finish[: finish.index("--decision fixed")]
+    assert "no commit" in finish and "`--fixed-no-commit`" in finish

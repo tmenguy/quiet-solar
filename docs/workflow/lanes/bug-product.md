@@ -30,8 +30,9 @@ is no defect, there is no next phase: the diagnosis offers the finish
 runs it as a `qs-finish-task` sub-agent. A bug never splits.
 
 The diagnose prompt holds the whole protocol; it does not read this
-file. Its reviewers are `qs-diag-root-cause-skeptic` and
-`qs-diag-fix-minimalist`, plus `qs-plan-delta-auditor` from round 2 on.
+file. Its review is one round of `qs-diag-root-cause-skeptic` and
+`qs-diag-fix-minimalist`; `qs-plan-delta-auditor` alone checks the
+correction, and joins a round the user asks for after it.
 
 ---
 
@@ -41,9 +42,9 @@ Fixes the diagnosed bug in the product's paths
 ([project-rules.md](../project-rules.md) "Lanes"), with the red-test protocol:
 
 1. Write each specified regression test first. Run each one red with
-   `pytest <file>::<test> -v` and record the failure output in the story
-   and the PR body: it must fail for the diagnosed reason, not on an
-   import or collection error.
+   `pytest <file>::<test> -v` and record the failure output in the
+   story's progress note: it must fail for the diagnosed reason, not on
+   an import or collection error.
 2. Apply the minimal fix; run the tests green.
 3. Fix at the diagnosed scope: no drive-by refactor or cleanup. Work
    wider than the cause is an `Iceberg:` discovery, never part of the bug
@@ -51,25 +52,25 @@ Fixes the diagnosed bug in the product's paths
    ([issue-links.md](../issue-links.md)). A change to the planned file
    list carries a reasoned progress note.
 4. With an accepted `Fallback accepted:` line, implement the plan and
-   document the alternative evidence in the PR body.
+   record the alternative evidence in the story's progress note.
 5. Run the impacted gate, open the PR, run the review loop.
 
 ### Review loop in this lane
 
 The loop is the shared one ([adversarial-review.md](../adversarial-review.md)
-"The code-review loop"); only the roster differs. `review_ledger.py
-start-round` reads the lane from the issue's labels and returns it
-(`--bug-product` / `--no-bug-product` override it):
+"The code-review loop"), with the product lanes' rounds and cap; only
+the roster differs. `review_ledger.py start-round` reads the lane from
+the issue's labels at round 1, records it in the ledger and returns the
+roster (`--bug-product` / `--no-bug-product` override it):
 
 - **full round**: `qs-review-edge-case-hunter` (regression is the main
   risk), `qs-review-correctness-hunter` (what the fix breaks elsewhere
-  in the repo), `qs-review-fit-auditor` (the project rules, duplicates,
-  leftovers, simplification, efficiency, altitude) and
-  `qs-review-regression-proof` (the recorded red output, root cause
-  against symptom, diff against plan);
+  in the repo), `qs-review-fit-auditor` in round 1 only (the project
+  rules, duplicates, leftovers, simplification, efficiency, altitude)
+  and `qs-review-regression-proof` (the red output the story records,
+  root cause against symptom, diff against plan);
 - **delta round**: `qs-review-edge-case-hunter` and
-  `qs-review-correctness-hunter` — the fit auditor runs in full rounds
-  only (see "Rosters" in
+  `qs-review-correctness-hunter` (see "Rosters" in
   [adversarial-review.md](../adversarial-review.md)).
 
 The fix is at the diagnosed scope, so a pre-existing bug (the
@@ -78,7 +79,7 @@ as "follow-up" / "skip" only: neither is fixed in the bug's PR. A
 finding on the fix's own code — a duplicate, a simplification, an
 efficiency finding — is fixed by default, as in every lane.
 
-`qs-review-blind-hunter` and `qs-review-acceptance-auditor` do not run:
+`qs-review-acceptance-auditor` does not run:
 for a bug, acceptance is the red test, which `qs-review-regression-proof`
 audits. It receives `explained`, the files a review fix touched after
 round 1 and the review ledger, which count as explained in its

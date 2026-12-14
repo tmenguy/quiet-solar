@@ -133,15 +133,17 @@ may drop it freely.
 `Split` section writes the line `split_hash: <h>` in its round of the
 review record (`docs/stories/<prefix>-<N>.plan-review.md`).
 
-- `qs-plan-slice-auditor` runs in round 1. In a later round it runs
-  again only when the section appeared or changed since the last
-  review: the hash differs from the one that round recorded, or that
-  round recorded none.
+- `qs-plan-slice-auditor` runs in a round only when the section
+  appeared or changed since the last review — round 1 of a story that
+  has one, or a later round whose hash differs from the one the last
+  round recorded, or that round recorded none — or when the user asked
+  about a split. A plan review is one round: a later one runs only on
+  the user's request.
 - At FINALIZE the same comparison tells whether the split changed since
   its last review. When it did, ask: "the split changed since the last
   review — run one more before filing it? (yes / ship anyway)".
-- From round 2 on, a `clarify` finding on a brief is corrected in the
-  brief itself, not kept as a note: a brief is filed as it stands, as
+- In a round the user asked for after round 1, a `clarify` finding on
+  a brief is corrected in the brief itself, not kept as a note: a brief is filed as it stands, as
   the body of an issue whose reader never sees the notes.
 
 ## 4. File

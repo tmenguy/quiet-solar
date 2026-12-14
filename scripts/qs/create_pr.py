@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""Create a pull request with the standard template.
+"""Create a pull request.
 
 Usage:
-    python scripts/qs/create_pr.py --title "..." --summary "..." [--issue N] [--risk CRITICAL]
+    python scripts/qs/create_pr.py --title "..." --summary "..." [--issue N]
 
 Output: JSON with PR number and URL.
+
+The body is the ``## Summary`` (the ``--summary`` text), the
+``Fixes #<issue>`` line and a ``Story: <story path>`` line when the issue
+is known (``--issue``, else the branch), the ``## Lane note`` when there
+is one, and the generated-by footer — nothing else: the PR body shows no
+evidence (QS-572).
 
 ONE ``gh issue view N --json labels`` call (issued before the PR lookup
 and the push) feeds two things:
@@ -45,7 +51,6 @@ import task_names  # type: ignore[import-not-found]
 
 from utils import (
     IssueReadError,
-    detect_risk_level,
     find_pr_for_branch,
     get_changed_files,
     get_current_branch,
@@ -91,13 +96,27 @@ def _lane_note(labels: list[str], changed: list[str]) -> str:
     )
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Create pull request")
     parser.add_argument("--title", required=True, help="PR title (under 70 chars)")
     parser.add_argument("--summary", required=True, help="1-3 bullet summary")
     parser.add_argument("--issue", type=int, default=None, help="GitHub issue number")
-    parser.add_argument("--risk", default=None, help="Risk level override: CRITICAL, HIGH, MEDIUM, LOW")
-    args = parser.parse_args()
+    return parser
+
+
+def _body(summary: str, issue: int | None, story: str, lane_section: str) -> str:
+    """The PR body: the summary, the issue and story lines, the Lane note, the footer."""
+    parts = [f"## Summary\n{summary}\n"]
+    if issue:
+        parts.append(f"Fixes #{issue}\nStory: {story}\n")
+    if lane_section:
+        parts.append(lane_section.strip("\n") + "\n")
+    parts.append("---\nGenerated with [Claude Code](https://claude.com/claude-code)")
+    return "\n".join(parts)
+
+
+def main() -> None:
+    args = build_parser().parse_args()
     names = task_names.require_names()
     setting = task_base.require_setting(project_settings.main_checkout_of(os.getcwd()), names)
 
@@ -138,43 +157,9 @@ def main() -> None:
         output_json({"error": "Push failed", "detail": push_result.stderr.strip()})
         sys.exit(2)
 
-    # Detect risk from changed files
-    changed = get_changed_files(base)
-    risks = [args.risk] if args.risk else detect_risk_level(changed)
-
-    # Build risk checkboxes
-    risk_lines = []
-    for level in ["CRITICAL", "HIGH", "MEDIUM", "LOW"]:
-        checked = "x" if level in risks else " "
-        labels = {
-            "CRITICAL": "solver, constraints, charger budgeting",
-            "HIGH": "load base, constants, orchestration",
-            "MEDIUM": "device-specific: car, person, battery, solar",
-            "LOW": "platforms, UI, docs",
-        }
-        risk_lines.append(f"- [{checked}] {level} ({labels[level]})")
-
-    # Build PR body
-    fixes_line = f"\nFixes #{issue}\n" if issue else ""
-    lane_section = _lane_note(issue_labels, changed) if issue_labels is not None else ""
-    body = f"""## Summary
-{args.summary}
-{fixes_line}
-## Testing
-- [x] Tests added/updated for new behavior
-- [x] 100% coverage verified
-- [x] No flaky tests introduced
-
-## Code quality
-- [x] Ruff passes (lint + format)
-- [x] MyPy passes
-- [x] No new `# type: ignore` or `noqa` without justification
-
-## Risk assessment
-{chr(10).join(risk_lines)}
-{lane_section}
----
-Generated with [Claude Code](https://claude.com/claude-code)"""
+    # The Lane note compares the changed files with the issue's declared target.
+    lane_section = _lane_note(issue_labels, get_changed_files(base)) if issue_labels is not None else ""
+    body = _body(args.summary, issue, names.story_path(issue) if issue else "", lane_section)
 
     cmd = ["pr", "create", "--title", args.title, "--base", base, "--body", body]
     result = run_gh(cmd, check=False)
@@ -192,7 +177,6 @@ Generated with [Claude Code](https://claude.com/claude-code)"""
             "url": url,
             "branch": branch,
             "issue": issue,
-            "risks": risks,
         }
     )
 

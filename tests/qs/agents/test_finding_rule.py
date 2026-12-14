@@ -11,16 +11,13 @@ from tests.qs.agents._rendered import agents_dir, collapsed, section
 
 REVIEWERS = frozenset(
     {
-        "qs-plan-critic",
         "qs-plan-concrete-planner",
         "qs-plan-dev-proxy",
         "qs-plan-scope-guardian",
-        "qs-plan-premise-checker",
         "qs-plan-slice-auditor",
         "qs-plan-delta-auditor",
         "qs-diag-root-cause-skeptic",
         "qs-diag-fix-minimalist",
-        "qs-review-blind-hunter",
         "qs-review-correctness-hunter",
         "qs-review-edge-case-hunter",
         "qs-review-fit-auditor",

@@ -25,7 +25,6 @@ VERIFIER = "qs-review-finding-verifier"
 READ_ONLY_REVIEWERS = (
     "qs-plan-concrete-planner",
     "qs-plan-dev-proxy",
-    "qs-plan-premise-checker",
     "qs-plan-scope-guardian",
     "qs-plan-slice-auditor",
     VERIFIER,
