@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import ast
 import re
-import textwrap
 from pathlib import Path
 
 import project_traces  # type: ignore[import-not-found]
@@ -39,6 +38,7 @@ import pytest
 import task_names  # type: ignore[import-not-found]
 
 from tests.qs._paths import HARNESS_TESTS
+from tests.qs.test_project_check_guard import _declares_mark, _tree
 
 pytestmark = pytest.mark.default_prefix_values
 
@@ -52,27 +52,13 @@ def _is_helper(path: Path) -> bool:
     return not path.name.startswith("test_")
 
 
-def _holds_mark(node: ast.expr | None, marks: frozenset[str]) -> bool:
+def _holds_mark(node: ast.expr, marks: frozenset[str]) -> bool:
     """``node`` is one of ``marks`` (``pytest.mark.<name>``, called or not), or a list or tuple holding one."""
     if isinstance(node, ast.List | ast.Tuple):
         return any(_holds_mark(element, marks) for element in node.elts)
     if isinstance(node, ast.Call):
         node = node.func
     return isinstance(node, ast.Attribute) and node.attr in marks
-
-
-def _module_marked(tree: ast.Module) -> bool:
-    """The module-level ``pytestmark`` holds ``default_prefix_values`` or ``project_check``."""
-    for stmt in tree.body:
-        if isinstance(stmt, ast.Assign):
-            targets, value = stmt.targets, stmt.value
-        elif isinstance(stmt, ast.AnnAssign):
-            targets, value = [stmt.target], stmt.value
-        else:
-            continue
-        if any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in targets) and _holds_mark(value, _MODULE_MARKS):
-            return True
-    return False
 
 
 def _is_param(func: ast.expr) -> bool:
@@ -126,7 +112,7 @@ def module_offences(source: str, *, helper: bool, literals: _Literals | None = N
     exempt: set[int] = set()
     if not helper:
         tree = ast.parse(source)
-        if _module_marked(tree):
+        if _declares_mark(tree, _MODULE_MARKS):
             return []
         exempt = _exempt_lines(tree)
     return [
@@ -231,14 +217,6 @@ def test_an_allowed_form_passes(line: str) -> None:
 # --------------------------------------------------------------------------- #
 
 _LEAK = f"'{_P}_17'"
-
-
-def _tree(tmp_path: Path, files: dict[str, str]) -> Path:
-    for rel, source in files.items():
-        path = tmp_path / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(textwrap.dedent(source), encoding="utf-8")
-    return tmp_path
 
 
 def test_an_unmarked_function_fails(tmp_path: Path) -> None:

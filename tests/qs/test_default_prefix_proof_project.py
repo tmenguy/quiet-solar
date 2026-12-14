@@ -28,6 +28,7 @@ from pathlib import Path
 
 import pytest
 import task_names  # type: ignore[import-not-found]
+from quality_gate import _failed_id_lines  # type: ignore[import-not-found]
 
 from tests.qs._paths import HARNESS_SCRIPTS, HARNESS_TESTS, PROJECT_ROOT, WORKTREE_SETUP
 
@@ -38,7 +39,7 @@ _P = task_names.PROJECT_PREFIX
 _DEFAULT_NAMES = "task_names.TaskNames(task_names.PROJECT_PREFIX)"
 # The environment a nested run does not inherit: coverage's subprocess hooks and the gate's pytest options.
 _DROPPED_ENV = ("COV_CORE_", "COVERAGE_", "PYTEST_")
-_FAILED = re.compile(r"^FAILED (.+?)(?: - .*)?$", re.MULTILINE)
+_FAILED = "FAILED "
 
 
 @dataclass(frozen=True)
@@ -100,6 +101,12 @@ def changed(text: str, part: Part) -> str:
     return result
 
 
+def _failed_ids(stdout: str) -> list[str]:
+    """The node ids of the ``FAILED`` lines of pytest's short test summary (the gate's reader), in order."""
+    lines = [line for line in _failed_id_lines(stdout.splitlines()) if line.startswith(_FAILED)]
+    return [line.removeprefix(_FAILED).split(" - ", 1)[0] for line in lines]
+
+
 def _copy(root: Path) -> Path:
     """The harness, copied under ``root`` (no ``__pycache__``), with this installation's ``pytest.ini``."""
     skip = shutil.ignore_patterns("__pycache__", ".pytest_cache")
@@ -129,7 +136,7 @@ def test_a_script_that_writes_the_default_prefix_fails_a_test_of_its_part(tmp_pa
     script.write_text(changed(script.read_text(encoding="utf-8"), part), encoding="utf-8")
 
     run = _run(copy, list(part.modules))
-    failed = _FAILED.findall(run.stdout)
+    failed = _failed_ids(run.stdout)
     assert run.returncode == 1 and failed, f"no test of {name} failed:\n{run.stdout[-3000:]}\n{run.stderr[-3000:]}"
 
     control = _run(_copy(tmp_path / "unchanged"), failed[:1])
@@ -140,3 +147,15 @@ def test_an_anchor_no_longer_there_fails_the_case_with_its_name() -> None:
     part = _PARTS["review ledger"]
     with pytest.raises(pytest.fail.Exception, match=re.escape(repr(part.anchor))):
         changed("nothing to change\n", part)
+
+
+def test_the_failed_tests_are_read_from_the_summary_only() -> None:
+    """Review F-004: a captured line that starts with ``FAILED`` above pytest's summary is no failed test."""
+    stdout = (
+        "----- Captured stdout call -----\n"
+        "FAILED tests/qs/test_x.py::test_captured - printed by a test\n"
+        "=========================== short test summary info ============================\n"
+        "FAILED tests/qs/test_x.py::test_real - AssertionError: x\n"
+        "!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n"
+    )
+    assert _failed_ids(stdout) == ["tests/qs/test_x.py::test_real"]
