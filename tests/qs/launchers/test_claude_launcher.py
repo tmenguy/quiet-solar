@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.qs._sample import Sample, make_sample
+
 
 def test_build_payload_resolves_bare_and_slash_phase_to_the_same_agent() -> None:
     """Both forms of ``next_cmd`` give ``qs-create-plan``; the manual command names it."""
@@ -138,6 +140,20 @@ def test_claude_build_payload_rejects_invalid_next_cmd(bad_next_cmd: str) -> Non
 SETTINGS_REL = Path(".claude") / "settings.local.json"
 
 
+@pytest.fixture
+def in_sample(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Sample:
+    """The test runs in a sample's main checkout, as the launcher does in its project (QS-557 D8).
+
+    Guard 2's ``utils.is_worktree`` finds the main checkout from the process's
+    working directory: outside any repository it answers ``False`` whatever the
+    work directory, so a test there would not see guard 2's ``.git``-is-a-file
+    check. The work directory stays the ``_fake_worktree`` stub, outside the sample.
+    """
+    sample = make_sample(tmp_path_factory.mktemp("sample"), monkeypatch)
+    monkeypatch.chdir(sample.main)
+    return sample
+
+
 def _fake_worktree(tmp_path: Path, agent: str = "qs-create-plan") -> Path:
     """Return ``tmp_path`` prepared as a linked worktree holding ``<agent>.md``.
 
@@ -162,6 +178,7 @@ def _settings(work_dir: Path) -> dict:
     return json.loads((work_dir / SETTINGS_REL).read_text(encoding="utf-8"))
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_writes_agent_key_into_new_settings_file(tmp_path: Path) -> None:
     """No settings file yet → one is created carrying just the ``agent`` key."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
@@ -181,6 +198,7 @@ def test_writes_agent_key_into_new_settings_file(tmp_path: Path) -> None:
     assert _tmp_siblings(work_dir) == []
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_merges_and_preserves_existing_keys(tmp_path: Path) -> None:
     """Every other top-level key in the user's local settings survives."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
@@ -206,6 +224,7 @@ def test_merges_and_preserves_existing_keys(tmp_path: Path) -> None:
     }
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_replaces_pre_existing_agent_value(tmp_path: Path) -> None:
     """A stale pin from the previous phase is replaced, not merged."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
@@ -226,6 +245,7 @@ def test_replaces_pre_existing_agent_value(tmp_path: Path) -> None:
     assert _settings(work_dir) == {"agent": "qs-create-plan", "effortLevel": "high"}
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_skips_when_destination_is_main_checkout(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -316,6 +336,7 @@ def test_skips_without_invoking_git_when_agent_file_absent(
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.usefixtures("in_sample")
 @pytest.mark.parametrize(
     ("name", "body"),
     [
@@ -358,6 +379,7 @@ def test_unparseable_settings_are_left_untouched_and_pin_skipped(
     )
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_bom_prefixed_settings_are_parsed_and_merged(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -396,6 +418,7 @@ def test_bom_prefixed_settings_are_parsed_and_merged(
     assert "warning:" not in capsys.readouterr().err
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_corrupt_json_is_left_untouched_and_pin_skipped(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -418,6 +441,7 @@ def test_corrupt_json_is_left_untouched_and_pin_skipped(
     assert "warning:" in capsys.readouterr().err
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_non_object_json_is_left_untouched_and_pin_skipped(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -444,6 +468,7 @@ def test_non_object_json_is_left_untouched_and_pin_skipped(
     assert "warning:" in capsys.readouterr().err
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_null_json_is_left_untouched_and_pin_skipped(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -466,6 +491,7 @@ def test_null_json_is_left_untouched_and_pin_skipped(
     assert "warning:" in capsys.readouterr().err
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_warns_on_stderr_not_stdout(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -493,6 +519,7 @@ def test_warns_on_stderr_not_stdout(
     assert "warning:" in captured.err
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_second_write_is_byte_identical(tmp_path: Path) -> None:
     """Re-pinning the same phase is a no-op change (repeat-safe + stable format)."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
@@ -581,6 +608,7 @@ def test_no_write_for_non_worktree_path(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_payload_reports_pin_true_on_success(tmp_path: Path) -> None:
     """M3: a successful write is reported as ``phase_agent_pinned: True``."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
@@ -637,6 +665,7 @@ def test_warns_on_stderr_when_agent_file_absent(
     assert "qs-create-plan" in captured.err
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_read_oserror_does_not_write(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -683,6 +712,7 @@ def test_read_oserror_does_not_write(
     assert "warning:" in capsys.readouterr().err
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_unlink_failure_does_not_break_handoff(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -717,6 +747,7 @@ def test_unlink_failure_does_not_break_handoff(
     assert _settings(work_dir) == {"agent": "qs-create-plan", "effortLevel": "high"}
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_write_failure_reports_unpinned_and_survives(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -753,6 +784,7 @@ def test_write_failure_reports_unpinned_and_survives(
     assert "warning:" in capsys.readouterr().err
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_reread_before_replace_preserves_late_key(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -813,6 +845,7 @@ def test_reread_before_replace_preserves_late_key(
     }
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_temp_sibling_name_carries_the_pid(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -851,6 +884,7 @@ def test_temp_sibling_name_carries_the_pid(
     assert all(str(os.getpid()) in name for name in seen), f"temp name must carry the writer's PID; got {seen!r}"
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_file_mode_is_preserved_across_replace(tmp_path: Path) -> None:
     """N6: ``chmod 600`` survives the publish.
 
@@ -878,6 +912,7 @@ def test_file_mode_is_preserved_across_replace(tmp_path: Path) -> None:
     assert stat.S_IMODE(target.stat().st_mode) == 0o600
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_second_clone_is_not_pinned(tmp_path: Path) -> None:
     """S4: a second full clone is a main checkout — guard 2 must reject it.
 
@@ -915,6 +950,7 @@ def test_second_clone_is_not_pinned(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_symlinked_target_is_refused_not_followed(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -955,6 +991,7 @@ def test_symlinked_target_is_refused_not_followed(
     assert not list(tmp_path.glob("shared-settings.json.*"))
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_symlinked_temp_is_refused(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -1001,6 +1038,7 @@ def test_symlinked_temp_is_refused(
     assert "warning:" in err and "symlink" in err
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_symlinked_claude_dir_is_refused(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -1047,6 +1085,7 @@ def test_symlinked_claude_dir_is_refused(
     assert "warning:" in err and "symlink" in err, f"the refusal must be observable on stderr; got: {err!r}"
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_published_pin_carries_the_target_mode(tmp_path: Path) -> None:
     """The published pin keeps the mode the user chose — ``copymode``'s job.
 
@@ -1122,6 +1161,7 @@ def test_published_pin_carries_the_target_mode(tmp_path: Path) -> None:
     }
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_mode_failure_still_publishes_the_pin(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1173,6 +1213,7 @@ def test_mode_failure_still_publishes_the_pin(
     assert "mode" in err
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_late_non_object_keeps_the_first_render(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1224,6 +1265,7 @@ def test_late_non_object_keeps_the_first_render(
     }
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_fresh_settings_file_is_created_private(tmp_path: Path) -> None:
     """N-a: an absent target must not yield a world-readable pin file.
 
@@ -1249,6 +1291,7 @@ def test_fresh_settings_file_is_created_private(tmp_path: Path) -> None:
     assert mode == 0o600, f"fresh pin file created at {oct(mode)}"
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_guard_two_rejects_when_agent_file_present_but_no_git(
     tmp_path: Path,
 ) -> None:
@@ -1281,6 +1324,7 @@ def test_guard_two_rejects_when_agent_file_present_but_no_git(
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.usefixtures("in_sample")
 @pytest.mark.parametrize("lane", [None, "feature-factory", "bug-product", "not-a-lane"])
 def test_pin_carries_effort_level_for_create_plan(tmp_path: Path, lane: str | None) -> None:
     """``create-plan`` → ``deep`` or ``frontier``, both ``high`` today; no ``model`` key."""
@@ -1297,6 +1341,7 @@ def test_pin_carries_effort_level_for_create_plan(tmp_path: Path, lane: str | No
     assert _settings(work_dir) == {"agent": "qs-create-plan", "effortLevel": "high"}
 
 
+@pytest.mark.usefixtures("in_sample")
 @pytest.mark.parametrize("lane", [None, "feature-factory", "bug-product"])
 def test_fast_phase_drops_stale_effort_level(tmp_path: Path, lane: str | None) -> None:
     """``finish-task`` (``fast``) pins no ``effortLevel`` and removes a stale one,
@@ -1330,6 +1375,7 @@ def test_fast_phase_drops_stale_effort_level(tmp_path: Path, lane: str | None) -
     }
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_fast_phase_without_prior_effort_level(tmp_path: Path) -> None:
     """Removing an absent ``effortLevel`` is a no-op, not an error."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
@@ -1355,6 +1401,7 @@ def _model(cls: str) -> str:
     return models.MODELS[cls]
 
 
+@pytest.mark.usefixtures("in_sample")
 @pytest.mark.parametrize(
     ("next_cmd", "lane", "expected"),
     [
@@ -1389,6 +1436,7 @@ def test_payload_names_phase_model(
     assert payload["phase_model"] == _model(expected)
 
 
+@pytest.mark.usefixtures("in_sample")
 @pytest.mark.parametrize(
     ("lane", "cls"),
     [("feature-factory", "frontier"), ("feature-product", "frontier"), ("bug-product", "deep"), (None, "deep")],
@@ -1417,6 +1465,7 @@ def test_payload_phase_model_follows_lane_class_even_when_rows_coincide(
 # succeeded — the model handoff does not depend on the settings write. One
 # case with the agent file present (pinned True), one with it absent
 # (pinned False).
+@pytest.mark.usefixtures("in_sample")
 def test_phase_model_emitted_when_pin_succeeds(tmp_path: Path) -> None:
     """`phase_model` is present alongside a successful pin (`phase_agent_pinned` True)."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
@@ -1433,6 +1482,7 @@ def test_phase_model_emitted_when_pin_succeeds(tmp_path: Path) -> None:
     assert payload["phase_model"] == _model("frontier")
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_phase_model_emitted_when_pin_skipped(tmp_path: Path) -> None:
     """`phase_model` is present even when the pin is skipped (`phase_agent_pinned` False).
 
@@ -1637,6 +1687,7 @@ def _patch_claude_version(
     return recorded
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_build_payload_warns_on_old_cli(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1674,6 +1725,7 @@ def test_build_payload_warns_on_old_cli(
     assert payload["phase_agent_pinned"] is True
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_build_payload_silent_when_cli_missing(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1699,6 +1751,7 @@ def test_build_payload_silent_when_cli_missing(
     assert recorded["calls"] == 1
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_build_payload_silent_on_cli_timeout(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1728,6 +1781,7 @@ def test_build_payload_silent_on_cli_timeout(
     assert recorded["calls"] == 1
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_build_payload_silent_on_unicode_decode_error(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1761,6 +1815,7 @@ def test_build_payload_silent_on_unicode_decode_error(
     assert recorded["calls"] == 1
 
 
+@pytest.mark.usefixtures("in_sample")
 @pytest.mark.parametrize(
     "result",
     [
@@ -1794,6 +1849,7 @@ def test_build_payload_silent_on_unhelpful_cli(
     assert recorded["calls"] == 1
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_build_payload_reads_stderr_version(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1815,6 +1871,7 @@ def test_build_payload_reads_stderr_version(
     assert "2.1.280" in capsys.readouterr().err
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_build_payload_scans_stderr_behind_nonempty_stdout(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1845,6 +1902,7 @@ def test_build_payload_scans_stderr_behind_nonempty_stdout(
     assert "2.1.280" in capsys.readouterr().err
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_unknown_next_cmd_raises_before_floor_guard(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1878,6 +1936,7 @@ def test_unknown_next_cmd_raises_before_floor_guard(
     assert recorded["calls"] == 0
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_old_cli_payload_equals_stubbed_payload(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1912,6 +1971,7 @@ def test_old_cli_payload_equals_stubbed_payload(
     assert warned == stubbed
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_autouse_guard_prevents_claude_subprocess(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -2003,6 +2063,7 @@ def _record(records: Path, issue: int) -> dict:
     return json.loads((records / f"SMP_{issue}.json").read_text(encoding="utf-8"))
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_launch_runs_the_background_command_in_the_work_dir(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -2127,6 +2188,7 @@ def test_a_failed_launch_gives_the_manual_command(
         assert fake.bg_calls() == []
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_without_launch_nothing_is_started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """AC-6: no ``claude --bg``; the pin is written; the "Not started" form."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
@@ -2145,6 +2207,7 @@ def test_without_launch_nothing_is_started(tmp_path: Path, monkeypatch: pytest.M
     )
 
 
+@pytest.mark.usefixtures("in_sample")
 def test_the_pin_is_written_before_the_launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """AC-7."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
