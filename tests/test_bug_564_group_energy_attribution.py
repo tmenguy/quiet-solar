@@ -294,3 +294,56 @@ def test_other_charger_without_charge_enabled_values_reads_now():
     added = site.w3._compute_added_charge_update(start, end)
 
     assert added == pytest.approx(site.group_percent(start, end))
+
+
+# --------------------------------------------------------------------------------------
+# Review round 1 (F-001) — the window scan reads the history in place, from its end
+# --------------------------------------------------------------------------------------
+
+
+class _CountingHistory(list):
+    """A status history that counts the entries read, one per index, a slice's length for a slice."""
+
+    reads = 0
+
+    def __getitem__(self, item):
+        if isinstance(item, slice):
+            type(self).reads += len(range(*item.indices(len(self))))
+        else:
+            type(self).reads += 1
+        return super().__getitem__(item)
+
+
+def _day_of_status(charger, last_state: str) -> tuple[datetime, datetime]:
+    """One day of 4 s status polls, idle but for the last entry; returns the window."""
+    n = 24 * 3600 // 4
+    history = _CountingHistory(
+        [(HISTORY_START + timedelta(seconds=4 * i), IDLE if i < n - 1 else last_state, {}) for i in range(n)]
+    )
+    charger._entity_probed_state[charger.charger_status_sensor] = history
+    end = history[-1][0] + timedelta(seconds=2)
+    _CountingHistory.reads = 0
+    return end - timedelta(days=1), end
+
+
+def test_charging_charger_answers_without_reading_the_whole_window():
+    site = Site()
+    start, end = _day_of_status(site.w1, CHARGING)
+
+    assert site.w1.was_charge_enabled_in_window(start, end) is True
+    assert _CountingHistory.reads < 100
+
+
+def test_window_bounds():
+    """A state lasts until the next entry: in force at the window start counts; one starting at `end` does not."""
+    site = Site()
+    w1 = site.w1
+    site.set_status(w1, [(HISTORY_START, CHARGING), (_at(0), IDLE)])
+    assert w1.was_charge_enabled_in_window(_at(-1), _at(10)) is True
+    assert w1.was_charge_enabled_in_window(_at(0), _at(10)) is False
+
+    site.set_status(w1, [(HISTORY_START, IDLE), (_at(10), CHARGING)])
+    assert w1.was_charge_enabled_in_window(_at(0), _at(10)) is False
+    assert w1.was_charge_enabled_in_window(_at(10), _at(10)) is False
+    assert w1.was_charge_enabled_in_window(_at(0), _at(10.1)) is True
+    assert w1.was_charge_enabled_in_window(HISTORY_START - timedelta(hours=1), _at(-1)) is False

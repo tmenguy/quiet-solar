@@ -2809,14 +2809,14 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
         if not status_vals or self.charger_status_sensor is None:
             return self.is_charge_enabled(time=end_time) is True
 
-        enabled_duration = self.get_last_state_value_duration(
-            self.charger_status_sensor,
-            states_vals=status_vals,
-            num_seconds_before=(end_time - start_time).total_seconds(),
-            time=end_time,
-            count_only_duration=True,
-        )[0]
-        return enabled_duration is not None and enabled_duration > 0
+        # A state lasts until the next entry: the window holds the entry in force at `start_time`
+        # and every later one before `end_time`. Read in place from the end, so a charging
+        # charger answers at once (an idle one is read across the whole window).
+        history = self._entity_probed_state.get(self.charger_status_sensor, [])
+        first = max(0, bisect.bisect_right(history, start_time, key=lambda entry: entry[0]) - 1)
+        last = bisect.bisect_left(history, end_time, key=lambda entry: entry[0])
+        enabled_vals = set(status_vals)
+        return any(history[i][1] in enabled_vals for i in range(last - 1, first - 1, -1))
 
     def _other_group_charger_charged_in_window(self, start_time: datetime, end_time: datetime) -> bool:
         """Whether another charger of the group may have put power on the group sensor."""
