@@ -154,6 +154,9 @@ CHARGER_OFFER_MAX_UNKNOWN_STATE_S = 60
 # QS-538: how old a car's raw SOC sensor reading may be when the charger judges a
 # charge target on it (the SOC callback's sensor read uses the same 30 min).
 CHARGER_RAW_SOC_TOLERANCE_S = 30 * 60
+# QS-564: charger-status entries more than this before the last one are frozen into the kept
+# charge runs; a cycle's own writes (same time again, a time a little older) land after them.
+CHARGER_STATUS_RUNS_SETTLE_S = 60
 SOLAR_ORCHESTRATOR_REPROBE_CYCLES = 5
 CONF_SOLAR_MAX_OUTPUT_POWER_VALUE = "solar_max_output_power_value"
 CONF_SOLAR_MAX_PHASE_AMPS = "solar_max_phase_amps"

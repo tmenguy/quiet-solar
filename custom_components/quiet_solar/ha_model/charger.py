@@ -117,6 +117,7 @@ from ..const import (
     CHARGER_NO_CAR_CONNECTED,
     CHARGER_OFFER_MAX_UNKNOWN_STATE_S,
     CHARGER_RAW_SOC_TOLERANCE_S,
+    CHARGER_STATUS_RUNS_SETTLE_S,
     CONF_CALENDAR,
     CONF_CAR_CHARGER_MAX_CHARGE,
     CONF_CAR_CHARGER_MIN_CHARGE,
@@ -201,9 +202,6 @@ CHARGER_STATE_REFRESH_INTERVAL_S = 14
 CHARGER_ADAPTATION_WINDOW_S = 45
 CHARGER_CHECK_STATE_WINDOW_S = 15
 CHARGER_BOOT_TIME_DATA_EXPIRATION_S = 120
-# QS-564: status entries older than this before the last one are frozen into the kept charge runs;
-# the cycle's own writes (same time again, a time a little older) land after them.
-CHARGER_STATUS_RUNS_SETTLE_S = 60
 
 
 CHARGER_STOP_CAR_ASKING_FOR_CURRENT_TO_STOP_S = 20 * 60  # to be sure the car is not asking for current anymore
@@ -2510,6 +2508,17 @@ class _ChargeEnabledRuns:
     runs: list[list]
 
 
+def _extend_runs(runs: list[list], history: list, from_idx: int, to_idx: int, enabled_vals: frozenset[str]) -> None:
+    """Read the status entries `[from_idx, to_idx)` into `runs`: a charge-enabled entry opens a run, the next one that is not closes it."""
+    for i in range(from_idx, to_idx):
+        entry_time, state = history[i][0], history[i][1]
+        if state in enabled_vals:
+            if not runs or runs[-1][1] is not None:
+                runs.append([entry_time, None])
+        elif runs and runs[-1][1] is None:
+            runs[-1][1] = entry_time
+
+
 class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
     conf_type_name = CONF_TYPE_NAME_QSChargerGeneric
 
@@ -2837,32 +2846,17 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
         enabled_vals = frozenset(status_vals)
         runs, tail_idx = self._get_charge_enabled_runs(history, enabled_vals)
 
-        # the recent tail, read on every call: it extends or closes the last settled run, or opens new ones
-        last_run_end = runs[-1][1] if runs else None
-        is_open = bool(runs) and last_run_end is None
-        tail_runs: list[list] = []
-        for i in range(tail_idx, len(history)):
-            entry_time, state = history[i][0], history[i][1]
-            if state in enabled_vals:
-                if not is_open:
-                    tail_runs.append([entry_time, None])
-                    is_open = True
-            elif is_open:
-                if tail_runs:
-                    tail_runs[-1][1] = entry_time
-                else:
-                    last_run_end = entry_time
-                is_open = False
+        # the recent tail, read on every call into a copy of the last kept run when it is open:
+        # it extends or closes that run, or opens new ones, and the kept runs stay untouched
+        tail = [list(runs[-1])] if runs and runs[-1][1] is None else []
+        _extend_runs(tail, history, tail_idx, len(history), enabled_vals)
 
         # runs are ordered and disjoint: only the last one starting before `end_time` can reach the window
-        for run in reversed(tail_runs):
+        for run in reversed(tail):
             if run[0] < end_time:
                 return run[1] is None or run[1] > from_time
         idx = bisect.bisect_left(runs, end_time, key=lambda run: run[0]) - 1
-        if idx < 0:
-            return False
-        run_end = last_run_end if idx == len(runs) - 1 else runs[idx][1]
-        return run_end is None or run_end > from_time
+        return idx >= 0 and (runs[idx][1] is None or runs[idx][1] > from_time)
 
     def _get_charge_enabled_runs(self, history: list, enabled_vals: frozenset[str]) -> tuple[list[list], int]:
         """The runs of the settled status entries, and the index of the first entry not settled.
@@ -2888,13 +2882,7 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
         settle_before = history[-1][0] - timedelta(seconds=CHARGER_STATUS_RUNS_SETTLE_S)
         tail_idx = max(from_idx, bisect.bisect_right(history, settle_before, key=lambda entry: entry[0]))
         runs = cache.runs
-        for i in range(from_idx, tail_idx):
-            entry_time, state = history[i][0], history[i][1]
-            if state in enabled_vals:
-                if not runs or runs[-1][1] is not None:
-                    runs.append([entry_time, None])
-            elif runs and runs[-1][1] is None:
-                runs[-1][1] = entry_time
+        _extend_runs(runs, history, from_idx, tail_idx, enabled_vals)
         if tail_idx > from_idx:
             cache.last_settled = history[tail_idx - 1]
         while runs and runs[0][1] is not None and runs[0][1] <= history[0][0]:
