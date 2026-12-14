@@ -420,16 +420,17 @@ def test_runs_follow_appends_pruning_and_out_of_order_inserts():
             assert w1.was_charge_enabled_in_window(a, b) is _scan_reference(history, a, b), (step, a, b)
 
 
-def test_runs_rebuilt_when_the_last_entry_read_was_replaced_directly():
-    """A write that skips `_add_state_history` (the last entry replaced in place) is caught: the runs are rebuilt."""
+def test_runs_rebuilt_when_the_last_settled_entry_was_replaced_directly():
+    """A write that skips `_add_state_history` (the last settled entry replaced in place) is caught: the runs are rebuilt."""
     site = Site()
     w1 = site.w1
-    site.set_status(w1, [(HISTORY_START, IDLE), (_at(0), IDLE)])
-    assert w1.was_charge_enabled_in_window(_at(-10), _at(10)) is False
+    # `_at(0)` is settled (more than 60 s before the last entry); `_at(10)` is the recent tail
+    site.set_status(w1, [(HISTORY_START, IDLE), (_at(0), IDLE), (_at(10), IDLE)])
+    assert w1.was_charge_enabled_in_window(_at(-10), _at(5)) is False
 
-    w1._entity_probed_state[w1.charger_status_sensor][-1] = (_at(0), CHARGING, {})
+    w1._entity_probed_state[w1.charger_status_sensor][1] = (_at(0), CHARGING, {})
 
-    assert w1.was_charge_enabled_in_window(_at(-10), _at(10)) is True
+    assert w1.was_charge_enabled_in_window(_at(-10), _at(5)) is True
 
 
 @pytest.mark.parametrize("state", [IDLE, CHARGING])
