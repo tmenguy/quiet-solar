@@ -1,12 +1,13 @@
 """Every reviewer reports real consequences only, and a plan stops at what it holds (QS-560).
 
 ``finding_rule()`` and ``plan_holds()`` of ``_macros.md.j2`` are rendered
-in the same words wherever they apply; the review doc states the rule once.
+in the same words wherever they apply. The review doc's part is in
+``test_finding_rule_project.py``.
 """
 
 from __future__ import annotations
 
-from tests.qs.agents._rendered import REPO_ROOT, agents_dir, collapsed, section
+from tests.qs.agents._rendered import agents_dir, collapsed, section
 
 REVIEWERS = frozenset(
     {
@@ -102,16 +103,6 @@ def test_what_a_plan_holds() -> None:
     )
     for stem in ("qs-create-plan", "qs-diagnose-task"):
         assert "or a fork the planner settled, marked `(planner's call)`" in agents[stem], stem
-
-
-def test_the_review_doc_states_the_rules_once() -> None:
-    """AC-8: the review doc states the finding rule once; the replaced sentences are gone."""
-    review = collapsed((REPO_ROOT / "docs" / "workflow" / "adversarial-review.md").read_text(encoding="utf-8"))
-    assert review.count("A finding states its consequence: what behaviour breaks, and for whom.") == 1
-    assert "a `nice-to-have` that carries a question is still asked" not in review
-    assert "a story changed since its last review" not in review
-    protocols = collapsed((REPO_ROOT / "docs" / "workflow" / "phase-protocols.md").read_text(encoding="utf-8"))
-    assert "if the plan changed since the last review" not in protocols
 
 
 def test_the_verifier_sees_the_users_rejection_past_a_default_skip() -> None:
