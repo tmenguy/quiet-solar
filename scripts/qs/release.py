@@ -38,6 +38,9 @@ from pathlib import Path
 
 from utils import get_current_branch, get_main_worktree, output_json, run_gh, run_git
 
+# The manifest the release bumps, relative to the main checkout.
+MANIFEST = Path("custom_components") / "quiet_solar" / "manifest.json"
+
 
 class ReleaseError(Exception):
     """A refusal or a failed git command; ``detail`` says why."""
@@ -78,8 +81,7 @@ def determine_next_tag() -> str:
 
 def bump_manifest(version: str) -> Path:
     """Update manifest.json version field."""
-    main_dir = get_main_worktree()
-    manifest = main_dir / "custom_components" / "quiet_solar" / "manifest.json"
+    manifest = get_main_worktree() / MANIFEST
     content = manifest.read_text()
     new_content = re.sub(r'"version":\s*"[^"]*"', f'"version": "{version}"', content)
     manifest.write_text(new_content)

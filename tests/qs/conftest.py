@@ -32,7 +32,7 @@ from pathlib import Path
 import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_PREFIX, Sample, make_sample
+from tests.qs._sample import SAMPLE_BASE, SAMPLE_PREFIX, SAMPLE_PRODUCT, Sample, make_sample
 
 
 @pytest.fixture(autouse=True)
@@ -136,6 +136,38 @@ def _task_base_without_reads(
         import task_base  # type: ignore[import-not-found]
 
         monkeypatch.setattr(task_base, "setting", lambda main, names: SAMPLE_BASE)
+
+
+@pytest.fixture
+def sample_product(
+    request: pytest.FixtureRequest, _add_scripts_qs_to_syspath: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The scripts that hard-code this installation's product see the sample's, ``src/sample/`` (QS-573).
+
+    ``targets.py``'s product list (the package directory gives way to the
+    sample's product, the other entries stay in order), the tracked prefix
+    of ``check_doc_drift.py``, the product prefix of ``finish_task.py`` and
+    the manifest path of ``release.py``, until the test ends. Not autouse:
+    a test of a script's logic over one of these values requests it. In a
+    test marked ``default_prefix_values``, which runs the logic on the real
+    value, it changes nothing.
+    """
+    if request.node.get_closest_marker("default_prefix_values") is not None:
+        return
+    import check_doc_drift  # type: ignore[import-not-found]
+    import finish_task  # type: ignore[import-not-found]
+    import release  # type: ignore[import-not-found]
+    import targets  # type: ignore[import-not-found]
+
+    product = f"{SAMPLE_PRODUCT}/"
+    # The package directory is the first part of the tracked prefix: read, not written.
+    package_dir = check_doc_drift.TRACKED_PREFIX.split("/", 1)[0] + "/"
+    assert package_dir in targets._PRODUCT_PREFIXES, "targets.py's product list lost the package directory"
+    prefixes = tuple(product if entry == package_dir else entry for entry in targets._PRODUCT_PREFIXES)
+    monkeypatch.setattr(targets, "_PRODUCT_PREFIXES", prefixes)
+    monkeypatch.setattr(check_doc_drift, "TRACKED_PREFIX", product)
+    monkeypatch.setattr(finish_task, "PRODUCT_PREFIX", product)
+    monkeypatch.setattr(release, "MANIFEST", Path(SAMPLE_PRODUCT) / "manifest.json")
 
 
 @pytest.fixture

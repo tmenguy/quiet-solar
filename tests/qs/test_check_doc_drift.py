@@ -31,8 +31,10 @@ from typing import Any
 import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES
+from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PRODUCT
 from tests.qs.conftest import write_settings
+
+pytestmark = pytest.mark.usefixtures("sample_product")
 
 # Module-level constant for the script's path (review-fix #01 N5): a future
 # move of the script produces a clear ``script_path.is_file()`` failure
@@ -47,13 +49,13 @@ CHECK_DOC_DRIFT_PATH = HARNESS_SCRIPTS / "check_doc_drift.py"
 def _setup_repo(tmp_path: Path) -> Path:
     """Create a minimal ``repo_root`` layout under ``tmp_path``.
 
-    The drift checker expects ``docs/agents/`` and
-    ``custom_components/quiet_solar/`` to live at the repo root. We
+    The drift checker expects ``docs/agents/`` and the tracked product
+    (the sample's, ``src/sample/``) to live at the repo root. We
     materialize both directories so the tests can drop docs and
     source files into them without further setup.
     """
     (tmp_path / "docs" / "agents").mkdir(parents=True)
-    (tmp_path / "custom_components" / "quiet_solar").mkdir(parents=True)
+    (tmp_path / SAMPLE_PRODUCT).mkdir(parents=True)
     return tmp_path
 
 
@@ -115,8 +117,8 @@ def _import_module() -> Any:
 def test_clean_when_no_changes(tmp_path: Path) -> None:
     """No modified sources → clean gate, exit 0."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 0
@@ -125,8 +127,8 @@ def test_clean_when_no_changes(tmp_path: Path) -> None:
 def test_drift_when_source_modified_alone(tmp_path: Path) -> None:
     """A covered source is modified but the doc is not → exit 1."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     mod = _import_module()
     exit_code = mod.main(
@@ -134,7 +136,7 @@ def test_drift_when_source_modified_alone(tmp_path: Path) -> None:
             "--repo-root",
             str(repo),
             "--paths",
-            "custom_components/quiet_solar/foo.py",
+            f"{SAMPLE_PRODUCT}/foo.py",
         ]
     )
     assert exit_code == 1
@@ -143,8 +145,8 @@ def test_drift_when_source_modified_alone(tmp_path: Path) -> None:
 def test_silent_when_doc_co_modified(tmp_path: Path) -> None:
     """Source AND doc co-modified → no drift."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    doc = _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    doc = _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     mod = _import_module()
     exit_code = mod.main(
@@ -152,7 +154,7 @@ def test_silent_when_doc_co_modified(tmp_path: Path) -> None:
             "--repo-root",
             str(repo),
             "--paths",
-            "custom_components/quiet_solar/foo.py",
+            f"{SAMPLE_PRODUCT}/foo.py",
             str(doc.relative_to(repo)),
         ]
     )
@@ -167,8 +169,8 @@ def test_handles_added_source(tmp_path: Path) -> None:
     one: if a doc covers it but isn't co-modified, drift.
     """
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/new.py")
-    _write_doc(repo, "new", covers=["custom_components/quiet_solar/new.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/new.py")
+    _write_doc(repo, "new", covers=[f"{SAMPLE_PRODUCT}/new.py"])
 
     mod = _import_module()
     exit_code = mod.main(
@@ -176,7 +178,7 @@ def test_handles_added_source(tmp_path: Path) -> None:
             "--repo-root",
             str(repo),
             "--paths",
-            "custom_components/quiet_solar/new.py",
+            f"{SAMPLE_PRODUCT}/new.py",
         ]
     )
     assert exit_code == 1
@@ -187,7 +189,7 @@ def test_handles_renamed_source_exits_2(tmp_path: Path) -> None:
     repo = _setup_repo(tmp_path)
     # Old path doesn't exist any more (the rename has happened); the
     # doc's ``covers:`` is stale.
-    _write_doc(repo, "renamed", covers=["custom_components/quiet_solar/old_path.py"])
+    _write_doc(repo, "renamed", covers=[f"{SAMPLE_PRODUCT}/old_path.py"])
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
@@ -196,7 +198,7 @@ def test_handles_renamed_source_exits_2(tmp_path: Path) -> None:
 def test_handles_deleted_source_exits_2(tmp_path: Path) -> None:
     """A doc covering a deleted source → exit 2 (missing covers path)."""
     repo = _setup_repo(tmp_path)
-    _write_doc(repo, "deleted", covers=["custom_components/quiet_solar/deleted.py"])
+    _write_doc(repo, "deleted", covers=[f"{SAMPLE_PRODUCT}/deleted.py"])
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
@@ -219,7 +221,7 @@ def test_missing_covers_path_exits_2(tmp_path: Path) -> None:
     _write_doc(
         repo,
         "missing",
-        covers=["custom_components/quiet_solar/never_existed.py"],
+        covers=[f"{SAMPLE_PRODUCT}/never_existed.py"],
     )
 
     mod = _import_module()
@@ -234,8 +236,8 @@ def test_paths_flag_overrides_staged(tmp_path: Path, monkeypatch: pytest.MonkeyP
     before reaching it.
     """
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     mod = _import_module()
 
@@ -251,8 +253,8 @@ def test_paths_flag_overrides_staged(tmp_path: Path, monkeypatch: pytest.MonkeyP
 def test_json_schema_matches(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """``--json`` emits the AC-7 schema: stale_docs / missing_covers / malformed_frontmatter."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     mod = _import_module()
     exit_code = mod.main(
@@ -260,7 +262,7 @@ def test_json_schema_matches(tmp_path: Path, capsys: pytest.CaptureFixture[str])
             "--repo-root",
             str(repo),
             "--paths",
-            "custom_components/quiet_solar/foo.py",
+            f"{SAMPLE_PRODUCT}/foo.py",
             "--json",
         ]
     )
@@ -273,14 +275,14 @@ def test_json_schema_matches(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     entry = payload["stale_docs"][0]
     assert set(entry.keys()) >= {"doc", "stale_sources", "last_verified"}
     assert entry["doc"].endswith("foo.md")
-    assert entry["stale_sources"] == ["custom_components/quiet_solar/foo.py"]
+    assert entry["stale_sources"] == [f"{SAMPLE_PRODUCT}/foo.py"]
     assert entry["last_verified"] == "2026-05-19"
     assert payload["missing_covers"] == []
     assert payload["malformed_frontmatter"] == []
 
 
-def test_ignores_non_quiet_solar_paths(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """A ``covers:`` entry outside ``custom_components/quiet_solar/`` → warning only.
+def test_ignores_paths_outside_the_tracked_product(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A ``covers:`` entry outside the tracked product → warning only.
 
     The off-tree path must NOT be added to ``missing_covers`` (which
     would trigger exit 2). A warning lands on stderr instead.
@@ -297,8 +299,8 @@ def test_ignores_non_quiet_solar_paths(tmp_path: Path, capsys: pytest.CaptureFix
 def test_works_in_arbitrary_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The script is cwd-independent — only ``--repo-root`` matters."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     foreign = tmp_path / "foreign"
     foreign.mkdir()
@@ -316,8 +318,8 @@ def test_works_in_arbitrary_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 def test_staged_diff_default_path_invokes_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Without ``--paths``, the script reads from ``git diff --cached``."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     mod = _import_module()
 
@@ -327,7 +329,7 @@ def test_staged_diff_default_path_invokes_git(tmp_path: Path, monkeypatch: pytes
         captured_cmd.append(cmd)
         return SimpleNamespace(
             returncode=0,
-            stdout="custom_components/quiet_solar/foo.py\n\n",
+            stdout=f"{SAMPLE_PRODUCT}/foo.py\n\n",
             stderr="",
         )
 
@@ -353,8 +355,8 @@ def test_staged_diff_git_failure_handled(
 ) -> None:
     """If ``git diff`` fails, the script logs and treats the diff as empty."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     mod = _import_module()
 
@@ -410,7 +412,7 @@ def test_malformed_covers_not_a_list(tmp_path: Path) -> None:
     bad = repo / "docs" / "agents" / "concepts" / "bad_covers_scalar.md"
     bad.parent.mkdir(parents=True, exist_ok=True)
     bad.write_text(
-        "---\ntitle: x\nslug: x\nkind: concept\ncovers: custom_components/quiet_solar/x.py\n---\n\nbody\n",
+        f"---\ntitle: x\nslug: x\nkind: concept\ncovers: {SAMPLE_PRODUCT}/x.py\n---\n\nbody\n",
         encoding="utf-8",
     )
 
@@ -444,7 +446,7 @@ def test_doc_without_covers_is_not_tracked(tmp_path: Path) -> None:
 def test_docs_root_missing_is_clean(tmp_path: Path) -> None:
     """No ``docs/agents/`` tree → clean (nothing to check)."""
     # Don't call _setup_repo here — we want docs/agents/ to NOT exist.
-    (tmp_path / "custom_components" / "quiet_solar").mkdir(parents=True)
+    (tmp_path / SAMPLE_PRODUCT).mkdir(parents=True)
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(tmp_path), "--paths"]) == 0
@@ -453,8 +455,8 @@ def test_docs_root_missing_is_clean(tmp_path: Path) -> None:
 def test_text_output_for_stale(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Non-JSON mode prints stale-doc lines to stdout."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     mod = _import_module()
     exit_code = mod.main(
@@ -462,7 +464,7 @@ def test_text_output_for_stale(tmp_path: Path, capsys: pytest.CaptureFixture[str
             "--repo-root",
             str(repo),
             "--paths",
-            "custom_components/quiet_solar/foo.py",
+            f"{SAMPLE_PRODUCT}/foo.py",
         ]
     )
     assert exit_code == 1
@@ -474,7 +476,7 @@ def test_text_output_for_stale(tmp_path: Path, capsys: pytest.CaptureFixture[str
 def test_text_output_for_missing_covers(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Non-JSON mode prints missing-covers lines to stdout."""
     repo = _setup_repo(tmp_path)
-    _write_doc(repo, "gone", covers=["custom_components/quiet_solar/gone.py"])
+    _write_doc(repo, "gone", covers=[f"{SAMPLE_PRODUCT}/gone.py"])
 
     mod = _import_module()
     exit_code = mod.main(["--repo-root", str(repo), "--paths"])
@@ -507,7 +509,7 @@ def test_last_verified_non_date_string_stringified(tmp_path: Path, capsys: pytes
     ``_stringify_last_verified``.
     """
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
     bad_lv = repo / "docs" / "agents" / "concepts" / "foo.md"
     bad_lv.parent.mkdir(parents=True, exist_ok=True)
     bad_lv.write_text(
@@ -516,7 +518,7 @@ def test_last_verified_non_date_string_stringified(tmp_path: Path, capsys: pytes
         "slug: foo\n"
         "kind: concept\n"
         "covers:\n"
-        "  - custom_components/quiet_solar/foo.py\n"
+        f"  - {SAMPLE_PRODUCT}/foo.py\n"
         'last_verified: "unknown"\n'
         "---\n\nbody\n",
         encoding="utf-8",
@@ -528,7 +530,7 @@ def test_last_verified_non_date_string_stringified(tmp_path: Path, capsys: pytes
             "--repo-root",
             str(repo),
             "--paths",
-            "custom_components/quiet_solar/foo.py",
+            f"{SAMPLE_PRODUCT}/foo.py",
             "--json",
         ]
     )
@@ -548,8 +550,8 @@ def test_script_main_entry_invokes_sys_exit(tmp_path: Path, monkeypatch: pytest.
     import runpy
 
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     # Review-fix #01 N5: assert the path exists before invoking runpy
     # so a future relocation produces a clear failure here, not deep
@@ -571,7 +573,7 @@ def test_script_main_entry_invokes_sys_exit(tmp_path: Path, monkeypatch: pytest.
 def test_json_schema_for_missing_and_malformed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """JSON output carries both ``missing_covers`` and ``malformed_frontmatter``."""
     repo = _setup_repo(tmp_path)
-    _write_doc(repo, "gone", covers=["custom_components/quiet_solar/gone.py"])
+    _write_doc(repo, "gone", covers=[f"{SAMPLE_PRODUCT}/gone.py"])
     bad = repo / "docs" / "agents" / "concepts" / "bad.md"
     bad.parent.mkdir(parents=True, exist_ok=True)
     bad.write_text("no frontmatter\n", encoding="utf-8")
@@ -603,8 +605,8 @@ def test_git_not_on_path_returns_empty(
     empty-diff return; this test pins that contract.
     """
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     mod = _import_module()
 
@@ -623,19 +625,19 @@ def test_git_not_on_path_returns_empty(
 def test_paths_flag_accepts_absolute_paths(tmp_path: Path) -> None:
     """An absolute path inside the repo is normalized to a relative POSIX form."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     mod = _import_module()
-    abs_source = str(repo / "custom_components" / "quiet_solar" / "foo.py")
+    abs_source = str(repo / SAMPLE_PRODUCT / "foo.py")
     assert mod.main(["--repo-root", str(repo), "--paths", abs_source]) == 1
 
 
 def test_paths_flag_accepts_dot_prefix(tmp_path: Path) -> None:
     """A leading ``./`` is stripped before matching."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     mod = _import_module()
     assert (
@@ -644,7 +646,7 @@ def test_paths_flag_accepts_dot_prefix(tmp_path: Path) -> None:
                 "--repo-root",
                 str(repo),
                 "--paths",
-                "./custom_components/quiet_solar/foo.py",
+                f"./{SAMPLE_PRODUCT}/foo.py",
             ]
         )
         == 1
@@ -654,8 +656,8 @@ def test_paths_flag_accepts_dot_prefix(tmp_path: Path) -> None:
 def test_paths_flag_accepts_backslashes(tmp_path: Path) -> None:
     """Windows-style backslashes are converted to forward slashes."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     mod = _import_module()
     assert (
@@ -664,7 +666,7 @@ def test_paths_flag_accepts_backslashes(tmp_path: Path) -> None:
                 "--repo-root",
                 str(repo),
                 "--paths",
-                "custom_components\\quiet_solar\\foo.py",
+                SAMPLE_PRODUCT.replace("/", "\\") + "\\foo.py",
             ]
         )
         == 1
@@ -674,8 +676,8 @@ def test_paths_flag_accepts_backslashes(tmp_path: Path) -> None:
 def test_paths_flag_strips_trailing_slash(tmp_path: Path) -> None:
     """Trailing-slash variants normalize the same way as the canonical form."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     mod = _import_module()
     # No trailing slash on a *file* is impossible to construct
@@ -687,7 +689,7 @@ def test_paths_flag_strips_trailing_slash(tmp_path: Path) -> None:
                 "--repo-root",
                 str(repo),
                 "--paths",
-                "custom_components/quiet_solar/foo.py/",
+                f"{SAMPLE_PRODUCT}/foo.py/",
             ]
         )
         == 1
@@ -702,8 +704,8 @@ def test_paths_flag_absolute_outside_repo_kept_as_is(tmp_path: Path) -> None:
     stays clean.
     """
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     # Use ``/etc/hostname`` as a stable absolute path that won't be
     # under ``repo``. On systems where it doesn't exist, the test is
@@ -722,8 +724,8 @@ def test_git_timeout_handled(
 ) -> None:
     """A hung ``git diff`` (index lock contention) is bounded by ``timeout=``."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     mod = _import_module()
 
@@ -765,7 +767,7 @@ def test_git_invocation_passes_timeout_and_check_false(tmp_path: Path, monkeypat
 def test_frontmatter_without_trailing_newline_is_valid(tmp_path: Path) -> None:
     """A doc that ends with ``---`` (no trailing newline) is accepted."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
     doc_path = repo / "docs" / "agents" / "concepts" / "foo.md"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     doc_path.write_text(
@@ -774,7 +776,7 @@ def test_frontmatter_without_trailing_newline_is_valid(tmp_path: Path) -> None:
         "slug: foo\n"
         "kind: concept\n"
         "covers:\n"
-        "  - custom_components/quiet_solar/foo.py\n"
+        f"  - {SAMPLE_PRODUCT}/foo.py\n"
         "last_verified: 2026-05-19\n"
         "---",  # no trailing newline; no body
         encoding="utf-8",
@@ -787,7 +789,7 @@ def test_frontmatter_without_trailing_newline_is_valid(tmp_path: Path) -> None:
 def test_frontmatter_with_bare_cr_lineendings_is_normalized(tmp_path: Path) -> None:
     """Bare ``\\r`` line endings (legacy macOS / corrupted files) parse correctly."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
     doc_path = repo / "docs" / "agents" / "concepts" / "foo.md"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     doc_path.write_bytes(
@@ -795,9 +797,7 @@ def test_frontmatter_with_bare_cr_lineendings_is_normalized(tmp_path: Path) -> N
         b"title: foo\r"
         b"slug: foo\r"
         b"kind: concept\r"
-        b"covers:\r"
-        b"  - custom_components/quiet_solar/foo.py\r"
-        b"last_verified: 2026-05-19\r"
+        b"covers:\r" + f"  - {SAMPLE_PRODUCT}/foo.py\r".encode() + b"last_verified: 2026-05-19\r"
         b"---\r"
         b"\r"
         b"body\r"
@@ -813,7 +813,7 @@ def test_frontmatter_with_bare_cr_lineendings_is_normalized(tmp_path: Path) -> N
 def test_doc_with_utf8_bom_parses_correctly(tmp_path: Path) -> None:
     """A doc saved with a UTF-8 BOM (Windows editors) is not flagged malformed."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
     doc_path = repo / "docs" / "agents" / "concepts" / "foo.md"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     doc_path.write_bytes(
@@ -822,9 +822,7 @@ def test_doc_with_utf8_bom_parses_correctly(tmp_path: Path) -> None:
         b"title: foo\n"
         b"slug: foo\n"
         b"kind: concept\n"
-        b"covers:\n"
-        b"  - custom_components/quiet_solar/foo.py\n"
-        b"last_verified: 2026-05-19\n"
+        b"covers:\n" + f"  - {SAMPLE_PRODUCT}/foo.py\n".encode() + b"last_verified: 2026-05-19\n"
         b"---\n"
         b"\n"
         b"body\n"
@@ -840,7 +838,7 @@ def test_doc_with_utf8_bom_parses_correctly(tmp_path: Path) -> None:
 def test_duplicate_covers_entries_dedup_in_json_output(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A doc with the same source in ``covers:`` twice de-dups in the JSON report."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
     doc_path = repo / "docs" / "agents" / "concepts" / "foo.md"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     doc_path.write_text(
@@ -849,8 +847,8 @@ def test_duplicate_covers_entries_dedup_in_json_output(tmp_path: Path, capsys: p
         "slug: foo\n"
         "kind: concept\n"
         "covers:\n"
-        "  - custom_components/quiet_solar/foo.py\n"
-        "  - custom_components/quiet_solar/foo.py\n"
+        f"  - {SAMPLE_PRODUCT}/foo.py\n"
+        f"  - {SAMPLE_PRODUCT}/foo.py\n"
         "last_verified: 2026-05-19\n"
         "---\n",
         encoding="utf-8",
@@ -862,14 +860,14 @@ def test_duplicate_covers_entries_dedup_in_json_output(tmp_path: Path, capsys: p
             "--repo-root",
             str(repo),
             "--paths",
-            "custom_components/quiet_solar/foo.py",
+            f"{SAMPLE_PRODUCT}/foo.py",
             "--json",
         ]
     )
     assert exit_code == 1
     payload = json.loads(capsys.readouterr().out)
     sources = payload["stale_docs"][0]["stale_sources"]
-    assert sources == ["custom_components/quiet_solar/foo.py"], (
+    assert sources == [f"{SAMPLE_PRODUCT}/foo.py"], (
         f"Duplicate covers entries should de-dup in the JSON output; got {sources!r}"
     )
 
@@ -909,12 +907,12 @@ def test_covers_entry_with_stray_whitespace_is_normalized(tmp_path: Path) -> Non
     """``covers:`` entries with stray leading/trailing whitespace still resolve.
 
     Review-fix #01 N7: a YAML quoted-string indent can produce
-    ``"  custom_components/quiet_solar/foo.py"``, which previously
+    ``"  src/sample/foo.py"``, which previously
     failed the ``startswith(TRACKED_PREFIX)`` check and was treated
     as off-tree (warning only).
     """
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
     doc_path = repo / "docs" / "agents" / "concepts" / "foo.md"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     doc_path.write_text(
@@ -923,21 +921,21 @@ def test_covers_entry_with_stray_whitespace_is_normalized(tmp_path: Path) -> Non
         "slug: foo\n"
         "kind: concept\n"
         "covers:\n"
-        '  - "  custom_components/quiet_solar/foo.py  "\n'
+        f'  - "  {SAMPLE_PRODUCT}/foo.py  "\n'
         "last_verified: 2026-05-19\n"
         "---\n",
         encoding="utf-8",
     )
 
     mod = _import_module()
-    # The normalized entry resolves under ``custom_components/quiet_solar/``,
+    # The normalized entry resolves under the tracked product,
     # so modifying that source flags drift on the doc.
     exit_code = mod.main(
         [
             "--repo-root",
             str(repo),
             "--paths",
-            "custom_components/quiet_solar/foo.py",
+            f"{SAMPLE_PRODUCT}/foo.py",
         ]
     )
     assert exit_code == 1
@@ -955,8 +953,8 @@ def test_covers_entry_pointing_to_directory_is_malformed(tmp_path: Path) -> None
     """
     repo = _setup_repo(tmp_path)
     # Create a directory inside the tracked tree.
-    (repo / "custom_components" / "quiet_solar" / "home_model").mkdir(parents=True, exist_ok=True)
-    _write_doc(repo, "dir_covers", covers=["custom_components/quiet_solar/home_model"])
+    (repo / SAMPLE_PRODUCT / "home_model").mkdir(parents=True, exist_ok=True)
+    _write_doc(repo, "dir_covers", covers=[f"{SAMPLE_PRODUCT}/home_model"])
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
@@ -976,8 +974,8 @@ def test_rglob_skips_symlinks(tmp_path: Path) -> None:
         pytest.skip("symlinks unavailable on this platform")
 
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "custom_components/quiet_solar/foo.py")
-    real_doc = _write_doc(repo, "foo", covers=["custom_components/quiet_solar/foo.py"])
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    real_doc = _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
     symlink_target = repo / "docs" / "agents" / "concepts" / "symlinked.md"
     try:
@@ -993,7 +991,7 @@ def test_rglob_skips_symlinks(tmp_path: Path) -> None:
                 "--repo-root",
                 str(repo),
                 "--paths",
-                "custom_components/quiet_solar/foo.py",
+                f"{SAMPLE_PRODUCT}/foo.py",
             ]
         )
         == 1
@@ -1047,7 +1045,7 @@ def test_nonexistent_repo_root_exits_nonzero(tmp_path: Path, capsys: pytest.Capt
 # The story's ``Doc-OK`` lines
 
 
-SOURCE = "custom_components/quiet_solar/foo.py"
+SOURCE = f"{SAMPLE_PRODUCT}/foo.py"
 DOC = "docs/agents/concepts/foo.md"
 
 

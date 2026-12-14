@@ -23,7 +23,7 @@ from typing import Any
 import pytest
 
 from tests.qs._fake_github import FakeGitHub
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS, make_sample
+from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PRODUCT, SAMPLE_SETTINGS, make_sample
 from tests.qs.conftest import FakeClaude
 
 ISSUE = 42
@@ -596,8 +596,18 @@ def release_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
 
 @pytest.mark.parametrize(
     ("files", "hint"),
-    [(["custom_components/quiet_solar/home_model/load.py", "tests/test_load.py"], True), (["scripts/qs/x.py"], False)],
+    [
+        ([f"{SAMPLE_PRODUCT}/home_model/load.py", "tests/test_load.py"], True),
+        # this installation's product prefix, unpatched (QS-573 D3)
+        pytest.param(
+            ["custom_components/quiet_solar/home_model/load.py", "tests/test_load.py"],
+            True,
+            marks=pytest.mark.default_prefix_values,
+        ),
+        (["scripts/qs/x.py"], False),
+    ],
 )
+@pytest.mark.usefixtures("sample_product")
 def test_release_is_suggested_when_product_code_was_merged(
     release_env: Env, capsys, files: list[str], hint: bool
 ) -> None:
@@ -1550,8 +1560,9 @@ def test_an_unreadable_merged_base_keeps_the_listed_one(integration_env: Env, ca
     assert any(line.startswith("Warning:") and "base" in line for line in out["done"])
 
 
+@pytest.mark.usefixtures("sample_product")
 def test_the_release_is_suggested_only_for_the_default_base(integration_env: Env, capsys) -> None:
-    integration_env.gh.diff = ["custom_components/quiet_solar/home_model/load.py"]
+    integration_env.gh.diff = [f"{SAMPLE_PRODUCT}/home_model/load.py"]
     out = finish(integration_env, capsys)
     assert "/release" not in out["message"]
     assert integration_env.gh.calls("pr", "diff") == []

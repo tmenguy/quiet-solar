@@ -22,8 +22,6 @@ import pytest
 from tests.qs._paths import HARNESS_SCRIPTS
 from tests.qs.conftest import git_commit_all, write_settings
 
-SOURCE = "custom_components/quiet_solar/foo.py"
-
 _FAKE_GH = f"""#!{sys.executable}
 import json, os, sys
 with open(os.environ["QS_FAKE_GH_LOG"], "a", encoding="utf-8") as fh:
@@ -77,15 +75,24 @@ class Repo:
         return [json.loads(line) for line in self.gh_log.read_text(encoding="utf-8").splitlines()]
 
 
+def _source() -> str:
+    """A source the drift checker tracks, whatever its tracked prefix: read from the script, not written (QS-573
+    D5)."""
+    import check_doc_drift  # type: ignore[import-not-found]
+
+    return f"{check_doc_drift.TRACKED_PREFIX}foo.py"
+
+
 @pytest.fixture
 def repo(git_main: Path, tmp_path: Path) -> Repo:
-    """``git_main`` with a commit, a doc of ``docs/agents/`` covering ``SOURCE``, and its worktree ``ZZ_7``."""
+    """``git_main`` with a commit, a doc of ``docs/agents/`` covering :func:`_source`, and its worktree ``ZZ_7``."""
+    source = _source()
     (git_main / "docs" / "agents" / "concepts").mkdir(parents=True)
     (git_main / "docs" / "agents" / "concepts" / "foo.md").write_text(
-        f"---\ncovers:\n  - {SOURCE}\nlast_verified: 2026-12-01\n---\n# Foo\n", encoding="utf-8"
+        f"---\ncovers:\n  - {source}\nlast_verified: 2026-12-01\n---\n# Foo\n", encoding="utf-8"
     )
-    (git_main / SOURCE).parent.mkdir(parents=True)
-    (git_main / SOURCE).write_text("# source\n", encoding="utf-8")
+    (git_main / source).parent.mkdir(parents=True)
+    (git_main / source).write_text("# source\n", encoding="utf-8")
     git_commit_all(git_main)
     work = git_main.parent / "repo-worktrees" / "ZZ_7"
     subprocess.run(["git", "-C", str(git_main), "worktree", "add", "-q", "-b", "ZZ_7", str(work)], check=True)
@@ -119,7 +126,7 @@ def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
         ("sweep_sessions.py", [], None),
         ("what_next.py", [], None),
         ("render_agents.py", ["--work-dir", work], None),
-        ("check_doc_drift.py", ["--repo-root", str(repo.main), "--branch", "ZZ_7", "--paths", SOURCE], None),
+        ("check_doc_drift.py", ["--repo-root", str(repo.main), "--branch", "ZZ_7", "--paths", _source()], None),
         ("finish_task.py", ["--work-dir", work, "--wait", "0"], None),
     ]
 

@@ -108,7 +108,7 @@ def test_the_guard_flags_a_git_line_of_the_shell_script() -> None:
     [
         "the main checkout",
         "git -C the main checkout fetches",
-        "Symlinks venv, config, and non-git custom_components from the main worktree.",
+        "Symlinks venv, config, and non-git packages from the main worktree.",
         "main_dir = get_main_worktree()",
         "def main() -> None:",
         "domain...",

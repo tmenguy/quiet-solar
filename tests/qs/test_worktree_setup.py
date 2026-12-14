@@ -33,18 +33,21 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Repo]:
 
 
 def test_the_repository_is_the_sample(repo: Repo) -> None:
-    """QS-557 AC-4: origin on the sample's base; the clone tracks its settings, its product, the script and the
-    ``custom_components`` package; the author is the sample's."""
+    """QS-557 AC-4, QS-573 AC-5: origin on the sample's base; the clone tracks the sample's files, the script and
+    ``.gitignore``, and nothing else; the author is the sample's."""
     assert repo.git("symbolic-ref", "HEAD", cwd=repo.origin).stdout.strip() == f"refs/heads/{SAMPLE_BASE}"
     assert repo.git("branch", "--show-current").stdout.strip() == SAMPLE_BASE
     tracked = set(repo.git("ls-files").stdout.splitlines())
-    assert {
+    assert tracked == {
         ".qs/settings.json",
         f"{SAMPLE_PRODUCT}/__init__.py",
-        "custom_components/quiet_solar/__init__.py",
+        "README.md",
         "scripts/worktree-setup.sh",
         ".gitignore",
-    } <= tracked
+    }
+    assert (repo.clone / ".gitignore").read_text(encoding="utf-8") == (
+        "venv\nvenv/\nconfig/\n.mypy_cache/\n.testmondata\n__pycache__/\n"
+    )
     assert json.loads((repo.clone / ".qs" / "settings.json").read_text(encoding="utf-8"))["project_prefix"] == (
         SAMPLE_PREFIX
     )
@@ -56,7 +59,6 @@ def test_the_repository_is_the_sample(repo: Repo) -> None:
 def assert_seeded(wt: Path) -> None:
     assert (wt / "venv").is_symlink()
     assert (wt / "config" / "secrets.yaml").is_symlink()
-    assert (wt / "custom_components" / "other").is_symlink()
     for cache in (".mypy_cache", ".testmondata"):
         assert (wt / cache).exists()
         assert not (wt / cache).is_symlink()
@@ -167,15 +169,47 @@ def test_usage_errors(repo: Repo, args: list[str]) -> None:
     assert repo.git("worktree", "list", "--porcelain").stdout.count("worktree ") == 1
 
 
-def _links_to_main(repo: Repo, wt: Path) -> None:
-    for link, source in (
-        ("venv", "venv"),
-        ("config/secrets.yaml", "config/secrets.yaml"),
-        ("custom_components/other", "custom_components/other"),
-    ):
+_SEEDED_LINKS = (
+    ("venv", "venv"),
+    ("config/secrets.yaml", "config/secrets.yaml"),
+)
+
+
+def _links_to_main(repo: Repo, wt: Path, pairs: tuple[tuple[str, str], ...] = _SEEDED_LINKS) -> None:
+    """Each ``(link, source)``: the worktree's ``link`` is a symlink, with an absolute target, to the main
+    checkout's ``source``."""
+    for link, source in pairs:
         assert (wt / link).is_symlink()
         assert Path((wt / link).readlink()).is_absolute()
         assert (wt / link).resolve() == (repo.clone / source).resolve()
+
+
+@pytest.mark.default_prefix_values
+@pytest.mark.parametrize("tracked_package", [False, True], ids=["no-tracked-package", "a-tracked-package"])
+def test_an_untracked_package_is_linked_into_the_worktree(repo: Repo, tracked_package: bool) -> None:
+    """QS-573 D1, D3: the script links each untracked package of the main checkout's package directory into the
+    worktree, creating the directory when no tracked package puts it there; a tracked package stays a real
+    directory, checked out."""
+    packages = Path("custom_components")
+    tracked = packages / "quiet_solar"
+    if tracked_package:
+        (repo.clone / tracked).mkdir(parents=True)
+        (repo.clone / tracked / "__init__.py").write_text('"""The tracked package."""\n')
+        repo.git("add", str(tracked))
+        repo.git("commit", "-q", "-m", "a tracked package")
+        repo.git("push", "-q", "origin", SAMPLE_BASE)
+    (repo.clone / packages / "other").mkdir(parents=True)
+    (repo.clone / packages / "other" / "__init__.py").write_text("")
+
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = repo.worktrees / BRANCH
+    other = str(packages / "other")
+    _links_to_main(repo, wt, ((other, other),))
+    if tracked_package:
+        assert (wt / tracked).is_dir()
+        assert not (wt / tracked).is_symlink()
+        assert (wt / tracked / "__init__.py").is_file()
 
 
 def test_worktree_in_a_given_directory(repo: Repo) -> None:
