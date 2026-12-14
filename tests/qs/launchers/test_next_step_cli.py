@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs._sample import SAMPLE_NAMES, make_sample
+from tests.qs._sample import SAMPLE_NAMES
 
 NEXT_STEP_PY = HARNESS_SCRIPTS / "next_step.py"
 
@@ -36,12 +36,10 @@ def _work_dir(tmp_path: Path) -> str:
 
 
 @pytest.fixture
-def work_dir(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> str:
-    """A worktree of the sample on a branch that is not a task branch, outside the run's working directory."""
-    sample = make_sample(tmp_path_factory.mktemp("sample"), monkeypatch)
-    worktree = sample.root / "wt"
-    sample.git("worktree", "add", "-q", "-b", "feature", str(worktree))
-    return str(worktree)
+def work_dir(sample_worktree: Path) -> str:
+    """A worktree of the sample on a branch that is not a task branch; the runs start in ``tmp_path``, its parent's
+    parent, outside the repository."""
+    return str(sample_worktree)
 
 
 def _title_in(message: str, phase: str, issue: int, short_name: str) -> bool:

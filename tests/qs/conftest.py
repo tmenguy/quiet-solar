@@ -144,6 +144,15 @@ def sample(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
     return make_sample(tmp_path / "sample", monkeypatch)
 
 
+@pytest.fixture
+def sample_worktree(sample: Sample) -> Path:
+    """A worktree of the sample, ``<sample root>/wt``, on ``feature``: a branch that is not a task branch, so a
+    script run there looks up no issue."""
+    worktree = sample.root / "wt"
+    sample.git("worktree", "add", "-q", "-b", "feature", str(worktree))
+    return worktree
+
+
 # --------------------------------------------------------------------------- #
 # QS-498 AC-17 — no test reaches a real session or the real sessions directory
 # --------------------------------------------------------------------------- #

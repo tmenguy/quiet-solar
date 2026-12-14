@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from tests.qs._paths import WORKTREE_SETUP
-from tests.qs._sample import SAMPLE_BASE, make_sample
+from tests.qs._sample import SAMPLE_BASE, Sample, make_sample
 
 BASH = "/bin/bash" if Path("/bin/bash").exists() else (shutil.which("bash") or "bash")
 
@@ -33,25 +33,12 @@ _TRACKED = {
 
 
 @dataclass
-class Repo:
-    root: Path
-    origin: Path
-    clone: Path
-    env: dict[str, str]
+class Repo(Sample):
+    """The sample, with the worktree script: :attr:`clone` is its main checkout."""
 
     @property
-    def worktrees(self) -> Path:
-        return self.clone.parent / f"{self.clone.name}-worktrees"
-
-    def git(self, *args: str, cwd: Path | None = None, check: bool = True) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            ["git", *args],
-            cwd=str(cwd or self.clone),
-            env=self.env,
-            capture_output=True,
-            text=True,
-            check=check,
-        )
+    def clone(self) -> Path:
+        return self.main
 
     def setup(
         self, branch: str, directory: Path | str | None = None, base: str = SAMPLE_BASE
@@ -74,7 +61,7 @@ class Repo:
 def make_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
     """The sample under ``tmp_path``, plus the tracked script and package, pushed; untracked seed sources."""
     sample = make_sample(tmp_path, monkeypatch, files=_TRACKED)
-    repo = Repo(root=sample.root, origin=sample.origin, clone=sample.main, env=sample.env)
+    repo = Repo(root=sample.root, origin=sample.origin, main=sample.main, env=sample.env, settings=sample.settings)
     clone = repo.clone
 
     # Untracked seed sources.
