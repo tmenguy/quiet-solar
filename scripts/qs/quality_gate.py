@@ -19,8 +19,8 @@ Modes:
                              after the product tail, the harness tests' run
                              (testmon env `harness`) when the change set calls
                              for it.
-    --quick PATH [PATH ...]  The cited test paths only, no coverage. For
-                             iterating on a test.
+    --quick PATH [PATH ...]  The cited test paths (files, directories or node
+                             ids) only, no coverage. For iterating on a test.
     (no argument)            Everything CI checks on the tree, in one process:
                              lint, type check, translations, the product suite
                              at 100% coverage, then the harness tests
@@ -507,8 +507,9 @@ def _stream_pytest(
 
     Prints a progress line every ~10% of tests. Returns a result dict
     (`name`, `passed`, `returncode`, `coverage`, `missing`, `detail`,
-    `stderr`). The main subprocess runs with `COVERAGE_CORE=sysmon` for
-    faster coverage tracking.
+    `stderr`, `failed_ids`: the short summary's lines of a failed run,
+    `_failed_id_lines`). The main subprocess runs with `COVERAGE_CORE=sysmon`
+    for faster coverage tracking.
 
     `total_tests` — ONE parameter, three modes:
 
@@ -654,7 +655,26 @@ def _stream_pytest(
         "missing": missing_lines[:10],
         "detail": stdout_text[-500:] if not passed else "",
         "stderr": stderr_text[-300:] if not passed else "",
+        "failed_ids": _failed_id_lines(stdout_lines) if not passed else [],
     }
+
+
+def _failed_id_lines(stdout_lines: list[str]) -> list[str]:
+    """The `FAILED ` and `ERROR ` lines of pytest's short test summary, whole and in order (QS-569).
+
+    Only the lines after the separator holding `short test summary info`
+    (`-ra` in `pytest.ini` makes pytest write it): a captured log record
+    before it (`ERROR    module:file.py:12 …`) is not a failing test.
+    """
+    ids: list[str] = []
+    in_summary = False
+    for raw in stdout_lines:
+        line = raw.rstrip("\n")
+        if not in_summary:
+            in_summary = line.startswith("=") and "short test summary info" in line
+        elif line.startswith(("FAILED ", "ERROR ")):
+            ids.append(line)
+    return ids
 
 
 # QS-547: the harness's tests, `tests/qs`, run in their own pytest invocation,
@@ -663,8 +683,12 @@ def _stream_pytest(
 _HARNESS_TESTS = "tests/qs"
 _HARNESS_IGNORE = f"--ignore={_HARNESS_TESTS}"
 _HARNESS_CONFCUTDIR = f"--confcutdir={_HARNESS_TESTS}"
-_HARNESS_BY_HAND = f"pytest {_HARNESS_TESTS} {_HARNESS_CONFCUTDIR}"
-_HARNESS_HINT = f"the harness tests run without the product conftest; by hand: {_HARNESS_BY_HAND}"
+# QS-569 D7: the failing ids are printed above the hint; it names no command for the whole directory.
+_HARNESS_HINT = (
+    "the harness tests run without the product conftest; rerun the failing ones: "
+    "python scripts/qs/quality_gate.py --quick <their node ids>; "
+    f"debug one: pytest <node id> {_HARNESS_CONFCUTDIR}"
+)
 
 
 def _split_test_paths(paths: list[str]) -> tuple[list[str], list[str]]:
@@ -770,15 +794,15 @@ def _run_test_side(paths: list[str], *, harness: bool) -> dict:
 
 
 def check_pytest_files(test_files: list[str]) -> dict:
-    """Run pytest on specific test paths (files or directories), no coverage.
+    """Run pytest on specific test paths (files, directories or node ids), no coverage.
 
     Serves `--quick` and the extra tests of `--impacted`.
 
     The paths are split by `_split_test_paths`: the product's run in one
     invocation, which ignores `tests/qs`, the harness's in another, built by
     `_harness_cmd` (QS-547). An empty side starts nothing. The verdict is one
-    result: it passes when both sides pass, and a failing side's output is
-    labelled with its side.
+    result: it passes when both sides pass, and a failing side's output and
+    its `failed_ids` are labelled with its side.
 
     Serial fast path: xdist's spin-up (one whole-target collection per
     worker, each re-importing the HA-heavy conftest) costs several seconds
@@ -798,15 +822,17 @@ def check_pytest_files(test_files: list[str]) -> dict:
     if len(results) == 1 and results[0][0] == "product":
         return results[0][1]
     failing = [(name, result) for name, result in results if not result["passed"]]
-    # One line per failing side first, the harness's with its by-hand command:
+    # One line per failing side first, the harness's with its hint:
     # `--quick` prints only the first lines of `detail` (review F-008).
     detail = [f"[{name}] FAIL" + (f" — {_HARNESS_HINT}" if name == "harness" else "") for name, _ in failing]
     stderr: list[str] = []
+    failed_ids: list[str] = []
     for name, result in failing:
         if result.get("detail"):
             detail.append(f"[{name}] {result['detail']}")
         if result.get("stderr"):
             stderr.append(f"[{name}] {result['stderr']}")
+        failed_ids.extend(f"[{name}] {line}" for line in result.get("failed_ids", []))
     return {
         "name": "pytest",
         "passed": not failing,
@@ -815,6 +841,7 @@ def check_pytest_files(test_files: list[str]) -> dict:
         "missing": [],
         "detail": "\n".join(detail),
         "stderr": "\n".join(stderr),
+        "failed_ids": failed_ids,
     }
 
 
@@ -963,13 +990,15 @@ def _output_results(results: list[dict], *, all_passed: bool) -> None:
         print(f"  [{status}] {r['name']}")
         # Detail and stderr, each its first 5 lines, detail first: a generator
         # failure's detail says "see stderr below", and ruff/mypy can populate
-        # both.
+        # both. Then every failing test of a pytest run, whole (QS-569).
         if not r["passed"]:
             for field in ("detail", "stderr"):
                 reason = r.get(field)
                 if reason:
                     for line in reason.split("\n")[:5]:
                         print(f"         {line}")
+            for line in r.get("failed_ids", []):
+                print(f"         {line}")
     print()
     if all_passed:
         print("All quality gates passed.")
@@ -1670,6 +1699,16 @@ def _impacted_extra_test_paths(paths: list[str] | None, selection: HarnessSelect
     return extra
 
 
+def _emit_failed_run(tag: str, result: dict, *, with_ids: bool = True) -> None:
+    """Print a failed pytest result under `tag`: its output's tail, its stderr, then its failing ids (QS-569)."""
+    for text in (result.get("detail", ""), result.get("stderr", "")):
+        for ln in text.splitlines():
+            _emit(tag, ln)
+    if with_ids:
+        for ln in result.get("failed_ids", []):
+            _emit(tag, ln)
+
+
 def _impacted_extra_tests(paths: list[str] | None, selection: HarnessSelection | None = None) -> list[str]:
     """Run the extra test paths, no coverage; return `["extra_tests"]` when they fail."""
     extra = _impacted_extra_test_paths(paths, selection)
@@ -1680,9 +1719,7 @@ def _impacted_extra_tests(paths: list[str] | None, selection: HarnessSelection |
     if result["passed"]:
         _emit("extra-tests", "PASS")
         return []
-    for text in (result.get("detail", ""), result.get("stderr", "")):
-        for ln in text.splitlines():
-            _emit("extra-tests", ln)
+    _emit_failed_run("extra-tests", result)
     _emit("extra-tests", f"rerun: python scripts/qs/quality_gate.py --quick {' '.join(extra)}")
     _emit("extra-tests", "FAIL")
     return ["extra_tests"]
@@ -2061,16 +2098,19 @@ def _impacted_harness(paths: list[str] | None, selection: HarnessSelection | Non
             _emit("harness", f"running {' '.join(selection)} (scripts they run, files testmon cannot follow)")
             runs.append(_harness_cmd(selection, *_testmon_cmd_tail()))
     passed = True
+    failed_ids: list[str] = []
     for cmd in runs:
         result = _stream_pytest(cmd, total_tests=_LEARN_FROM_STREAM)
         if not result["passed"]:
             passed = False
-            for text in (result.get("detail", ""), result.get("stderr", "")):
-                for ln in text.splitlines():
-                    _emit("harness", ln)
+            _emit_failed_run("harness", result, with_ids=False)
+            failed_ids.extend(result.get("failed_ids", []))
     if passed:
         _emit("harness", "PASS")
         return []
+    # QS-569 D6: every run's failing tests together, after their output.
+    for ln in failed_ids:
+        _emit("harness", ln)
     _emit("harness", _HARNESS_HINT)
     _emit("harness", "FAIL")
     return ["harness_tests"]
@@ -2714,6 +2754,10 @@ def _run_impacted_pass(base: str) -> tuple[str, bool]:
     # own `[N/M]` progress suffix instead.
     result = _stream_pytest(_build_testmon_cmd(), total_tests=_LEARN_FROM_STREAM)
     if not result["passed"]:
+        # QS-569 review F-005: pytest's output first, as the extra tests and the harness
+        # run print it: a run that writes no short summary (a conftest that cannot be
+        # imported) has nothing else to say why.
+        _emit_failed_run("impacted", result)
         _emit("impacted", "FAIL (selected tests failed)")
         return _IMPACTED_TESTS_FAILED, ran_select_all
 
@@ -2761,16 +2805,19 @@ def check_impacted() -> int:
     """Run the `--impacted` pre-commit gate; return the process exit code.
 
     Pipeline: tooling probe → orphan-shard hygiene → testmon DB hygiene →
-    lane check → the side checks (cheap checks, doc drift, extra tests) →
-    non-`.py` early exit → diff-base ladder → one `_run_impacted_pass` → (on
-    an incremental changed-line FAIL) exactly one self-heal rebuild + retry.
-    Everything from the early exit on lives in `_check_impacted_tail`; its
-    exit code is folded with the side checks' verdict by `_with_side_checks`.
+    lane check → cheap checks and doc drift → extra tests → non-`.py` early
+    exit → diff-base ladder → one `_run_impacted_pass` → (on an incremental
+    changed-line FAIL) exactly one self-heal rebuild + retry → harness run.
+    Everything from the early exit on, up to the harness run, lives in
+    `_check_impacted_tail`; its exit code is folded with the extra tests' and
+    the harness run's verdict by `_with_side_checks`.
 
     **The side checks** cover what the change set can break and the testmon
-    pass cannot see. None of them short-circuits: the tail still runs, so one
-    run surfaces every problem. They run BEFORE the early exit, so a change
-    set with no `.py` file can still fail.
+    pass cannot see. They run BEFORE the early exit, so a change set with no
+    `.py` file can still fail. The cheap checks and doc drift run no test:
+    both run, and when either fails the run stops there (QS-569), on the last
+    line `[impacted] FAIL (checks failed: <names>; tests not run)`, exit 1. The
+    extra tests, the tail and the harness run do not stop one another.
 
     *Cheap checks* — the commands CI's lint and typecheck jobs run, and the
     translations check of its aggregate job, on a change set that can move
@@ -2802,7 +2849,8 @@ def check_impacted() -> int:
     (`_impacted_extra_test_paths`).
 
     Exit codes: 0 pass · 1 selected-test failure OR diff-coverage <100% OR a
-    side check failed OR lane-check failure · 3 testmon / diff-cover not
+    side check failed (a cheap check or doc drift before any test) OR
+    lane-check failure · 3 testmon / diff-cover not
     importable. No resolvable diff base warns and skips the diff-coverage
     check (exit 0), so an offline dev isn't blocked.
 
@@ -2846,14 +2894,16 @@ def check_impacted() -> int:
         return 1
 
     paths = _change_set(untracked=True)
+    # QS-569 D2: the checks that run no test come first, both of them, and a
+    # failure ends the run there: its fix takes seconds, a new run follows anyway.
+    cheap = [*_impacted_cheap_checks(paths), *_impacted_doc_drift(paths)]
+    if cheap:
+        _emit("impacted", f"FAIL (checks failed: {', '.join(cheap)}; tests not run)")
+        return 1
     # QS-547 R11-18: the harness selection is computed once; a change set the
     # harness run does not take parses nothing.
     selection = _harness_selection(paths) if _harness_runs(paths) else None
-    failed = [
-        *_impacted_cheap_checks(paths),
-        *_impacted_doc_drift(paths),
-        *_impacted_extra_tests(paths, selection),
-    ]
+    failed = [*_impacted_extra_tests(paths, selection)]
     rc = _check_impacted_tail(early_exit_paths=paths, was_incremental=was_incremental)
     # QS-547 D12: the harness run comes after the product tail, whatever it
     # returned, so that its testmon data never makes the product side skip the
@@ -3332,6 +3382,9 @@ def _seed_harness(token: str) -> tuple[int | None, str | None]:
         total_tests=count if count is not None else _LEARN_FROM_STREAM,
         env={"TESTMON_DATAFILE": copy.name},
     )
+    # QS-569 review F-003: the failing ids the closing hint tells to rerun.
+    for ln in result.get("failed_ids", []):
+        _emit("seed-testmon", ln)
     rc = result.get("returncode", 0)
     if rc >= 2 or rc < 0:  # a crash, a collection error, or a kill by a signal (review F-001)
         return rc, None
@@ -3431,7 +3484,9 @@ def seed_testmon(detached: bool = False) -> int:
         _emit("seed-testmon", f"harness: FAIL ({harness_problem})")
     else:
         _emit("seed-testmon", f"harness: FAIL (exit {harness_rc})")
-    _emit("seed-testmon", _HARNESS_HINT)
+    # Review F-011: the hint names failing tests to rerun; a run that did not end on its own has none.
+    if harness_rc is not None and harness_rc >= 1:
+        _emit("seed-testmon", _HARNESS_HINT)
     return 4
 
 
@@ -3657,8 +3712,8 @@ def ci_doc_drift(branch: str | None) -> int:
 def ci_harness() -> int:
     """The harness tests, all of `tests/qs`, in their own pytest run (QS-547).
 
-    No coverage: the product's coverage is the shards'. A failure names the
-    command that runs them by hand.
+    No coverage: the product's coverage is the shards'. A failure prints the
+    hint: rerun the failing ones through `--quick`, debug one by its node id.
     """
     rc = _step("harness", _harness_cmd([_HARNESS_TESTS], "-n", "auto"), _suite_env())
     if rc:
@@ -3728,8 +3783,8 @@ def main() -> None:
         nargs="+",
         metavar="PATH",
         help=(
-            "Fast iteration mode: run only the cited test paths (files "
-            "or directories) with sysmon; skip ruff/mypy/"
+            "Fast iteration mode: run only the cited test paths (files, "
+            "directories or node ids) with sysmon; skip ruff/mypy/"
             "translations/coverage. xdist only above a small-run threshold."
         ),
     )

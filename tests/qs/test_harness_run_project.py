@@ -3,8 +3,8 @@
 QS-547 D16, AC-12: ``addopts`` holds ``--ignore=tests/qs``, so a bare
 ``pytest`` or ``pytest tests/`` from the repository root never collects the
 harness tests under the product conftest. ``--ignore`` does not apply to a path
-named on the command line: ``pytest tests/qs --confcutdir=tests/qs``, the one
-command that runs them by hand, still collects them. Each run happens in a
+named on the command line: the gate's harness invocation, which names
+``tests/qs`` with ``--confcutdir=tests/qs``, still collects them. Each run happens in a
 scratch tree that holds a copy of this installation's ``pytest.ini`` and two
 stub tests, so the harness run never collects the product suite.
 """

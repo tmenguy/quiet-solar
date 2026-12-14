@@ -45,8 +45,12 @@ the least code that makes it pass, then refactor with the tests green.
 Run the tests you are working on with
 
 ```bash
-python scripts/qs/quality_gate.py --quick <test files or directories>
+python scripts/qs/quality_gate.py --quick <test files, directories or node ids>
 ```
+
+Raw `pytest` runs one test, by its node id, to debug a failure the
+gate reported (`pytest <file>::<test> -v`; under `tests/qs` add
+`--confcutdir=tests/qs`): never a file or a directory.
 
 [% if product %]
 **Edit scope.** `custom_components/quiet_solar/`, `tests/`, the docs
