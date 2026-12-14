@@ -71,6 +71,15 @@
         "F-012": "new",
         "F-013": "new"
       }
+    },
+    {
+      "n": 6,
+      "head": "d5bef3e804f0fd642359739364e573bb469cb498",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {}
     }
   ],
   "findings": [
