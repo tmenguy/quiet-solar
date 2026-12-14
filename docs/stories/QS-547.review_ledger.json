@@ -65,6 +65,35 @@
         "F-016": "resolved",
         "F-017": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "17587e48ff7e6e3facac5636db8e3373b0370d9b",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-032": "new",
+        "F-033": "new",
+        "F-034": "new",
+        "F-035": "new",
+        "F-036": "new",
+        "F-037": "new",
+        "F-038": "new",
+        "F-015": "reopened",
+        "F-039": "new",
+        "F-040": "new",
+        "F-022": "reopened",
+        "F-006": "resolved",
+        "F-021": "resolved",
+        "F-027": "resolved",
+        "F-028": "resolved",
+        "F-029": "resolved",
+        "F-030": "resolved",
+        "F-020": "duplicate",
+        "F-024": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -278,7 +307,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -311,6 +340,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/quality_gate.py:691; scripts/qs/quality_gate.py:734"
         }
       ]
     },
@@ -626,21 +661,21 @@
       "id": "F-015",
       "round": 1,
       "source": "qs-review-acceptance-auditor",
-      "reported_severity": "must-fix",
+      "reported_severity": "should-fix",
       "severity_action": "keep",
-      "severity": "must-fix",
+      "severity": "should-fix",
       "where": "AC-4",
       "title": "AC-4 not yet verified: Tests (100% Coverage) was pending",
-      "note": "The PR body only ticks '100% coverage verified'. It does not report the CI check 'Tests (100% Coverage)', which AC-4 names as its verification. Report the result once it is known; if coverage dropped, D20 sends it to the user.",
+      "note": "The PR body reports AC-4's pass from run 48913934763 on the first head, and says itself that it must be re-read on the final head. Read the aggregate on 17587e48 (or the final head) once it reports, and update the PR body.",
       "verdict": "CONFIRMED",
-      "evidence": ".qs/review/QS-547/pr_body.md:10",
+      "evidence": ".qs/review/QS-547/pr_body.md:85",
       "reproduces_when": null,
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "resolved",
-      "rejected_by": null,
-      "decided_round": 1,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
       "history": [
         {
           "round": 1,
@@ -659,6 +694,18 @@
           "from": "accepted",
           "to": "resolved",
           "note": "check RESOLVED: PR body: \"AC-4: `Tests (100% Coverage)` passed on this PR (run 48913934763: shards 1-4, aggregate at 100%)\""
+        },
+        {
+          "round": 3,
+          "from": "resolved",
+          "to": "open",
+          "note": "reopened: qs-review-acceptance-auditor (C-9); previous: {\"reported_severity\": \"must-fix\", \"severity_action\": \"keep\", \"severity\": \"must-fix\", \"where\": \"AC-4\", \"verdict\": \"CONFIRMED\", \"evidence\": \".qs/review/QS-547/pr_body.md:10\", \"reproduces_when\": null, \"note\": \"The PR body only ticks '100% coverage verified'. It does not report the CI check 'Tests (100% Coverage)', which AC-4 names as its verification. Report the result once it is known; if coverage dropped, D20 sends it to the user.\", \"needs_user\": false, \"grave_if_true\": false}"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     },
@@ -841,6 +888,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-blind-hunter (C-3)"
         }
       ]
     },
@@ -860,7 +913,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -875,6 +928,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/quality_gate.py:1825; scripts/qs/quality_gate.py:1832"
         }
       ]
     },
@@ -885,18 +944,18 @@
       "reported_severity": "should-fix",
       "severity_action": "keep",
       "severity": "should-fix",
-      "where": "scripts/qs/quality_gate.py:751",
+      "where": "scripts/qs/quality_gate.py:1923",
       "title": "A change to tests/__init__.py does not start the harness run, though every harness run executes it",
-      "note": "The code follows the Contract as written: _harness_runs is `factory`/`unknown`/docs/agents. Fixing it changes that Contract entry. Decision: add tests/__init__.py (or any __init__.py above tests/qs) to the harness-run triggers and amend the contract, or accept CI's required harness job as the catch for this rare edit.",
+      "note": "F-022's fix starts the run but runs no test, so the gap the user called real remains. It is still a local-only miss: CI's harness job runs everything. Decision, since _harness_selection's Contract changes: give \"all\" for tests/__init__.py and any tests/qs/**/__init__.py, or select every test_*.py module below the changed package.",
       "verdict": "CONFIRMED",
-      "evidence": "scripts/qs/quality_gate.py:1941",
-      "reproduces_when": "change set [\"tests/__init__.py\"] (targets.classify gives `product`, targets.py:91): _harness_runs is False, so --impacted runs no harness test, although every tests/qs module is imported as the package tests.qs, which runs tests/__init__.py",
+      "evidence": "scripts/qs/quality_gate.py:1945; scripts/qs/quality_gate.py:1960; scripts/qs/quality_gate.py:2056",
+      "reproduces_when": "change set [\"tests/__init__.py\"] on a seeded harness environment, with that file edited to raise: _harness_runs is True, but _harness_selection gives [], so only the harness testmon pass runs; testmon tracks no test on a package __init__ executed at import (the reviewer reproduced it with real testmon), and --impacted prints harness PASS. For tests/qs/agents/__init__.py the selection is only test_project_check_guard.py, which does not import the subpackage",
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
-      "rejected_by": null,
-      "decided_round": 2,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
       "history": [
         {
           "round": 2,
@@ -909,6 +968,24 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: tests/__init__.py starts the harness run (user rule: real gap)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-12); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/quality_gate.py:751\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/quality_gate.py:1941\", \"reproduces_when\": \"change set [\\\"tests/__init__.py\\\"] (targets.classify gives `product`, targets.py:91): _harness_runs is False, so --impacted runs no harness test, although every tests/qs module is imported as the package tests.qs, which runs tests/__init__.py\", \"note\": \"The code follows the Contract as written: _harness_runs is `factory`/`unknown`/docs/agents. Fixing it changes that Contract entry. Decision: add tests/__init__.py (or any __init__.py above tests/qs) to the harness-run triggers and amend the contract, or accept CI's required harness job as the catch for this rare edit.\", \"needs_user\": true, \"grave_if_true\": false}"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "open",
+          "note": "merged: STILL-PRESENT from check, REOPENS applied"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     },
@@ -977,6 +1054,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-13)"
         }
       ]
     },
@@ -1064,7 +1147,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -1079,6 +1162,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_project_traces_project.py:15"
         }
       ]
     },
@@ -1098,7 +1187,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -1113,6 +1202,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: PR body: \"`pytest tests/qs --confcutdir=tests/qs --collect-only` → **2954** = 2899 + 55 new (45 in `test_project_check_guard.py`, ...)\""
         }
       ]
     },
@@ -1132,7 +1227,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -1147,6 +1242,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/test_quality_gate.py:7508; tests/test_quality_gate.py:7592"
         }
       ]
     },
@@ -1166,7 +1267,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -1181,6 +1282,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: write signal kills in quality-gate.md and the PR body (user rule)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/quality-gate.md:296; docs/workflow/quality-gate.md:307"
         }
       ]
     },
@@ -1215,6 +1322,312 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-032",
+      "round": 3,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/qs/quality_gate.py:1614",
+      "title": "Repointing _PREFIX_GUARD_TESTS to the _project sibling leaves test_only_a_main_stops unselected on a scripts/qs change",
+      "note": "D4 says a scripts/qs change selects the guard tests 'as today'. On main, _PREFIX_GUARD_TESTS was test_task_names.py, which still holds the text-scanning main guard (l. 781). The repointed constant drops it, and the closure picks it up only when a reached script is named in its strings. Fix: also select tests/qs/test_task_names.py (and list it in quality-gate.md:133).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1614; scripts/qs/quality_gate.py:1943; tests/qs/test_task_names.py:781",
+      "reproduces_when": "a change set holding only scripts/qs/release.py, which adds task_names.require_names() inside a helper function: _harness_selection gives test_task_names_project.py, test_base_branch_guard.py and the closure modules, but not test_task_names.py; testmon cannot select test_only_a_main_stops because it reads the scripts as text; the harness pass is green and CI's Harness tests fails",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-033",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:3402",
+      "title": "The product seed run killed by a signal (negative code) is still treated as usable",
+      "note": "The line predates the PR, but the PR treats rc < 0 as a crash for the harness run only (l. 3333, F-001). An external kill is not a case the story claims to handle, and a partial baseline selects more tests, never fewer. Fix: `rc >= 2 or rc < 0` at l. 3394.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:3394; scripts/qs/quality_gate.py:3333",
+      "reproduces_when": "the product pytest of --seed-testmon is killed by a signal (OOM killer, kill) after testmon wrote some default rows: rc -9 passes `rc >= 2`, SEED_SIDE is folded and checked, the harness step runs, and a partial baseline is installed with exit 0 or 4",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-034",
+      "round": 3,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/quality_gate.py:819",
+      "title": "A green --quick run with a harness side loses the pytest summary in its detail",
+      "note": "Nothing is lost: _stream_pytest sets `detail` to \"\" on a pass (l. 655), and _output_results prints detail only for a failed result (l. 967). A green product-only run has no summary in detail either.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/quality_gate.py:655; scripts/qs/quality_gate.py:967",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-035",
+      "round": 3,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:3403",
+      "title": "The fold-then-check of a seed file is written three times, and _finish_seed does not use _seed_owned",
+      "note": "Duplicates: the same 'if file: _fold_wal(db); problem = _baseline_problem(db)' block, with OSError/sqlite3.Error turned into a problem, appears in _finish_seed (3277-3284), _seed_harness (3340-3347) and seed_testmon (3403-3408). Extract one helper `_fold_and_check(db) -> str | None` for the three sites. _finish_seed also re-implements the new _seed_owned(token) inline at 3269-3271; call it there.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:3277; scripts/qs/quality_gate.py:3340; scripts/qs/quality_gate.py:3403; scripts/qs/quality_gate.py:3269",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-036",
+      "round": 3,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:2059",
+      "title": "_impacted_harness builds its own plain run of the selected modules instead of using _run_test_side",
+      "note": "Duplicates: _run_test_side(paths, harness=True) (l. 745) already runs harness modules in their own _harness_cmd invocation, with the count probe and the serial fast path under _SERIAL_MAX_TESTS. _impacted_harness builds `_harness_cmd(selection, *_testmon_cmd_tail())` itself (l. 2059) and always uses _pytest_workers(). Call _run_test_side for the selected modules: the verdict is the same.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:2059; scripts/qs/quality_gate.py:745",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-037",
+      "round": 3,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "tests/qs/test_project_check_guard.py:276",
+      "title": "[discuss] Rule 7 does not see a plain `import tests.qs.<marked module>`",
+      "note": "The rule-7 Contract says an import counts in its absolute `tests.qs.…` form, and `import tests.qs.x` is that form, so the Contract is not met. Decision: extend rule 7 to ast.Import of `tests.qs.<x>`, with a must-offend case, or narrow the Contract and list the form, together with `importlib.import_module(\"tests.qs._paths\")`, as a limit in the docstring and quality-gate.md.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_project_check_guard.py:263",
+      "reproduces_when": "an unmarked tests/qs/test_x.py with `import tests.qs.test_x_project as p; p.read()`, where test_x_project.py is marked and read() returns PROJECT_ROOT: rule 7 walks only ast.ImportFrom (l. 263), and rules 2 and 3 do not see this import, so check() returns []",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: rule 7 also reads ast.Import of tests.qs.<x> (user rule: critical / real gap)"
+        }
+      ]
+    },
+    {
+      "id": "F-038",
+      "round": 3,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/quality_gate.py:1949",
+      "title": "[discuss] _harness_selection returns [] with no test module under tests/qs, where the contract says \"all\"",
+      "note": "Lowered: a non-empty selection always means total >= 1, so the two can differ only when tests/qs holds no test module. That cannot happen on a real installation, and both outcomes then run no test. Decision: drop the `selected and` guard, or note the exception in the story's Contract.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:1949",
+      "reproduces_when": "a root whose tests/qs holds no test_*.py module and a change set that selects nothing: total 0, so the Contract's `2 * 0 >= 0` gives \"all\" while the code gives []",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-039",
+      "round": 3,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/test_quality_gate.py",
+      "title": "The self-heal case of test_the_harness_runs_after_any_tail stubs a green tail and covers no self-heal",
+      "note": "Lowered: AC-5's 'Verified by' asks for exactly this, a test 'with the tail stubbed (early exit, red, self-heal)'. A self-heal happens inside _check_impacted_tail and reaches check_impacted only as its return code, and the harness call at l. 2858 does not depend on it, so nothing escapes. Renaming the case, or driving a real self-heal, is optional.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_quality_gate.py:6698; scripts/qs/quality_gate.py:2858",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-040",
+      "round": 3,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_implement.md.j2:107",
+      "title": "[discuss] Pre-existing: the factory git add line does not stage the top-level config the factory edit scope allows",
+      "note": "An agent following the text does stage the file: l. 115 says 'Add to the first line any other file you changed', and the review loop does not start on a tree with uncommitted changes. The git add line is a default list, not the whole edit scope.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/agent_templates/_implement.md.j2:115",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
         }
       ]
     }
