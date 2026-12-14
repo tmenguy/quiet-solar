@@ -1,0 +1,403 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "cdea7eaa3b78c4874745f37ac5b1ea862259c0b5",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/qs/review_ledger.py:1335",
+      "title": "[discuss] [Contract C-3] After round 2, a STILL-PRESENT should-fix goes to fix-then-finish instead of the cap question",
+      "note": "The Contracts entry 'Factory lanes' says any finding left to fix after the round-2 check leads to ask-user/cap. D2, adversarial-review.md:325 and the code only ask about a must-fix. Decision: either amend the contract text to 'a must-fix left to fix' (matching D2, the docs and test_factory_round_2_still_present_should_fix_is_fixed_then_finished), or make F8 ask about any finding still left after round 2.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1335",
+      "reproduces_when": "feature-factory task whose round 1 accepts a must-fix and a should-fix; the round-2 check finds the should-fix STILL-PRESENT (reopened and accepted again at round 2, review_ledger.py:942), so must_fix is false and rule F9 answers fix-then-finish with no question",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix the contract: a must-fix left to fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1434",
+      "title": "[discuss] [Contract C-2] cap --decision finish writes no \"decision\" key in \"closed\"",
+      "note": "It is true that cmd_cap writes {round, note} for finish. But the contract itself says 'a record without it is finish', and every reader (_left_behind:1639, _summary:1781) uses .get('decision') == 'fixed', so no behaviour differs and the contract's meaning holds. Decision: write \"decision\": \"finish\" on new records (one line at :1434 plus the tests that pin the shape), or keep it, reading the parenthetical as covering new records too.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1434",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:39",
+      "title": "Verifier prompt left stale: a check round is said to have no code change, and a fix may live in the PR description",
+      "note": "The reason clause 'the last fix changed no code' is now false for a factory round 2. Following the text still gives the right behaviour: findings.json is still empty, step 1 says to read the code at each accepted finding's where, and lines 41-43 describe diff.patch correctly. The PR-body half does not hold: line 46-47 says a claim in the PR body that code changed is not evidence, and the story keeps the verifier's pr_body.md input out of scope (Out of scope; AC-7). A one-clause wording fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:38-40",
+      "reproduces_when": "factory round 2 opened as a check round (review_ledger.py:603-605) after a fix that committed code",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:358-359",
+      "title": "FINALIZE advisory / the check: no condition that a review round has run",
+      "note": "The old text ran this only 'at the cap'. The new text runs the check whenever the contract changed at the alignment check, and its due rule (:211, 'changed since the last round or check') has no baseline when no round has run. The planner then spawns the delta auditor and records a '## Check after round 0' before asking 'run a review before shipping?' anyway. The cost is a redundant run and an odd record, with no data loss. Fix: the check is due only once a round has run.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:358-359",
+      "reproduces_when": "the user picks Finalize before any plan-review round, and the alignment check changes a Contracts entry (or a diagnosis's Root cause / Fix plan / Acceptance)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:416",
+      "title": "fix-then-finish: a fix that leaves no commit is sent to review --fixed-no-commit, which a factory lane refuses",
+      "note": "start-round calls _refuse_a_factory_round on every factory round after round 1 (review_ledger.py:544-545, 636-637), whatever the flags. Its hint 'run next-round' answers fix-then-finish again, so the agent loops or stops on an error. D12 says fix-then-finish is the path with or without a commit. Fix: say that with nothing to commit the agent runs cap --decision fixed directly.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:414-418",
+      "reproduces_when": "factory task whose round 1 accepted only should-fix findings, and one needs no change (nothing to commit); the agent follows the 'no commit → review --fixed-no-commit' sentence that 'the same fix and commit' points back to",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:492",
+      "title": "[discuss] 'Review again' is still offered in every lane; in a factory lane start-round --force-full refuses it",
+      "note": "The refusal is what the contract asks for (start-round refuses round 2 without a must-fix and any round 3), and its message explains why, so nothing is lost. Serving the request would be the per-task override the story puts out of scope. Decision: add one line to the macro saying a factory task has no further round, or leave the refusal message to say it.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:544-545",
+      "reproduces_when": "a feature-factory task whose loop is done (round 1 with no accepted must-fix, or after round 2); the user asks to review again",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:1370",
+      "title": "_question's factory branch duplicates the product branch's unverified text and finish option",
+      "note": "Duplicates: the unverified text at review_ledger.py:1376 is word for word :1385, and the 'then' of the factory 'later' option (:1371) is the product 'finish' option's 'then' (:1378); only the label differs. Fix: build the text and the stop option once, label chosen by lane, and pick only the first option (fix, no further review / keep the fixes unchecked vs extend / re-run the round) by lane.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1371-1385",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:627",
+      "title": "'Round 1 accepted a must-fix' is computed twice: _refuse_a_factory_round and _next_action",
+      "note": "Duplicates: _refuse_a_factory_round (review_ledger.py:633-635) rebuilds the filter that _next_action uses at :1335: accepted, decided in the round, severity must-fix. At n=1 the two must agree, or next-round answers review and start-round exits 1. Fix: one helper, e.g. _accepted_must_fix(data, n), called from both.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:633-635",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1782",
+      "title": "_summary says the last fixes 'after round 2' were not reviewed when the unverified round 2 was kept unchecked",
+      "note": "Wording only: the line is printed for every fixed close. The fixes were made before round 2 and were indeed never checked, so the PR comment is imprecise but not false in substance.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1781-1782",
+      "reproduces_when": "factory round 2 recorded with add --fallback, the user answers 'keep the fixes unchecked' (cap --decision fixed), then finish",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/review_ledger.py:1680",
+      "title": "followups 'closed' output leaves out decision: a fixed close cannot be told from a user stop",
+      "note": "Hypothetical: the output does omit decision, but no prompt reads followups' 'closed' (no template mentions it), and _left_behind already excludes the findings a fixed close covers (:1639, :1655).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:1680",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-review-regression-proof.md.j2:37",
+      "title": "Hypothetical: a bug-product PR opened before this change recorded its red output in the PR body only",
+      "note": "Hypothetical: it needs an in-flight bug-product PR from before this change that is reviewed after it merges.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
