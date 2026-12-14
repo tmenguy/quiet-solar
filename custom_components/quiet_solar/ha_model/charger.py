@@ -201,6 +201,9 @@ CHARGER_STATE_REFRESH_INTERVAL_S = 14
 CHARGER_ADAPTATION_WINDOW_S = 45
 CHARGER_CHECK_STATE_WINDOW_S = 15
 CHARGER_BOOT_TIME_DATA_EXPIRATION_S = 120
+# QS-564: status entries older than this before the last one are frozen into the kept charge runs;
+# the cycle's own writes (same time again, a time a little older) land after them.
+CHARGER_STATUS_RUNS_SETTLE_S = 60
 
 
 CHARGER_STOP_CAR_ASKING_FOR_CURRENT_TO_STOP_S = 20 * 60  # to be sure the car is not asking for current anymore
@@ -2496,12 +2499,14 @@ class _ChargeEnabledRuns:
     """The charge-enabled runs of one charger-status history, kept as the history grows (QS-564).
 
     A run is `[start, end]`: from a charge-enabled entry to the next entry that is not
-    (`end` is None while the run lasts). `last_entry` is the last history entry already read.
+    (`end` is None while the run lasts). Only the settled entries, more than
+    `CHARGER_STATUS_RUNS_SETTLE_S` before the last one, are read into `runs`;
+    `last_settled` is the last of them.
     """
 
     history: list
     enabled_vals: frozenset[str]
-    last_entry: tuple
+    last_settled: tuple | None
     runs: list[list]
 
 
@@ -2829,47 +2834,84 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
         if not history or end_time <= history[0][0]:
             return False
         from_time = max(start_time, history[0][0])
-        runs = self._get_charge_enabled_runs(history, frozenset(status_vals))
-        # runs are ordered and disjoint: only the last one starting before `end_time` can reach the window
-        idx = bisect.bisect_left(runs, end_time, key=lambda run: run[0]) - 1
-        return idx >= 0 and (runs[idx][1] is None or runs[idx][1] > from_time)
+        enabled_vals = frozenset(status_vals)
+        runs, tail_idx = self._get_charge_enabled_runs(history, enabled_vals)
 
-    def _get_charge_enabled_runs(self, history: list, enabled_vals: frozenset[str]) -> list[list]:
-        """The charge-enabled runs of the status history, reading only the entries added since the last call."""
+        # the recent tail, read on every call: it extends or closes the last settled run, or opens new ones
+        last_run_end = runs[-1][1] if runs else None
+        is_open = bool(runs) and last_run_end is None
+        tail_runs: list[list] = []
+        for i in range(tail_idx, len(history)):
+            entry_time, state = history[i][0], history[i][1]
+            if state in enabled_vals:
+                if not is_open:
+                    tail_runs.append([entry_time, None])
+                    is_open = True
+            elif is_open:
+                if tail_runs:
+                    tail_runs[-1][1] = entry_time
+                else:
+                    last_run_end = entry_time
+                is_open = False
+
+        # runs are ordered and disjoint: only the last one starting before `end_time` can reach the window
+        for run in reversed(tail_runs):
+            if run[0] < end_time:
+                return run[1] is None or run[1] > from_time
+        idx = bisect.bisect_left(runs, end_time, key=lambda run: run[0]) - 1
+        if idx < 0:
+            return False
+        run_end = last_run_end if idx == len(runs) - 1 else runs[idx][1]
+        return run_end is None or run_end > from_time
+
+    def _get_charge_enabled_runs(self, history: list, enabled_vals: frozenset[str]) -> tuple[list[list], int]:
+        """The runs of the settled status entries, and the index of the first entry not settled.
+
+        Only the entries settled since the last call are read; the history is read again when
+        it was rewritten before its settled part.
+        """
         cache = self._charge_enabled_runs
         from_idx = 0
         if cache is not None and cache.history is history and cache.enabled_vals == enabled_vals:
-            # the 3-day limit drops entries from the front: find the last entry read by its time
-            last_idx = bisect.bisect_left(history, cache.last_entry[0], key=lambda entry: entry[0])
-            if last_idx < len(history) and history[last_idx] is cache.last_entry:
-                from_idx = last_idx + 1
-            else:
-                cache = None
+            if cache.last_settled is not None:
+                # the 3-day limit drops entries from the front: find the last settled entry by its time
+                last_idx = bisect.bisect_left(history, cache.last_settled[0], key=lambda entry: entry[0])
+                if last_idx < len(history) and history[last_idx] is cache.last_settled:
+                    from_idx = last_idx + 1
+                else:
+                    cache = None
         else:
             cache = None
         if cache is None:
-            cache = _ChargeEnabledRuns(history=history, enabled_vals=enabled_vals, last_entry=history[-1], runs=[])
+            cache = _ChargeEnabledRuns(history=history, enabled_vals=enabled_vals, last_settled=None, runs=[])
 
+        settle_before = history[-1][0] - timedelta(seconds=CHARGER_STATUS_RUNS_SETTLE_S)
+        tail_idx = max(from_idx, bisect.bisect_right(history, settle_before, key=lambda entry: entry[0]))
         runs = cache.runs
-        for i in range(from_idx, len(history)):
+        for i in range(from_idx, tail_idx):
             entry_time, state = history[i][0], history[i][1]
             if state in enabled_vals:
                 if not runs or runs[-1][1] is not None:
                     runs.append([entry_time, None])
             elif runs and runs[-1][1] is None:
                 runs[-1][1] = entry_time
-        cache.last_entry = history[-1]
+        if tail_idx > from_idx:
+            cache.last_settled = history[tail_idx - 1]
         while runs and runs[0][1] is not None and runs[0][1] <= history[0][0]:
             runs.pop(0)
         self._charge_enabled_runs = cache
-        return runs
+        return runs, tail_idx
 
     def _add_state_history(self, entity_id, value, state_time, state, state_attr):
-        """Record a state; a status entry that does not land after the last one rewrites the kept runs."""
-        if entity_id == self.charger_status_sensor:
-            history = self._entity_probed_state.get(entity_id)
-            if history and (state_time is None or state_time <= history[-1][0]):
-                self._charge_enabled_runs = None
+        """Record a state; a status entry written into the settled part of the history drops the kept runs."""
+        cache = self._charge_enabled_runs
+        if (
+            entity_id == self.charger_status_sensor
+            and cache is not None
+            and cache.last_settled is not None
+            and (state_time is None or state_time <= cache.last_settled[0])
+        ):
+            self._charge_enabled_runs = None
         super()._add_state_history(entity_id, value, state_time, state, state_attr)
 
     def _other_group_charger_charged_in_window(self, start_time: datetime, end_time: datetime) -> bool:

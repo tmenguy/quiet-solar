@@ -408,6 +408,9 @@ def test_runs_follow_appends_pruning_and_out_of_order_inserts():
         elif draw < 0.9:
             # the same time again replaces the last entry
             w1._add_state_history(sensor, state, t, None, {})
+        elif draw < 0.93:
+            # a write far in the past
+            w1._add_state_history(sensor, state, t - timedelta(seconds=rng.uniform(61, 900)), None, {})
         elif len(history) > 2:
             history.pop(0)  # what the 3-day limit does
 
@@ -427,3 +430,23 @@ def test_runs_rebuilt_when_the_last_entry_read_was_replaced_directly():
     w1._entity_probed_state[w1.charger_status_sensor][-1] = (_at(0), CHARGING, {})
 
     assert w1.was_charge_enabled_in_window(_at(-10), _at(10)) is True
+
+
+@pytest.mark.parametrize("state", [IDLE, CHARGING])
+def test_a_cycle_rewrites_do_not_rebuild_the_runs(state: str):
+    """A cycle writes the status at its time, again at the same time, and at a time a little before (F-001, round 4)."""
+    site = Site()
+    w1 = site.w1
+    sensor = w1.charger_status_sensor
+    start, t = _day_of_status(w1, state)
+    assert w1.was_charge_enabled_in_window(start, t) is (state == CHARGING)
+
+    for _cycle in range(5):
+        t = t + timedelta(seconds=4)
+        w1._add_state_history(sensor, state, t, None, {})  # update_states
+        w1._add_state_history(sensor, state, t, None, {})  # is_charger_faulted, is_charge_enabled(for_duration)
+        w1._add_state_history(sensor, state, t - timedelta(seconds=1), None, {})  # an older cycle time
+        _CountingHistory.reads = 0
+
+        assert w1.was_charge_enabled_in_window(t - timedelta(minutes=30), t) is (state == CHARGING)
+        assert _CountingHistory.reads < 100
