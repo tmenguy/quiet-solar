@@ -15,7 +15,8 @@ from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.syrupy import HomeAssistantSnapshotExtension
 from syrupy.assertion import SnapshotAssertion
 
-from custom_components.quiet_solar.const import DOMAIN
+from custom_components.quiet_solar.const import DATA_HANDLER, DOMAIN
+from custom_components.quiet_solar.ha_model.home import QSHome
 
 from .const import (
     MOCK_BATTERY_CONFIG,
@@ -210,6 +211,12 @@ async def setup_home_entry(
     await hass.config_entries.async_setup(home_config_entry.entry_id)
     await hass.async_block_till_done()
     return home_config_entry
+
+
+@pytest.fixture
+def qs_home(hass: HomeAssistant, setup_home_entry: ConfigEntry) -> QSHome:
+    """Return the set-up home's ``QSHome``, so tests need not read ``hass.data``."""
+    return hass.data[DOMAIN][DATA_HANDLER].home
 
 
 @pytest.fixture

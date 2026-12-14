@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import math
 from datetime import datetime, timedelta
+from unittest.mock import patch
 
 import pytz
 from homeassistant.core import HomeAssistant
@@ -533,11 +534,11 @@ def test_home_threshold_is_min_of_other_persons_excluding_self(hass: HomeAssista
     assert person._is_suspicious_mileage(wed_bucket[0], wed_bucket) is False
 
 
-def test_recurrence_rescue_under_home_threshold(hass: HomeAssistant) -> None:
-    """QS-565 AC-4: a sparse bucket whose last 2 records are both above the
-    home threshold, similar, and recent is kept; the same pair out of the
-    window is rejected."""
-    person = _make_person(hass)
+def test_agreeing_trips_kept_under_sparse_threshold(hass: HomeAssistant) -> None:
+    """QS-565 AC-4 (D9): on a sparse bucket, two trips above the threshold
+    that agree within the recurrence tolerance are kept whatever their age;
+    a pair beyond the tolerance is dropped."""
+    person = _make_person(hass)  # alone: threshold 80 km
     pair = [_entry(WED, 0, 300.0), _entry(WED, 1, 290.0)]
     _set_history(person, pair)
     newest_day = pair[-1][0]
@@ -545,15 +546,19 @@ def test_recurrence_rescue_under_home_threshold(hass: HomeAssistant) -> None:
     mileage, _ = person._get_best_week_day_guess(WED.weekday(), newest_day + timedelta(days=3))
     assert mileage == 300.0
 
-    # Stale relative to now → both outliers → no prediction (D1).
+    # Stale relative to now: still a repeated trip, still kept.
     stale_now = newest_day + timedelta(days=PERSON_MILEAGE_RECURRENCE_WINDOW_DAYS + 1)
-    assert person._get_best_week_day_guess(WED.weekday(), stale_now) == (None, None)
+    assert person._get_best_week_day_guess(WED.weekday(), stale_now)[0] == 300.0
 
-    # Too far apart from each other → both outliers.
+    # Far apart from each other: kept too.
     far_pair = [_entry(WED, 0, 300.0), _entry(WED, 4, 290.0)]
     _set_history(person, far_pair)
-    far_now = far_pair[-1][0] + timedelta(days=1)
-    assert person._get_best_week_day_guess(WED.weekday(), far_now) == (None, None)
+    assert person._get_best_week_day_guess(WED.weekday(), _recent_now(person))[0] == 300.0
+
+    # Beyond the 20% tolerance (|300 - 200| > 0.2 x 300): both outliers.
+    split_pair = [_entry(WED, 0, 300.0), _entry(WED, 1, 200.0)]
+    _set_history(person, split_pair)
+    assert person._get_best_week_day_guess(WED.weekday(), _recent_now(person)) == (None, None)
 
 
 def test_one_record_bucket_above_home_threshold_predicts_nothing(hass: HomeAssistant) -> None:
@@ -598,11 +603,70 @@ def test_sparse_bucket_own_threshold_keeps_habitual_long_commute(hass: HomeAssis
 
 
 def test_sparse_bucket_own_threshold_needs_five_records(hass: HomeAssistant) -> None:
-    """QS-565 review F-001: with exactly 4 records in total the person's own
-    threshold does not apply; the home threshold (80 km floor) flags the
-    100 km Mondays and the short Monday is predicted."""
+    """QS-565 review F-001: the person's own threshold applies from 5 records
+    in total. A Monday [100, 20] (100 agrees with no other Monday) with
+    100 km Tuesdays: with 4 records the 80 km floor flags the 100 km Monday,
+    with 5 the own threshold (200 km) keeps it."""
     person = _make_person(hass)
-    mondays = [_entry(MON_2026_08_10, w, km) for w, km in enumerate([100.0, 100.0, 100.0, 20.0])]
-    _set_history(person, mondays)
-    mileage, _ = person._get_best_week_day_guess(0, _recent_now(person))
-    assert mileage == 20.0
+    mondays = [_entry(MON_2026_08_10, 0, 100.0), _entry(MON_2026_08_10, 1, 20.0)]
+    tuesdays = [_entry(MON_2026_08_10 + timedelta(days=1), w, 100.0) for w in range(3)]
+
+    _set_history(person, mondays + tuesdays[:2])  # 4 records
+    assert person._get_best_week_day_guess(0, _recent_now(person))[0] == 20.0
+
+    _set_history(person, mondays + tuesdays)  # 5 records
+    assert person._get_best_week_day_guess(0, _recent_now(person))[0] == 100.0
+
+
+def test_sparse_bucket_keeps_minority_long_commute(hass: HomeAssistant) -> None:
+    """QS-565 review F-015 (D9): a hybrid commuter (120 km Tue/Thu, 15 km the
+    other days) keeps the commute on a sparse weekday: the 120 km trips agree
+    with each other, though the own threshold stays at the 80 km floor."""
+    person = _make_person(hass)
+    tue = MON_2026_08_10 + timedelta(days=1)
+    thu = MON_2026_08_10 + timedelta(days=3)
+    entries = []
+    for w in range(4):
+        for offset in (0, 2, 4, 5):  # Mon, Wed, Fri, Sat
+            entries.append(_entry(MON_2026_08_10 + timedelta(days=offset), w, 15.0))
+        entries.append(_entry(thu, w, 120.0))
+    entries += [_entry(tue, w, 120.0) for w in range(3)] + [_entry(tue, 3, 10.0)]  # last Tuesday short
+    _set_history(person, entries)
+
+    assert person._get_best_week_day_guess(tue.weekday(), _recent_now(person))[0] == 120.0
+    stale_now = _recent_now(person, days_after=25)
+    assert person._get_best_week_day_guess(thu.weekday(), stale_now)[0] == 120.0
+
+
+def test_sparse_threshold_computed_once_per_guess(hass: HomeAssistant) -> None:
+    """QS-565 review F-011: the sparse threshold depends on neither the record
+    nor the bucket, so one weekday guess computes it once."""
+    person = _make_person(hass)
+    _set_history(person, [_entry(WED, w, km) for w, km in enumerate([20.0, 90.0, 30.0, 300.0])])
+    with patch.object(QSPerson, "_sparse_mileage_threshold", autospec=True, return_value=80.0) as spy:
+        person._get_best_week_day_guess(WED.weekday(), _recent_now(person))
+    assert spy.call_count == 1
+
+    # A dense bucket never needs it.
+    _set_history(person, [_entry(WED, w, 40.0) for w in range(6)])
+    with patch.object(QSPerson, "_sparse_mileage_threshold", autospec=True, return_value=80.0) as spy:
+        person._get_best_week_day_guess(WED.weekday(), _recent_now(person))
+    assert spy.call_count == 0
+
+
+def test_new_record_invalidates_every_person_forecast(hass: HomeAssistant) -> None:
+    """QS-565 review F-014: a new record changes the other persons' home
+    threshold, so it drops every person's cached forecast, not only its own."""
+    home = _make_home(hass)
+    a = _add_home_person(hass, home, "A", [45.0] * 5)
+    b = _add_home_person(hass, home, "B", [20.0])
+    now = datetime(2026, 9, 20, 3, 55, tzinfo=pytz.UTC)
+    a.update_person_forecast(now)
+    b.update_person_forecast(now)
+    assert b._last_request_prediction_time == now
+
+    day = datetime(2026, 9, 20, 4, 0, tzinfo=pytz.UTC)
+    a.add_to_mileage_history(day, 30.0, day + timedelta(hours=4))
+
+    assert a._last_request_prediction_time is None
+    assert b._last_request_prediction_time is None

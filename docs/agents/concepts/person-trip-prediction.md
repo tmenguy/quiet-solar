@@ -71,7 +71,15 @@ tomorrow's predicted trips with margin.
   count in the home threshold, but they can raise it: a person holding at
   least 5 records in total uses `max(home threshold, max(80 km, 2.0 ×
   median of all their own mileages))`, so a regular long commute is not
-  an outlier of its own history (QS-565 review).
+  an outlier of its own history (QS-565 review). On a sparse bucket, a
+  record above that threshold is still kept when it agrees, within
+  `PERSON_MILEAGE_RECURRENCE_TOLERANCE` (20%), with another record of
+  the bucket: a repeated trip is a habit, whatever its age (so the
+  window rule of the rescue below only matters on dense buckets).
+  Trade-off: two similar one-off long trips on the same weekday are
+  kept. A new record drops every person's cached forecast (the home
+  threshold reads it), and at boot the forecasts are computed once
+  every person is restored (`QSHome.finish_setup`).
 - **Live-pattern recurrence rescue**: a suspicious record is kept only
   when it is one of the **2 most recent** records of its weekday bucket
   and that last-2 pair is a *live pattern* — BOTH suspicious, mutually

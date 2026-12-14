@@ -52,6 +52,7 @@ from custom_components.quiet_solar.ha_model.home import (
     BUFFER_SIZE_IN_INTERVALS,
     NUM_INTERVALS_PER_DAY,
     QSforecastValueSensor,
+    QSHome,
     QSHomeMode,
     QSHomeSolarAndConsumptionHistoryAndForecast,
     QSSolarHistoryVals,
@@ -219,7 +220,9 @@ async def test_home_reset_button(
     await hass.config_entries.async_setup(home_config_entry.entry_id)
     await hass.async_block_till_done()
     entity_entries = er.async_entries_for_config_entry(entity_registry, home_config_entry.entry_id)
-    reset_entries = [e for e in entity_entries if e.domain == "button" and "qs_home_reset_history" in (e.unique_id or "")]
+    reset_entries = [
+        e for e in entity_entries if e.domain == "button" and "qs_home_reset_history" in (e.unique_id or "")
+    ]
     assert len(reset_entries) == 1
     state = hass.states.get(reset_entries[0].entity_id)
     assert state is not None
@@ -583,8 +586,7 @@ async def test_home_default_section_visible_after_device_add(
     # though the persisted slot keys don't mention it.
     initial_section_names = {s[0] for s in home.dashboard_sections}
     assert "water_boilers" in initial_section_names, (
-        f"Init-time auto-include must add the bundled water_boilers "
-        f"default; got {initial_section_names}"
+        f"Init-time auto-include must add the bundled water_boilers default; got {initial_section_names}"
     )
 
     # Add a water_boiler device — resolves to the water_boilers bucket.
@@ -652,20 +654,12 @@ async def test_home_init_places_bundled_defaults_in_const_order(
     # After auto-include + normalize: water_boilers must appear BEFORE
     # others and settings (const order: ..., water_boilers, radiators,
     # others, settings).
-    assert "water_boilers" in section_names, (
-        f"Auto-include should have added water_boilers; got {section_names}"
-    )
+    assert "water_boilers" in section_names, f"Auto-include should have added water_boilers; got {section_names}"
     wb_idx = section_names.index("water_boilers")
     others_idx = section_names.index("others")
     settings_idx = section_names.index("settings")
-    assert wb_idx < others_idx, (
-        f"water_boilers must appear BEFORE others (const order); "
-        f"got order {section_names}"
-    )
-    assert wb_idx < settings_idx, (
-        f"water_boilers must appear BEFORE settings (const order); "
-        f"got order {section_names}"
-    )
+    assert wb_idx < others_idx, f"water_boilers must appear BEFORE others (const order); got order {section_names}"
+    assert wb_idx < settings_idx, f"water_boilers must appear BEFORE settings (const order); got order {section_names}"
 
 
 async def test_home_init_normalizes_existing_dashboard_sections(
@@ -718,17 +712,13 @@ async def test_home_init_normalizes_existing_dashboard_sections(
     # After normalize: water_boilers, radiators must be BEFORE others
     # and settings (per const order).
     assert wb_idx < others_idx < settings_idx, (
-        f"After normalize, expected water_boilers < others < settings; "
-        f"got {names}"
+        f"After normalize, expected water_boilers < others < settings; got {names}"
     )
     assert radiators_idx < others_idx < settings_idx, (
-        f"After normalize, expected radiators < others < settings; "
-        f"got {names}"
+        f"After normalize, expected radiators < others < settings; got {names}"
     )
     # water_boilers also before radiators (const order: water_boilers, radiators)
-    assert wb_idx < radiators_idx, (
-        f"After normalize, expected water_boilers < radiators; got {names}"
-    )
+    assert wb_idx < radiators_idx, f"After normalize, expected water_boilers < radiators; got {names}"
 
 
 async def test_home_init_includes_all_bundled_default_sections(
@@ -816,14 +806,10 @@ async def test_home_init_preserves_custom_user_sections(
     home = data_handler.home
 
     names = [s[0] for s in home.dashboard_sections]
-    assert "my_workshop" in names, (
-        f"Custom user section 'my_workshop' must be preserved; got {names}"
-    )
+    assert "my_workshop" in names, f"Custom user section 'my_workshop' must be preserved; got {names}"
     # All bundled defaults must also be present.
     for default_name, _ in DASHBOARD_DEFAULT_SECTIONS:
-        assert default_name in names, (
-            f"Bundled default {default_name!r} missing after init; got {names}"
-        )
+        assert default_name in names, f"Bundled default {default_name!r} missing after init; got {names}"
     # Custom sections appear AFTER all bundled defaults.
     workshop_idx = names.index("my_workshop")
     for default_name, _ in DASHBOARD_DEFAULT_SECTIONS:
@@ -864,18 +850,10 @@ async def test_home_init_honours_user_removed_section_optout(
     home = data_handler.home
 
     names = {s[0] for s in home.dashboard_sections}
-    assert "water_boilers" not in names, (
-        f"User opted out of water_boilers; init MUST NOT re-add it. "
-        f"Got {names}"
-    )
-    assert "settings" not in names, (
-        f"User opted out of settings; init MUST NOT re-add it. Got {names}"
-    )
+    assert "water_boilers" not in names, f"User opted out of water_boilers; init MUST NOT re-add it. Got {names}"
+    assert "settings" not in names, f"User opted out of settings; init MUST NOT re-add it. Got {names}"
     # Sections NOT in the opt-out list are still auto-added.
-    assert "radiators" in names, (
-        f"Bundled default radiators (not in opt-out) must still be "
-        f"auto-added; got {names}"
-    )
+    assert "radiators" in names, f"Bundled default radiators (not in opt-out) must still be auto-added; got {names}"
 
 
 async def test_home_logs_warning_when_device_section_is_unknown(
@@ -932,14 +910,14 @@ async def test_home_logs_warning_when_device_section_is_unknown(
     _ = boiler_device.dashboard_section
 
     warnings = [
-        rec for rec in caplog.records
+        rec
+        for rec in caplog.records
         if rec.levelno == logging.WARNING
         and "dashboard section" in rec.getMessage()
         and "my_custom_section_that_doesnt_exist" in rec.getMessage()
     ]
     assert warnings, (
-        "Expected a WARNING log naming the missing section; got: "
-        f"{[r.getMessage() for r in caplog.records]}"
+        f"Expected a WARNING log naming the missing section; got: {[r.getMessage() for r in caplog.records]}"
     )
 
 
@@ -1396,9 +1374,7 @@ async def test_home_update_loads_relaunch_and_forbid(
     # QS-304: a real load that never acks, with a genuinely stale in-flight
     # command — 60 s of silence against a 50 s first rung — is what makes the
     # driver relaunch. A MagicMock would swallow the whole path.
-    load = attach_minimal_load_to_home(
-        home, name="Load 2", time=time, with_constraint=True, load_class=NeverAcksLoad
-    )
+    load = attach_minimal_load_to_home(home, name="Load 2", time=time, with_constraint=True, load_class=NeverAcksLoad)
     load.current_command = CMD_IDLE
     load.running_command = copy_command(CMD_ON, power_consign=1000.0)
     load.running_command_first_launch = time - timedelta(seconds=60)
@@ -1842,9 +1818,7 @@ def _setup_home_for_dc_test(
 
     solar = MagicMock()
     solar.solar_inverter_active_power = "sensor.solar_power"
-    solar.solar_inverter_input_active_power = (
-        "sensor.solar_input_power" if solar_production is not None else None
-    )
+    solar.solar_inverter_input_active_power = "sensor.solar_input_power" if solar_production is not None else None
 
     def solar_sensor_val(entity_id, tolerance_seconds=None, time=None):
         if entity_id == "sensor.solar_power":
@@ -1916,9 +1890,7 @@ async def test_home_dc_coupled_overflow_subtraction(
     )
 
     time_now = datetime(2026, 1, 15, 12, 0, tzinfo=pytz.UTC)
-    home.home_non_controlled_consumption_sensor_state_getter(
-        home.home_non_controlled_consumption_sensor, time_now
-    )
+    home.home_non_controlled_consumption_sensor_state_getter(home.home_non_controlled_consumption_sensor, time_now)
 
     # raw = grid + battery_charge, expected = raw - overflow
     raw = grid + battery_charge
@@ -1950,9 +1922,7 @@ async def test_home_dc_coupled_voluntary_charge_clamp(
     )
 
     time_now = datetime(2026, 1, 15, 12, 0, tzinfo=pytz.UTC)
-    home.home_non_controlled_consumption_sensor_state_getter(
-        home.home_non_controlled_consumption_sensor, time_now
-    )
+    home.home_non_controlled_consumption_sensor_state_getter(home.home_non_controlled_consumption_sensor, time_now)
 
     # voluntary_charge = 2400 - 0 = 2400, grid < -200 → clamp to 0
     assert home.home_available_power == pytest.approx(0.0)
@@ -1983,9 +1953,7 @@ async def test_home_ac_coupled_no_dc_overflow(
     )
 
     time_now = datetime(2026, 1, 15, 12, 0, tzinfo=pytz.UTC)
-    home.home_non_controlled_consumption_sensor_state_getter(
-        home.home_non_controlled_consumption_sensor, time_now
-    )
+    home.home_non_controlled_consumption_sensor_state_getter(home.home_non_controlled_consumption_sensor, time_now)
 
     # AC-coupled: no DC overflow subtraction, raw = 500 + 3600 = 4100
     assert home.home_available_power == pytest.approx(4100.0, abs=1.0)
@@ -2016,9 +1984,7 @@ async def test_home_ac_coupled_voluntary_charge_clamp(
     )
 
     time_now = datetime(2026, 1, 15, 12, 0, tzinfo=pytz.UTC)
-    home.home_non_controlled_consumption_sensor_state_getter(
-        home.home_non_controlled_consumption_sensor, time_now
-    )
+    home.home_non_controlled_consumption_sensor_state_getter(home.home_non_controlled_consumption_sensor, time_now)
 
     # raw = -500 + 2000 = 1500, but voluntary clamp → 0
     assert home.home_available_power == pytest.approx(0.0)
@@ -2057,9 +2023,7 @@ async def test_home_dc_coupled_no_solar_plant(
     home.get_sensor_latest_possible_valid_value = MagicMock(side_effect=sensor_val)
 
     time_now = datetime(2026, 1, 15, 12, 0, tzinfo=pytz.UTC)
-    home.home_non_controlled_consumption_sensor_state_getter(
-        home.home_non_controlled_consumption_sensor, time_now
-    )
+    home.home_non_controlled_consumption_sensor_state_getter(home.home_non_controlled_consumption_sensor, time_now)
 
     # No solar plant → is_battery_dc_coupled forced False → no overflow
     # With no solar but battery not None → inverter=0, solar=0
@@ -2090,9 +2054,7 @@ async def test_home_dc_coupled_zero_battery_charge(
     )
 
     time_now = datetime(2026, 1, 15, 12, 0, tzinfo=pytz.UTC)
-    home.home_non_controlled_consumption_sensor_state_getter(
-        home.home_non_controlled_consumption_sensor, time_now
-    )
+    home.home_non_controlled_consumption_sensor_state_getter(home.home_non_controlled_consumption_sensor, time_now)
 
     # battery_charge = 0 → dc_overflow guard fails → raw = 500 + 0 = 500
     assert home.home_available_power == pytest.approx(500.0, abs=1.0)
@@ -2160,9 +2122,7 @@ async def test_home_update_loads_no_solver(
 
     time = datetime(2026, 1, 15, 9, 0, tzinfo=pytz.UTC)
     # QS-304: a real never-acking load with a stale in-flight command.
-    load = attach_minimal_load_to_home(
-        home, name="load1", time=time, with_constraint=True, load_class=NeverAcksLoad
-    )
+    load = attach_minimal_load_to_home(home, name="load1", time=time, with_constraint=True, load_class=NeverAcksLoad)
     load.current_command = CMD_IDLE
     load.running_command = copy_command(CMD_ON, power_consign=1000.0)
     load.running_command_first_launch = time - timedelta(seconds=60)
@@ -2690,18 +2650,11 @@ async def test_home_finish_setup_initializes_devices(
     dummy_device.update_states.assert_called()
 
 
-async def test_home_finish_setup_refreshes_persons_after_all_restored(
-    hass: HomeAssistant,
-    home_config_entry: ConfigEntry,
-) -> None:
+async def test_home_finish_setup_refreshes_persons_after_all_restored(qs_home: QSHome) -> None:
     """QS-565 review F-002: a person's prediction reads the other persons'
     histories, so finish_setup forces every person's forecast once every
     device has run its post-home init."""
-    await hass.config_entries.async_setup(home_config_entry.entry_id)
-    await hass.async_block_till_done()
-
-    data_handler = hass.data[DOMAIN][DATA_HANDLER]
-    home = data_handler.home
+    home = qs_home
     calls = MagicMock()
 
     class DummyDevice(HADeviceMixin, AbstractDevice):
@@ -3800,9 +3753,7 @@ async def test_home_mode_release_skips_never_commanded_battery(
     assert battery.running_command is None
 
 
-async def test_home_mode_release_error_is_logged(
-    hass: HomeAssistant, home_config_entry: ConfigEntry, caplog
-) -> None:
+async def test_home_mode_release_error_is_logged(hass: HomeAssistant, home_config_entry: ConfigEntry, caplog) -> None:
     """QS-491 D5: a release that raises is logged, never propagated out of the cycle."""
     home, battery = await _qs491_home_with_real_battery(hass, home_config_entry, grid_reading="3000")
     battery.current_command = _force(3000.0)

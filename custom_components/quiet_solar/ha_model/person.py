@@ -162,7 +162,12 @@ class QSPerson(HADeviceMixin, AbstractDevice):
             else:
                 break
 
+        # Every person's sparse threshold reads this history (QS-565): drop
+        # every cached forecast of the home, not only this person's.
         self._last_request_prediction_time = None
+        if self.home:
+            for person in self.home._persons:
+                person._last_request_prediction_time = None
 
         serialized_hist_data = []
         for entry in self.historical_mileage_data:
@@ -211,10 +216,18 @@ class QSPerson(HADeviceMixin, AbstractDevice):
             return home_threshold
         return max(home_threshold, own_threshold)
 
+    def _bucket_sparse_threshold(self, bucket: list[tuple[datetime, float, datetime, int]]) -> float | None:
+        """Return ``_sparse_mileage_threshold`` when ``bucket`` is small enough
+        for its records to need it, ``None`` otherwise (computed once per walk)."""
+        if len(bucket) > PERSON_MILEAGE_MIN_SAMPLES_FOR_OUTLIER_DETECTION:
+            return None
+        return self._sparse_mileage_threshold()
+
     def _is_suspicious_mileage(
         self,
         entry: tuple[datetime, float, datetime, int],
         bucket: list[tuple[datetime, float, datetime, int]],
+        sparse_threshold: float | None = None,
     ) -> bool:
         """Return True when ``entry`` is far above its same-weekday norm.
 
@@ -224,12 +237,21 @@ class QSPerson(HADeviceMixin, AbstractDevice):
         ``statistics.median`` (``entry`` excluded by its day key), and the
         record is suspicious above ``PERSON_MILEAGE_OUTLIER_FACTOR`` x baseline
         and above ``PERSON_MILEAGE_OUTLIER_MIN_KM``. On a sparser bucket the
-        record is suspicious above ``_sparse_mileage_threshold``.
+        record is suspicious above the sparse threshold (``sparse_threshold``,
+        computed when not given) unless it agrees, within
+        ``PERSON_MILEAGE_RECURRENCE_TOLERANCE``, with another record of the
+        bucket: a trip repeated on this weekday is a habit, not a one-off.
         """
         entry_day = entry[0]
         others = [e[1] for e in bucket if e[0] != entry_day]
         if len(others) < PERSON_MILEAGE_MIN_SAMPLES_FOR_OUTLIER_DETECTION:
-            return entry[1] > self._sparse_mileage_threshold()
+            if sparse_threshold is None:
+                sparse_threshold = self._sparse_mileage_threshold()
+            if entry[1] <= sparse_threshold:
+                return False
+            return not any(
+                abs(entry[1] - km) <= PERSON_MILEAGE_RECURRENCE_TOLERANCE * max(entry[1], km) for km in others
+            )
         baseline = statistics.median(others)
         return entry[1] > PERSON_MILEAGE_OUTLIER_FACTOR * baseline and entry[1] > PERSON_MILEAGE_OUTLIER_MIN_KM
 
@@ -238,6 +260,7 @@ class QSPerson(HADeviceMixin, AbstractDevice):
         entry: tuple[datetime, float, datetime, int],
         bucket: list[tuple[datetime, float, datetime, int]],
         now: datetime,
+        sparse_threshold: float | None = None,
     ) -> bool:
         """Return True when ``entry`` should be excluded from the prediction.
 
@@ -250,9 +273,13 @@ class QSPerson(HADeviceMixin, AbstractDevice):
         are suspicious, mutually similar, within
         ``PERSON_MILEAGE_RECURRENCE_WINDOW_DAYS`` of each other, AND the newest
         of the pair is itself within that window of ``now`` (a dead habit
-        produces no records and must not keep predicting).
+        produces no records and must not keep predicting). ``sparse_threshold``
+        is the caller's ``_bucket_sparse_threshold(bucket)``, computed here when
+        not given.
         """
-        if not self._is_suspicious_mileage(entry, bucket):
+        if sparse_threshold is None:
+            sparse_threshold = self._bucket_sparse_threshold(bucket)
+        if not self._is_suspicious_mileage(entry, bucket, sparse_threshold):
             return False
 
         # Under the home threshold a lone record can be suspicious: with no
@@ -267,7 +294,10 @@ class QSPerson(HADeviceMixin, AbstractDevice):
         if entry[0] not in last_two_days:
             return True  # older suspicious record, never rescued
 
-        if not (self._is_suspicious_mileage(newest, bucket) and self._is_suspicious_mileage(older, bucket)):
+        if not (
+            self._is_suspicious_mileage(newest, bucket, sparse_threshold)
+            and self._is_suspicious_mileage(older, bucket, sparse_threshold)
+        ):
             return True  # the last-2 pair is not a live pattern
 
         # Symmetric similarity: normalize by the larger of the pair.
@@ -301,13 +331,14 @@ class QSPerson(HADeviceMixin, AbstractDevice):
             now = datetime.now(tz=pytz.UTC).astimezone(tz=None)
 
         bucket = [e for e in self.historical_mileage_data if e[3] == week_day]
+        sparse_threshold = self._bucket_sparse_threshold(bucket)
 
         best_mileage = None
         best_leave_time = None
 
         num_good = 0
         for entry in reversed(bucket):
-            if self._is_mileage_outlier(entry, bucket, now):
+            if self._is_mileage_outlier(entry, bucket, now, sparse_threshold):
                 continue
 
             num_good += 1
@@ -465,7 +496,8 @@ class QSPerson(HADeviceMixin, AbstractDevice):
             # if self.predicted_leave_time is not None:
             #    self.predicted_leave_time = datetime.fromisoformat(self.predicted_leave_time)
 
-            self.update_person_forecast(time, force_update=True)
+            # The forecast is computed by QSHome.finish_setup once every person is
+            # restored: it reads the other persons' histories (QS-565).
 
             self.has_been_initialized = current_attributes.get("has_been_initialized", False)
             if len(self.historical_mileage_data) != 0:

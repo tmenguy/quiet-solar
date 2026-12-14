@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from datetime import time as dt_time
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 import pytz
@@ -247,6 +248,24 @@ async def test_device_post_home_init_restores_history(hass: HomeAssistant) -> No
 
     assert len(person.historical_mileage_data) == 1
     assert person.has_been_initialized is True
+
+
+async def test_device_post_home_init_restores_without_forecasting(hass: HomeAssistant) -> None:
+    """QS-565 review F-010: the restore does not compute the forecast; the home
+    refreshes every person once all are restored (finish_setup)."""
+    hass, _, person = _make_person(hass)
+    person.ha_entities["person_mileage_prediction"] = SimpleNamespace(entity_id="sensor.person_mileage_prediction")
+    base = datetime(2026, 1, 10, 8, 0, tzinfo=pytz.UTC)
+    entries = [{"day": base.isoformat(), "mileage": 20.0, "leave_time": (base + timedelta(hours=9)).isoformat()}]
+    hass.states.async_set(
+        "sensor.person_mileage_prediction", "ok", {"historical_data": entries, "has_been_initialized": True}
+    )
+
+    with patch.object(QSPerson, "update_person_forecast") as forecast:
+        person.device_post_home_init(base)
+
+    assert len(person.historical_mileage_data) == 1
+    forecast.assert_not_called()
 
 
 async def test_device_post_home_init_preserves_old_records_and_prediction(hass: HomeAssistant) -> None:
