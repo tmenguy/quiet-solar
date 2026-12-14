@@ -6624,24 +6624,17 @@ class TestImpactedSideChecksWiring:
             yield
 
     @pytest.mark.parametrize(
-        ("doc_drift", "extra", "harness", "expected_rc", "last_line"),
+        ("extra", "harness", "expected_rc", "last_line"),
         [
-            ([], [], [], 0, None),
-            ([], ["extra_tests"], [], 1, "[impacted] FAIL (checks failed: extra_tests)"),
-            ([], [], ["harness_tests"], 1, "[impacted] FAIL (checks failed: harness_tests)"),
-            (
-                [],
-                ["extra_tests"],
-                ["harness_tests"],
-                1,
-                "[impacted] FAIL (checks failed: extra_tests, harness_tests)",
-            ),
+            ([], [], 0, None),
+            (["extra_tests"], [], 1, "[impacted] FAIL (checks failed: extra_tests)"),
+            ([], ["harness_tests"], 1, "[impacted] FAIL (checks failed: harness_tests)"),
+            (["extra_tests"], ["harness_tests"], 1, "[impacted] FAIL (checks failed: extra_tests, harness_tests)"),
         ],
         ids=["all-pass", "extra-tests", "harness", "extra-and-harness"],
     )
     def test_a_side_failure_fails_a_passing_tail(
         self,
-        doc_drift: list[str],
         extra: list[str],
         harness: list[str],
         expected_rc: int,
@@ -6661,7 +6654,7 @@ class TestImpactedSideChecksWiring:
 
         with (
             _patch_early_exit(paths),
-            patch.object(quality_gate, "_impacted_doc_drift", return_value=doc_drift) as drift,
+            patch.object(quality_gate, "_impacted_doc_drift", return_value=[]) as drift,
             patch.object(quality_gate, "_impacted_extra_tests", return_value=extra) as extra_tests,
             patch.object(quality_gate, "_check_impacted_tail", side_effect=tail_step) as tail,
             patch.object(quality_gate, "_impacted_harness", side_effect=harness_step) as harness_mock,
@@ -7932,7 +7925,8 @@ class TestSeedHarness:
         marker = self._marker()
         assert (marker["state"], marker["harness_returncode"]) == ("ok", 3)
         assert "harness_problem" not in marker
-        assert "harness: FAIL (exit 3)" in capsys.readouterr().err
+        err = capsys.readouterr().err
+        assert "harness: FAIL (exit 3)" in err and _HINT in err
         assert self._leftovers() == []
 
     @pytest.mark.parametrize("signal_rc", [-9, -15])
@@ -7944,7 +7938,9 @@ class TestSeedHarness:
         assert rc == 4
         assert _db_note(self.current) == "product"
         assert self._marker()["harness_returncode"] == signal_rc
-        assert f"harness: FAIL (exit {signal_rc})" in capsys.readouterr().err
+        err = capsys.readouterr().err
+        assert f"harness: FAIL (exit {signal_rc})" in err
+        assert _HINT not in err  # review F-011: no test ran to completion, none to rerun
         assert self._leftovers() == []
 
     def test_finished_is_stamped_after_the_swap(self) -> None:
@@ -7967,7 +7963,9 @@ class TestSeedHarness:
         marker = self._marker()
         assert marker["harness_returncode"] == 0
         assert "no test in the environment harness" in marker["harness_problem"]
-        assert "harness: FAIL (" in capsys.readouterr().err
+        err = capsys.readouterr().err
+        assert "harness: FAIL (" in err
+        assert _HINT not in err  # review F-011: the run passed, no test to rerun
         assert self._leftovers() == []
 
     def test_a_seed_preempted_after_its_product_run_runs_no_harness(self) -> None:
@@ -8004,7 +8002,7 @@ class TestSeedHarness:
         assert "no test in the environment default" in self._marker()["problem"]
         assert self._leftovers() == []
 
-    def test_the_lock_held_at_the_copy_installs_the_product_file(self) -> None:
+    def test_the_lock_held_at_the_copy_installs_the_product_file(self, capsys: pytest.CaptureFixture[str]) -> None:
         fake, _ = self._runs(0, 0)
         lock_calls = {"n": 0}
         real_lock = quality_gate._seed_lock
@@ -8025,6 +8023,9 @@ class TestSeedHarness:
             assert quality_gate.seed_testmon() == 4
         assert _db_note(self.current) == "product"
         assert self._marker()["harness_problem"] == "the seed lock is held"
+        err = capsys.readouterr().err
+        assert "harness: FAIL (the seed lock is held)" in err
+        assert _HINT not in err  # review F-011: no harness run, no test to rerun
 
 
 @pytest.mark.integration

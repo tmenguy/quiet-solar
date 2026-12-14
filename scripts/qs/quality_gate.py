@@ -1699,6 +1699,16 @@ def _impacted_extra_test_paths(paths: list[str] | None, selection: HarnessSelect
     return extra
 
 
+def _emit_failed_run(tag: str, result: dict, *, with_ids: bool = True) -> None:
+    """Print a failed pytest result under `tag`: its output's tail, its stderr, then its failing ids (QS-569)."""
+    for text in (result.get("detail", ""), result.get("stderr", "")):
+        for ln in text.splitlines():
+            _emit(tag, ln)
+    if with_ids:
+        for ln in result.get("failed_ids", []):
+            _emit(tag, ln)
+
+
 def _impacted_extra_tests(paths: list[str] | None, selection: HarnessSelection | None = None) -> list[str]:
     """Run the extra test paths, no coverage; return `["extra_tests"]` when they fail."""
     extra = _impacted_extra_test_paths(paths, selection)
@@ -1709,11 +1719,7 @@ def _impacted_extra_tests(paths: list[str] | None, selection: HarnessSelection |
     if result["passed"]:
         _emit("extra-tests", "PASS")
         return []
-    for text in (result.get("detail", ""), result.get("stderr", "")):
-        for ln in text.splitlines():
-            _emit("extra-tests", ln)
-    for ln in result.get("failed_ids", []):
-        _emit("extra-tests", ln)
+    _emit_failed_run("extra-tests", result)
     _emit("extra-tests", f"rerun: python scripts/qs/quality_gate.py --quick {' '.join(extra)}")
     _emit("extra-tests", "FAIL")
     return ["extra_tests"]
@@ -2097,9 +2103,7 @@ def _impacted_harness(paths: list[str] | None, selection: HarnessSelection | Non
         result = _stream_pytest(cmd, total_tests=_LEARN_FROM_STREAM)
         if not result["passed"]:
             passed = False
-            for text in (result.get("detail", ""), result.get("stderr", "")):
-                for ln in text.splitlines():
-                    _emit("harness", ln)
+            _emit_failed_run("harness", result, with_ids=False)
             failed_ids.extend(result.get("failed_ids", []))
     if passed:
         _emit("harness", "PASS")
@@ -2753,11 +2757,7 @@ def _run_impacted_pass(base: str) -> tuple[str, bool]:
         # QS-569 review F-005: pytest's output first, as the extra tests and the harness
         # run print it: a run that writes no short summary (a conftest that cannot be
         # imported) has nothing else to say why.
-        for text in (result.get("detail", ""), result.get("stderr", "")):
-            for ln in text.splitlines():
-                _emit("impacted", ln)
-        for ln in result.get("failed_ids", []):
-            _emit("impacted", ln)
+        _emit_failed_run("impacted", result)
         _emit("impacted", "FAIL (selected tests failed)")
         return _IMPACTED_TESTS_FAILED, ran_select_all
 
@@ -3484,7 +3484,9 @@ def seed_testmon(detached: bool = False) -> int:
         _emit("seed-testmon", f"harness: FAIL ({harness_problem})")
     else:
         _emit("seed-testmon", f"harness: FAIL (exit {harness_rc})")
-    _emit("seed-testmon", _HARNESS_HINT)
+    # Review F-011: the hint names failing tests to rerun; a run that did not end on its own has none.
+    if harness_rc is not None and harness_rc >= 1:
+        _emit("seed-testmon", _HARNESS_HINT)
     return 4
 
 
