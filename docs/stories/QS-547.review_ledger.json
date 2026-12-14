@@ -1908,6 +1908,39 @@
       ],
       "outcome": "dropped",
       "reason": "user: belongs to the harness's side, in the step that gives the harness its own run and dependencies"
+    },
+    {
+      "keys": [
+        "F-022",
+        "F-041",
+        "F-033"
+      ],
+      "outcome": "filed",
+      "issue": 562,
+      "title": "--impacted's harness side misses real cases"
+    },
+    {
+      "keys": [
+        "F-035",
+        "F-036"
+      ],
+      "outcome": "dropped",
+      "reason": "user: cleanup, no behaviour broken (how the selected modules run; the fold-and-check written three times)"
+    },
+    {
+      "keys": [
+        "F-042",
+        "F-043"
+      ],
+      "outcome": "dropped",
+      "reason": "user: hypothetical (attribute route through a module alias; dynamic imports)"
+    },
+    {
+      "keys": [
+        "F-015"
+      ],
+      "outcome": "dropped",
+      "reason": "checked: Tests (100% Coverage) passed on the final code head 6e44b6c5; the PR body says so"
     }
   ]
 }
