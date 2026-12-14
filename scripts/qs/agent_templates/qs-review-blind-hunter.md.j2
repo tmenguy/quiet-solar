@@ -1,4 +1,5 @@
 [% extends "_base.md.j2" %]
+[% import "_macros.md.j2" as m with context %]
 [% block frontmatter %]
 name: qs-review-blind-hunter
 description: >-
@@ -55,6 +56,8 @@ those.
 `should-fix` — you report no nice-to-have / polish findings.
 
 ## Hard rules
+
+[[ m.finding_rule() ]]
 
 - Read no repo file: `Read`, `Grep`, `Glob`, `Edit`, `Write` are not
   in your tool list, so do not ask for them.

@@ -1,0 +1,371 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "ea9e6bd11f27382f5660bee57f8d6ecf77156463",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "2241e9c8595e2b1234e082f683c75986e7856428",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "new",
+        "F-005": "reopened",
+        "F-008": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "6b8a455d7b3e638c45d05a2dc223137ecf671c74",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "resolved",
+        "F-007": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_review_ledger.py:2239",
+      "title": "No test pins the Contract C-1 clause: a PLAUSIBLE grave_if_true nice-to-have with a question lands in Grave if true",
+      "note": "The code is correct (review_ledger.py:1147-1154: the finding now falls through to Grave if true), and add accepts this shape: PLAUSIBLE plus grave_if_true, graded nice-to-have, e.g. when reproduces_when is null. No case pins it, though. _t_grave_in hard-codes severity='should-fix' (line 2157), so passing severity in **kw would raise a duplicate-keyword TypeError. The builder needs a severity parameter before the case _t_grave_in(1, severity='nice-to-have', needs_user=True) -> Grave if true, ('user', 'fix') can be added.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_review_ledger.py:2151",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_review_ledger.py:2241"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:239",
+      "title": "A check at the cap run from FINALIZE ends by asking the next-step question again",
+      "note": "The text goes against D15, which says the check in FINALIZE runs 'before the advisory questions', and FINALIZE then continues. The user is asked one extra question and may sit through the alignment check again. Nothing is lost. Fix: say that a check run from FINALIZE goes on to the advisory questions instead of the next-step question.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:237",
+      "reproduces_when": "the review record holds 3 rounds, the user picks Finalize, and an alignment-check answer changes a Contracts entry. Advisory questions (_planner.md.j2:367-369) send the planner to the TRIAGE check, which ends 'then ask the next-step question' (:239-240). Finalize/Review/Keep discussing is asked again mid-FINALIZE, and picking Finalize restarts FINALIZE at the alignment check (:244).",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_planner.md.j2:240"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:229",
+      "title": "The planner's prompt for the check at the cap does not announce the check, so the delta auditor re-checks round 3's resolved rows",
+      "note": "The mismatch is real. The auditor switches modes only on an announcement (delta-auditor.md.j2:30-33) that the planner's spawn spec never asks for. The harm is narrower than reported, though. On a first check, the diff since round 3's review contains round 3's in-place corrections, so re-checking those rows mostly gives 'resolved'. Stale findings come back only on a second check. Fix: have the planner's prompt state '## Check after round <n>'.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/qs-plan-delta-auditor.md.j2:30",
+      "reproduces_when": "a second check after the same round. Round 3 accepted a critical, a check ran, then a Contracts entry is edited in discussion. The planner sends the diff since that check, the record path and 'none', with no '## Check after round 3' announcement (_planner.md.j2:229-234). The auditor falls back to 'Read its last round', checks round 3's resolved rows against a diff that does not hold them, and reports them partial / not-addressed, which TRIAGE (:170-171) makes findings of this check.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_planner.md.j2:230"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:89",
+      "title": "The verifier's step 3 renders finding_rule's 'or leave it out', but the verifier must cover every consolidated key",
+      "note": "Hypothetical: the clause does render in step 3. For the bad outcome, the verifier would have to leave a finding out against three explicit texts: the same paragraph's last sentence ('the finding verifier grades it nice-to-have'), the hypothetical-grade rule at :127-133, and the Output rule that every consolidated key appears exactly once. It would then have to fail again after add's error is shown to it before the round falls back. A one-line carve-out for the verifier is cheap if wanted.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:89",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:158",
+      "title": "[discuss] The user's own rejection is lost after a nice-to-have question re-raises it",
+      "note": "Reopens F-005: the ledger-side fix landed (:804), but in the usual case (no later change to the file) the verifier still never relates FLIP-FLOP, so the user's rejection is lost as before. The new test passes only because it commits a.py before round 3. Decision: (a) verifier text: such a default-skipped F-x is FLIP-FLOP whatever the region (text only; safe, because that state is only reached through a FLIP-FLOP retarget, which already required a change since the user's decision); or (b) _with_file_changes anchors the diff at the user's decision round for such findings. The two behave the same in practice; (a) is smaller.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:944",
+      "reproduces_when": "Round 1: the user rejects F-001 (should-fix, a.py). Round 2: a nice-to-have FLIP-FLOP re-raise in a changed region; _retarget stores severity nice-to-have; triage default-skips it (decided_round 2, :1073). Round 2's fixes touch other files only. Round 3: a must-fix re-raise. _with_file_changes diffs from round 2's head (:944-945), so file_changed is false, and the verifier text (:156-163, 'in a region that changed since the decision') plus the DUPLICATE row give DUPLICATE. _resolve :787-788 then downgrades it on 'severity escalated' to a new must-fix, which triage auto-accepts as Blocking.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (a): _resolve looks past default-skip decisions to the last real one"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-2); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/review_ledger.py:1147\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/review_ledger.py:804\", \"reproduces_when\": \"round 1: F-001, a should-fix, is rejected by the user. Round 2: a [discuss] FLIP-FLOP re-raise of F-001 graded nice-to-have with needs_user. _resolve retargets F-001 to open; _bucket (:1147) now sends it to Nice-to-have, so rejected_by becomes default-skip. Round 3: a must-fix re-raise of F-001. _resolve (:804) requires rejected_by == 'user', so it is downgraded to a NEW F-002, and triage puts it in Blocking and auto-accepts it.\", \"note\": \"Decision: (a) in _resolve, look past default-skip decisions to the last real one, as _left_for_a_follow_up (:1497) does, so that a later must-fix re-raise reaches the FLIP-FLOP bucket and the user decides; or (b) accept it and write in adversarial-review.md that a default-skipped re-raise ends the 'rejected by the user' link. The path already existed for a nice-to-have re-raise without needs_user. This PR adds the needs_user re-raises of rounds 1 and 2.\", \"needs_user\": true, \"grave_if_true\": false}"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (a): verifier relates such a default-skipped F-x FLIP-FLOP whatever the region"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:158"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:220",
+      "title": "A second check at the cap after the same round has no defined heading or ids",
+      "note": "Real but harmless: two headings are the same and the id counter is unclear. No decision or data is lost. This overlaps C-3's second-check scenario, so one wording fix can handle both: number the checks, and continue the ids from the record's last id.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:235",
+      "reproduces_when": "the record holds 3 rounds, a check ran, and the user then changes a Contracts entry in discussion. A second check is due (:224-225) and would be recorded under the same '## Check after round 3' heading, with ids 'continuing the R<n>-<k> of round <n>'.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:804",
+      "title": "[discuss] The F-005 fix changes the FLIP-FLOP resolution, which Contract C-1 and AC-9 say stays the same",
+      "note": "Real, but graded should-fix, not must-fix. The change is in add's relation resolution (_resolve :804, _rejected_by_the_user :1508), not in a triage bucket or default, so C-1's 'every other bucket and default is unchanged' (story :69-70) still holds to the letter. AC-9's listed items (rosters, cap of 4, round-3 rule) are untouched. The user already chose this behaviour in round 1 (F-005 history: 'user: fix (a): _resolve looks past default-skip decisions'), but the story does not record it. Decision: (1) record it in the story, as a sentence in C-1 or a Decisions row with Verified by test_a_default_skip_keeps_the_users_rejection (this matches the user's round-1 choice); or (2) revert the _resolve change.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:804",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (1): record it in the story's Contract C-1"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-560.story.md:71"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:158",
+      "title": "Hypothetical: the verifier text and _rejected_by_the_user disagree for user-reject, challenged, user fix, REOPENS, default-skip",
+      "note": "Hypothetical: it needs a user rejection, a challenge, the user's 'fix', a REOPENS, and then a default-skip of the same finding. Even there, the ledger's downgrade to a new finding is the correct outcome, because the user's last decision was 'fix'. The only effect is a relation-invalid note.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ]
+}

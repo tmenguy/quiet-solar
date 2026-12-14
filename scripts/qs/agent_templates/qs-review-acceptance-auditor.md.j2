@@ -1,4 +1,5 @@
 [% extends "_base.md.j2" %]
+[% import "_macros.md.j2" as m with context %]
 [% block frontmatter %]
 name: qs-review-acceptance-auditor
 description: >-
@@ -79,6 +80,8 @@ says. Keep it in its severity section — the finding verifier grades the
 final severity.
 
 ## Hard rules
+
+[[ m.finding_rule() ]]
 
 - Your sole authority is the story file + the PR diff. Don't read
   unrelated source.

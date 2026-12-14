@@ -93,17 +93,23 @@ The planner drives a loop the user steers:
   the planner recommends first, from fixed rules) — the plan reviewers
   in parallel; see [adversarial-review.md](adversarial-review.md).
   Round 2 runs by itself, once, when round 1 accepted a `critical`
-  finding.
+  finding. The cap is 3 rounds; past it, a correction is read by the
+  check at the cap, the delta auditor alone
+  ([adversarial-review.md](adversarial-review.md), "What the planner
+  does with the findings").
 - **TRIAGE** — the planner accepts, rejects (with a reason) or defers
-  each finding itself; only `discuss` findings go to the user, in one
-  batch; the findings and their state go to the review record. Every
-  review ends with the next-step question and its recommendation.
+  each finding itself; only the `discuss` findings that change
+  behaviour, scope or a contract go to the user, in one batch (the
+  filter and the two rejection reasons:
+  [adversarial-review.md](adversarial-review.md)); the findings and
+  their state go to the review record. Every review ends with the
+  next-step question and its recommendation.
 - **FINALIZE** (on the user's go) — the alignment check (closed
   questions: the principle first, then the durable decisions and what the
   plan does in concrete cases; every question offers `Don't care, follow
-  the plan`, which takes the story's choice); if the plan changed since
-  the last review or critical findings are open, the planner says so and
-  the user decides whether to review again — skipped after a `Finalize`
+  the plan`, which takes the story's choice); if the next-step rules
+  would recommend a review, or critical findings are open, the planner
+  says so and the user decides whether to review again — skipped after a `Finalize`
   picked from the next-step question on the same story version; file the
   split, if any; commit and push the story; start the implement session
   without asking.

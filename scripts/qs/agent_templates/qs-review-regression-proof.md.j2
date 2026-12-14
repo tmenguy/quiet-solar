@@ -1,4 +1,5 @@
 [% extends "_base.md.j2" %]
+[% import "_macros.md.j2" as m with context %]
 [% block frontmatter %]
 name: qs-review-regression-proof
 description: >-
@@ -81,6 +82,8 @@ diagnosed cause. Keep it in its severity section — the finding verifier
 grades the final severity.
 
 ## Hard rules
+
+[[ m.finding_rule() ]]
 
 - Bash is for the brief's diff command, `gh pr view` and (optionally)
   running the new test on the **head branch** — no merge-base execution.

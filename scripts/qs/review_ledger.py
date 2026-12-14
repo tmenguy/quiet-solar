@@ -801,7 +801,7 @@ def _resolve(el: dict[str, Any], snapshot: dict[str, dict[str, Any]]) -> tuple[A
         return ("target", ref, "REOPENS") if state in _LIVE else down(f"ref is {state}")
     if state in _LIVE:
         return ("create", "flip-flop", {"kind": "FLIP-FLOP", "ref": ref}, None)
-    if state == "rejected" and target["rejected_by"] == "user":
+    if state == "rejected" and _rejected_by_the_user(target):
         return ("target", ref, "FLIP-FLOP")
     return down(f"ref is {state} (rejected_by {target['rejected_by']})")
 
@@ -1131,9 +1131,9 @@ def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
     The three buckets the user decides are for the findings that can still
     be fixed in this round — ``asks``: a ``must-fix``, or a
     ``should-fix`` before ``LATE_ROUND``. A question (``needs_user``) is
-    also asked before ``LATE_ROUND`` whatever the severity. Anything else
-    falls through to the default of its severity: from ``LATE_ROUND`` on,
-    only a ``must-fix`` is fixed or asked about. ``rnd`` is the round being
+    asked only then: a ``nice-to-have`` that carries one is never asked.
+    Anything else falls through to the default of its severity: from
+    ``LATE_ROUND`` on, only a ``must-fix`` is fixed or asked about. ``rnd`` is the round being
     triaged, not the round that first reported the finding.
 
     One exception, at any round: a ``PLAUSIBLE`` finding the verifier says
@@ -1144,7 +1144,7 @@ def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
     severity = finding["severity"]
     early = rnd["n"] < LATE_ROUND
     asks = severity == "must-fix" or (severity == "should-fix" and early)
-    if finding["needs_user"] and (asks or early):
+    if finding["needs_user"] and asks:
         return "Discuss"
     if asks and rnd["effects"].get(finding["id"]) in _FLIP_EFFECTS:
         return "FLIP-FLOP"
@@ -1170,16 +1170,12 @@ def _recommended(bucket: str, severity: str, effect: str | None, followed_up: bo
     A flip-flop or a challenge — in its own bucket, or in ``Discuss`` because
     it also needs the user — recommends keeping the earlier decision:
     "follow-up" when the user left the finding for a follow-up
-    (``followed_up``), "skip" otherwise. So does a ``nice-to-have`` that
-    carries a question: a point with no consequence does not cost a round
-    by default.
+    (``followed_up``), "skip" otherwise.
     """
     if bucket == "FLIP-FLOP" or (bucket == "Discuss" and effect in _FLIP_EFFECTS):
         return "follow-up" if followed_up else "skip"
-    if bucket == "Grave if true":
+    if bucket in ("Grave if true", "Discuss"):
         return "fix"
-    if bucket == "Discuss":
-        return "skip" if severity == "nice-to-have" else "fix"
     return "fix" if severity == "must-fix" else "skip"
 
 
@@ -1498,19 +1494,31 @@ def _decision(f: dict[str, Any]) -> dict[str, Any] | None:
     return next(_decisions(f), None)
 
 
+def _decision_by_someone(f: dict[str, Any]) -> dict[str, Any] | None:
+    """The finding's latest decision that is not a ``default-skip``.
+
+    The walk skips the ``default-skip`` decisions, and only them: a triage
+    default that rejects a re-raise of the finding confirms the decision
+    taken before it, while a later decision by the user or the verifier
+    replaces it.
+    """
+    return next((e for e in _decisions(f) if e["note"].partition(": ")[0] != "default-skip"), None)
+
+
+def _rejected_by_the_user(f: dict[str, Any]) -> bool:
+    """Whether the finding's last decision by someone is the user's rejection — a re-raise of it is a flip-flop."""
+    entry = _decision_by_someone(f)
+    return entry is not None and entry["to"] == "rejected" and entry["note"].partition(": ")[0] == "user"
+
+
 def _left_for_a_follow_up(f: dict[str, Any]) -> bool:
     """Whether the finding's last decision by someone is a user rejection kept for a follow-up.
 
-    The walk skips the ``default-skip`` decisions, and only them, to reach
-    that decision: a triage default that rejects a re-raise of the finding
-    confirms the user's follow-up, while a later "skip" or "fix" by the
-    user ends it. The ``late-should-fix`` source of ``_left_behind`` still
-    reads the latest decision.
+    A later "skip" or "fix" by the user ends it. The ``late-should-fix``
+    source of ``_left_behind`` still reads the latest decision.
     """
-    for entry in _decisions(f):
-        if entry["note"].partition(": ")[0] != "default-skip":
-            return bool(entry["note"] == f"user: {_FOLLOWUP_NOTE}")
-    return False
+    entry = _decision_by_someone(f)
+    return entry is not None and entry["note"] == f"user: {_FOLLOWUP_NOTE}"
 
 
 def _key_order(key: str) -> tuple[int, int]:

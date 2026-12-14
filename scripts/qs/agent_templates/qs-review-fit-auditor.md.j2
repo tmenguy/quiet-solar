@@ -1,4 +1,5 @@
 [% extends "_base.md.j2" %]
+[% import "_macros.md.j2" as m with context %]
 [% block frontmatter %]
 name: qs-review-fit-auditor
 description: >-
@@ -177,6 +178,8 @@ a decision for the user rather than a fix: an altitude finding and an
 added suppression always are.
 
 ## Hard rules
+
+[[ m.finding_rule() ]]
 
 - Every finding carries exactly one of the six evidence lines; without
   one, it is not reported.

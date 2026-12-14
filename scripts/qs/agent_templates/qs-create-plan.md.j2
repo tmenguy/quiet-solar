@@ -57,8 +57,11 @@ labelled `kind:feature` and the bug's `target`.
 they have content: `Out of scope`, `Open questions`, `Follow-ups`,
 `Risks`, `Notes for the implementer`[[ ", `Split`" if can_split else "" ]].
 
-- `Decisions` — one row per choice the user took or confirmed: the
-  decision, why, the alternative rejected.
+[[ m.plan_holds() ]]
+
+- `Decisions` — one row per choice the user took or confirmed, or a fork
+  the planner settled, marked `(planner's call)`: the decision, why, the
+  alternative rejected.
 - `Contracts` — what the change binds itself to (signatures, CLI flags,
   file formats, exit codes, rendered tokens), under `New` and `Changed`,
   or the single line "None". A contract is binding: the code review

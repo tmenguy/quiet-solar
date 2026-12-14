@@ -86,7 +86,9 @@ the worktree.
      `PLAUSIBLE` is for the rare case reading cannot settle.
      `reproduces_when` is `null` when there is no runtime scenario;
      `evidence` is the `file:line` you read.
-3. **Grade.** `graded` is the finding's final severity — yours, not the
+3. **Grade.** [[ m.finding_rule() | indent(3) ]]
+
+   `graded` is the finding's final severity — yours, not the
    reviewer's, in both directions: raise a finding the reviewer
    under-rated, lower one it over-rated. Apply this grid, first row that
    fits:
@@ -122,6 +124,14 @@ the worktree.
      is `REFUTED`: it is outside what the story delivers, so the user
      decides whether it is fixed here or left for a follow-up.
 
+   A hypothetical finding — one whose scenario no real use reaches —
+   gets `reproduces_when: null`, is graded `nice-to-have`, is not
+   `REFUTED` (it can happen, only no real use gets there), has no
+   `grave_if_true`, and its `note` starts with `Hypothetical:`. A finding
+   of `qs-review-fit-auditor`, `qs-review-acceptance-auditor` or
+   `qs-review-regression-proof` keeps its own rules: the step-2 table of
+   fit-auditor evidence lines and the fit-auditor rules above.
+
    A `PLAUSIBLE` finding cannot be `must-fix`, because you could not
    prove it. When it would be `must-fix` if it were true, set
    `grave_if_true: true`: the user is then asked about it instead of it
@@ -145,9 +155,13 @@ the worktree.
      broken or regressed;
    - `FLIP-FLOP` — it asks to undo the fix of an `accepted` / `resolved`
      F-x, or it re-raises an F-x the user rejected (`rejected_by: user`)
-     in a region that changed since the decision. A re-raise of a
-     `default-skip` / `verifier` rejection is `DUPLICATE` (region
-     unchanged) or `NEW` (changed);
+     in a region that changed since the decision. So does a re-raise of a
+     `rejected_by: default-skip` F-x whose last decision in its `history`
+     before its `default-skip` decisions is the user's rejection
+     (`user: …`), whatever the region: a default skip of a re-raise keeps
+     the user's decision, and that re-raise already followed a change. A
+     re-raise of any other `default-skip`, or of a `verifier` rejection,
+     is `DUPLICATE` (region unchanged) or `NEW` (changed);
    - a `REFUTED` finding relates only `NEW` or `DUPLICATE`: refuting a
      claim cannot reopen or flip a ledger finding;
    - several matches → the most recent non-`superseded` F-x.

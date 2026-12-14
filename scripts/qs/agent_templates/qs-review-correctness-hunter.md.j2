@@ -1,4 +1,5 @@
 [% extends "_base.md.j2" %]
+[% import "_macros.md.j2" as m with context %]
 [% block frontmatter %]
 name: qs-review-correctness-hunter
 description: >-
@@ -132,6 +133,8 @@ nowhere, or two reasonable fixes behave differently. Keep it in its
 severity section — the finding verifier grades the final severity.
 
 ## Hard rules
+
+[[ m.finding_rule() ]]
 
 - Every finding carries a `Reproduces when:` line — the concrete input
   or state that triggers it; for agent text, an agent following the text
