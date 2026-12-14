@@ -3060,8 +3060,8 @@ class TestImpactedCheapChecks:
     CI's "Ruff Lint & Format" / mypy / translations steps run on every PR, but
     `--impacted` short-circuited before the full gate's cheap-gate block — a
     green pre-commit gate did not predict a green CI (QS-349 round 9). The
-    step now runs on change sets that can move those verdicts, and its
-    failures are aggregated with the testmon / diff-cover tail.
+    step now runs on change sets that can move those verdicts. QS-569: a
+    failed cheap check (or doc drift) stops the run before any test.
     """
 
     TOOLS = ["ruff_format", "ruff_lint", "mypy"]
@@ -3429,43 +3429,58 @@ class TestImpactedCheapChecks:
 
     # --- D4: wiring into check_impacted ---
 
+    _STOP_PATHS = ["custom_components/quiet_solar/const.py", "custom_components/quiet_solar/strings.json"]
+
     @pytest.mark.parametrize(
         ("failing", "expected", "hints"),
         [
             (["ruff_format"], "ruff_format", ["fix: venv/bin/ruff format"]),
             (["ruff_lint"], "ruff_lint", ["rerun: venv/bin/ruff check"]),
             (["mypy"], "mypy", ["rerun: venv/bin/python -m mypy"]),
+            (["translations"], "translations", []),
+            (["doc_drift"], "doc_drift", []),
             (["mypy", "ruff_format"], "ruff_format, mypy", ["fix: venv/bin/ruff format", "-m mypy"]),
+            (["doc_drift", "translations"], "translations, doc_drift", []),
         ],
-        ids=["format", "lint", "mypy", "two-ordered"],
+        ids=["format", "lint", "mypy", "translations", "doc-drift", "two-ordered", "cheap-and-drift"],
     )
-    def test_cheap_failure_fails_a_passing_tail(
+    def test_a_cheap_failure_stops_before_any_test(
         self,
         failing: list[str],
         expected: str,
         hints: list[str],
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """AC1 / AC2: tail would return 0 → exit 1, and the verdict is the
-        LAST line of the output."""
-        bad = {name: self._res(name, False, detail=f"{name} line 1\n{name} line 2") for name in failing}
+        """QS-569 AC-1: exit 1, no extra test, no tail, no harness run; doc drift runs
+        even when a cheap check failed; the verdict is the LAST line of the output."""
+        bad = {
+            name: self._res(name, False, detail=f"{name} line 1\n{name} line 2")
+            for name in failing
+            if name != "doc_drift"
+        }
+        drift = MagicMock(return_value=["doc_drift"] if "doc_drift" in failing else [])
+        never = MagicMock(side_effect=AssertionError("no test may run after a failed cheap check"))
         with (
             self._seams(
                 _impacted_cheap_checks=_REAL_IMPACTED_CHEAP_CHECKS,
-                _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
-                _check_impacted_tail=MagicMock(return_value=0),
+                _impacted_doc_drift=drift,
+                _impacted_extra_tests=never,
+                _check_impacted_tail=never,
+                _impacted_harness=never,
+                _change_set=MagicMock(return_value=self._STOP_PATHS),
             ),
             self._checks(**bad),
         ):
             assert quality_gate.check_impacted() == 1
+        drift.assert_called_once_with(self._STOP_PATHS)
+        never.assert_not_called()
         err = capsys.readouterr().err
-        for name in failing:
+        for name in bad:
             assert f"[{name}] {name} line 1" in err
             assert f"[{name}] {name} line 2" in err
         for hint in hints:
             assert hint in err
-        assert f"[cheap-checks] FAIL ({expected})" in err
-        assert err.splitlines()[-1] == f"[impacted] FAIL (checks failed: {expected})"
+        assert err.splitlines()[-1] == f"[impacted] FAIL (checks failed: {expected}; tests not run)"
 
     def test_step_receives_the_early_exit_paths(self) -> None:
         tail = MagicMock(return_value=0)
@@ -3486,34 +3501,34 @@ class TestImpactedCheapChecks:
         quality_gate._impacted_cheap_checks.assert_not_called()
 
     @pytest.mark.parametrize("tail_rc", [0, 1, 4])
-    @pytest.mark.parametrize("cheap", [["mypy"], []], ids=["cheap-fail", "cheap-pass"])
-    def test_verdict_matrix(self, tail_rc: int, cheap: list[str], capsys: pytest.CaptureFixture[str]) -> None:
-        """AC4: cheap failures turn a 0 into 1, never mask a non-zero code."""
+    @pytest.mark.parametrize("extra", [["extra_tests"], []], ids=["extra-fail", "extra-pass"])
+    def test_verdict_matrix(self, tail_rc: int, extra: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+        """AC4, QS-569 AC-2: an extra-tests failure turns a 0 into 1, never masks a non-zero code."""
         with self._seams(
-            _impacted_cheap_checks=MagicMock(return_value=cheap),
+            _impacted_extra_tests=MagicMock(return_value=extra),
             _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
             _check_impacted_tail=MagicMock(return_value=tail_rc),
         ):
             rc = quality_gate.check_impacted()
         err = capsys.readouterr().err
-        if not cheap:
+        if not extra:
             assert rc == tail_rc
-            assert "[impacted] FAIL (cheap" not in err
+            assert "[impacted] FAIL (checks" not in err
             assert "note: checks also failed" not in err
         elif tail_rc == 0:
             assert rc == 1
-            assert err.splitlines()[-1] == "[impacted] FAIL (checks failed: mypy)"
+            assert err.splitlines()[-1] == "[impacted] FAIL (checks failed: extra_tests)"
         else:
             assert rc == tail_rc
-            assert err.splitlines()[-1] == "[impacted] note: checks also failed: mypy"
+            assert err.splitlines()[-1] == "[impacted] note: checks also failed: extra_tests"
 
     def _through_real_tail(self, **overrides: Any) -> int:
-        with self._seams(_impacted_cheap_checks=MagicMock(return_value=["mypy"]), **overrides):
+        with self._seams(_impacted_extra_tests=MagicMock(return_value=["extra_tests"]), **overrides):
             return quality_gate.check_impacted()
 
     def test_real_tail_early_exit_becomes_1(self, capsys: pytest.CaptureFixture[str]) -> None:
         """AC4 end-to-end: the non-`.py` early exit prints its PASS lines, yet
-        the run exits 1 and ends on the cheap-check verdict."""
+        the run exits 1 and ends on the extra tests' verdict."""
         rc = self._through_real_tail(
             _change_set=MagicMock(return_value=["pyproject.toml"]),
             _resolve_diff_base=MagicMock(side_effect=AssertionError("early exit expected")),
@@ -3521,7 +3536,7 @@ class TestImpactedCheapChecks:
         assert rc == 1
         err = capsys.readouterr().err
         assert "no Python files changed" in err
-        assert err.splitlines()[-1] == "[impacted] FAIL (checks failed: mypy)"
+        assert err.splitlines()[-1] == "[impacted] FAIL (checks failed: extra_tests)"
 
     def test_real_tail_no_base_becomes_1(self) -> None:
         rc = self._through_real_tail(
@@ -3558,23 +3573,10 @@ class TestImpactedCheapChecks:
         assert run_pass.call_count == 2
         rebuild.assert_called_once_with()
 
-    def test_cheap_failure_does_not_skip_the_tail(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """AC3: aggregate, don't fail fast — the testmon pass still runs and a
-        simultaneous test failure keeps its exit code, with the note line."""
-        run_pass = MagicMock(return_value=(quality_gate._IMPACTED_TESTS_FAILED, False))
-        rc = self._through_real_tail(
-            _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
-            _resolve_diff_base=MagicMock(return_value="origin/main"),
-            _run_impacted_pass=run_pass,
-        )
-        assert rc == 1
-        run_pass.assert_called_once_with("origin/main")
-        assert capsys.readouterr().err.splitlines()[-1] == "[impacted] note: checks also failed: mypy"
-
     @pytest.mark.parametrize("mypy_passes", [False, True], ids=["mypy-fails", "all-pass"])
     def test_config_only_change_set_is_checked(self, mypy_passes: bool, capsys: pytest.CaptureFixture[str]) -> None:
         """AC5: `pyproject.toml` only, warm baseline — the tool gates run
-        BEFORE the non-`.py` early exit."""
+        BEFORE the non-`.py` early exit, and a failure stops the run before it (QS-569 AC-1)."""
         mypy = self._res("mypy", mypy_passes, detail="" if mypy_passes else "error: x")
         with (
             self._seams(
@@ -3590,13 +3592,14 @@ class TestImpactedCheapChecks:
             mocks[name].assert_called_once()
         mocks["translations"].assert_not_called()
         err = capsys.readouterr().err
-        assert "no Python files changed" in err
         if mypy_passes:
             assert rc == 0
             assert "[cheap-checks] PASS" in err
+            assert "no Python files changed" in err
         else:
             assert rc == 1
-            assert err.splitlines()[-1] == "[impacted] FAIL (checks failed: mypy)"
+            assert "no Python files changed" not in err
+            assert err.splitlines()[-1] == "[impacted] FAIL (checks failed: mypy; tests not run)"
 
 
 class TestTestmonSchemaVersion:
@@ -6601,7 +6604,7 @@ class TestImpactedDocDrift:
 
 
 class TestImpactedSideChecksWiring:
-    """Doc drift, the extra tests and the harness run fail the gate the way a cheap check does."""
+    """The extra tests and the harness run fail the gate after the tail; doc drift stops it before (QS-569)."""
 
     @pytest.fixture(autouse=True)
     def _warm_baseline(self, tmp_path: Path):
@@ -6619,18 +6622,17 @@ class TestImpactedSideChecksWiring:
         ("doc_drift", "extra", "harness", "expected_rc", "last_line"),
         [
             ([], [], [], 0, None),
-            (["doc_drift"], [], [], 1, "[impacted] FAIL (checks failed: doc_drift)"),
             ([], ["extra_tests"], [], 1, "[impacted] FAIL (checks failed: extra_tests)"),
             ([], [], ["harness_tests"], 1, "[impacted] FAIL (checks failed: harness_tests)"),
             (
-                ["doc_drift"],
+                [],
                 ["extra_tests"],
                 ["harness_tests"],
                 1,
-                "[impacted] FAIL (checks failed: doc_drift, extra_tests, harness_tests)",
+                "[impacted] FAIL (checks failed: extra_tests, harness_tests)",
             ),
         ],
-        ids=["all-pass", "doc-drift", "extra-tests", "harness", "all"],
+        ids=["all-pass", "extra-tests", "harness", "extra-and-harness"],
     )
     def test_a_side_failure_fails_a_passing_tail(
         self,
@@ -6721,7 +6723,7 @@ class TestImpactedSideChecksWiring:
         if tail == "early-exit":
             assert err.index("no Python files changed") < err.index("[harness]")
         assert "harness_tests" in err.splitlines()[-1]
-        assert _BY_HAND in err
+        assert _HINT in err
 
 
 # --------------------------------------------------------------------------- #
@@ -6984,7 +6986,12 @@ class TestGateBaseConsumers:
 
 _IGNORE_HARNESS = "--ignore=tests/qs"
 _CONFCUT_HARNESS = "--confcutdir=tests/qs"
-_BY_HAND = "pytest tests/qs --confcutdir=tests/qs"
+# QS-569 D7: the harness hint names `--quick` on the failing node ids, and the `::` form for one test.
+_HINT = (
+    "the harness tests run without the product conftest; rerun the failing ones: "
+    "python scripts/qs/quality_gate.py --quick <their node ids>; "
+    "debug one: pytest <node id> --confcutdir=tests/qs"
+)
 
 
 class TestHarnessSplit:
@@ -7169,7 +7176,7 @@ class TestCheckPytestFilesSides:
         assert result["passed"] is False
         assert f"[{failing}] {failing} broke" in result["detail"]
         assert f"[{failing}] {failing} stderr" in result["stderr"]
-        assert (_BY_HAND in result["detail"]) is (failing == "harness")
+        assert (_HINT in result["detail"]) is (failing == "harness")
 
     def test_the_hint_and_both_sides_lead_the_detail(self) -> None:
         """Review F-008: `--quick` prints the first 5 lines of `detail`; the sides and the hint come first."""
@@ -7185,7 +7192,7 @@ class TestCheckPytestFilesSides:
             result = quality_gate.check_pytest_files(["tests/test_x.py", "tests/qs/test_a.py"])
         head = result["detail"].split("\n")[:5]
         assert any(line.startswith("[product] FAIL") for line in head)
-        assert any(line.startswith("[harness] FAIL") and _BY_HAND in line for line in head)
+        assert any(line.startswith("[harness] FAIL") and _HINT in line for line in head)
 
     def test_both_sides_failing_report_both(self) -> None:
         result, _, _ = self._run(["tests"], fails=("product", "harness"))
@@ -7206,7 +7213,7 @@ class TestCheckPytestFilesSides:
         ):
             quality_gate.main()
         assert exc.value.code == 1
-        assert _BY_HAND in capsys.readouterr().out
+        assert _HINT in capsys.readouterr().out
 
 
 class TestHarnessCiJob:
@@ -7218,12 +7225,12 @@ class TestHarnessCiJob:
             assert quality_gate.ci_harness() == 1
         assert steps.cmd("harness") == quality_gate._harness_cmd(["tests/qs"], "-n", "auto")
         assert steps.env("harness")["TZ"] == "Europe/Paris"
-        assert _BY_HAND in capsys.readouterr().out
+        assert _HINT in capsys.readouterr().out
 
     def test_a_green_harness_job_prints_no_hint(self, capsys: pytest.CaptureFixture[str]) -> None:
         with patch.object(quality_gate, "_step", _Steps()):
             assert quality_gate.ci_harness() == 0
-        assert _BY_HAND not in capsys.readouterr().out
+        assert _HINT not in capsys.readouterr().out
 
     def test_harness_is_a_ci_job_with_its_own_branch(self) -> None:
         assert "harness" in quality_gate.CI_JOBS
@@ -7718,7 +7725,7 @@ class TestImpactedHarness:
         assert failed == ["harness_tests"]
         assert len(cmds) == 2
         err = capsys.readouterr().err
-        assert "[harness] boom" in err and _BY_HAND in err and err.splitlines()[-1] == "[harness] FAIL"
+        assert "[harness] boom" in err and _HINT in err and err.splitlines()[-1] == "[harness] FAIL"
 
 
 class TestMainCheckoutSeedMarker:
@@ -7906,7 +7913,7 @@ class TestSeedHarness:
         assert _db_note(self.current) == "both"
         assert self._marker()["harness_returncode"] == 1
         err = capsys.readouterr().err
-        assert "harness: FAIL (exit 1)" in err and _BY_HAND in err
+        assert "harness: FAIL (exit 1)" in err and _HINT in err
         assert self._leftovers() == []
 
     def test_a_crashed_harness_run_installs_the_product_file(self, capsys: pytest.CaptureFixture[str]) -> None:
@@ -8080,3 +8087,153 @@ class TestHarnessEnvironmentIntegration:
             assert quality_gate._run_impacted_pass("HEAD")[1] is True
         reset.assert_called_once()
         assert _selected_count(_run_testmon(repo, *self.PRODUCT)) == 1
+
+
+# --------------------------------------------------------------------------- #
+# QS-569 — the failing tests named, and the harness hint
+# --------------------------------------------------------------------------- #
+
+_SUMMARY_IDS = [f"FAILED tests/test_x.py::test_{i} - AssertionError: assert {i} == {i + 1}" for i in range(20)] + [
+    "ERROR tests/test_x.py::test_setup - RuntimeError: boom"
+]
+_LOG_LINE = "ERROR    x:y.py:1 msg"
+_RED_STDOUT = (
+    "FFFFFFFFFFFFFFFFFFFFE [21/21]\n"
+    "------------------------------ Captured log call -------------------------------\n"
+    f"{_LOG_LINE}\n"
+    "=========================== short test summary info ============================\n"
+    + "\n".join(_SUMMARY_IDS)
+    + "\n========================= 20 failed, 1 error in 0.12s ==========================\n"
+)
+_GREEN_STDOUT = "... [3/3]\n3 passed in 0.01s\n"
+
+
+class TestFailingTestIds:
+    """QS-569 AC-4: a failing pytest run of `--quick` or `--impacted` names every failing test, whole."""
+
+    def test_the_stubbed_ids_do_not_fit_the_tail(self) -> None:
+        assert len("\n".join(_SUMMARY_IDS)) > 500
+
+    def test_stream_pytest_reads_the_short_summary_only(self) -> None:
+        fake = _fake_popen(run_stdout=_RED_STDOUT, run_returncode=1)
+        with patch.object(quality_gate.subprocess, "Popen", fake):
+            result = quality_gate._stream_pytest(["pytest"], total_tests=21)
+        assert result["failed_ids"] == _SUMMARY_IDS
+
+    def test_a_passing_run_has_no_ids(self) -> None:
+        fake = _fake_popen(run_stdout=_GREEN_STDOUT)
+        with patch.object(quality_gate.subprocess, "Popen", fake):
+            result = quality_gate._stream_pytest(["pytest"], total_tests=3)
+        assert result["failed_ids"] == []
+
+    def test_a_failing_run_without_a_summary_has_no_ids(self) -> None:
+        fake = _fake_popen(run_stdout=f"{_LOG_LINE}\nFAILED tests/a.py::t - before the summary\n", run_returncode=2)
+        with patch.object(quality_gate.subprocess, "Popen", fake):
+            result = quality_gate._stream_pytest(["pytest"], total_tests=3)
+        assert result["failed_ids"] == []
+
+    def test_the_product_pass(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        fake = _fake_popen(run_stdout=_RED_STDOUT, run_returncode=1)
+        with (
+            patch.object(quality_gate, "TESTMON_DATA", tmp_path / ".testmondata"),
+            patch.object(quality_gate, "COVERAGE_XML", tmp_path / "coverage.xml"),
+            patch.object(quality_gate, "_reset_coverage_data"),
+            patch.object(quality_gate, "_build_testmon_cmd", return_value=["pytest"]),
+            patch.object(quality_gate.subprocess, "Popen", fake),
+        ):
+            verdict, _ = quality_gate._run_impacted_pass("origin/main")
+        assert verdict == quality_gate._IMPACTED_TESTS_FAILED
+        err = capsys.readouterr().err
+        assert _LOG_LINE not in err
+        assert err.splitlines()[-len(_SUMMARY_IDS) - 1 :] == [
+            *(f"[impacted] {line}" for line in _SUMMARY_IDS),
+            "[impacted] FAIL (selected tests failed)",
+        ]
+
+    @staticmethod
+    def _run_files(stdout: str, rc: int) -> contextlib.ExitStack:
+        """A `check_pytest_files` run whose every pytest prints `stdout` and exits `rc`."""
+        fake = _fake_popen(run_stdout=stdout, run_returncode=rc)
+        stack = contextlib.ExitStack()
+        stack.enter_context(patch.object(quality_gate, "_collect_test_count", return_value=21))
+        stack.enter_context(patch.object(quality_gate, "_pytest_workers", return_value=None))
+        stack.enter_context(patch.object(quality_gate.subprocess, "Popen", fake))
+        return stack
+
+    @pytest.mark.parametrize(
+        ("extra", "labels"),
+        [
+            (["tests/test_dashboard_rendering.py"], [""]),
+            (["tests/test_quality_gate.py", "tests/qs/test_project_traces_project.py"], ["[product] ", "[harness] "]),
+        ],
+        ids=["product-only", "both-sides"],
+    )
+    def test_the_extra_tests(self, extra: list[str], labels: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+        with (
+            self._run_files(_RED_STDOUT, 1),
+            patch.object(quality_gate, "_impacted_extra_test_paths", return_value=extra),
+        ):
+            assert _REAL_IMPACTED_EXTRA_TESTS(["x.py"]) == ["extra_tests"]
+        err = capsys.readouterr().err
+        assert _LOG_LINE not in err
+        ids = [f"[extra-tests] {label}{line}" for label in labels for line in _SUMMARY_IDS]
+        assert err.splitlines()[-len(ids) - 2 :] == [
+            *ids,
+            f"[extra-tests] rerun: python scripts/qs/quality_gate.py --quick {' '.join(extra)}",
+            "[extra-tests] FAIL",
+        ]
+
+    def test_the_harness_run(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        """The ids of both runs together, after the output of both, before the hint."""
+        db = tmp_path / ".testmondata"
+        _testmon_db(db, envs=("default", "harness"))
+        fake = _fake_popen(run_stdout=_RED_STDOUT, run_returncode=1)
+        with (
+            patch.object(quality_gate, "TESTMON_DATA", db),
+            patch.object(quality_gate, "_main_checkout_seed_marker", return_value=None),
+            patch.object(quality_gate, "_pytest_workers", return_value=None),
+            patch.object(quality_gate.subprocess, "Popen", fake),
+        ):
+            assert _REAL_IMPACTED_HARNESS(["scripts/qs/utils.py"], ["tests/qs/test_a.py"]) == ["harness_tests"]
+        assert len(fake.calls) == 2
+        err = capsys.readouterr().err
+        assert _LOG_LINE not in err
+        ids = [f"[harness] {line}" for line in _SUMMARY_IDS] * 2
+        assert err.splitlines()[-len(ids) - 2 :] == [*ids, f"[harness] {_HINT}", "[harness] FAIL"]
+
+    @pytest.mark.parametrize(
+        ("paths", "labels"),
+        [
+            (["tests/test_x.py"], [""]),
+            (["tests/test_x.py", "tests/qs/test_a.py"], ["[product] ", "[harness] "]),
+        ],
+        ids=["product-only", "both-sides"],
+    )
+    def test_quick(self, paths: list[str], labels: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+        with (
+            self._run_files(_RED_STDOUT, 1),
+            patch("sys.argv", ["quality_gate.py", "--quick", *paths]),
+            pytest.raises(SystemExit) as exc,
+        ):
+            quality_gate.main()
+        assert exc.value.code == 1
+        out = capsys.readouterr().out
+        assert _LOG_LINE not in out
+        ids = [f"         {label}{line}" for label in labels for line in _SUMMARY_IDS]
+        assert out.splitlines()[-len(ids) - 2 :] == [*ids, "", f"FAILED gates: pytest --quick ({len(paths)} path(s))"]
+
+    def test_a_passing_quick_prints_no_id(self, capsys: pytest.CaptureFixture[str]) -> None:
+        with (
+            self._run_files(_GREEN_STDOUT, 0),
+            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_x.py"]),
+            pytest.raises(SystemExit) as exc,
+        ):
+            quality_gate.main()
+        assert exc.value.code == 0
+        assert "FAILED tests/" not in capsys.readouterr().out
+
+
+def test_the_harness_hint_is_the_contract() -> None:
+    """QS-569 AC-5: the hint reruns the failing ids through `--quick`, and never offers the whole directory."""
+    assert quality_gate._HARNESS_HINT == _HINT
+    assert "pytest tests/qs --confcutdir=tests/qs" not in quality_gate._HARNESS_HINT

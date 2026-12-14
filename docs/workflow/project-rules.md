@@ -45,21 +45,23 @@ python scripts/qs/quality_gate.py                                # only when the
 pytest tests/test_solver.py::test_name -v                        # one test, to debug it
 ```
 
-- `--quick <paths>` runs the named test files or directories, without
-  coverage or lint. It is the TDD loop.
+- `--quick <paths>` runs the named test files, directories or node ids,
+  without coverage or lint. It is the TDD loop. A `tests/qs` path goes to
+  the harness run on its own.
 - `--impacted` is the pre-commit gate. It runs the tests the change set
   can affect, requires 100% coverage of the changed lines, and runs every
   side check the change set calls for (ruff, mypy, translations, doc
-  drift, the harness tests, the lane check).
+  drift, the harness tests, the lane check). A failed ruff, mypy,
+  translations or doc-drift check stops the run before any test.
 - The no-argument run is everything CI checks, on the whole tree; it
   takes 10 to 15 minutes. CI runs it on every PR and is the authority on
   whole-repo coverage.
-- Raw `pytest` only with a `::` node id: it is the direct way to run one
-  test; a `tests/qs` node id needs `--confcutdir=tests/qs`, or the product
-  conftest loads. For a file or a directory, use `--quick`: raw `pytest`
-  bypasses the gate's parallelism and settings. The one exception is
-  `pytest tests/qs --confcutdir=tests/qs`, the harness tests by hand; a
-  bare `pytest` is kept off `tests/qs` from the repository root only.
+- Raw `pytest` only with one `::` node id, to debug that test: it shows
+  the whole traceback. A `tests/qs` node id needs `--confcutdir=tests/qs`,
+  or the product conftest loads. No exception: a file or a directory,
+  `tests/qs` included, goes through `--quick`, which names every failing
+  test; raw `pytest` on them repeats the gate's work without its
+  parallelism and settings.
 
 When `--impacted` fails, its output names the failing check and the
 command that reproduces it. Exit 3 means the test tooling is missing:

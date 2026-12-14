@@ -317,7 +317,10 @@ def test_the_product_conftest_is_not_loaded(request: pytest.FixtureRequest) -> N
     ]
     assert conftests, "no conftest found: the scan is broken"
     outside = [str(path) for path in conftests if not path.is_relative_to(HARNESS_TESTS)]
-    assert outside == [], "the harness tests run without the product conftest: pytest tests/qs --confcutdir=tests/qs"
+    assert outside == [], (
+        "the harness tests run without the product conftest: run them with "
+        "python scripts/qs/quality_gate.py --quick <paths>, or one with pytest <node id> --confcutdir=tests/qs"
+    )
 
 
 # --------------------------------------------------------------------------- #

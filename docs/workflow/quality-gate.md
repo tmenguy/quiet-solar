@@ -10,7 +10,7 @@ the reference.
 
 | Command | What it runs | Who runs it |
 |---|---|---|
-| `--quick <paths>` | the named test files or directories; no coverage, lint or types; parallel only above 50 tests; a `tests/qs` path runs in the harness's own invocation | the agent, in the TDD loop |
+| `--quick <paths>` | the named test files, directories or node ids; no coverage, lint or types; parallel only above 50 tests; a `tests/qs` path runs in the harness's own invocation | the agent, in the TDD loop |
 | `--impacted` | the tests the change set can affect, 100% coverage of the changed lines, and the side checks below | the agent, before every commit |
 | no argument | everything CI checks, on the whole tree, in one process, the harness tests last | the user, or an agent on the user's request |
 | `--ci <job>` | one CI job: `lint`, `typecheck`, `shard --shard N`, `harness`, `aggregate`, `doc-drift` | `.github/workflows/pr-quality.yml` |
@@ -24,8 +24,15 @@ that goes wrong locally therefore cannot turn CI green.
 
 ## `--impacted`
 
-One run does all of this, and no check stops the others, so one run
-shows every problem:
+One run does all of this, in this order. The lane check stops the run
+when it fails. The cheap checks and doc drift (steps 2 and 3) both run;
+when either fails, the run stops there, before any test, and its last
+line is `[impacted] FAIL (checks failed: <names>; tests not run)`, exit 1.
+They take seconds, and so does their fix: running the tests first would
+only delay the verdict of a run that has to start over anyway. From step
+4 on, no check stops the others, so the run shows every test problem.
+The extra tests of step 4 are not part of that stop: they are pytest
+runs, and `tests/test_quality_gate.py` alone takes minutes.
 
 1. **Lane check** — the issue must carry one `kind:*` and one `target:*`
    label (else exit 1); files outside the declared target are listed as
@@ -72,6 +79,13 @@ cannot be read, `main`. The change set and the diff-coverage base walk
 
 Behaviour worth knowing:
 
+- A failed pytest run — the extra tests, the impacted tests, the harness
+  tests, and `--quick` — lists every failing test: each `FAILED` and
+  `ERROR` line of pytest's short test summary, whole, under its step's
+  tag (`[impacted]`, `[extra-tests]`, `[harness]`) and, when the run has a
+  harness side, its side (`[product]`, `[harness]`). It follows the end
+  of pytest's output, which the gate cuts to its last 500 characters.
+  Rerun the ones you work on with `--quick <their node ids>`.
 - Coverage accumulates across runs, so a re-run that selects no test
   still sees the changed lines covered. It is reset when the testmon
   baseline is rebuilt.
@@ -88,15 +102,16 @@ Behaviour worth knowing:
   `coverage.xml`.
 
 Exit codes: 0 pass; 1 a test failed, a changed line is uncovered, or a
-side check failed (the harness tests included); 3 testmon or diff-cover is
+side check failed (the harness tests included; a cheap check or doc
+drift before any test); 3 testmon or diff-cover is
 not installed (`pip install -r requirements_test.txt`).
 
 ## The harness tests
 
 The harness's tests, `tests/qs`, test the pipeline's code
 (`scripts/qs/`, `scripts/worktree-setup.sh`), which leaves for other
-projects. They run in their own pytest invocation,
-`pytest tests/qs --confcutdir=tests/qs`, which never loads the product
+projects. They run in their own pytest invocation, which names
+`tests/qs` with `--confcutdir=tests/qs` and so never loads the product
 conftest (`tests/conftest.py`, which imports the product and its
 framework): pytest loads a conftest only from `--confcutdir` down. Every
 product invocation of the gate and CI passes `--ignore=tests/qs`, and so
@@ -107,12 +122,15 @@ root only (`cd tests && pytest` still collects them). The plugins the
 project's environment installs (their entry points) still load in the
 harness run: `--confcutdir` removes the conftest only.
 
-- **By hand** — `pytest tests/qs --confcutdir=tests/qs` is the one
-  command that runs them all; a node id under `tests/qs` needs
-  `--confcutdir=tests/qs` too, or the product conftest loads and
+- **Through `--quick`** — `--quick tests/qs`, a module or a node id
+  under it runs in the harness invocation. Raw `pytest` takes one node id
+  only, to debug that test, and under `tests/qs` it needs
+  `--confcutdir=tests/qs`, or the product conftest loads and
   `test_project_check_guard.py::test_the_product_conftest_is_not_loaded`
   fails. `--ignore` does not apply to a path named on the command line.
-  Every failing harness run of the gate prints that command.
+  Every failing harness run of the gate prints the hint: rerun the
+  failing ones with `--quick <their node ids>`, debug one with
+  `pytest <node id> --confcutdir=tests/qs`.
 - **In CI** — the job `harness`, named `Harness tests`
   (`--ci harness`), runs all of `tests/qs`, with no path filter and no
   condition. It is not required by name: the required job
@@ -163,8 +181,8 @@ as a module-level `pytestmark`. A test that reads the harness's code, or
 renders the templates itself, is a harness test and stays unmarked. A
 module that mixes both is split: its installation tests live in a
 `<module>_project.py` sibling, which may import from its unmarked twin,
-never the reverse. `pytest tests/qs --confcutdir=tests/qs -m
-project_check` runs them.
+never the reverse. The marker selects the tests that read this
+installation; they run with the rest of the harness tests.
 
 `tests/qs/_paths.py` is the one module under `tests/qs` that computes
 the repository root: `HARNESS_SCRIPTS`, `AGENT_TEMPLATES`,
@@ -319,10 +337,11 @@ duration, verdict of the second pass).
 
 ## Raw `pytest`
 
-Allowed only as `pytest <file>::<test> [-v]`, to debug one test; a node
-id under `tests/qs` takes `--confcutdir=tests/qs`. The one exception is
-`pytest tests/qs --confcutdir=tests/qs`, the harness tests by hand.
-Anything else wider — a file, a directory, `pytest --testmon` — goes
-through the gate, which owns parallelism (`pytest-xdist`), the fast
-coverage tracer (`COVERAGE_CORE=sysmon`) and the baseline. A bare
-`pytest` is kept off `tests/qs` from the repository root only.
+Allowed only as `pytest <file>::<test> [-v]`, one node id, to debug one
+test: it shows the whole traceback. A node id under `tests/qs` takes
+`--confcutdir=tests/qs`. No exception: anything wider — a file, a
+directory, `tests/qs` included, `pytest --testmon` — goes through the
+gate (`--quick`), which names every failing test and owns parallelism
+(`pytest-xdist`), the fast coverage tracer (`COVERAGE_CORE=sysmon`) and
+the baseline. A bare `pytest` is kept off `tests/qs` from the repository
+root only.

@@ -709,6 +709,31 @@ def test_implement_prompts_fit_their_line_budget(tmp_path: Path, labels: list[st
         assert count <= 500, f"{stem}: {count} lines"
 
 
+_RAW_PYTEST_RULE = (
+    "Raw `pytest` runs one test, by its node id, to debug a failure the gate reported "
+    "(`pytest <file>::<test> -v`; under `tests/qs` add `--confcutdir=tests/qs`): never a file or a directory."
+)
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [
+        ["kind:bug", "target:product"],
+        ["kind:bug", "target:factory"],
+        ["kind:feature", "target:product"],
+        ["kind:feature", "target:factory"],
+        [],
+    ],
+)
+def test_implement_prompts_say_raw_pytest_is_one_node_id(tmp_path: Path, labels: list[str]) -> None:
+    """QS-569 AC-6: every implement prompt, every lane, says raw `pytest` is for one test, within its budget."""
+    out = _render_real(tmp_path, bound=True, labels=labels)
+    for stem in ("qs-implement-task", "qs-implement-setup-task"):
+        text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
+        assert _RAW_PYTEST_RULE in " ".join(text.split()), stem
+        assert len(text.splitlines()) <= 500, stem
+
+
 def test_render_with_another_prefix_writes_no_qs(tmp_path: Path, monkeypatch) -> None:
     """QS-519 AC-5: with another prefix, every rendered agent writes it, and none writes ``QS``.
 
