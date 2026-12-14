@@ -32,6 +32,27 @@ orchestrator writes in that prompt: each one gets the same input and
 never another reviewer's findings. The code-review finding verifier is
 the one sequential step: it runs after the fan-out, on its output.
 
+## What a finding is
+
+Every reviewer, plan, diagnosis and code alike, applies one rule to
+what it reports (`finding_rule` in
+`scripts/qs/agent_templates/_macros.md.j2`, rendered in the same words
+in each of them). A finding states its consequence: what behaviour breaks, and for whom.
+Its scenario is one that a real input, file, user or run of the project
+reaches, not one that can only be constructed. A finding against a
+written rule, a `Contracts` entry or an acceptance criterion states
+that breach as its consequence: it is not hypothetical. A case that no
+real use reaches is hypothetical: at most one line, its title starting
+`Hypothetical:`, in the lowest category (`clarify` in a plan review,
+`nice-to-have` in a code review), or left out. The planner rejects it
+(`rejected — hypothetical`); the finding verifier grades it
+`nice-to-have`, which triage rejects at every round.
+
+A plan, for its part, holds the problem, the decisions, the contracts,
+the acceptance criteria with their `Verified by:`, the tasks and the
+files they touch — not how each function is written (`plan_holds`,
+rendered in `qs-create-plan` and `qs-plan-concrete-planner`).
+
 ## Plan reviewers (spawned by `qs-create-plan`)
 
 Each gets the story's path, which it reads itself, plus what its row
@@ -59,35 +80,72 @@ auditor runs again only when the `Split` section appeared or changed
 ([split.md](split.md), "Review"). A review runs on the
 user's request — the planner offers it once per stable version, through
 its next-step question — except round 2, which runs by itself, once,
-when round 1 accepted a `critical` finding.
+when round 1 accepted a `critical` finding, and the check at the cap
+(below), which runs the delta auditor alone.
 
 ### What the planner does with the findings
 
 The planner triages plan findings itself: accept, reject (with a
 one-line reason) or defer (to `Open questions`, with the assumption
-used). Only `discuss` findings go to the user, in one batch. After a
+used). At every round, round 1 included, it rejects a hypothetical
+finding (`rejected — hypothetical`; a `critical` or `redesign` rejected
+so is named among its debatable calls) and an `improve` or `clarify`
+finding about the detail of the implementation — a helper's name, an
+import form, a test's internals (`rejected — implementation detail`). A
+`discuss` finding goes to the user only when the choice changes
+behaviour, scope or a contract (a `Contracts` entry; in a diagnosis,
+the `Root cause`, the `Fix plan` or an `Acceptance` entry), in one
+batch; the planner settles any other fork itself, as a `Decisions` row
+marked `(planner's call)`, named among its debatable calls. After a
 review its message holds the `discuss` questions, the debatable
 decisions it took with their alternative, one line of counts, and the
 rejected list, which the user may reopen. Once the `discuss` answers are
 integrated (before round 2 when it runs by itself, which ends the review
 instead), the review ends with the next-step question: `Finalize`,
 `Review` or `Keep discussing` (`Keep diagnosing` in a diagnosis), the
-option recommended by fixed rules first, with its reason. An open
-`critical` or `discuss` finding recommends going on discussing; a story
-changed since its last review, an accepted `critical` or `redesign`
-finding, or a `discuss` answer that changed a contract recommends a
-review; otherwise `Finalize`.
+option recommended by the first of five rules that applies:
+
+1. a `critical` or `discuss` finding still `open` in the review record
+   → keep discussing;
+2. the review record holds 3 rounds or more (the cap) → `Finalize`,
+   after the check at the cap when it is due;
+3. no round has run yet, or only round 1 has and its findings or its
+   `discuss` answers changed the story (read from the record's
+   `## Round 1`) → `Review`: round 2 is the normal end;
+4. the last round accepted a `critical` or `redesign` finding, or a
+   contract changed since the last round's triage, whatever the cause
+   (a `discuss` answer, an edit in discussion, an answer of the
+   alignment check; not the planner's own corrections while triaging)
+   → `Review`;
+5. otherwise → `Finalize`.
+
+**The check at the cap.** At the cap the user's "review" still runs a
+full round. When the last round accepted a `critical` or `redesign`
+finding, or a contract changed since its triage, the delta auditor
+alone reads the correction — a check, not a round, run once when the
+next-step question is due (in FINALIZE, before the advisory questions
+when the alignment check changed a contract). Its prompt holds the diff
+since the last round or check and the findings to verify, or none when
+only a contract changed; a session that no longer holds the text from
+before skips it. It is recorded as `## Check after round <n>`, ids
+continuing `R<n>-<k>`, and the cap does not count it. Its findings are
+triaged as usual, with no further check; then the next-step question
+recommends `Finalize` (unless an open `critical` or `discuss` finding
+remains). The FINALIZE advisory question "run a review before
+shipping?" follows the same rules: it is asked when they would
+recommend `Review`.
 
 In round 1 every accepted finding is folded into the document. From
 round 2 on, only an accepted `critical` or `redesign` finding is: every
 accepted finding adds text, and the next round attacks that text. An
 accepted `improve` or `clarify` finding becomes one line under the story's
 `Notes for the implementer`, marked `resolved (note)`; the delta
-auditor does not look for it in the diff. Three things are corrected in
+auditor does not look for it in the diff. Four things are corrected in
 place instead, with no note line: a `clarify` finding on a `Contracts`
 entry or an acceptance criterion, one on a brief of the `Split` section
-(a brief is filed as it stands, as the body of an issue), and a sentence
-a reviewer shows false.
+(a brief is filed as it stands, as the body of an issue), a sentence
+a reviewer shows false, and the `(planner's call)` row of a `discuss`
+finding the planner settled.
 
 Per-finding state — `open` / `resolved` / `resolved (note)` /
 `rejected` — is kept in the review record,
@@ -137,7 +195,8 @@ review, the story path, and the ledger path to ignore.
   function of each hunk. A bug already there that the change — the
   whole PR, not the round's diff — neither adds nor re-exposes is
   reported as `[discuss] Pre-existing:`, at most
-  `should-fix`, and asked as "follow-up" / "fix here". Every finding
+  `should-fix`, and asked as "follow-up" / "fix here" when the verifier
+  grades it `must-fix`, or `should-fix` in round ≤ 2. Every finding
   carries a `Reproduces when:` scenario. Agent text is read in full
   rounds only, for a statement the code contradicts (a command, flag,
   path or key the script does not have); never the prose, never
@@ -295,7 +354,9 @@ regression-proof reviewer and the fit auditor need no scenario).
   and has no scenario is `nice-to-have`: its evidence is readable.
 - A pre-existing bug (a title that starts with `Pre-existing:`, after an
   optional `[discuss] `) is at most
-  `should-fix`, and a question for the user unless it is refuted.
+  `should-fix`, and a question for the user unless it is refuted —
+  asked when it is `should-fix` in round ≤ 2; graded `nice-to-have`, it
+  is rejected like any other.
 - The **source of a merged entry** is the first of its reviewers, in
   roster order, whose findings need no scenario; when none is, the
   first in roster order. The verifier can then confirm the rule or the
@@ -328,7 +389,7 @@ triaged, not the one that first reported the finding.
 
 | # | Bucket | Content | Default |
 |---|---|---|---|
-| 1 | `Discuss` | `needs_user`, and round ≤ 2 or `must-fix` | the user decides |
+| 1 | `Discuss` | `needs_user`, and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
 | 2 | `FLIP-FLOP` | undoes an earlier fix, or re-raises what the user rejected — and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
 | 3 | `Unverified` | a finding of an unverified round — and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
 | 4 | `Grave if true` | verdict `PLAUSIBLE` with `grave_if_true`, at any round | the user decides |
@@ -338,14 +399,12 @@ triaged, not the one that first reported the finding.
 | 8 | `Nice-to-have` | the rest | rejected |
 
 The user is asked only about the first four, in one batch of closed
-questions. From round 3 on the first three hold only `must-fix`
-findings: a `should-fix` goes to `Late should-fix` whatever else it is,
-and a `nice-to-have` to `Nice-to-have`. In rounds 1 and 2 a
-`nice-to-have` that carries a question is still asked, with "skip"
-listed first — "follow-up" when it re-raises a finding the user left for
-a follow-up. Any other `nice-to-have`, a flip-flop or a re-raised
-rejection included, is rejected without asking; a re-raised finding the
-user had left for a follow-up stays a follow-up candidate.
+questions. The first three never hold a `nice-to-have`: it goes to
+`Nice-to-have` and is rejected without asking at every round, a
+question, a flip-flop or a re-raised rejection included; a re-raised
+finding the user had left for a follow-up stays a follow-up candidate.
+From round 3 on they hold only `must-fix` findings: a `should-fix` goes
+to `Late should-fix` whatever else it is.
 
 Two kinds of question have their own options. A pre-existing bug is
 asked "follow-up" (listed first) / "fix here", an altitude finding

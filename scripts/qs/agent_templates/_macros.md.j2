@@ -147,6 +147,33 @@ code-review finding → its `where`, the path repo-relative: `path:N` or
 `path:N-M` giving `path#LN`, a bare `path` giving `path`; any other
 `where`: no link. No line found: no link either, the phrase alone.
 [%- endmacro -%]
+{#- The rule every reviewer applies to what it reports, plan, diagnosis
+    and code alike: one text, so that the same words reach all of them.
+    Rendered through `plan_finding_rules` and by a direct call in the code
+    reviewers and the finding verifier. -#}
+[%- macro finding_rule() -%]
+**Real consequences only.** A finding states its consequence: what
+behaviour breaks, and for whom. Its scenario is one that a real
+input, file, user or run of the project reaches, not one that can
+only be constructed. A finding against a written rule, a
+`Contracts` entry or an acceptance criterion states that breach as
+its consequence: it is not hypothetical. A case that no real use
+reaches is hypothetical: name it in one line at most, its title
+starting `Hypothetical:`, in the lowest category — `clarify` in a
+plan review, `nice-to-have` in a code review — or leave it out; a
+reviewer that reports no `nice-to-have` leaves it out. The planner
+rejects a hypothetical finding, with the reason "hypothetical"; the
+finding verifier grades it `nice-to-have`.
+[%- endmacro -%]
+{#- Where a plan stops: rendered in the planner and the concrete
+    planner, which would otherwise ask for more. -#}
+[%- macro plan_holds() -%]
+**What a plan holds.** The problem, the decisions, the contracts,
+the acceptance criteria with their `Verified by:`, the tasks and the
+files they touch. Not how each function is written — a helper's
+name, an import form, a test's internals: the code and its review
+settle those.
+[%- endmacro -%]
 {#- What every plan and diagnosis reviewer returns, and how it reads the
     earlier rounds. `grading` is false for a reviewer that states its own
     grading; `record` is false for the delta auditor, which has its own
@@ -181,6 +208,8 @@ not broken. `clarify` — vague enough to be read two ways.
 between defensible options without saying so, or the issue leaves the
 choice open. Name the options and what each costs. You never ask the
 user yourself: the planner does.
+
+[[ finding_rule() ]]
 [% if record %]
 
 From round 2 on, your prompt also names the review record

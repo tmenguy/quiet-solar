@@ -2210,10 +2210,10 @@ _TRIAGE_CASES: dict[str, tuple[Callable[[Ledger], None], str, str, tuple[str, ..
         ("rejected", "verifier", "verifier: skip"),
     ),
     # QS-479 C5 — a question, a flip-flop, a challenge or an unverified round reaches the user
-    # only for a must-fix, or for a should-fix in rounds 1 and 2; a nice-to-have that carries a
-    # question is still asked in rounds 1 and 2, with "skip" first (D15).
-    "needs-user-nice-to-have": (_t_needs_user_in(1, "nice-to-have"), "F-001", "Discuss", ("user", "skip")),
-    "round-2-needs-user-nice-to-have": (_t_needs_user_in(2, "nice-to-have"), "F-001", "Discuss", ("user", "skip")),
+    # only for a must-fix, or for a should-fix in rounds 1 and 2; QS-560: a nice-to-have that
+    # carries a question is never asked, at any round — it is skipped by default.
+    "needs-user-nice-to-have": (_t_needs_user_in(1, "nice-to-have"), "F-001", "Nice-to-have", _SKIPPED),
+    "round-2-needs-user-nice-to-have": (_t_needs_user_in(2, "nice-to-have"), "F-001", "Nice-to-have", _SKIPPED),
     "round-2-needs-user-should-fix": (_t_needs_user_in(2, "should-fix"), "F-001", "Discuss", ("user", "fix")),
     "round-3-needs-user-nice-to-have": (_t_needs_user_in(3, "nice-to-have"), "F-001", "Nice-to-have", _SKIPPED),
     "round-3-needs-user-should-fix": (_t_needs_user_in(3, "should-fix"), "F-001", "Late should-fix", _FOLLOW_UP),
@@ -3661,7 +3661,7 @@ def test_replay_qs471_ends_at_round_3(led: Ledger) -> None:
     assert [r["mode"] for r in led.data()["rounds"]] == ["full", "full", "delta"]
     late = [c["key"] for c in _fu(led)["candidates"] if c["why"] == "late-should-fix"]
     assert late == ["F-014", "F-015", "F-020"]
-    assert led.finding("F-018")["rejected_by"] == "user"  # asked in round 2, "skip" first (D15)
+    assert led.finding("F-018")["rejected_by"] == "default-skip"  # a nice-to-have question is not asked (QS-560)
     assert [led.finding(fid)["state"] for fid in ("F-021", "F-022")] == ["rejected", "rejected"]  # never asked (D6)
 
 

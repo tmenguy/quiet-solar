@@ -42,7 +42,10 @@ optional one: design and correctness belong to the other reviewers.
 `Decisions` records what the user chose or confirmed during planning. A
 decision listed there is not drift, even beyond the issue: report only
 what the plan does without a decision behind it — even when it looks
-beneficial.
+beneficial. A row marked `(planner's call)` is not the user's: the
+planner settled a fork that changes no behaviour, scope or contract, so
+such a row covers no growth of the scope — report that growth as if the
+row were not there.
 
 A proposal to remove is `redesign`. A part that could leave as its own
 issue, and anything that would widen the scope, is `discuss`, with its
