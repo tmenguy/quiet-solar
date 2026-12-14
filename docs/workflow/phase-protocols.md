@@ -32,12 +32,12 @@ word>` session?". The yes covers the setup and the launch; "Change
 something" asks what to change, then goes on. Then
 `python scripts/qs/setup_task.py --short-name …` does the rest: files
 the issue (`--new`, with the lane labels), checks its blockers, creates
-and pushes branch `QS_<N>`, creates the worktree `QS_<N>/` in the
-worktrees directory of the project settings (`<repo>-worktrees/` as
-shipped, see [project-settings.md](project-settings.md)) with copies of
-the main checkout's caches,
-renders the agents, pins the next phase and starts its session (not
-with `--no-worktree`).
+and pushes the task's branch `<prefix>_<N>`, creates the worktree
+`<prefix>_<N>/` in the worktrees directory of the project settings
+(`<repo>-worktrees/` as shipped, see
+[project-settings.md](project-settings.md)) with copies of the main
+checkout's caches, renders the agents, pins the next phase and starts
+its session (not with `--no-worktree`).
 **Refuses** (exit 2, nothing created) project settings that cannot be
 used, a worktrees directory inside the repository that git does not
 ignore, or a directory the task's worktree cannot be created in: the
@@ -63,11 +63,11 @@ commits nothing and never switches the main checkout's branch.
 
 **Runs on**: the worktree.
 **Input**: the issue (from the task facts).
-**Writes**: the story, `docs/stories/QS-<N>.story.md` — written as soon as
-the first discussion converges, rewritten on every change, committed at
-FINALIZE; the review record, `docs/stories/QS-<N>.plan-review.md`,
-when a review or the alignment check ran (findings, their state, the
-alignment answers). May
+**Writes**: the story, `docs/stories/<prefix>-<N>.story.md` — written
+as soon as the first discussion converges, rewritten on every change,
+committed at FINALIZE; the review record,
+`docs/stories/<prefix>-<N>.plan-review.md`, when a review or the
+alignment check ran (findings, their state, the alignment answers). May
 write explanation pages under `.qs/explain/` (gitignored). On the user's
 yes: follow-up issues, and a split ([split.md](split.md)).
 **Output**: a story with `Problem`, `Goal`, `Decisions`, `Contracts`,
@@ -123,8 +123,9 @@ record and `.qs/explain/`.
 
 **Runs on**: the worktree.
 **Input**: the story.
-**Edit scope**: `implement-task` — `custom_components/quiet_solar/`,
-`tests/`, `docs/agents/`, `docs/product/` and the story; `implement-setup-task` — `scripts/`, `.claude/`,
+**Edit scope**: `implement-task` — the product's paths
+([project-rules.md](project-rules.md) "Lanes") and the story;
+`implement-setup-task` — `scripts/`, `.claude/`,
 `.qs/`, `docs/`, `.github/`, the harness tests (`tests/qs/`,
 `tests/test_quality_gate.py`), top-level config and the story. The
 review ledger is written only by `review_ledger.py`.
@@ -135,10 +136,11 @@ review.
 
 1. Read the story. When the branch already has an open PR, go straight
    to the review loop (step 5): it resumes from the ledger.
-2. TDD, task by task: a failing test, the minimum code, refactor. Record
-   discoveries in the story ([issue-links.md](issue-links.md)). When the
-   gate reports a stale `docs/agents/` doc the plan did not foresee,
-   update the doc or add a `Doc-OK` line to the story. A story that
+2. Task by task, every change proven by tests, test-first where the
+   project's rules ask for it. Record discoveries in the story
+   ([issue-links.md](issue-links.md)). When the gate reports a stale
+   `docs/agents/` doc the plan did not foresee, update the doc or add a
+   `Doc-OK` line to the story. A story that
    turns out to hold several releases may still be split before the PR
    opens, on the user's yes ([split.md](split.md), "During
    implementation"); after that, what is left becomes discoveries.

@@ -46,17 +46,18 @@ back on the default directory.
 ## `project_prefix`
 
 The prefix of every task name (QS-521): the branch and worktree
-directory `QS_<N>`, the story `docs/stories/QS-<N>.story.md`, the
-ledger, the commit subjects, the session names and records. The names
+directory `<prefix>_<N>`, the story `docs/stories/<prefix>-<N>.story.md`,
+the ledger, the commit subjects, the session names and records. The names
 are built by `scripts/qs/task_names.py` from this value.
 
 - **The value**: 1 to 16 ASCII letters and digits, starting with a
   letter (`[A-Za-z][A-Za-z0-9]{0,15}`, matched in full: a trailing
-  newline is refused). Case is kept: `zz9` gives `zz9_7`. The shipped
-  file holds `"project_prefix": "QS"`.
-- **Absent**: with no key, or no tracked file, the prefix is `QS`. A
-  worktree that merged main may run against a main checkout that is not
-  pulled yet.
+  newline is refused). Case is kept: `zz9` gives `zz9_7`. A project
+  names its prefix in the key `project_prefix` of its tracked file.
+- **Absent**: with no key, or no tracked file, the prefix is the
+  harness's default prefix, `PROJECT_PREFIX` of
+  `scripts/qs/task_names.py`. A worktree that merged main may run
+  against a main checkout that is not pulled yet.
 - **Where it is read**: in the tracked `.qs/settings.json`, by the rule
   above. Every read that names a task reads the main checkout's — its
   copy in the main checkout's working tree, committed or not; never a
@@ -73,10 +74,10 @@ are built by `scripts/qs/task_names.py` from this value.
   `{"error": "bad project settings", "detail": "<the file and what is wrong>"}`
   on stdout and its line on stderr; the prefix guard's test module
   fails at collection, with the error that names the file. No script
-  guesses `QS`. The setup
-  stops before an issue, a branch or a worktree is created, with or
-  without `--no-worktree`. `finish_task.py` ends `error` with the same
-  `error` and `detail` keys in its object, and touches nothing. A
+  guesses the prefix. The setup stops before an issue, a branch or a
+  worktree is created, with or without `--no-worktree`. `finish_task.py`
+  ends `error` with the same `error` and `detail` keys in its object, and
+  touches nothing. A
   directory a script works on that no longer exists — a `--work-dir` or
   `--root` that is gone, or a current directory that was removed — stops
   it the same way with `"error": "directory not found"`, whose detail
@@ -135,7 +136,7 @@ quality gate measures the change set against it.
   50-character label limit, minus `base:`), holding no `,` (a label
   list separator), not `@` nor `HEAD` in any case (git's names for the current commit) nor a name ending in `_HEAD` (git's own pseudo-refs, `FETCH_HEAD`…), that `git check-ref-format --branch`
   accepts and prints back as it is (so `@{-1}` is refused), and that is
-  not one of this project's task branches (`QS_12`; `release_2` is
+  not one of this project's task branches (`AB_12`; `release_2` is
   accepted): a task's finish deletes its own branch, which must never
   be a base. The shipped file holds `"base_branch": "main"`.
 - **Absent**: with no key, or no tracked file, the base is `main`.
@@ -191,10 +192,10 @@ labels cannot be read, or hold two `base:` labels or an invalid one.
 A split's slices and a task's dependents take no base from their parent
 or blockers: their own setup takes the setting, or a `--base`.
 
-**A base must already hold QS-540.** The worktree runs the base's own
-scripts and templates: on a base that predates this change they ignore
-the label and `--base`, and the setup's render (the main checkout's
-renderer on the base's templates) may fail.
+**A base must already hold the change QS-540 made.** The worktree runs
+the base's own scripts and templates: on a base that predates this
+change they ignore the label and `--base`, and the setup's render (the
+main checkout's renderer on the base's templates) may fail.
 
 ### After the merge
 
@@ -277,13 +278,13 @@ traces"). The list itself is the project's: read it in
 
 ## `worktrees_dir`
 
-The directory in which the worktree of issue `<N>` is `QS_<N>`: a
+The directory in which the worktree of issue `<N>` is `<prefix>_<N>`: a
 non-empty string that a path can hold — no NUL character, no lone
 surrogate (a JSON `\ud800` escape alone).
 
 - Every `{project}` in the value is replaced by **the project's name**:
   the name of the directory that holds `.qs/`, in the main checkout — the
-  main checkout's directory name (`quiet-solar`). `{project}` is
+  main checkout's directory name (`my-project`). `{project}` is
   optional, and no other brace form is special.
 - Then the value is an absolute path; a path that starts with `~`,
   expanded to the home directory; or a path relative to the main
@@ -292,14 +293,15 @@ surrogate (a JSON `\ud800` escape alone).
 - Absent from both files, it is `../{project}-worktrees`.
 
 The shipped `.qs/settings.json` holds that same value, today's
-location: `<main checkout>/../<repo>-worktrees/QS_<N>`. Examples:
+location: `<main checkout>/../<repo>-worktrees/<prefix>_<N>`. Examples,
+for a project `my-project` whose prefix is `AB`:
 
-| Value | Worktree of issue 7, main checkout `~/dev/quiet-solar` |
+| Value | Worktree of issue 7, main checkout `~/dev/my-project` |
 |---|---|
-| `../{project}-worktrees` (shipped) | `~/dev/quiet-solar-worktrees/QS_7` |
-| `../worktrees/{project}` | `~/dev/worktrees/quiet-solar/QS_7` |
-| `~/worktrees/{project}` | `~/worktrees/quiet-solar/QS_7` |
-| `/Volumes/fast/wt` | `/Volumes/fast/wt/QS_7` |
+| `../{project}-worktrees` (shipped) | `~/dev/my-project-worktrees/AB_7` |
+| `../worktrees/{project}` | `~/dev/worktrees/my-project/AB_7` |
+| `~/worktrees/{project}` | `~/worktrees/my-project/AB_7` |
+| `/Volumes/fast/wt` | `/Volumes/fast/wt/AB_7` |
 
 A directory that does not exist is created, with its parents, by
 `scripts/worktree-setup.sh`, which receives the resolved directory from
@@ -318,7 +320,7 @@ The new value applies to the worktrees created afterwards. **A worktree
 that exists stays where it is** until its task is finished: nothing
 moves it, and a session running in it is tied to its directory. A
 setup re-run on a task whose worktree git already lists, under the name
-`QS_<N>`, keeps that worktree wherever it is — **while it holds its
+`<prefix>_<N>`, keeps that worktree wherever it is — **while it holds its
 `.git`**; whether the settings directory can be created is then not
 checked (QS-518), since the re-run does not use it.
 
@@ -365,9 +367,12 @@ wherever the worktree is.
 ### A directory shared by several projects
 
 Write `{project}` in the value — `../worktrees/{project}` — so that each
-project has its own folder. **Without it**, the projects mix their
-`QS_<N>` folders, and nothing guards against it: the setup of issue
-`<N>` in one project takes the other project's `QS_<N>`, which this
+project has its own folder. **Without it**, projects whose prefix is
+the same mix their `<prefix>_<N>` folders — two projects with no
+`project_prefix` share the default; on a case-insensitive volume, so do
+prefixes that differ only in case — and nothing guards against it: the
+setup of issue `<N>` in one project takes the other project's
+`<prefix>_<N>`, which this
 repository does not list as a worktree, for a stale directory, and
 removes it when it is clean (its cleanliness check runs against the
 other repository). The other project's commits stay in its repository;

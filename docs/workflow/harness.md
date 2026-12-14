@@ -63,7 +63,7 @@ in the worktree, `stdin` closed, 60 s at most. It runs in the
 background as the phase's agent, on that agent's model, with Remote
 Control on: it is in the desktop app's sidebar and on the phone, and
 `claude attach <id>` opens it in a terminal. The title is
-`QS_<N> <phase word> <short name>` — `plan`, `diag` or `implem`
+`<prefix>_<N> <phase word> <short name>` — `plan`, `diag` or `implem`
 (`scripts/qs/launchers/phases.py`), and the two or three words of the
 short name, stored with the task. The setup session keeps the name the
 user or the app gave it.
@@ -99,20 +99,21 @@ the manual line in a terminal). This case was not tested.
 ## The record, and the sessions' end
 
 Every session started is recorded in
-`<git common dir>/qs-sessions/QS_<N>.json` (`scripts/qs/launchers/sessions.py`,
-never committed): the short name, and per session its phase, its short
-id, its full session id and its title. The same directory holds the
-archive guard's files (below). `QS_SESSIONS_DIR`, when set, replaces
-that directory: it exists for the tests, which must never touch the
-real one. `claude agents` lists the running
+`<git common dir>/qs-sessions/<prefix>_<N>.json`
+(`scripts/qs/launchers/sessions.py`, never committed): the short name,
+and per session its phase, its short id, its full session id and its
+title. The same directory holds the archive guard's files (below). The
+variable that `SESSIONS_DIR_ENV` of `scripts/qs/launchers/sessions.py`
+names, when set, replaces that directory: it exists for the tests,
+which must never touch the real one. `claude agents` lists the running
 sessions. A stopped session is woken with
 `claude --bg --resume <session id>` and no other flag: it keeps its
 agent, its name and Remote Control (with flags, it starts a copy or
 loses the agent's model). No pipeline command does it. A hand-off holds
-the record's lock (`flock` on `QS_<N>.json.lock`) from its load to its
-save, so two hand-offs of one task run one after the other. The lock
-is best-effort: on a filesystem without `flock` (some SMB, NFS or FUSE
-mounts) the hand-off runs unlocked, and two hand-offs of one task are
+the record's lock (`flock` on `<prefix>_<N>.json.lock`) from its load
+to its save, so two hand-offs of one task run one after the other. The
+lock is best-effort: on a filesystem without `flock` (some SMB, NFS or
+FUSE mounts) the hand-off runs unlocked, and two hand-offs of one task are
 not serialised. A setup first sweeps (below): the sessions of an
 earlier setup of the issue, whose worktree was removed without the
 finish, are removed then. Those the sweep could not remove are
@@ -149,11 +150,11 @@ python scripts/qs/sweep_sessions.py
 
 A session is a ghost when, in `claude agents --json --all` (stopped
 sessions included), it is a background session named
-`QS_<N> <phase word> …`, its directory is named `QS_<N>`, no longer
-exists, and sits in one of this repository's worktrees directories —
-the default `<main>-worktrees/` or the one the project settings give
-now ([project-settings.md](project-settings.md)) — and it is not the
-session the sweep runs in. Settings whose `worktrees_dir` cannot be
+`<prefix>_<N> <phase word> …`, its directory is named `<prefix>_<N>`,
+no longer exists, and sits in one of this repository's worktrees
+directories — the default `<main>-worktrees/` or the one the project
+settings give now ([project-settings.md](project-settings.md)) — and it
+is not the session the sweep runs in. Settings whose `worktrees_dir` cannot be
 read leave the default directory alone in that list; the sweep still
 never raises. A tracked settings file that cannot give the prefix
 (`project_prefix`, [project-settings.md](project-settings.md)) stops the
@@ -275,7 +276,7 @@ model picker. Pick the agent's model, the `model:` line of
 
 - **The app and the phone show the active agent nowhere**, nor the
   session's directory: a launched session's phase is in its title
-  (`QS_<N> implem …`). A pin naming a missing
+  (`<prefix>_<N> implem …`). A pin naming a missing
   agent silently falls back to the default one. A reopened session can
   be the previous phase, and orchestrators commit and push: confirm the
   phase before working. When in doubt, use `claude --agent qs-<phase>`:

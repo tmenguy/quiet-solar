@@ -16,7 +16,7 @@ loop runs a bug roster.
 
 **Runs on**: the worktree.
 **Input**: the issue (from the task facts).
-**Writes**: the diagnosis story, `docs/stories/QS-<N>.story.md`, and its
+**Writes**: the diagnosis story, `docs/stories/<prefix>-<N>.story.md`, and its
 review record when a review or the alignment check ran; on the user's yes, an Iceberg issue
 (`kind:feature,target:product`, a sub-issue carrying
 `Supersedes #<N>`) and follow-up issues.
@@ -37,8 +37,8 @@ file. Its reviewers are `qs-diag-root-cause-skeptic` and
 
 ## `implement-task` in this lane
 
-Fixes the diagnosed bug under `custom_components/quiet_solar/` and
-`tests/`, with the red-test protocol:
+Fixes the diagnosed bug in the product's paths
+([project-rules.md](../project-rules.md) "Lanes"), with the red-test protocol:
 
 1. Write each specified regression test first. Run each one red with
    `pytest <file>::<test> -v` and record the failure output in the story

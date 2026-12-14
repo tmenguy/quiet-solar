@@ -3,7 +3,7 @@ description: Drive the interactive bug-diagnosis loop (diagnose / review / final
 ---
 
 Use the **qs-diagnose-task** subagent to handle this. It finds the task
-from the branch name (`QS_<N>`) and the GitHub issue.
+from the branch name (`<prefix>_<N>`) and the GitHub issue.
 
 This command runs the phase as a sub-agent in this session, in one shot:
 it cannot ask you questions, not even for the production data a
@@ -13,8 +13,8 @@ asked you something. For an interactive session, run
 `claude --agent qs-diagnose-task` in the worktree.
 
 The phase diagnoses the bug (bug × product lane) into the story
-`docs/stories/QS-<N>.story.md` — the root cause in one sentence with
-its file and function, the fix plan, the red-test spec — has the
+`docs/stories/<prefix>-<N>.story.md` — the root cause in one sentence
+with its file and function, the fix plan, the red-test spec — has the
 diagnosis reviewers attack it when asked, and at finalize commits and
 pushes it. For the fix it starts the `implement-task` session;
 when the bug is superseded or is no defect, it offers the finish

@@ -109,14 +109,14 @@ Labels: `kind:feature,target:product`
 - One brief per later slice: its heading carries the title of its row,
   then the `Labels:` line, then exactly the three `####` headings. The
   script files the brief as the issue's body, opened by
-  `Slice <k> of QS-<N>`.
+  `Slice <k> of <prefix>-<N>`.
 
 Move the later slices' acceptance criteria, contracts, decisions and
 tasks into their briefs, and add a `Decisions` row for the split. A
 brief is not a plan: a later slice is planned for real only when it
 starts, by someone who may never have seen this task. What moves into
 its brief is input to that plan, not a commitment — so write each brief
-to be understood without opening QS-<N>.
+to be understood without opening the parent task.
 
 Then check the section, and fix it until the command exits 0:
 
@@ -131,7 +131,7 @@ may drop it freely.
 
 `--check` prints a `split_hash`. A plan review of a story that has a
 `Split` section writes the line `split_hash: <h>` in its round of the
-review record (`docs/stories/QS-<N>.plan-review.md`).
+review record (`docs/stories/<prefix>-<N>.plan-review.md`).
 
 - `qs-plan-slice-auditor` runs in round 1. In a later round it runs
   again only when the section appeared or changed since the last
@@ -162,8 +162,8 @@ prints, not its exit code alone:
 
 - **On every exit code**, write into the `Issue` column the number of
   every slice listed in `slices`, and, when `retitle` is `updated` or
-  `unchanged`, set the story's H1 to `QS-<N> — <slice 1 title>`. A filed
-  brief is frozen: a re-run never rewrites a filed issue.
+  `unchanged`, set the story's H1 to `<prefix>-<N> — <slice 1 title>`. A
+  filed brief is frozen: a re-run never rewrites a filed issue.
 - **0** — done.
 - **3** — something was written and something failed. Show `failed`,
   then re-run once: a re-run is safe, it adopts what exists. If it still
@@ -210,13 +210,13 @@ line.
 ## During implementation
 
 An implement agent may split only before its PR opens, at a green point
-of the TDD cycle, and never on a bug — there, wider work is an
+(step 1), and never on a bug — there, wider work is an
 `Iceberg:` discovery.
 
 1. **Reach a green point.** Run the pre-commit gate
    (`python scripts/qs/quality_gate.py --impacted`), then commit
    everything locally with the message
-   `QS-<N>: green point before split`. No push. After it,
+   `<prefix>-<N>: green point before split`. No push. After it,
    `git status --porcelain` must print nothing: this commit, S, holds
    everything.
 2. **Propose and write the section**, as in steps 1 and 2 above. The
@@ -234,12 +234,12 @@ of the TDD cycle, and never on a bug — there, wider work is an
    since S — HEAD is still S:
 
    ```bash
-   git checkout HEAD -- "docs/stories/QS-<N>.story.md" $(git diff --name-only HEAD)
+   git checkout HEAD -- "docs/stories/<prefix>-<N>.story.md" $(git diff --name-only HEAD)
    ```
 4. **Remove the code that leaves slice 1** — the paths its briefs name —
    then run the gate again.
 5. **File**, as in step 4 above. A drop after a run that reports
    `started: false` also restores the paths changed since S.
 6. **Commit the story and the removal** locally, with the message
-   `QS-<N>: narrow to slice 1 (split)`, then resume the work on slice 1.
-   The push comes with the PR, as usual.
+   `<prefix>-<N>: narrow to slice 1 (split)`, then resume the work on
+   slice 1. The push comes with the PR, as usual.

@@ -14,9 +14,9 @@ the body in a quoted heredoc, so that the shell expands neither
 backticks, `$` nor quotes:
 
 ```bash
-python scripts/qs/create_issue.py --title '<title>' --labels "<labels>" --parent <N> --blocked-by <M> --body "$(cat <<'QS_BODY'
+python scripts/qs/create_issue.py --title '<title>' --labels "<labels>" --parent <N> --blocked-by <M> --body "$(cat <<'ISSUE_BODY'
 <body>
-QS_BODY
+ISSUE_BODY
 )"
 ```
 
@@ -43,7 +43,7 @@ A previous run may have filed the issue and stopped before writing its
 number in the story. Before filing, look for it:
 
 - **a follow-up** — an open issue with that exact title whose body opens
-  with `Follow-up of QS-<N>`:
+  with `Follow-up of <prefix>-<N>`:
   `gh issue list --state open --search "\"<title>\" in:title" --json number,title,body`
 - **the Iceberg issue** — an open issue whose body holds
   `Supersedes #<N>`, with exactly that number; not by title, which a
