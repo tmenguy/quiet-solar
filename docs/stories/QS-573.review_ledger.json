@@ -154,5 +154,10 @@
       ]
     }
   ],
-  "lane": "feature-factory"
+  "lane": "feature-factory",
+  "closed": {
+    "round": 1,
+    "note": null,
+    "decision": "fixed"
+  }
 }
