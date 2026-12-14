@@ -83,9 +83,12 @@ Behaviour worth knowing:
   tests, and `--quick` — lists every failing test: each `FAILED` and
   `ERROR` line of pytest's short test summary, whole, under its step's
   tag (`[impacted]`, `[extra-tests]`, `[harness]`) and, when the run has a
-  harness side, its side (`[product]`, `[harness]`). It follows the end
-  of pytest's output, which the gate cuts to its last 500 characters.
-  Rerun the ones you work on with `--quick <their node ids>`.
+  harness side, its side (`[product]`, `[harness]`). The list comes after
+  the end of pytest's output and its stderr, which the gate cuts (its
+  last 500 characters; their first 5 lines under `--quick`): a run that
+  writes no summary, such as a conftest that cannot be imported, says
+  why there. Rerun the ones you work on with `--quick <their node ids>`.
+  `--seed-testmon` lists the failing harness tests too.
 - Coverage accumulates across runs, so a re-run that selects no test
   still sees the changed lines covered. It is reset when the testmon
   baseline is rebuilt.

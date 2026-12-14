@@ -2750,6 +2750,12 @@ def _run_impacted_pass(base: str) -> tuple[str, bool]:
     # own `[N/M]` progress suffix instead.
     result = _stream_pytest(_build_testmon_cmd(), total_tests=_LEARN_FROM_STREAM)
     if not result["passed"]:
+        # QS-569 review F-005: pytest's output first, as the extra tests and the harness
+        # run print it: a run that writes no short summary (a conftest that cannot be
+        # imported) has nothing else to say why.
+        for text in (result.get("detail", ""), result.get("stderr", "")):
+            for ln in text.splitlines():
+                _emit("impacted", ln)
         for ln in result.get("failed_ids", []):
             _emit("impacted", ln)
         _emit("impacted", "FAIL (selected tests failed)")
@@ -2888,15 +2894,15 @@ def check_impacted() -> int:
         return 1
 
     paths = _change_set(untracked=True)
-    # QS-547 R11-18: the harness selection is computed once; a change set the
-    # harness run does not take parses nothing.
-    selection = _harness_selection(paths) if _harness_runs(paths) else None
     # QS-569 D2: the checks that run no test come first, both of them, and a
     # failure ends the run there: its fix takes seconds, a new run follows anyway.
     cheap = [*_impacted_cheap_checks(paths), *_impacted_doc_drift(paths)]
     if cheap:
         _emit("impacted", f"FAIL (checks failed: {', '.join(cheap)}; tests not run)")
         return 1
+    # QS-547 R11-18: the harness selection is computed once; a change set the
+    # harness run does not take parses nothing.
+    selection = _harness_selection(paths) if _harness_runs(paths) else None
     failed = [*_impacted_extra_tests(paths, selection)]
     rc = _check_impacted_tail(early_exit_paths=paths, was_incremental=was_incremental)
     # QS-547 D12: the harness run comes after the product tail, whatever it
@@ -3376,6 +3382,9 @@ def _seed_harness(token: str) -> tuple[int | None, str | None]:
         total_tests=count if count is not None else _LEARN_FROM_STREAM,
         env={"TESTMON_DATAFILE": copy.name},
     )
+    # QS-569 review F-003: the failing ids the closing hint tells to rerun.
+    for ln in result.get("failed_ids", []):
+        _emit("seed-testmon", ln)
     rc = result.get("returncode", 0)
     if rc >= 2 or rc < 0:  # a crash, a collection error, or a kill by a signal (review F-001)
         return rc, None

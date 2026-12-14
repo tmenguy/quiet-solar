@@ -3429,7 +3429,11 @@ class TestImpactedCheapChecks:
 
     # --- D4: wiring into check_impacted ---
 
-    _STOP_PATHS = ["custom_components/quiet_solar/const.py", "custom_components/quiet_solar/strings.json"]
+    _STOP_PATHS = [
+        "custom_components/quiet_solar/const.py",
+        "custom_components/quiet_solar/strings.json",
+        "scripts/qs/utils.py",
+    ]
 
     @pytest.mark.parametrize(
         ("failing", "expected", "hints"),
@@ -3451,8 +3455,8 @@ class TestImpactedCheapChecks:
         hints: list[str],
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """QS-569 AC-1: exit 1, no extra test, no tail, no harness run; doc drift runs
-        even when a cheap check failed; the verdict is the LAST line of the output."""
+        """QS-569 AC-1: exit 1, no extra test, no tail, no harness run (nor its selection, review
+        F-002); doc drift runs even when a cheap check failed; the verdict is the LAST line of the output."""
         bad = {
             name: self._res(name, False, detail=f"{name} line 1\n{name} line 2")
             for name in failing
@@ -3467,6 +3471,7 @@ class TestImpactedCheapChecks:
                 _impacted_extra_tests=never,
                 _check_impacted_tail=never,
                 _impacted_harness=never,
+                _harness_selection=never,
                 _change_set=MagicMock(return_value=self._STOP_PATHS),
             ),
             self._checks(**bad),
@@ -7831,6 +7836,7 @@ class TestMainCheckoutSeedMarker:
 
 
 _REAL_SEED_HARNESS = quality_gate._seed_harness
+_SEED_FAILED_ID = "FAILED tests/qs/test_a.py::test_x - AssertionError: boom"
 
 
 class TestSeedHarness:
@@ -7870,7 +7876,7 @@ class TestSeedHarness:
                 conn.execute("UPDATE test_execution SET note = 'both'")
                 conn.commit()
                 conn.close()
-            return {"returncode": harness_rc}
+            return {"returncode": harness_rc, "failed_ids": [_SEED_FAILED_ID] if harness_rc == 1 else []}
 
         return fake, calls
 
@@ -7914,6 +7920,8 @@ class TestSeedHarness:
         assert self._marker()["harness_returncode"] == 1
         err = capsys.readouterr().err
         assert "harness: FAIL (exit 1)" in err and _HINT in err
+        # QS-569 review F-003: the failing ids the hint tells to rerun are printed above it.
+        assert err.index(f"[seed-testmon] {_SEED_FAILED_ID}\n") < err.index(_HINT)
         assert self._leftovers() == []
 
     def test_a_crashed_harness_run_installs_the_product_file(self, capsys: pytest.CaptureFixture[str]) -> None:
@@ -8147,6 +8155,32 @@ class TestFailingTestIds:
         assert _LOG_LINE not in err
         assert err.splitlines()[-len(_SUMMARY_IDS) - 1 :] == [
             *(f"[impacted] {line}" for line in _SUMMARY_IDS),
+            "[impacted] FAIL (selected tests failed)",
+        ]
+
+    def test_a_product_pass_without_a_summary_prints_its_output(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Review F-005/F-006: a run that writes no short summary (a conftest that cannot be imported) still says why."""
+        red = {
+            "passed": False,
+            "returncode": 4,
+            "detail": "no tests ran in 0.01s",
+            "stderr": "ImportError while loading conftest 'tests/conftest.py'.",
+            "failed_ids": [],
+        }
+        with (
+            patch.object(quality_gate, "TESTMON_DATA", tmp_path / ".testmondata"),
+            patch.object(quality_gate, "COVERAGE_XML", tmp_path / "coverage.xml"),
+            patch.object(quality_gate, "_reset_coverage_data"),
+            patch.object(quality_gate, "_build_testmon_cmd", return_value=["pytest"]),
+            patch.object(quality_gate, "_stream_pytest", return_value=red),
+        ):
+            verdict, _ = quality_gate._run_impacted_pass("origin/main")
+        assert verdict == quality_gate._IMPACTED_TESTS_FAILED
+        assert capsys.readouterr().err.splitlines()[-3:] == [
+            "[impacted] no tests ran in 0.01s",
+            "[impacted] ImportError while loading conftest 'tests/conftest.py'.",
             "[impacted] FAIL (selected tests failed)",
         ]
 

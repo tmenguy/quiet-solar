@@ -697,18 +697,6 @@ def test_bound_render_prints_the_task_values(tmp_path: Path, labels: list[str]) 
     assert "--issue 42" in plan
 
 
-@pytest.mark.parametrize(
-    "labels",
-    [["kind:feature", "target:product"], ["kind:bug", "target:product"], ["kind:feature", "target:factory"], []],
-)
-def test_implement_prompts_fit_their_line_budget(tmp_path: Path, labels: list[str]) -> None:
-    """An implement prompt is read whole at every session: 500 lines at most, whatever the lane."""
-    out = _render_real(tmp_path, bound=True, labels=labels)
-    for stem in ("qs-implement-task", "qs-implement-setup-task"):
-        count = len((out / ".claude" / "agents" / f"{stem}.md").read_text().splitlines())
-        assert count <= 500, f"{stem}: {count} lines"
-
-
 _RAW_PYTEST_RULE = (
     "Raw `pytest` runs one test, by its node id, to debug a failure the gate reported "
     "(`pytest <file>::<test> -v`; under `tests/qs` add `--confcutdir=tests/qs`): never a file or a directory."
@@ -718,20 +706,24 @@ _RAW_PYTEST_RULE = (
 @pytest.mark.parametrize(
     "labels",
     [
-        ["kind:bug", "target:product"],
-        ["kind:bug", "target:factory"],
         ["kind:feature", "target:product"],
+        ["kind:bug", "target:product"],
         ["kind:feature", "target:factory"],
+        ["kind:bug", "target:factory"],
         [],
     ],
 )
-def test_implement_prompts_say_raw_pytest_is_one_node_id(tmp_path: Path, labels: list[str]) -> None:
-    """QS-569 AC-6: every implement prompt, every lane, says raw `pytest` is for one test, within its budget."""
+def test_implement_prompts_fit_their_line_budget(tmp_path: Path, labels: list[str]) -> None:
+    """An implement prompt is read whole at every session: 500 lines at most, whatever the lane.
+
+    QS-569 AC-6: each one also says raw `pytest` is for one test, by its node id.
+    """
     out = _render_real(tmp_path, bound=True, labels=labels)
     for stem in ("qs-implement-task", "qs-implement-setup-task"):
         text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
+        count = len(text.splitlines())
+        assert count <= 500, f"{stem}: {count} lines"
         assert _RAW_PYTEST_RULE in " ".join(text.split()), stem
-        assert len(text.splitlines()) <= 500, stem
 
 
 def test_render_with_another_prefix_writes_no_qs(tmp_path: Path, monkeypatch) -> None:
