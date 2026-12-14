@@ -14,6 +14,20 @@
         "F-003": "new",
         "F-004": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "53003f283a79f128dfed3cff578d3593ca96cd7b",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-006": "new",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
     }
   ],
   "findings": [
@@ -67,7 +81,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -82,6 +96,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/_gitrepo.py:35-41"
         }
       ]
     },
@@ -101,7 +121,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -116,6 +136,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/conftest.py:147-153"
         }
       ]
     },
@@ -147,6 +173,74 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/launchers/test_claude_launcher.py:607",
+      "title": "test_no_write_for_non_worktree_path, a guard-2 test, does not run in a sample",
+      "note": "This is not a guard-2 test. Its throwaway directory has no agent file, so guard 1 returns first (claude.py:354-359) and guard 2 never runs. The repo already says so at test_claude_launcher.py:1299-1302, and test_guard_two_rejects_when_agent_file_present_but_no_git (which has in_sample) is the isolated guard-2 test. Even if guard 2 were reached, its .git-is-a-file check (claude.py:178) comes before the cwd-dependent is_worktree call, so in_sample would change nothing here.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/launchers/claude.py:354",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_render_agents.py:582",
+      "title": "test_main_subprocess cannot see user-site packages under the sample's HOME",
+      "note": "Hypothetical: make_sample sets HOME (_sample.py:119) and the subprocess inherits it. But the gate runs venv/bin/python (quality_gate.py:105) and CI installs into its own interpreter, so no project run hits this. test_project_prefix.py already has the same dependency.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
