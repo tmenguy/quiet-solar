@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "50b72b1aaad5d00f94093cc8436bc9e5f6301fc2",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_worktree_setup.py:201",
+      "title": "The marked link test repeats _links_to_main's three link checks",
+      "note": "Duplicates: _links_to_main (test_worktree_setup.py:171-178) runs the same is_symlink / absolute readlink / resolve-to-main checks that lines 202-204 copy out for custom_components/other. Give _links_to_main a pairs parameter that defaults to venv and config/secrets.yaml, and have the marked test call it with the (packages/'other',)*2 pair. The term stays in the marked test, as the story's D3/D6 ask.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_worktree_setup.py:171",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_worktree_setup.py:49",
+      "title": "Two asserts and a new exported GITIGNORE constant do the work of one .gitignore assert",
+      "note": "Simpler: lines 48-49 compare the file with GITIGNORE, then GITIGNORE with the literal. One assert does the same: the file's text == the literal. GITIGNORE (_gitrepo.py:26) has no other user, so it can go back inline in _TRACKED and the import can go. The AC-5 exact-text check is unchanged.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_worktree_setup.py:48",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/worktree-setup.sh:472",
+      "title": "Pre-existing: a dangling symlink at the link's target makes ln -s fail under set -e",
+      "note": "Hypothetical: no real run leaves a dangling link at the target (worktree-setup.sh:471-474). This predates the PR, and the new mkdir -p does not change it. To decide: leave it as is, or open a follow-up that removes a dangling link (-L and not -e) before ln -s.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_worktree_setup.py:181",
+      "title": "The package link is checked only at the default worktree location",
+      "note": "Coverage only. The mkdir -p builds its path from the same $target as ln -s, so no worktree depth makes it fail.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
