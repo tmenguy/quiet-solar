@@ -20,7 +20,7 @@ import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
 from tests.qs._sample import SAMPLE_NAMES, SAMPLE_SETTINGS
-from tests.qs.conftest import FakeClaude, git_commit_all, write_settings
+from tests.qs.conftest import FakeClaude, write_settings
 
 SID = "aaaa1111"
 FULL = f"{SID}-394c-4003-8f18-00aa9692ed24"
@@ -106,12 +106,12 @@ class Guard:
 
 @pytest.fixture
 def guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Guard:
-    """The task's worktree carries the sample's tracked settings: the script run as a subprocess reads them."""
+    """The task's worktree carries the sample's ``.qs/settings.json`` (read from disk, no commit): the script run as a
+    subprocess reads them."""
     project = tmp_path / "repo-worktrees" / SAMPLE_NAMES.branch(42)
     project.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(project)], check=True)
     write_settings(project, SAMPLE_SETTINGS)
-    git_commit_all(project)
     return Guard(project, monkeypatch)
 
 

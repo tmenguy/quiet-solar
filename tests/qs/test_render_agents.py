@@ -608,6 +608,11 @@ def test_registry_invariants() -> None:
 # ---------------------------------------------------------------------------
 
 
+def _leaks(texts: dict[str, str]) -> dict[str, list[str]]:
+    """The rendered agents that leak a prefix (``leaked_prefixes``, no exemption), each with what it leaks."""
+    return {name: found for name, text in texts.items() if (found := leaked_prefixes(text, exempt=False))}
+
+
 def _render_real(tmp_path: Path, *, bound: bool, labels: list[str] | None = None, issue: int = 42, names=None) -> Path:
     if bound and labels is not None:
         out = tmp_path / ("bound-" + "-".join(lbl.replace(":", "_") for lbl in labels))
@@ -724,11 +729,7 @@ def test_render_with_another_prefix_writes_no_qs(tmp_path: Path, monkeypatch) ->
         agents = _render_real(tmp_path, bound=bound, issue=7, names=zz) / ".claude" / "agents"
         texts = {f.name: f.read_text() for f in agents.glob("*.md")}
         assert texts
-        assert {
-            name: leaked_prefixes(text, exempt=False)
-            for name, text in texts.items()
-            if leaked_prefixes(text, exempt=False)
-        } == {}
+        assert _leaks(texts) == {}
         assert "the ZZ pipeline" in texts["qs-create-plan.md"]
         assert "ZZ_FINDINGS" in texts["qs-implement-setup-task.md"]
         plans[bound] = texts["qs-create-plan.md"]
@@ -753,9 +754,7 @@ def test_every_lane_renders_no_qs_with_another_prefix(tmp_path: Path, monkeypatc
     agents = _render_real(tmp_path, bound=True, labels=labels, issue=7, names=task_names.TaskNames("ZZ"))
     texts = {f.name: f.read_text() for f in (agents / ".claude" / "agents").glob("*.md")}
     assert texts
-    assert {
-        name: leaked_prefixes(text, exempt=False) for name, text in texts.items() if leaked_prefixes(text, exempt=False)
-    } == {}
+    assert _leaks(texts) == {}
 
 
 def test_a_failed_lookup_renders_no_qs_with_another_prefix(tmp_path: Path, monkeypatch) -> None:
@@ -768,9 +767,7 @@ def test_a_failed_lookup_renders_no_qs_with_another_prefix(tmp_path: Path, monke
     r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
     texts = {f.name: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
     assert texts
-    assert {
-        name: leaked_prefixes(text, exempt=False) for name, text in texts.items() if leaked_prefixes(text, exempt=False)
-    } == {}
+    assert _leaks(texts) == {}
 
 
 def test_leaked_prefixes_bites_through_the_renderer(tmp_path: Path) -> None:
@@ -959,9 +956,7 @@ def test_the_render_reads_the_prefix_of_the_work_dirs_project(git_main: Path, tm
     out = tmp_path / "out"
     r.render_all(work, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
     texts = {f.name: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
-    assert {
-        name: leaked_prefixes(text, exempt=False) for name, text in texts.items() if leaked_prefixes(text, exempt=False)
-    } == {}
+    assert _leaks(texts) == {}
     plan = texts["qs-create-plan.md"]
     assert "ZZ_7" in plan
     assert "docs/stories/ZZ-7.story.md" in plan

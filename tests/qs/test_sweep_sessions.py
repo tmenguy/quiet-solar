@@ -11,7 +11,7 @@ import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
 from tests.qs._sample import SAMPLE_SETTINGS
-from tests.qs.conftest import FakeClaude, git_commit_all, write_settings
+from tests.qs.conftest import FakeClaude, write_settings
 
 SCRIPT = HARNESS_SCRIPTS / "sweep_sessions.py"
 
@@ -37,12 +37,12 @@ def _main(cwd: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixt
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """A main checkout with the sample's tracked settings: the script run as a child process reads them too."""
+    """A main checkout with the sample's ``.qs/settings.json`` (read from disk, no commit): the script run as a child
+    process reads them too."""
     main = tmp_path / "repo"
     main.mkdir()
     subprocess.run(["git", "init", "-q", str(main)], check=True)
     write_settings(main, SAMPLE_SETTINGS)
-    git_commit_all(main)
     (main / "sub").mkdir()
     return main
 
