@@ -28,6 +28,17 @@
         "F-001": "resolved",
         "F-002": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "0fbd3df2b4f990db93c854a2a53d70f05c730c0f",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "resolved"
+      }
     }
   ],
   "findings": [
@@ -201,7 +212,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -216,6 +227,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix: document only — the story's blast radius and D5 state that the estimate can stay frozen in estimation mode for a charger with no power sensor at all"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-564.story.md:180-186"
         }
       ]
     },
