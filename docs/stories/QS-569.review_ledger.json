@@ -1,0 +1,297 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "6c6572586741e28c5b8978ad27b9d858ef995e0d",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_render_agents.py:728",
+      "title": "The new raw-pytest render test duplicates the line-budget test",
+      "note": "Duplicates: test_implement_prompts_fit_their_line_budget (tests/qs/test_render_agents.py:700-709) already renders qs-implement-task and qs-implement-setup-task for each lane and asserts <= 500 lines. The new test (728-734) renders them again and repeats that assertion. The only difference is the kind:bug/target:factory lane. Fix: add [\"kind:bug\", \"target:factory\"] to the old test's parametrize, assert _RAW_PYTEST_RULE in its loop, and delete the new test. AC-6 still holds, and each lane is rendered once.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_render_agents.py:704",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:2893",
+      "title": "The harness selection is computed before the new stop and wasted on a cheap failure",
+      "note": "Cheaper: move `selection = _harness_selection(paths) if _harness_runs(paths) else None` (line 2893) below the `if cheap: ... return 1` block (2896-2899). _impacted_cheap_checks and _impacted_doc_drift take only `paths`, and _harness_selection only reads the tree, so the result is the same. The selection is still computed once (R11-18), for _impacted_extra_tests and _impacted_harness.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:2893",
+      "reproduces_when": "--impacted on a change set with a scripts/qs/*.py file where ruff, mypy, translations or doc drift fails: _harness_selection -> _subprocess_closure_tests (quality_gate.py:1976-1978, 1894-1927) parses every scripts/qs and tests/qs module, and then the run returns 1 at line 2899 without using the selection",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:3478",
+      "title": "[discuss] --seed-testmon prints the new hint, but no failing ids to rerun",
+      "note": "Decision: D7 assumes that the seed's ids 'may be cut', but the seed prints none, so its 'rerun the failing ones: --quick <their node ids>' gives nothing to rerun. The old hint gave a runnable command. The code matches the contract, which fixes the hint text and has --seed-testmon print it, while D4 keeps the seed's output out of scope. Options: (a) print the seed's failed_ids above the hint, which changes the seed's output, out of scope under D4; (b) give the seed its own hint naming --quick tests/qs, which changes the hint contract for that place; (c) leave it as it is.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:3374",
+      "reproduces_when": "python scripts/qs/quality_gate.py --seed-testmon with one tests/qs test failing: _seed_harness reads only result['returncode'] (3379), seed_testmon prints 'harness: FAIL (exit 1)' and the hint (3477-3478), and no pytest output or id appears",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: print the seed's failing ids above the hint"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/workflow/quality-gate.md:82",
+      "title": "The doc's failing-id bullet promises a 500-character tail the product pass never prints",
+      "note": "The durable doc that AC-7 writes says something false: the bullet says the ids follow pytest's output 'cut to its last 500 characters', but the [impacted] product pass prints no pytest output and --quick shows only 5 lines of the tail. The fix is to reword the sentence for each place. This depends on C-5/C-6: if the product pass starts printing detail and stderr, the sentence is true for that step.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/quality-gate.md:86",
+      "reproduces_when": "a failing product testmon pass under --impacted: _run_impacted_pass (quality_gate.py:2752-2755) prints only the [impacted] id lines and 'FAIL (selected tests failed)', with no 500-character tail; --quick prints only the first 5 lines of the tail (quality_gate.py:994-999)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:2751",
+      "title": "[discuss] A failed product pass with no short summary prints nothing from pytest",
+      "note": "Same problem as C-6. The product pass has never printed result['detail'] or result['stderr'], so a run that ends without a short summary still says nothing about its cause. D10 keeps today's output, but its reasoning ('the tail also carries ... a crash, a collection traceback') assumes a tail that this step does not print. Decision: (a) print detail and stderr in _run_impacted_pass, as the extra tests and the harness run do (this also makes C-4's sentence true); (b) leave it out of scope and only reword the doc (C-4).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:2752",
+      "reproduces_when": "tests/conftest.py raises at import (pytest exits 4 with 'ImportError while loading conftest' on stderr), or a plugin errors inside pytest (exit 3), and --impacted runs on a change set with a .py file: failed_ids is [] (_failed_id_lines finds no summary separator) and only '[impacted] FAIL (selected tests failed)' is printed",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: print the tail and stderr in the product pass"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/quality_gate.py:2751",
+      "title": "[discuss] Pre-existing: the product testmon pass prints no pytest output on failure",
+      "note": "Pre-existing (story Problem 2: the product pass prints only its FAIL line). This PR adds ids only for runs that reach pytest's short summary. Same finding as C-5. Decision: fix it here by printing detail and stderr in _run_impacted_pass, or leave it for a follow-up issue.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:2752",
+      "reproduces_when": "tests/conftest.py raises at import and --impacted runs on a change set with a .py file: the product pass prints only '[impacted] FAIL (selected tests failed)'",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix here, with the F-005 change"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/quality_gate.py:688",
+      "title": "A parametrized node id pasted unquoted fails in zsh",
+      "note": "Harmless: zsh stops with 'no matches found' before anything runs, nothing is lost, and quoting the id fixes it. Optionally write '<node id>' quoted in the hint and in the template sentence.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/quality_gate.py:688",
+      "reproduces_when": "an agent in zsh pastes a printed parametrized id such as tests/qs/test_render_agents.py::test_x[labels0] unquoted into --quick or pytest <node id> --confcutdir=tests/qs",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/quality_gate.py:670",
+      "title": "Hypothetical: with PY_COLORS=1 or FORCE_COLOR=1 no failing id is printed",
+      "note": "Hypothetical: only a color-forcing variable makes pytest put ANSI codes before the summary separator, and the gate's environments set none. If it ever matters, strip ANSI codes in _failed_id_lines as _clean_pytest_line does.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ]
+}
