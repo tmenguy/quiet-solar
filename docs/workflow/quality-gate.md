@@ -252,13 +252,30 @@ should read the settings fails a test. The leak checks look for the
 sample's prefix and for the default prefix (`task_names.PROJECT_PREFIX`),
 through `leaked_prefixes` of `tests/qs/test_task_names.py`.
 
+Five scripts hard-code this installation's product: the product list
+of `targets.py`, the tracked prefix of `check_doc_drift.py`, the
+product prefix of `finish_task.py`, the manifest path of `release.py`
+(`MANIFEST`) and the package link of `scripts/worktree-setup.sh`. A
+test of a script's logic over one of the first four requests the
+`sample_product` fixture (`tests/qs/conftest.py`, not autouse), which
+gives the script the sample's product, `src/sample/`, until the test
+ends, and does nothing in a test marked `default_prefix_values`. A
+test that runs a script as a subprocess, which no patch reaches, reads
+the value from the script when it needs a product path. Outside the
+marked tests, no module of `tests/qs/` writes a product path or name.
+
 **`default_prefix_values`.** A test, a parametrize case or a module
-whose subject is the harness's default prefix, or a name that holds it
-(the session variable's exemption), and that writes it as a literal,
-carries this marker: on the function, on the case
-(`pytest.param(…, marks=…)`) or as a module-level `pytestmark`. A test
-that only reads `task_names.PROJECT_PREFIX`, to compare with it or to
-look for its leak, stays unmarked.
+whose subject is a value the harness hard-codes for this installation,
+and that writes it as a literal, carries this marker: the harness's
+default prefix, a name that holds it (the session variable's
+exemption), or one of the five product values above. It goes on the
+function, on the case (`pytest.param(…, marks=…)`) or as a module-level
+`pytestmark`. Each product value keeps one marked test that runs the
+script's logic on the real value, unpatched; the tracked prefix of
+`check_doc_drift.py` is pinned outside `tests/qs`, by the real checker
+on a real change set (`tests/test_quality_gate.py`). A test that only
+reads `task_names.PROJECT_PREFIX`, or a script's value, to compare
+with it or to look for its leak, stays unmarked.
 
 ## CI
 

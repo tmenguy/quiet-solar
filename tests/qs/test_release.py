@@ -10,6 +10,10 @@ from typing import Any
 
 import pytest
 
+from tests.qs._sample import SAMPLE_PRODUCT
+
+pytestmark = pytest.mark.usefixtures("sample_product")
+
 _SHA = "a" * 40
 
 
@@ -66,7 +70,7 @@ def _run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, repo: FakeRepo, argv: 
     import release
     import render_agents
 
-    manifest = tmp_path / "custom_components" / "quiet_solar" / "manifest.json"
+    manifest = tmp_path / release.MANIFEST
     manifest.parent.mkdir(parents=True, exist_ok=True)
     manifest.write_text('{"version": "old"}')
     monkeypatch.setattr(release, "run_git", repo.git)
@@ -165,7 +169,7 @@ def test_release_publishes_and_checks_the_remote(
     assert out["status"] == "released"
     assert out["checks"] == {"tag_on_origin": True, "main_on_origin": "same", "workflow": "passed"}
     assert repo.calls.index(("push", "origin", "main")) < repo.calls.index(("push", "origin", tag))
-    assert tag.lstrip("v") in (tmp_path / "custom_components" / "quiet_solar" / "manifest.json").read_text()
+    assert tag.lstrip("v") in (tmp_path / SAMPLE_PRODUCT / "manifest.json").read_text()
 
 
 def test_a_second_release_of_the_day_gets_the_next_index(
@@ -193,6 +197,19 @@ def test_a_failed_push_reports_the_state(
     out = _out(capsys)
     assert out["error"] == f"git push origin {tag} failed"
     assert set(out["state"]) == {"status", "unpushed", "local_tag", "remote_tag"}
+
+
+@pytest.mark.default_prefix_values
+def test_the_manifest_bumped_is_the_installations(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """QS-573 D3: unpatched, the release bumps this installation's manifest under the main checkout."""
+    import release
+
+    manifest = tmp_path / "custom_components" / "quiet_solar" / "manifest.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text('{"domain": "x", "version": "old"}')
+    monkeypatch.setattr(release, "get_main_worktree", lambda: tmp_path)
+    assert release.bump_manifest("2026.12.14.0") == manifest
+    assert json.loads(manifest.read_text()) == {"domain": "x", "version": "2026.12.14.0"}
 
 
 @pytest.mark.parametrize(

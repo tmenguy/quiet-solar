@@ -4,9 +4,9 @@
 ``origin`` on the base ``trunk``, its clone, the sample's settings, product
 and git identity, git isolated in ``Repo.env`` and in the process
 environment) and adds, tracked, a copy of ``scripts/worktree-setup.sh`` and a
-``custom_components/quiet_solar`` package; then the untracked seed sources
-``venv/``, ``config/<x>``, ``custom_components/<other>/``, ``.mypy_cache/``
-and ``.testmondata``.
+``.gitignore``; then the untracked seed sources ``venv/``, ``config/<x>``,
+``.mypy_cache/`` and ``.testmondata``. A test of the script's link of an
+untracked package builds the package on top of it.
 """
 
 from __future__ import annotations
@@ -23,12 +23,10 @@ from tests.qs._sample import SAMPLE_BASE, Sample, make_sample
 
 BASH = "/bin/bash" if Path("/bin/bash").exists() else (shutil.which("bash") or "bash")
 
-# The worktree script links each untracked ``custom_components/<name>`` into a worktree's ``custom_components/``
-# without creating it: only a tracked file under ``custom_components/`` makes it exist there (QS-557 D5).
+GITIGNORE = "venv\nvenv/\nconfig/\n.mypy_cache/\n.testmondata\n__pycache__/\n"
 _TRACKED = {
     "scripts/worktree-setup.sh": WORKTREE_SETUP.read_text(encoding="utf-8"),
-    "custom_components/quiet_solar/__init__.py": '"""qs."""\n',
-    ".gitignore": "venv\nvenv/\nconfig/\n.mypy_cache/\n.testmondata\ncustom_components/other\n__pycache__/\n",
+    ".gitignore": GITIGNORE,
 }
 
 
@@ -59,7 +57,7 @@ class Repo(Sample):
 
 
 def make_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
-    """The sample under ``tmp_path``, plus the tracked script and package, pushed; untracked seed sources."""
+    """The sample under ``tmp_path``, plus the tracked script and ``.gitignore``, pushed; untracked seed sources."""
     sample = make_sample(tmp_path, monkeypatch, files=_TRACKED)
     repo = Repo(root=sample.root, origin=sample.origin, main=sample.main, env=sample.env, settings=sample.settings)
     clone = repo.clone
@@ -69,8 +67,6 @@ def make_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
     (clone / "venv" / "bin" / "python").write_text("#!/bin/sh\nexit 0\n")
     (clone / "config").mkdir()
     (clone / "config" / "secrets.yaml").write_text("x: 1\n")
-    (clone / "custom_components" / "other").mkdir()
-    (clone / "custom_components" / "other" / "__init__.py").write_text("")
     (clone / ".mypy_cache").mkdir()
     (clone / ".mypy_cache" / "cache.json").write_text("{}")
     (clone / ".testmondata").write_text("testmon")

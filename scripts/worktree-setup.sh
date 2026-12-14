@@ -469,6 +469,8 @@ if [ -d "${MAIN_DIR}/custom_components" ]; then
         name="$(basename "$dir")"
         target="${WORKTREE_DIR}/custom_components/${name}"
         if [ "$name" != "quiet_solar" ] && [ "$name" != "__pycache__" ] && [ ! -e "$target" ]; then
+            # With no tracked package, the checkout has no such directory yet.
+            mkdir -p "$(dirname "$target")"
             ln -s "${MAIN_DIR}/custom_components/${name}" "$target"
             echo "Symlinked custom_components/${name}"
         fi

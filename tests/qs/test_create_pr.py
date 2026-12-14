@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from tests.qs._sample import SAMPLE_NAMES
+from tests.qs._sample import SAMPLE_NAMES, SAMPLE_PRODUCT
 
 PR_URL = "https://github.com/tmenguy/quiet-solar/pull/99\n"
 
@@ -25,6 +25,8 @@ GIT_DIFF = ["git", "diff", "--name-only"]
 GH_PR_LIST = ["gh", "pr", "list"]
 GH_PR_CREATE = ["gh", "pr", "create"]
 GH_ISSUE_VIEW = ["gh", "issue", "view"]
+# A product file of the sample: classified `product` under the `sample_product` fixture.
+PRODUCT_FILE = f"{SAMPLE_PRODUCT}/module.py"
 
 
 def _make_fake_run(
@@ -167,13 +169,14 @@ def test_body_never_adds_refs(
     assert json.loads(capsys.readouterr().out)["pr_number"] == 99
 
 
+@pytest.mark.usefixtures("sample_product")
 def test_crossing_diff_injects_lane_note(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     fake_run, seen = _make_fake_run(
         issue_body="",
         issue_labels=["kind:feature", "target:factory"],
         changed_files=[
             "scripts/qs/targets.py",
-            "custom_components/quiet_solar/solver.py",
+            PRODUCT_FILE,
             "tests/test_solver.py",
             "docs/stories/SMP-42.story.md",  # neutral — never listed
         ],
@@ -182,21 +185,23 @@ def test_crossing_diff_injects_lane_note(monkeypatch: pytest.MonkeyPatch, capsys
     body = _created_body(seen)
     assert "## Lane note" in body
     assert body.startswith(_expected_plain_body().split("---")[0] + "## Lane note\n")
-    assert "custom_components/quiet_solar/solver.py" in body
+    assert PRODUCT_FILE in body
     assert "tests/test_solver.py" in body
     assert "docs/stories/SMP-42.story.md" not in body.split("## Lane note")[1]  # the story line is above
 
 
+@pytest.mark.usefixtures("sample_product")
 def test_no_crossing_means_no_lane_note(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     fake_run, seen = _make_fake_run(
         issue_body="",
         issue_labels=["kind:bug", "target:product"],
-        changed_files=["custom_components/quiet_solar/solver.py", "tests/test_solver.py"],
+        changed_files=[PRODUCT_FILE, "tests/test_solver.py"],
     )
     _run_main(monkeypatch, fake_run)
     assert "## Lane note" not in _created_body(seen)
 
 
+@pytest.mark.usefixtures("sample_product")
 def test_null_labels_degrade_to_no_lane_note(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -205,7 +210,7 @@ def test_null_labels_degrade_to_no_lane_note(
     otherwise intact."""
     fake_run, seen = _make_fake_run(
         null_labels=True,
-        changed_files=["custom_components/quiet_solar/solver.py"],
+        changed_files=[PRODUCT_FILE],
     )
     _run_main(monkeypatch, fake_run)
     body = _created_body(seen)
@@ -250,13 +255,14 @@ def test_non_dict_issue_json_stops_before_the_push(
     assert not any(cmd[:3] in (GIT_PUSH, GH_PR_CREATE) for cmd in seen)
 
 
+@pytest.mark.usefixtures("sample_product")
 def test_issue_view_failure_stops_before_the_push(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """QS-540 D16, AC-7: a failing ``gh issue view`` leaves the task's base unknown: exit 2, nothing pushed."""
     fake_run, seen = _make_fake_run(
         issue_view_rc=1,
-        changed_files=["custom_components/quiet_solar/solver.py"],
+        changed_files=[PRODUCT_FILE],
     )
     with pytest.raises(SystemExit) as exc:
         _run_main(monkeypatch, fake_run)

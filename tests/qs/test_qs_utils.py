@@ -10,6 +10,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
+from tests.qs._sample import SAMPLE_PRODUCT
 
 # Add scripts/qs to path so we can import utils
 sys.path.insert(0, str(HARNESS_SCRIPTS))
@@ -67,12 +68,12 @@ def test_get_changed_files_success(monkeypatch):
 
     def fake_run(cmd, **kwargs):
         result = MagicMock(returncode=0, stderr="")
-        result.stdout = "custom_components/quiet_solar/foo.py\ntests/test_foo.py\n"
+        result.stdout = f"{SAMPLE_PRODUCT}/foo.py\ntests/test_foo.py\n"
         return result
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     result = get_changed_files("trunk")
-    assert result == ["custom_components/quiet_solar/foo.py", "tests/test_foo.py"]
+    assert result == [f"{SAMPLE_PRODUCT}/foo.py", "tests/test_foo.py"]
 
 
 def test_get_changed_files_diffs_against_the_base_on_origin(monkeypatch):

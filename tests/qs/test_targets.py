@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import pytest
 
+from tests.qs._sample import SAMPLE_PRODUCT
+
 
 @pytest.fixture(name="targets")
 def targets_fixture():
@@ -49,8 +51,12 @@ def targets_fixture():
         ("requirements.txt", "factory"),
         ("requirements_test.txt", "factory"),
         # --- product prefixes ---
-        ("custom_components/quiet_solar/solver.py", "product"),
-        ("custom_components/quiet_solar/ui/dashboard.py", "product"),
+        (f"{SAMPLE_PRODUCT}/module.py", "product"),
+        # this installation's package directory, unpatched (QS-573 D3)
+        pytest.param("custom_components/quiet_solar/solver.py", "product", marks=pytest.mark.default_prefix_values),
+        pytest.param(
+            "custom_components/quiet_solar/ui/dashboard.py", "product", marks=pytest.mark.default_prefix_values
+        ),
         ("tests/test_solver.py", "product"),
         ("tests/ha_tests/test_home.py", "product"),
         ("docs/agents/concepts/solver.md", "product"),
@@ -72,6 +78,7 @@ def targets_fixture():
         ("somewhere/README.md", "unknown"),
     ],
 )
+@pytest.mark.usefixtures("sample_product")
 def test_classify(targets, path: str, expected: str) -> None:
     assert targets.classify(path) == expected
 
@@ -245,12 +252,13 @@ def test_validate_declaration_non_canonical_value_remediation_converges(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("sample_product")
 def test_main_classifies_paths(targets, capsys: pytest.CaptureFixture[str]) -> None:
-    targets.main(["scripts/qs/targets.py", "custom_components/x.py", "mystery.bin"])
+    targets.main(["scripts/qs/targets.py", f"{SAMPLE_PRODUCT}/x.py", "mystery.bin"])
     out = capsys.readouterr().out.splitlines()
     assert out == [
         "factory\tscripts/qs/targets.py",
-        "product\tcustom_components/x.py",
+        f"product\t{SAMPLE_PRODUCT}/x.py",
         "unknown\tmystery.bin",
     ]
 
