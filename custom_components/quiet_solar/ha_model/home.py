@@ -2223,6 +2223,11 @@ class QSHome(QSDynamicGroup):
                 if isinstance(device, HADeviceMixin):
                     device.root_device_post_home_init(time)
 
+        # A person's prediction reads the other persons' histories (QS-565
+        # home threshold): refresh it once every person is restored.
+        for person in self._persons:
+            person.update_person_forecast(time, force_update=True)
+
         for device in self._all_devices:
             try:
                 await device.update_states(time)

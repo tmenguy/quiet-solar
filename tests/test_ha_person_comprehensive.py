@@ -299,13 +299,14 @@ class TestQSPersonForecast:
         prev_saturday = datetime.datetime(2024, 6, 8, 0, 0, 0, tzinfo=pytz.UTC)
         leave_saturday = datetime.datetime(2024, 6, 8, 9, 0, 0, tzinfo=pytz.UTC)
 
-        person.add_to_mileage_history(prev_saturday, 100.0, leave_saturday)
+        # Under the 80 km home-threshold floor: a lone record above it is an outlier (QS-565).
+        person.add_to_mileage_history(prev_saturday, 60.0, leave_saturday)
 
         leave_time, mileage = person._compute_person_next_need(current)
 
         # Should predict based on Saturday data (if today is before the predicted leave time)
         # Leave time would be 9:00 AM which is after 6:00 AM
-        assert mileage == 100.0
+        assert mileage == 60.0
 
     def test_update_person_forecast_caching(self, create_person):
         """Test update_person_forecast uses caching."""

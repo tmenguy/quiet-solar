@@ -491,11 +491,13 @@ PERSON_HISTORY_BACKFILL_DAYS = 30  # boot-time recorder backfill depth in days
 
 # Outlier-resistant trip prediction tunables (defaults chosen in planning, not
 # user-validated — see docs/agents/concepts/person-trip-prediction.md).
-PERSON_MILEAGE_OUTLIER_FACTOR = 2.5
-PERSON_MILEAGE_OUTLIER_MIN_KM = 100.0
+PERSON_MILEAGE_OUTLIER_FACTOR = 2.0
+PERSON_MILEAGE_OUTLIER_MIN_KM = 80.0
 PERSON_MILEAGE_RECURRENCE_WINDOW_DAYS = 21
 PERSON_MILEAGE_RECURRENCE_TOLERANCE = 0.2
 PERSON_MILEAGE_MIN_SAMPLES_FOR_OUTLIER_DETECTION = 4
+# Records (all weekdays) another person needs to count in the home threshold.
+PERSON_MILEAGE_MIN_RECORDS_FOR_HOME_THRESHOLD = 5
 PERSON_MILEAGE_NUM_GOOD_SAMPLES = 2
 
 PERSON_NOTIFY_REASON_DAILY_CHARGER_CONSTRAINTS = "charger_constraints"
