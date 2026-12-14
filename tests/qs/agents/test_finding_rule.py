@@ -118,10 +118,17 @@ def test_the_verifier_sees_the_users_rejection_past_a_default_skip() -> None:
     """Review F-005: a re-raise that triage skipped by default keeps the user's earlier rejection.
 
     ``review_ledger._resolve`` treats a re-raise of such a finding as a flip-flop; the verifier, which
-    proposes the relation, reads the same `history`.
+    proposes the relation, reads the same `history` — whatever the region, since the default skip
+    usually leaves the file untouched.
     """
     text = (agents_dir() / "qs-review-finding-verifier.md").read_text(encoding="utf-8")
     relations = collapsed(section(text, "5. **Relations**", "6. **Dropped findings.**"))
     _in = relations[relations.index("`FLIP-FLOP` —") : relations.index("a `REFUTED` finding relates")]
-    for fragment in ("`rejected_by: default-skip`", "`history`", "`user: …`", "any other `default-skip`"):
+    for fragment in (
+        "`rejected_by: default-skip`",
+        "`history`",
+        "`user: …`",
+        "whatever the region",
+        "any other `default-skip`",
+    ):
         assert fragment in _in, fragment

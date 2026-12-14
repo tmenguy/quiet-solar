@@ -2968,7 +2968,7 @@ def test_a_default_skip_keeps_the_users_rejection(led: Ledger, needs_user: bool)
         {"id": "F-001", "bucket": "Nice-to-have", "to": "rejected", "by": "default-skip"}
     ]
     led.ok("close-round")
-    _commit(led.repo, "a.py", "three\n")
+    _commit(led.repo, "b.py", "elsewhere\n")  # the default skip leaves a.py untouched
     led.start()
     added = led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001")]))
     assert added["findings"]["C-1"]["id"] == "F-001"
