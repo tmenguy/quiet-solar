@@ -1,5 +1,5 @@
 ---
-description: Propose the lane and a short name in one question, then create the GitHub issue + feature branch QS_<N> + worktree and start the next phase's session. `--auto` sets up the most recently unblocked issue; an open or abandoned blocker stops the setup.
+description: Propose the lane and a short name in one question, then create the GitHub issue + feature branch <prefix>_<N> + worktree and start the next phase's session. `--auto` sets up the most recently unblocked issue; an open or abandoned blocker stops the setup.
 ---
 
 Set a task up from the main checkout. For a dedicated session, run

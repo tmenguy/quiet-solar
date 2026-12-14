@@ -1,11 +1,11 @@
 # Workflow overview
 
-Quiet Solar is developed through a pipeline of phases. Each phase is an
-agent, rendered for the task's worktree from a template (see
-[agent-templates.md](agent-templates.md)). A task runs in two sessions
-the pipeline starts, the planner's and the implement agent's, and the
-user drives it with buttons: setup proposes the lane and a short name
-and, on yes, starts the plan session; the plan ends on its finalize,
+A project that uses the method is developed through a pipeline of
+phases. Each phase is an agent, rendered for the task's worktree from a
+template (see [agent-templates.md](agent-templates.md)). A task runs in
+two sessions the pipeline starts, the planner's and the implement
+agent's, and the user drives it with buttons: setup proposes the lane
+and a short name and, on yes, starts the plan session; the plan ends on its finalize,
 which starts the implem session; the implementation ends on "Finish the task?", and the finish
 runs inside the implement session. A started session runs in the
 background with Remote Control on: it is in the desktop app's sidebar
@@ -27,7 +27,7 @@ flowchart TB
         diag["diagnose-task<br/>root cause · red-test spec<br/>✋ evidence · decisions · next step · alignment check"]
     end
 
-    impl["implement-task / implement-setup-task<br/>TDD · --impacted gate · PR · review loop<br/>✋ review decisions · round cap · follow-up offer"]
+    impl["implement-task / implement-setup-task<br/>tests · --impacted gate · PR · review loop<br/>✋ review decisions · round cap · follow-up offer"]
     fin["finish-task · sub-agent of the implement session<br/>waits for CI · merges when green (if a PR is open) · worktree and sessions cleanup<br/>what this merge unblocked<br/>✋ the yes to Finish the task? authorizes the merge"]
     rel["release · main checkout<br/>✋ confirm the dry run"]
 

@@ -41,7 +41,7 @@ summary or the `is:blocked` search, which lag after a write.
 ## Follow-ups
 
 - Nothing is filed without the user's yes.
-- A follow-up's body opens with `Follow-up of QS-<N>`, then
+- A follow-up's body opens with `Follow-up of <prefix>-<N>`, then
   `## Why this exists`, `## Scope`, `## Done when`: it must make sense on
   its own, months later.
 - The implement agents offer their follow-ups at the end of the review

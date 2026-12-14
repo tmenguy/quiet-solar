@@ -18,7 +18,7 @@ Rendering prints the task's fixed facts (issue, branch, worktree, story
 path, lane) into the orchestrators, so a session starts oriented and the
 model never substitutes them itself. Values that change during the task
 come from `python scripts/qs/context.py` at runtime. Outside a task branch
-the facts render as placeholders (`<N>`, `QS_<N>`, `<worktree>`).
+the facts render as placeholders (`<N>`, `<prefix>_<N>`, `<worktree>`).
 
 ## Render variables
 
@@ -37,14 +37,14 @@ for each agent (its `model` replaces the context's override). A
 | `facts_state` | `bound`, `unbound`, or `lookup_failed` (the issue's labels could not be read) |
 | `phase_words` | the word of each phase in session titles and setup's question, by phase name |
 | `task_issue` | the issue number; placeholder `<N>` |
-| `task_branch` | the task branch, `QS_519`; placeholder `QS_<N>` |
+| `task_branch` | the task branch, `AB_519`; placeholder `<prefix>_<N>` |
 | `task_worktree` | the worktree path; placeholder `<worktree>` |
-| `task_story` | the story path, `docs/stories/QS-519.story.md`; placeholder with `<N>` |
-| `task_ref` | the task's reference, `QS-519`, as in commit subjects and PR titles; placeholder `QS-<N>` |
-| `task_ledger` | the review ledger path, `docs/stories/QS-519.review_ledger.json`; placeholder with `<N>` |
-| `task_review_record` | the plan-review record path, `docs/stories/QS-519.plan-review.md`; placeholder with `<N>` |
-| `project_prefix` | the project's prefix (`project_prefix` of `.qs/settings.json`, `QS` here): the name of the pipeline, and of heredoc markers (`[[ project_prefix ]]_LEDGER`) |
-| `branch_form`, `ref_form` | the placeholders `<prefix>_<N>` and `<prefix>-<N>` built from the project's prefix (`QS_<N>`, `QS-<N>` here), for prose about any task |
+| `task_story` | the story path, `docs/stories/AB-519.story.md`; placeholder with `<N>` |
+| `task_ref` | the task's reference, `AB-519`, as in commit subjects and PR titles; placeholder `<prefix>-<N>` |
+| `task_ledger` | the review ledger path, `docs/stories/AB-519.review_ledger.json`; placeholder with `<N>` |
+| `task_review_record` | the plan-review record path, `docs/stories/AB-519.plan-review.md`; placeholder with `<N>` |
+| `project_prefix` | the project's prefix (`project_prefix` of `.qs/settings.json`, `AB` in these examples): the name of the pipeline, and of heredoc markers (`[[ project_prefix ]]_LEDGER`) |
+| `branch_form`, `ref_form` | the placeholders `<prefix>_<N>` and `<prefix>-<N>` built from the project's prefix (`AB_<N>`, `AB-<N>` in these examples), for prose about any task |
 | `parent_story_form` | `docs/stories/<prefix>-<parent>.story.md`, from the project's prefix |
 | `base_branch` | the task's base branch (QS-540): the bound task's `base:<branch>` label, else the project's setting `base_branch` (`main` here); the setting when the render is unbound or the labels could not be read. A template never writes `main` itself ([project-settings.md](project-settings.md)) |
 | `base_ref` | `origin/<base_branch>`, for the diffs and the reads of the base |
@@ -54,20 +54,14 @@ for each agent (its `model` replaces the context's override). A
 | `orchestrator`, `lane_aware` | whether the agent is a phase's orchestrator, and whether its protocol varies by lane |
 
 A template never writes the project's prefix: every task name comes
-from `scripts/qs/task_names.py` through these variables (the values
-above are this project's). `tests/qs/test_task_names_project.py` fails on a
-standalone `QS` anywhere in a template, Jinja comments included. A
-past-task reference `QS-<digits>` that stands alone — after the start
-of the line, a space, `(`, a quote or a backtick, and before the end of
-the line, a space, `` , ; ) ' " ` ``, a `:` that a space or the end of
-the line follows, a Jinja-comment close `#}`, or a dot that ends the
-sentence — and `QS_SESSIONS_DIR` pass that guard, but only a Jinja
-comment may hold them: the text outside one reaches the rendered
-agents, which `tests/qs/test_render_agents.py` checks with no
-exception. Anything else on either side of a `QS-<digits>` makes it
-part of a name or a path (`review_QS-17`, `branch=QS-17`,
-`QS-17:main`, `[QS-17]`, `QS-17.story.md`, `QS-17.2.md`,
-`.qs/review/QS-17`), which the guard flags.
+from `scripts/qs/task_names.py` through these variables (the examples
+above take the prefix `AB`). The rule, its guard
+(`tests/qs/test_task_names_project.py`) and its exemptions are those of
+[rules.md](rules.md#sources-of-truth) "Sources of truth", which also
+says how the rendered agents are checked. What is specific to a
+template: the guard reads every line of it, Jinja comments included,
+and an exempt form stands only inside a Jinja comment — the text
+outside one reaches the rendered agents.
 
 ## Delimiters
 

@@ -68,8 +68,8 @@ The factory holds two different things:
   and every line of an agent body is paid on every run.
 
 Paths may select how strict the checks are inside a declared target — a
-Python diff gets mypy, a translations diff gets the translations check —
-never the target itself.
+Python diff gets mypy, a diff in paths the project ties to a check gets
+that check — never the target itself.
 
 ## Why two kinds
 

@@ -149,7 +149,7 @@ finding the planner settled.
 
 Per-finding state — `open` / `resolved` / `resolved (note)` /
 `rejected` — is kept in the review record,
-`docs/stories/QS-<N>.plan-review.md` (one `## Round <n>` table per
+`docs/stories/<prefix>-<N>.plan-review.md` (one `## Round <n>` table per
 round), out of the story the implementer reads. Re-runs dedupe against
 it: a `rejected` finding does not resurface as new, and one the delta
 auditor reports `partial` or `not-addressed` is a finding of the new
@@ -190,9 +190,10 @@ review, the story path, and the ledger path to ignore.
   deliberate): what only shows against the repo. Five angles — a
   cross-file tracer (callers and readers of every changed signature,
   key, flag or state), removed behaviour (the guard a deleted line
-  carried), API use and the pitfalls of Python and Home Assistant,
-  wrappers that forward less than their callers use, and the enclosing
-  function of each hunk. A bug already there that the change — the
+  carried), API use and the pitfalls of the project's stack, as
+  [project-context.md](project-context.md) describes it, wrappers that
+  forward less than their callers use, and the enclosing function of
+  each hunk. A bug already there that the change — the
   whole PR, not the round's diff — neither adds nor re-exposes is
   reported as `[discuss] Pre-existing:`, at most
   `should-fix`, and asked as "follow-up" / "fix here" when the verifier
@@ -246,7 +247,7 @@ repeat:  review_ledger.py next-round   →   do its `action`
 |---|---|
 | `review` | `start-round` (syncs the branch with origin, opens the round, names the `roster` and the reviewers' `brief`); spawn the roster; merge the findings and pipe them to `consolidate` (it keys them and writes the verifier's input files); spawn the finding verifier; pipe its answer to `add` (`add --fallback` when it gave none) |
 | `triage` | `triage` applies the default decisions; the user is asked only what `user` lists (each finding shown with its title and a link to its `where`), each answer recorded with `set`; `close-round` commits the ledger |
-| `fix-then-review` | fix exactly the `findings` listed (TDD, the same gates) and commit; the next `start-round` pushes |
+| `fix-then-review` | fix exactly the `findings` listed (proven by tests, the same gates) and commit; the next `start-round` pushes |
 | `ask-user` | show the `findings` the `question` names (ID, title, link to `where`), ask the `question` the answer carries — the round cap, or an unverified round — and do the `then` of the option chosen |
 | `done` | `followups` lists what the loop leaves behind; the agent recommends, the user decides, `followup` files or drops each one; `finish` commits, pushes and posts the PR comment; offer the finish, run as a `qs-finish-task` sub-agent |
 
@@ -320,8 +321,8 @@ round no longer reports, on the fix it reviews:
   leftover it adds, a simpler or cheaper form, an altitude question;
 - the rare `must-fix` — a rule breach that also fails in normal use (a
   blocking call in the event loop, a cycle that overruns). It now rests
-  on the correctness hunter (API use, the pitfalls of Python and Home
-  Assistant) and the edge-case hunter, neither of which looks for rule
+  on the correctness hunter (API use, the pitfalls of the project's
+  stack) and the edge-case hunter, neither of which looks for rule
   breaches.
 
 Both are caught again if a later round is full.
@@ -330,9 +331,9 @@ Both are caught again if a later round is full.
 
 `qs-review-finding-verifier` (read-only, no shell) runs once per round,
 after the consolidation. It reads the files `consolidate` wrote for it
-under `.qs/review/QS-<N>/` — the round, the consolidated findings, the
-round's diff, the PR description, the ledger — plus the code and the
-story, and returns one JSON object: per finding a **verdict**
+under `.qs/review/<prefix>-<N>/` — the round, the consolidated
+findings, the round's diff, the PR description, the ledger — plus the
+code and the story, and returns one JSON object: per finding a **verdict**
 (`CONFIRMED` / `PLAUSIBLE` / `REFUTED`, with `file:line` evidence), a
 concrete `reproduces_when`, the final severity **`graded`**,
 `needs_user`, `grave_if_true` and a **relation** to the ledger (`NEW` /
@@ -418,7 +419,7 @@ user had left the finding for a follow-up, "skip" otherwise.
 
 ### The ledger
 
-`docs/stories/QS-<N>.review_ledger.json`, written only by
+`docs/stories/<prefix>-<N>.review_ledger.json`, written only by
 `scripts/qs/review_ledger.py`. Findings get stable IDs (`F-001`…) and a
 state history: `open` → `accepted` / `rejected` (by `user`,
 `default-skip` or `verifier`); `accepted` → `resolved` (check) or back
@@ -450,7 +451,7 @@ user decides. Each candidate then gets one of two final outcomes:
   when an item builds on the task's unmerged change (every finding
   does), labelled with the kind given and the task's own target. An open
   issue an interrupted run already filed — same title, body opening with
-  `Follow-up of QS-<N>` — is adopted instead of duplicated. A failure
+  `Follow-up of <prefix>-<N>` — is adopted instead of duplicated. A failure
   records nothing, so the candidate is offered again.
 - **`dropped`** — `followup --keys … --drop '<reason>'`. "Not yet" is a
   drop with that reason. A dropped candidate is not offered again.

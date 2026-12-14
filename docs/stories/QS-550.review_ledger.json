@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "e1ac2a78cb4db88769fb9dda5f70052d9de1849f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/phase-protocols.md:126",
+      "title": "The implement-task edit scope no longer names docs/agents/ while step 2 tells the agent to update a stale docs/agents/ doc",
+      "note": "Refuted: project-rules.md \"Lanes\" (lines 19-20) makes target:product custom_components/quiet_solar/ \"and the tests and docs that guarantee or describe it\". docs/agents/ describes the product code (docs/agents/index.md:24), so a stale docs/agents/ doc is inside the product's paths that the edit scope (phase-protocols.md:126), implement-task.md:2 and lanes/bug-product.md:40 now point to.",
+      "verdict": "REFUTED",
+      "evidence": "docs/workflow/project-rules.md:19",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/project-settings.md:139",
+      "title": "[discuss] The base_branch rule's example AB_12 of 'this project's task branches' has no note that AB is an example prefix",
+      "note": "Confirmed but harmless: the example is unqualified, but no one acts on it. A base_branch value shaped like a task branch is still refused by the code, with an error that names the file, before anything happens. Tagged [discuss], so you decide: (a) keep `AB_12` as the story's Design prescribes; (b) qualify it as \"(`AB_12` for a project whose prefix is `AB`; `release_2` is accepted)\"; (c) write `<prefix>_12`.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/project-settings.md:139",
+      "reproduces_when": "a reader in quiet-solar (prefix QS) takes `AB_12` at line 139 as one of this project's task branches; task_base._task_branch_problem (scripts/qs/task_base.py:54-58) refuses QS_12 and accepts AB_12, and the page only says AB is an example prefix at line 297",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/split.md:212-213",
+      "title": "'at a green point (step 1)' can be read as '## 1. Propose' of the same page",
+      "note": "The ambiguity is real: the page has \"## 1. Propose\" (split.md:50), and line 222 says \"steps 1 and 2 above\". The claimed consequence is not: the numbered list that follows begins with \"1. Reach a green point.\" (line 216), and the agent runs it in order, so the gate and commit S are not skipped. Writing \"(step 1 below)\" would remove the ambiguity.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/agent-templates.md:49",
+      "title": "The base_branch row still says '(main here)' while the table's examples now take the prefix AB",
+      "note": "Hypothetical: \"(`main` here)\" is the shipped value and also the harness default (project-settings.md:141-142), so it is right for any example project too. Nothing is misread in real use.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ]
+}
