@@ -117,6 +117,7 @@ from ..const import (
     CHARGER_NO_CAR_CONNECTED,
     CHARGER_OFFER_MAX_UNKNOWN_STATE_S,
     CHARGER_RAW_SOC_TOLERANCE_S,
+    CHARGER_STATUS_RUNS_SETTLE_S,
     CONF_CALENDAR,
     CONF_CAR_CHARGER_MAX_CHARGE,
     CONF_CAR_CHARGER_MIN_CHARGE,
@@ -2491,6 +2492,33 @@ class QSChargerGroup(LogOnChangeMixin):
             await cs.charger._ensure_correct_state(time)
 
 
+@dataclass
+class _ChargeEnabledRuns:
+    """The charge-enabled runs of one charger-status history, kept as the history grows (QS-564).
+
+    A run is `[start, end]`: from a charge-enabled entry to the next entry that is not
+    (`end` is None while the run lasts). Only the settled entries, more than
+    `CHARGER_STATUS_RUNS_SETTLE_S` before the last one, are read into `runs`;
+    `last_settled` is the last of them.
+    """
+
+    history: list
+    enabled_vals: frozenset[str]
+    last_settled: tuple | None
+    runs: list[list]
+
+
+def _extend_runs(runs: list[list], history: list, from_idx: int, to_idx: int, enabled_vals: frozenset[str]) -> None:
+    """Read the status entries `[from_idx, to_idx)` into `runs`: a charge-enabled entry opens a run, the next one that is not closes it."""
+    for i in range(from_idx, to_idx):
+        entry_time, state = history[i][0], history[i][1]
+        if state in enabled_vals:
+            if not runs or runs[-1][1] is not None:
+                runs.append([entry_time, None])
+        elif runs and runs[-1][1] is None:
+            runs[-1][1] = entry_time
+
+
 class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
     conf_type_name = CONF_TYPE_NAME_QSChargerGeneric
 
@@ -2519,6 +2547,7 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
         self.charger_consumption_W = kwargs.pop(CONF_CHARGER_CONSUMPTION, 70)
 
         self.charger_status_sensor = kwargs.pop(CONF_CHARGER_STATUS_SENSOR, None)
+        self._charge_enabled_runs: _ChargeEnabledRuns | None = None
 
         self._internal_fake_is_plugged_id = "is_there_a_car_plugged"
 
@@ -2795,6 +2824,88 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
             and self.father_device is not self.home
             and self.father_device.accurate_power_sensor is not None
             and self.charger_group.dync_group_chargers_only
+        )
+
+    def was_charge_enabled_in_window(self, start_time: datetime, end_time: datetime) -> bool:
+        """Whether this charger was charge-enabled at any moment of `[start_time, end_time]`.
+
+        Read from the charger-status history, whatever the plug state at `end_time`: a charger
+        that charged during part of the window put its energy on the group sensor (QS-564).
+        An unknown status counts as not charging. Without a status history to read, the
+        instantaneous reading at `end_time` decides.
+        """
+        status_vals = self.get_car_charge_enabled_status_vals()
+        if not status_vals or self.charger_status_sensor is None:
+            return self.is_charge_enabled(time=end_time) is True
+
+        # A state lasts until the next entry, and nothing is known before the first one.
+        history = self._entity_probed_state.get(self.charger_status_sensor, [])
+        if not history or end_time <= history[0][0]:
+            return False
+        from_time = max(start_time, history[0][0])
+        enabled_vals = frozenset(status_vals)
+        runs, tail_idx = self._get_charge_enabled_runs(history, enabled_vals)
+
+        # the recent tail, read on every call into a copy of the last kept run when it is open:
+        # it extends or closes that run, or opens new ones, and the kept runs stay untouched
+        tail = [list(runs[-1])] if runs and runs[-1][1] is None else []
+        _extend_runs(tail, history, tail_idx, len(history), enabled_vals)
+
+        # runs are ordered and disjoint: only the last one starting before `end_time` can reach the window
+        for run in reversed(tail):
+            if run[0] < end_time:
+                return run[1] is None or run[1] > from_time
+        idx = bisect.bisect_left(runs, end_time, key=lambda run: run[0]) - 1
+        return idx >= 0 and (runs[idx][1] is None or runs[idx][1] > from_time)
+
+    def _get_charge_enabled_runs(self, history: list, enabled_vals: frozenset[str]) -> tuple[list[list], int]:
+        """The runs of the settled status entries, and the index of the first entry not settled.
+
+        Only the entries settled since the last call are read; the history is read again when
+        it was rewritten before its settled part.
+        """
+        cache = self._charge_enabled_runs
+        from_idx = 0
+        if cache is not None and cache.history is history and cache.enabled_vals == enabled_vals:
+            if cache.last_settled is not None:
+                # the 3-day limit drops entries from the front: find the last settled entry by its time
+                last_idx = bisect.bisect_left(history, cache.last_settled[0], key=lambda entry: entry[0])
+                if last_idx < len(history) and history[last_idx] is cache.last_settled:
+                    from_idx = last_idx + 1
+                else:
+                    cache = None
+        else:
+            cache = None
+        if cache is None:
+            cache = _ChargeEnabledRuns(history=history, enabled_vals=enabled_vals, last_settled=None, runs=[])
+
+        settle_before = history[-1][0] - timedelta(seconds=CHARGER_STATUS_RUNS_SETTLE_S)
+        tail_idx = max(from_idx, bisect.bisect_right(history, settle_before, key=lambda entry: entry[0]))
+        runs = cache.runs
+        _extend_runs(runs, history, from_idx, tail_idx, enabled_vals)
+        if tail_idx > from_idx:
+            cache.last_settled = history[tail_idx - 1]
+        while runs and runs[0][1] is not None and runs[0][1] <= history[0][0]:
+            runs.pop(0)
+        self._charge_enabled_runs = cache
+        return runs, tail_idx
+
+    def _add_state_history(self, entity_id, value, state_time, state, state_attr):
+        """Record a state; a status entry written into the settled part of the history drops the kept runs."""
+        cache = self._charge_enabled_runs
+        if (
+            entity_id == self.charger_status_sensor
+            and cache is not None
+            and cache.last_settled is not None
+            and (state_time is None or state_time <= cache.last_settled[0])
+        ):
+            self._charge_enabled_runs = None
+        super()._add_state_history(entity_id, value, state_time, state, state_attr)
+
+    def _other_group_charger_charged_in_window(self, start_time: datetime, end_time: datetime) -> bool:
+        """Whether another charger of the group may have put power on the group sensor."""
+        return any(
+            c.was_charge_enabled_in_window(start_time, end_time) for c in self.charger_group._chargers if c is not self
         )
 
     def is_charger_group_power_zero(self, time: datetime, for_duration: float) -> bool | None:
@@ -5813,12 +5924,7 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
             if father_is_zero is True:
                 return True
             if father_is_zero is False:
-                other_charger_charging = any(
-                    c.is_charge_enabled(time=time, for_duration=for_duration) is True
-                    for c in self.charger_group._chargers
-                    if c is not self
-                )
-                if not other_charger_charging:
+                if not self._other_group_charger_charged_in_window(time - timedelta(seconds=for_duration), time):
                     return False
 
         val = self.get_average_power(for_duration, time, use_fallback_command=False)
@@ -6525,12 +6631,7 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
         added_nrj = None
 
         if self._can_use_group_power_sensor():
-            other_charger_charging = any(
-                c.is_charge_enabled(time=end_time, for_duration=(end_time - start_time).total_seconds()) is True
-                for c in self.charger_group._chargers
-                if c is not self
-            )
-            if not other_charger_charging:
+            if not self._other_group_charger_charged_in_window(start_time, end_time):
                 added_nrj = self.father_device.get_device_real_energy(
                     start_time=start_time,
                     end_time=end_time,

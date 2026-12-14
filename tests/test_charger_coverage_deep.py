@@ -732,9 +732,7 @@ class TestCheckLoadActivityAndConstraints:
         person_mock = MagicMock()
         person_mock.name = "TestPerson"
         person_mock.notify_of_forecast_if_needed = AsyncMock()
-        car.get_best_person_next_need = AsyncMock(
-            return_value=(False, past_time, 80.0, person_mock)
-        )
+        car.get_best_person_next_need = AsyncMock(return_value=(False, past_time, 80.0, person_mock))
 
         with caplog.at_level(logging.DEBUG):
             await charger.check_load_activity_and_constraints(now)
@@ -8094,7 +8092,7 @@ class TestComputeAddedChargeGroupFallback:
         ch._can_use_group_power_sensor = MagicMock(return_value=True)
         # No other charger is charging
         other_ch = MagicMock()
-        other_ch.is_charge_enabled = MagicMock(return_value=False)
+        other_ch.was_charge_enabled_in_window = MagicMock(return_value=False)
         ch.charger_group._chargers = [ch, other_ch]
         # Group (father) returns energy
         ch.father_device.get_device_real_energy = MagicMock(return_value=5000.0)
@@ -8114,7 +8112,7 @@ class TestComputeAddedChargeGroupFallback:
         ch._can_use_group_power_sensor = MagicMock(return_value=True)
         # Other charger IS charging
         other_ch = MagicMock()
-        other_ch.is_charge_enabled = MagicMock(return_value=True)
+        other_ch.was_charge_enabled_in_window = MagicMock(return_value=True)
         ch.charger_group._chargers = [ch, other_ch]
         ch.father_device.get_device_real_energy = MagicMock(return_value=5000.0)
 
@@ -8220,7 +8218,7 @@ class TestIsChargingPowerZeroGroupFallback:
         ch.is_charger_group_power_zero = MagicMock(return_value=False)
         # Other charger IS charging
         other = MagicMock()
-        other.is_charge_enabled = MagicMock(return_value=True)
+        other.was_charge_enabled_in_window = MagicMock(return_value=True)
         ch.charger_group._chargers = [ch, other]
 
         result = ch.is_charging_power_zero(now, for_duration=600)
@@ -8346,9 +8344,7 @@ class TestIsCarChargedCombinedEscape:
         ch, _car, now = self._setup()
 
         with pytest.raises(TypeError):
-            ch.is_car_charged(
-                now, current_charge=99, target_charge=100, is_target_percent=True, result_calculus=102.0
-            )
+            ch.is_car_charged(now, current_charge=99, target_charge=100, is_target_percent=True, result_calculus=102.0)
 
 
 # =============================================================================
