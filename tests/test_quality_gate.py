@@ -7591,12 +7591,15 @@ class TestHarnessSelection:
         selected = quality_gate._harness_selection(["scripts/qs/release.py"])
         assert selected == "all" or set(quality_gate._SCRIPT_GUARD_TESTS) <= set(selected)
 
-    def test_a_harness_test_module_selects_the_project_check_guard(self, tmp_path: Path) -> None:
-        """AC-5 (i): the guard reads the modules as text, which testmon cannot follow."""
+    def test_a_harness_test_module_selects_the_guards_that_read_the_modules(self, tmp_path: Path) -> None:
+        """AC-5 (i), QS-574 AC-9: the project-check guard and the literal guard read the modules as text, which
+        testmon cannot follow."""
         root = self._tree(tmp_path, 8)
         _put(root, "tests/qs/test_project_check_guard.py", "X = 1\n")
+        _put(root, "tests/qs/test_literal_guard.py", "X = 1\n")
         assert quality_gate._harness_selection(["tests/qs/agents/_rendered.py"], root) == [
-            "tests/qs/test_project_check_guard.py"
+            "tests/qs/test_literal_guard.py",
+            "tests/qs/test_project_check_guard.py",
         ]
 
     @pytest.mark.parametrize(

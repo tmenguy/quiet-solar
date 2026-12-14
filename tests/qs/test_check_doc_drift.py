@@ -588,7 +588,7 @@ def test_json_schema_for_missing_and_malformed(tmp_path: Path, capsys: pytest.Ca
 
 # ---------------------------------------------------------------------------
 # Review-fix #01 — tests for the must-fix / should-fix / nice-to-have
-# findings landed in docs/stories/QS-185.story_review_fix_#01.md.
+# findings landed in QS-185's review fix #01.
 
 
 # M1: ``_git_staged_paths`` doesn't catch ``FileNotFoundError``

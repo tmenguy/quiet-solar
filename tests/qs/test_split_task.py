@@ -354,7 +354,7 @@ def test_a_brief_keeps_fenced_headings_deeper_headings_and_other_issues(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     tail = (
-        "\n##### Detail\n\nSee #467 and QS-471.\n\n"
+        "\n##### Detail\n\nSee #467 and #471.\n\n"
         "```markdown\n## Split\n### Brief of slice 9 — no\n#### Scope\nLabels: x\n| 7 — x | #1 | y | #2 |\n```\n"
     )
     story = _story(briefs=[BRIEFS[0] + tail, BRIEFS[1]])

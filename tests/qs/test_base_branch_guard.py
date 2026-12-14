@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from tests.qs._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS, WORKTREE_SETUP, harness_relative
+from tests.qs._sample import SAMPLE_PREFIX
 
 EXEMPT = ("project_settings.py", "release.py")
 
@@ -116,7 +117,7 @@ def test_the_guard_flags_a_git_line_of_the_shell_script() -> None:
         "git push origin mainline",
         "origin/maintenance",
         "a remain..der",
-        'branch = "QS_main"',
+        f'branch = "{SAMPLE_PREFIX}_main"',
         "xorigin/main",
     ],
 )
