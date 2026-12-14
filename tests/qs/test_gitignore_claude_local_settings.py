@@ -38,12 +38,14 @@ file there.
 from __future__ import annotations
 
 import fnmatch
-from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-GITIGNORE = REPO_ROOT / ".gitignore"
+from tests.qs._paths import PROJECT_ROOT
+
+pytestmark = pytest.mark.project_check
+
+GITIGNORE = PROJECT_ROOT / ".gitignore"
 
 # The exact pattern AC1 requires (review-fix #01 M2: plus the trailing
 # ``*`` so the writer's temp / backup siblings are covered too).

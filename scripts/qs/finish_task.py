@@ -139,8 +139,9 @@ KEPT_OPEN = {
 }
 
 # QS-536: the prompts that ask "Close this session?" carry this sentence word
-# for word, before that question; tests/qs/agents/test_prompts_match_code.py
-# checks it. This module does not use it.
+# for word, before that question;
+# tests/qs/agents/test_prompts_match_code_project.py checks it. This module
+# does not use it.
 SHELL_RESET = (
     "When `done` has `Worktree removed: …`, Claude Code refuses this session's "
     "next Bash command, whatever it is, then moves its shell to the home "

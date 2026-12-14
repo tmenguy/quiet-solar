@@ -1,8 +1,7 @@
 """Tests for ``scripts/qs/utils.py`` additions made by factory tasks (QS-340).
 
-Factory-classified on purpose (``tests/qs/``): ``tests/test_qs_utils.py``
-is product-classified by path and would trip the lane warning for a
-factory task.
+Factory-classified on purpose (``tests/qs/``), like ``tests/qs/test_qs_utils.py``,
+the older tests of the same module (moved from ``tests/`` by QS-547).
 """
 
 from __future__ import annotations

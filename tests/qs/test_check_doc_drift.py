@@ -30,15 +30,13 @@ from typing import Any
 
 import pytest
 
+from tests.qs._paths import HARNESS_SCRIPTS
 from tests.qs.conftest import write_settings
 
-# Module-level constants for path math (review-fix #01 N5). Keeping
-# the layout assumption in one place means a future move of this
-# test file produces a clear ``script_path.is_file()`` failure
+# Module-level constant for the script's path (review-fix #01 N5): a future
+# move of the script produces a clear ``script_path.is_file()`` failure
 # instead of an opaque ``ModuleNotFoundError`` deep inside ``runpy``.
-TESTS_QS_DIR = Path(__file__).resolve().parent
-REPO_ROOT = TESTS_QS_DIR.parents[1]
-CHECK_DOC_DRIFT_PATH = REPO_ROOT / "scripts" / "qs" / "check_doc_drift.py"
+CHECK_DOC_DRIFT_PATH = HARNESS_SCRIPTS / "check_doc_drift.py"
 
 
 # ---------------------------------------------------------------------------

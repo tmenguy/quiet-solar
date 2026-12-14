@@ -24,15 +24,16 @@ from pathlib import Path
 import pytest
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-TEMPLATES_DIR = REPO_ROOT / "scripts" / "qs" / "agent_templates"
+from tests.qs._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
+
+TEMPLATES_DIR = AGENT_TEMPLATES
 
 # ``scripts/qs`` is put on ``sys.path`` at test setup by the autouse
 # ``_add_scripts_qs_to_syspath`` fixture in ``tests/qs/conftest.py`` — but
 # that fires per-test, after collection. This module imports the renderer
 # at module scope, so it inserts the path here too (idempotent with the
 # fixture, which sees it already present and leaves it).
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "qs"))
+sys.path.insert(0, str(HARNESS_SCRIPTS))
 
 import models  # type: ignore[import-not-found]  # noqa: E402
 import render_agents as r  # type: ignore[import-not-found]  # noqa: E402
@@ -579,8 +580,8 @@ def test_main_render_error(tmp_path: Path, capsys, monkeypatch) -> None:
 
 def test_main_subprocess(tmp_path: Path) -> None:
     result = subprocess.run(
-        [sys.executable, "scripts/qs/render_agents.py", "--work-dir", str(tmp_path)],
-        cwd=REPO_ROOT,
+        [sys.executable, str(HARNESS_SCRIPTS / "render_agents.py"), "--work-dir", str(tmp_path)],
+        cwd=tmp_path,
         capture_output=True,
         text=True,
     )
@@ -681,15 +682,13 @@ _TASK_PLACEHOLDERS = ("{{issue}}", "{{branch}}", "{{worktree}}", "{{story_file}}
 
 @pytest.mark.parametrize("labels", [["kind:feature", "target:product"], ["kind:bug", "target:product"]])
 def test_bound_render_prints_the_task_values(tmp_path: Path, labels: list[str]) -> None:
-    """Bound: every orchestrator carries the facts, the values are printed in the body,
-    no lane file is inlined; a sub-agent carries no facts."""
+    """Bound: every orchestrator carries the facts, the values are printed in the body; a sub-agent carries
+    no facts. That no lane file is inlined is checked against this installation's lane file, in
+    ``test_render_agents_project.py``."""
     out = _render_real(tmp_path, bound=True, labels=labels)
-    lane_doc = (REPO_ROOT / "docs" / "workflow" / "lanes" / "bug-product.md").read_text()
-    lane_marker = lane_doc.splitlines()[0]
     for stem in r.ORCHESTRATORS | r.SUBAGENTS:
         text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
         assert ("A title" in text) is (stem in r.ORCHESTRATORS), stem
-        assert lane_marker not in text, stem
         if stem in r.ORCHESTRATORS:
             assert not [p for p in _TASK_PLACEHOLDERS if p in text], stem
     plan = (out / ".claude" / "agents" / "qs-create-plan.md").read_text()

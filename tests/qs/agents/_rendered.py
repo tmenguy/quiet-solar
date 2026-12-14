@@ -16,13 +16,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-_TEMPLATES = REPO_ROOT / "scripts" / "qs" / "agent_templates"
+from tests.qs._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
 
 # ``render_agents`` is a top-level module under ``scripts/qs/`` — put it on
 # ``sys.path`` here (idempotent with the autouse fixture) so this module can
 # import it at import time, before the fixture fires.
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "qs"))
+sys.path.insert(0, str(HARNESS_SCRIPTS))
 
 import issue_links  # type: ignore[import-not-found]  # noqa: E402
 import render_agents as _r  # type: ignore[import-not-found]  # noqa: E402
@@ -36,7 +35,7 @@ def rendered_root() -> Path:
         tmp = Path(tempfile.mkdtemp(prefix="qs_rendered_"))
         atexit.register(shutil.rmtree, tmp, ignore_errors=True)
         ctx = _r.build_render_context(tmp, bound=False, fetch=False)
-        _r.render_all(tmp, context=ctx, out_root=tmp, templates_dir=_TEMPLATES)
+        _r.render_all(tmp, context=ctx, out_root=tmp, templates_dir=AGENT_TEMPLATES)
         _cache.append(tmp)
     return _cache[0]
 

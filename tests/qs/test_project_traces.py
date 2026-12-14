@@ -1,8 +1,9 @@
 """Tests for ``scripts/qs/project_traces.py`` (<prefix>-545): the ratchet on the project's traces in the pipeline.
 
 Each test builds a small tree in ``tmp_path`` whose tracked settings give
-the prefix ``ZZ`` and invented terms, and calls ``main``; one test runs the
-check on the repository itself. The whole module reads the real settings
+the prefix ``ZZ`` and invented terms, and calls ``main``; the check on this
+installation's own tree is in ``test_project_traces_project.py`` (QS-547). The
+whole module reads the real settings
 (``real_task_names``): the in-process ``task_names.names`` would otherwise
 answer the default prefix whatever the tree.
 """
@@ -21,7 +22,6 @@ from tests.qs.test_project_settings import ISSUE_TERMS
 
 pytestmark = pytest.mark.real_task_names
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ".qs/traces-baseline.json"
 TERMS = ["acme", "Big Corp"]
 PARTS = [
@@ -70,20 +70,6 @@ def run(root: Path, capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int
 def run_json(root: Path, capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, dict[str, Any]]:
     code, out, _ = run(root, capsys, "--json", *args)
     return code, json.loads(out)
-
-
-# --------------------------------------------------------------------------- #
-# AC-1 — the repository is within its baseline
-# --------------------------------------------------------------------------- #
-
-
-def test_the_pipeline_is_within_its_baseline(capsys: pytest.CaptureFixture[str]) -> None:
-    code = _pt().main([])
-    out, _ = capsys.readouterr()
-    assert code == 0, out
-    baseline = json.loads((REPO_ROOT / BASELINE).read_text(encoding="utf-8"))
-    assert "scripts/qs/project_traces.py" not in baseline
-    assert "tests/qs/test_project_traces.py" not in baseline
 
 
 # --------------------------------------------------------------------------- #

@@ -12,11 +12,13 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.qs.agents._rendered import REPO_ROOT
+from tests.qs._paths import PROJECT_ROOT
 
 import render_agents  # type: ignore[import-not-found]  # isort: skip
 
-COMMANDS_DIR = REPO_ROOT / ".claude" / "commands"
+pytestmark = pytest.mark.project_check
+
+COMMANDS_DIR = PROJECT_ROOT / ".claude" / "commands"
 COMMANDS = sorted(COMMANDS_DIR.glob("*.md"))
 
 

@@ -40,7 +40,7 @@ each rule, under the same heading, is in
   ([agent-templates.md](agent-templates.md)). The gate enforces it on
   every line of a script under `scripts/qs/`, of an agent template and
   of `scripts/worktree-setup.sh` — code, strings, docstrings and
-  comments alike (`tests/qs/test_task_names.py`, with the prefix of the
+  comments alike (`tests/qs/test_task_names_project.py`, with the prefix of the
   tree it checks): a standalone `<prefix>`, one no ASCII letter or digit
   touches, is flagged, and so is, in a script, a read of
   `PROJECT_PREFIX` or of a `.prefix` attribute; except for the following

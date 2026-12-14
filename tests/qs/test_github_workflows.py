@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 import pytest
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-WORKFLOWS = REPO_ROOT / ".github" / "workflows"
+from tests.qs._paths import PROJECT_ROOT
+
+pytestmark = pytest.mark.project_check
+
+WORKFLOWS = PROJECT_ROOT / ".github" / "workflows"
 
 
 def _load(name: str) -> dict:
@@ -145,6 +147,7 @@ def _gate_jobs(job: dict) -> list[str]:
         ("lint", ["lint"]),
         ("typecheck", ["typecheck"]),
         ("test-shard", ["shard"]),
+        ("harness", ["harness"]),
         ("test", ["aggregate"]),
         ("lane-check", ["doc-drift"]),
     ],
@@ -218,6 +221,23 @@ def test_required_check_cannot_be_skipped() -> None:
     assert "!cancelled()" in condition
     assert "always()" not in condition
     assert any("needs.test-shard.result" in str(step.get("if", "")) for step in job["steps"])
+    # QS-547 D5: the harness job blocks through the required check; skipped, cancelled and failure all fail.
+    assert "harness" in job["needs"]
+    assert any(str(step.get("if", "")) == "needs.harness.result != 'success'" for step in job["steps"])
+
+
+def test_the_harness_job_always_runs() -> None:
+    """QS-547 D5, AC-3: no path filter, no condition, the same setup as the shards."""
+    workflow = _load("pr-quality.yml")
+    job = workflow["jobs"]["harness"]
+    assert job["name"] == "Harness tests"
+    assert "if" not in job
+    trigger = workflow.get("on", workflow.get(True))
+    assert not {"paths", "paths-ignore"} & set(trigger["pull_request"])
+    assert job["timeout-minutes"] == workflow["jobs"]["test-shard"]["timeout-minutes"]
+    assert [run.strip() for run in _runs(job)][-1] == f"{_GATE} --ci harness"
+    install = [run for run in _runs(job) if "pip install" in run]
+    assert install == [run for run in _runs(workflow["jobs"]["test-shard"]) if "pip install" in run]
 
 
 def test_coverage_pin_matches_requirements() -> None:
@@ -227,12 +247,12 @@ def test_coverage_pin_matches_requirements() -> None:
         for run in _runs(_load("pr-quality.yml")["jobs"]["test"])
         for m in re.finditer(r"coverage==([\d.]+)", run)
     }
-    required = re.search(r"^coverage==([\d.]+)", (REPO_ROOT / "requirements_test.txt").read_text(), re.MULTILINE)
+    required = re.search(r"^coverage==([\d.]+)", (PROJECT_ROOT / "requirements_test.txt").read_text(), re.MULTILINE)
     assert required
     assert pins == {required.group(1)}
 
 
-@pytest.mark.parametrize("job_name", ["test-shard", "test"])
+@pytest.mark.parametrize("job_name", ["test-shard", "harness", "test"])
 def test_jobs_that_install_packages_drop_their_credentials(job_name: str) -> None:
     job = _load("pr-quality.yml")["jobs"][job_name]
     assert job["permissions"] == {"contents": "read"}

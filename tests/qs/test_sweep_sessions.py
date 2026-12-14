@@ -9,9 +9,10 @@ from pathlib import Path
 
 import pytest
 
+from tests.qs._paths import HARNESS_SCRIPTS
 from tests.qs.conftest import FakeClaude
 
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "qs" / "sweep_sessions.py"
+SCRIPT = HARNESS_SCRIPTS / "sweep_sessions.py"
 
 
 def _run(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:

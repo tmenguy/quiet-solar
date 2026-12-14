@@ -1,7 +1,8 @@
 """Every relative Markdown link of the pipeline's docs resolves.
 
-Scans the files of ``test_agent_dir_links._scanned_files()`` (``CLAUDE.md``,
-``docs/workflow/**``, ``docs/agents/**``): inline links and images,
+``test_doc_links_resolve_project.py`` scans the files of
+``test_agent_dir_links._scanned_files()`` (``CLAUDE.md``,
+``docs/workflow/**``, ``docs/agents/**``, this installation's, QS-547 D6): inline links and images,
 ``[text](target)`` and ``![alt](target)``, and reference definitions
 ``[label]: target`` at the start of a line, the target maybe on the next
 line and followed by nothing but a title (a footnote ``[^x]:`` is not
@@ -25,7 +26,6 @@ from urllib.parse import unquote
 import pytest
 
 from tests.qs.agents._rendered import without_fences
-from tests.qs.docs.test_agent_dir_links import REPO_ROOT, _scanned_files
 
 # A code span: a run of backticks, the shortest content that holds no blank line, the same run again.
 _CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n).)+?)(?<!`)\1(?!`)", re.DOTALL)
@@ -66,20 +66,15 @@ def _local_path(target: str) -> str:
     return unquote(re.split(r"[#?]", target, maxsplit=1)[0])
 
 
-def _broken(path: Path) -> list[str]:
+def _broken(path: Path, root: Path) -> list[str]:
+    """The links of ``path`` that do not resolve; a target that starts with ``/`` is read from ``root``."""
     broken = []
     for line, target in _targets(path.read_text(encoding="utf-8")):
         local = _local_path(target)
-        base = REPO_ROOT if local.startswith("/") else path.parent
+        base = root if local.startswith("/") else path.parent
         if local and not (base / local.lstrip("/")).exists():
             broken.append(f"line {line}: {target}")
     return broken
-
-
-@pytest.mark.parametrize("path", _scanned_files(), ids=lambda p: str(p.relative_to(REPO_ROOT)))
-def test_every_relative_link_resolves(path: Path) -> None:
-    broken = _broken(path)
-    assert not broken, f"{path.relative_to(REPO_ROOT)} has links that do not resolve: {broken}"
 
 
 def test_the_scan_finds_inline_links_images_and_reference_definitions() -> None:
@@ -124,7 +119,7 @@ def test_a_missing_target_is_reported(tmp_path: Path) -> None:
     (tmp_path / "here.md").write_text("x", encoding="utf-8")
     page = tmp_path / "page.md"
     page.write_text("[ok](here.md#a) [no](gone.md) [top](#a) [web](https://x.y/z)\n", encoding="utf-8")
-    assert _broken(page) == ["line 1: gone.md"]
+    assert _broken(page, tmp_path) == ["line 1: gone.md"]
 
 
 def test_a_footnote_definition_is_not_a_link() -> None:
@@ -160,9 +155,12 @@ def test_a_link_with_a_title_is_found(link: str, local: str) -> None:
 def test_an_encoded_or_root_relative_target_resolves(tmp_path: Path) -> None:
     """Review F-009: ``%20`` is decoded; ``/x`` is read from the repo root."""
     (tmp_path / "my page.md").write_text("x", encoding="utf-8")
-    page = tmp_path / "page.md"
-    page.write_text("[a](my%20page.md) [b](/CLAUDE.md) [c](/no-such-file.md)\n", encoding="utf-8")
-    assert _broken(page) == ["line 1: /no-such-file.md"]
+    (tmp_path / "CLAUDE.md").write_text("x", encoding="utf-8")
+    sub = tmp_path / "docs"
+    sub.mkdir()
+    page = sub / "page.md"
+    page.write_text("[a](../my%20page.md) [b](/CLAUDE.md) [c](/no-such-file.md)\n", encoding="utf-8")
+    assert _broken(page, tmp_path) == ["line 1: /no-such-file.md"]
 
 
 @pytest.mark.parametrize(
