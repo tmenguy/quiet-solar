@@ -747,5 +747,14 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-017"
+      ],
+      "outcome": "dropped",
+      "reason": "not yet (user)"
+    }
   ]
 }
