@@ -16,6 +16,22 @@
         "F-005": "new",
         "F-006": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "2241e9c8595e2b1234e082f683c75986e7856428",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "new",
+        "F-005": "reopened",
+        "F-008": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
     }
   ],
   "findings": [
@@ -35,7 +51,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -50,6 +66,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_review_ledger.py:2241"
         }
       ]
     },
@@ -69,7 +91,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -84,6 +106,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_planner.md.j2:240"
         }
       ]
     },
@@ -103,7 +131,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -118,6 +146,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_planner.md.j2:230"
         }
       ]
     },
@@ -162,18 +196,18 @@
       "reported_severity": "should-fix",
       "severity_action": "keep",
       "severity": "should-fix",
-      "where": "scripts/qs/review_ledger.py:1147",
+      "where": "scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:158",
       "title": "[discuss] The user's own rejection is lost after a nice-to-have question re-raises it",
-      "note": "Decision: (a) in _resolve, look past default-skip decisions to the last real one, as _left_for_a_follow_up (:1497) does, so that a later must-fix re-raise reaches the FLIP-FLOP bucket and the user decides; or (b) accept it and write in adversarial-review.md that a default-skipped re-raise ends the 'rejected by the user' link. The path already existed for a nice-to-have re-raise without needs_user. This PR adds the needs_user re-raises of rounds 1 and 2.",
+      "note": "Reopens F-005: the ledger-side fix landed (:804), but in the usual case (no later change to the file) the verifier still never relates FLIP-FLOP, so the user's rejection is lost as before. The new test passes only because it commits a.py before round 3. Decision: (a) verifier text: such a default-skipped F-x is FLIP-FLOP whatever the region (text only; safe, because that state is only reached through a FLIP-FLOP retarget, which already required a change since the user's decision); or (b) _with_file_changes anchors the diff at the user's decision round for such findings. The two behave the same in practice; (a) is smaller.",
       "verdict": "CONFIRMED",
-      "evidence": "scripts/qs/review_ledger.py:804",
-      "reproduces_when": "round 1: F-001, a should-fix, is rejected by the user. Round 2: a [discuss] FLIP-FLOP re-raise of F-001 graded nice-to-have with needs_user. _resolve retargets F-001 to open; _bucket (:1147) now sends it to Nice-to-have, so rejected_by becomes default-skip. Round 3: a must-fix re-raise of F-001. _resolve (:804) requires rejected_by == 'user', so it is downgraded to a NEW F-002, and triage puts it in Blocking and auto-accepts it.",
+      "evidence": "scripts/qs/review_ledger.py:944",
+      "reproduces_when": "Round 1: the user rejects F-001 (should-fix, a.py). Round 2: a nice-to-have FLIP-FLOP re-raise in a changed region; _retarget stores severity nice-to-have; triage default-skips it (decided_round 2, :1073). Round 2's fixes touch other files only. Round 3: a must-fix re-raise. _with_file_changes diffs from round 2's head (:944-945), so file_changed is false, and the verifier text (:156-163, 'in a region that changed since the decision') plus the DUPLICATE row give DUPLICATE. _resolve :787-788 then downgrades it on 'severity escalated' to a new must-fix, which triage auto-accepts as Blocking.",
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
-      "decided_round": 1,
+      "decided_round": 2,
       "history": [
         {
           "round": 1,
@@ -186,6 +220,24 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix (a): _resolve looks past default-skip decisions to the last real one"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: qs-review-edge-case-hunter (C-2); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"scripts/qs/review_ledger.py:1147\", \"verdict\": \"CONFIRMED\", \"evidence\": \"scripts/qs/review_ledger.py:804\", \"reproduces_when\": \"round 1: F-001, a should-fix, is rejected by the user. Round 2: a [discuss] FLIP-FLOP re-raise of F-001 graded nice-to-have with needs_user. _resolve retargets F-001 to open; _bucket (:1147) now sends it to Nice-to-have, so rejected_by becomes default-skip. Round 3: a must-fix re-raise of F-001. _resolve (:804) requires rejected_by == 'user', so it is downgraded to a NEW F-002, and triage puts it in Blocking and auto-accepts it.\", \"note\": \"Decision: (a) in _resolve, look past default-skip decisions to the last real one, as _left_for_a_follow_up (:1497) does, so that a later must-fix re-raise reaches the FLIP-FLOP bucket and the user decides; or (b) accept it and write in adversarial-review.md that a default-skipped re-raise ends the 'rejected by the user' link. The path already existed for a nice-to-have re-raise without needs_user. This PR adds the needs_user re-raises of rounds 1 and 2.\", \"needs_user\": true, \"grave_if_true\": false}"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (a): verifier relates such a default-skipped F-x FLIP-FLOP whatever the region"
         }
       ]
     },
@@ -217,6 +269,74 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "scripts/qs/review_ledger.py:804",
+      "title": "[discuss] The F-005 fix changes the FLIP-FLOP resolution, which Contract C-1 and AC-9 say stays the same",
+      "note": "Real, but graded should-fix, not must-fix. The change is in add's relation resolution (_resolve :804, _rejected_by_the_user :1508), not in a triage bucket or default, so C-1's 'every other bucket and default is unchanged' (story :69-70) still holds to the letter. AC-9's listed items (rosters, cap of 4, round-3 rule) are untouched. The user already chose this behaviour in round 1 (F-005 history: 'user: fix (a): _resolve looks past default-skip decisions'), but the story does not record it. Decision: (1) record it in the story, as a sentence in C-1 or a Decisions row with Verified by test_a_default_skip_keeps_the_users_rejection (this matches the user's round-1 choice); or (2) revert the _resolve change.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/review_ledger.py:804",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (1): record it in the story's Contract C-1"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:158",
+      "title": "Hypothetical: the verifier text and _rejected_by_the_user disagree for user-reject, challenged, user fix, REOPENS, default-skip",
+      "note": "Hypothetical: it needs a user rejection, a challenge, the user's 'fix', a REOPENS, and then a default-skip of the same finding. Even there, the ledger's downgrade to a new finding is the correct outcome, because the user's last decision was 'fix'. The only effect is a relation-invalid note.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
