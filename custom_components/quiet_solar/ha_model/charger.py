@@ -2491,6 +2491,20 @@ class QSChargerGroup(LogOnChangeMixin):
             await cs.charger._ensure_correct_state(time)
 
 
+@dataclass
+class _ChargeEnabledRuns:
+    """The charge-enabled runs of one charger-status history, kept as the history grows (QS-564).
+
+    A run is `[start, end]`: from a charge-enabled entry to the next entry that is not
+    (`end` is None while the run lasts). `last_entry` is the last history entry already read.
+    """
+
+    history: list
+    enabled_vals: frozenset[str]
+    last_entry: tuple
+    runs: list[list]
+
+
 class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
     conf_type_name = CONF_TYPE_NAME_QSChargerGeneric
 
@@ -2519,6 +2533,7 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
         self.charger_consumption_W = kwargs.pop(CONF_CHARGER_CONSUMPTION, 70)
 
         self.charger_status_sensor = kwargs.pop(CONF_CHARGER_STATUS_SENSOR, None)
+        self._charge_enabled_runs: _ChargeEnabledRuns | None = None
 
         self._internal_fake_is_plugged_id = "is_there_a_car_plugged"
 
@@ -2809,14 +2824,53 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
         if not status_vals or self.charger_status_sensor is None:
             return self.is_charge_enabled(time=end_time) is True
 
-        # A state lasts until the next entry: the window holds the entry in force at `start_time`
-        # and every later one before `end_time`. Read in place from the end, so a charging
-        # charger answers at once (an idle one is read across the whole window).
+        # A state lasts until the next entry, and nothing is known before the first one.
         history = self._entity_probed_state.get(self.charger_status_sensor, [])
-        first = max(0, bisect.bisect_right(history, start_time, key=lambda entry: entry[0]) - 1)
-        last = bisect.bisect_left(history, end_time, key=lambda entry: entry[0])
-        enabled_vals = set(status_vals)
-        return any(history[i][1] in enabled_vals for i in range(last - 1, first - 1, -1))
+        if not history or end_time <= history[0][0]:
+            return False
+        from_time = max(start_time, history[0][0])
+        runs = self._get_charge_enabled_runs(history, frozenset(status_vals))
+        # runs are ordered and disjoint: only the last one starting before `end_time` can reach the window
+        idx = bisect.bisect_left(runs, end_time, key=lambda run: run[0]) - 1
+        return idx >= 0 and (runs[idx][1] is None or runs[idx][1] > from_time)
+
+    def _get_charge_enabled_runs(self, history: list, enabled_vals: frozenset[str]) -> list[list]:
+        """The charge-enabled runs of the status history, reading only the entries added since the last call."""
+        cache = self._charge_enabled_runs
+        from_idx = 0
+        if cache is not None and cache.history is history and cache.enabled_vals == enabled_vals:
+            # the 3-day limit drops entries from the front: find the last entry read by its time
+            last_idx = bisect.bisect_left(history, cache.last_entry[0], key=lambda entry: entry[0])
+            if last_idx < len(history) and history[last_idx] is cache.last_entry:
+                from_idx = last_idx + 1
+            else:
+                cache = None
+        else:
+            cache = None
+        if cache is None:
+            cache = _ChargeEnabledRuns(history=history, enabled_vals=enabled_vals, last_entry=history[-1], runs=[])
+
+        runs = cache.runs
+        for i in range(from_idx, len(history)):
+            entry_time, state = history[i][0], history[i][1]
+            if state in enabled_vals:
+                if not runs or runs[-1][1] is not None:
+                    runs.append([entry_time, None])
+            elif runs and runs[-1][1] is None:
+                runs[-1][1] = entry_time
+        cache.last_entry = history[-1]
+        while runs and runs[0][1] is not None and runs[0][1] <= history[0][0]:
+            runs.pop(0)
+        self._charge_enabled_runs = cache
+        return runs
+
+    def _add_state_history(self, entity_id, value, state_time, state, state_attr):
+        """Record a state; a status entry that does not land after the last one rewrites the kept runs."""
+        if entity_id == self.charger_status_sensor:
+            history = self._entity_probed_state.get(entity_id)
+            if history and (state_time is None or state_time <= history[-1][0]):
+                self._charge_enabled_runs = None
+        super()._add_state_history(entity_id, value, state_time, state, state_attr)
 
     def _other_group_charger_charged_in_window(self, start_time: datetime, end_time: datetime) -> bool:
         """Whether another charger of the group may have put power on the group sensor."""

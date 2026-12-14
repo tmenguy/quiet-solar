@@ -327,10 +327,16 @@ def _day_of_status(charger, last_state: str) -> tuple[datetime, datetime]:
 
 
 def test_charging_charger_answers_without_reading_the_whole_window():
+    """After the first read, a call reads only the entries added since: the window is not read again."""
     site = Site()
-    start, end = _day_of_status(site.w1, CHARGING)
+    start, end = _day_of_status(site.w1, IDLE)
+    assert site.w1.was_charge_enabled_in_window(start, end) is False
 
-    assert site.w1.was_charge_enabled_in_window(start, end) is True
+    site.w1._entity_probed_state[site.w1.charger_status_sensor].append((end, CHARGING, {}))
+    _CountingHistory.reads = 0
+    later = end + timedelta(seconds=2)
+
+    assert site.w1.was_charge_enabled_in_window(later - timedelta(days=1), later) is True
     assert _CountingHistory.reads < 100
 
 
@@ -347,3 +353,77 @@ def test_window_bounds():
     assert w1.was_charge_enabled_in_window(_at(10), _at(10)) is False
     assert w1.was_charge_enabled_in_window(_at(0), _at(10.1)) is True
     assert w1.was_charge_enabled_in_window(HISTORY_START - timedelta(hours=1), _at(-1)) is False
+
+
+# --------------------------------------------------------------------------------------
+# D-1 (absorbed at the user's request) — an idle charger answers without a scan
+# --------------------------------------------------------------------------------------
+
+
+def test_idle_charger_answers_without_reading_the_whole_window():
+    """Once read, the history is not read again: new entries only."""
+    site = Site()
+    start, end = _day_of_status(site.w1, IDLE)
+    assert site.w1.was_charge_enabled_in_window(start, end) is False
+
+    history = site.w1._entity_probed_state[site.w1.charger_status_sensor]
+    history.append((end, IDLE, {}))
+    _CountingHistory.reads = 0
+    later = end + timedelta(seconds=2)
+
+    assert site.w1.was_charge_enabled_in_window(later - timedelta(days=1), later) is False
+    assert _CountingHistory.reads < 100
+
+
+def _scan_reference(history, start: datetime, end: datetime) -> bool:
+    """The rule, read entry by entry: an entry lasts until the next one; nothing before the first."""
+    for i, (ts, state, _attr) in enumerate(history):
+        next_ts = history[i + 1][0] if i + 1 < len(history) else None
+        if state == CHARGING and ts < end and (next_ts is None or next_ts > start):
+            return True
+    return False
+
+
+def test_runs_follow_appends_pruning_and_out_of_order_inserts():
+    """The kept charge runs answer as a full read of the history would, whatever the writes."""
+    import random
+
+    rng = random.Random(564)
+    site = Site()
+    w1 = site.w1
+    sensor = w1.charger_status_sensor
+    site.set_status(w1, [(HISTORY_START, IDLE)])
+    history = w1._entity_probed_state[sensor]
+    t = HISTORY_START
+
+    for step in range(600):
+        draw = rng.random()
+        state = rng.choice([CHARGING, IDLE, IDLE, None])
+        if draw < 0.75:
+            t = t + timedelta(seconds=rng.choice([1, 4, 4, 60]))
+            w1._add_state_history(sensor, state, t, None, {})
+        elif draw < 0.85:
+            # an event older than the last poll lands inside the history
+            w1._add_state_history(sensor, state, t - timedelta(seconds=rng.uniform(0.1, 30)), None, {})
+        elif draw < 0.9:
+            # the same time again replaces the last entry
+            w1._add_state_history(sensor, state, t, None, {})
+        elif len(history) > 2:
+            history.pop(0)  # what the 3-day limit does
+
+        for _ in range(3):
+            a = HISTORY_START + timedelta(seconds=rng.uniform(-60, (t - HISTORY_START).total_seconds() + 60))
+            b = a + timedelta(seconds=rng.choice([0, 3, 30, 600, 3600]))
+            assert w1.was_charge_enabled_in_window(a, b) is _scan_reference(history, a, b), (step, a, b)
+
+
+def test_runs_rebuilt_when_the_last_entry_read_was_replaced_directly():
+    """A write that skips `_add_state_history` (the last entry replaced in place) is caught: the runs are rebuilt."""
+    site = Site()
+    w1 = site.w1
+    site.set_status(w1, [(HISTORY_START, IDLE), (_at(0), IDLE)])
+    assert w1.was_charge_enabled_in_window(_at(-10), _at(10)) is False
+
+    w1._entity_probed_state[w1.charger_status_sensor][-1] = (_at(0), CHARGING, {})
+
+    assert w1.was_charge_enabled_in_window(_at(-10), _at(10)) is True
