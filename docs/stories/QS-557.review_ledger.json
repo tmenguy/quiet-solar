@@ -1,0 +1,251 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "7b6b960d906e9c85c6adb983b518b5050c45e53e",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "53003f283a79f128dfed3cff578d3593ca96cd7b",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-006": "new",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/conftest.py:49-63",
+      "title": "The working-directory fixture leaves inherited GIT_DIR / GIT_WORK_TREE in place",
+      "note": "Hypothetical: the fixture does only call monkeypatch.chdir (conftest.py:62-63); it does not clear _sample._CLEARED (_sample.py:46). But the issue only happens when pytest starts with GIT_DIR exported. No hook in the repo runs the gate or pytest, and neither the gate nor CI exports GIT_DIR. If it were exported, the AC-1 probe (test_working_directory.py:32-33) would fail loudly rather than pass silently.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/conftest.py:62-63",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/_gitrepo.py:35-53",
+      "title": "Repo duplicates Sample's worktrees property and git method",
+      "note": "Duplicates: tests/qs/_sample.py:78-87. Sample.worktrees (<main>-worktrees) and Sample.git (git in cwd or main, with env, captured, check) are the same line for line as Repo.worktrees and Repo.git (_gitrepo.py:42-54). make_repo (_gitrepo.py:76-77) now builds a Sample and copies its fields into Repo. Repo can extend or wrap the Sample it gets: keep clone as an alias of main, and add only setup and run. The Contracts entry still holds, because the fields and worktrees keep their meaning. Both methods predate this PR, but this PR is what makes Repo a copy of a Sample.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/_gitrepo.py:42-54",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/_gitrepo.py:35-41"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_render_agents.py:584",
+      "title": "The sample worktree on a non-task branch is built twice and bypasses the sample fixture",
+      "note": "Duplicates: tests/qs/conftest.py:141-144. test_main_subprocess runs make_sample(tmp_path / \"sample\", monkeypatch) (test_render_agents.py:584), which is the body of the sample fixture, so the test can take `sample: Sample` instead. Its worktree on the non-task branch `feature` (l. 585-586) is built again in the work_dir fixture of launchers/test_next_step_cli.py:41-44. That step can live once, as a Sample method in tests/qs/_sample.py or as a shared fixture. In test_next_step_cli the sample goes under tmp_path_factory.mktemp rather than tmp_path. The shared helper should keep the run's working directory (tmp_path) outside any repository, and it does either way.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_render_agents.py:584-586",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/conftest.py:147-153"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/_gitrepo.py:71",
+      "title": "The copied worktree-setup.sh loses its executable bit",
+      "note": "Hypothetical: _TRACKED writes the script as text (_gitrepo.py:29), so it is committed as 100644. Repo.run always starts it through BASH (_gitrepo.py:65), so no test runs it directly.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/launchers/test_claude_launcher.py:607",
+      "title": "test_no_write_for_non_worktree_path, a guard-2 test, does not run in a sample",
+      "note": "This is not a guard-2 test. Its throwaway directory has no agent file, so guard 1 returns first (claude.py:354-359) and guard 2 never runs. The repo already says so at test_claude_launcher.py:1299-1302, and test_guard_two_rejects_when_agent_file_present_but_no_git (which has in_sample) is the isolated guard-2 test. Even if guard 2 were reached, its .git-is-a-file check (claude.py:178) comes before the cwd-dependent is_worktree call, so in_sample would change nothing here.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/launchers/claude.py:354",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_render_agents.py:582",
+      "title": "test_main_subprocess cannot see user-site packages under the sample's HOME",
+      "note": "Hypothetical: make_sample sets HOME (_sample.py:119) and the subprocess inherits it. But the gate runs venv/bin/python (quality_gate.py:105) and CI installs into its own interpreter, so no project run hits this. test_project_prefix.py already has the same dependency.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ]
+}

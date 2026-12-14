@@ -4,11 +4,16 @@
 phase-name → agent-name resolution is a static dict — no filesystem
 scan, no ``Path.cwd()`` — so running from ``/tmp`` resolves the same as
 running from a worktree.
+
+The runs start outside any repository; their ``--work-dir`` is a worktree of
+the sample project on a branch that is not a task branch (no issue lookup), so
+the names the script builds are the sample's (QS-557 D6).
 """
 
 from __future__ import annotations
 
 import json
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -16,15 +21,33 @@ from pathlib import Path
 import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
+from tests.qs._sample import SAMPLE_NAMES
 
 NEXT_STEP_PY = HARNESS_SCRIPTS / "next_step.py"
 
 
 def _work_dir(tmp_path: Path) -> str:
-    """An existing work dir, outside any repository: a directory that does not exist stops the script (QS-521 D14)."""
+    """An existing work dir, outside any repository: a directory that does not exist stops the script (QS-521 D14).
+
+    For the runs that stop before the script reads a project."""
     work = tmp_path / "work"
     work.mkdir(exist_ok=True)
     return str(work)
+
+
+@pytest.fixture
+def work_dir(sample_worktree: Path) -> str:
+    """A worktree of the sample on a branch that is not a task branch; the runs start in ``tmp_path``, its parent's
+    parent, outside the repository."""
+    return str(sample_worktree)
+
+
+def _title_in(message: str, phase: str, issue: int, short_name: str) -> bool:
+    """The manual command of ``message`` names the session of the sample's prefix (``-n <title>``)."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    session = SAMPLE_NAMES.session_name(issue, claude_launcher.phase_word(phase), short_name)
+    return f"-n {shlex.quote(session)}" in message
 
 
 def _run(args: list[str], *, cwd: str) -> subprocess.CompletedProcess[str]:
@@ -37,14 +60,14 @@ def _run(args: list[str], *, cwd: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_valid_phase_emits_payload_and_exits_zero(tmp_path: Path) -> None:
+def test_valid_phase_emits_payload_and_exits_zero(tmp_path: Path, work_dir: str) -> None:
     """Valid phase → JSON payload on stdout, exit 0. CWD-independent."""
     result = _run(
         [
             "--next-cmd",
             "create-plan",
             "--work-dir",
-            _work_dir(tmp_path),
+            work_dir,
             "--issue",
             "42",
             "--title",
@@ -58,6 +81,7 @@ def test_valid_phase_emits_payload_and_exits_zero(tmp_path: Path) -> None:
     assert payload["launch_error"] is None
     assert payload["message"].startswith("Not started.")
     assert "Start the create-plan phase." in payload["message"]
+    assert _title_in(payload["message"], "create-plan", 42, "fix bug")
 
 
 def _fake_claude(tmp_path: Path, bg_exit: int) -> tuple[dict[str, str], Path]:
@@ -81,11 +105,9 @@ def _fake_claude(tmp_path: Path, bg_exit: int) -> tuple[dict[str, str], Path]:
     return {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}, log
 
 
-def test_a_failed_launch_exits_zero(tmp_path: Path) -> None:
+def test_a_failed_launch_exits_zero(tmp_path: Path, work_dir: str) -> None:
     """QS-466 AC-5: ``--launch`` whose ``claude --bg`` fails is exit 0, a ``launch_error`` and the manual command."""
     env, log = _fake_claude(tmp_path, bg_exit=1)
-    work_dir = tmp_path / "wt"
-    work_dir.mkdir()
     result = subprocess.run(
         [
             sys.executable,
@@ -93,7 +115,7 @@ def test_a_failed_launch_exits_zero(tmp_path: Path) -> None:
             "--next-cmd",
             "implement-task",
             "--work-dir",
-            str(work_dir),
+            work_dir,
             "--issue",
             "42",
             "--title",
@@ -110,10 +132,11 @@ def test_a_failed_launch_exits_zero(tmp_path: Path) -> None:
     assert payload["launch_error"] == "error: Remote Control is not enabled"
     assert payload["message"].startswith("The session did not start: error: Remote Control is not enabled\n")
     assert f"cd {work_dir} && claude --bg --agent qs-implement-task" in payload["message"]
+    assert _title_in(payload["message"], "implement-task", 42, "fix bug")
     assert any(line.startswith("--bg --agent qs-implement-task") for line in log.read_text().splitlines())
 
 
-def test_without_launch_the_cli_starts_nothing(tmp_path: Path) -> None:
+def test_without_launch_the_cli_starts_nothing(tmp_path: Path, work_dir: str) -> None:
     env, log = _fake_claude(tmp_path, bg_exit=0)
     result = subprocess.run(
         [
@@ -122,7 +145,7 @@ def test_without_launch_the_cli_starts_nothing(tmp_path: Path) -> None:
             "--next-cmd",
             "implement-task",
             "--work-dir",
-            str(tmp_path),
+            work_dir,
             "--issue",
             "42",
             "--title",
@@ -135,16 +158,17 @@ def test_without_launch_the_cli_starts_nothing(tmp_path: Path) -> None:
     )
     assert result.returncode == 0, result.stderr
     assert "--bg" not in (log.read_text() if log.exists() else "")
+    assert _title_in(json.loads(result.stdout)["message"], "implement-task", 42, "fix bug")
 
 
-def test_slash_form_accepted_for_back_compat(tmp_path: Path) -> None:
+def test_slash_form_accepted_for_back_compat(tmp_path: Path, work_dir: str) -> None:
     """Slash form continues to work — old callers pass ``/create-plan``."""
     result = _run(
         [
             "--next-cmd",
             "/create-plan",
             "--work-dir",
-            _work_dir(tmp_path),
+            work_dir,
             "--issue",
             "42",
             "--title",
@@ -155,16 +179,17 @@ def test_slash_form_accepted_for_back_compat(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
     assert payload["agent"] == "qs-create-plan"
+    assert _title_in(payload["message"], "create-plan", 42, "fix bug")
 
 
-def test_unknown_phase_emits_error_json_and_exits_nonzero(tmp_path: Path) -> None:
+def test_unknown_phase_emits_error_json_and_exits_nonzero(tmp_path: Path, work_dir: str) -> None:
     """Unknown phase → JSON error on stdout, non-zero exit."""
     result = _run(
         [
             "--next-cmd",
             "bogus-phase",
             "--work-dir",
-            _work_dir(tmp_path),
+            work_dir,
             "--issue",
             "42",
             "--title",
@@ -192,14 +217,14 @@ def test_unknown_phase_emits_error_json_and_exits_nonzero(tmp_path: Path) -> Non
         "release",
     ],
 )
-def test_every_known_phase_resolves(phase: str, tmp_path: Path) -> None:
+def test_every_known_phase_resolves(phase: str, tmp_path: Path, work_dir: str) -> None:
     """Every known phase resolves end-to-end via the CLI."""
     result = _run(
         [
             "--next-cmd",
             phase,
             "--work-dir",
-            _work_dir(tmp_path),
+            work_dir,
             "--issue",
             "42",
             "--title",
@@ -210,6 +235,7 @@ def test_every_known_phase_resolves(phase: str, tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
     assert payload["agent"] == f"qs-{phase}"
+    assert _title_in(payload["message"], phase, 42, "title")
 
 
 @pytest.mark.parametrize("bad_work_dir", ["", "   ", "\t"])

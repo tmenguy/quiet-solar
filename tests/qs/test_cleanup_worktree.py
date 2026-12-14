@@ -19,7 +19,8 @@ from pathlib import Path
 import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES
+from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS
+from tests.qs.conftest import write_settings
 
 SCRIPT = HARNESS_SCRIPTS / "cleanup_worktree.py"
 BRANCH = SAMPLE_NAMES.branch(77)
@@ -31,6 +32,7 @@ def _git(cwd: Path, *args: str) -> str:
 
 @pytest.fixture
 def main_and_worktree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    """A main checkout on the sample's base, its settings tracked, and a linked worktree of the task ``BRANCH``."""
     cfg = tmp_path / "gitconfig"
     cfg.write_text(f"[user]\n\tname = T\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = {SAMPLE_BASE}\n")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(cfg))
@@ -39,6 +41,7 @@ def main_and_worktree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[
     main.mkdir()
     _git(main, "init", "-q", "-b", SAMPLE_BASE)
     (main / "README.md").write_text("x\n")
+    write_settings(main, SAMPLE_SETTINGS)
     _git(main, "add", ".")
     _git(main, "commit", "-q", "-m", "init")
     work = tmp_path / "repo-worktrees" / BRANCH
@@ -88,6 +91,7 @@ def test_launched_from_inside_the_worktree_still_removes_it(main_and_worktree) -
     assert result.returncode == 0, result.stderr
     out = json.loads(result.stdout)
     assert out["status"] == "removed", out
+    assert out["message"] == f"Worktree {BRANCH} fully cleaned up."
     assert not work.exists()
     assert BRANCH in _branches(main)
 

@@ -47,6 +47,23 @@ def _temp_dir_is_tmp_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 
 
 @pytest.fixture(autouse=True)
+def _working_directory_is_temporary(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unmarked test runs in a fresh empty directory, outside any repository (QS-557).
+
+    Code that finds its repository from the process's working directory reads
+    no checkout: a test that needs one builds a sample and moves into it. The
+    directory is not ``tmp_path``, so what a script writes to its working
+    directory stays out of the test's own tree. Function scope: module code,
+    collection, and fixtures of a wider scope keep the invocation's working
+    directory. A test marked ``project_check`` keeps it too.
+    """
+    if request.node.get_closest_marker("project_check") is None:
+        monkeypatch.chdir(tmp_path_factory.mktemp("cwd"))
+
+
+@pytest.fixture(autouse=True)
 def _add_scripts_qs_to_syspath() -> Iterator[None]:
     """Make the ``scripts/qs`` modules importable as top-level."""
     added = False
@@ -98,7 +115,8 @@ def _task_names_without_reads(
     carries the marker ``real_task_names``.
 
     The many tests that replace ``subprocess.run`` with a fake that refuses an unexpected git command stay
-    as they are. A script a test runs as a subprocess reads the real settings.
+    as they are. A script a test runs as a subprocess reads the settings of the repository it runs in, a
+    sample (QS-557).
     """
     import task_names  # type: ignore[import-not-found]
 
@@ -113,7 +131,7 @@ def _task_base_without_reads(
 ) -> None:
     """QS-540, QS-556: the in-process ``task_base.setting`` answers the sample project's base with no file read
     and no git command — unless the test carries the marker ``real_task_base``. A script run as a subprocess
-    reads the real settings."""
+    reads the settings of the repository it runs in, a sample (QS-557)."""
     if request.node.get_closest_marker("real_task_base") is None:
         import task_base  # type: ignore[import-not-found]
 
@@ -124,6 +142,15 @@ def _task_base_without_reads(
 def sample(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
     """The sample project, built under ``<tmp>/sample`` (``tests/qs/_sample.py``)."""
     return make_sample(tmp_path / "sample", monkeypatch)
+
+
+@pytest.fixture
+def sample_worktree(sample: Sample) -> Path:
+    """A worktree of the sample, ``<sample root>/wt``, on ``feature``: a branch that is not a task branch, so a
+    script run there looks up no issue."""
+    worktree = sample.root / "wt"
+    sample.git("worktree", "add", "-q", "-b", "feature", str(worktree))
+    return worktree
 
 
 # --------------------------------------------------------------------------- #

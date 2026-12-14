@@ -23,7 +23,7 @@
   "scripts/qs/utils.py": 3,
   "scripts/worktree-setup.sh": 10,
   "tests/qs/_fake_github.py": 2,
-  "tests/qs/_gitrepo.py": 11,
+  "tests/qs/_gitrepo.py": 10,
   "tests/qs/conftest.py": 10,
   "tests/qs/launchers/test_claude_launcher.py": 1,
   "tests/qs/launchers/test_sessions.py": 5,
@@ -45,5 +45,5 @@
   "tests/qs/test_split_task.py": 1,
   "tests/qs/test_targets.py": 11,
   "tests/qs/test_task_names.py": 11,
-  "tests/qs/test_worktree_setup.py": 117
+  "tests/qs/test_worktree_setup.py": 6
 }
