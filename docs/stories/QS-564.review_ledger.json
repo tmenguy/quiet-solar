@@ -55,6 +55,22 @@
         "F-008": "new",
         "F-009": "new"
       }
+    },
+    {
+      "n": 5,
+      "head": "c26dc04749c998d8cf7540ebebe96f77e48bfc67",
+      "added": true,
+      "mode": "full",
+      "flags": [
+        "force-full"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new"
+      }
     }
   ],
   "findings": [
@@ -394,6 +410,142 @@
         },
         {
           "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 5,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:206",
+      "title": "New constant CHARGER_STATUS_RUNS_SETTLE_S added in charger.py, not const.py",
+      "note": "Rule: docs/workflow/project-context.md:73 says 'Every configuration key and constant lives in `const.py`'. This PR adds CHARGER_STATUS_RUNS_SETTLE_S = 60 at charger.py:206. Its neighbours (CHARGER_BOOT_TIME_DATA_EXPIRATION_S etc.) were already outside const.py before this PR, but the new line is still a breach. Fix: define it in const.py and import it into charger.py.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/charger.py:206",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 5,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:2843-2855",
+      "title": "Tail loop in was_charge_enabled_in_window duplicates the run-building state machine of _get_charge_enabled_runs",
+      "note": "Duplicates: the tail loop (charger.py:2844-2855) repeats the run rule of the settled loop (charger.py:2891-2897). In both, a charge-enabled entry opens a run and the next entry that is not charge-enabled closes it. The only difference is where the result is written, so a change to the rule (for example how a None entry ends a run) has to be made twice. Fix: one helper, e.g. _extend_runs(runs, history, from_idx, to_idx, enabled_vals). Use it on cache.runs for the settled entries, and on a fresh list seeded with a copy of the last kept run (when it is open) for the tail, so the kept runs are still never mutated by the tail. The query then checks the tail list, then bisects the settled runs.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/charger.py:2844",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 5,
+      "source": "qs-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-564.story.md",
+      "title": "D-1 progress note still describes the clearing rule round 4 replaced",
+      "note": "The text is there (story:382, 'a status entry that does not land after the last one … clears the runs'), and the round-4 bullet just below states the current rule. This is a documentation wording issue with no runtime scenario.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 5,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:2905",
+      "title": "Hypothetical: a status write with state_time None clears the kept runs although it lands at now",
+      "note": "Hypothetical: it needs a state_time of None after the runs have been settled. Only the one-off add_to_history at attach passes None, and the cost would be a single rebuild with a correct answer.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
