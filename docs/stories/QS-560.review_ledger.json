@@ -32,6 +32,18 @@
         "F-002": "resolved",
         "F-003": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "6b8a455d7b3e638c45d05a2dc223137ecf671c74",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "resolved",
+        "F-007": "resolved"
+      }
     }
   ],
   "findings": [
@@ -205,7 +217,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -238,6 +250,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix (a): verifier relates such a default-skipped F-x FLIP-FLOP whatever the region"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:158"
         }
       ]
     },
@@ -291,7 +309,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -306,6 +324,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix (1): record it in the story's Contract C-1"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-560.story.md:71"
         }
       ]
     },
