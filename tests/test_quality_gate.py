@@ -7532,55 +7532,64 @@ class TestHarnessSelection:
     def test_what_testmon_cannot_follow_selects_all(self, paths: list[str] | None) -> None:
         assert quality_gate._harness_selection(paths) == "all"
 
+    GUARDS = [
+        "tests/qs/test_base_branch_guard.py",
+        "tests/qs/test_task_names.py",
+        "tests/qs/test_task_names_project.py",
+    ]
+
     @staticmethod
     def _tree(tmp_path: Path, modules: int) -> Path:
-        for i in range(modules - 2):
+        """`modules` test modules under tests/qs, the three script guards among them."""
+        for i in range(modules - 3):
             _put(tmp_path, f"tests/qs/test_m{i}.py", "X = 1\n")
-        _put(tmp_path, "tests/qs/test_task_names_project.py", "X = 1\n")
-        _put(tmp_path, "tests/qs/test_base_branch_guard.py", "X = 1\n")
+        for guard in TestHarnessSelection.GUARDS:
+            _put(tmp_path, guard, "X = 1\n")
         _put(tmp_path, "tests/qs/_helper.py", "X = 1\n")
         _put(tmp_path, "scripts/qs/a.py", "X = 1\n")
         return tmp_path
 
     def test_below_half_gives_the_modules(self, tmp_path: Path) -> None:
-        """AC-5 (g): 2 of 6 modules (one fewer than half) → the testmon pass plus those modules."""
-        root = self._tree(tmp_path, 6)
-        assert quality_gate._harness_selection(["scripts/qs/a.py"], root) == [
-            "tests/qs/test_base_branch_guard.py",
-            "tests/qs/test_task_names_project.py",
-        ]
+        """AC-5 (g): 3 of 8 modules (one fewer than half) → the testmon pass plus those modules."""
+        root = self._tree(tmp_path, 8)
+        assert quality_gate._harness_selection(["scripts/qs/a.py"], root) == self.GUARDS
 
     def test_exactly_half_gives_all(self, tmp_path: Path) -> None:
-        """AC-5 (g): 2 of 4 modules → one `--testmon-noselect` run."""
-        root = self._tree(tmp_path, 4)
+        """AC-5 (g): 3 of 6 modules → one `--testmon-noselect` run."""
+        root = self._tree(tmp_path, 6)
         assert quality_gate._harness_selection(["scripts/qs/a.py"], root) == "all"
 
     def test_guard_modules_count_once(self, tmp_path: Path) -> None:
         """AC-5 (g): the guards named by the rule and by the closure are one selection each."""
-        root = self._tree(tmp_path, 6)
+        root = self._tree(tmp_path, 8)
         _put(root, "tests/qs/test_task_names_project.py", "S = 'a.py'\n")
-        assert quality_gate._harness_selection(["scripts/qs/a.py"], root) == [
-            "tests/qs/test_base_branch_guard.py",
-            "tests/qs/test_task_names_project.py",
-        ]
+        assert quality_gate._harness_selection(["scripts/qs/a.py"], root) == self.GUARDS
 
     def test_a_missing_guard_module_is_not_selected(self, tmp_path: Path) -> None:
-        root = self._tree(tmp_path, 6)
+        root = self._tree(tmp_path, 8)
         (root / "tests/qs/test_base_branch_guard.py").unlink()
-        assert quality_gate._harness_selection(["scripts/qs/a.py"], root) == ["tests/qs/test_task_names_project.py"]
+        assert quality_gate._harness_selection(["scripts/qs/a.py"], root) == self.GUARDS[1:]
 
     def test_the_guard_triggers_name_the_modules_that_scan_the_scripts(self) -> None:
-        """The prefix and base guards' scans of the real tree are where the trigger points (after <prefix>-548)."""
+        """The modules that read every script as text are where the triggers point (after <prefix>-548; review
+        F-032: the main guard `test_only_a_main_stops` stayed in test_task_names.py)."""
         root = quality_gate.REPO_ROOT
-        assert "def test_no_script_writes_the_prefix" in (root / quality_gate._PREFIX_GUARD_TESTS).read_text()
-        assert "def test_the_tree_names_no_base_branch" in (root / quality_gate._BASE_GUARD_TESTS).read_text()
+        texts = "".join((root / path).read_text() for path in quality_gate._SCRIPT_GUARD_TESTS)
+        for scan in (
+            "def test_no_script_writes_the_prefix",
+            "def test_only_a_main_stops",
+            "def test_the_tree_names_no_base_branch",
+        ):
+            assert scan in texts, scan
+
+    def test_a_script_change_selects_every_guard_module(self) -> None:
+        selected = quality_gate._harness_selection(["scripts/qs/release.py"])
+        assert selected == "all" or set(quality_gate._SCRIPT_GUARD_TESTS) <= set(selected)
 
     def test_a_harness_test_module_selects_the_project_check_guard(self, tmp_path: Path) -> None:
         """AC-5 (i): the guard reads the modules as text, which testmon cannot follow."""
-        root = self._tree(tmp_path, 6)
+        root = self._tree(tmp_path, 8)
         _put(root, "tests/qs/test_project_check_guard.py", "X = 1\n")
-        _put(root, "tests/qs/test_m5.py", "X = 1\n")
-        _put(root, "tests/qs/test_m6.py", "X = 1\n")
         assert quality_gate._harness_selection(["tests/qs/agents/_rendered.py"], root) == [
             "tests/qs/test_project_check_guard.py"
         ]

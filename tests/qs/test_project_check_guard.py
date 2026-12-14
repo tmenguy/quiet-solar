@@ -27,7 +27,8 @@ with ``ast`` and fails on:
    (every module imports ``_paths`` directly); and an unmarked module
    importing from a marked one (imports go from a marked ``_project.py``
    sibling to its unmarked twin, never back). Imports count in their
-   absolute (``tests.qs.…``) and relative (``from .x import``) forms.
+   absolute (``tests.qs.…``, ``import tests.qs.<x>`` included) and relative
+   (``from .x import``) forms.
 
 What it does not cover, and is written down in ``docs/workflow/quality-gate.md``:
 
@@ -260,6 +261,17 @@ def _module_offences(root: Path, module: _Module, modules: dict[Path, _Module]) 
 
     # Rule 7.
     for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            # `import tests.qs.<x>`: the module itself, in its absolute form (review F-037).
+            for alias in node.names:
+                names = alias.name.split(".")
+                if names[:2] != _PACKAGE.split(".") or names[-1] == "_paths":
+                    continue
+                for path in _module_files(root, names[2:]):
+                    other = modules.get(path)
+                    if other is not None and other is not module and other.marked and not module.marked:
+                        found.append((node.lineno, f"rule 7: an unmarked module imports from {other.rel}, marked"))
+            continue
         if not isinstance(node, ast.ImportFrom) or (node.level == 0 and node.module == _PATHS_MODULE):
             continue
         source = _resolve(root, module, node)
@@ -447,6 +459,28 @@ def test_rule_7_sees_an_unmarked_module_importing_from_a_marked_one(tmp_path: Pa
         },
     )
     assert check(root) == ["test_x.py:1: rule 7: an unmarked module imports from test_x_project.py, marked"]
+
+
+def test_rule_7_sees_a_plain_import_of_a_marked_module(tmp_path: Path) -> None:
+    """Review F-037: `import tests.qs.<x>` is the absolute form too."""
+    root = _tree(
+        tmp_path,
+        {
+            "test_x_project.py": _MARKED
+            + "from tests.qs._paths import PROJECT_ROOT\ndef read():\n    return PROJECT_ROOT\n",
+            "test_x.py": "import tests.qs.test_x_project as p\nx = p.read()\n",
+            "agents/test_y.py": "import tests.qs.test_x_project\n",
+        },
+    )
+    assert check(root) == [
+        "agents/test_y.py:1: rule 7: an unmarked module imports from test_x_project.py, marked",
+        "test_x.py:1: rule 7: an unmarked module imports from test_x_project.py, marked",
+    ]
+
+
+def test_a_plain_import_of_an_unmarked_module_passes(tmp_path: Path) -> None:
+    root = _tree(tmp_path, {"test_a.py": "X = 1\n", "test_b.py": "import tests.qs.test_a\n"})
+    assert check(root) == []
 
 
 def test_rule_7_sees_a_module_imported_from_its_package(tmp_path: Path) -> None:

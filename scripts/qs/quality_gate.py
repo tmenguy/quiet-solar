@@ -1613,6 +1613,9 @@ _GATE_SOURCES = frozenset(
 # The prefix guard's scan of the real tree, with this installation's prefix (QS-547, after <prefix>-548).
 _PREFIX_GUARD_TESTS = "tests/qs/test_task_names_project.py"
 _BASE_GUARD_TESTS = "tests/qs/test_base_branch_guard.py"
+# The modules that read every script as text, which testmon cannot follow: the prefix guard's scans, the main
+# guard (`test_only_a_main_stops`, review F-032) and the base guard.
+_SCRIPT_GUARD_TESTS = (_BASE_GUARD_TESTS, "tests/qs/test_task_names.py", _PREFIX_GUARD_TESTS)
 _TRACES_TESTS = "tests/qs/test_project_traces_project.py"
 _GATE_TESTS = "tests/test_quality_gate.py"
 _UI_ASSETS_PREFIX = "custom_components/quiet_solar/ui/"
@@ -1940,7 +1943,7 @@ def _harness_selection(paths: list[str] | None, root: Path = REPO_ROOT) -> Harne
     tests = root / _HARNESS_TESTS
     candidates: list[str] = []
     if any(p.startswith("scripts/qs/") and p.endswith(".py") for p in paths):
-        candidates += [_PREFIX_GUARD_TESTS, _BASE_GUARD_TESTS]
+        candidates += _SCRIPT_GUARD_TESTS
         candidates += _subprocess_closure_tests(paths, root)
     if any(p.startswith(_HARNESS_TESTS + "/") and p.endswith(".py") for p in paths):
         candidates.append(_HARNESS_GUARD_TESTS)
