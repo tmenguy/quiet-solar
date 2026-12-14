@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-TEMPLATES_DIR = REPO_ROOT / "scripts" / "qs" / "agent_templates"
+from tests.qs._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
+
+TEMPLATES_DIR = AGENT_TEMPLATES
 
 # Module-scope import needs ``scripts/qs`` on ``sys.path`` before the
 # per-test conftest fixture fires (same idiom as ``test_render_agents.py``).
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "qs"))
+sys.path.insert(0, str(HARNESS_SCRIPTS))
 
 import models  # type: ignore[import-not-found]  # noqa: E402
 import render_agents  # type: ignore[import-not-found]  # noqa: E402
@@ -102,12 +102,9 @@ def test_unknown_stem_raises() -> None:
 
 
 def test_lanes_derivation_and_lane_files() -> None:
+    """The lanes are derived from the kinds and targets; their files are checked in ``test_models_project.py``."""
     expected = tuple(f"{k}-{t}" for k in targets.KINDS for t in targets.TARGETS)
     assert expected == models.LANES
-    # Only the lane that diverges from the default flow has its own file.
-    lane_files = {p.stem for p in (REPO_ROOT / "docs" / "workflow" / "lanes").glob("*.md")}
-    assert lane_files == {"bug-product"}
-    assert lane_files <= set(models.LANES)
 
 
 # --- class → model ---------------------------------------------------------

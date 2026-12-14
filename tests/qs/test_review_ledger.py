@@ -30,8 +30,9 @@ from typing import Any
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT_PATH = REPO_ROOT / "scripts" / "qs" / "review_ledger.py"
+from tests.qs._paths import HARNESS_SCRIPTS, HARNESS_TESTS
+
+SCRIPT_PATH = HARNESS_SCRIPTS / "review_ledger.py"
 ISSUE = 7
 LEDGER_REL = f"docs/stories/QS-{ISSUE}.review_ledger.json"
 AXES = {"kind": "feature", "target": "factory", "lane": "feature-factory"}
@@ -3423,7 +3424,8 @@ def test_finish_after_a_stop_says_so_and_counts_what_is_left(led: Ledger) -> Non
 # C4), a late round without a must-fix, and the QS-471 replay
 # ---------------------------------------------------------------------------
 
-QS471_LEDGER = REPO_ROOT / "docs" / "stories" / "QS-471.review_ledger.json"
+# A copy of docs/stories/<prefix>-471.review_ledger.json as recorded: the replay is a harness test (QS-547).
+QS471_LEDGER = HARNESS_TESTS / "data" / "QS-471.review_ledger.json"
 _DOC = "docs/x.md"
 _TEMPLATE = "scripts/qs/agent_templates/x.md.j2"
 _PINNING_TEST = "tests/qs/agents/test_x.py"

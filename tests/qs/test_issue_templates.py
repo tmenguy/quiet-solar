@@ -9,13 +9,14 @@ per lane (story D3, path 1).
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-TEMPLATE_DIR = REPO_ROOT / ".github" / "ISSUE_TEMPLATE"
+from tests.qs._paths import PROJECT_ROOT
+
+pytestmark = pytest.mark.project_check
+
+TEMPLATE_DIR = PROJECT_ROOT / ".github" / "ISSUE_TEMPLATE"
 
 # Form basename → exact fixed label set. The agent birth path
 # (`--labels "kind:bug,target:product"`) emits the same axis labels, so

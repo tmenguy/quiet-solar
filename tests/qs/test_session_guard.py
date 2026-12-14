@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 
+from tests.qs._paths import HARNESS_SCRIPTS
 from tests.qs.conftest import FakeClaude, write_settings
 
 SID = "aaaa1111"
@@ -27,7 +28,7 @@ CLEARED = "8106c72e-de71-482b-b6ff-f23244229314"
 CHILD = "00b0b3e8-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
 PID = "64004"  # the session's process (CLAUDE_PID)
 CHILD_PID = "70001"  # a claude started from its shell
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "qs" / "session_guard.py"
+SCRIPT = HARNESS_SCRIPTS / "session_guard.py"
 ARCHIVED_TEXT = (
     "This session was archived (its Remote Control was ended): the pipeline removes it. "
     "Its commits and its worktree stay."

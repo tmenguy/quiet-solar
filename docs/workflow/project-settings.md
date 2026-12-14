@@ -61,7 +61,7 @@ are built by `scripts/qs/task_names.py` from this value.
   above. Every read that names a task reads the main checkout's — its
   copy in the main checkout's working tree, committed or not; never a
   worktree's copy. The ratchet and the prefix guard
-  (`tests/qs/test_task_names.py`) read the copy of the tree they check.
+  (`tests/qs/test_task_names_project.py`) read the copy of the tree they check.
   The key is **refused in `.qs/settings.local.json`**: the prefix is a
   fact of the project, not of a machine. Every script that needs a task name stops on it, with
   an error that names the local file.

@@ -16,14 +16,14 @@ from pathlib import Path
 
 import pytest
 
-SCRIPTS_QS_DIR = Path(__file__).resolve().parents[3] / "scripts" / "qs"
+from tests.qs._paths import HARNESS_SCRIPTS
 
 
 @pytest.fixture(autouse=True)
 def _add_scripts_qs_to_syspath() -> Iterator[None]:
     """Make ``launchers.*`` and ``next_step`` importable as top-level."""
     added = False
-    path_str = str(SCRIPTS_QS_DIR)
+    path_str = str(HARNESS_SCRIPTS)
     if path_str not in sys.path:
         sys.path.insert(0, path_str)
         added = True

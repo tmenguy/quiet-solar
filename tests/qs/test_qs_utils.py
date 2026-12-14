@@ -5,14 +5,16 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from pathlib import Path
 from unittest.mock import MagicMock
 
-# Add scripts/qs to path so we can import utils
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts" / "qs"))
-
 import pytest
-from utils import atomic_write, find_pr_for_branch, get_changed_files
+
+from tests.qs._paths import HARNESS_SCRIPTS
+
+# Add scripts/qs to path so we can import utils
+sys.path.insert(0, str(HARNESS_SCRIPTS))
+
+from utils import atomic_write, find_pr_for_branch, get_changed_files  # type: ignore[import-not-found]  # noqa: E402
 
 # --- find_pr_for_branch tests ---
 

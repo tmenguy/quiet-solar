@@ -55,7 +55,7 @@ for each agent (its `model` replaces the context's override). A
 
 A template never writes the project's prefix: every task name comes
 from `scripts/qs/task_names.py` through these variables (the values
-above are this project's). `tests/qs/test_task_names.py` fails on a
+above are this project's). `tests/qs/test_task_names_project.py` fails on a
 standalone `QS` anywhere in a template, Jinja comments included. A
 past-task reference `QS-<digits>` that stands alone — after the start
 of the line, a space, `(`, a quote or a backtick, and before the end of

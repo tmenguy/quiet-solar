@@ -15,8 +15,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "scripts" / "worktree-setup.sh"
+from tests.qs._paths import WORKTREE_SETUP
+
 BASH = "/bin/bash" if Path("/bin/bash").exists() else (shutil.which("bash") or "bash")
 
 
@@ -82,7 +82,7 @@ def make_repo(tmp_path: Path) -> Repo:
     repo = Repo(root=root, origin=origin, clone=clone, env=env)
 
     (clone / "scripts").mkdir()
-    shutil.copy2(SCRIPT, clone / "scripts" / "worktree-setup.sh")
+    shutil.copy2(WORKTREE_SETUP, clone / "scripts" / "worktree-setup.sh")
     (clone / "custom_components" / "quiet_solar").mkdir(parents=True)
     (clone / "custom_components" / "quiet_solar" / "__init__.py").write_text('"""qs."""\n')
     (clone / ".gitignore").write_text(
