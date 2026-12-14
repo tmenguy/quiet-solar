@@ -414,8 +414,8 @@ out), message `[[ task_ref ]]: fix review round <round>`; the next round
 pushes it. A fix that leaves no commit — a finding that turns out to
 need no change — would be asked for again: do the action `review` now,
 opening the round with `--fixed-no-commit`. Action `fix-then-finish` (a
-factory task's last fix, never reviewed): the same fix and commit, then
-`python scripts/qs/review_ledger.py cap --issue [[ task_issue ]] --decision fixed`.
+factory task's last fix): fix, commit — no commit, never `--fixed-no-commit`,
+when nothing changes — then `python scripts/qs/review_ledger.py cap --issue [[ task_issue ]] --decision fixed`.
 
 #### Action `ask-user`
 

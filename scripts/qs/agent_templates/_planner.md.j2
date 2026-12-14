@@ -206,7 +206,8 @@ a later round is on the user's request. Every review ends with the
 next-step question; its `[[ keep ]]` answer goes back to [[ mode ]].
 
 **The check.** The correction of a round is checked by the delta
-auditor alone — a check, not a round. It is due when the last round
+auditor alone — a check, not a round. It is due, once a round has run
+(before, there is nothing to check), when the last round
 accepted a `critical` or `redesign` finding and no check has run since,
 or when [[ contract ]] changed since the last round or check, whatever
 the cause — a `discuss` answer, an edit in [[ mode ]], an answer of the
@@ -356,7 +357,8 @@ follow-up.
 ### Advisory questions
 
 You ask, the user decides; nothing here blocks. When [[ contract ]]
-changed at the alignment check, run the check (TRIAGE) first. When the
+changed at the alignment check after a round, run the check (TRIAGE)
+first. When the
 user picked `Finalize` from the next-step question on the current story
 version, skip the next two questions — that question already showed the
 same facts; a change made during the alignment check is a new version

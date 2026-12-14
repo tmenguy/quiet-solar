@@ -15,7 +15,7 @@ import re
 
 import pytest
 
-from tests.qs.agents._rendered import agents_dir, section
+from tests.qs.agents._rendered import agents_dir, collapsed, section
 
 import review_ledger  # type: ignore[import-not-found]  # isort: skip
 import targets  # type: ignore[import-not-found]  # isort: skip
@@ -184,3 +184,13 @@ def test_the_setup_agent_passes_the_base_through() -> None:
     calls = [rest for script, rest in _CALL_RE.findall(text) if script == "setup_task"]
     assert any("--base" in _FLAG_RE.findall(rest) for rest in calls)
     assert "on base `<base>`" in section(text, "## 2. Ask once", "## 3. Run the setup")
+
+
+@pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
+def test_fix_then_finish_never_opens_a_round(stem: str) -> None:
+    """QS-572 review F-005: a factory task's last fix that leaves no commit goes straight to ``cap --decision fixed``:
+    ``start-round`` would refuse the round ``--fixed-no-commit`` asks for."""
+    text = collapsed((agents_dir() / f"{stem}.md").read_text(encoding="utf-8"))
+    finish = text[text.index("Action `fix-then-finish`") :]
+    finish = finish[: finish.index("--decision fixed")]
+    assert "no commit" in finish and "`--fixed-no-commit`" in finish

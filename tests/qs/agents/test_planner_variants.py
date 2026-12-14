@@ -183,7 +183,7 @@ def test_finalize_from_the_question_skips_the_advisory_repeat(tmp_path: Path, la
         _in_order(
             advisory,
             [
-                f"{_CONTRACT[stem]} changed at the alignment check, run the check",
+                f"{_CONTRACT[stem]} changed at the alignment check after a round, run the check",
                 "picked `Finalize` from the next-step question",
                 "on the current story version",
                 "When no round has run",
@@ -268,7 +268,7 @@ def test_the_check_is_announced_and_finalize_goes_on(tmp_path: Path, labels: lis
     any round, not only the third."""
     for stem, text in _render(tmp_path, labels).items():
         check = collapsed(section(text, "**The check.**", "## FINALIZE"))
-        _in_order(check, ["It is due when the last round accepted a `critical` or `redesign` finding"])
+        _in_order(check, ["It is due, once a round has run", "when the last round accepted a `critical` or `redesign`"])
         assert "the cap" not in check, stem
         _in_order(check, ["its prompt announcing the check", "`## Check after round <n>`", "the unified diff"])
         _in_order(
@@ -303,3 +303,13 @@ def test_the_round_1_roster_follows_the_lane(tmp_path: Path, labels: list[str]) 
     for text in rendered.values():
         assert "qs-plan-" + "critic" not in text and "qs-plan-" + "premise" not in text
         assert "in a round the user asked for after round 1" in collapsed(_roster(text))
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_the_check_needs_a_round(tmp_path: Path, labels: list[str]) -> None:
+    """QS-572 review F-004: with no review round, there is nothing to check — FINALIZE asks for a review instead."""
+    for stem, text in _render(tmp_path, labels).items():
+        check = collapsed(section(text, "**The check.**", "## FINALIZE"))
+        assert "once a round has run" in check, stem
+        advisory = collapsed(section(text, "### Advisory questions", "### Commit and hand off"))
+        _in_order(advisory, ["changed at the alignment check after a round, run the check"])

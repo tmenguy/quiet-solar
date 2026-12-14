@@ -624,16 +624,20 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     return new_round(n, mode, base, reason)
 
 
+def _accepted_must_fix(data: dict[str, Any], n: int) -> bool:
+    """Round ``n`` accepted a must-fix that is still waiting for its fix (or its check)."""
+    return any(
+        f["state"] == "accepted" and f["decided_round"] == n and f["severity"] == "must-fix" for f in data["findings"]
+    )
+
+
 def _refuse_a_factory_round(data: dict[str, Any]) -> None:
     """A factory task has a round 2 only to check round 1's must-fix fixes, and never a round 3."""
     hint = "run next-round: a factory task's review ends without another round"
     n = data["rounds"][-1]["n"] + 1
     if n > FACTORY_ROUNDS:
         _fail(f"a factory task has no round {n}: round {FACTORY_ROUNDS} is its last review", hint=hint)
-    must_fix = any(
-        f["state"] == "accepted" and f["decided_round"] == 1 and f["severity"] == "must-fix" for f in data["findings"]
-    )
-    if not must_fix:
+    if not _accepted_must_fix(data, 1):
         _fail("a factory task's round 2 checks round 1's must-fix fixes: round 1 accepted no must-fix", hint=hint)
 
 
@@ -1332,7 +1336,7 @@ def _next_action(data: dict[str, Any], dirty: bool, changed: bool, *, moved: boo
     if not fix:
         return out("ask-user", "unverified")  # rule 7
     if factory:
-        must_fix = any(f["severity"] == "must-fix" for f in accepted if f["decided_round"] == n)
+        must_fix = _accepted_must_fix(data, n)
         if n >= limit and must_fix:
             return out("ask-user", "cap")  # rule F8
         if n >= limit or not must_fix:
@@ -1367,24 +1371,24 @@ def _question(ctx: _Ctx, nxt: dict[str, Any], factory: bool) -> dict[str, Any]:
     """
     named = ", ".join(f"{f['id']} ({f['title']})" for f in nxt["findings"])
     cap = f"{_SCRIPT} cap --issue {ctx.issue} --decision"
-    if factory:
-        later = {"label": "leave as a follow-up", "then": f"run `{cap} finish --note '<the user's reason>'`"}
-        if nxt["reason"] == "cap":
-            text = f"Round {nxt['round']} is the last review of a factory task: {named} still to fix."
-            fix = {"label": "fix, no further review", "then": f"fix them, commit the fix, then run `{cap} fixed`"}
-            return {"text": text, "options": [fix, later]}
-        text = f"The verifier did not run in round {nxt['round']}: {named} were never checked."
-        return {"text": text, "options": [{"label": "keep the fixes unchecked", "then": f"run `{cap} fixed`"}, later]}
-    finish = {"label": "finish", "then": f"run `{cap} finish --note '<the user's reason>'`"}
+    stop = {
+        "label": "leave as a follow-up" if factory else "finish",
+        "then": f"run `{cap} finish --note '<the user's reason>'`",
+    }
     if nxt["reason"] == "cap":
-        text = f"Round {nxt['round']} reached the cap of {nxt['max']} rounds with {named} still to fix."
-        return {
-            "text": text,
-            "options": [{"label": "fix and run one more round", "then": f"run `{cap} extend`"}, finish],
-        }
+        if factory:
+            text = f"Round {nxt['round']} is the last review of a factory task: {named} still to fix."
+            first = {"label": "fix, no further review", "then": f"fix them, commit the fix, then run `{cap} fixed`"}
+        else:
+            text = f"Round {nxt['round']} reached the cap of {nxt['max']} rounds with {named} still to fix."
+            first = {"label": "fix and run one more round", "then": f"run `{cap} extend`"}
+        return {"text": text, "options": [first, stop]}
     text = f"The verifier did not run in round {nxt['round']}: {named} were never checked."
-    again = {"label": "re-run the round", "then": "do the action review, opening the round with --force-full"}
-    return {"text": text, "options": [again, finish]}
+    if factory:
+        first = {"label": "keep the fixes unchecked", "then": f"run `{cap} fixed`"}
+    else:
+        first = {"label": "re-run the round", "then": "do the action review, opening the round with --force-full"}
+    return {"text": text, "options": [first, stop]}
 
 
 def cmd_next_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:

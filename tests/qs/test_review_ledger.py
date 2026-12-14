@@ -4003,3 +4003,16 @@ def test_factory_cap_requires_its_question(led: Ledger, decision: str) -> None:
     _factory(led)
     led.round(_obj([_finding()]), {"F-001": ("accepted", None)})  # fix-then-review: round 2 is due
     assert led.fail("cap", "--decision", decision)["action"] == "fix-then-review"
+
+
+def test_accepted_must_fix_is_one_rule(mod: ModuleType) -> None:
+    """QS-572 review F-008: next-round and start-round read "round n accepted a must-fix" from one helper."""
+    data = {
+        "findings": [
+            {"state": "accepted", "decided_round": 1, "severity": "should-fix"},
+            {"state": "rejected", "decided_round": 1, "severity": "must-fix"},
+            {"state": "accepted", "decided_round": 2, "severity": "must-fix"},
+        ]
+    }
+    assert not mod._accepted_must_fix(data, 1)
+    assert mod._accepted_must_fix(data, 2)
