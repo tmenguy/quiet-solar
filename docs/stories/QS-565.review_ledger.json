@@ -1,0 +1,332 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "8b81abbb9ec223f80d7c29a4693c3ac909135635",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "custom_components/quiet_solar/ha_model/person.py:216",
+      "title": "[discuss] Sparse-bucket home threshold drops a person's habitual driving above the threshold (under-charge)",
+      "note": "Traced at person.py:216 and 245-269: on the sparse path every record above the home threshold is suspicious, and a habitual one survives only through the last-2 rescue (person.py:254-267). This under-charges a regular commute in normal use. AC-5/D1 cover only the lone one-off trip. Decision for the user: (a) keep the spec and accept the under-charge on sparse data, (b) when every record is an outlier, fall back to the bucket's smallest record (D1's rejected alternative), or (c) exempt from the home threshold the records above it that agree with each other in the bucket.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/person.py:216",
+      "reproduces_when": "home threshold at the 80 km floor (one-person home, or a qualifying other driver at 80 km such as Magali/Thomas in the story's data) and a sparse weekday bucket (fewer than 4 leave-one-out samples, the normal state after install or after recompute_people_historical_data's 30-day backfill) holding a regular commute above 80 km: [100,100,100,20] -> 20 km (was 100); [100,100] with the newest record more than 21 days before now -> (None, None) (was 100); [100,130] -> 30 > 0.2 x 130 -> (None, None) (was 130)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: on a sparse bucket, threshold = max(home threshold, the person's own all-weekday threshold max(80, 2.0 x median)) when the person holds at least 5 records in total"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/person.py:186",
+      "title": "[discuss] Altitude: home threshold reads other persons' histories, but boot restore and forecast cache are per person",
+      "note": "Deeper fix: the cause is the per-device loop at home.py:2221-2224. There, each person forecasts with force_update=True right after restoring its own history (person.py:452), while the persons after it still hold empty histories (person.py:95). After the loop, force update_person_forecast on every person in self._persons, as recompute_people_historical_data does at home.py:2448-2450. The effect fades without user action and no data is lost. Decision for the user: fix it in this PR or in a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/home.py:2221",
+      "reproduces_when": "HA restart in a home whose qualifying other persons all give a threshold above 80 km; a person restored first (its device_post_home_init runs before the others' restore, person.py:452) has a sparse-bucket record between 80 km and the real home threshold, which is flagged until the next forced allocation refresh (home.py:2661) or the 30-min cache expiry (car.py:808 reads without forcing)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix here (user: it is part of the fix): after the root_device_post_home_init loop, force update_person_forecast on every person"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_person_outlier.py:28",
+      "title": "test_outlier_constants uses a second const import and getattr no longer needed",
+      "note": "Simpler: add PERSON_MILEAGE_OUTLIER_FACTOR, PERSON_MILEAGE_OUTLIER_MIN_KM and PERSON_MILEAGE_MIN_RECORDS_FOR_HOME_THRESHOLD to the existing `from custom_components.quiet_solar.const import (...)` block (lines 21-27), assert on them directly, and drop the `qs_const` import (line 28) and the getattr (line 573). The getattr was only needed for the red run, before the constant existed.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_person_outlier.py:28",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/ha_model/person.py:328",
+      "title": "All-outlier sparse weekday now logs the EMPTY PREDICTED_TIME warning on every refresh",
+      "note": "Real, but it is only log noise: no behaviour breaks and nothing is lost. The same warning already fired before for empty today/tomorrow buckets.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/person.py:326",
+      "reproduces_when": "a person with non-empty history whose today and tomorrow buckets are each empty or all outliers (e.g. a lone 300 km record on today's weekday, nothing tomorrow); the warning repeats on every forced allocation refresh",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/stories/QS-565.story.md",
+      "title": "Red run recorded as a hand-written summary of a whole-file pytest run, not per-test output",
+      "note": "Breaks two written rules. bug-product.md:43-44 asks to run each test with `pytest <file>::<test> -v` and record the failure output; quality-gate.md:322 allows raw pytest only with a node id. The story records a whole-file run, condensed into a table. The listed reasons do fit the diagnosis, so the evidence is thin, not false.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/QS-565.story.md:258",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/stories/QS-565.story.md",
+      "title": "AC-4 red entry has no failure output; PR body quotes one of the 9 failures",
+      "note": "The AC-4 line in the story has no assertion text. The PR body quotes only 'assert 508.0 == 24.0' ('9 tests ... failed on their assertions (main one: assert 508.0 == 24.0), recorded in the story'). bug-product.md:44 asks for the failure output in the story and in the PR body.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/QS-565.story.md:268",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-565.story.md",
+      "title": "tests/test_ha_person_comprehensive.py outside the planned file list without a story progress note",
+      "note": null,
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_car_charger_person_integration.py:582",
+      "title": "test_compute_person_next_need_uses_weekday_data becomes vacuous",
+      "note": "Confirmed: after this change the test checks nothing. The story's notes for the implementer say to move such a test's data under 80 km (the story's blast radius names this file). This was done in test_ha_person_comprehensive.py, not here.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_car_charger_person_integration.py:590",
+      "reproduces_when": "every run of the test on this head: the lone 100 km record is above the 80 km floor (one person in the home) and has no pair, so it is an outlier (person.py:245), mileage is None, and the `if mileage is not None:` guard skips the assertion",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/agents/concepts/person-trip-prediction.md:93",
+      "title": "Doc still says sparse history falls back to a conservative over-charged target",
+      "note": "The stale bullet is at lines 98-99, not 93. It contradicts the QS-565 text at lines 51-54 and 64-71, so remove or rewrite it.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/agents/concepts/person-trip-prediction.md:98",
+      "reproduces_when": "an agent reads the concept doc to change or test sparse-history prediction and relies on 'if history is sparse ... fall back to a conservative (over-charged) target', while the code (person.py:216, 245) now drops records above the home threshold and can predict nothing",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ]
+}
