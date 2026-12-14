@@ -23,10 +23,9 @@ from tests.qs._sample import SAMPLE_BASE, Sample, make_sample
 
 BASH = "/bin/bash" if Path("/bin/bash").exists() else (shutil.which("bash") or "bash")
 
-GITIGNORE = "venv\nvenv/\nconfig/\n.mypy_cache/\n.testmondata\n__pycache__/\n"
 _TRACKED = {
     "scripts/worktree-setup.sh": WORKTREE_SETUP.read_text(encoding="utf-8"),
-    ".gitignore": GITIGNORE,
+    ".gitignore": "venv\nvenv/\nconfig/\n.mypy_cache/\n.testmondata\n__pycache__/\n",
 }
 
 

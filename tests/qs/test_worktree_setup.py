@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._gitrepo import GITIGNORE, Repo, make_repo
+from tests.qs._gitrepo import Repo, make_repo
 from tests.qs._sample import SAMPLE_BASE, SAMPLE_IDENTITY, SAMPLE_NAMES, SAMPLE_PREFIX, SAMPLE_PRODUCT
 
 BRANCH = SAMPLE_NAMES.branch(42)
@@ -45,8 +45,9 @@ def test_the_repository_is_the_sample(repo: Repo) -> None:
         "scripts/worktree-setup.sh",
         ".gitignore",
     }
-    assert (repo.clone / ".gitignore").read_text(encoding="utf-8") == GITIGNORE
-    assert GITIGNORE == "venv\nvenv/\nconfig/\n.mypy_cache/\n.testmondata\n__pycache__/\n"
+    assert (repo.clone / ".gitignore").read_text(encoding="utf-8") == (
+        "venv\nvenv/\nconfig/\n.mypy_cache/\n.testmondata\n__pycache__/\n"
+    )
     assert json.loads((repo.clone / ".qs" / "settings.json").read_text(encoding="utf-8"))["project_prefix"] == (
         SAMPLE_PREFIX
     )
@@ -168,11 +169,16 @@ def test_usage_errors(repo: Repo, args: list[str]) -> None:
     assert repo.git("worktree", "list", "--porcelain").stdout.count("worktree ") == 1
 
 
-def _links_to_main(repo: Repo, wt: Path) -> None:
-    for link, source in (
-        ("venv", "venv"),
-        ("config/secrets.yaml", "config/secrets.yaml"),
-    ):
+_SEEDED_LINKS = (
+    ("venv", "venv"),
+    ("config/secrets.yaml", "config/secrets.yaml"),
+)
+
+
+def _links_to_main(repo: Repo, wt: Path, pairs: tuple[tuple[str, str], ...] = _SEEDED_LINKS) -> None:
+    """Each ``(link, source)``: the worktree's ``link`` is a symlink, with an absolute target, to the main
+    checkout's ``source``."""
+    for link, source in pairs:
         assert (wt / link).is_symlink()
         assert Path((wt / link).readlink()).is_absolute()
         assert (wt / link).resolve() == (repo.clone / source).resolve()
@@ -198,10 +204,8 @@ def test_an_untracked_package_is_linked_into_the_worktree(repo: Repo, tracked_pa
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
     wt = repo.worktrees / BRANCH
-    link = wt / packages / "other"
-    assert link.is_symlink()
-    assert Path(link.readlink()).is_absolute()
-    assert link.resolve() == (repo.clone / packages / "other").resolve()
+    other = str(packages / "other")
+    _links_to_main(repo, wt, ((other, other),))
     if tracked_package:
         assert (wt / tracked).is_dir()
         assert not (wt / tracked).is_symlink()
