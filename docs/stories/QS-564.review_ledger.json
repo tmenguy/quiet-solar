@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "870dfd07510e6341b1775898452e284b7596a579",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:2800-2819",
+      "title": "was_charge_enabled_in_window walks the whole status history of the window on every call, no early exit",
+      "note": "Traced: with count_only_duration=True the loop at device.py:1095-1131 never breaks, the status sensor is probed and appended every poll (charger.py:2633, device.py:1398), and the cursor, delta_added, delta_begin and probe windows each call it for every other charger (charger.py:6550, 6656-6702). The old guard stopped at the first entry that was not charge-enabled. This costs CPU on the event loop in normal use, but every result stays correct, so it is should-fix, not must-fix. Fix: return as soon as one charge-enabled entry has a positive span, which gives the same answer, since only > 0 matters.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/device.py:1095",
+      "reproduces_when": "a group of wallboxes without an accurate sensor, with a group power sensor and dync_group_chargers_only; a car plugged with a non-idle command for hours at a stable SOC, so the delta_added window (ct.last_value_change_update) and the delta_begin window (ct.first_value_update) at charger.py:6665/6691 span thousands of 4 s status-history entries for each other charger, and no other charger is charging, so any() never short-circuits",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/stories/QS-564.story.md:298",
+      "title": "Red output not produced per test with pytest <file>::<test> -v; recorded as a hand-condensed summary",
+      "note": "The story records one file-wide run, `pytest tests/test_bug_564_group_energy_attribution.py -v` (story:300), and condenses its output into one line per test. docs/workflow/lanes/bug-product.md:44 requires `pytest <file>::<test> -v` for each test, with the failure output recorded, and docs/workflow/quality-gate.md:322-326 allows raw pytest only per test. The recorded values match the diagnosis, so this breaks the written protocol without changing what the product does: should-fix. Fix: rerun each of the 5 red tests per node ID on the unfixed charger.py, then paste the real failure excerpts into the story and the PR body.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/QS-564.story.md:300",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-564.story.md:325",
+      "title": "File-list amendment note for test_charger_coverage_deep.py omits the two ruff-format reflows",
+      "note": "This is a documentation mismatch with no runtime scenario. The PR body already explains the whitespace-only reflows.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/ha_model/charger.py:2800-2819",
+      "title": "Hypothetical: status-polling lag lets up to one poll interval of another charger's energy through",
+      "note": "Hypothetical: the energy that slips through during one poll interval stays below the 1% / int() threshold, so no SOC value the user sees changes.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ]
+}
