@@ -1,0 +1,227 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "28a9f2f37d7c98dc07aec95d11f9402e9ffbfb71",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_session_guard.py:108-115",
+      "title": "The guard and sweep-sessions fixtures commit without isolating git from the developer's config",
+      "note": "Confirmed: guard (test_session_guard.py:112-114) and repo (test_sweep_sessions.py:43-45) now commit with no HOME/XDG_CONFIG_HOME/GIT_CONFIG_GLOBAL/GIT_CONFIG_NOSYSTEM isolation, unlike git_main (conftest.py:231-249) and make_sample. CI is unaffected, and the situation (a developer's global signing or hooks config) is not one the story claims to handle, so it stays should-fix. Fix: drop the commit (project_settings._tracked_only reads the file from disk, project_settings.py:178-191), or isolate the fixtures as git_main does.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_session_guard.py:114",
+      "reproduces_when": "a developer whose global git config sets commit.gpgsign=true (signer unavailable or prompting) or a core.hooksPath with a failing pre-commit hook runs pytest on tests/qs/test_session_guard.py or tests/qs/test_sweep_sessions.py: git_commit_all (tests/qs/conftest.py:252-271, only user.name/user.email overridden) fails at fixture setup",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-blind-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_render_agents.py:155",
+      "title": "A past-task reference in a docstring was rewritten to the sample's prefix",
+      "note": "Confirmed (diff: 'QS-519:' became 'SMP-519:'), but it only changes a docstring. No behaviour changes and no AC is breached: K1 lists what may keep QS and does not require it. Graded down to nice-to-have. The fix is to restore 'QS-519:'.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_render_agents.py:155",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_render_agents.py:757",
+      "title": "The rendered-agents leak scan is written four times",
+      "note": "Duplicates: the same comprehension `{name: leaked_prefixes(text, exempt=False) for name, text in texts.items() if leaked_prefixes(text, exempt=False)}` appears at test_render_agents.py:727-731, 756-758, 771-773 and 962-964. Each copy calls leaked_prefixes twice per agent. Replace all four with one module helper, `_leaks(texts) -> {name: found for name, text in texts.items() if (found := leaked_prefixes(text, exempt=False))}`.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_render_agents.py:727-731",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "PR #570 body, AC-10 section",
+      "title": "The PR body gives only part of the ratchet's per-part summary",
+      "note": "Raised to must-fix because AC-10 is not met as written. AC-10 says 'The PR body shows the per-part summary before and after', and project_traces.py prints one line per part (scripts/qs/project_traces.py:361). The body shows only the tests/qs part, and five part lines are missing, the docs/workflow one among them. The code is fine; the fix is to paste the full per-part output for the merge base and for the head into the PR body.",
+      "verdict": "CONFIRMED",
+      "evidence": "PR body, AC-10: \"Before: `tests/qs/**/*.py: 75 files, 1014 traces in 39 files` · prefix 853 · total 1288. After: `tests/qs/**/*.py: 77 files, 404 traces in 24 files` · prefix 247 · total 678.\"",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/_sample.py:131-140",
+      "title": "A files entry for .qs/settings.json can disagree with Sample.settings",
+      "note": "Hypothetical: no caller passes .qs/settings.json in files.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/qs/_sample.py:110-112",
+      "title": "make_sample cannot build a sample whose settings lack a key",
+      "note": "Hypothetical: tests about an absent setting use git_main, as the story intends.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ]
+}
