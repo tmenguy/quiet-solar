@@ -21,6 +21,21 @@
         "F-010": "new",
         "F-011": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "5eed1d8733c5a63327abdd991b7d4a3f0df79a38",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved"
+      }
     }
   ],
   "findings": [
@@ -40,7 +55,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -55,6 +70,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix the contract: a must-fix left to fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-572.story.md:88"
         }
       ]
     },
@@ -142,7 +163,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -157,6 +178,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_planner.md.j2:209"
         }
       ]
     },
@@ -176,7 +203,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -191,6 +218,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/agent_templates/_macros.md.j2:416-418"
         }
       ]
     },
@@ -244,7 +277,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -259,6 +292,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:1374-1391"
         }
       ]
     },
@@ -278,7 +317,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -293,6 +332,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/review_ledger.py:627"
         }
       ]
     },
