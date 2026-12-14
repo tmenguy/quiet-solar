@@ -245,7 +245,6 @@ def test_replaces_pre_existing_agent_value(tmp_path: Path) -> None:
     assert _settings(work_dir) == {"agent": "qs-create-plan", "effortLevel": "high"}
 
 
-@pytest.mark.usefixtures("in_sample")
 def test_skips_when_destination_is_main_checkout(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1902,7 +1901,6 @@ def test_build_payload_scans_stderr_behind_nonempty_stdout(
     assert "2.1.280" in capsys.readouterr().err
 
 
-@pytest.mark.usefixtures("in_sample")
 def test_unknown_next_cmd_raises_before_floor_guard(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -2063,7 +2061,6 @@ def _record(records: Path, issue: int) -> dict:
     return json.loads((records / f"SMP_{issue}.json").read_text(encoding="utf-8"))
 
 
-@pytest.mark.usefixtures("in_sample")
 def test_launch_runs_the_background_command_in_the_work_dir(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
