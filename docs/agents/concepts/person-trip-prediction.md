@@ -5,7 +5,7 @@ kind: concept
 covers:
   - custom_components/quiet_solar/ha_model/person.py
   - custom_components/quiet_solar/ha_model/car.py
-last_verified: 2026-10-27
+last_verified: 2026-12-14
 ---
 
 # Person, Car, and trip prediction
@@ -48,21 +48,27 @@ tomorrow's predicted trips with margin.
   most-recent-first, same weekday only, **skip outliers**, and take the
   **max mileage** and **earliest leave time** of the last
   `PERSON_MILEAGE_NUM_GOOD_SAMPLES = 2` non-outlier records. Outlier
-  records contribute neither mileage nor leave time. Whenever the bucket
-  is non-empty at least one good record provably exists, so there is no
-  all-outlier fallback branch.
+  records contribute neither mileage nor leave time. A weekday whose
+  records are all outliers (possible on a sparse bucket, under the home
+  threshold) predicts nothing for that weekday (QS-565): a lone one-off
+  long trip never becomes a mandatory charge.
 - **Outlier detection** (`_is_mileage_outlier` / `_is_suspicious_mileage`):
-  a record is *suspicious* when
-  `mileage > PERSON_MILEAGE_OUTLIER_FACTOR (2.5) ×` its **leave-one-out**
+  a record is *suspicious* when it exceeds its threshold. The **person
+  threshold** applies when the leave-one-out bucket holds at least
+  `PERSON_MILEAGE_MIN_SAMPLES_FOR_OUTLIER_DETECTION = 4` samples:
+  `mileage > PERSON_MILEAGE_OUTLIER_FACTOR (2.0) ×` its **leave-one-out**
   `statistics.median` same-weekday baseline (interpolated median; the
   record under test is excluded by its day key) **and**
-  `mileage > PERSON_MILEAGE_OUTLIER_MIN_KM (100 km)` (absolute floor —
+  `mileage > PERSON_MILEAGE_OUTLIER_MIN_KM (80 km)` (absolute floor —
   rejecting normal km for a low-mileage person under-charges, the worse
-  failure mode). Detection is disabled (record kept) when the
-  leave-one-out bucket has fewer than
-  `PERSON_MILEAGE_MIN_SAMPLES_FOR_OUTLIER_DETECTION = 4` samples —
-  identical to the pre-QS-298 behavior on sparse / cold-start data (3
-  samples → off, 4 → on).
+  failure mode). On a sparser bucket (3 samples or fewer: sparse /
+  cold-start data) the **home threshold** applies instead (QS-565): each
+  *other* person of the home holding at least
+  `PERSON_MILEAGE_MIN_RECORDS_FOR_HOME_THRESHOLD = 5` records (all
+  weekdays) gives `max(80 km, 2.0 × median of all their mileages)`; the
+  home threshold is the **min** of these, and 80 km when no other person
+  qualifies (or the person has no home). The person's own records never
+  count.
 - **Live-pattern recurrence rescue**: a suspicious record is kept only
   when it is one of the **2 most recent** records of its weekday bucket
   and that last-2 pair is a *live pattern* — BOTH suspicious, mutually

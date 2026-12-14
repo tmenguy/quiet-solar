@@ -20,6 +20,7 @@ from ..const import (
     CONF_PERSON_TRACKER,
     DEVICE_STATUS_CHANGE_NOTIFY,
     MAX_PERSON_MILEAGE_HISTORICAL_DATA_RECORDS,
+    PERSON_MILEAGE_MIN_RECORDS_FOR_HOME_THRESHOLD,
     PERSON_MILEAGE_MIN_SAMPLES_FOR_OUTLIER_DETECTION,
     PERSON_MILEAGE_NUM_GOOD_SAMPLES,
     PERSON_MILEAGE_OUTLIER_FACTOR,
@@ -170,6 +171,29 @@ class QSPerson(HADeviceMixin, AbstractDevice):
             )
         self.serializable_historical_data = serialized_hist_data
 
+    def _home_mileage_threshold(self) -> float:
+        """Return the mileage above which a record is suspicious on a sparse bucket.
+
+        Each other person of the home holding at least
+        ``PERSON_MILEAGE_MIN_RECORDS_FOR_HOME_THRESHOLD`` records (all
+        weekdays) gives ``max(PERSON_MILEAGE_OUTLIER_MIN_KM,
+        PERSON_MILEAGE_OUTLIER_FACTOR x median of their mileages)``; the home
+        threshold is the min of these, ``PERSON_MILEAGE_OUTLIER_MIN_KM`` when
+        no other person qualifies or the person has no home.
+        """
+        thresholds: list[float] = []
+        if self.home:
+            for person in self.home._persons:
+                if person is self:
+                    continue
+                mileages = [e[1] for e in person.historical_mileage_data]
+                if len(mileages) < PERSON_MILEAGE_MIN_RECORDS_FOR_HOME_THRESHOLD:
+                    continue
+                thresholds.append(
+                    max(PERSON_MILEAGE_OUTLIER_MIN_KM, PERSON_MILEAGE_OUTLIER_FACTOR * statistics.median(mileages))
+                )
+        return min(thresholds, default=PERSON_MILEAGE_OUTLIER_MIN_KM)
+
     def _is_suspicious_mileage(
         self,
         entry: tuple[datetime, float, datetime, int],
@@ -177,16 +201,19 @@ class QSPerson(HADeviceMixin, AbstractDevice):
     ) -> bool:
         """Return True when ``entry`` is far above its same-weekday norm.
 
-        The baseline is the leave-one-out ``statistics.median`` of the bucket
-        mileages, excluding ``entry`` by its day key. Detection is disabled
-        (returns ``False``) when fewer than
+        The person threshold applies when at least
         ``PERSON_MILEAGE_MIN_SAMPLES_FOR_OUTLIER_DETECTION`` other samples
-        remain — identical to today's behavior on sparse buckets.
+        remain in the bucket: the baseline is their leave-one-out
+        ``statistics.median`` (``entry`` excluded by its day key), and the
+        record is suspicious above ``PERSON_MILEAGE_OUTLIER_FACTOR`` x baseline
+        and above ``PERSON_MILEAGE_OUTLIER_MIN_KM``. On a sparser bucket the
+        record is suspicious above the home threshold
+        (``_home_mileage_threshold``).
         """
         entry_day = entry[0]
         others = [e[1] for e in bucket if e[0] != entry_day]
         if len(others) < PERSON_MILEAGE_MIN_SAMPLES_FOR_OUTLIER_DETECTION:
-            return False
+            return entry[1] > self._home_mileage_threshold()
         baseline = statistics.median(others)
         return entry[1] > PERSON_MILEAGE_OUTLIER_FACTOR * baseline and entry[1] > PERSON_MILEAGE_OUTLIER_MIN_KM
 
@@ -200,8 +227,9 @@ class QSPerson(HADeviceMixin, AbstractDevice):
 
         ``bucket`` is the same-weekday record list (built once by the caller);
         ``now`` is the local prediction time. A record is an outlier when it is
-        suspicious (magnitude test with its own leave-one-out baseline) unless
-        it is rescued by the live-pattern recurrence rule: rescue applies only
+        suspicious (``_is_suspicious_mileage``: the person threshold when the
+        bucket is dense enough, the home threshold otherwise) unless it is
+        rescued by the live-pattern recurrence rule: rescue applies only
         to the 2 most recent records of the weekday bucket, and only when BOTH
         are suspicious, mutually similar, within
         ``PERSON_MILEAGE_RECURRENCE_WINDOW_DAYS`` of each other, AND the newest
@@ -211,10 +239,11 @@ class QSPerson(HADeviceMixin, AbstractDevice):
         if not self._is_suspicious_mileage(entry, bucket):
             return False
 
-        # A suspicious record implies the bucket has at least
-        # PERSON_MILEAGE_MIN_SAMPLES_FOR_OUTLIER_DETECTION + 1 records, so the
-        # last-2 pair always exists. The rescue validates exactly a pair; this
+        # Under the home threshold a lone record can be suspicious: with no
+        # pair there is no rescue. The rescue validates exactly a pair; this
         # is tied to PERSON_MILEAGE_NUM_GOOD_SAMPLES == 2 (guarded in tests).
+        if len(bucket) < 2:
+            return True
         older, newest = bucket[-2], bucket[-1]
         # The rescue only ever applies to the 2 most recent bucket records.
         # Day keys are unique, so membership is tested by day key.
@@ -247,7 +276,8 @@ class QSPerson(HADeviceMixin, AbstractDevice):
         Walks the same-weekday bucket most-recent-first, skipping outliers,
         until ``PERSON_MILEAGE_NUM_GOOD_SAMPLES`` good records are collected.
         Prediction is the max mileage and earliest leave time of the good
-        records (outliers contribute neither). ``now`` (local time) gates the
+        records (outliers contribute neither); a bucket whose records are all
+        outliers gives ``(None, None)``. ``now`` (local time) gates the
         live-pattern recurrence recency check; it defaults to the current
         local time.
         """

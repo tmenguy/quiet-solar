@@ -25,6 +25,7 @@ from custom_components.quiet_solar.const import (
     PERSON_MILEAGE_NUM_GOOD_SAMPLES,
     PERSON_MILEAGE_RECURRENCE_WINDOW_DAYS,
 )
+from custom_components.quiet_solar import const as qs_const
 from custom_components.quiet_solar.ha_model.home import QSHome
 from custom_components.quiet_solar.ha_model.person import QSPerson
 
@@ -35,17 +36,47 @@ FRI = datetime(2026, 1, 9, 12, 0, tzinfo=pytz.UTC)  # Friday
 SUN = datetime(2026, 1, 11, 12, 0, tzinfo=pytz.UTC)  # Sunday
 
 
-def _make_person(hass: HomeAssistant, **overrides) -> QSPerson:
+def _make_home(hass: HomeAssistant) -> QSHome:
     hass.data.setdefault(DOMAIN, {})
     config_entry = MockConfigEntry(domain=DOMAIN, data={"name": "Test Home"}, title="Test Home")
-    home = QSHome(hass=hass, config_entry=config_entry, name="Test Home")
+    return QSHome(hass=hass, config_entry=config_entry, name="Test Home")
+
+
+def _make_person(hass: HomeAssistant, home: QSHome | None = None, name: str = "Test Person", **overrides) -> QSPerson:
+    """Build a person; pass ``home`` to put several persons in the same home."""
+    if home is None:
+        home = _make_home(hass)
+    slug = name.lower().replace(" ", "_")
     return QSPerson(
         hass=hass,
         home=home,
         config_entry=None,
-        name="Test Person",
-        **{CONF_PERSON_PERSON_ENTITY: "person.test_person", **overrides},
+        name=name,
+        **{CONF_PERSON_PERSON_ENTITY: f"person.{slug}", **overrides},
     )
+
+
+def _add_home_person(hass: HomeAssistant, home: QSHome, name: str, mileages: list[float]) -> QSPerson:
+    """Add another person to ``home`` holding one record per mileage, on consecutive days.
+
+    Their home threshold is ``max(80, 2.0 x median(mileages))`` once they hold
+    at least 5 records.
+    """
+    person = _make_person(hass, home=home, name=name)
+    base = datetime(2026, 9, 1, 7, 0, tzinfo=pytz.UTC)
+    entries = []
+    for i, km in enumerate(mileages):
+        day = base + timedelta(days=i)
+        entries.append((day, float(km), day.replace(hour=8), day.weekday()))
+    _set_history(person, entries)
+    home._persons.append(person)
+    return person
+
+
+def _record(day: datetime, km: float, leave_hour: int = 8, leave_minute: int = 0):
+    """Build one record on ``day``."""
+    leave = day.replace(hour=leave_hour, minute=leave_minute)
+    return (day, float(km), leave, day.weekday())
 
 
 def _entry(base: datetime, weeks: int, km: float, leave_hour: int = 8):
@@ -115,9 +146,7 @@ def test_live_pattern_requires_recency_relative_to_now(hass: HomeAssistant) -> N
     newest_day = entries[-1][0]
 
     # (a) recent now → rescued
-    mileage_recent, _ = person._get_best_week_day_guess(
-        WED.weekday(), newest_day + timedelta(days=3)
-    )
+    mileage_recent, _ = person._get_best_week_day_guess(WED.weekday(), newest_day + timedelta(days=3))
     assert mileage_recent is not None and mileage_recent >= 390.0
 
     # (c) exactly at the window boundary → inclusive → still rescued
@@ -168,46 +197,55 @@ def test_absolute_floor_keeps_normal_trip_for_low_mileage_person(hass: HomeAssis
     """AC 4: a 40 km record for a ~10 km-median person is not an outlier."""
     person = _make_person(hass)
     entries = [_entry(WED, w, 10.0) for w in range(6)]
-    entries.append(_entry(WED, 6, 40.0))  # 4x median but under the 100 km floor
+    entries.append(_entry(WED, 6, 40.0))  # 4x median but under the 80 km floor
     _set_history(person, entries)
 
     mileage, _leave = person._get_best_week_day_guess(WED.weekday(), _recent_now(person))
     assert mileage == 40.0
 
 
-def test_sparse_weekday_bucket_disables_outlier_detection(hass: HomeAssistant) -> None:
-    """AC 5: 3 leave-one-out samples → detection off (char.); exactly 4 → on.
+def test_sparse_weekday_bucket_uses_home_threshold(hass: HomeAssistant) -> None:
+    """QS-565 AC-7: 3 leave-one-out samples → home threshold; exactly 4 → the
+    person's leave-one-out median.
 
-    With detection off, both mileage AND leave time are consumed exactly as
-    today's algorithm — the undetected 400 km outlier's 05:00 departure is the
-    earliest, so it wins.
+    Sparse: no other person in the home, so the home threshold is the 80 km
+    floor: the 400 km record is an outlier, and its 05:00 departure is ignored.
+    Dense: the person threshold applies, not the home threshold — a 150 km
+    record over a 100 km median is kept (150 <= 2.0 x 100), although it is
+    above the 80 km floor.
     """
     person = _make_person(hass)
 
-    # 4 records total → LOO others for the 400 record = 3 → detection off.
-    sparse = [_entry(WED, w, 40.0, leave_hour=8) for w in range(3)] + [
-        _entry(WED, 3, 400.0, leave_hour=5)
-    ]
+    # 4 records total → LOO others for the 400 record = 3 → home threshold.
+    sparse = [_entry(WED, w, 40.0, leave_hour=8) for w in range(3)] + [_entry(WED, 3, 400.0, leave_hour=5)]
     _set_history(person, sparse)
-    mileage_off, leave_off = person._get_best_week_day_guess(WED.weekday(), _recent_now(person))
-    assert mileage_off == 400.0  # identical to today's max-of-last-2
-    assert leave_off is not None and leave_off.hour == 5  # outlier's leave time consumed as today
+    mileage_sparse, leave_sparse = person._get_best_week_day_guess(WED.weekday(), _recent_now(person))
+    assert mileage_sparse == 40.0
+    assert leave_sparse is not None and leave_sparse.hour == 8
 
-    # 5 records total → LOO others = 4 → detection on → 400 rejected, and its
-    # 05:00 leave time is ignored (falls back to the good 08:00 records).
-    dense = [_entry(WED, w, 40.0, leave_hour=8) for w in range(4)] + [
-        _entry(WED, 4, 400.0, leave_hour=5)
-    ]
+    # 5 records total → LOO others = 4 → person threshold → 400 rejected, and
+    # its 05:00 leave time is ignored (falls back to the good 08:00 records).
+    dense = [_entry(WED, w, 40.0, leave_hour=8) for w in range(4)] + [_entry(WED, 4, 400.0, leave_hour=5)]
     _set_history(person, dense)
     mileage_on, leave_on = person._get_best_week_day_guess(WED.weekday(), _recent_now(person))
     assert mileage_on == 40.0
     assert leave_on is not None and leave_on.hour == 8
 
+    # Dense bucket, record above the home threshold but under the person one.
+    dense_high = [_entry(WED, w, 100.0) for w in range(4)] + [_entry(WED, 4, 150.0)]
+    _set_history(person, dense_high)
+    target = dense_high[-1]
+    assert person._is_suspicious_mileage(target, person.historical_mileage_data) is False
+    mileage_high, _ = person._get_best_week_day_guess(WED.weekday(), _recent_now(person))
+    assert mileage_high == 150.0
+
 
 def test_median_interpolated_on_even_bucket(hass: HomeAssistant) -> None:
-    """AC 5: baseline uses statistics.median (interpolated) — on an even
-    leave-one-out bucket [40,40,400,400] the baseline is 220, so a 500 km
-    record is NOT suspicious (500 <= 2.5 * 220)."""
+    """AC 5 / QS-565 AC-9: baseline uses statistics.median (interpolated) — on
+    an even leave-one-out bucket [40,40,400,400] the baseline is 220, so the
+    limit is 2.0 x 220 = 440: a 430 km record is NOT an outlier, a 441 km
+    record is. A non-interpolated median (40 or 400) would classify at least
+    one of them differently. Each target is tested in its own history."""
     person = _make_person(hass)
     others = [
         _entry(WED, 0, 40.0),
@@ -215,14 +253,14 @@ def test_median_interpolated_on_even_bucket(hass: HomeAssistant) -> None:
         _entry(WED, 2, 400.0),
         _entry(WED, 3, 400.0),
     ]
-    target = _entry(WED, 4, 500.0)
-    _set_history(person, others + [target])
 
-    # baseline = median([40,40,400,400]) = 220 ; 500 <= 2.5*220 = 550
-    assert (
-        person._is_mileage_outlier(target, person.historical_mileage_data, _recent_now(person))
-        is False
-    )
+    below = _entry(WED, 4, 430.0)
+    _set_history(person, others + [below])
+    assert person._is_mileage_outlier(below, person.historical_mileage_data, _recent_now(person)) is False
+
+    above = _entry(WED, 4, 441.0)
+    _set_history(person, others + [above])
+    assert person._is_mileage_outlier(above, person.historical_mileage_data, _recent_now(person)) is True
 
 
 def test_older_suspicious_record_never_rescued(hass: HomeAssistant) -> None:
@@ -239,10 +277,7 @@ def test_older_suspicious_record_never_rescued(hass: HomeAssistant) -> None:
     _set_history(person, entries)
 
     older_big = entries[1]
-    assert (
-        person._is_mileage_outlier(older_big, person.historical_mileage_data, _recent_now(person))
-        is True
-    )
+    assert person._is_mileage_outlier(older_big, person.historical_mileage_data, _recent_now(person)) is True
 
 
 def test_first_occurrence_rejected_pattern_live_after_second(hass: HomeAssistant) -> None:
@@ -400,10 +435,139 @@ def test_restored_old_records_survive_when_initialized(hass: HomeAssistant) -> N
 
     assert len(restored.historical_mileage_data) == len(person.historical_mileage_data)
     # instants preserved (aware equality compares the underlying instant)
-    assert [e[0] for e in restored.historical_mileage_data] == [
-        e[0] for e in person.historical_mileage_data
-    ]
+    assert [e[0] for e in restored.historical_mileage_data] == [e[0] for e in person.historical_mileage_data]
     assert restored._get_best_week_day_guess(WED.weekday(), now) == original
 
     restored.has_been_initialized = True
     assert restored.should_recompute_history(datetime.now(tz=pytz.UTC)) is False
+
+
+# --- QS-565: home threshold for sparse weekday buckets -----------------------
+
+MON_2026_08_10 = datetime(2026, 8, 10, 6, 0, tzinfo=pytz.UTC)  # Monday
+MON_2026_10_19 = datetime(2026, 10, 19, 6, 0, tzinfo=pytz.UTC)  # Monday
+MON_2026_12_14_NOW = datetime(2026, 12, 14, 1, 0, tzinfo=pytz.UTC)  # Monday night
+
+
+def test_sparse_person_one_off_long_trip_rejected_by_home_threshold(hass: HomeAssistant) -> None:
+    """QS-565 AC-1 (Brice's case): a person with 3 records in total, whose
+    Monday bucket is 24 km then a one-off 508 km trip, predicts 24 km on
+    Monday — the other persons of the home set a 80 km home threshold."""
+    home = _make_home(hass)
+    _add_home_person(hass, home, "Arthur", [55.0, 58.0, 61.0, 64.0, 70.0, 75.0, 40.0])  # 2 x 61 = 122
+    _add_home_person(hass, home, "Magali", [20.0, 30.0, 37.0, 40.0, 45.0])  # exactly 5 → 80
+    _add_home_person(hass, home, "Thomas", [10.0, 20.0, 30.0, 40.0, 57.0, 60.0])  # 80
+    brice = _make_person(hass, home=home, name="Brice")
+    home._persons.append(brice)
+
+    one_off = _record(MON_2026_10_19, 508.0, leave_hour=8, leave_minute=45)
+    _set_history(
+        brice,
+        [
+            _record(MON_2026_08_10, 24.0, leave_hour=8, leave_minute=45),
+            one_off,
+            _record(datetime(2026, 9, 2, 6, 0, tzinfo=pytz.UTC), 30.0),  # a Wednesday
+        ],
+    )
+
+    mileage, leave = brice._get_best_week_day_guess(0, now=MON_2026_12_14_NOW)
+    assert mileage == 24.0
+    assert leave is not None and (leave.hour, leave.minute) == (8, 45)
+
+    bucket = [e for e in brice.historical_mileage_data if e[3] == 0]
+    assert brice._is_mileage_outlier(one_off, bucket, MON_2026_12_14_NOW) is True
+
+
+def test_home_threshold_floor_without_qualifying_person(hass: HomeAssistant) -> None:
+    """QS-565 AC-2: with no other person, or only persons holding 4 records
+    (one under the bar), the home threshold is the 80 km floor."""
+    person = _make_person(hass)
+    bucket_90 = [_entry(WED, 0, 20.0), _entry(WED, 1, 90.0)]
+    bucket_79 = [_entry(WED, 0, 20.0), _entry(WED, 1, 79.0)]
+
+    # No other person in the home.
+    assert person._is_suspicious_mileage(bucket_90[-1], bucket_90) is True
+    assert person._is_suspicious_mileage(bucket_79[-1], bucket_79) is False
+
+    # Other persons with exactly 4 records each: were they counted, the home
+    # threshold would be 2.0 x 200 = 400 and the 90 km record would be kept.
+    _add_home_person(hass, person.home, "Four A", [200.0] * 4)
+    _add_home_person(hass, person.home, "Four B", [300.0] * 4)
+    assert person._is_suspicious_mileage(bucket_90[-1], bucket_90) is True
+    assert person._is_suspicious_mileage(bucket_79[-1], bucket_79) is False
+
+
+def test_home_threshold_floor_without_home(hass: HomeAssistant) -> None:
+    """QS-565 D5: a person with no home uses the 80 km floor."""
+    person = _make_person(hass)
+    person.home = None
+    bucket = [_entry(WED, 0, 20.0), _entry(WED, 1, 90.0)]
+    assert person._is_suspicious_mileage(bucket[-1], bucket) is True
+    assert person._is_suspicious_mileage(bucket[0], bucket) is False
+
+
+def test_home_threshold_is_min_of_other_persons_excluding_self(hass: HomeAssistant) -> None:
+    """QS-565 AC-3: the home threshold is the min of the other persons'
+    thresholds (160 and 120 km here, both above the floor), and the tested
+    person's own records never count."""
+    home = _make_home(hass)
+    _add_home_person(hass, home, "High", [80.0] * 6)  # 2 x 80 = 160
+    _add_home_person(hass, home, "Low", [60.0] * 5)  # exactly 5 records, 2 x 60 = 120
+    person = _make_person(hass, home=home, name="Tested")
+    home._persons.append(person)
+
+    sparse_130 = [_entry(WED, 0, 130.0)]
+    sparse_100 = [_entry(WED, 0, 100.0)]
+    assert person._is_suspicious_mileage(sparse_130[0], sparse_130) is True  # min = 120, not 160
+    assert person._is_suspicious_mileage(sparse_100[0], sparse_100) is False  # floor 80 < 100 <= 120
+
+    # The tested person holds 5 records in total, all-weekday median 10 →
+    # own threshold 80. Were it included, the min would be 80 and the 100 km
+    # record would be suspicious.
+    own = [_entry(TUE, w, 10.0) for w in range(4)] + [_entry(WED, 0, 100.0)]
+    _set_history(person, own)
+    assert len(person.historical_mileage_data) == 5  # the qualifying bar, exactly
+    wed_bucket = [e for e in person.historical_mileage_data if e[3] == WED.weekday()]
+    assert person._is_suspicious_mileage(wed_bucket[0], wed_bucket) is False
+
+
+def test_recurrence_rescue_under_home_threshold(hass: HomeAssistant) -> None:
+    """QS-565 AC-4: a sparse bucket whose last 2 records are both above the
+    home threshold, similar, and recent is kept; the same pair out of the
+    window is rejected."""
+    person = _make_person(hass)
+    pair = [_entry(WED, 0, 300.0), _entry(WED, 1, 290.0)]
+    _set_history(person, pair)
+    newest_day = pair[-1][0]
+
+    mileage, _ = person._get_best_week_day_guess(WED.weekday(), newest_day + timedelta(days=3))
+    assert mileage == 300.0
+
+    # Stale relative to now → both outliers → no prediction (D1).
+    stale_now = newest_day + timedelta(days=PERSON_MILEAGE_RECURRENCE_WINDOW_DAYS + 1)
+    assert person._get_best_week_day_guess(WED.weekday(), stale_now) == (None, None)
+
+    # Too far apart from each other → both outliers.
+    far_pair = [_entry(WED, 0, 300.0), _entry(WED, 4, 290.0)]
+    _set_history(person, far_pair)
+    far_now = far_pair[-1][0] + timedelta(days=1)
+    assert person._get_best_week_day_guess(WED.weekday(), far_now) == (None, None)
+
+
+def test_one_record_bucket_above_home_threshold_predicts_nothing(hass: HomeAssistant) -> None:
+    """QS-565 AC-5 / D1: a lone suspicious record has no pair to rescue it:
+    it is an outlier, and its weekday gets no prediction (no crash)."""
+    person = _make_person(hass)
+    lone = _entry(WED, 0, 300.0)
+    _set_history(person, [lone])
+    now = _recent_now(person)
+
+    assert person._is_mileage_outlier(lone, person.historical_mileage_data, now) is True
+    assert person._get_best_week_day_guess(WED.weekday(), now) == (None, None)
+
+
+def test_outlier_constants() -> None:
+    """QS-565 AC-6: the tuned outlier constants."""
+    assert qs_const.PERSON_MILEAGE_OUTLIER_FACTOR == 2.0
+    assert qs_const.PERSON_MILEAGE_OUTLIER_MIN_KM == 80.0
+    assert getattr(qs_const, "PERSON_MILEAGE_MIN_RECORDS_FOR_HOME_THRESHOLD", None) == 5
