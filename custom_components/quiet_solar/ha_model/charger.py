@@ -2797,6 +2797,33 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
             and self.charger_group.dync_group_chargers_only
         )
 
+    def was_charge_enabled_in_window(self, start_time: datetime, end_time: datetime) -> bool:
+        """Whether this charger was charge-enabled at any moment of `[start_time, end_time]`.
+
+        Read from the charger-status history, whatever the plug state at `end_time`: a charger
+        that charged during part of the window put its energy on the group sensor (QS-564).
+        An unknown status counts as not charging. Without a status history to read, the
+        instantaneous reading at `end_time` decides.
+        """
+        status_vals = self.get_car_charge_enabled_status_vals()
+        if not status_vals or self.charger_status_sensor is None:
+            return self.is_charge_enabled(time=end_time) is True
+
+        enabled_duration = self.get_last_state_value_duration(
+            self.charger_status_sensor,
+            states_vals=status_vals,
+            num_seconds_before=(end_time - start_time).total_seconds(),
+            time=end_time,
+            count_only_duration=True,
+        )[0]
+        return enabled_duration is not None and enabled_duration > 0
+
+    def _other_group_charger_charged_in_window(self, start_time: datetime, end_time: datetime) -> bool:
+        """Whether another charger of the group may have put power on the group sensor."""
+        return any(
+            c.was_charge_enabled_in_window(start_time, end_time) for c in self.charger_group._chargers if c is not self
+        )
+
     def is_charger_group_power_zero(self, time: datetime, for_duration: float) -> bool | None:
         val = self.father_device.get_average_power(for_duration, time, use_fallback_command=False)
         if val is None:
@@ -5813,12 +5840,7 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
             if father_is_zero is True:
                 return True
             if father_is_zero is False:
-                other_charger_charging = any(
-                    c.is_charge_enabled(time=time, for_duration=for_duration) is True
-                    for c in self.charger_group._chargers
-                    if c is not self
-                )
-                if not other_charger_charging:
+                if not self._other_group_charger_charged_in_window(time - timedelta(seconds=for_duration), time):
                     return False
 
         val = self.get_average_power(for_duration, time, use_fallback_command=False)
@@ -6525,12 +6547,7 @@ class QSChargerGeneric(LogOnChangeMixin, HADeviceMixin, AbstractLoad):
         added_nrj = None
 
         if self._can_use_group_power_sensor():
-            other_charger_charging = any(
-                c.is_charge_enabled(time=end_time, for_duration=(end_time - start_time).total_seconds()) is True
-                for c in self.charger_group._chargers
-                if c is not self
-            )
-            if not other_charger_charging:
+            if not self._other_group_charger_charged_in_window(start_time, end_time):
                 added_nrj = self.father_device.get_device_real_energy(
                     start_time=start_time,
                     end_time=end_time,
