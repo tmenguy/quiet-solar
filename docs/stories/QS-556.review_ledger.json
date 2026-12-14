@@ -38,6 +38,21 @@
         "F-003": "resolved",
         "F-004": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "349b39f529dc698836af9de73153c55ffd011316",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-015": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -279,7 +294,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -294,6 +309,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Amend the contract: origin and clone follow the tracked base; update C-1, AC-1 and the Design line about trunk:<base>; no code change."
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-556.story.md:99-103 (C-1 contract: origin `git init --bare -b <base>`, clone on `<base>` tracking `origin/<base>`), docs/stories/QS-556.story.md:167-170 (World built on trunk, pushes `trunk:<base>`), docs/stories/QS-556.story.md:270-271 (AC-1: on the overridden base when `settings` names one)"
         }
       ]
     },
@@ -347,7 +368,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -362,6 +383,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_finish_task.py:1643-1644: both settings.json rows are json.dumps({**SAMPLE_SETTINGS, \"base_branch\": ...}), so project_prefix SMP is committed with SAMPLE_NAMES.branch(12)"
         }
       ]
     },
@@ -381,7 +408,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -396,6 +423,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_finish_task.py:138-142: the settings text goes into make_sample's files (applied last in its single commit, tests/qs/_sample.py:136-148); the second write/commit/push is gone"
         }
       ]
     },
@@ -415,7 +448,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -430,6 +463,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/_sample.py:126: env = dict(os.environ) after the monkeypatch setenv/delenv loops (l.122-125)"
         }
       ]
     },
@@ -566,6 +605,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: qs-review-edge-case-hunter (C-1)"
         }
       ]
     }
