@@ -19,7 +19,8 @@ from typing import Any
 import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs.conftest import FakeClaude, write_settings
+from tests.qs._sample import SAMPLE_NAMES, SAMPLE_SETTINGS
+from tests.qs.conftest import FakeClaude, git_commit_all, write_settings
 
 SID = "aaaa1111"
 FULL = f"{SID}-394c-4003-8f18-00aa9692ed24"
@@ -55,8 +56,8 @@ class Guard:
         self.directory = self.path.parent
         record = sessions.empty()
         record["short_name"] = "a b"
-        sessions.add_session(record, phase="create-plan", id="0000aaaa", session_id=None, title="QS_42 plan a b")
-        sessions.add_session(record, phase="implement-task", id=SID, session_id=FULL, title="QS_42 implem a b")
+        sessions.add_session(record, phase="create-plan", id="0000aaaa", session_id=None, title="SMP_42 plan a b")
+        sessions.add_session(record, phase="implement-task", id=SID, session_id=FULL, title="SMP_42 implem a b")
         sessions.save(self.path, record)
         monkeypatch.setattr(claude_launcher, "remove_session_detached", self.removed.append)
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", FULL)
@@ -105,9 +106,12 @@ class Guard:
 
 @pytest.fixture
 def guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Guard:
-    project = tmp_path / "repo-worktrees" / "QS_42"
+    """The task's worktree carries the sample's tracked settings: the script run as a subprocess reads them."""
+    project = tmp_path / "repo-worktrees" / SAMPLE_NAMES.branch(42)
     project.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(project)], check=True)
+    write_settings(project, SAMPLE_SETTINGS)
+    git_commit_all(project)
     return Guard(project, monkeypatch)
 
 
@@ -150,7 +154,7 @@ def test_an_archived_session_removes_itself(
         "issue": 42,
         "id": SID,
         "phase": "implement-task",
-        "title": "QS_42 implem a b",
+        "title": "SMP_42 implem a b",
         "short_name": "a b",
         "worktree": str(guard.project),
     }
@@ -480,7 +484,7 @@ def _watch_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 @pytest.mark.real_task_names
-@pytest.mark.parametrize(("name", "session"), [("ZZ_7", None), ("quiet-solar", FULL)])
+@pytest.mark.parametrize(("name", "session"), [("ZZ_7", None), ("sample", FULL)])
 def test_the_guard_reads_nothing_outside_a_task_session(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], name: str, session: Any
 ) -> None:
@@ -538,19 +542,26 @@ def _notices(directory: Path) -> list[dict]:
 
 
 @pytest.mark.real_task_names
+@pytest.mark.parametrize("other", ["sample", "default"])
 def test_the_guard_ignores_another_prefix(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], other: str
 ) -> None:
+    """A ``ZZ`` project's guard ignores a task of another prefix: the sample's, and the default one, which a
+    guard that ignored the settings would take for its own."""
+    import task_names  # type: ignore[import-not-found]
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
+    names = SAMPLE_NAMES if other == "sample" else task_names.TaskNames(task_names.PROJECT_PREFIX)
     removed: list[str] = []
     monkeypatch.setattr(claude_launcher, "remove_session_detached", removed.append)
-    project = _zz_project(tmp_path, "QS_7", json.dumps({"project_prefix": "ZZ"}))
+    project = _zz_project(tmp_path, names.branch(7), json.dumps({"project_prefix": "ZZ"}))
     directory = Path(os.environ["QS_SESSIONS_DIR"])
     sessions = _sessions()
     rec = sessions.empty()
-    sessions.add_session(rec, phase="implement-task", id=SID, session_id=FULL, title="QS_7 implem a b")
-    sessions.save(directory / "QS_7.json", rec)
+    sessions.add_session(
+        rec, phase="implement-task", id=SID, session_id=FULL, title=names.session_name(7, "implem", "a b")
+    )
+    sessions.save(directory / names.sessions_record(7), rec)
     sessions.write_guard_state(directory, SID, "connected")
     assert _run_guard(monkeypatch, project) == 0
     assert removed == []

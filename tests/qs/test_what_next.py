@@ -154,7 +154,7 @@ def test_roots_cap_and_in_progress() -> None:
     assert by_number[9]["why"] == "filed 2026-11-09"
     assert by_number[8]["in_progress"] is True
     assert by_number[9]["in_progress"] is False
-    assert by_number[8]["why"] == "filed 2026-11-08 · 🔧 in progress (branch QS_8)"
+    assert by_number[8]["why"] == "filed 2026-11-08 · 🔧 in progress (branch SMP_8)"
     assert by_number[9]["unblocked_at"] is None
     assert by_number[9]["unblocked_by"] == []
     assert by_number[9]["abandoned_blockers"] == []
@@ -254,7 +254,7 @@ def test_unblocked_by_counts_n_closed() -> None:
     assert result["unblocked"][1]["unblocked_at"] == NOW
     assert result["unblocked"][1]["unblocked_by"] == [470]
     assert result["unblocked"][1]["why"] == "unblocked by #470 on 2026-12-10"
-    assert result["unblocked"][0]["why"] == "unblocked by #470 on 2026-12-10 · 🔧 in progress (branch QS_475)"
+    assert result["unblocked"][0]["why"] == "unblocked by #470 on 2026-12-10 · 🔧 in progress (branch SMP_475)"
     assert result["roots"] == []
     assert result["still_blocked"] == []
     assert result["pick"] is None
@@ -329,7 +329,7 @@ def test_table_format() -> None:
         "### Roots\n"
         f"{HEADER}\n"
         "| #482 | Issue 482 | ? | #475 P | free follow-up, filed 2026-12-06 |\n"
-        "| #466 | Sessions | feature · factory | — | filed 2026-12-03 · 🔧 in progress (branch QS_466) |"
+        "| #466 | Sessions | feature · factory | — | filed 2026-12-03 · 🔧 in progress (branch SMP_466) |"
     )
     # entry.why is the "Why now" cell, unescaped.
     for entry in result["unblocked"] + result["roots"]:
@@ -406,7 +406,7 @@ def test_main_list_mode_json(gh: FakeGitHub, capsys: pytest.CaptureFixture[str])
     gh.add(470, state="CLOSED", closed_at="2026-12-08T00:00:00Z")
     gh.add(471, title="Next", labels=TASK, blocked_by=[470])
     gh.add(472, labels=TASK, blocked_by=[471])
-    gh.branches = ["QS_471", "main"]
+    gh.branches = ["SMP_471", "trunk"]
 
     rc, out = _main(capsys, [])
 
@@ -420,7 +420,7 @@ def test_main_list_mode_json(gh: FakeGitHub, capsys: pytest.CaptureFixture[str])
         {"number": 472, "title": "An issue", "open_blockers": [471], "hidden_blockers": 0}
     ]
     [ls_remote] = gh.select("ls_remote")
-    assert ls_remote == ["git", "ls-remote", "--heads", "origin", "refs/heads/QS_*"]
+    assert ls_remote == ["git", "ls-remote", "--heads", "origin", "refs/heads/SMP_*"]
 
 
 def test_main_unblocked_by_mode(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
@@ -481,13 +481,13 @@ def test_branch_read_failure_only_warns(gh: FakeGitHub, capsys: pytest.CaptureFi
 def test_in_progress_branches_parses_ls_remote(gh: FakeGitHub) -> None:
     import what_next  # type: ignore[import-not-found]
 
-    gh.branches = ["QS_470", "QS_12", "QS_abc", "QS_47x", "main", "QS_", "feature/QS_99"]
+    gh.branches = ["SMP_470", "SMP_12", "SMP_abc", "SMP_47x", "trunk", "SMP_", "feature/SMP_99"]
 
     numbers, warning = what_next.in_progress_branches()
 
     assert numbers == {470, 12}
     assert warning is None
-    assert gh.calls == [["git", "ls-remote", "--heads", "origin", "refs/heads/QS_*"]]
+    assert gh.calls == [["git", "ls-remote", "--heads", "origin", "refs/heads/SMP_*"]]
 
 
 def test_in_progress_branches_skips_malformed_lines(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -496,7 +496,7 @@ def test_in_progress_branches_skips_malformed_lines(monkeypatch: pytest.MonkeyPa
     import utils  # type: ignore[import-not-found]
 
     def fake(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(cmd, 0, "garbage\nabc\trefs/heads/QS_7\n\n", "")
+        return subprocess.CompletedProcess(cmd, 0, "garbage\nabc\trefs/heads/SMP_7\n\n", "")
 
     monkeypatch.setattr(utils, "run", fake)
 
@@ -556,5 +556,5 @@ def test_why_parts_order_with_every_marker() -> None:
     [entry] = _rank(issues, in_progress={90})["unblocked"]
 
     assert entry["why"] == (
-        "unblocked by #1 on 2026-12-02 · ⚠ blocker #1 closed as not planned · 🔧 in progress (branch QS_90)"
+        "unblocked by #1 on 2026-12-02 · ⚠ blocker #1 closed as not planned · 🔧 in progress (branch SMP_90)"
     )

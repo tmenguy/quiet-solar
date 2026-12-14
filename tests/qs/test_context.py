@@ -258,18 +258,18 @@ def test_stdout_is_byte_identical(
     import utils  # type: ignore[import-not-found]
 
     stories = tmp_path / "docs" / "stories"
-    story = stories / "QS-42.story.md"
+    story = stories / "SMP-42.story.md"
     if with_story:
         stories.mkdir(parents=True)
         story.write_text("# story\n")
 
-    fake_run, _recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path)
+    fake_run, _recorder = _make_fake_run(branch="SMP_42", repo_root=tmp_path)
     monkeypatch.setattr(utils, "run", fake_run)
 
     _run_main(monkeypatch, [])
 
     expected = {
-        "branch": "QS_42",
+        "branch": "SMP_42",
         "issue": 42,
         "title": "Fake title",
         "story_file": str(story) if with_story else "",
@@ -305,7 +305,7 @@ def test_stdout_is_byte_identical_labelled_task(
     import utils  # type: ignore[import-not-found]
 
     fake_run, _recorder = _make_fake_run(
-        branch="QS_42",
+        branch="SMP_42",
         repo_root=tmp_path,
         labels=["enhancement", "kind:feature", "target:factory", "scale:task"],
         body="intro\n\nRefs #321\n",
@@ -315,7 +315,7 @@ def test_stdout_is_byte_identical_labelled_task(
     _run_main(monkeypatch, [])
 
     expected = {
-        "branch": "QS_42",
+        "branch": "SMP_42",
         "issue": 42,
         "title": "Fake title",
         "story_file": "",
@@ -345,7 +345,7 @@ def test_refs_in_body_sets_no_parent(
     import utils  # type: ignore[import-not-found]
 
     fake_run, _recorder = _make_fake_run(
-        branch="QS_42",
+        branch="SMP_42",
         repo_root=tmp_path,
         labels=["kind:feature", "target:factory"],
         body="intro\n\nRefs #5\n\n### Parent epic\n\n#5\n",
@@ -369,7 +369,7 @@ def test_null_body_from_the_api_does_not_crash(
     import utils  # type: ignore[import-not-found]
 
     fake_run, _recorder = _make_fake_run(
-        branch="QS_42",
+        branch="SMP_42",
         repo_root=tmp_path,
         labels=["kind:feature", "target:factory"],
         body=None,  # type: ignore[arg-type]  # deliberate: JSON null
@@ -402,7 +402,7 @@ def test_gh_calls_run_concurrently(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
     import utils  # type: ignore[import-not-found]
 
     barrier = threading.Barrier(2, timeout=5)
-    fake_run, recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path, barrier=barrier)
+    fake_run, recorder = _make_fake_run(branch="SMP_42", repo_root=tmp_path, barrier=barrier)
     monkeypatch.setattr(utils, "run", fake_run)
 
     _run_main(monkeypatch, [])
@@ -425,7 +425,7 @@ def test_parallel_gh_calls_get_devnull_stdin(monkeypatch: pytest.MonkeyPatch, tm
     """
     import utils  # type: ignore[import-not-found]
 
-    fake_run, recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path)
+    fake_run, recorder = _make_fake_run(branch="SMP_42", repo_root=tmp_path)
     monkeypatch.setattr(utils, "run", fake_run)
 
     _run_main(monkeypatch, [])
@@ -445,10 +445,10 @@ def test_parallel_gh_calls_get_devnull_stdin(monkeypatch: pytest.MonkeyPatch, tm
 @pytest.mark.parametrize(
     ("argv", "branch", "want_issue", "want_issue_cmd", "want_pr_head", "want_branch_calls"),
     [
-        pytest.param([], "QS_42", 42, "42", "QS_42", 1, id="issue-and-branch"),
-        pytest.param([], "main", None, None, "main", 1, id="branch-only"),
+        pytest.param([], "SMP_42", 42, "42", "SMP_42", 1, id="issue-and-branch"),
+        pytest.param([], "trunk", None, None, "trunk", 1, id="branch-only"),
         pytest.param([], "", None, None, None, 2, id="detached-head"),
-        pytest.param([], "QS_0", 0, None, "QS_0", 1, id="issue-zero-branch"),
+        pytest.param([], "SMP_0", 0, None, "SMP_0", 1, id="issue-zero-branch"),
     ],
 )
 def test_guard_combinations(
@@ -467,7 +467,7 @@ def test_guard_combinations(
     The detached-HEAD row records **two** ``git branch --show-current``:
     ``get_issue_from_branch("")`` re-invokes ``get_current_branch()``.
 
-    The last row pins the ``issue == 0`` semantics: ``QS_0`` reports
+    The last row pins the ``issue == 0`` semantics: ``SMP_0`` reports
     ``"issue": 0`` faithfully but is **not** a usable issue number, so no
     ``gh issue view`` and no story lookup happen.
     """
@@ -545,7 +545,7 @@ def test_gh_failure_paths(
 
     import utils  # type: ignore[import-not-found]
 
-    fake_run, recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path, gh_rc=gh_rc, raise_on=raise_on)
+    fake_run, recorder = _make_fake_run(branch="SMP_42", repo_root=tmp_path, gh_rc=gh_rc, raise_on=raise_on)
     monkeypatch.setattr(utils, "run", fake_run)
     monkeypatch.setattr("sys.argv", ["context.py"])
 
@@ -587,7 +587,7 @@ def test_both_gh_calls_raising_surfaces_both(monkeypatch: pytest.MonkeyPatch, tm
 
     import utils  # type: ignore[import-not-found]
 
-    fake_run, recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path, raise_on=("issue", "pr"))
+    fake_run, recorder = _make_fake_run(branch="SMP_42", repo_root=tmp_path, raise_on=("issue", "pr"))
     monkeypatch.setattr(utils, "run", fake_run)
     monkeypatch.setattr("sys.argv", ["context.py"])
 
@@ -613,7 +613,7 @@ def test_local_git_failure_surfaces_sibling_gh_error(monkeypatch: pytest.MonkeyP
 
     import utils  # type: ignore[import-not-found]
 
-    fake_run, recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path, raise_on=("pr",), git_root_fails=True)
+    fake_run, recorder = _make_fake_run(branch="SMP_42", repo_root=tmp_path, raise_on=("pr",), git_root_fails=True)
     monkeypatch.setattr(utils, "run", fake_run)
     monkeypatch.setattr("sys.argv", ["context.py"])
 
@@ -641,7 +641,7 @@ def test_base_exception_in_worker_still_drains_sibling(monkeypatch: pytest.Monke
     import utils  # type: ignore[import-not-found]
 
     fake_run, recorder = _make_fake_run(
-        branch="QS_42", repo_root=tmp_path, raise_on=("issue", "pr"), raise_cls=_Interrupt
+        branch="SMP_42", repo_root=tmp_path, raise_on=("issue", "pr"), raise_cls=_Interrupt
     )
     monkeypatch.setattr(utils, "run", fake_run)
     monkeypatch.setattr("sys.argv", ["context.py"])
@@ -668,7 +668,7 @@ def test_pr_only_failure_propagates_without_a_note(monkeypatch: pytest.MonkeyPat
 
     import utils  # type: ignore[import-not-found]
 
-    fake_run, recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path, raise_on=("pr",))
+    fake_run, recorder = _make_fake_run(branch="SMP_42", repo_root=tmp_path, raise_on=("pr",))
     monkeypatch.setattr(utils, "run", fake_run)
     monkeypatch.setattr("sys.argv", ["context.py"])
 
@@ -735,7 +735,7 @@ def _context(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **fake_kwargs: obj
 
     import utils  # type: ignore[import-not-found]
 
-    fake_run, recorder = _make_fake_run(branch="QS_42", repo_root=tmp_path, **fake_kwargs)  # type: ignore[arg-type]
+    fake_run, recorder = _make_fake_run(branch="SMP_42", repo_root=tmp_path, **fake_kwargs)  # type: ignore[arg-type]
     monkeypatch.setattr(utils, "run", fake_run)
     return context.build_context(), recorder
 
@@ -743,14 +743,14 @@ def _context(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **fake_kwargs: obj
 def test_native_links_are_emitted(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     stories = tmp_path / "docs" / "stories"
     stories.mkdir(parents=True)
-    (stories / "QS-467.story.md").write_text("# parent\n")
+    (stories / "SMP-467.story.md").write_text("# parent\n")
 
     ctx, recorder = _context(monkeypatch, tmp_path, parent=467, blockers=[(471, "OPEN")], body="brief")
 
     keys = list(ctx)
     assert keys[keys.index("lane") + 1 :] == LINK_KEYS
     assert ctx["parent"] == 467
-    assert ctx["parent_story"] == str(stories / "QS-467.story.md")
+    assert ctx["parent_story"] == str(stories / "SMP-467.story.md")
     assert ctx["open_blockers"] == [471]
     assert ctx["links_state"] == "github"
     assert len(_select(recorder, GH_ISSUE)) == 1
@@ -801,7 +801,7 @@ def test_unreadable_links_fall_back_to_issue_view(
 
     old_copy = "<!-- qs-links:start -->\n- Born from: #467\n- Blocked by: #471\n<!-- qs-links:end -->"
     fake_run, recorder = _make_fake_run(
-        branch="QS_42",
+        branch="SMP_42",
         repo_root=tmp_path,
         title="Real title",
         body=f"Real body\n\n{old_copy}",
@@ -867,7 +867,7 @@ def test_another_prefix_finds_its_story(
 ) -> None:
     import utils  # type: ignore[import-not-found]
     from tests.qs.conftest import write_settings
-    from tests.qs.test_task_names import PINNED_EXEMPT, PINNED_STANDALONE
+    from tests.qs.test_task_names import leaked_prefixes
 
     write_settings(git_main, {"project_prefix": "ZZ"})
     story = git_main / "docs" / "stories" / "ZZ-7.story.md"
@@ -881,4 +881,4 @@ def test_another_prefix_finds_its_story(
     out = json.loads(raw)
     assert out["issue"] == 7
     assert out["story_file"].endswith("docs/stories/ZZ-7.story.md")
-    assert not PINNED_STANDALONE.search(PINNED_EXEMPT.sub("", raw))
+    assert leaked_prefixes(raw, exempt=True) == []

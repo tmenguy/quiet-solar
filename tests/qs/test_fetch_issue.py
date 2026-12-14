@@ -58,7 +58,7 @@ def test_labelled_issue_reports_axes(monkeypatch: pytest.MonkeyPatch, capsys: py
     assert out["target"] == "factory"
     assert out["lane"] == "feature-factory"
     assert out["declaration_complete"] is True
-    assert out["branch"] == "QS_332"
+    assert out["branch"] == "SMP_332"
 
 
 def test_unlabelled_issue_reports_empty_axes(

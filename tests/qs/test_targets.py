@@ -62,7 +62,7 @@ def targets_fixture():
         ("setenv.sh", "factory"),
         ("LICENSE", "neutral"),
         # --- enumerated neutral (silent) ---
-        ("docs/stories/QS-332.story.md", "neutral"),
+        ("docs/stories/SMP-332.story.md", "neutral"),
         ("README.md", "neutral"),
         # --- unknown fallthrough (FYI-printed by the gate) ---
         ("some/random/path.txt", "unknown"),

@@ -40,7 +40,8 @@ import render_agents as r  # type: ignore[import-not-found]  # noqa: E402
 import targets  # type: ignore[import-not-found]  # noqa: E402
 import task_names  # type: ignore[import-not-found]  # noqa: E402
 
-from tests.qs.test_task_names import PINNED_STANDALONE  # noqa: E402
+from tests.qs._sample import SAMPLE_BASE, SAMPLE_PREFIX  # noqa: E402
+from tests.qs.test_task_names import leaked_prefixes  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Synthetic-template helpers
@@ -95,11 +96,11 @@ def test_context_bound_from_kwargs(tmp_path: Path) -> None:
     assert ctx["title"] == "A title"
     assert ctx["lane"] == "feature-factory"
     assert (ctx["kind"], ctx["target"]) == ("feature", "factory")
-    assert ctx["story_file"] == "docs/stories/QS-42.story.md"
+    assert ctx["story_file"] == "docs/stories/SMP-42.story.md"
     assert ctx["task_issue"] == "42"
-    assert ctx["task_branch"] == "QS_42"
+    assert ctx["task_branch"] == "SMP_42"
     assert ctx["task_worktree"] == str(tmp_path.resolve())
-    assert ctx["task_story"] == "docs/stories/QS-42.story.md"
+    assert ctx["task_story"] == "docs/stories/SMP-42.story.md"
 
 
 def test_context_default_model_is_policy(tmp_path: Path) -> None:
@@ -110,21 +111,21 @@ def test_context_default_model_is_policy(tmp_path: Path) -> None:
 
 
 def test_context_bound_false_forces_unbound(tmp_path: Path, monkeypatch) -> None:
-    # Even if the branch parses as QS_99, bound=False forces unbound.
-    monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_99")
+    # Even if the branch parses as SMP_99, bound=False forces unbound.
+    monkeypatch.setattr(r, "_current_branch", lambda wd: "SMP_99")
     ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
     assert ctx["facts_state"] == "unbound"
     assert ctx["issue"] is None
     assert ctx["story_file"] is None
     assert ctx["lane"] is None
     assert ctx["task_issue"] == "<N>"
-    assert ctx["task_branch"] == "QS_<N>"
+    assert ctx["task_branch"] == "SMP_<N>"
     assert ctx["task_worktree"] == "<worktree>"
-    assert ctx["task_story"] == "docs/stories/QS-<N>.story.md"
+    assert ctx["task_story"] == "docs/stories/SMP-<N>.story.md"
 
 
 def test_context_branch_qs_number(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_42")
+    monkeypatch.setattr(r, "_current_branch", lambda wd: "SMP_42")
     monkeypatch.setattr(
         r.context_mod,
         "fetch_issue_fields",
@@ -144,38 +145,38 @@ def test_context_names_read_their_own_branches(tmp_path: Path, monkeypatch) -> N
     assert ctx["issue"] == 7
     assert ctx["facts_state"] == "bound"
     assert ctx["task_branch"] == "ZZ_7"
-    monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_7")
+    monkeypatch.setattr(r, "_current_branch", lambda wd: "SMP_7")
     ctx = r.build_render_context(tmp_path, fetch=False, names=zz)
     assert ctx["issue"] is None
     assert ctx["facts_state"] == "unbound"
 
 
 def test_context_carries_every_task_name(tmp_path: Path) -> None:
-    """QS-519: the seven name variables, bound and unbound, with the project's names by default."""
+    """SMP-519: the seven name variables, bound and unbound, with the project's names by default."""
     bound = r.build_render_context(tmp_path, bound=True, issue=519, title="T", labels=[], fetch=False)
     unbound = r.build_render_context(tmp_path, bound=False, fetch=False)
     assert {key: bound[key] for key in _NAME_KEYS} == {
-        "project_prefix": "QS",
-        "task_ref": "QS-519",
-        "task_ledger": "docs/stories/QS-519.review_ledger.json",
-        "task_review_record": "docs/stories/QS-519.plan-review.md",
-        "branch_form": "QS_<N>",
-        "ref_form": "QS-<N>",
-        "parent_story_form": "docs/stories/QS-<parent>.story.md",
+        "project_prefix": "SMP",
+        "task_ref": "SMP-519",
+        "task_ledger": "docs/stories/SMP-519.review_ledger.json",
+        "task_review_record": "docs/stories/SMP-519.plan-review.md",
+        "branch_form": "SMP_<N>",
+        "ref_form": "SMP-<N>",
+        "parent_story_form": "docs/stories/SMP-<parent>.story.md",
     }
     assert {key: unbound[key] for key in _NAME_KEYS} == {
-        "project_prefix": "QS",
-        "task_ref": "QS-<N>",
-        "task_ledger": "docs/stories/QS-<N>.review_ledger.json",
-        "task_review_record": "docs/stories/QS-<N>.plan-review.md",
-        "branch_form": "QS_<N>",
-        "ref_form": "QS-<N>",
-        "parent_story_form": "docs/stories/QS-<parent>.story.md",
+        "project_prefix": "SMP",
+        "task_ref": "SMP-<N>",
+        "task_ledger": "docs/stories/SMP-<N>.review_ledger.json",
+        "task_review_record": "docs/stories/SMP-<N>.plan-review.md",
+        "branch_form": "SMP_<N>",
+        "ref_form": "SMP-<N>",
+        "parent_story_form": "docs/stories/SMP-<parent>.story.md",
     }
     assert (bound["task_branch"], bound["task_story"], bound["story_file"]) == (
-        "QS_519",
-        "docs/stories/QS-519.story.md",
-        "docs/stories/QS-519.story.md",
+        "SMP_519",
+        "docs/stories/SMP-519.story.md",
+        "docs/stories/SMP-519.story.md",
     )
 
 
@@ -191,14 +192,14 @@ _NAME_KEYS = (
 
 
 def test_context_branch_main_is_unbound(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(r, "_current_branch", lambda wd: "main")
+    monkeypatch.setattr(r, "_current_branch", lambda wd: SAMPLE_BASE)
     ctx = r.build_render_context(tmp_path, fetch=False)
     assert ctx["issue"] is None
     assert ctx["facts_state"] == "unbound"
 
 
 def test_context_lookup_failed_nonzero(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_7")
+    monkeypatch.setattr(r, "_current_branch", lambda wd: "SMP_7")
     monkeypatch.setattr(
         r.context_mod,
         "fetch_issue_fields",
@@ -216,7 +217,7 @@ def test_context_lookup_failed_filenotfound(tmp_path: Path, monkeypatch) -> None
     def _boom(issue):
         raise FileNotFoundError("gh missing")
 
-    monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_7")
+    monkeypatch.setattr(r, "_current_branch", lambda wd: "SMP_7")
     monkeypatch.setattr(r.context_mod, "fetch_issue_fields", _boom)
     ctx = r.build_render_context(tmp_path)
     assert ctx["facts_state"] == "lookup_failed"
@@ -273,9 +274,9 @@ def test_current_branch_ok(monkeypatch) -> None:
     monkeypatch.setattr(
         r,
         "run_git",
-        lambda *a, **k: subprocess.CompletedProcess(a, 0, "QS_5\n", ""),
+        lambda *a, **k: subprocess.CompletedProcess(a, 0, "SMP_5\n", ""),
     )
-    assert r._current_branch("/x") == "QS_5"
+    assert r._current_branch("/x") == "SMP_5"
 
 
 def test_current_branch_empty(monkeypatch) -> None:
@@ -304,11 +305,11 @@ def _synthetic_context(tmp_path: Path, **over) -> dict:
         "worktree": str(tmp_path),
         "story_file": None,
         "task_issue": "<N>",
-        "task_branch": "QS_<N>",
+        "task_branch": "SMP_<N>",
         "task_worktree": "<worktree>",
-        "task_story": "docs/stories/QS-<N>.story.md",
-        "base_branch": "main",
-        "base_ref": "origin/main",
+        "task_story": "docs/stories/SMP-<N>.story.md",
+        "base_branch": SAMPLE_BASE,
+        "base_ref": f"origin/{SAMPLE_BASE}",
         "model": "inherit",
         "facts_state": "unbound",
     }
@@ -692,7 +693,7 @@ def test_bound_render_prints_the_task_values(tmp_path: Path, labels: list[str]) 
         if stem in r.ORCHESTRATORS:
             assert not [p for p in _TASK_PLACEHOLDERS if p in text], stem
     plan = (out / ".claude" / "agents" / "qs-create-plan.md").read_text()
-    assert "git add docs/stories/QS-42.story.md" in plan
+    assert "git add docs/stories/SMP-42.story.md" in plan
     assert '--work-dir "' + str(tmp_path.resolve()) + '"' in plan
     assert "--issue 42" in plan
 
@@ -710,7 +711,8 @@ def test_implement_prompts_fit_their_line_budget(tmp_path: Path, labels: list[st
 
 
 def test_render_with_another_prefix_writes_no_qs(tmp_path: Path, monkeypatch) -> None:
-    """QS-519 AC-5: with another prefix, every rendered agent writes it, and none writes ``QS``.
+    """QS-519 AC-5: with another prefix, every rendered agent writes it, and none writes the sample's prefix or the
+    default one.
 
     ``work_dir`` is outside any repository and the branch is patched away, so
     no real branch name reaches the render.
@@ -723,7 +725,9 @@ def test_render_with_another_prefix_writes_no_qs(tmp_path: Path, monkeypatch) ->
         texts = {f.name: f.read_text() for f in agents.glob("*.md")}
         assert texts
         assert {
-            name: PINNED_STANDALONE.findall(text) for name, text in texts.items() if PINNED_STANDALONE.search(text)
+            name: leaked_prefixes(text, exempt=False)
+            for name, text in texts.items()
+            if leaked_prefixes(text, exempt=False)
         } == {}
         assert "the ZZ pipeline" in texts["qs-create-plan.md"]
         assert "ZZ_FINDINGS" in texts["qs-implement-setup-task.md"]
@@ -750,7 +754,7 @@ def test_every_lane_renders_no_qs_with_another_prefix(tmp_path: Path, monkeypatc
     texts = {f.name: f.read_text() for f in (agents / ".claude" / "agents").glob("*.md")}
     assert texts
     assert {
-        name: PINNED_STANDALONE.findall(text) for name, text in texts.items() if PINNED_STANDALONE.search(text)
+        name: leaked_prefixes(text, exempt=False) for name, text in texts.items() if leaked_prefixes(text, exempt=False)
     } == {}
 
 
@@ -765,14 +769,39 @@ def test_a_failed_lookup_renders_no_qs_with_another_prefix(tmp_path: Path, monke
     texts = {f.name: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
     assert texts
     assert {
-        name: PINNED_STANDALONE.findall(text) for name, text in texts.items() if PINNED_STANDALONE.search(text)
+        name: leaked_prefixes(text, exempt=False) for name, text in texts.items() if leaked_prefixes(text, exempt=False)
     } == {}
+
+
+def test_leaked_prefixes_bites_through_the_renderer(tmp_path: Path) -> None:
+    """<prefix>-556 AC-6: rendered with another prefix, a past-task reference of the default prefix outside a Jinja
+    comment is a leak, the same inside one is none, and the sample's prefix in a template's text is one."""
+    reference = f"{task_names.PROJECT_PREFIX}-466"
+    tdir = tmp_path / "templates"
+    tdir.mkdir()
+    _write(tdir / "_base.md.j2", "[% block body %][% endblock %]\n")
+    bodies = {
+        "qs-outside": f"see {reference} in [[ branch_form ]]",
+        "qs-inside": f"{{# see {reference} #}}plain [[ branch_form ]]",
+        "qs-sample": f"the {SAMPLE_PREFIX} pipeline in [[ branch_form ]]",
+    }
+    for stem, body in bodies.items():
+        _write(tdir / f"{stem}.md.j2", f'[% extends "_base.md.j2" %][% block body %]{body}\n[% endblock %]\n')
+    ctx = r.build_render_context(tmp_path, bound=False, fetch=False, model="inherit", names=task_names.TaskNames("ZZ"))
+    out = tmp_path / "out"
+    r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=tdir)
+    texts = {f.stem: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
+    assert set(texts) == set(bodies)
+    assert all("ZZ_<N>" in text for text in texts.values())
+    assert leaked_prefixes(texts["qs-outside"], exempt=False) == [task_names.PROJECT_PREFIX]
+    assert leaked_prefixes(texts["qs-inside"], exempt=False) == []
+    assert leaked_prefixes(texts["qs-sample"], exempt=False) == [SAMPLE_PREFIX]
 
 
 def test_unbound_render_prints_placeholders(tmp_path: Path) -> None:
     out = _render_real(tmp_path, bound=False)
     plan = (out / ".claude" / "agents" / "qs-create-plan.md").read_text()
-    assert "git add docs/stories/QS-<N>.story.md" in plan
+    assert "git add docs/stories/SMP-<N>.story.md" in plan
     assert '--work-dir "<worktree>"' in plan
     assert not [p for p in _TASK_PLACEHOLDERS if p in plan]
 
@@ -931,7 +960,7 @@ def test_the_render_reads_the_prefix_of_the_work_dirs_project(git_main: Path, tm
     r.render_all(work, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
     texts = {f.name: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
     assert {
-        name: PINNED_STANDALONE.findall(text) for name, text in texts.items() if PINNED_STANDALONE.search(text)
+        name: leaked_prefixes(text, exempt=False) for name, text in texts.items() if leaked_prefixes(text, exempt=False)
     } == {}
     plan = texts["qs-create-plan.md"]
     assert "ZZ_7" in plan
@@ -956,11 +985,11 @@ def test_bad_settings_are_a_render_error(git_main: Path) -> None:
 
 
 def test_the_default_base_is_main(tmp_path: Path) -> None:
-    """AC-1: the shipped setting and no label give ``origin/main``."""
+    """AC-1: the project's setting and no label give ``origin/<setting>`` (the sample's ``trunk``)."""
     bound = r.build_render_context(tmp_path, bound=True, issue=7, title="T", labels=["kind:bug"], fetch=False)
     unbound = r.build_render_context(tmp_path, bound=False, fetch=False)
     for ctx in (bound, unbound):
-        assert (ctx["base_branch"], ctx["base_ref"]) == ("main", "origin/main")
+        assert (ctx["base_branch"], ctx["base_ref"]) == ("trunk", "origin/trunk")
 
 
 def test_the_label_gives_the_base(tmp_path: Path) -> None:
@@ -992,7 +1021,7 @@ def test_an_unbound_render_ignores_the_labels(tmp_path: Path) -> None:
 
 def test_a_failed_lookup_uses_the_setting(tmp_path: Path, monkeypatch) -> None:
     """The labels could not be read: the setting, and next_step's lookup_failed warning."""
-    monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_7")
+    monkeypatch.setattr(r, "_current_branch", lambda wd: "SMP_7")
     monkeypatch.setattr(r.context_mod, "fetch_issue_fields", lambda issue: {"title": "", "labels": [], "body": ""})
     ctx = r.build_render_context(tmp_path, setting="beta-test")
     assert ctx["facts_state"] == "lookup_failed"
@@ -1001,7 +1030,7 @@ def test_a_failed_lookup_uses_the_setting(tmp_path: Path, monkeypatch) -> None:
 
 def test_a_bound_render_reads_the_base_from_the_fetched_labels(tmp_path: Path, monkeypatch) -> None:
     """AC-3, review F-015: the path next_step.py takes — no labels given, the issue's labels fetched."""
-    monkeypatch.setattr(r, "_current_branch", lambda wd: "QS_7")
+    monkeypatch.setattr(r, "_current_branch", lambda wd: "SMP_7")
     monkeypatch.setattr(
         r.context_mod,
         "fetch_issue_fields",
@@ -1012,7 +1041,7 @@ def test_a_bound_render_reads_the_base_from_the_fetched_labels(tmp_path: Path, m
     assert (ctx["base_branch"], ctx["base_ref"]) == ("integration", "origin/integration")
 
 
-@pytest.mark.parametrize("labels", [["base:a", "base:b"], ["base:a..b"], ["base:QS_12"]])
+@pytest.mark.parametrize("labels", [["base:a", "base:b"], ["base:a..b"], ["base:SMP_12"]])
 def test_bad_base_labels_are_a_render_error(tmp_path: Path, labels: list[str]) -> None:
     with pytest.raises(r.RenderError) as exc:
         r.build_render_context(tmp_path, bound=True, issue=7, title="T", labels=labels, fetch=False)
@@ -1035,7 +1064,7 @@ def test_the_render_outside_a_repository_uses_main(tmp_path: Path) -> None:
 
 
 @pytest.mark.real_task_base
-@pytest.mark.parametrize("content", [{"base_branch": "a..b"}, {"base_branch": "QS_12"}])
+@pytest.mark.parametrize("content", [{"base_branch": "a..b"}, {"base_branch": "SMP_12"}])
 def test_a_bad_setting_is_a_render_error(git_main: Path, content: dict) -> None:
     from tests.qs.conftest import write_settings
 
@@ -1046,7 +1075,8 @@ def test_a_bad_setting_is_a_render_error(git_main: Path, content: dict) -> None:
 
 
 def test_the_real_templates_name_the_base(tmp_path: Path) -> None:
-    """AC-2, AC-3: every rendered agent names the task's base, none ``origin/main`` for another base."""
+    """AC-2, AC-3: every rendered agent names the task's base, none the default's or the project's setting for
+    another base."""
     ctx = r.build_render_context(
         tmp_path,
         bound=True,
@@ -1059,10 +1089,11 @@ def test_the_real_templates_name_the_base(tmp_path: Path) -> None:
     out = tmp_path / "out"
     r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
     texts = {f.name: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
-    assert [name for name, text in texts.items() if "origin/main" in text] == []
+    for other in ("origin/main", f"origin/{SAMPLE_BASE}"):
+        assert [name for name, text in texts.items() if other in text] == [], other
     assert "git diff origin/beta-test...HEAD" in texts["qs-implement-setup-task.md"]
     assert "git fetch origin beta-test" in texts["qs-create-plan.md"]
-    assert "git show origin/beta-test:docs/stories/QS-<parent>.story.md" in texts["qs-create-plan.md"]
+    assert "git show origin/beta-test:docs/stories/SMP-<parent>.story.md" in texts["qs-create-plan.md"]
 
 
 def test_the_real_templates_name_main_by_default(tmp_path: Path) -> None:
@@ -1072,7 +1103,7 @@ def test_the_real_templates_name_main_by_default(tmp_path: Path) -> None:
     out = tmp_path / "out"
     r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
     text = (out / ".claude" / "agents" / "qs-implement-setup-task.md").read_text()
-    assert "git diff origin/main...HEAD" in text
+    assert "git diff origin/trunk...HEAD" in text
 
 
 @pytest.mark.real_task_base

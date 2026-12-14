@@ -32,6 +32,7 @@ from pathlib import Path
 import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
+from tests.qs._sample import SAMPLE_BASE, SAMPLE_PREFIX, Sample, make_sample
 
 
 @pytest.fixture(autouse=True)
@@ -92,8 +93,9 @@ def _add_scripts_qs_to_syspath() -> Iterator[None]:
 def _task_names_without_reads(
     request: pytest.FixtureRequest, _add_scripts_qs_to_syspath: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """QS-521: the process's project is forgotten, and the in-process ``task_names.names`` answers the ``QS``
-    names with no git command and no file read — unless the test carries the marker ``real_task_names``.
+    """QS-521, QS-556: the process's project is forgotten, and the in-process ``task_names.names`` answers the
+    sample project's names (``tests/qs/_sample.py``) with no git command and no file read — unless the test
+    carries the marker ``real_task_names``.
 
     The many tests that replace ``subprocess.run`` with a fake that refuses an unexpected git command stay
     as they are. A script a test runs as a subprocess reads the real settings.
@@ -102,21 +104,26 @@ def _task_names_without_reads(
 
     monkeypatch.setattr(task_names, "_project", None)
     if request.node.get_closest_marker("real_task_names") is None:
-        monkeypatch.setattr(
-            task_names, "names", lambda where=None, *, main=None: task_names.TaskNames(task_names.PROJECT_PREFIX)
-        )
+        monkeypatch.setattr(task_names, "names", lambda where=None, *, main=None: task_names.TaskNames(SAMPLE_PREFIX))
 
 
 @pytest.fixture(autouse=True)
 def _task_base_without_reads(
     request: pytest.FixtureRequest, _add_scripts_qs_to_syspath: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """QS-540: the in-process ``task_base.setting`` answers ``main`` with no file read and no git command —
-    unless the test carries the marker ``real_task_base``. A script run as a subprocess reads the real settings."""
+    """QS-540, QS-556: the in-process ``task_base.setting`` answers the sample project's base with no file read
+    and no git command — unless the test carries the marker ``real_task_base``. A script run as a subprocess
+    reads the real settings."""
     if request.node.get_closest_marker("real_task_base") is None:
         import task_base  # type: ignore[import-not-found]
 
-        monkeypatch.setattr(task_base, "setting", lambda main, names: "main")
+        monkeypatch.setattr(task_base, "setting", lambda main, names: SAMPLE_BASE)
+
+
+@pytest.fixture
+def sample(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
+    """The sample project, built under ``<tmp>/sample`` (``tests/qs/_sample.py``)."""
+    return make_sample(tmp_path / "sample", monkeypatch)
 
 
 # --------------------------------------------------------------------------- #

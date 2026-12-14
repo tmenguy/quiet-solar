@@ -49,7 +49,7 @@ def test_labels_passthrough_reaches_gh(monkeypatch: pytest.MonkeyPatch, capsys: 
     label_idx = cmd.index("--label")
     assert cmd[label_idx + 1] == "kind:bug,target:product"
     assert out["issue_number"] == 42
-    assert out["branch"] == "QS_42"
+    assert out["branch"] == "SMP_42"
 
 
 def test_no_labels_means_no_label_flag(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
@@ -104,7 +104,7 @@ def test_parent_and_blocked_by_are_linked(monkeypatch: pytest.MonkeyPatch, capsy
     code, out = _run_linked(
         monkeypatch,
         capsys,
-        ["--title", "t", "--body", "Follow-up of QS-467", "--parent", "467", "--blocked-by", "471"],
+        ["--title", "t", "--body", "Follow-up of SMP-467", "--parent", "467", "--blocked-by", "471"],
         fake,
     )
 
@@ -115,7 +115,7 @@ def test_parent_and_blocked_by_are_linked(monkeypatch: pytest.MonkeyPatch, capsy
     # The links are GitHub's own: the body stays as filed.
     verbs = [cmd[3] for cmd in fake.calls if cmd[:3] == ["gh", "api", "-X"]]
     assert verbs == ["POST", "POST"]
-    assert fake.issue(500).body == "Follow-up of QS-467"
+    assert fake.issue(500).body == "Follow-up of SMP-467"
 
 
 def test_parent_alone_is_linked(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
@@ -212,7 +212,7 @@ def test_output_without_link_flags_is_byte_identical(
     expected = {
         "issue_number": 500,
         "url": "https://github.com/tmenguy/quiet-solar/issues/500",
-        "branch": "QS_500",
+        "branch": "SMP_500",
         "title": "t",
     }
     assert capsys.readouterr().out == json.dumps(expected, indent=2) + "\n"
@@ -262,17 +262,17 @@ def test_create_linked_creates_labels_and_links(monkeypatch: pytest.MonkeyPatch)
 
     fake = _linked_fake(monkeypatch)
 
-    out = create_issue.create_linked("Slice two", "Slice 2 of QS-467", ["kind:feature", "target:factory"], 467, [471])
+    out = create_issue.create_linked("Slice two", "Slice 2 of SMP-467", ["kind:feature", "target:factory"], 467, [471])
 
     assert out["issue_number"] == 500
     assert out["url"] == "https://github.com/tmenguy/quiet-solar/issues/500"
-    assert out["branch"] == "QS_500"
+    assert out["branch"] == "SMP_500"
     assert out["title"] == "Slice two"
     assert _statuses(out) == [("parent", 467, "added"), ("blocked_by", 471, "added")]
     [create] = fake.select("create")
     assert create[create.index("--label") + 1] == "kind:feature,target:factory"
     assert fake.issue(500).labels == ["kind:feature", "target:factory"]
-    assert fake.issue(500).body == "Slice 2 of QS-467"
+    assert fake.issue(500).body == "Slice 2 of SMP-467"
 
 
 def test_create_linked_without_labels_emits_no_label_flag(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -285,7 +285,7 @@ def test_create_linked_without_labels_emits_no_label_flag(monkeypatch: pytest.Mo
     assert out == {
         "issue_number": 500,
         "url": "https://github.com/tmenguy/quiet-solar/issues/500",
-        "branch": "QS_500",
+        "branch": "SMP_500",
         "title": "t",
     }
     assert fake.calls == [["gh", "issue", "create", "--title", "t", "--body", "b"]]

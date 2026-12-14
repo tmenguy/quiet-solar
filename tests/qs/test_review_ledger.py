@@ -31,10 +31,12 @@ from typing import Any
 import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS, HARNESS_TESTS
+from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES
 
 SCRIPT_PATH = HARNESS_SCRIPTS / "review_ledger.py"
 ISSUE = 7
-LEDGER_REL = f"docs/stories/QS-{ISSUE}.review_ledger.json"
+BRANCH = SAMPLE_NAMES.branch(ISSUE)
+LEDGER_REL = SAMPLE_NAMES.ledger_path(ISSUE)
 AXES = {"kind": "feature", "target": "factory", "lane": "feature-factory"}
 
 
@@ -72,7 +74,7 @@ def _repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     repo = tmp_path / "repo"
     repo.mkdir()
-    _git(repo, "init", "-q", "-b", "QS_7")
+    _git(repo, "init", "-q", "-b", BRANCH)
     _git(repo, "config", "user.name", "QS Test")
     _git(repo, "config", "user.email", "qs@example.invalid")
     _commit(repo, "a.py", "one\n")
@@ -780,7 +782,7 @@ def test_add_stores_mode_and_effects_fallback_and_resolved(led: Ledger) -> None:
 # consolidate, and the round the verifier did not answer (add --fallback)
 # ---------------------------------------------------------------------------
 
-INPUT_REL = f".qs/review/QS-{ISSUE}"
+INPUT_REL = SAMPLE_NAMES.review_dir(ISSUE)
 
 
 def _entry(title: str, where: str = "a.py:1", severity: str = "should-fix") -> dict[str, str]:
@@ -806,7 +808,7 @@ def test_consolidate_keys_the_findings_and_writes_the_verifier_input(led: Ledger
     ]
     about = json.loads((folder / "round.json").read_text())
     assert (about["round"], about["mode"], about["head"]) == (1, "full", _head(led.repo))
-    assert about["story"] == f"docs/stories/QS-{ISSUE}.story.md"
+    assert about["story"] == SAMPLE_NAMES.story_path(ISSUE)
     assert (folder / "diff.patch").read_text() == "diff --git a/a.py b/a.py\n+one\ndiff --git a/b.py b/b.py\n+two\n"
     assert (folder / "pr_body.md").read_text() == led.gh.body
     assert json.loads((folder / "ledger.json").read_text())["rounds"][0]["n"] == 1
@@ -1210,7 +1212,7 @@ def test_start_round_no_change_after_ledger_only_commit(led: Ledger) -> None:
 
 def test_start_round_story_only_commit_is_new(led: Ledger) -> None:
     led.round(_obj())
-    _commit(led.repo, f"docs/stories/QS-{ISSUE}.story.md", "story\n")
+    _commit(led.repo, SAMPLE_NAMES.story_path(ISSUE), "story\n")
     assert led.start()["status"] == "new"
 
 
@@ -1261,7 +1263,7 @@ def test_start_round_base_not_ancestor_is_full(led: Ledger) -> None:
     first = _git(led.repo, "rev-list", "--max-parents=0", "HEAD")
     _git(led.repo, "checkout", "-q", "-b", "side", first)
     side = _commit(led.repo, "b.py", "side\n")
-    _git(led.repo, "checkout", "-q", "QS_7")
+    _git(led.repo, "checkout", "-q", BRANCH)
     data = led.data()
     data["rounds"][-1]["head"] = side
     led.write(data)
@@ -1285,7 +1287,7 @@ def test_start_round_merge_commit_since_base_is_full(led: Ledger) -> None:
     _two_rounds(led)
     _git(led.repo, "checkout", "-q", "-b", "side")
     _commit(led.repo, "b.py", "side\n")
-    _git(led.repo, "checkout", "-q", "QS_7")
+    _git(led.repo, "checkout", "-q", BRANCH)
     _commit(led.repo, "a.py", "three\n")
     _git(led.repo, "merge", "-q", "--no-ff", "-m", "merge side", "side")
     out = led.start()
@@ -1312,7 +1314,7 @@ def test_close_round_commits_the_ledger_alone(led: Ledger) -> None:
     led.set("F-001", "accepted")
     (led.repo / "a.py").write_text("a fix in progress\n", encoding="utf-8")
     assert led.ok("close-round") == {"round": 1, "committed": True}
-    assert _git(led.repo, "log", "-1", "--format=%s") == f"QS-{ISSUE}: review round 1"
+    assert _git(led.repo, "log", "-1", "--format=%s") == SAMPLE_NAMES.subject(ISSUE, "review round 1")
     assert _git(led.repo, "show", "--name-only", "--format=", "HEAD") == LEDGER_REL
     assert _git(led.repo, "status", "--porcelain") == "M a.py"  # the fix in progress is left alone
     assert led.ok("close-round") == {"round": 1, "committed": False}
@@ -1874,7 +1876,7 @@ def test_task_axes_reads_the_lane_from_the_labels(mod: ModuleType, monkeypatch: 
 def test_start_round_brief_names_the_diff_and_the_explained_files(led: Ledger) -> None:
     """One brief for every reviewer: the PR diff in a full round, the change since the last head in a delta one."""
     brief = led.start("--bug-product")["brief"]
-    assert "`gh pr diff`" in brief and LEDGER_REL in brief and f"docs/stories/QS-{ISSUE}.story.md" in brief
+    assert "`gh pr diff`" in brief and LEDGER_REL in brief and SAMPLE_NAMES.story_path(ISSUE) in brief
     first = _head(led.repo)
     led.add(_obj())
     led.commit_ledger()
@@ -1903,13 +1905,13 @@ def synced(led: Ledger, mod: ModuleType, tmp_path: Path) -> Ledger:
     origin = tmp_path / "origin.git"
     _git(tmp_path, "init", "-q", "--bare", str(origin))
     _git(led.repo, "remote", "add", "origin", str(origin))
-    _git(led.repo, "push", "-q", "origin", "QS_7")
+    _git(led.repo, "push", "-q", "origin", BRANCH)
     led.monkeypatch.setattr(mod, "_sync", led.real["_sync"])
     return led
 
 
 def _origin_head(led: Ledger) -> str:
-    return _git(led.repo, "ls-remote", "origin", "refs/heads/QS_7").split()[0]
+    return _git(led.repo, "ls-remote", "origin", f"refs/heads/{BRANCH}").split()[0]
 
 
 def test_start_round_pushes_a_local_branch_that_is_ahead(synced: Ledger) -> None:
@@ -1922,7 +1924,7 @@ def test_start_round_pushes_a_local_branch_that_is_ahead(synced: Ledger) -> None
 def test_start_round_refuses_a_local_branch_that_is_behind_or_diverged(synced: Ledger) -> None:
     first = _head(synced.repo)
     _commit(synced.repo, "a.py", "pushed from elsewhere\n")
-    _git(synced.repo, "push", "-q", "origin", "QS_7")
+    _git(synced.repo, "push", "-q", "origin", BRANCH)
     _git(synced.repo, "reset", "-q", "--hard", first)
     assert "behind" in synced.fail("start-round")["error"]
     _commit(synced.repo, "b.py", "local only\n")
@@ -2775,7 +2777,7 @@ def test_start_round_redo_of_a_fixed_no_commit_round_accepts_force_full(led: Led
 # a group as one linked issue or drops it, `finish` ends the loop
 # ---------------------------------------------------------------------------
 
-STORY_REL = f"docs/stories/QS-{ISSUE}.story.md"
+STORY_REL = SAMPLE_NAMES.story_path(ISSUE)
 _D1 = "- D-1 — Retry on timeout — the poller in a.py:10 never retries. Free."
 _D2 = f"- D-2 — Fix the lock — b.py:3 races. Blocked by #{ISSUE}."
 _BODY = "## Why this exists\n\nIt races.\n\n## Scope\n\nThe lock.\n\n## Done when\n\nIt does not."
@@ -2784,7 +2786,7 @@ _BODY = "## Why this exists\n\nIt races.\n\n## Scope\n\nThe lock.\n\n## Done whe
 def _story(led: Ledger, *entries: str) -> None:
     """The story with ``entries`` under ``### Found during implementation``; untracked."""
     text = (
-        "# QS-7\n\n## Follow-ups\n\n- a planner's follow-up, not the implement agent's\n\n"
+        "# SMP-7\n\n## Follow-ups\n\n- a planner's follow-up, not the implement agent's\n\n"
         "### Found during implementation\n\n" + "\n".join(entries) + "\n\n## Adversarial Review Notes\n\n"
         "- D-9 — Outside — not in the section. Free.\n"
     )
@@ -3121,7 +3123,7 @@ def test_followups_lists_malformed_discoveries(led: Ledger) -> None:
 def test_followups_fenced_heading_and_second_section(led: Ledger) -> None:
     """A heading quoted in a code fence is not the section; every real section is read."""
     text = (
-        "# QS-7\n\n```markdown\n### Found during implementation\n\n- D-7 — Example — in a fence. Free.\n```\n\n"
+        "# SMP-7\n\n```markdown\n### Found during implementation\n\n- D-7 — Example — in a fence. Free.\n```\n\n"
         "## Follow-ups\n\n### Found during implementation\n\n" + _D1 + "\n\n## Other\n\n"
         "### Found during implementation\n\n" + _D2 + "\n"
     )
@@ -3179,7 +3181,7 @@ def test_followup_files_a_group_as_one_linked_issue(led: Ledger, issues: FakeIss
     assert issues.created == [
         {
             "title": "Fix the lock",
-            "body": f"Follow-up of QS-{ISSUE}\n\n{_BODY}",
+            "body": f"Follow-up of {SAMPLE_NAMES.ref(ISSUE)}\n\n{_BODY}",
             "labels": ["kind:bug", "target:factory"],
             "parent": ISSUE,
             "blocked_by": [ISSUE],  # a finding builds on the task's unmerged change
@@ -3203,7 +3205,7 @@ def test_followup_free_discovery_is_not_blocked_and_may_land_elsewhere(led: Ledg
 
 def test_followup_keeps_a_body_that_already_opens_with_the_marker(led: Ledger, issues: FakeIssues) -> None:
     _late(led)
-    body = f"Follow-up of QS-{ISSUE}\n\n## Why this exists\n\nx"
+    body = f"Follow-up of {SAMPLE_NAMES.ref(ISSUE)}\n\n## Why this exists\n\nx"
     led.ok("followup", "--keys", "F-001", "--title", "T", "--kind", "bug", stdin=body)
     assert issues.created[0]["body"] == body
 
@@ -3211,7 +3213,7 @@ def test_followup_keeps_a_body_that_already_opens_with_the_marker(led: Ledger, i
 def test_followup_adopts_the_issue_an_earlier_run_filed(led: Ledger, issues: FakeIssues) -> None:
     """A run that died after filing: the open issue with that title and opening line is adopted, not duplicated."""
     _late(led)
-    opening = f"Follow-up of QS-{ISSUE}\n\nbody"
+    opening = f"Follow-up of {SAMPLE_NAMES.ref(ISSUE)}\n\nbody"
     issues.exists(31, "Fix the lock", "Something else entirely")  # same title, not this task's follow-up
     issues.exists(32, "Fix the lock", opening, parent=99)  # another task's sub-issue
     issues.exists(40, "Fix the lock", opening, parent=ISSUE)
@@ -3404,7 +3406,7 @@ def test_finish_commits_pushes_and_posts_the_comment_once(led: Ledger, issues: F
     _drop(led, "D-1", "cosmetic")
     out = led.ok("finish")
     assert out == {"committed": True, "pushed": True, "comment": "posted", "malformed": []}
-    assert _git(led.repo, "log", "-1", "--format=%s") == f"QS-{ISSUE}: review ledger"
+    assert _git(led.repo, "log", "-1", "--format=%s") == SAMPLE_NAMES.subject(ISSUE, "review ledger")
     assert pushed == [_head(led.repo)]  # pushed after the ledger commit
     (comment,) = led.gh.comments
     lines = comment["body"].splitlines()
@@ -3538,7 +3540,7 @@ def test_start_round_check_mode_needs_a_linear_history(led: Ledger, flags: tuple
     _before_round(led, 3, accepted=True)
     _git(led.repo, "checkout", "-q", "-b", "side")
     _commit(led.repo, _DOC, "side\n")
-    _git(led.repo, "checkout", "-q", "QS_7")
+    _git(led.repo, "checkout", "-q", BRANCH)
     _commit(led.repo, "docs/y.md", "main\n")
     _git(led.repo, "merge", "-q", "--no-ff", "-m", "merge side", "side")
     out = led.start(*flags)
@@ -3699,7 +3701,7 @@ def test_replay_qs471_ends_at_round_3(led: Ledger) -> None:
     assert [led.finding(fid)["state"] for fid in ("F-021", "F-022")] == ["rejected", "rejected"]  # never asked (D6)
 
 
-PROTECTED = frozenset({"main", "master"})
+PROTECTED = frozenset({"main", "master", SAMPLE_BASE})
 
 
 def test_the_loop_refuses_the_default_branch(led: Ledger, mod: ModuleType) -> None:
@@ -3762,7 +3764,7 @@ def test_a_bad_setting_stops_the_ledger(led: Ledger, mod: ModuleType, capsys: py
 def test_another_prefix_names_the_ledger_and_its_commits(
     mod: ModuleType, _repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from tests.qs.test_task_names import PINNED_EXEMPT, PINNED_STANDALONE
+    from tests.qs.test_task_names import leaked_prefixes
 
     _git(_repo, "checkout", "-q", "-b", "ZZ_7")
     _commit(_repo, ".qs/settings.json", json.dumps({"project_prefix": "ZZ"}))
@@ -3774,4 +3776,4 @@ def test_another_prefix_names_the_ledger_and_its_commits(
     assert (_repo / "docs" / "stories" / "ZZ-7.review_ledger.json").is_file()
     assert not (_repo / LEDGER_REL).exists()
     assert _git(_repo, "log", "-1", "--format=%s").startswith("ZZ-7:")
-    assert not PINNED_STANDALONE.search(PINNED_EXEMPT.sub("", json.dumps(started)))
+    assert leaked_prefixes(json.dumps(started), exempt=True) == []

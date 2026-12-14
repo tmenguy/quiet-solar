@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
+from tests.qs._sample import SAMPLE_NAMES, SAMPLE_PREFIX
 from tests.qs.conftest import git_commit_all, write_settings
 from tests.qs.test_project_settings import BAD_PREFIXES, GOOD_PREFIXES
 
@@ -31,8 +32,10 @@ import project_settings as _project_settings_at_collection  # type: ignore[impor
 import task_names as _task_names_at_collection  # type: ignore[import-not-found]  # noqa: E402
 from launchers.sessions import SESSIONS_DIR_ENV  # type: ignore[import-not-found]  # noqa: E402
 
-# The default prefix's names, for the tables whose rows write it (<prefix>-548 D10, D11).
-PINNED_NAMES = _task_names_at_collection.TaskNames(_task_names_at_collection.PROJECT_PREFIX)
+# The sample project's names, for the guard tables (<prefix>-556 D8); the rows whose subject is the session
+# variable's exemption run under the default prefix's names, whose prefix that variable holds.
+PINNED_NAMES = SAMPLE_NAMES
+DEFAULT_NAMES = _task_names_at_collection.TaskNames(_task_names_at_collection.PROJECT_PREFIX)
 
 
 def guard_names(root: Path) -> Any:
@@ -59,7 +62,18 @@ def guard_patterns(names: Any) -> tuple[re.Pattern[str], re.Pattern[str]]:
     return names.standalone_prefix(), exempt
 
 
-PINNED_STANDALONE, PINNED_EXEMPT = guard_patterns(PINNED_NAMES)
+# What a leak check looks for (<prefix>-556 D1): the sample's prefix, the process's default names, and the
+# default prefix, which a script that writes it or a ``names()`` that fell back to it would leak.
+LEAK_PATTERNS = (guard_patterns(PINNED_NAMES), guard_patterns(DEFAULT_NAMES))
+
+
+def leaked_prefixes(text: str, *, exempt: bool) -> list[str]:
+    """Every standalone occurrence in ``text`` of the sample's prefix and of the default prefix, in that order;
+    with ``exempt``, each prefix's exempt forms (:func:`guard_patterns`) are removed first."""
+    found: list[str] = []
+    for standalone, exempt_forms in LEAK_PATTERNS:
+        found += standalone.findall(exempt_forms.sub("", text) if exempt else text)
+    return found
 
 
 def _tn() -> Any:
@@ -73,29 +87,31 @@ def _tn() -> Any:
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.default_prefix_values
 def test_the_project_names_are_todays() -> None:
+    """The default prefix is the harness's; the conftest answers the sample's names (<prefix>-556)."""
     names = _tn().names()
     assert _tn().PROJECT_PREFIX == "QS"
-    assert names.prefix == "QS"
-    assert names.branch(519) == "QS_519"
-    assert names.ref(519) == "QS-519"
-    assert names.story_path(519) == "docs/stories/QS-519.story.md"
-    assert names.ledger_path(519) == "docs/stories/QS-519.review_ledger.json"
-    assert names.plan_review_path(519) == "docs/stories/QS-519.plan-review.md"
-    assert names.review_dir(519) == ".qs/review/QS-519"
-    assert names.subject(519, "a title") == "QS-519: a title"
-    assert names.session_name(519, "plan", "split names") == "QS_519 plan split names"
-    assert names.sessions_record(519) == "QS_519.json"
-    assert names.slice_opening(2, 519) == "Slice 2 of QS-519"
-    assert names.followup_opening(519) == "Follow-up of QS-519"
-    assert names.branch_glob() == "QS_*"
+    assert names.prefix == "SMP"
+    assert names.branch(519) == "SMP_519"
+    assert names.ref(519) == "SMP-519"
+    assert names.story_path(519) == "docs/stories/SMP-519.story.md"
+    assert names.ledger_path(519) == "docs/stories/SMP-519.review_ledger.json"
+    assert names.plan_review_path(519) == "docs/stories/SMP-519.plan-review.md"
+    assert names.review_dir(519) == ".qs/review/SMP-519"
+    assert names.subject(519, "a title") == "SMP-519: a title"
+    assert names.session_name(519, "plan", "split names") == "SMP_519 plan split names"
+    assert names.sessions_record(519) == "SMP_519.json"
+    assert names.slice_opening(2, 519) == "Slice 2 of SMP-519"
+    assert names.followup_opening(519) == "Follow-up of SMP-519"
+    assert names.branch_glob() == "SMP_*"
 
 
 def test_a_placeholder_is_an_issue_too() -> None:
     names = _tn().names()
-    assert names.branch("<N>") == "QS_<N>"
-    assert names.ref("<parent>") == "QS-<parent>"
-    assert names.story_path("<parent>") == "docs/stories/QS-<parent>.story.md"
+    assert names.branch("<N>") == "SMP_<N>"
+    assert names.ref("<parent>") == "SMP-<parent>"
+    assert names.story_path("<parent>") == "docs/stories/SMP-<parent>.story.md"
 
 
 def test_another_prefix_gives_every_name_with_it() -> None:
@@ -115,7 +131,7 @@ def test_another_prefix_gives_every_name_with_it() -> None:
         names.branch_glob(),
     ]
     assert all("ZZ" in name for name in built)
-    assert not any(PINNED_NAMES.standalone_prefix().search(name) for name in built)
+    assert [name for name in built if leaked_prefixes(name, exempt=False)] == []
     assert names.branch(7) == "ZZ_7"
     assert names.story_path(7) == "docs/stories/ZZ-7.story.md"
 
@@ -135,7 +151,7 @@ def test_task_names_loads_only_re() -> None:
 def test_task_names_is_immutable() -> None:
     names = _tn().TaskNames("ZZ")
     with pytest.raises(AttributeError):
-        names.prefix = "QS"
+        names.prefix = "SMP"
     with pytest.raises(AttributeError):
         names.other = 1
     assert names.prefix == "ZZ"
@@ -149,11 +165,11 @@ def test_task_names_is_immutable() -> None:
 def test_another_prefix_reads_back_its_own_names_only() -> None:
     names = _tn().TaskNames("ZZ")
     assert names.issue_from_branch("ZZ_7") == 7
-    assert names.issue_from_branch("QS_7") is None
+    assert names.issue_from_branch("SMP_7") is None
     assert names.issue_from_dir("ZZ_7") == 7
-    assert names.issue_from_dir("QS_7") is None
+    assert names.issue_from_dir("SMP_7") is None
     assert names.parse_session("ZZ_7 plan short") == (7, "plan")
-    assert names.parse_session("QS_7 plan short") is None
+    assert names.parse_session("SMP_7 plan short") is None
 
 
 def test_the_prefix_is_escaped_in_the_patterns() -> None:
@@ -162,15 +178,28 @@ def test_the_prefix_is_escaped_in_the_patterns() -> None:
     assert names.issue_from_branch("AxB_7") is None
 
 
-@pytest.mark.parametrize("name", ["QS_519", "QS_0", "QS_007"])
+@pytest.mark.parametrize("name", ["SMP_519", "SMP_0", "SMP_007"])
 def test_a_branch_gives_its_issue(name: str) -> None:
-    assert _tn().names().issue_from_branch(name) == int(name[3:])
-    assert _tn().names().issue_from_dir(name) == int(name[3:])
+    assert _tn().names().issue_from_branch(name) == int(name[4:])
+    assert _tn().names().issue_from_dir(name) == int(name[4:])
 
 
 @pytest.mark.parametrize(
     "name",
-    ["QS_369_1", "QS_", "QS_²", "QS_٣", "QS_" + "9" * 5000, "main", "", "QS-7", "qs_7", " QS_7", "QS_7 ", "QS_+7"],
+    [
+        "SMP_369_1",
+        "SMP_",
+        "SMP_²",
+        "SMP_٣",
+        "SMP_" + "9" * 5000,
+        "trunk",
+        "",
+        "SMP-7",
+        "smp_7",
+        " SMP_7",
+        "SMP_7 ",
+        "SMP_+7",
+    ],
 )
 def test_a_name_that_is_not_a_task_gives_none(name: str) -> None:
     names = _tn().names()
@@ -182,10 +211,10 @@ def test_a_name_that_is_not_a_task_gives_none(name: str) -> None:
 @pytest.mark.parametrize(
     ("name", "parsed"),
     [
-        ("QS_466 plan launch agents", (466, "plan")),
-        ("QS_466 implem", (466, "implem")),
-        ("QS_466 implem ", (466, "implem")),
-        ("QS_466 implem anything at all — here", (466, "implem")),
+        ("SMP_466 plan launch agents", (466, "plan")),
+        ("SMP_466 implem", (466, "implem")),
+        ("SMP_466 implem ", (466, "implem")),
+        ("SMP_466 implem anything at all — here", (466, "implem")),
     ],
 )
 def test_a_session_name_gives_its_issue_and_phase_word(name: str, parsed: tuple[int, str]) -> None:
@@ -193,14 +222,14 @@ def test_a_session_name_gives_its_issue_and_phase_word(name: str, parsed: tuple[
 
 
 @pytest.mark.parametrize(
-    "name", ["QS_466", "QS_466 ", "QS_466  plan", "QS_466x plan", "my QS_466 plan", "QS_466\tplan"]
+    "name", ["SMP_466", "SMP_466 ", "SMP_466  plan", "SMP_466x plan", "my SMP_466 plan", "SMP_466\tplan"]
 )
 def test_a_session_name_that_is_not_a_tasks_gives_none(name: str) -> None:
     assert _tn().names().parse_session(name) is None
 
 
 def test_a_session_name_with_too_many_digits_gives_none() -> None:
-    assert _tn().names().parse_session("QS_" + "9" * 5000 + " plan x") is None
+    assert _tn().names().parse_session("SMP_" + "9" * 5000 + " plan x") is None
 
 
 # --------------------------------------------------------------------------- #
@@ -244,7 +273,7 @@ def test_prefix_in_is_ascii_case_only() -> None:
         ("ZZ_17 and ZZ-17.story.md", ["ZZ", "ZZ"]),
         ("ZZ_SESSIONS_DIR", ["ZZ"]),
         ("ZZTop zz aZZ ZZ9", []),
-        ("QS_17", []),
+        ("SMP_17", []),
     ],
 )
 def test_standalone_prefix_is_this_prefix_only(text: str, found: list[str]) -> None:
@@ -259,7 +288,7 @@ def test_standalone_prefix_is_this_prefix_only(text: str, found: list[str]) -> N
         ("ends ZZ-17. Then", ["ZZ-17"]),
         ("{# ZZ-17#}", ["ZZ-17"]),
         ("ZZ-17.story.md review_ZZ-17 ZZ-17:main zz-17", []),
-        ("QS-17", []),
+        ("SMP-17", []),
     ],
 )
 def test_past_task_reference_is_this_prefix_only(text: str, found: list[str]) -> None:
@@ -277,16 +306,21 @@ def _same(one: re.Pattern[str], other: re.Pattern[str]) -> bool:
 
 
 def test_the_guard_patterns_are_built_from_task_names() -> None:
-    """AC-1, AC-10: the pinned patterns are those of the default's names; those of this installation's tree are
-    checked in test_task_names_project.py (QS-547 D21)."""
+    """AC-1, AC-10: the pinned names are the sample's, and the leak checks look for the sample's prefix and the
+    default prefix (<prefix>-556 D1); the patterns of this installation's tree are checked in
+    test_task_names_project.py (QS-547 D21)."""
     assert not {"STANDALONE", "EXEMPT"} & set(globals()), "every check builds its patterns from its names"
     other = _task_names_at_collection.TaskNames("AB")
     standalone, exempt = guard_patterns(other)
     assert standalone.pattern == other.standalone_prefix().pattern
     assert exempt.pattern.endswith("|" + other.past_task_reference().pattern)
     assert exempt.flags == other.past_task_reference().flags
-    assert PINNED_STANDALONE.pattern == PINNED_NAMES.standalone_prefix().pattern
-    assert _same(PINNED_EXEMPT, guard_patterns(PINNED_NAMES)[1])
+    assert PINNED_NAMES.prefix == SAMPLE_PREFIX
+    expected = (guard_patterns(SAMPLE_NAMES), guard_patterns(_tn().TaskNames(_tn().PROJECT_PREFIX)))
+    assert len(LEAK_PATTERNS) == len(expected)
+    for (standalone, exempt_forms), (want_standalone, want_exempt) in zip(LEAK_PATTERNS, expected, strict=True):
+        assert _same(standalone, want_standalone)
+        assert _same(exempt_forms, want_exempt)
 
 
 @pytest.mark.real_task_names
@@ -305,9 +339,9 @@ def test_the_guard_reads_the_prefix_of_the_tree(tmp_path: Path, monkeypatch: pyt
 
 def test_the_guard_falls_back_to_the_default_prefix(tmp_path: Path) -> None:
     """No settings file, or one without the key: the default prefix, as ``task_names.names`` gives."""
-    assert guard_names(tmp_path).prefix == PINNED_NAMES.prefix
+    assert guard_names(tmp_path).prefix == _task_names_at_collection.PROJECT_PREFIX
     write_settings(tmp_path, {"worktrees_dir": "../wt"})
-    assert guard_names(tmp_path).prefix == PINNED_NAMES.prefix
+    assert guard_names(tmp_path).prefix == _task_names_at_collection.PROJECT_PREFIX
 
 
 def test_the_guard_refuses_settings_that_cannot_give_the_prefix(tmp_path: Path) -> None:
@@ -402,29 +436,27 @@ def script_offences(path: Path, names: Any) -> list[str]:
 @pytest.mark.parametrize(
     ("source", "offends"),
     [
-        ('x = "QS_" + str(n)', True),
-        ('x = f"QS-{n}.story.md"', True),
-        ('x = "the QS pipeline"', True),
-        ('"""A docstring with QS_<N>."""', True),
-        ("# a comment with QS_<N>\nx = 1", True),
-        ('"""Cites QS-466."""', False),
-        ("# reads QS_SESSIONS_DIR\nx = 1", False),
-        ('x = "docs/stories/QS-17.story.md"', True),
-        ('"""Writes QS-17.review_ledger.json."""', True),
-        ('"""Ends with QS-466. Then more."""', False),
-        ('"""Writes .qs/review/QS-123/round.json."""', True),
-        ('x = "docs/stories/QS-17_notes.md"', True),
-        ("# see QS-17-plan.md\nx = 1", True),
-        ('"""(QS-466 C2, C3; QS-519: D4)."""', False),
-        ('x = ".qs/review/QS-17"', True),
-        ("# git worktree add ../QS-17\nx = 1", True),
-        ('x = "docs/stories/QS-17*"', True),
-        ('"""QS-17~ and QS-17#x."""', True),
-        ('"""Cites QS-17\u00e9."""', True),
-        ("# see `QS-466`; 'QS-466'\nx = 1", False),
-        ('x = "QS_SESSIONS_DIR"', False),
-        ('x = "(QS-332: a past task)"', False),
-        ('x = "QSDataHandler qs-sessions"', False),
+        ('x = "SMP_" + str(n)', True),
+        ('x = f"SMP-{n}.story.md"', True),
+        ('x = "the SMP pipeline"', True),
+        ('"""A docstring with SMP_<N>."""', True),
+        ("# a comment with SMP_<N>\nx = 1", True),
+        ('"""Cites SMP-466."""', False),
+        ('x = "docs/stories/SMP-17.story.md"', True),
+        ('"""Writes SMP-17.review_ledger.json."""', True),
+        ('"""Ends with SMP-466. Then more."""', False),
+        ('"""Writes .qs/review/SMP-123/round.json."""', True),
+        ('x = "docs/stories/SMP-17_notes.md"', True),
+        ("# see SMP-17-plan.md\nx = 1", True),
+        ('"""(SMP-466 C2, C3; SMP-519: D4)."""', False),
+        ('x = ".qs/review/SMP-17"', True),
+        ("# git worktree add ../SMP-17\nx = 1", True),
+        ('x = "docs/stories/SMP-17*"', True),
+        ('"""SMP-17~ and SMP-17#x."""', True),
+        ('"""Cites SMP-17\u00e9."""', True),
+        ("# see `SMP-466`; 'SMP-466'\nx = 1", False),
+        ('x = "(SMP-332: a past task)"', False),
+        ('x = "SMPDataHandler smp-sessions"', False),
         ("from task_names import PROJECT_PREFIX", True),
         ("from task_names import PROJECT_PREFIX as P\nx = P + '_7'", True),
         ("from task_names import names", False),
@@ -432,27 +464,42 @@ def script_offences(path: Path, names: Any) -> list[str]:
         ("x = task_names.PROJECT_PREFIX", True),
         ("x = names.prefix", True),
         ("x = sys.prefix", False),
-        ('def f():\n    """QS_<N> in a docstring."""\n    return "QS_"', True),
-        ('x = "review_QS-17"', True),
-        ('x = "worktree-QS-17"', True),
-        ('x = "branch=QS-17"', True),
-        ('x = "origin:QS-17"', True),
-        ('x = ".QS-17"', True),
-        ('glob("QS-17.*")', True),
-        ('x = "QS-17._notes.md"', True),
-        ('x = "QS-17.2.md"', True),
-        ('"""(QS-466 C2, C3)."""', False),
-        ('"""Cites QS-466.)"""', False),
-        ('x = "QS_SESSIONS_DIRECTORY"', True),
-        ("MY_QS_SESSIONS_DIR = 1", True),
-        ('x = os.environ["QS_SESSIONS_DIR"]', False),
-        ('x = "QS-17:main"', True),
+        ('def f():\n    """SMP_<N> in a docstring."""\n    return "SMP_"', True),
+        ('x = "review_SMP-17"', True),
+        ('x = "worktree-SMP-17"', True),
+        ('x = "branch=SMP-17"', True),
+        ('x = "origin:SMP-17"', True),
+        ('x = ".SMP-17"', True),
+        ('glob("SMP-17.*")', True),
+        ('x = "SMP-17._notes.md"', True),
+        ('x = "SMP-17.2.md"', True),
+        ('"""(SMP-466 C2, C3)."""', False),
+        ('"""Cites SMP-466.)"""', False),
+        ('x = "SMP-17:trunk"', True),
     ],
 )
 def test_the_script_guard_sees_what_it_must(tmp_path: Path, source: str, offends: bool) -> None:
     path = tmp_path / "some_script.py"
     path.write_text(source + "\n", encoding="utf-8")
     assert bool(script_offences(path, PINNED_NAMES)) is offends
+
+
+@pytest.mark.default_prefix_values
+@pytest.mark.parametrize(
+    ("source", "offends"),
+    [
+        ("# reads QS_SESSIONS_DIR\nx = 1", False),
+        ('x = "QS_SESSIONS_DIR"', False),
+        ('x = "QS_SESSIONS_DIRECTORY"', True),
+        ("MY_QS_SESSIONS_DIR = 1", True),
+        ('x = os.environ["QS_SESSIONS_DIR"]', False),
+    ],
+)
+def test_the_script_guard_exempts_the_session_variable(tmp_path: Path, source: str, offends: bool) -> None:
+    """<prefix>-556 D8: the variable's name holds the default prefix, so these rows run under its names."""
+    path = tmp_path / "some_script.py"
+    path.write_text(source + "\n", encoding="utf-8")
+    assert bool(script_offences(path, DEFAULT_NAMES)) is offends
 
 
 def test_the_script_guard_lets_render_agents_read_the_prefix(tmp_path: Path) -> None:
@@ -481,69 +528,91 @@ def shell_offences(text: str, names: Any) -> list[str]:
 @pytest.mark.parametrize(
     ("text", "offends"),
     [
-        ("the QS pipeline", True),
-        ("{# QS-466: history #}\nplain", False),
-        ("{#\n QS-466\n#}\nplain", False),
-        ("QSDataHandler and qs-sessions", False),
+        ("the SMP pipeline", True),
+        ("{# SMP-466: history #}\nplain", False),
+        ("{#\n SMP-466\n#}\nplain", False),
+        ("SMPDataHandler and smp-sessions", False),
         ("[[ project_prefix ]]_FINDINGS", False),
-        ("QS_FINDINGS", True),
-        ("{# QS_<N> #}\nplain", True),
-        ("{#\n QS_<N>\n#}", True),
-        ("see QS-466", False),
-        ("{# reads QS_SESSIONS_DIR #}", False),
-        ("{# docs/stories/QS-17.story.md #}", True),
-        ("{# .qs/review/QS-17/ #}", True),
-        ("{# see .qs/review/QS-17 #}", True),
-        ("{# review_QS-17 #}", True),
-        ("{# worktree-QS-17 #}", True),
-        ("{# branch=QS-17 #}", True),
-        ("{# origin:QS-17 #}", True),
-        ("{# QS-17.* #}", True),
-        ("{# QS-17.2.md #}", True),
-        ("{# QS-17._notes.md #}", True),
-        ("{# QS-17#x #}", True),
-        ("{# see QS-466.#}", True),
-        ("{#QS-466 #}", True),
-        ("{# see QS-466#}", False),
-        ("{# `QS-466` and QS-519: #}", False),
-        ("{#\nQS-466\n#}", False),
-        ("{# review_QS_SESSIONS_DIR #}", True),
-        ("{# QS-17:x #}", True),
+        ("SMP_FINDINGS", True),
+        ("{# SMP_<N> #}\nplain", True),
+        ("{#\n SMP_<N>\n#}", True),
+        ("see SMP-466", False),
+        ("{# docs/stories/SMP-17.story.md #}", True),
+        ("{# .qs/review/SMP-17/ #}", True),
+        ("{# see .qs/review/SMP-17 #}", True),
+        ("{# review_SMP-17 #}", True),
+        ("{# worktree-SMP-17 #}", True),
+        ("{# branch=SMP-17 #}", True),
+        ("{# origin:SMP-17 #}", True),
+        ("{# SMP-17.* #}", True),
+        ("{# SMP-17.2.md #}", True),
+        ("{# SMP-17._notes.md #}", True),
+        ("{# SMP-17#x #}", True),
+        ("{# see SMP-466.#}", True),
+        ("{#SMP-466 #}", True),
+        ("{# see SMP-466#}", False),
+        ("{# `SMP-466` and SMP-519: #}", False),
+        ("{#\nSMP-466\n#}", False),
+        ("{# SMP-17:x #}", True),
     ],
 )
 def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
     assert bool(template_offences(text, PINNED_NAMES)) is offends
 
 
+@pytest.mark.default_prefix_values
 @pytest.mark.parametrize(
     ("text", "offends"),
     [
-        ("# Usage: QS_<N>\necho ok", True),
-        ("  # QS_ in an indented comment", True),
-        ("# QS-514: history", False),
-        ("# $QS_SESSIONS_DIR", False),
-        ("# reads QS-17.story.md", True),
-        ("# under QS-17/", True),
-        ("# under ../QS-17", True),
-        ('branch="QS_$1"', True),
-        ("# see review_QS-17", True),
-        ("cd worktree-QS-17", True),
-        ("branch=QS-17", True),
-        ("git push origin:QS-17", True),
-        ("ls QS-17.*", True),
-        ("cp a QS-17.2.md", True),
-        ("cp a QS-17._notes.md", True),
-        ("# QS-466. Then more", False),
-        ("# (QS-466 C2, C3)", False),
-        ("QS-466: history", False),
-        ("export QS_SESSIONS_DIR_OLD=x", True),
-        ('dir="${QS_SESSIONS_DIR}/x"', False),
-        ("git push origin QS-17:main", True),
-        ("# QS-519:", False),
+        ("{# reads QS_SESSIONS_DIR #}", False),
+        ("{# review_QS_SESSIONS_DIR #}", True),
+    ],
+)
+def test_the_template_guard_exempts_the_session_variable(text: str, offends: bool) -> None:
+    """<prefix>-556 D8: the variable's name holds the default prefix, so these rows run under its names."""
+    assert bool(template_offences(text, DEFAULT_NAMES)) is offends
+
+
+@pytest.mark.parametrize(
+    ("text", "offends"),
+    [
+        ("# Usage: SMP_<N>\necho ok", True),
+        ("  # SMP_ in an indented comment", True),
+        ("# SMP-514: history", False),
+        ("# reads SMP-17.story.md", True),
+        ("# under SMP-17/", True),
+        ("# under ../SMP-17", True),
+        ('branch="SMP_$1"', True),
+        ("# see review_SMP-17", True),
+        ("cd worktree-SMP-17", True),
+        ("branch=SMP-17", True),
+        ("git push origin:SMP-17", True),
+        ("ls SMP-17.*", True),
+        ("cp a SMP-17.2.md", True),
+        ("cp a SMP-17._notes.md", True),
+        ("# SMP-466. Then more", False),
+        ("# (SMP-466 C2, C3)", False),
+        ("SMP-466: history", False),
+        ("git push origin SMP-17:trunk", True),
+        ("# SMP-519:", False),
     ],
 )
 def test_the_shell_guard_sees_what_it_must(text: str, offends: bool) -> None:
     assert bool(shell_offences(text, PINNED_NAMES)) is offends
+
+
+@pytest.mark.default_prefix_values
+@pytest.mark.parametrize(
+    ("text", "offends"),
+    [
+        ("# $QS_SESSIONS_DIR", False),
+        ("export QS_SESSIONS_DIR_OLD=x", True),
+        ('dir="${QS_SESSIONS_DIR}/x"', False),
+    ],
+)
+def test_the_shell_guard_exempts_the_session_variable(text: str, offends: bool) -> None:
+    """<prefix>-556 D8: the variable's name holds the default prefix, so these rows run under its names."""
+    assert bool(shell_offences(text, DEFAULT_NAMES)) is offends
 
 
 # --------------------------------------------------------------------------- #
@@ -583,8 +652,8 @@ def zz_repo(git_main: Path) -> Path:
 def test_no_file_or_no_key_gives_the_qs_names(git_main: Path, content: Any) -> None:
     if content is not None:
         write_settings(git_main, content)
-    assert _tn().names(git_main).prefix == "QS"
-    assert _tn().names(main=git_main).prefix == "QS"
+    assert _tn().names(git_main).prefix == _tn().PROJECT_PREFIX
+    assert _tn().names(main=git_main).prefix == _tn().PROJECT_PREFIX
 
 
 @pytest.mark.real_task_names
@@ -607,7 +676,7 @@ def test_main_runs_no_git_command(zz_repo: Path, monkeypatch: pytest.MonkeyPatch
 def test_a_directory_in_no_repository_gives_the_qs_names(tmp_path: Path) -> None:
     plain = tmp_path / "plain"
     plain.mkdir()
-    assert _tn().names(plain).prefix == "QS"
+    assert _tn().names(plain).prefix == _tn().PROJECT_PREFIX
 
 
 @pytest.mark.real_task_names
@@ -617,7 +686,7 @@ def test_git_that_cannot_run_gives_the_qs_names(zz_repo: Path, monkeypatch: pyte
 
     monkeypatch.setattr(subprocess, "run", no_git)
     _no_read(monkeypatch)
-    assert _tn().names(zz_repo).prefix == "QS"
+    assert _tn().names(zz_repo).prefix == _tn().PROJECT_PREFIX
 
 
 @pytest.mark.real_task_names
@@ -671,11 +740,11 @@ def test_the_first_call_sets_the_processs_project(
 def test_a_first_call_outside_any_repository_sets_qs(zz_repo: Path, tmp_path: Path) -> None:
     plain = tmp_path / "plain"
     plain.mkdir()
-    assert _tn().names(plain).prefix == "QS"
-    assert _tn().names().prefix == "QS"
+    assert _tn().names(plain).prefix == _tn().PROJECT_PREFIX
+    assert _tn().names().prefix == _tn().PROJECT_PREFIX
     assert _tn().names(zz_repo).prefix == "ZZ"
     assert _tn().names(main=zz_repo).prefix == "ZZ"
-    assert _tn().names().prefix == "QS"
+    assert _tn().names().prefix == _tn().PROJECT_PREFIX
 
 
 @pytest.mark.real_task_names
@@ -708,7 +777,7 @@ def test_every_rejected_prefix_is_no_task_dir_shape(value: str) -> None:
     assert not _tn().is_task_dir_shape(f"{value}_7")
 
 
-@pytest.mark.parametrize("name", ["main", "QS_", "QS_7_1", "QS-7", "quiet-solar", "QS_7 ", "QS_٣"])
+@pytest.mark.parametrize("name", ["trunk", "SMP_", "SMP_7_1", "SMP-7", "sample-project", "SMP_7 ", "SMP_٣"])
 def test_other_names_are_no_task_dir_shape(name: str) -> None:
     assert not _tn().is_task_dir_shape(name)
 
@@ -812,8 +881,8 @@ def test_the_main_guard_sees_what_it_must(tmp_path: Path, source: str, offends: 
 
 def test_the_fixture_answers_qs_without_reads(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _no_git(monkeypatch)
-    assert _tn().names(tmp_path / "anything").prefix == "QS"
-    assert _tn().names(main=tmp_path).prefix == "QS"
+    assert _tn().names(tmp_path / "anything").prefix == "SMP"
+    assert _tn().names(main=tmp_path).prefix == "SMP"
 
 
 # --------------------------------------------------------------------------- #
@@ -856,7 +925,7 @@ def test_an_existing_file_is_not_a_directory_not_found(zz_repo: Path) -> None:
     """F-004: only a path that does not exist is ``DirectoryNotFound``; a file is in no repository git can name."""
     path = zz_repo / "a-file"
     path.write_text("x")
-    assert _tn().names(path).prefix == "QS"
+    assert _tn().names(path).prefix == _tn().PROJECT_PREFIX
 
 
 def test_stop_fields_label_the_two_errors() -> None:
