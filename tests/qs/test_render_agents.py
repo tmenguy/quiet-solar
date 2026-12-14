@@ -40,7 +40,7 @@ import render_agents as r  # type: ignore[import-not-found]  # noqa: E402
 import targets  # type: ignore[import-not-found]  # noqa: E402
 import task_names  # type: ignore[import-not-found]  # noqa: E402
 
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_PREFIX  # noqa: E402
+from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PREFIX, make_sample  # noqa: E402
 from tests.qs.test_task_names import leaked_prefixes  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -579,16 +579,24 @@ def test_main_render_error(tmp_path: Path, capsys, monkeypatch) -> None:
     assert "boom" in capsys.readouterr().err
 
 
-def test_main_subprocess(tmp_path: Path) -> None:
+def test_main_subprocess(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The script renders into a worktree of the sample, on a branch that is not a task branch, with its names."""
+    sample = make_sample(tmp_path / "sample", monkeypatch)
+    work_dir = sample.root / "wt"
+    sample.git("worktree", "add", "-q", "-b", "feature", str(work_dir))
+    before = {p for p in work_dir.rglob("*") if ".git" not in p.relative_to(work_dir).parts}
     result = subprocess.run(
-        [sys.executable, str(HARNESS_SCRIPTS / "render_agents.py"), "--work-dir", str(tmp_path)],
-        cwd=tmp_path,
+        [sys.executable, str(HARNESS_SCRIPTS / "render_agents.py"), "--work-dir", str(work_dir)],
+        cwd=work_dir,
         capture_output=True,
         text=True,
     )
     assert result.returncode == 0, result.stderr
-    assert {p.stem for p in (tmp_path / ".claude" / "agents").glob("*.md")} == r.ORCHESTRATORS | r.SUBAGENTS
-    assert [p.name for p in tmp_path.iterdir()] == [".claude"]
+    agents = work_dir / ".claude" / "agents"
+    assert {p.stem for p in agents.glob("*.md")} == r.ORCHESTRATORS | r.SUBAGENTS
+    added = {p for p in work_dir.rglob("*") if ".git" not in p.relative_to(work_dir).parts} - before
+    assert added == {work_dir / ".claude", agents, *agents.glob("*.md")}
+    assert SAMPLE_NAMES.story_path("<N>") in (agents / "qs-implement-setup-task.md").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------

@@ -203,15 +203,23 @@ module-level `pytestmark`; in an unmarked module, a `_paths` name under a
 or the test's own file (`.path` or `.fspath` on `request`, `node` or
 `item`); a `_paths` name taken from
 another `tests/qs` module; and an unmarked module importing from a marked
-one. Its limits:
+one.
 
-- **The working directory.** A test with no explicit `cwd` (a
-  subprocess, `git` without `-C`) runs in the invocation's working
-  directory, which is the real repository in every gate run. The guard
-  sees paths, not that route; 42 tests of
-  `tests/qs/launchers/test_claude_launcher.py` rely on it today. A later
-  slice closes it with a fixture that gives every unmarked test a
-  temporary working directory.
+**The working directory.** The guard sees paths, not the working
+directory: an autouse fixture of `tests/qs/conftest.py` closes that
+route. Every test that is not marked `project_check` runs with its
+working directory set to a fresh empty directory from
+`tmp_path_factory` (not `tmp_path`), in no git repository, restored
+after the test; a test marked `project_check` keeps the invocation's.
+So a test with no explicit `cwd` (a subprocess, `git` without `-C`)
+reads no checkout: a test whose code finds its repository from the
+process's working directory moves into a sample first. The fixture has
+function scope: module code, collection, and fixtures of session,
+package, module or class scope run before it, in the invocation's
+working directory, which is the real repository in every gate run.
+
+Its limits:
+
 - A script run as a subprocess may find the repository from its own
   location: that is the harness's own behaviour.
 - A longer expression built from a `_paths` name
@@ -219,7 +227,8 @@ one. Its limits:
   `(HARNESS_SCRIPTS / "x").parent.parent`), a reassignment
   (`root = HARNESS_SCRIPTS`), `joinpath("..")`, `os.path.join(X, "..")`
   or `Path(X, "..")`, a relative path read through the working
-  directory, a `"-C"` passed as plain arguments to a wrapper, a root taken
+  directory in module code or in a fixture wider than a function (in a
+  test it reads the fixture's empty directory), a `"-C"` passed as plain arguments to a wrapper, a root taken
   from a harness module's `__file__` (`Path(task_names.__file__)`) or a
   root a script exports (`quality_gate.REPO_ROOT`).
 
@@ -233,7 +242,11 @@ settings of the repository it is given instead. A test whose code needs
 a real repository builds one with `make_sample` or the `sample` fixture:
 a bare origin on `trunk`, its clone (the main checkout), the sample's
 settings tracked, and git isolated from the developer's configuration
-in the process environment too. Expected names come from `SAMPLE_NAMES`,
+in the process environment too. `make_repo` (`tests/qs/_gitrepo.py`),
+the repository of the worktree-script tests, builds on it. A harness
+script a test runs as a subprocess reads the settings of the repository
+it runs in, so it runs in a sample (or a worktree of one), unless its
+subject is the settings themselves or it reads no project. Expected names come from `SAMPLE_NAMES`,
 so a script that writes the harness's default prefix or `main` where it
 should read the settings fails a test. The leak checks look for the
 sample's prefix and for the default prefix (`task_names.PROJECT_PREFIX`),

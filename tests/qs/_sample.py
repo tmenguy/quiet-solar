@@ -42,7 +42,7 @@ SAMPLE_PRODUCT = "src/sample"
 SAMPLE_SETTINGS: dict[str, Any] = {"project_prefix": SAMPLE_PREFIX, "base_branch": SAMPLE_BASE}
 SAMPLE_NAMES = task_names.TaskNames(SAMPLE_PREFIX)
 
-_IDENTITY = ("Sample Author", "author@example.invalid")
+SAMPLE_IDENTITY = ("Sample Author", "author@example.invalid")
 _CLEARED = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 
 
@@ -108,7 +108,7 @@ def make_sample(
     home.mkdir(exist_ok=True)
     gitconfig = root / "gitconfig"
     gitconfig.write_text(
-        f"[user]\n\tname = {_IDENTITY[0]}\n\temail = {_IDENTITY[1]}\n"
+        f"[user]\n\tname = {SAMPLE_IDENTITY[0]}\n\temail = {SAMPLE_IDENTITY[1]}\n"
         f"[init]\n\tdefaultBranch = {SAMPLE_BASE}\n[advice]\n\tdetachedHead = false\n",
         encoding="utf-8",
     )

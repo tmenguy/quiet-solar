@@ -30,20 +30,25 @@ with ``ast`` and fails on:
    absolute (``tests.qs.…``, ``import tests.qs.<x>`` included) and relative
    (``from .x import``) forms.
 
+The guard sees paths, not the working directory: the autouse fixture
+``_working_directory_is_temporary`` of ``tests/qs/conftest.py`` closes that
+route (QS-557). An unmarked test runs in a fresh empty directory from
+``tmp_path_factory``, in no git repository, so a test with no explicit ``cwd``
+(a subprocess, ``git`` without ``-C``) reads no checkout; a test marked
+``project_check`` keeps the invocation's working directory. The fixture has
+function scope: module code, collection, and fixtures of a wider scope run in
+the invocation's working directory, the real repository in every gate run.
+
 What it does not cover, and is written down in ``docs/workflow/quality-gate.md``:
 
-- **The working-directory route.** A test with no explicit ``cwd`` (a
-  subprocess, ``git`` without ``-C``) runs in the invocation's working
-  directory, which is the real repository in every gate run. The guard
-  sees paths, not that route: slice 3 closes it with a fixture that gives
-  every unmarked test a temporary working directory (D9).
 - A script run as a subprocess may find the repository from its own location.
 - A longer expression built from a ``_paths`` name
   (``HARNESS_SCRIPTS.resolve().parent``, ``(HARNESS_SCRIPTS / "x").parent.parent``,
   ``HARNESS_SCRIPTS / "a" / ".."``), a reassignment (``root = HARNESS_SCRIPTS``),
-  ``joinpath("..")``, ``os.path.join(X, "..")``, ``Path(X, "..")``, a
-  ``"-C"`` passed as plain arguments to a wrapper, a root taken from a
-  harness module's ``__file__`` (``Path(task_names.__file__).parents[2]``)
+  ``joinpath("..")``, ``os.path.join(X, "..")``, ``Path(X, "..")``, a relative
+  path read through the working directory in module code or in a fixture wider
+  than a function, a ``"-C"`` passed as plain arguments to a wrapper, a root
+  taken from a harness module's ``__file__`` (``Path(task_names.__file__).parents[2]``)
   or a root exported by a script (``quality_gate.REPO_ROOT``).
 """
 

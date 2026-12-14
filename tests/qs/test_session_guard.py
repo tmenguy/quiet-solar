@@ -285,6 +285,9 @@ def test_the_script_runs_as_a_hook(guard: Guard, fake_claude: FakeClaude) -> Non
     assert result.returncode == 2
     assert result.stderr.strip() == ARCHIVED_TEXT
     assert result.stdout == ""
+    # QS-557: the script read the issue from the worktree's name with the sample's prefix.
+    (notice,) = guard.notices()
+    assert (notice["issue"], Path(notice["worktree"]).name) == (42, SAMPLE_NAMES.branch(42))
 
 
 def test_a_cleared_session_is_still_guarded(guard: Guard) -> None:
