@@ -561,5 +561,17 @@
         }
       ]
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-001",
+        "F-007",
+        "F-010",
+        "F-011"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in PR #568 past the cap at the user request; verified resolved in rounds 5 and 6"
+    }
   ]
 }
