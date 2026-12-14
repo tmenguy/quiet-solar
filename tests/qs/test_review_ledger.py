@@ -31,7 +31,7 @@ from typing import Any
 import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS, HARNESS_TESTS
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES
+from tests.qs._sample import SAMPLE_BASE, SAMPLE_IDENTITY, SAMPLE_NAMES
 
 SCRIPT_PATH = HARNESS_SCRIPTS / "review_ledger.py"
 ISSUE = 7
@@ -75,8 +75,8 @@ def _repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", BRANCH)
-    _git(repo, "config", "user.name", "QS Test")
-    _git(repo, "config", "user.email", "qs@example.invalid")
+    _git(repo, "config", "user.name", SAMPLE_IDENTITY[0])
+    _git(repo, "config", "user.email", SAMPLE_IDENTITY[1])
     _commit(repo, "a.py", "one\n")
     return repo.resolve()
 
@@ -3475,7 +3475,7 @@ def test_finish_after_a_stop_says_so_and_counts_what_is_left(led: Ledger) -> Non
 # ---------------------------------------------------------------------------
 
 # A copy of docs/stories/<prefix>-471.review_ledger.json as recorded: the replay is a harness test (QS-547).
-QS471_LEDGER = HARNESS_TESTS / "data" / "QS-471.review_ledger.json"
+QS471_LEDGER = HARNESS_TESTS / "data" / "recorded-471.review_ledger.json"
 _DOC = "docs/x.md"
 _TEMPLATE = "scripts/qs/agent_templates/x.md.j2"
 _PINNING_TEST = "tests/qs/agents/test_x.py"

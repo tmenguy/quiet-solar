@@ -166,8 +166,8 @@ harness run: `--confcutdir` removes the conftest only.
     `conftest.py`) that names one passes the selection to the modules
     that import it, or that its directory holds. A script started by
     `python -m` or by a name built at run time is not seen;
-  - for a changed `tests/qs` module: `test_project_check_guard.py`, which
-    reads the modules as text.
+  - for a changed `tests/qs` module: `test_project_check_guard.py` and
+    `test_literal_guard.py`, which read the modules as text.
 
   The selected modules run after the testmon pass, in a plain harness
   run (a module selected by both runs twice). A `.testmondata` with no
@@ -248,7 +248,8 @@ script a test runs as a subprocess reads the settings of the repository
 it runs in, so it runs in a sample (or a worktree of one), unless its
 subject is the settings themselves or it reads no project. Expected names come from `SAMPLE_NAMES`,
 so a script that writes the harness's default prefix or `main` where it
-should read the settings fails a test. The leak checks look for the
+should read the settings fails a test (the proof, below, shows it for
+the default prefix). The leak checks look for the
 sample's prefix and for the default prefix (`task_names.PROJECT_PREFIX`),
 through `leaked_prefixes` of `tests/qs/test_task_names.py`.
 
@@ -276,6 +277,47 @@ script's logic on the real value, unpatched; the tracked prefix of
 on a real change set (`tests/test_quality_gate.py`). A test that only
 reads `task_names.PROJECT_PREFIX`, or a script's value, to compare
 with it or to look for its leak, stays unmarked.
+
+**The literal guard.** `tests/qs/test_literal_guard.py` keeps it so:
+it reads every `*.py` module under `tests/qs` line by line and fails,
+naming each `<path>:<line>`, on a line outside an exempt region that
+writes the default prefix (`task_names.PROJECT_PREFIX`, case-sensitive,
+where no ASCII letter or digit touches it) or one of the three product
+terms of its `_TERMS` (in any ASCII case, as the ratchet matches a
+term). A past-task reference `<prefix>-<digits>` that stands alone is
+history, and a harness environment variable — the prefix, `_`, an
+uppercase letter, then uppercase letters, digits or `_`, as a whole
+identifier (`<prefix>_SESSIONS_DIR` and the tests' fakes) — is no task
+name: both are taken out of the line first. The exempt regions are
+found with `ast`, in a test module (`test_*.py`) only: the whole module
+when its module-level `pytestmark` holds `default_prefix_values` or
+`project_check`; a function marked `default_prefix_values`, from its
+first decorator to its last line; a `pytest.param(…)` whose `marks=`
+holds it. A helper (`_*.py`, `conftest.py`, `__init__.py`) serves
+marked and unmarked tests alike, so nothing it declares exempts it:
+only the past-task references and the variables are allowed there. The
+ratchet cannot do this work: it counts the variables as traces and
+does not see the markers, so `tests/qs` never reaches 0 there and a
+marked test looks like an unmarked one. The guard module itself is
+marked `default_prefix_values` and writes each term once.
+
+**The proof.** `tests/qs/test_default_prefix_proof_project.py` shows
+that the tests catch the defect they exist for. For each of six parts —
+task names, setup, the worktree script, finish, the review ledger,
+sessions — it copies the harness (`scripts/qs/`,
+`scripts/worktree-setup.sh`, `tests/qs/`, this installation's
+`pytest.ini`, an empty `tests/__init__.py`) into a temporary directory,
+changes one script of the copy to write `task_names.PROJECT_PREFIX`
+where it reads the settings, and runs the part's test modules in a
+nested pytest that stops at the first failure (`-x`): at least one test
+must fail. That test then runs on an unchanged copy, where it must
+pass, so the failure comes from the change. A change whose anchor is no
+longer in the script fails the case, naming the anchor. The module is
+marked `project_check` (it copies `pytest.ini`), and the nested runs
+drop the gate's pytest options and coverage hooks from their
+environment. `--impacted` selects it when one of the five Python
+scripts changes (the subprocess closure), not when a part's test module
+does: CI's `Harness tests` job runs it on every PR.
 
 ## CI
 

@@ -547,7 +547,7 @@ def test_second_write_is_byte_identical(tmp_path: Path) -> None:
 def test_no_write_for_non_worktree_path(tmp_path: Path) -> None:
     """The isolation invariant: throwaway paths never gain a settings file.
 
-    ``/tmp/work`` is the path the pre-QS-311 tests in this module pass.
+    ``/tmp/work`` is the path this module's tests passed before QS-311.
     Both guards reject it — there is no
     ``.claude/agents/qs-create-plan.md`` there (guard 1) and no ``.git``
     *file* either (guard 2) — which is why AC4 holds with zero edits to

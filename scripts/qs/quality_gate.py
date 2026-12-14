@@ -1651,7 +1651,9 @@ _UI_ASSETS_PREFIX = "custom_components/quiet_solar/ui/"
 _UI_ASSETS_TESTS = "tests/test_dashboard_rendering.py"
 
 
-_HARNESS_GUARD_TESTS = "tests/qs/test_project_check_guard.py"
+# The modules that read every harness test module as text, which testmon cannot follow: the project-check guard
+# and the literal guard (QS-574).
+_HARNESS_GUARD_TESTS = ("tests/qs/test_project_check_guard.py", "tests/qs/test_literal_guard.py")
 # Every harness run imports the `tests` package, though `targets` classifies it as product (review F-022).
 _HARNESS_PACKAGE_INIT = "tests/__init__.py"
 _HARNESS_ENV = "harness"
@@ -1969,8 +1971,8 @@ def _harness_selection(paths: list[str] | None, root: Path = REPO_ROOT) -> Harne
     `tests/qs`. Else the selected modules: the guard modules when a
     `scripts/qs` module changed (they read every script as text), the
     modules of the subprocess closure (`_subprocess_closure_tests`), and
-    the project-check guard when a `tests/qs` module changed (it reads the
-    modules as text).
+    the project-check guard and the literal guard when a `tests/qs` module
+    changed (they read the modules as text).
     """
     if paths is None:
         return "all"
@@ -1983,7 +1985,7 @@ def _harness_selection(paths: list[str] | None, root: Path = REPO_ROOT) -> Harne
         candidates += _SCRIPT_GUARD_TESTS
         candidates += _subprocess_closure_tests(paths, root)
     if any(p.startswith(_HARNESS_TESTS + "/") and p.endswith(".py") for p in paths):
-        candidates.append(_HARNESS_GUARD_TESTS)
+        candidates += _HARNESS_GUARD_TESTS
     selected = sorted({c for c in candidates if (root / c).is_file()})
     total = len(list(tests.rglob("test_*.py"))) if tests.is_dir() else 0
     if selected and 2 * len(selected) >= total:
