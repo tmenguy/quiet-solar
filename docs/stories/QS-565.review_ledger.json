@@ -43,6 +43,23 @@
         "F-008": "resolved",
         "F-009": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "32bfe86312560825462b95d4dc1962a1f64d1495",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-017": "new",
+        "F-018": "new",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved"
+      }
     }
   ],
   "findings": [
@@ -410,7 +427,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -425,6 +442,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: custom_components/quiet_solar/ha_model/person.py:499-500 (device_post_home_init no longer calls update_person_forecast; the only boot forecast is home.py:2228-2229)"
         }
       ]
     },
@@ -444,7 +467,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -459,6 +482,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: custom_components/quiet_solar/ha_model/person.py:334,341 (sparse threshold computed once per guess via _bucket_sparse_threshold, None on a dense bucket at person.py:222-223, passed down at person.py:282,298-299)"
         }
       ]
     },
@@ -478,7 +507,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -493,6 +522,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/ha_tests/test_home.py:2653-2657 (test takes the new qs_home fixture, tests/ha_tests/conftest.py:217-219; no hass.data read in the test)"
         }
       ]
     },
@@ -546,7 +581,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -561,6 +596,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: custom_components/quiet_solar/ha_model/person.py:165-170 (add_to_mileage_history clears _last_request_prediction_time on every person of self.home._persons)"
         }
       ]
     },
@@ -580,7 +621,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -595,6 +636,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: on a sparse bucket, a record within PERSON_MILEAGE_RECURRENCE_TOLERANCE of another record of the same-weekday bucket is not suspicious (agreeing trips)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: custom_components/quiet_solar/ha_model/person.py:247-254 (on a sparse bucket a record above the threshold that agrees within PERSON_MILEAGE_RECURRENCE_TOLERANCE with another record is not suspicious)"
         }
       ]
     },
@@ -626,6 +673,74 @@
         },
         {
           "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/ha_model/person.py:247-256",
+      "title": "[discuss] D9's agreement rule stops at the sparse/dense boundary: a habit kept at 4 records is dropped at the 5th",
+      "note": "Traced: the jump is real, but the dense behaviour is unchanged from main and is a documented trade-off (person-trip-prediction.md:101-102: 'non-weekly / alternating / monthly cadences are rejected'). The story's ACs are met. Decision for the user: (a) accept the boundary jump as the documented dense trade-off, (b) extend D9's agreement rule to dense buckets, which changes dense-bucket behaviour and needs a new AC, or (c) open a follow-up issue.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/ha_model/person.py:247-256",
+      "reproduces_when": "a person drives 120 km every other Tuesday: Tuesday bucket [120, 10, 120, 10] predicts 120 (sparse, the 120s agree, person.py:252-254); after one more short Tuesday the bucket [10, 120, 10, 120, 10] is dense, the 120 km record's leave-one-out median is 10 so it is suspicious (person.py:255-256), the rescue fails because the newest record (10) is not suspicious (person.py:297-301), and Tuesday predicts 10",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 3,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/ha_model/person.py:148-153",
+      "title": "Same-day update path of add_to_mileage_history skips the cache drop and the re-serialization",
+      "note": "Hypothetical: no real run re-adds an existing day. The only callers are the boot restore (person.py:470) and home.py:2472. The daily path adds the previous day once on a day change (home.py:2413-2415). recompute_people_historical_data empties every history first (home.py:2441-2442) and then backfills distinct days. The early return was there before this PR.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
