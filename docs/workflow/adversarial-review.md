@@ -403,6 +403,8 @@ questions. The first three never hold a `nice-to-have`: it goes to
 `Nice-to-have` and is rejected without asking at every round, a
 question, a flip-flop or a re-raised rejection included; a re-raised
 finding the user had left for a follow-up stays a follow-up candidate.
+Such a default rejection keeps the user's decision: a later re-raise of
+a finding the user rejected is still a re-raised rejection.
 From round 3 on they hold only `must-fix` findings: a `should-fix` goes
 to `Late should-fix` whatever else it is.
 

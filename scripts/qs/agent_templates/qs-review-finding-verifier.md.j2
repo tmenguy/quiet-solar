@@ -155,8 +155,11 @@ the worktree.
      broken or regressed;
    - `FLIP-FLOP` — it asks to undo the fix of an `accepted` / `resolved`
      F-x, or it re-raises an F-x the user rejected (`rejected_by: user`)
-     in a region that changed since the decision. A re-raise of a
-     `default-skip` / `verifier` rejection is `DUPLICATE` (region
+     in a region that changed since the decision. So does a
+     `rejected_by: default-skip` F-x whose `history` shows, before its
+     `default-skip` decisions, the user's rejection (`user: …`): a default
+     skip of a re-raise keeps the user's decision. A re-raise of any other
+     `default-skip`, or of a `verifier` rejection, is `DUPLICATE` (region
      unchanged) or `NEW` (changed);
    - a `REFUTED` finding relates only `NEW` or `DUPLICATE`: refuting a
      claim cannot reopen or flip a ledger finding;

@@ -259,3 +259,16 @@ def test_triage_drops_what_does_not_matter(tmp_path: Path, labels: list[str]) ->
             assert fragment in triage, (stem, fragment)
         assert "never yours: batch them all" not in triage, stem
         _in_order(triage, ["`rejected — implementation detail`", "From round 2 on, the story changes only"])
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_the_check_at_the_cap_is_announced_and_finalize_goes_on(tmp_path: Path, labels: list[str]) -> None:
+    """QS-560 review F-002, F-003: the delta auditor's prompt announces the check, and a check run from FINALIZE
+    goes on to the advisory questions instead of asking the next-step question again."""
+    for stem, text in _render(tmp_path, labels).items():
+        check = collapsed(section(text, "**The check at the cap.**", "## FINALIZE"))
+        _in_order(check, ["its prompt announcing the check", "`## Check after round <n>`", "the unified diff"])
+        _in_order(
+            check,
+            ["then ask the next-step question", "for a check run from FINALIZE, go on to the advisory questions"],
+        )

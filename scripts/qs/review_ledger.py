@@ -801,7 +801,7 @@ def _resolve(el: dict[str, Any], snapshot: dict[str, dict[str, Any]]) -> tuple[A
         return ("target", ref, "REOPENS") if state in _LIVE else down(f"ref is {state}")
     if state in _LIVE:
         return ("create", "flip-flop", {"kind": "FLIP-FLOP", "ref": ref}, None)
-    if state == "rejected" and target["rejected_by"] == "user":
+    if state == "rejected" and _rejected_by_the_user(target):
         return ("target", ref, "FLIP-FLOP")
     return down(f"ref is {state} (rejected_by {target['rejected_by']})")
 
@@ -1494,19 +1494,31 @@ def _decision(f: dict[str, Any]) -> dict[str, Any] | None:
     return next(_decisions(f), None)
 
 
+def _decision_by_someone(f: dict[str, Any]) -> dict[str, Any] | None:
+    """The finding's latest decision that is not a ``default-skip``.
+
+    The walk skips the ``default-skip`` decisions, and only them: a triage
+    default that rejects a re-raise of the finding confirms the decision
+    taken before it, while a later decision by the user or the verifier
+    replaces it.
+    """
+    return next((e for e in _decisions(f) if e["note"].partition(": ")[0] != "default-skip"), None)
+
+
+def _rejected_by_the_user(f: dict[str, Any]) -> bool:
+    """Whether the finding's last decision by someone is the user's rejection — a re-raise of it is a flip-flop."""
+    entry = _decision_by_someone(f)
+    return entry is not None and entry["to"] == "rejected" and entry["note"].partition(": ")[0] == "user"
+
+
 def _left_for_a_follow_up(f: dict[str, Any]) -> bool:
     """Whether the finding's last decision by someone is a user rejection kept for a follow-up.
 
-    The walk skips the ``default-skip`` decisions, and only them, to reach
-    that decision: a triage default that rejects a re-raise of the finding
-    confirms the user's follow-up, while a later "skip" or "fix" by the
-    user ends it. The ``late-should-fix`` source of ``_left_behind`` still
-    reads the latest decision.
+    A later "skip" or "fix" by the user ends it. The ``late-should-fix``
+    source of ``_left_behind`` still reads the latest decision.
     """
-    for entry in _decisions(f):
-        if entry["note"].partition(": ")[0] != "default-skip":
-            return bool(entry["note"] == f"user: {_FOLLOWUP_NOTE}")
-    return False
+    entry = _decision_by_someone(f)
+    return entry is not None and entry["note"] == f"user: {_FOLLOWUP_NOTE}"
 
 
 def _key_order(key: str) -> tuple[int, int]:

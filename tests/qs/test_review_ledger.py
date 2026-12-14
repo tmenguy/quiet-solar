@@ -2148,13 +2148,13 @@ _SKIPPED = ("rejected", "default-skip", "default-skip: skip")
 _FOLLOW_UP = ("rejected", "default-skip", "default-skip: follow-up")
 
 
-def _t_grave_in(round_n: int, **kw: Any) -> Callable[[Ledger], None]:
-    """A ``PLAUSIBLE`` should-fix the verifier says would be must-fix if true, reported in round ``round_n``."""
+def _t_grave_in(round_n: int, severity: str = "should-fix", **kw: Any) -> Callable[[Ledger], None]:
+    """A ``PLAUSIBLE`` finding the verifier says would be must-fix if true, reported in round ``round_n``."""
 
     def build(led: Ledger) -> None:
         _empty_rounds(led, round_n - 1)
         led.start()
-        led.add(_obj([{**_finding(severity="should-fix", verdict="PLAUSIBLE", **kw), "grave_if_true": True}]))
+        led.add(_obj([{**_finding(severity=severity, verdict="PLAUSIBLE", **kw), "grave_if_true": True}]))
 
     return build
 
@@ -2237,6 +2237,13 @@ _TRIAGE_CASES: dict[str, tuple[Callable[[Ledger], None], str, str, tuple[str, ..
         ("user", "fix"),
     ),
     "grave-if-true-round-1-with-a-question": (_t_grave_in(1, needs_user=True), "F-001", "Discuss", ("user", "fix")),
+    # QS-560: a nice-to-have question is no longer asked, but grave if true it still reaches the user.
+    "grave-if-true-round-1-nice-to-have-with-a-question": (
+        _t_grave_in(1, severity="nice-to-have", needs_user=True),
+        "F-001",
+        "Grave if true",
+        ("user", "fix"),
+    ),
 }
 
 
@@ -2943,6 +2950,31 @@ def test_followups_keeps_a_challenged_follow_up_skipped_by_default(led: Ledger, 
     assert err["keys"] == ["F-001"]
     _drop(led, "F-001", "not yet")
     assert _fu(led)["candidates"] == []
+
+
+@pytest.mark.parametrize("needs_user", [False, True], ids=["plain", "with-a-question"])
+def test_a_default_skip_keeps_the_users_rejection(led: Ledger, needs_user: bool) -> None:
+    """QS-560 review F-005: a re-raise rejected by default does not erase the user's own rejection.
+
+    The user rejects F-001 in round 1; round 2 re-raises it as a ``nice-to-have`` (with or without a
+    question), which triage skips by default; a round 3 ``must-fix`` re-raise still reaches the user as
+    a flip-flop instead of a new finding that triage would accept on its own.
+    """
+    led.round(_obj([_finding(severity="should-fix")]), {"F-001": ("rejected", "user")})
+    _commit(led.repo, "a.py", "two\n")
+    led.start()
+    led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001", severity="nice-to-have", needs_user=needs_user or None)]))
+    assert led.ok("triage")["applied"] == [
+        {"id": "F-001", "bucket": "Nice-to-have", "to": "rejected", "by": "default-skip"}
+    ]
+    led.ok("close-round")
+    _commit(led.repo, "a.py", "three\n")
+    led.start()
+    added = led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001")]))
+    assert added["findings"]["C-1"]["id"] == "F-001"
+    out = led.ok("triage")
+    assert out["applied"] == []
+    assert [(u["id"], u["bucket"], u["recommended"]) for u in out["user"]] == [("F-001", "FLIP-FLOP", "skip")]
 
 
 def test_followups_drops_a_challenged_follow_up_the_user_skips(led: Ledger) -> None:

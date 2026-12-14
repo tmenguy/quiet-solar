@@ -227,7 +227,8 @@ once, by itself, when the next-step question is due — right after the
 round's correction, or when the story looks stable after an edit in
 [[ mode ]]; in FINALIZE, [[ contract ]] changed at the alignment check
 runs it before the advisory questions. Spawn `qs-plan-delta-auditor`
-alone, its prompt holding the unified diff of the story since the last
+alone, its prompt announcing the check — "a check at the cap,
+`## Check after round <n>`" — and holding the unified diff of the story since the last
 round or check, which you write from the two texts as for round 2, the
 path of the review record, and the findings to verify — the accepted
 `critical` and `redesign` rows — or "none" when only a contract
@@ -237,7 +238,8 @@ review record, with the same table, its ids continuing the `R<n>-<k>`
 of round `<n>`; the cap does not count it. Triage its findings as usual
 (rule 1 of the next-step question applies to them), with no further
 check, even when that triage changes a contract; then ask the
-next-step question.
+next-step question — or, for a check run from FINALIZE, go on to the
+advisory questions.
 
 ## FINALIZE
 
