@@ -14,6 +14,8 @@ threading) lives in `tests/test_solver_pre_discharge_regression.py`.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
@@ -83,6 +85,22 @@ def _make_solver(
         unavoidable_consumption_forecast=ua,
         max_inverter_dc_to_ac_power=max_inverter,
     )
+
+
+@contextmanager
+def _capture_expected_waste(s: PeriodSolver) -> Iterator[list[tuple[float, int | None, int | None]]]:
+    """Record each `(waste Wh, first surplus slot, last surplus slot)` the solver computes."""
+    real_compute = s._compute_expected_solar_waste
+    wastes: list[tuple[float, int | None, int | None]] = []
+
+    def _capture(*args, **kwargs):
+        """Pass the call through and keep its result."""
+        result = real_compute(*args, **kwargs)
+        wastes.append(result)
+        return result
+
+    with patch.object(s, "_compute_expected_solar_waste", side_effect=_capture):
+        yield wastes
 
 
 def _flat_forecast(start: datetime, hours: int, value: float) -> list[tuple[datetime, float]]:
@@ -930,14 +948,6 @@ def test_surplus_envelope_matches_min_of_confidence_and_solar_plus_drain():
     # `energy_delta` argument passed to the FIRST surplus call to
     # `_constraints_delta` — that's the envelope before any iteration
     # consumes it.
-    real_compute = s._compute_expected_solar_waste
-    captured_waste: list[float] = []
-
-    def _capture_waste(charge):
-        result = real_compute(charge)
-        captured_waste.append(result[0])
-        return result
-
     real_constraints_delta = s._constraints_delta
     first_surplus_energy: list[float] = []
 
@@ -946,14 +956,14 @@ def test_surplus_envelope_matches_min_of_confidence_and_solar_plus_drain():
             first_surplus_energy.append(args[0])
         return real_constraints_delta(*args, **kwargs)
 
-    with patch.object(s, "_compute_expected_solar_waste", side_effect=_capture_waste):
+    with _capture_expected_waste(s) as captured_waste:
         with patch.object(s, "_constraints_delta", side_effect=_track):
             s.solve(with_self_test=False)
 
     assert len(first_surplus_energy) == 1
     assert len(captured_waste) >= 1
     energy_to_be_spent = first_surplus_energy[0]
-    waste_at_surplus_trigger = captured_waste[0]
+    waste_at_surplus_trigger = captured_waste[0][0]
 
     # AC-3 envelope formula upper bound — `energy_to_be_spent` must NOT
     # exceed `0.7 * waste` because that's one half of the `min(...)`
@@ -1466,18 +1476,7 @@ def test_surplus_block_skips_single_slot_break_satisfy():
             surplus_calls.append(args)
         return real_constraints_delta(*args, **kwargs)
 
-    real_expected_waste = s._compute_expected_solar_waste
-    wastes: list[tuple[float, int | None, int | None]] = []
-
-    def _capture_waste(*args, **kwargs):
-        """Record the waste and the surplus slots the surplus block works from."""
-        wastes.append(real_expected_waste(*args, **kwargs))
-        return wastes[-1]
-
-    with (
-        patch.object(s, "_constraints_delta", side_effect=_track),
-        patch.object(s, "_compute_expected_solar_waste", side_effect=_capture_waste),
-    ):
+    with patch.object(s, "_constraints_delta", side_effect=_track), _capture_expected_waste(s) as wastes:
         s.solve(with_self_test=False)
 
     # The trigger fired, on slot 0 alone...
@@ -1537,14 +1536,6 @@ def test_surplus_envelope_full_ac3_identity():
     )
     s = _make_solver(start=start, end=end, pv=pv, ua=ua, battery=bat, loads=[car])
 
-    real_compute = s._compute_expected_solar_waste
-    captured_waste: list[float] = []
-
-    def _capture_waste(charge):
-        result = real_compute(charge)
-        captured_waste.append(result[0])
-        return result
-
     real_constraints_delta = s._constraints_delta
     first_surplus_energy: list[float] = []
     first_seg: list[tuple[int, int]] = []
@@ -1555,7 +1546,7 @@ def test_surplus_envelope_full_ac3_identity():
             first_seg.append((args[5], args[6]))
         return real_constraints_delta(*args, **kwargs)
 
-    with patch.object(s, "_compute_expected_solar_waste", side_effect=_capture_waste):
+    with _capture_expected_waste(s) as captured_waste:
         with patch.object(s, "_constraints_delta", side_effect=_track):
             s.solve(with_self_test=False)
 
@@ -1563,7 +1554,7 @@ def test_surplus_envelope_full_ac3_identity():
     assert len(captured_waste) >= 1
     assert len(first_seg) == 1
     energy_to_be_spent = first_surplus_energy[0]
-    waste_at_trigger = captured_waste[0]
+    waste_at_trigger = captured_waste[0][0]
     seg_start, seg_end = first_seg[0]
 
     confidence_bound = SOLAR_WASTE_CONFIDENCE_FACTOR * waste_at_trigger
