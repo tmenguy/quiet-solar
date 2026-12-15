@@ -62,8 +62,8 @@ Each gets the story's path, which it reads itself, plus what its row
 says (from round 2 on, the path of the review record too), and returns findings
 ranked most important first, in the categories `critical` / `redesign` /
 `improve` / `clarify` / `discuss`. There is no quota, and "No findings."
-is a valid answer. `discuss` is a decision for the user, not a defect; a
-reviewer never asks the user itself.
+is a valid answer. `discuss` is a proposed decision, not a defect, which
+the planner judges; a reviewer never asks the user itself.
 
 | Reviewer | Sees | Looks for |
 |---|---|---|
@@ -100,12 +100,18 @@ used). At every round, round 1 included, it rejects a hypothetical
 finding (`rejected — hypothetical`; a `critical` or `redesign` rejected
 so is named among its debatable calls) and an `improve` or `clarify`
 finding about the detail of the implementation — a helper's name, an
-import form, a test's internals (`rejected — implementation detail`). A
-`discuss` finding goes to the user only when the choice changes
-behaviour, scope or a contract (a `Contracts` entry; in a diagnosis,
-the `Root cause`, the `Fix plan` or an `Acceptance` entry), in one
-batch; the planner settles any other fork itself, as a `Decisions` row
-marked `(planner's call)`, named among its debatable calls. The rule
+import form, a test's internals (`rejected — implementation detail`).
+A reviewer's `discuss` is the planner's to judge, not a verdict: it does
+not go to the user when the user already answered it, in the issue or
+in an answer of the task (the row is written as the user's choice,
+citing the answer); when the reviewer's evidence shows that one option
+breaks something (a false sentence of the story, corrected); or when it
+changes neither behaviour, scope nor a contract (a `Contracts` entry;
+in a diagnosis, the `Root cause`, the `Fix plan` or an `Acceptance`
+entry) — a `Decisions` row marked `(planner's call)`, named among its
+debatable calls. Each is `resolved`. Evidence that the user's own
+choice breaks something is neither the first nor the second case: it
+goes to the user, with what is left, in one batch. The rule
 holds outside reviews too: at intake, while drafting and at FINALIZE, a
 choice that changes neither behaviour, scope nor a contract is the
 planner's call, named with its alternative, never asked. After a
@@ -126,8 +132,10 @@ of three rules that applies:
 correction — a check, not a round — when the round accepted a
 `critical` or `redesign` finding, or when a contract changed since the
 round's triage, whatever the cause (a `discuss` answer, an edit in
-discussion, an answer of the alignment check; not the planner's own
-corrections while triaging). It runs once when the next-step question is
+discussion, an answer of the alignment check), or while triaging, by a
+`discuss` the planner settled because the user had already answered it
+or an option was shown broken (not the planner's other corrections
+while triaging). It runs once when the next-step question is
 due (in FINALIZE, before the advisory questions when the alignment
 check changed a contract). Its prompt holds the diff since the last
 round or check and the findings to verify, or none when only a contract
@@ -149,8 +157,9 @@ auditor does not look for it in the diff. Four things are corrected in
 place instead, with no note line: a `clarify` finding on a `Contracts`
 entry or an acceptance criterion, one on a brief of the `Split` section
 (a brief is filed as it stands, as the body of an issue), a sentence
-a reviewer shows false, and the `(planner's call)` row of a `discuss`
-finding the planner settled.
+a reviewer shows false, and the row of a `discuss` finding the planner
+settled — a `(planner's call)`, or the user's choice when the user had
+already answered it.
 
 Per-finding state — `open` / `resolved` / `resolved (note)` /
 `rejected` — is kept in the review record,
