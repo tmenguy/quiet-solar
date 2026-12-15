@@ -16,6 +16,22 @@
         "F-005": "new",
         "F-006": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "2b8ca99f6119b1c6a94b292286899de4565e8407",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "new",
+        "F-008": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved"
+      }
     }
   ],
   "findings": [
@@ -35,7 +51,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -50,6 +66,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: custom_components/quiet_solar/home_model/solver.py:1358"
         }
       ]
     },
@@ -69,7 +91,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -84,6 +106,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Set 100 %: efficiency 100 on the non-physics test batteries"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/test_solver.py:439"
         }
       ]
     },
@@ -103,7 +131,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -118,6 +146,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix: divide the drain part of the refill demand by e*e_c"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: custom_components/quiet_solar/home_model/solver.py:1930"
         }
       ]
     },
@@ -137,7 +171,7 @@
       "needs_user": true,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -152,6 +186,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix here: subtract before zeroing, with a 3-tariff test"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: custom_components/quiet_solar/home_model/solver.py:1763"
         }
       ]
     },
@@ -217,6 +257,74 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/home_model/battery.py:194",
+      "title": "A stored efficiency of 0 makes every solve divide by zero",
+      "note": "Hypothetical: one_way_efficiency (battery.py:194) has no lower bound (load.py:167), and e divides at battery.py:254/271 and solver.py:547; but the config UI enforces min=1 (config_flow.py:635), so only a hand-edited config entry reaches e = 0. Same hazard as the default-skipped F-005, re-raised on the changed battery.py code.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/home_model/load.py:167",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/test_solver_energy_conservation.py",
+      "title": "AC-13 checks a clamp-only DC charging slot only as stored <= clamp, not its exact value",
+      "note": "The else branch only asserts stored_power <= clamp_i; in this scenario clamp-only slots occur when the room to full binds, where AC-13's 'plus the clamp' equality does not hold anyway, so pinning min(clamp, room) only tightens the test; the code itself is correct (charging slots are pinned exactly at :872).",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_solver_energy_conservation.py:876",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
