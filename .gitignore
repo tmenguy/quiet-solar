@@ -180,20 +180,18 @@ cython_debug/
 # Home Assistant runtime config
 config/
 
-# Third-party custom components.
+# Third-party custom components: everything under custom_components/
+# but the integration and the package marker beside it, so a new one is
+# ignored without its own line and `git add custom_components/` (the
+# product implement agent's staging, QS-581) never takes it.
 # NOTE: no trailing slash — these are often symlinks into a sibling HA
 # checkout, and a trailing-slash pattern matches dirs but NOT symlinks,
 # leaving them untracked and crashing `diff-cover --include-untracked`.
-# A mid-path slash already anchors each pattern to the repo root, so the
-# old `/custom_components/*` leading-slash duplicates were redundant
-# (QS-278 review-fix #01-6) and have been dropped.
-custom_components/abetterrouteplanner
-custom_components/hacs
-custom_components/netatmo
-custom_components/ocpp
-custom_components/renault
-custom_components/solcast_solar
-custom_components/volkswagencarnet
+# A mid-path slash already anchors each pattern to the repo root
+# (QS-278 review-fix #01-6).
+custom_components/*
+!custom_components/quiet_solar
+!custom_components/__init__.py
 
 # The agent files are rendered per worktree from the Jinja templates
 # under scripts/qs/agent_templates/ (see render_agents.py). The rendered

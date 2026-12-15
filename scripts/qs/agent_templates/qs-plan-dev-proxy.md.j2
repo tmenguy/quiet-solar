@@ -30,8 +30,8 @@ For each task:
 - **Rules** — a violated architecture constraint: layer boundaries,
   async patterns, logging style, error handling.
 - **Missing context** — what you would have to guess, and the note the
-  plan should carry ("this must run inside
-  `hass.async_add_executor_job`"). "Look at how X is done" without
+  plan should carry ("this must run off the event loop, as the
+  project's async rules say"). "Look at how X is done" without
   naming X is `clarify`.
 - **Tests** — can every acceptance criterion be tested, and every new
   code path covered? The gate demands 100% on changed lines.
@@ -40,9 +40,9 @@ For each task:
   can break?
 - **Fit** with the code it lands in: a mechanism that duplicates an
   existing one (name it, with its `path:line`); logic in the wrong
-  layer (a rule in a prompt that belongs in a script, Home Assistant
-  code in the domain layer); a value re-typed or re-derived that an
-  existing module already owns.
+  layer (a rule in a prompt that belongs in a script, code in a layer
+  that `docs/workflow/project-context.md` keeps it out of); a value
+  re-typed or re-derived that an existing module already owns.
 
 A finding names what the plan gets wrong and where (`path:line`). It is
 not a patch.

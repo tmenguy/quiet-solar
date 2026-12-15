@@ -1,0 +1,303 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "b861a8f8b62ce245fe478d04ba943b4f23f5932d",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_implement.md.j2:111",
+      "title": "[discuss] product git add line stages an untracked third-party integration under custom_components/",
+      "note": "D1's premise holds only for the seven integrations .gitignore:190-196 names one by one (no wildcard); worktree-setup.sh symlinks every non-git directory under custom_components/. This only happens with an integration the story does not account for, so should-fix. Decide: (a) ignore custom_components/* with !custom_components/quiet_solar and !custom_components/__init__.py (no trailing slash, so symlinks match), keeping D1; or (b) narrow the git add line and edit scope back to the package directory, which departs from D1.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:466-475",
+      "reproduces_when": "a ninth directory (e.g. a new HACS integration) is added to the main checkout's custom_components/ without a .gitignore entry; worktree-setup.sh symlinks it into the worktree and the product implement agent's `git add custom_components/ ...` stages the symlink into the PR commit",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Wildcard .gitignore: custom_components/* with !custom_components/quiet_solar and !custom_components/__init__.py"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-setup-task.md.j2:45-46",
+      "title": "setup's lane definition puts every tests/ path in product, contradicting targets.classify",
+      "note": "Real: classify checks tests/qs/ and the tests/test_quality_gate.py carve-out as factory before the product tests/ prefix, and the rendered sentence gives the raw product list. But it is harmless by the grid: setup's single question shows the lane and offers 'Change something' before anything runs, and nothing is lost. A cheap fix is to name the tests/qs/ carve-out next to factory.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/targets.py:32-42",
+      "reproduces_when": "/setup-task gets a request that names no lane but cites a tests/qs/ path or tests/test_quality_gate.py (e.g. 'the flaky test in tests/qs/test_render_agents.py'): following the text, the agent proposes target product",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/qs-review-finding-verifier.md.j2:34-36",
+      "title": "verifier's new project-context paragraph splits 'Read every file of the folder:' from its list",
+      "note": "Wording only: an agent following the text still reads the page and every listed file. Moving the paragraph after the list would restore the flow.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/render_agents.py:277",
+      "title": "an empty product_paths renders an empty edit scope and 'git add  docs/stories/'",
+      "note": "Hypothetical: targets._PRODUCT_PREFIXES is a fixed, non-empty tuple, so no real render gets an empty list.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_render_agents.py:847",
+      "title": "AC-2 test re-implements the staging regex and the edit-scope section slice",
+      "note": "Duplicates: the test re-types the regex `^git add (.*?) ':\\(exclude\\)` that test_prompts_match_code.py:33 already has as _STAGING_RE (MULTILINE). It also slices text.index('**Edit scope.**'):text.index('**Docs.**') by hand, where tests/qs/agents/_rendered.py:48 has section(text, '**Edit scope.**', '**Docs.**'): that helper anchors to the start of a line and fails with 'section not found'. Import _STAGING_RE and section instead. _staged_paths cannot be reused: it reads the unpatched agents_dir().",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/agents/test_prompts_match_code.py:33",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_render_agents_project.py:44",
+      "title": "_installation_words parses .qs/settings.json by hand instead of project_settings.project_terms",
+      "note": "Duplicates: project_settings.project_terms(PROJECT_ROOT) already reads the tracked file's project_terms in order, returns [] when the key is absent and raises a SettingsError that names the file on a bad value. The ratchet this test pairs with uses it (project_traces.py:257). The hand json.loads(...)['project_terms'] raises KeyError instead and skips that validation.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/project_settings.py:115-129",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_render_agents.py:201",
+      "title": "the sample product list is typed out by hand twice instead of read from the patched targets list",
+      "note": "Duplicates: under sample_product the fixture already puts the sample's list in targets._PRODUCT_PREFIXES (the package directory replaced by SAMPLE_PRODUCT/, the rest in order). The tests at test_render_agents.py:782 and :848 type out targets.py's other entries again. Build both from the patched list. The read-at-render test must keep asserting that SAMPLE_PRODUCT/ comes first, so it does not become x == x.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/conftest.py:162-167",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/qs/test_render_agents_project.py",
+      "title": "AC-3 sample-render test does not pass the sample's names",
+      "note": "The render does use the sample's names. With names=None, build_render_context calls task_names.names(work_dir) (render_agents.py:212-213). The autouse _task_names_without_reads fixture replaces that with TaskNames(SAMPLE_PREFIX), and the test module carries only project_check, not real_task_names. task_base.setting is likewise patched to SAMPLE_BASE (conftest.py:138).",
+      "verdict": "REFUTED",
+      "evidence": "tests/qs/conftest.py:124-125",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory",
+  "closed": {
+    "round": 1,
+    "note": null,
+    "decision": "fixed"
+  }
+}

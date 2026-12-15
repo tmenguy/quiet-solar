@@ -48,6 +48,7 @@ for each agent (its `model` replaces the context's override). A
 | `parent_story_form` | `docs/stories/<prefix>-<parent>.story.md`, from the project's prefix |
 | `base_branch` | the task's base branch (QS-540): the bound task's `base:<branch>` label, else the project's setting `base_branch` (`main` here); the setting when the render is unbound or the labels could not be read. A template never writes `main` itself ([project-settings.md](project-settings.md)) |
 | `base_ref` | `origin/<base_branch>`, for the diffs and the reads of the base |
+| `product_paths` | the product's path prefixes, each ending in `/` (QS-581): the list `_PRODUCT_PREFIXES` of `scripts/qs/targets.py`, in its order, read at the render. The product implement agent's edit scope and `git add` line are built from it |
 | `model` | per agent, the model id the policy resolves (or the caller's override) |
 | `effort` | per agent, the thinking effort of its model class, or `None` |
 | `stem`, `template` | the agent's name (`qs-<name>`) and its template's file name |
@@ -62,6 +63,17 @@ says how the rendered agents are checked. What is specific to a
 template: the guard reads every line of it, Jinja comments included,
 and an exempt form stands only inside a Jinja comment — the text
 outside one reaches the rendered agents.
+
+Nor does a template write the project itself (QS-581). No product
+path: it uses `product_paths`. No domain knowledge of the project —
+its framework, its layers, its diagnostics, its hot paths, its
+examples: it names the page that states it,
+[project-context.md](project-context.md) (what the product is and how
+it runs) or [project-rules.md](project-rules.md) (the project's part
+of the rules), and the agent reads that page. A neutral example (a
+`parser.py`, a `tests/test_parser.py`) stands in for one of the
+project's files. The ratchet counts what a template still writes of
+the setting `project_terms` ([quality-gate.md](quality-gate.md)).
 
 ## Delimiters
 

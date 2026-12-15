@@ -40,7 +40,9 @@ import render_agents as r  # type: ignore[import-not-found]  # noqa: E402
 import targets  # type: ignore[import-not-found]  # noqa: E402
 import task_names  # type: ignore[import-not-found]  # noqa: E402
 
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PREFIX  # noqa: E402
+from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PREFIX, SAMPLE_PRODUCT  # noqa: E402
+from tests.qs.agents._rendered import section  # noqa: E402
+from tests.qs.agents.test_prompts_match_code import _STAGING_RE  # noqa: E402
 from tests.qs.test_task_names import leaked_prefixes  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -178,6 +180,27 @@ def test_context_carries_every_task_name(tmp_path: Path) -> None:
         "docs/stories/SMP-519.story.md",
         "docs/stories/SMP-519.story.md",
     )
+
+
+def test_every_context_carries_the_product_paths(tmp_path: Path, monkeypatch) -> None:
+    """QS-581 AC-1: bound, unbound and lookup-failed contexts carry ``targets.py``'s product list, in its order."""
+    monkeypatch.setattr(r, "_fetch_fields", lambda issue: ({}, False))
+    contexts = {
+        "bound": r.build_render_context(tmp_path, bound=True, issue=7, title="T", labels=[], fetch=False),
+        "unbound": r.build_render_context(tmp_path, bound=False, fetch=False),
+        "lookup_failed": r.build_render_context(tmp_path, bound=True, issue=7),
+    }
+    assert {name: ctx["facts_state"] for name, ctx in contexts.items()} == {name: name for name in contexts}
+    for ctx in contexts.values():
+        assert ctx["product_paths"] == list(targets._PRODUCT_PREFIXES)
+
+
+@pytest.mark.usefixtures("sample_product")
+def test_the_product_paths_are_read_at_the_render(tmp_path: Path) -> None:
+    """QS-581 D3: read at call time, so a render under ``sample_product`` gives the sample's product first."""
+    ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
+    assert ctx["product_paths"][0] == f"{SAMPLE_PRODUCT}/"
+    assert ctx["product_paths"] == list(targets._PRODUCT_PREFIXES)
 
 
 _NAME_KEYS = (
@@ -816,6 +839,18 @@ def test_leaked_prefixes_bites_through_the_renderer(tmp_path: Path) -> None:
     assert leaked_prefixes(texts["qs-outside"], exempt=False) == [task_names.PROJECT_PREFIX]
     assert leaked_prefixes(texts["qs-inside"], exempt=False) == []
     assert leaked_prefixes(texts["qs-sample"], exempt=False) == [SAMPLE_PREFIX]
+
+
+@pytest.mark.usefixtures("sample_product")
+def test_the_product_implement_agent_stages_and_edits_the_sample_product(tmp_path: Path) -> None:
+    """QS-581 AC-2: rendered for the sample, the product implement agent stages exactly the sample's product paths and
+    the story directory, and its edit scope names each product path."""
+    text = (_render_real(tmp_path, bound=False) / ".claude" / "agents" / "qs-implement-task.md").read_text()
+    product = list(targets._PRODUCT_PREFIXES)
+    assert product[0] == f"{SAMPLE_PRODUCT}/"
+    assert _STAGING_RE.findall(text) == [" ".join([*product, "docs/stories/"])]
+    scope = section(text, "**Edit scope.**", "**Docs.**")
+    assert [path for path in product if f"`{path}`" not in scope] == []
 
 
 def test_unbound_render_prints_placeholders(tmp_path: Path) -> None:

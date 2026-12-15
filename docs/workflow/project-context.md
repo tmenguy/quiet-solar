@@ -49,6 +49,11 @@ in 15-minute steps (`SOLVER_STEP_S = 900` in `const.py`). Do not confuse
 the cycle frequency, the re-solve frequency and the planning step. Do not
 change `SOLVER_STEP_S`: every constraint and the solver depend on it.
 
+The hot paths are the three cycles of `QSDataHandler` and the solver:
+heavy or blocking work added there is paid every few seconds, and a
+blocking call in the event loop or a cycle that overruns is a failure
+in normal use.
+
 ### Adding a device type
 
 ```text
@@ -65,6 +70,29 @@ A new device type touches all of:
 4. `config_flow.py` — the configuration steps;
 5. the platform files (`sensor.py`, `switch.py`, …) — its entities;
 6. tests — full coverage of the new code.
+
+### Home Assistant
+
+- Home Assistant calls the platform and entity hooks itself: a
+  platform's `async_setup_entry`, an entity's properties
+  (`native_value`, `available`, …) and its `async_*` service methods
+  have a user though no code of the repo calls them.
+- A Home Assistant state read handles the `unknown` and `unavailable`
+  states: an entity that has not reported yet, or whose device is
+  offline, holds one of them instead of a value.
+
+## Diagnostics
+
+What to collect for a bug, as a menu to pick from:
+
+- the Home Assistant and Quiet Solar versions;
+- the debug logs around the incident, with the logger
+  `custom_components.quiet_solar` at debug level;
+- the config-entry options of the devices concerned;
+- the entity histories around the incident (charger, car, solar
+  production, grid);
+- the solver's inputs: the constraints, the forecasts and the device
+  states it planned from.
 
 ## Code rules
 
