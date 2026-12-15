@@ -1,0 +1,263 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "b505a7a6f8687d4c6119fc0218b1dedfa2a2b4a9",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/pytest.ini:6",
+      "title": "The documented command to debug one harness test fails at setup on the project's venv",
+      "note": "Raised to must-fix: the debug command that the gate's hint, the implement template and the docs all give errors at setup for every SPHarness test on the documented venv, which is normal use, and AC-10 wants the docs right. Fix: name the interpreter (.sph/venv/bin/python -m pytest <node id> --confcutdir=SPHarness/tests) in the new suite's hint, template and docs. The docs' reason for --confcutdir is wrong too: tests/conftest.py is not above SPHarness/tests, so it never loads there.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/pytest.ini:5-13 (no asyncio_mode, unlike pytest.ini:11); venv/lib/python3.14/site-packages/pytest_homeassistant/plugins.py:423-424 (autouse plain async fixture); venv/lib/python3.14/site-packages/_pytest/fixtures.py:1395-1401 (fails the setup); hint at scripts/quality_gate.py:652",
+      "reproduces_when": "with the project's venv active, as docs/workflow/project-rules.md:78-80 says, an agent follows the printed hint: pytest SPHarness/tests/test_targets.py::test_main_no_args_errors --confcutdir=SPHarness/tests",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_old_pipeline_names_project.py:65",
+      "title": "A .DS_Store under SPHarness/ makes the names guard crash with UnicodeDecodeError",
+      "note": "Real on the maintainer's Mac, but it needs a file that git ignores, and deleting it clears the failure with nothing lost. Fix: skip dot names but keep the tracked .python-version, or list the files with git.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_old_pipeline_names_project.py:67-71 (only the two caches are skipped) and :83 (read_text as UTF-8); .gitignore:178 ignores .DS_Store",
+      "reproduces_when": "on macOS, Finder has opened SPHarness/ or a subfolder of the checkout and written a .DS_Store, then the new suite runs whole",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/_implement.md.j2:65",
+      "title": "[discuss] The new factory implement agent's edit scope and git add leave out tests/qs, which a change to a shared file may need",
+      "note": "Refuted: right after the git add line, the template says to add to it any other file you changed, since the review loop does not start on uncommitted changes. docs/workflow/project-rules.md:23-27, which the agent reads, allows the old tree to change for a shared file, and only product code and product tests make it stop.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/scripts/agent_templates/_implement.md.j2:119-120",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/quality_gate.py:650",
+      "title": "The suite hint re-types the harness's rerun hint, with no test that ties the copies",
+      "note": "Duplicates: _Suite.hint (scripts/quality_gate.py:650) re-types HARNESS_RERUN_HINT of SPHarness/scripts/gate_helpers.py:31 and scripts/qs/gate_helpers.py:28, which each verify.py prints at the end of a failed run. The `debug one: …` half is tied by no test, and C-1's fix changes that half. AC-5 forbids importing both gate_helpers: take the line from the suite's captured output, or at least have test_the_suites_are_those_of_the_two_harnesses compare the whole hint with each harness's constant.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/quality_gate.py:650-653; SPHarness/scripts/gate_helpers.py:31-34; tests/test_quality_gate.py:5896-5903 (compares only HARNESS_TESTS and `python <entry> --quick`)",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_chain.py:110",
+      "title": "A second fake claude executable, when the conftest's only lacks an answer to --bg",
+      "note": "Duplicates: _FAKE_CLAUDE of SPHarness/tests/test_chain.py:110 redoes the shared fake of SPHarness/tests/conftest.py:216, which is already first on PATH for every test: same SPH_FAKE_CLAUDE_LOG, same JSON-lines log (parsed by FakeClaude.calls()), same `[]` for `agents`. Only the answer to --bg is missing. Extend the shared fake with an optional one (for example SPH_FAKE_CLAUDE_BG, cleared in _no_real_sessions like its siblings) and use the fake_claude fixture in the chain test.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_chain.py:110-120; SPHarness/tests/conftest.py:216-231 and :243-279",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/harness.md:80",
+      "title": "The harness page still names the phase word `implem`, now `sph-implem`",
+      "note": "One stale word: line 80 gives the old pipeline's phase word and contradicts line 67. No command or agent step depends on it, so it is not a must-fix. Write `sph-implem`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/harness.md:80, against SPHarness/docs/harness.md:66-67 and SPHarness/scripts/launchers/phases.py:143-144",
+      "reproduces_when": "a reader of SPHarness/docs/harness.md looks for the session by the phase word that line 80 gives",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/requirements.txt:10",
+      "title": "A comment names the root pytest.ini as the file that passes --cov-report",
+      "note": "A comment only: the option now comes from SPHarness/pytest.ini.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
