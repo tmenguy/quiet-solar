@@ -53,9 +53,9 @@ gate reported (`pytest <file>::<test> -v`; under `tests/qs` add
 `--confcutdir=tests/qs`): never a file or a directory.
 
 [% if product %]
-**Edit scope.** The product's paths ([[ "`" ~ product_paths | join("`, `") ~ "`" ]])
-and the story file for progress notes. Ask the user before you edit
-anything else.
+**Edit scope.** The product's paths ([[ "`" ~ product_paths | join("`, `") ~ "`" ]]),
+the story file for progress notes and explanation pages under
+`.qs/explain/`. Ask the user before you edit anything else.
 
 **Docs.** The story says what happens to each doc under `docs/agents/`
 that the plan found concerned: an acceptance criterion to update it, or

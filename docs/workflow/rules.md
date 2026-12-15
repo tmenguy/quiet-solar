@@ -13,6 +13,7 @@ each rule, under the same heading, is in
 | [adversarial-review.md](adversarial-review.md) | you spawn reviewers or run the code-review loop |
 | [quality-gate.md](quality-gate.md) | a gate run fails in a way its output does not explain, or you change the gate or CI; the project's gate has its own page, which [project-rules.md](project-rules.md) "The quality gate" links |
 | [issue-links.md](issue-links.md) | you file an issue from a task, record a discovery, or read what blocks an issue |
+| [explaining.md](explaining.md) | the user's free answer to a question is a doubt |
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |

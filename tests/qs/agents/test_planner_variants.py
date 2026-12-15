@@ -198,7 +198,7 @@ def test_finalize_from_the_question_skips_the_advisory_repeat(tmp_path: Path, la
 def test_every_alignment_question_can_follow_the_plan(tmp_path: Path, labels: list[str]) -> None:
     """QS-523 AC-8: every alignment question ends with `Don't care, follow the plan`; `Explain first` is gone."""
     for stem, text in _render(tmp_path, labels).items():
-        question = collapsed(section(text, "**The question.**", "**Explaining.**"))
+        question = collapsed(section(text, "**The question.**", "**An answer that differs from the story**"))
         for fragment in ("Don't care, follow the plan", "whatever it is", "2 to 3 options"):
             assert fragment in question, (stem, fragment)
         assert "Explain first" not in text, stem
@@ -239,7 +239,7 @@ def test_the_review_record_is_committed_whenever_it_exists(tmp_path: Path, label
 def test_following_the_plan_still_routes_the_follow_ups(tmp_path: Path, labels: list[str]) -> None:
     """QS-523 review F-018: `Don't care, follow the plan` asks nothing more, but drops no durable route nor follow-up."""
     for text in _render(tmp_path, labels).values():
-        question = collapsed(section(text, "**The question.**", "**Explaining.**"))
+        question = collapsed(section(text, "**The question.**", "**An answer that differs from the story**"))
         _in_order(question, ["no follow-up question", "still marked and routed", "`Follow-ups` entries"])
 
 

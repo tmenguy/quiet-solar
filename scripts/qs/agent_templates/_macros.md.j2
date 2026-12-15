@@ -130,6 +130,25 @@ consequence in one line. A batch of 3 decisions or more starts with one
 line per decision and one question: "apply every recommended option" /
 "decide one by one".
 
+**Step back.** A question is read on its own, by someone who knows the
+project but has not just read the story or the code. When it leans on
+IDs, on names from the code or on the low-level detail of the task,
+step back: say what is at stake for the project or its user, in plain
+words, and each option as what it changes for them. IDs and code names
+may follow as references, never as the explanation. A concrete example
+helps when the stake is hard to picture; pick its kind from the project.
+A question a script writes is asked as written.
+
+**Not clear?** A question ends with the line `Not clear? Answer "explain".`
+— text, never an option: in the question tool, at the end of each
+question; in text, once, after the last question. The routine questions,
+which only move the session on, carry no line, and they are these only:
+the next-step question, "Finish the task?", "Close this session?", "run
+a review before shipping?" and the "apply every recommended option" /
+"decide one by one" opener. A free answer that is a doubt, in any words
+or language, about one question or several — a routine one too — is a
+request to explain: read `docs/workflow/explaining.md` and apply it.
+
 **IDs.** A decision `D<n>`, a criterion `AC-<n>`, a plan-review finding
 `R<n>-<k>`, a code-review finding `F-<NNN>`, a discovery `D-<n>` or a
 follow-up key says what it is the first time a message shows an ID: a

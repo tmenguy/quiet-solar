@@ -308,20 +308,9 @@ the story: no follow-up question, the story unchanged, noted "follows
 the plan" with the other alignment answers in the review record; a
 durable decision is still marked and routed, and the story's
 `Follow-ups` entries are still offered. A durable
-decision starts with **[Durable decision]**.
-
-**Explaining.** On an answer that is a doubt or a question, explain
-before anything else, and do not send the same
-options again: where the decision sits in the story, one concrete case
-walked step by step (input → what happens → result), and what each
-option changes in it — with the real names from the code and a small
-text diagram. Then ask that one question again, with the same fixed
-last option; in a batch, settle the clear answers first. For several moving
-parts, or whenever the user asks, build a self-contained interactive
-HTML page instead (a diagram of the parts, a step-through of the case,
-a toggle between the options; inline CSS and JS, no network): write it
-to `.qs/explain/[[ task_ref ]]-<slug>.html`, give its path, and publish it
-with the artifact tool when the session has one.
+decision starts with **[Durable decision]**. An alignment question
+explained on request is asked again in this same form: no recommended
+label, `Don't care, follow the plan` last.
 
 **An answer that differs from the story** is a signal to understand,
 not yet a decision: a slip (restate the concrete case and ask whether
