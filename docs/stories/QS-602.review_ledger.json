@@ -14,6 +14,19 @@
         "F-003": "new",
         "F-004": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "3adcae15a4aaeba885c4a854049fcf542239b715",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
     }
   ],
   "findings": [
@@ -67,7 +80,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -82,6 +95,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/test_solver_pre_discharge.py:1226 and tests/test_solver_pre_discharge.py:1902 — both tests now call `_big_sun_surplus_scenario(...)` with the requested parameters; the hand-written setups are gone and the assertions are kept"
         }
       ]
     },
@@ -101,7 +120,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -116,6 +135,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/test_solver_pre_discharge.py:770 — `_assert_surplus_adds_no_night_import` holds the two solves and the assertion; the five tests call it at lines 789, 795, 807, 816 and 828"
         }
       ]
     },
@@ -150,6 +175,40 @@
           "from": "open",
           "to": "rejected",
           "note": "user: left for a follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_solver_pre_discharge.py:1673",
+      "title": "The change silently empties half of `test_constraints_delta_uses_battery_commands_for_floor_guard`",
+      "note": "Test protection lost because of this PR; the product code is correct today. The test says it checks the simulation at entry and after each placement, but with the new per-slot limit its scenario places nothing, so only the entry is checked. No other test was found that would catch the battery commands being dropped from the refresh: the held-battery tests place nothing at night either. Fix: build the scenario with `_big_sun_surplus_scenario(max_discharge_w=12_000.0, car_target_wh=3_380.0)`, as its two repaired siblings do, and assert that at least one refresh follows the entry simulation within a single `_constraints_delta` call. A plain count of 2 or more is not enough, since the surplus loop can call the method several times.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_solver_pre_discharge.py:1756",
+      "reproduces_when": "Any run of this test on the PR's head: the battery gives 1 500 W and the house takes 500 W, so each night slot has at most 1 000 W of room, and the car's lowest step is 4 830 W. The step places nothing, the refresh at solver.py:1389 is never called, and `len(sim_calls_in_surplus_block) >= 1` passes on the entry simulation alone.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
