@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "d3d3610f55d07eff02910070e310c4a6b7095f2a",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/verify.py:76",
+      "title": "verify.py redefines the harness tests' path, confcutdir flag and rerun hint that quality_gate.py already defines",
+      "note": "Duplicates: verify.py:76-77 (HARNESS_TESTS = \"tests/qs\", HARNESS_CONFCUTDIR) restate quality_gate.py:630,632 (_HARNESS_TESTS, _HARNESS_CONFCUTDIR); the gate already imports harness modules (quality_gate.py:108-113), so it can import these two from verify instead of defining its own. The two rerun hints are not a defect: the story's Contracts fix verify's '[harness] rerun ...' line and keep the gate's other outputs unchanged, so _HARNESS_HINT (quality_gate.py:634) keeps its text — only the path and flag constants should have one definition.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/quality_gate.py:630",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/verify.py:177",
+      "title": "harness_tests prints the rerun line on pytest exits that are not test failures",
+      "note": "Hypothetical: the Contract asks for the rerun line on any non-zero exit, and the Harness tests job installs pytest-xdist (D11), so no real run hits exit 4 from a missing -n.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": ".github/workflows/harness.yml",
+      "title": "D3 gating through the finish assumes harness.yml's check runs exist when pr-quality.yml's pass",
+      "note": "Hypothetical: both workflows queue on the same pull_request event and the shards take minutes, so pr_ready.py sees the harness checks pending in practice.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
