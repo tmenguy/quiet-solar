@@ -195,9 +195,9 @@ review, the story path, and the ledger path to ignore.
   start, concurrent state, partial failure, retry, cache miss). In a
   delta round it reviews the change since the last reviewed head, still
   walks the boundaries of every function the change touches, and skips
-  agent text (`docs/` (except `SPHarness/docs/method.md`),
-  `SPHarness/scripts/agent_templates/`): "walk every
-  boundary" always finds one more unspecified case in prose.
+  agent text (`docs/` and `SPHarness/docs/` (except
+  `SPHarness/docs/method.md`), `SPHarness/scripts/agent_templates/`):
+  "walk every boundary" always finds one more unspecified case in prose.
 - **`sph-review-correctness-hunter`** — the diff plus the repo, and the
   story for intent only (what the change means to do, which choices are
   deliberate): what only shows against the repo. Five angles — a
@@ -216,8 +216,8 @@ review, the story path, and the ledger path to ignore.
   path or key the script does not have); never the prose, never
   `docs/stories/`.
 - **`sph-review-fit-auditor`** — the diff plus the repo, the story for
-  intent only, and the rule sources: `CLAUDE.md` and the page it imports
-  (`SPHarness/docs/method.md`), `SPHarness/docs/rules.md`,
+  intent only, and the rule sources: `CLAUDE.md` and
+  `SPHarness/docs/method.md`, `SPHarness/docs/rules.md`,
   `docs/workflow/project-rules.md`, `docs/workflow/project-context.md`.
   Code only, tests included, in round 1 only (see "Rosters");
   never agent text. Six
@@ -291,10 +291,10 @@ loop" below.
   full.
 - **A `check` round** takes the place of a reviewer round, from round 3
   on, when the fix of the last round touched no code: every changed
-  path is text (`docs/` (except `SPHarness/docs/method.md`),
-  `SPHarness/scripts/agent_templates/`), or the fix left
-  no commit at all (declared with `--fixed-no-commit`). No reviewer runs: the verifier alone checks the
-  accepted findings. It counts toward the cap, and a fix that did not
+  path is text (`docs/` and `SPHarness/docs/` (except
+  `SPHarness/docs/method.md`), `SPHarness/scripts/agent_templates/`), or
+  the fix left no commit at all (declared with `--fixed-no-commit`). No
+  reviewer runs: the verifier alone checks the accepted findings. It counts toward the cap, and a fix that did not
   land reopens its finding. A text-only change after a round that
   accepted nothing is new text, and reviewers read it (a delta round).
 - **Every fix is checked** — by a reviewer round or by a `check` round.

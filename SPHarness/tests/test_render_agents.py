@@ -126,7 +126,7 @@ def test_context_bound_false_forces_unbound(tmp_path: Path, monkeypatch) -> None
     assert ctx["task_story"] == "docs/stories/SMP-<N>.story.md"
 
 
-def test_context_branch_qs_number(tmp_path: Path, monkeypatch) -> None:
+def test_context_branch_number(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(r, "_current_branch", lambda wd: "SMP_42")
     monkeypatch.setattr(
         r.context_mod,
@@ -793,7 +793,9 @@ _EVERY_LANE_LABELS = [
 
 
 @pytest.mark.parametrize("labels", _EVERY_LANE_LABELS, ids=lambda labels: "+".join(labels) or "no-labels")
-def test_every_lane_renders_no_qs_with_another_prefix(tmp_path: Path, monkeypatch, labels: list[str]) -> None:
+def test_every_lane_renders_no_default_prefix_with_another_prefix(
+    tmp_path: Path, monkeypatch, labels: list[str]
+) -> None:
     """QS-520 F-009: ``EXEMPT`` lets a template's text cite a past task (``QS-466``); the rendered agents
     are what keeps that text inside Jinja comments, so every branch the task's labels choose is rendered."""
     monkeypatch.setattr(r, "_current_branch", lambda wd: None)
@@ -803,7 +805,7 @@ def test_every_lane_renders_no_qs_with_another_prefix(tmp_path: Path, monkeypatc
     assert _leaks(texts) == {}
 
 
-def test_a_failed_lookup_renders_no_qs_with_another_prefix(tmp_path: Path, monkeypatch) -> None:
+def test_a_failed_lookup_renders_no_default_prefix_with_another_prefix(tmp_path: Path, monkeypatch) -> None:
     """QS-520 F-009: the third ``facts_state``, ``lookup_failed``, rendered with another prefix."""
     monkeypatch.setattr(r, "_current_branch", lambda wd: None)
     monkeypatch.setattr(r, "_fetch_fields", lambda issue: ({}, False))

@@ -130,17 +130,20 @@ def resolve_agent_for_next_cmd(next_cmd: str) -> str:
 
 
 # QS-466 C2 — the word a session title and setup's question use for a phase
-# (``<prefix>_<N> <word> <short name>``, "start the plan session?"). The mapping
+# (``<prefix>_<N> <word> <short name>``, "start the sph-plan session?"). The mapping
 # is total over ``PHASE_TO_AGENT`` so that no caller needs a "no word"
-# branch; ``setup``, ``finish`` and ``release`` never appear in a title.
+# branch; the words of ``setup-task``, ``finish-task`` and ``release`` never
+# appear in a title. The words are the harness's own: the sweep knows a
+# leftover session by its name, so another pipeline in the same repository,
+# with other words, keeps its sessions.
 PHASE_WORD: dict[str, str] = {
-    "setup-task": "setup",
-    "create-plan": "plan",
-    "diagnose-task": "diag",
-    "implement-task": "implem",
-    "implement-setup-task": "implem",
-    "finish-task": "finish",
-    "release": "release",
+    "setup-task": "sph-setup",
+    "create-plan": "sph-plan",
+    "diagnose-task": "sph-diag",
+    "implement-task": "sph-implem",
+    "implement-setup-task": "sph-implem",
+    "finish-task": "sph-finish",
+    "release": "sph-release",
 }
 
 

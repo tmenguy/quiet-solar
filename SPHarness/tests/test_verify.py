@@ -27,7 +27,8 @@ from SPHarness.tests.conftest import harness_missing, write_harness_python, writ
 RECORDER = """\
 import json, os, pathlib, sys
 with open(pathlib.Path(__file__).parent / "calls.jsonl", "a", encoding="utf-8") as fh:
-    fh.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "python": sys.executable}) + "\\n")
+    call = {"argv": sys.argv[1:], "cwd": os.getcwd(), "python": sys.executable}
+    fh.write(json.dumps({**call, "harness": os.environ.get("HARNESS_GATE_DIR")}) + "\\n")
 print("recorded " + " ".join(sys.argv[1:]))
 sys.exit(int(sys.argv[1]))
 """
@@ -112,6 +113,32 @@ def test_an_absent_after_merge_prints_nothing(vf: Any, tree: Tree, capfd: pytest
     assert vf.main(["--after-merge", "/somewhere"]) == 0
     assert capfd.readouterr() == ("", "")
     assert tree.calls() == []
+
+
+@pytest.mark.parametrize("handed", [None, "/another/harness"])
+@pytest.mark.parametrize(
+    ("argv", "key"),
+    [
+        (["--quick", "a.py"], "quick"),
+        (["--commit"], "commit"),
+        (["--full"], "full"),
+        (["--after-merge", "w"], "after_merge"),
+    ],
+    ids=lambda value: value if isinstance(value, str) else "",
+)
+def test_every_command_gets_the_directory_of_this_harness(
+    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, argv: list[str], key: str, handed: str | None
+) -> None:
+    """QS-597 AC-5: the project's gate uses the copy of the harness that called it, whatever this process received."""
+    assert vf.GATE_DIR_ENV == "HARNESS_GATE_DIR"  # the gate and SPHarness/tests/conftest.py read it by this name
+    if handed is not None:
+        monkeypatch.setenv(vf.GATE_DIR_ENV, handed)
+    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: [])
+    tree.settings(tree.commands(**{key: 0}))
+    assert vf.main(argv) == 0
+    [call] = tree.calls()
+    assert call["harness"] == str(HARNESS_SCRIPTS)
+    assert Path(call["harness"]).is_absolute()
 
 
 def test_a_command_that_is_not_python_runs_as_given(vf: Any, tree: Tree) -> None:
@@ -436,11 +463,13 @@ def test_the_checks_read_no_settings(vf: Any, tree: Tree, monkeypatch: pytest.Mo
 
 
 # --------------------------------------------------------------------------- #
-# QS-582 AC-1 — the harness tests, the harness's own command (CI's Harness tests job)
+# QS-582 AC-1 — the harness tests, the harness's own command (CI's SPH Harness tests job)
 # --------------------------------------------------------------------------- #
 
 
 FLOOR_FILE = "SPHarness/scripts/coverage.ini"
+# The harness's own pytest settings, the tree's root kept as pytest's root directory.
+SETTINGS = ["-c", "SPHarness/pytest.ini", "--rootdir=."]
 PYTEST_RERUN = (
     "[harness] rerun the failing ones: python SPHarness/scripts/verify.py --quick <their node ids>; "
     "debug one: pytest <node id> --confcutdir=SPHarness/tests"
@@ -492,6 +521,7 @@ def test_a_red_measured_run_keeps_its_code_and_checks_no_floor(
         "-m",
         "pytest",
         "SPHarness/tests",
+        *SETTINGS,
         "--confcutdir=SPHarness/tests",
         "-n",
         "auto",
@@ -630,7 +660,7 @@ def test_named_paths_run_without_coverage(
     ]
     assert vf.main(["--harness-tests", *paths]) == code
     [(cmd, kwargs)] = run.calls
-    assert cmd == [_python(tree), "-m", "pytest", *paths, "--confcutdir=SPHarness/tests", "-n", "auto"]
+    assert cmd == [_python(tree), "-m", "pytest", *paths, *SETTINGS, "--confcutdir=SPHarness/tests", "-n", "auto"]
     assert Path(kwargs["cwd"]) == tree.root
     out = capsys.readouterr().out
     assert out.splitlines()[0] == f"[harness] $ {shlex.join(cmd)}"
@@ -718,7 +748,7 @@ def test_an_unknown_change_set_runs_all_of_the_tests(
     monkeypatch.setattr(vf.subprocess, "run", run)
     assert vf.main(["--harness-tests", "--changed"]) == code
     assert run.cmds() == [
-        [_python(tree), "-m", "pytest", "SPHarness/tests", "--confcutdir=SPHarness/tests", "-n", "auto"]
+        [_python(tree), "-m", "pytest", "SPHarness/tests", *SETTINGS, "--confcutdir=SPHarness/tests", "-n", "auto"]
     ]
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == "[harness] running all of SPHarness/tests (the change set could not be computed)"
@@ -752,6 +782,7 @@ def test_the_selected_modules_run(
             "pytest",
             "SPHarness/tests/test_a.py",
             "SPHarness/tests/test_b.py",
+            *SETTINGS,
             "--confcutdir=SPHarness/tests",
             "-n",
             "auto",

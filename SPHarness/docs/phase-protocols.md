@@ -129,9 +129,9 @@ record and `.sph/explain/`.
 **Edit scope**: `implement-task` — the product's paths
 ([project-rules.md](../../docs/workflow/project-rules.md) "Lanes"), the story and
 explanation pages under `.sph/explain/`;
-`implement-setup-task` — `scripts/`, `.claude/`,
-`.sph/`, `docs/`, `.github/`, the harness tests (`SPHarness/tests/`,
-`tests/test_quality_gate.py`), top-level config and the story. The
+`implement-setup-task` — `SPHarness/`, `.sph/`,
+`scripts/`, `.claude/`, `docs/`, `.github/`,
+`tests/test_quality_gate.py`, top-level config and the story. The
 review ledger is written only by `review_ledger.py`.
 **Output**: a PR (summary, the `Fixes #` line and the story link — no
 evidence: [rules.md](rules.md) "Pull requests"), reviewed and fixed,

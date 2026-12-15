@@ -326,8 +326,8 @@ def _changed_since(ctx: _Ctx, base: str, head: str) -> bool:
 # tests that pin that text (``SPHarness/tests/agents/``, ``SPHarness/tests/docs/``) included, so that a
 # reviewer reads every change to an assertion. ``CODE_UNDER_TEXT`` names the exact
 # paths under them that are code all the same: ``SPHarness/docs/method.md``, which the
-# root ``CLAUDE.md`` imports into every session, is reviewed as ``CLAUDE.md`` is.
-TEXT_PREFIXES = ("docs/", "SPHarness/scripts/agent_templates/")
+# root ``CLAUDE.md`` sends this harness's sessions to, is reviewed as ``CLAUDE.md`` is.
+TEXT_PREFIXES = ("docs/", "SPHarness/docs/", "SPHarness/scripts/agent_templates/")
 CODE_UNDER_TEXT = ("SPHarness/docs/method.md",)
 
 
@@ -335,7 +335,7 @@ def _text_only(ctx: _Ctx, base: str, head: str, *, empty: bool = False) -> bool:
     """Every path changed between ``base`` and ``head`` (the ledger excluded) is text.
 
     Text is agent templates and docs (``TEXT_PREFIXES``) but the exact paths
-    of ``CODE_UNDER_TEXT`` (the page ``CLAUDE.md`` imports, reviewed as it is);
+    of ``CODE_UNDER_TEXT`` (the method page, reviewed as ``CLAUDE.md`` is);
     the tests that pin their wording are code. This is its own axis: not ``targets.classify``
     (product / factory) and not the quality gate's dev-only list — a change
     under ``SPHarness/scripts/`` is factory and dev-only, and it is code here.

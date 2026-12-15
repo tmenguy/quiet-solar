@@ -939,8 +939,8 @@ def test_an_unexpected_exception_is_an_error_object(env: Env, capsys, monkeypatc
 # QS-466 — the sessions the pipeline started are removed when the task is done
 # --------------------------------------------------------------------------- #
 
-PLAN = {"phase": "create-plan", "id": "aaaa1111", "session_id": "aaaa1111-full", "title": "SMP_42 plan a b"}
-IMPLEM = {"phase": "implement-task", "id": "bbbb2222", "session_id": "bbbb2222-full", "title": "SMP_42 implem a b"}
+PLAN = {"phase": "create-plan", "id": "aaaa1111", "session_id": "aaaa1111-full", "title": "SMP_42 sph-plan a b"}
+IMPLEM = {"phase": "implement-task", "id": "bbbb2222", "session_id": "bbbb2222-full", "title": "SMP_42 sph-implem a b"}
 
 
 def _record_sessions(env: Env, *entries: dict[str, Any]) -> Path:
@@ -969,7 +969,7 @@ def test_done_removes_the_task_sessions(env: Env, capsys, path_name: str) -> Non
     out = finish(env, capsys, *_ready_for(env, path_name))
     assert out["status"] == "done"
     assert env.removed == ["aaaa1111", "bbbb2222"]
-    for line in ("Session removed: SMP_42 plan a b.", "Session removed: SMP_42 implem a b."):
+    for line in ("Session removed: SMP_42 sph-plan a b.", "Session removed: SMP_42 sph-implem a b."):
         assert line in out["done"]
         assert line in out["message"]
     assert not record.exists()
@@ -1003,7 +1003,7 @@ def test_the_own_session_is_kept_for_the_closing_question(env: Env, capsys, monk
     assert out["status"] == "done"
     assert env.removed == ["aaaa1111"]
     assert out["close_session"] == "claude rm bbbb2222"
-    assert "Session removed: SMP_42 implem a b." not in out["message"]
+    assert "Session removed: SMP_42 sph-implem a b." not in out["message"]
     assert not record.exists()
 
 
@@ -1033,7 +1033,7 @@ def test_a_session_already_gone_is_fine(env: Env, capsys, monkeypatch) -> None:
     out = finish(env, capsys)
     assert out["status"] == "done"
     assert seen == [["claude", "rm", "aaaa1111"]]
-    assert "Session removed: SMP_42 plan a b." in out["done"]
+    assert "Session removed: SMP_42 sph-plan a b." in out["done"]
     assert not any(line.startswith("Warning") and "session" in line for line in out["done"])
 
 
@@ -1043,11 +1043,11 @@ def test_a_failed_removal_is_a_warning(env: Env, capsys) -> None:
     out = finish(env, capsys)
     assert out["status"] == "done"
     warning = (
-        "Warning: the session SMP_42 plan a b could not be removed (claude was not found); "
+        "Warning: the session SMP_42 sph-plan a b could not be removed (claude was not found); "
         "remove it with claude rm aaaa1111."
     )
     assert warning in out["done"] and warning in out["message"]
-    assert "Session removed: SMP_42 implem a b." in out["done"]
+    assert "Session removed: SMP_42 sph-implem a b." in out["done"]
     assert not record.exists()
 
 
@@ -1105,7 +1105,7 @@ def test_the_sessions_are_removed_in_parallel(env: Env, capsys, monkeypatch) -> 
     assert sorted(env.removed) == ["aaaa1111", "bbbb2222"]
     # The lines keep the order of the record.
     lines = [line for line in out["done"] if line.startswith("Session removed")]
-    assert lines == ["Session removed: SMP_42 plan a b.", "Session removed: SMP_42 implem a b."]
+    assert lines == ["Session removed: SMP_42 sph-plan a b.", "Session removed: SMP_42 sph-implem a b."]
 
 
 # --------------------------------------------------------------------------- #
@@ -1117,7 +1117,7 @@ BY_HAND = "dddd4444"
 
 def _listed_by_hand(env: Env, fake_claude: FakeClaude) -> None:
     """A session of the task started by hand with the manual line: in the worktree, in no record."""
-    entry = {"id": BY_HAND, "kind": "background", "name": "SMP_42 implem a b", "cwd": str(env.world.work)}
+    entry = {"id": BY_HAND, "kind": "background", "name": "SMP_42 sph-implem a b", "cwd": str(env.world.work)}
     fake_claude.agents([entry])
 
 
@@ -1129,7 +1129,7 @@ def test_a_done_finish_sweeps_the_sessions_left(env: Env, capsys, fake_claude: F
     out = finish(env, capsys, *_ready_for(env, path_name))
     assert out["status"] == "done"
     assert env.removed == ["aaaa1111", BY_HAND]
-    line = f"Removed a session whose worktree is gone: SMP_42 implem a b ({BY_HAND})."
+    line = f"Removed a session whose worktree is gone: SMP_42 sph-implem a b ({BY_HAND})."
     assert out["done"][-1] == line
     assert line in out["message"]
 
@@ -1194,7 +1194,7 @@ def test_a_sweep_that_cannot_list_does_not_fail_the_finish(env: Env, fake_claude
     out = json.loads(captured.out)
     assert rc == 0 and out["status"] == "done"
     assert set(out) == KEYS
-    assert "Session removed: SMP_42 plan a b." in out["done"]
+    assert "Session removed: SMP_42 sph-plan a b." in out["done"]
     assert not any("worktree is gone" in line for line in out["done"])
     assert "warning: the running sessions could not be read (its output is not JSON)" in captured.err
 
@@ -1220,7 +1220,7 @@ def test_the_finish_never_sweeps_its_own_cleared_session(
     assert sessions.write_cleared_session(directory, "bbbb2222", cleared)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", cleared)
     monkeypatch.setenv("CLAUDE_JOB_DIR", "/Users/x/.claude/jobs/bbbb2222")
-    entry = {"id": "bbbb2222", "kind": "background", "name": "SMP_42 implem a b", "cwd": str(env.world.work)}
+    entry = {"id": "bbbb2222", "kind": "background", "name": "SMP_42 sph-implem a b", "cwd": str(env.world.work)}
     fake_claude.agents([entry])
     out = finish(env, capsys)
     assert out["status"] == "done"
@@ -1232,8 +1232,8 @@ def test_the_finish_never_sweeps_its_own_cleared_session(
 # QS-521 AC-13 — another prefix, and the order of the clean-up (D15)
 # --------------------------------------------------------------------------- #
 
-ZZ_PLAN = {"phase": "create-plan", "id": "aaaa1111", "session_id": "aaaa1111-full", "title": "ZZ_7 plan a b"}
-ZZ_IMPLEM = {"phase": "implement-task", "id": "bbbb2222", "session_id": "bbbb2222-full", "title": "ZZ_7 implem a b"}
+ZZ_PLAN = {"phase": "create-plan", "id": "aaaa1111", "session_id": "aaaa1111-full", "title": "ZZ_7 sph-plan a b"}
+ZZ_IMPLEM = {"phase": "implement-task", "id": "bbbb2222", "session_id": "bbbb2222-full", "title": "ZZ_7 sph-implem a b"}
 
 
 @dataclass
@@ -1327,7 +1327,7 @@ def test_the_sessions_go_before_the_worktree_and_the_record_after_it(
 ) -> None:
     env = zz_env
     record = _zz_record(env)
-    ghost = {"id": "cccc3333", "kind": "background", "name": "ZZ_7 plan by hand", "cwd": str(env.world.work)}
+    ghost = {"id": "cccc3333", "kind": "background", "name": "ZZ_7 sph-plan by hand", "cwd": str(env.world.work)}
     fake_claude.agents([ghost])
     if path_name == "abandon":
         env.gh.exists = False
@@ -1336,7 +1336,7 @@ def test_the_sessions_go_before_the_worktree_and_the_record_after_it(
     assert out["status"] == "done", out
     assert order.events == ["rm aaaa1111", "worktree (record kept)", "record deleted", "rm cccc3333"]
     assert order.after_removal == []
-    assert "Session removed: ZZ_7 plan a b." in out["done"]
+    assert "Session removed: ZZ_7 sph-plan a b." in out["done"]
     assert out["close_session"] == "claude rm bbbb2222"
     assert not record.exists()
     assert not env.world.work.exists()
@@ -1439,7 +1439,7 @@ def test_a_session_added_meanwhile_stays_in_the_kept_record(
 
     env = zz_env
     record = _zz_record(env)
-    late = {"phase": "implement-task", "id": "dddd4444", "session_id": "dddd4444-full", "title": "ZZ_7 implem late"}
+    late = {"phase": "implement-task", "id": "dddd4444", "session_id": "dddd4444-full", "title": "ZZ_7 sph-implem late"}
     remove_session = env.module.claude_launcher.remove_session
 
     def remove_and_hand_off(session: str, timeout: int = 0) -> str | None:

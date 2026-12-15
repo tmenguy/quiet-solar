@@ -194,10 +194,10 @@ custom_components/*
 !custom_components/__init__.py
 
 # The agent files are rendered per worktree from the Jinja templates
-# under scripts/qs/agent_templates/ (see render_agents.py). The rendered
-# outputs are never committed — the templates are the tracked source of
-# truth. `.claude/commands/` and `.claude/settings.json` stay tracked
-# (only `agents/*.md` is ignored).
+# under scripts/qs/agent_templates/ and SPHarness/scripts/agent_templates/
+# (see render_agents.py). The rendered outputs are never committed — the
+# templates are the tracked source of truth. `.claude/commands/` and
+# `.claude/settings.json` stay tracked (only `agents/*.md` is ignored).
 .claude/agents/*.md
 
 # QS-311: per-worktree GUI phase pin (local, never committed). The trailing
@@ -218,6 +218,17 @@ custom_components/*
 .qs/venv
 # QS-590: the coverage data of the harness tests' full run (scripts/qs/coverage.ini).
 .qs/coverage/
+
+# QS-597: the new pipeline's .sph/, like .qs/ above: settings.json and
+# traces-baseline.json are tracked; the rest is one machine's. review/ holds
+# the review rounds (it carries its own .gitignore too), explain/ the
+# explanation pages, venv the environment SPHarness/scripts/harness_env.py
+# --setup builds, coverage/ the data of its tests' measured run.
+.sph/settings.local.json
+.sph/review/
+.sph/explain/
+.sph/venv
+.sph/coverage/
 
 # pytest-homeassistant (HA 2026.12+): the HA config dir of the test runs —
 # test outputs only (.npy histories, www/, blueprints/).

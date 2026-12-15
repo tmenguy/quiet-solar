@@ -18,7 +18,9 @@ pytestmark = pytest.mark.project_check
 @pytest.mark.parametrize("doc", SIDE_FILES)
 def test_paths_and_flags_named_in_the_side_file_exist(doc: str) -> None:
     text = (PROJECT_ROOT / doc).read_text(encoding="utf-8")
-    assert not [path for path in _PATH_RE.findall(text) if not (PROJECT_ROOT / path).exists()]
+    paths = _PATH_RE.findall(text)
+    assert [path for path in paths if path.startswith("SPHarness/")], "no path found: the scan is broken"
+    assert not [path for path in paths if not (PROJECT_ROOT / path).exists()]
     unknown = set()
     checked = 0
     for script, rest in _CALL_RE.findall(text):

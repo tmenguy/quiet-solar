@@ -2,7 +2,8 @@
 """Quiet Solar's quality gate: the one place tests, lint, type checks and coverage are run.
 
 The harness calls it through its contract, the setting `verify` of
-`.qs/settings.json`, which `scripts/qs/verify.py` runs: `quick` is
+`.qs/settings.json`, which `scripts/qs/verify.py` runs (and the same setting
+of `.sph/settings.json`, which `SPHarness/scripts/verify.py` runs): `quick` is
 `--quick`, `commit` is `--impacted` (after the harness's lane check and
 doc-drift check), `full` the no-argument run, `after_merge`
 `--after-merge`. The project's CI workflow, `pr-quality.yml`, calls its `--ci`
@@ -23,16 +24,17 @@ Modes:
                              of the changed lines (diff-cover), and runs what the
                              change set can break and testmon cannot see: ruff,
                              mypy and translations; after the product tail, it
-                             hands the change set to the harness's own run
+                             hands the change set to each harness's own run
                              (`verify.py --harness-tests --changed`).
     --quick PATH [PATH ...]  The cited test paths (files, directories or node
                              ids) only, no coverage. For iterating on a test.
-                             The `tests/qs` paths go to the harness's own run
-                             (`verify.py --harness-tests PATH...`).
+                             The `tests/qs` and `SPHarness/tests` paths go to
+                             their harness's own run (`verify.py
+                             --harness-tests PATH...`).
     (no argument)            Everything CI checks on the tree, in one process:
                              lint, type check, translations, the product suite
                              at 100% coverage, then the harness tests
-                             through the harness's own run (`verify.py
+                             through each harness's own run (`verify.py
                              --harness-tests`). No shortcut of any kind.
     --ci JOB                 One job of `.github/workflows/pr-quality.yml`:
                              lint, typecheck, shard (with --shard N),
@@ -74,6 +76,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import functools
 import json
 import os
 import re
@@ -92,15 +95,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
+# Resolve paths relative to repo root
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent
 # The harness's modules, found because the harness's directory is put on `sys.path`:
 # the gate's base and the change set (`change_set`), shared helpers
 # (`gate_helpers`). Standard library only, like
 # everything this file imports at load time: two CI jobs run the gate on a
 # bare interpreter.
-# Resolve paths relative to repo root
-SCRIPT_DIR = Path(__file__).resolve().parent
-REPO_ROOT = SCRIPT_DIR.parent
-HARNESS_DIR = SCRIPT_DIR / "qs"
+# Two copies of the harness live in this repository (QS-597): the gate uses the
+# one that called it, whose `verify.py` hands its directory down in
+# `HARNESS_GATE_DIR`. Without it (the old `verify.py`, CI's `--ci` jobs, a run
+# by hand), `scripts/qs`.
+HARNESS_DIR = Path(os.environ.get("HARNESS_GATE_DIR") or SCRIPT_DIR / "qs")
 if str(HARNESS_DIR) not in sys.path:
     sys.path.insert(0, str(HARNESS_DIR))
 
@@ -123,7 +130,13 @@ VENV_PYTHON = str(VENV_BIN / "python") if (VENV_BIN / "python").exists() else sy
 # `tests/test_quality_gate.py` keeps that true); only the coverage requirement
 # stops at the product. An entry ending in `/` is a directory, any other a file.
 PRODUCT_PACKAGE = "custom_components/quiet_solar/"
-LINT_TARGETS = ("custom_components/quiet_solar/", "scripts/", "tests/qs/", "tests/test_quality_gate.py")
+LINT_TARGETS = (
+    "custom_components/quiet_solar/",
+    "scripts/",
+    "SPHarness/",
+    "tests/qs/",
+    "tests/test_quality_gate.py",
+)
 
 
 # diff-cover runs through the interpreter, like ruff and mypy: a CI runner
@@ -387,8 +400,8 @@ _COLLECT_REAP_TIMEOUT_SECONDS = 5.0
 
 
 def _collect_test_count(targets: list[str]) -> int | None:
-    """Return the number of product tests `pytest --collect-only -q` finds under `targets` (`tests/qs` ignored,
-    QS-547).
+    """Return the number of product tests `pytest --collect-only -q` finds under `targets` (the harnesses'
+    tests ignored, QS-547).
 
     QS-290 (S-1): extracted from `_stream_pytest` so ONE probe can serve
     two consumers — the progress denominator AND the xdist-or-serial worker
@@ -418,7 +431,7 @@ def _collect_test_count(targets: list[str]) -> int | None:
     NOT inherit `COVERAGE_CORE` — coverage is inactive during collection,
     and the count must never pay the sysmon tracer's cost.
     """
-    count_cmd = [VENV_PYTHON, "-m", "pytest", "--collect-only", "-q", *targets, _HARNESS_IGNORE]
+    count_cmd = [VENV_PYTHON, "-m", "pytest", "--collect-only", "-q", *targets, *_HARNESS_IGNORES]
     count_proc = subprocess.Popen(
         count_cmd,
         stdout=subprocess.PIPE,
@@ -472,7 +485,7 @@ def _stream_pytest(
     `total_tests` — ONE parameter, three modes:
 
     - `None` → collect the denominator here, against the whole `TESTS_DIR`
-      tree but `tests/qs`. That is the product seed's (`seed_testmon`)
+      tree but the harness tests. That is the product seed's (`seed_testmon`)
       semantics: it really does run every product test.
     - `_LEARN_FROM_STREAM` → unknown; read it off the run's own `[N/M]`
       progress suffix. `_run_impacted_pass` uses this because testmon's
@@ -617,28 +630,53 @@ def _stream_pytest(
     }
 
 
-# QS-547: the harness's tests, `tests/qs`, run in the harness's own run, which
-# never loads the product conftest (`tests/conftest.py`); every product
-# invocation ignores them. QS-590: the gate hands them to the harness's entry
-# point, `verify.py --harness-tests`, and builds no pytest command for them.
-_HARNESS_TESTS = gate_helpers.HARNESS_TESTS
-_HARNESS_IGNORE = f"--ignore={_HARNESS_TESTS}"
-_HARNESS_ENTRY = HARNESS_DIR / "verify.py"
-# QS-569 D7: the failing ids are printed above the hint; it names no command for the whole directory.
-_HARNESS_HINT = f"the harness tests run without the product conftest; {gate_helpers.HARNESS_RERUN_HINT}"
+class _Suite(NamedTuple):
+    """A harness's test suite: its name in the gate's output, the directory of its tests and its `verify.py`,
+    both relative to the repo root."""
+
+    name: str
+    tests: str
+    entry: str
+
+    @property
+    def command(self) -> list[str]:
+        """The harness's own run of its tests; the gate builds no pytest command for them (QS-590)."""
+        return [VENV_PYTHON, str(REPO_ROOT / self.entry), "--harness-tests"]
+
+    @property
+    def hint(self) -> str:
+        """What to do about a failing run. QS-569 D7: the failing ids are printed above it; it names no command for
+        the whole directory."""
+        return (
+            f"the harness tests run without the product conftest; rerun the failing ones: "
+            f"python {self.entry} --quick <their node ids>; debug one: pytest <node id> --confcutdir={self.tests}"
+        )
 
 
-def _split_test_paths(paths: list[str]) -> tuple[list[str], list[str]]:
-    """Route test paths to the product invocation and to the harness one: `(product, harness)`.
+# The harnesses' tests run in their harness's own run, which never loads the product conftest
+# (`tests/conftest.py`, QS-547); every product invocation ignores them. Two pipelines live in this repository
+# (QS-597): which suites there are is the project's knowledge, so the list is the same whichever harness called
+# the gate, and both suites run, in this order.
+_SUITES = (
+    _Suite("harness", "tests/qs", "scripts/qs/verify.py"),
+    _Suite("sph_harness", "SPHarness/tests", "SPHarness/scripts/verify.py"),
+)
+_HARNESS_IGNORES = tuple(f"--ignore={suite.tests}" for suite in _SUITES)
 
-    A path under `tests/qs` (a node id by its file, an absolute path alike)
-    is the harness's. `tests`, `tests/` and `.` cover both: the product side
-    keeps the path (its invocation ignores `tests/qs`) and the harness side
-    gets `tests/qs`. Every other path is the product's. Each side keeps its
-    order, without repeats.
+
+def _split_test_paths(paths: list[str]) -> tuple[list[str], dict[str, list[str]]]:
+    """Route test paths to the product invocation and to each harness's run: `(product, {suite name: paths})`.
+
+    A path under a suite's directory (a node id by its file, an absolute path
+    alike) is that suite's. A directory that holds more goes to each side it
+    covers: `.` to the product and to both suites, `tests` to the product and
+    to `tests/qs`, `SPHarness` to its own suite; the product side keeps the
+    path (its invocation ignores the suites), a suite gets its whole
+    directory. Every other path is the product's. Each side keeps its order,
+    without repeats; a suite with no path is left out.
     """
     product: list[str] = []
-    harness: list[str] = []
+    suites: dict[str, list[str]] = {}
 
     def add(side: list[str], path: str) -> None:
         if path not in side:
@@ -646,19 +684,19 @@ def _split_test_paths(paths: list[str]) -> tuple[list[str], list[str]]:
 
     for raw in paths:
         file_part, sep, node = raw.partition("::")
-        side, canonical = _test_path_side(Path(os.path.normpath(REPO_ROOT / file_part)))
+        in_product, found, canonical = _test_path_sides(Path(os.path.normpath(REPO_ROOT / file_part)))
         # A spelling matched on disk is passed as its canonical path: pytest matches
         # `--ignore`, and the harness's run its conftest cut-off, by spelling (review F-006).
         spelled = raw if canonical is None else f"{canonical}{sep}{node}"
-        if side == "harness":
-            add(harness, spelled)
-        elif side == "both":
+        if in_product:
             add(product, spelled)
-            covered = canonical is not None or Path(file_part).is_absolute()
-            add(harness, str(REPO_ROOT / _HARNESS_TESTS) if covered else _HARNESS_TESTS)
-        else:
-            add(product, raw)
-    return product, harness
+        for suite, covered in found:
+            path = spelled
+            if covered:
+                absolute = canonical is not None or Path(file_part).is_absolute()
+                path = str(REPO_ROOT / suite.tests) if absolute else suite.tests
+            add(suites.setdefault(suite.name, []), path)
+    return product, suites
 
 
 def _same_file(a: Path, b: Path) -> bool:
@@ -668,47 +706,52 @@ def _same_file(a: Path, b: Path) -> bool:
         return False
 
 
-def _test_path_side(absolute: Path) -> tuple[str, Path | None]:
-    """`harness`, `both` (it covers `tests/qs` and more) or `product`, for a normalised absolute test path.
+def _spelled_sides(path: Path) -> tuple[bool, list[tuple[_Suite, bool]]]:
+    """The sides of an absolute `path`, by its spelling: whether the product's run takes it, and the suites that do,
+    each with whether `path` covers the whole suite and more."""
+    for suite in _SUITES:
+        if path.is_relative_to(REPO_ROOT / suite.tests):
+            return False, [(suite, False)]
+    covered = [(suite, True) for suite in _SUITES if (REPO_ROOT / suite.tests).is_relative_to(path)]
+    return not covered or TESTS_DIR.is_relative_to(path), covered
+
+
+def _test_path_sides(absolute: Path) -> tuple[bool, list[tuple[_Suite, bool]], Path | None]:
+    """`_spelled_sides` of a normalised absolute test path, and its canonical path when the disk gave them.
 
     By its spelling under `REPO_ROOT` first; else by what it is on disk, so
     that a spelling `--quick` accepts (it resolves the path: a symlinked
     prefix, another letter case on a case-insensitive volume) is routed as
-    the file it names (review F-006). The second item is the canonical path
-    under `REPO_ROOT` when the side came from the disk, else None.
+    the file it names (review F-006). The last item is the canonical path
+    under `REPO_ROOT` when the sides came from the disk, else None.
     """
-    try:
-        rel = absolute.relative_to(REPO_ROOT).as_posix()
-    except ValueError:
-        rel = None
-    if rel is not None:
-        if rel == _HARNESS_TESTS or rel.startswith(_HARNESS_TESTS + "/"):
-            return "harness", None
-        if rel in (".", "tests"):
-            return "both", None
-    for directory in (REPO_ROOT, TESTS_DIR):
-        if _same_file(absolute, directory):
-            return "both", directory
-    harness_dir = REPO_ROOT / _HARNESS_TESTS
-    for candidate in (absolute, *absolute.parents):
-        if _same_file(candidate, harness_dir):
-            return "harness", harness_dir / absolute.relative_to(candidate)
-    return "product", None
+    in_product, found = _spelled_sides(absolute)
+    if found:
+        return in_product, found, None
+    covering = dict.fromkeys(parent for suite in _SUITES for parent in (REPO_ROOT / suite.tests).parents)
+    for directory in covering:
+        if directory.is_relative_to(REPO_ROOT) and _same_file(absolute, directory):
+            return *_spelled_sides(directory), directory
+    for suite in _SUITES:
+        for candidate in (absolute, *absolute.parents):
+            if _same_file(candidate, REPO_ROOT / suite.tests):
+                return False, [(suite, False)], REPO_ROOT / suite.tests / absolute.relative_to(candidate)
+    return True, [], None
 
 
-def _run_harness_side(paths: list[str]) -> dict:
-    """The harness side of `check_pytest_files`: the harness's own run of `paths`, `verify.py --harness-tests`.
+def _run_suite_side(suite: _Suite, paths: list[str]) -> dict:
+    """A harness side of `check_pytest_files`: the harness's own run of `paths`, `verify.py --harness-tests`.
 
     Captured like a product run, for its failing ids and the joined verdict.
     """
     return _stream_pytest(
-        [VENV_PYTHON, str(_HARNESS_ENTRY), "--harness-tests", *(str(REPO_ROOT / p) for p in paths)],
+        [*suite.command, *(str(REPO_ROOT / p) for p in paths)],
         total_tests=_LEARN_FROM_STREAM,
     )
 
 
 def _run_product_side(paths: list[str]) -> dict:
-    """The product side of `check_pytest_files`: one pytest invocation, which ignores `tests/qs`."""
+    """The product side of `check_pytest_files`: one pytest invocation, which ignores the harnesses' tests."""
     abs_files = [str(REPO_ROOT / f) for f in paths]
     # Narrow the collect-only probe to the cited paths so we don't walk the
     # whole `tests/` tree just to count one file's tests (review-fix #01
@@ -719,7 +762,7 @@ def _run_product_side(paths: list[str]) -> dict:
     # the unknown-count path (`_LEARN_FROM_STREAM` below) able to learn a
     # denominator at all: under the default style pytest prints `[NN%]`, the
     # `[N/M]` shape never appears, and mid-run progress silently vanishes.
-    cmd = [VENV_PYTHON, "-m", "pytest", *abs_files, _HARNESS_IGNORE, "-q", "-o", "console_output_style=count"]
+    cmd = [VENV_PYTHON, "-m", "pytest", *abs_files, *_HARNESS_IGNORES, "-q", "-o", "console_output_style=count"]
     if workers is not None:
         cmd.extend(["-n", workers])
     # An unknown count (`None`) must NOT be forwarded: `_stream_pytest` would
@@ -735,10 +778,10 @@ def check_pytest_files(test_files: list[str]) -> dict:
     Serves `--quick` and the extra tests of `--impacted`.
 
     The paths are split by `_split_test_paths`: the product's run in one
-    invocation, which ignores `tests/qs`; the harness's paths go to the
-    harness's own run, `verify.py --harness-tests <paths>` (QS-547, QS-590).
+    invocation, which ignores the harnesses' tests; each harness's paths go to
+    its own run, `verify.py --harness-tests <paths>` (QS-547, QS-590, QS-597).
     An empty side starts nothing. The verdict is one result: it passes when
-    both sides pass, and a failing side's output and its `failed_ids` are
+    every side passes, and a failing side's output and its `failed_ids` are
     labelled with its side.
 
     Serial fast path: xdist's spin-up (one whole-target collection per
@@ -753,18 +796,17 @@ def check_pytest_files(test_files: list[str]) -> dict:
     if not test_files:
         return {"name": "pytest (no test files changed)", "passed": True, "detail": ""}
 
-    product, harness = _split_test_paths(test_files)
-    sides: list[tuple[str, list[str], Callable[[list[str]], dict]]] = [
-        ("product", product, _run_product_side),
-        ("harness", harness, _run_harness_side),
-    ]
-    results = [(name, run(paths)) for name, paths, run in sides if paths]
-    if len(results) == 1 and results[0][0] == "product":
+    product, harnesses = _split_test_paths(test_files)
+    results: list[tuple[str, dict]] = [("product", _run_product_side(product))] if product else []
+    if not harnesses:
         return results[0][1]
+    suites = [suite for suite in _SUITES if suite.name in harnesses]
+    results += [(suite.name, _run_suite_side(suite, harnesses[suite.name])) for suite in suites]
     failing = [(name, result) for name, result in results if not result["passed"]]
-    # One line per failing side first, the harness's with its hint:
+    # One line per failing side first, a harness's with its hint:
     # `--quick` prints only the first lines of `detail` (review F-008).
-    detail = [f"[{name}] FAIL" + (f" — {_HARNESS_HINT}" if name == "harness" else "") for name, _ in failing]
+    hints = {suite.name: f" — {suite.hint}" for suite in suites}
+    detail = [f"[{name}] FAIL{hints.get(name, '')}" for name, _ in failing]
     stderr: list[str] = []
     failed_ids: list[str] = []
     for name, result in failing:
@@ -1282,7 +1324,7 @@ _CHEAP_TRANSLATIONS_PATHS = frozenset(
 )
 _CHEAP_TRANSLATIONS_PREFIX = "custom_components/quiet_solar/translations/"
 # The top-level directories of `LINT_TARGETS` (`custom_components/`,
-# `scripts/`, `tests/`), derived so the trigger follows the targets: an
+# `scripts/`, `SPHarness/`, `tests/`), derived so the trigger follows the targets: an
 # override config anywhere under one of them moves the verdict, because ruff
 # walks up from each file to the closest config.
 _LINT_TOP_DIRS = tuple(sorted({t.split("/", 1)[0] + "/" for t in LINT_TARGETS}))
@@ -1352,20 +1394,23 @@ def _impacted_cheap_checks(paths: list[str] | None) -> list[str]:
 
 
 # The gate's own sources: this file and the harness's modules it imports, at
-# load time or in a function. The testmon pass leaves `tests/test_quality_gate.py`
+# load time or in a function, in both copies of the harness (QS-597). The testmon pass leaves `tests/test_quality_gate.py`
 # out (it is slow and covers no product line), so a change to any of these
 # runs that file outright.
+_HARNESS_SOURCES = (
+    "targets.py",
+    "change_set.py",
+    "gate_helpers.py",
+    "ci_reconcile_shards.py",
+    "task_names.py",
+    "project_settings.py",
+    "task_base.py",
+    "utils.py",
+)
 _GATE_SOURCES = frozenset(
     {
         "scripts/quality_gate.py",
-        "scripts/qs/targets.py",
-        "scripts/qs/change_set.py",
-        "scripts/qs/gate_helpers.py",
-        "scripts/qs/ci_reconcile_shards.py",
-        "scripts/qs/task_names.py",
-        "scripts/qs/project_settings.py",
-        "scripts/qs/task_base.py",
-        "scripts/qs/utils.py",
+        *(f"{Path(suite.entry).parent.as_posix()}/{name}" for suite in _SUITES for name in _HARNESS_SOURCES),
         "tests/test_quality_gate.py",
     }
 )
@@ -1427,21 +1472,22 @@ def _impacted_extra_tests(paths: list[str] | None) -> list[str]:
         _emit("extra-tests", "PASS")
         return []
     _emit_failed_run("extra-tests", result)
-    _emit("extra-tests", f"rerun: python scripts/qs/verify.py --quick {' '.join(extra)}")
+    _emit("extra-tests", f"rerun: python {os.path.relpath(HARNESS_DIR, REPO_ROOT)}/verify.py --quick {' '.join(extra)}")
     _emit("extra-tests", "FAIL")
     return ["extra_tests"]
 
 
 def _impacted_harness() -> list[str]:
-    """The harness step of `--impacted`, after the product tail; `["harness_tests"]` when it fails.
+    """The harness step of `--impacted`, after the product tail; the names of the failing suites, `<suite>_tests`.
 
-    The harness's own run of the tests the change set calls for, `verify.py
+    Each harness's own run of the tests the change set calls for, `verify.py
     --harness-tests --changed` (QS-590): it selects them, says what it runs
     and why, and prints its rerun line on a failure. Its output is streamed,
-    as the full run's `harness` check streams it.
+    as the full run's `harness` checks stream it. Every suite runs, whatever
+    the earlier one gave.
     """
-    rc = _step("harness", [VENV_PYTHON, str(_HARNESS_ENTRY), "--harness-tests", "--changed"])
-    return ["harness_tests"] if rc else []
+    codes = [(suite.name, _step(suite.name, [*suite.command, "--changed"])) for suite in _SUITES]
+    return [f"{name}_tests" for name, rc in codes if rc]
 
 
 def _with_side_checks(rc: int, failed: list[str]) -> int:
@@ -1644,8 +1690,8 @@ def _build_testmon_cmd() -> list[str]:
         # self-tests (which never cover production code, so the diff-cover
         # verdict is unaffected) and leaves every domain test selectable.
         f"--ignore={TESTS_DIR / 'test_quality_gate.py'}",
-        # QS-547: the harness tests are the harness's own run (`verify.py --harness-tests --changed`, QS-590).
-        _HARNESS_IGNORE,
+        # QS-547: the harness tests are each harness's own run (`verify.py --harness-tests --changed`, QS-590).
+        *_HARNESS_IGNORES,
         f"--cov={SRC_DIR}",
         # QS-278: accumulate coverage across inner-loop runs. testmon
         # reselects 0 tests for a no-op re-run and only an edit's subset for
@@ -1900,7 +1946,7 @@ def check_impacted() -> int:
       (a) is a `.py`/`.pyi`/`.ipynb` under `LINT_TARGETS` (the product and
       every factory Python file: `_in_lint_targets`), or (b) is the `__init__.py` or
       `__init__.pyi` directly in a top-level directory of `LINT_TARGETS`
-      (`custom_components/`, `scripts/`, `tests/`), or (c) is exactly
+      (`custom_components/`, `scripts/`, `SPHarness/`, `tests/`), or (c) is exactly
       `pyproject.toml`, `requirements.txt` or `requirements_test.txt`, or (d)
       has a basename in
       `{pyproject.toml, ruff.toml, .ruff.toml, mypy.ini, .mypy.ini, setup.cfg}`
@@ -2444,13 +2490,13 @@ def seed_testmon(detached: bool = False) -> int:
 
 
 def _build_seed_testmon_cmd() -> list[str]:
-    """The seed's product pytest argv: the whole suite but `tests/qs` under `--testmon`, in parallel when xdist is there.
+    """The seed's product pytest argv: the whole suite but the harness tests under `--testmon`, in parallel when xdist is there.
 
     Unlike `_build_testmon_cmd` it does not ignore
     `tests/test_quality_gate.py`: the baseline covers every test, or a later
     change to the gate would select them all.
     """
-    cmd = [VENV_PYTHON, "-m", "pytest", "--testmon", _HARNESS_IGNORE, "-q"]
+    cmd = [VENV_PYTHON, "-m", "pytest", "--testmon", *_HARNESS_IGNORES, "-q"]
     workers = _pytest_workers()
     if workers is not None:
         cmd.extend(["-n", workers])
@@ -2624,7 +2670,7 @@ def _record_collected_total(artifacts: Path) -> int:
     The aggregate job reconciles the shards' executed tests against it, so
     a shard that silently drops tests is caught.
     """
-    cmd = [VENV_PYTHON, "-m", "pytest", "tests/", _HARNESS_IGNORE, "--collect-only", "-q"]
+    cmd = [VENV_PYTHON, "-m", "pytest", "tests/", *_HARNESS_IGNORES, "--collect-only", "-q"]
     print(f"[collect] $ {shlex.join(cmd)}", flush=True)
     proc = subprocess.run(
         cmd,
@@ -2676,7 +2722,7 @@ def ci_shard(shard: int, artifacts: Path) -> int:
         "-m",
         "pytest",
         "tests/",
-        _HARNESS_IGNORE,
+        *_HARNESS_IGNORES,
         "-n",
         "auto",
         "--splits",
@@ -2716,23 +2762,23 @@ def ci_aggregate(artifacts: Path) -> int:
     return translations or reconcile or coverage
 
 
-def harness_tests() -> int:
-    """The full run's `harness` check: the harness's own run of its tests, `verify.py --harness-tests` (QS-582 D5).
+def suite_tests(suite: _Suite) -> int:
+    """The full run's check of a suite: the harness's own run of its tests, `verify.py --harness-tests` (QS-582 D5).
 
-    The run CI's `Harness tests` job makes, in the environment the gate received: not the suite's `_suite_env()`.
+    The run the harness's CI job makes, in the environment the gate received: not the suite's `_suite_env()`.
     A failure prints the harness's rerun line.
     """
-    return _step("harness", [VENV_PYTHON, str(_HARNESS_ENTRY), "--harness-tests"])
+    return _step(suite.name, suite.command)
 
 
 def full_suite() -> int:
-    """The whole product suite in one pytest run, at 100% coverage; the harness tests are `harness_tests`'s."""
+    """The whole product suite in one pytest run, at 100% coverage; the harness tests are `suite_tests`'s."""
     cmd = [
         VENV_PYTHON,
         "-m",
         "pytest",
         "tests/",
-        _HARNESS_IGNORE,
+        *_HARNESS_IGNORES,
         "-n",
         "auto",
         f"--cov={PRODUCT_PACKAGE.rstrip('/')}",
@@ -2753,7 +2799,7 @@ def full_run() -> int:
         ("typecheck", ci_typecheck),
         ("translations", ci_translations),
         ("tests", full_suite),
-        ("harness", harness_tests),
+        *((suite.name, functools.partial(suite_tests, suite)) for suite in _SUITES),
     ]
     codes = [(name, check()) for name, check in checks]
     failed = [name for name, rc in codes if rc]

@@ -44,7 +44,7 @@ def _worktree(main: Path, issue: int) -> Path:
     return main.parent / f"{main.name}-worktrees" / SAMPLE_NAMES.branch(issue)
 
 
-def _entry(main: Path, issue: int = 42, *, sid: str = "aaaa1111", word: str = "plan", **changes: Any) -> dict:
+def _entry(main: Path, issue: int = 42, *, sid: str = "aaaa1111", word: str = "sph-plan", **changes: Any) -> dict:
     entry = {
         "id": sid,
         "sessionId": f"{sid}-4003-8f18-00aa9692ed24",
@@ -75,11 +75,11 @@ def _ghost_case(case: str, main: Path, tmp_path: Path, monkeypatch: pytest.Monke
     if case == "another name":
         return _entry(main, name="SMP_42 review a b"), main
     if case == "another number":
-        return _entry(main, name="SMP_43 plan a b"), main
+        return _entry(main, name="SMP_43 sph-plan a b"), main
     if case == "a zero-padded directory":  # QS-519: SMP_07 is not the directory of issue 7
         return _entry(main, 7, cwd=str(_worktree(main, 7).with_name("SMP_07"))), main
     if case == "a zero-padded name and directory":
-        return _entry(main, 7, name="SMP_07 plan a b", cwd=str(_worktree(main, 7).with_name("SMP_07"))), main
+        return _entry(main, 7, name="SMP_07 sph-plan a b", cwd=str(_worktree(main, 7).with_name("SMP_07"))), main
     if case == "outside the worktrees":
         return _entry(main, cwd=str(tmp_path / "elsewhere" / "SMP_42")), main
     if case == "worktree exists":
@@ -118,11 +118,11 @@ def test_only_a_pipeline_session_whose_worktree_is_gone_is_removed(
     fake_claude.agents([entry])
     result = _launcher().sweep(given)
     assert _removed(fake_claude) == (["aaaa1111"] if ghost else [])
-    expected = ["Removed a session whose worktree is gone: SMP_42 plan a b (aaaa1111)."] if ghost else []
+    expected = ["Removed a session whose worktree is gone: SMP_42 sph-plan a b (aaaa1111)."] if ghost else []
     assert result == {"lines": expected, "listing_error": None}
 
 
-@pytest.mark.parametrize("name", ["SMP_42 plan", "SMP_42 diag x", "SMP_42 implem y z"])
+@pytest.mark.parametrize("name", ["SMP_42 sph-plan", "SMP_42 sph-diag x", "SMP_42 sph-implem y z"])
 def test_the_name_may_end_after_the_phase_word(main: Path, fake_claude: FakeClaude, name: str) -> None:
     fake_claude.agents([_entry(main, name=name)])
     _launcher().sweep(main)
@@ -131,7 +131,14 @@ def test_the_name_may_end_after_the_phase_word(main: Path, fake_claude: FakeClau
 
 @pytest.mark.parametrize(
     "changes",
-    [{"name": "SMP_42 planning a b"}, {"name": "SMP_x plan a b"}, {"name": None}, {"cwd": None}, {"id": ""}],
+    [
+        {"name": "SMP_42 sph-planning a b"},
+        {"name": "SMP_42 plan a b"},
+        {"name": "SMP_x sph-plan a b"},
+        {"name": None},
+        {"cwd": None},
+        {"id": ""},
+    ],
 )
 def test_an_entry_that_does_not_match_is_left(main: Path, fake_claude: FakeClaude, changes: dict) -> None:
     fake_claude.agents([_entry(main, **changes), "garbage"])
@@ -172,7 +179,7 @@ def test_an_unreadable_listing_removes_nothing(
     assert result["listing_error"] == error
     assert _removed(fake_claude) == []
     [line] = result["lines"]
-    assert line.startswith("SMP_42 implem a b (bbbb2222) was archived on ")
+    assert line.startswith("SMP_42 sph-implem a b (bbbb2222) was archived on ")
 
 
 def test_without_a_main_checkout_nothing_runs(fake_claude: FakeClaude) -> None:
@@ -183,13 +190,13 @@ def test_without_a_main_checkout_nothing_runs(fake_claude: FakeClaude) -> None:
 
 def test_a_failed_removal_is_a_warning_line(main: Path, fake_claude: FakeClaude) -> None:
     """AC-4: the second line of C2, after the removed ones; the other ghosts are still removed."""
-    fake_claude.agents([_entry(main, 42, sid="aaaa1111"), _entry(main, 43, sid="bbbb2222", word="implem")])
+    fake_claude.agents([_entry(main, 42, sid="aaaa1111"), _entry(main, 43, sid="bbbb2222", word="sph-implem")])
     fake_claude.fail_rm("aaaa1111")
     result = _launcher().sweep(main)
     assert sorted(_removed(fake_claude)) == ["aaaa1111", "bbbb2222"]
     assert result["lines"] == [
-        "Removed a session whose worktree is gone: SMP_43 implem a b (bbbb2222).",
-        "Warning: the session SMP_42 plan a b (aaaa1111) could not be removed (error: the removal failed): "
+        "Removed a session whose worktree is gone: SMP_43 sph-implem a b (bbbb2222).",
+        "Warning: the session SMP_42 sph-plan a b (aaaa1111) could not be removed (error: the removal failed): "
         "its worktree is gone; remove it with claude rm aaaa1111.",
     ]
 
@@ -200,8 +207,8 @@ def test_a_removed_session_leaves_the_record(main: Path, fake_claude: FakeClaude
     path = _record_under_tmp / "SMP_42.json"
     record = sessions.empty()
     record["short_name"] = "a b"
-    sessions.add_session(record, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 plan a b")
-    sessions.add_session(record, phase="implement-task", id="bbbb2222", session_id=None, title="SMP_42 implem a b")
+    sessions.add_session(record, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 sph-plan a b")
+    sessions.add_session(record, phase="implement-task", id="bbbb2222", session_id=None, title="SMP_42 sph-implem a b")
     sessions.save(path, record)
     directory = sessions.sessions_dir(main)
     sessions.write_guard_state(directory, "aaaa1111", "connected")
@@ -211,7 +218,9 @@ def test_a_removed_session_leaves_the_record(main: Path, fake_claude: FakeClaude
     _launcher().sweep(main)
     assert sessions.load(path) == {
         "short_name": "a b",
-        "sessions": [{"phase": "implement-task", "id": "bbbb2222", "session_id": None, "title": "SMP_42 implem a b"}],
+        "sessions": [
+            {"phase": "implement-task", "id": "bbbb2222", "session_id": None, "title": "SMP_42 sph-implem a b"}
+        ],
     }
     assert sessions.read_guard_state(directory, "aaaa1111") is None
     assert sessions.read_cleared_session(directory, "aaaa1111") is None
@@ -223,7 +232,9 @@ def test_a_ghost_without_a_record_is_removed_and_creates_no_file(
 ) -> None:
     """AC-5: neither a record nor a lock file is created for it."""
     fake_claude.agents([_entry(main)])
-    assert _launcher().sweep(main)["lines"] == ["Removed a session whose worktree is gone: SMP_42 plan a b (aaaa1111)."]
+    assert _launcher().sweep(main)["lines"] == [
+        "Removed a session whose worktree is gone: SMP_42 sph-plan a b (aaaa1111)."
+    ]
     assert list(_record_under_tmp.iterdir()) == []
 
 
@@ -232,7 +243,9 @@ def test_a_main_checkout_outside_a_repository_still_sweeps(tmp_path: Path, fake_
     main = tmp_path / "repo"
     main.mkdir()
     fake_claude.agents([_entry(main)])
-    assert _launcher().sweep(main)["lines"] == ["Removed a session whose worktree is gone: SMP_42 plan a b (aaaa1111)."]
+    assert _launcher().sweep(main)["lines"] == [
+        "Removed a session whose worktree is gone: SMP_42 sph-plan a b (aaaa1111)."
+    ]
 
 
 # --------------------------------------------------------------------------- #
@@ -255,7 +268,7 @@ def _write_notice(main: Path, **changes: Any) -> dict:
         "issue": 42,
         "id": "bbbb2222",
         "phase": "implement-task",
-        "title": "SMP_42 implem a b",
+        "title": "SMP_42 sph-implem a b",
         "short_name": "a b",
         "worktree": str(_worktree(main, 42)),
     }
@@ -270,7 +283,7 @@ def _record_ids(records: Path, *ids: str) -> None:
     record = sessions.empty()
     record["short_name"] = "a b"
     for sid in ids:
-        sessions.add_session(record, phase="implement-task", id=sid, session_id=None, title=f"SMP_42 implem {sid}")
+        sessions.add_session(record, phase="implement-task", id=sid, session_id=None, title=f"SMP_42 sph-implem {sid}")
     sessions.save(records / "SMP_42.json", record)
 
 
@@ -283,7 +296,7 @@ def test_a_notice_is_printed_once(main: Path, fake_claude: FakeClaude, _record_u
     _write_notice(main, short_name="ghost sessions")
     first = _launcher().sweep(main)["lines"]
     assert first == [
-        "SMP_42 implem a b (bbbb2222) was archived on 2026-12-08 22:02 while its task was running: "
+        "SMP_42 sph-implem a b (bbbb2222) was archived on 2026-12-08 22:02 while its task was running: "
         "the pipeline stopped it and started its removal. To start that phase again: "
         f"python SPHarness/scripts/next_step.py --next-cmd implement-task --work-dir {worktree} --issue 42 "
         "--title 'ghost sessions' --launch"
@@ -298,7 +311,7 @@ def test_a_notice_without_a_short_name_uses_the_title(
     _record_ids(_record_under_tmp, "bbbb2222")
     _write_notice(main, short_name=None)
     [line] = _launcher().sweep(main)["lines"]
-    assert line.endswith("--title 'SMP_42 implem a b' --launch")
+    assert line.endswith("--title 'SMP_42 sph-implem a b' --launch")
 
 
 @pytest.mark.parametrize("record", ["gone", "unreadable", "without the session"])
@@ -349,7 +362,7 @@ def test_a_notice_of_a_task_that_is_gone_has_no_command(
     _record_ids(_record_under_tmp, "bbbb2222")
     _write_notice(main)
     assert _launcher().sweep(main)["lines"] == [
-        "SMP_42 implem a b (bbbb2222) was archived on 2026-12-08 22:02 while its task was running: "
+        "SMP_42 sph-implem a b (bbbb2222) was archived on 2026-12-08 22:02 while its task was running: "
         "the pipeline stopped it and started its removal."
     ]
 
@@ -536,12 +549,14 @@ def test_a_malformed_listing_entry_is_skipped(main: Path, fake_claude: FakeClaud
     """F-012: a name too long for ``int`` or a ``cwd`` with a NUL is skipped; the real ghost is still removed."""
     fake_claude.agents(
         [
-            _entry(main, sid="bbbb2222", name=f"SMP_{'9' * 5000} plan x"),
+            _entry(main, sid="bbbb2222", name=f"SMP_{'9' * 5000} sph-plan x"),
             _entry(main, sid="cccc3333", cwd=str(main.parent / "bad\x00dir" / "SMP_42")),
             _entry(main),
         ]
     )
-    assert _launcher().sweep(main)["lines"] == ["Removed a session whose worktree is gone: SMP_42 plan a b (aaaa1111)."]
+    assert _launcher().sweep(main)["lines"] == [
+        "Removed a session whose worktree is gone: SMP_42 sph-plan a b (aaaa1111)."
+    ]
     assert _removed(fake_claude) == ["aaaa1111"]
 
 

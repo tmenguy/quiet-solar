@@ -31,14 +31,17 @@ TARGETS = ("product", "factory")
 # though their path prefix says otherwise (review CR-1).
 _FACTORY_CARVE_OUTS = frozenset({"tests/test_quality_gate.py"})
 
-# ``SPHarness/tests/`` must be checked before the product ``tests/`` prefix.
+# ``tests/qs/`` must be checked before the product ``tests/`` prefix.
 _FACTORY_PREFIXES = (
+    "SPHarness/",
+    ".sph/",
     "scripts/",
-    "SPHarness/tests/",
     ".claude/",
     ".github/",
-    "SPHarness/docs/",
-    ".sph/",
+    # The project's pages, and the pipeline this one is built beside (QS-597).
+    "docs/workflow/",
+    "tests/qs/",
+    ".qs/",
 )
 
 # Repo-root files that configure the development environment, not the

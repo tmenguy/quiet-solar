@@ -18,7 +18,7 @@ What counts:
   the past-task references ``<prefix>-<digits>`` (counted apart, not
   traces) are taken out of the line (``TaskNames.past_task_reference``).
 
-The pipeline's files are the six parts of :data:`PARTS`, found on disk
+The pipeline's files are the five parts of :data:`PARTS`, found on disk
 under the checked tree, untracked files included; below a part's
 directory, a name that starts with ``.`` is skipped. The settings and the
 baseline are read from that tree (``--root``, by default the repository
@@ -76,14 +76,13 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Part(NamedTuple):
-    """A part of the pipeline: the files whose name matches ``name`` in ``directory`` — at any depth below it
-    when ``deep`` — but the files directly in ``directory`` whose name matches ``excluded``, when it is set."""
+    """A part of the pipeline: the files whose name matches ``name`` in ``directory``, at any depth below it
+    when ``deep``."""
 
     label: str
     directory: str
     name: str
     deep: bool = False
-    excluded: str = ""
 
     def holds(self, path: str) -> bool:
         """``path``, relative and POSIX, is one of this part's files, whether it exists or not."""
@@ -92,8 +91,6 @@ class Part(NamedTuple):
         fixed = self.directory.split("/")
         segments = path.split("/")
         below = segments[len(fixed) :]
-        if self.excluded and len(below) == 1 and fnmatch.fnmatchcase(below[0], self.excluded):
-            return False
         return (
             segments[: len(fixed)] == fixed
             and bool(below)
@@ -104,19 +101,11 @@ class Part(NamedTuple):
 
 
 PARTS = (
-    Part("SPHarness/scripts/**/*.py", "SPHarness/scripts", "*.py", deep=True),
-    Part("SPHarness/scripts/agent_templates/*.j2", "SPHarness/scripts/agent_templates", "*.j2"),
-    Part("SPHarness/scripts/worktree-setup.sh", "scripts", "worktree-setup.sh"),
-    Part("SPHarness/tests/**/*.py", "SPHarness/tests", "*.py", deep=True),
-    Part(
-        "SPHarness/docs/**/*.md",
-        "SPHarness/docs",
-        "*.md",
-        deep=True,
-        # The project's pages (QS-582 D6, D8): `project-rules.md`, `project-context.md` and any other it adds.
-        excluded="project-*.md",
-    ),
-    Part(".claude/commands/*.md", ".claude/commands", "*.md"),
+    Part("SPHarness/**/*.py", "SPHarness", "*.py", deep=True),
+    Part("SPHarness/**/*.j2", "SPHarness", "*.j2", deep=True),
+    Part("SPHarness/**/*.sh", "SPHarness", "*.sh", deep=True),
+    Part("SPHarness/**/*.md", "SPHarness", "*.md", deep=True),
+    Part(".claude/commands/sph-*.md", ".claude/commands", "sph-*.md"),
 )
 
 

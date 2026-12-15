@@ -1,7 +1,9 @@
 #!/bin/bash
 # Quiet Solar's worktree step (QS-579): what a fresh task worktree takes from
-# the main checkout. scripts/worktree-setup.sh runs it, named by the setting
-# worktree_step of .qs/settings.json, right after `git worktree add`:
+# the main checkout. Each pipeline's setup script (scripts/worktree-setup.sh,
+# SPHarness/scripts/worktree-setup.sh) runs it, named by the setting
+# worktree_step of its settings (.qs/settings.json, .sph/settings.json),
+# right after `git worktree add`:
 #
 # Usage: scripts/worktree-step.sh <main checkout> <worktree>
 #
@@ -22,6 +24,18 @@ if [ -d "${MAIN_DIR}/venv" ]; then
     ln -s "${MAIN_DIR}/venv" "${WORKTREE_DIR}/venv"
     echo "Symlinked venv"
 fi
+
+# The environments of the two pipelines (QS-597). The setup script that runs
+# this step has linked its own; without the other one, that pipeline's hooks
+# would print an error at every shell command of the worktree, and the gate,
+# which runs both pipelines' tests, could not run its suite.
+for env in .qs/venv .sph/venv; do
+    if [ -d "${MAIN_DIR}/${env}" ] && [ ! -e "${WORKTREE_DIR}/${env}" ] && [ ! -L "${WORKTREE_DIR}/${env}" ]; then
+        mkdir -p "$(dirname "${WORKTREE_DIR}/${env}")"
+        ln -s "${MAIN_DIR}/${env}" "${WORKTREE_DIR}/${env}"
+        echo "Symlinked ${env}"
+    fi
+done
 
 # Symlink config contents
 # config/ may already exist as a directory (git creates it for tracked files like configuration.yaml).

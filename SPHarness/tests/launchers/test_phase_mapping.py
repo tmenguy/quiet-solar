@@ -168,16 +168,16 @@ def test_every_phase_has_a_word() -> None:
 
     assert set(PHASE_WORD) == set(PHASE_TO_AGENT)
     assert PHASE_WORD == {
-        "setup-task": "setup",
-        "create-plan": "plan",
-        "diagnose-task": "diag",
-        "implement-task": "implem",
-        "implement-setup-task": "implem",
-        "finish-task": "finish",
-        "release": "release",
+        "setup-task": "sph-setup",
+        "create-plan": "sph-plan",
+        "diagnose-task": "sph-diag",
+        "implement-task": "sph-implem",
+        "implement-setup-task": "sph-implem",
+        "finish-task": "sph-finish",
+        "release": "sph-release",
     }
-    assert phase_word("/implement-setup-task") == "implem"
-    assert phase_word("create-plan") == "plan"
+    assert phase_word("/implement-setup-task") == "sph-implem"
+    assert phase_word("create-plan") == "sph-plan"
 
 
 def test_phase_word_refuses_an_unknown_phase() -> None:

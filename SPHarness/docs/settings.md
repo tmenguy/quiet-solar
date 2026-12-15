@@ -302,8 +302,10 @@ commands ([quality-gate.md](quality-gate.md), "The contract").
     prints nothing and does nothing.
 - **`python`**: a command whose first element is exactly `python` runs
   under the interpreter that runs `verify.py`; any other runs as given.
-  Commands run from the root of the tree; their exit code is
-  `verify.py`'s.
+  Commands run from the root of the tree, with the directory of the
+  `verify.py` that runs them in `HARNESS_GATE_DIR`
+  ([quality-gate.md](quality-gate.md), "The contract"); their exit code
+  is `verify.py`'s.
 - **Where it is read**: in the tracked `.sph/settings.json` only — the
   key is **refused in `.sph/settings.local.json`**, with an error that
   names that file — of **the tree `verify.py` checks**, the repository

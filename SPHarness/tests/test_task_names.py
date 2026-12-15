@@ -36,6 +36,8 @@ from launchers.sessions import SESSIONS_DIR_ENV  # type: ignore[import-not-found
 # variable's exemption run under the default prefix's names, whose prefix that variable holds.
 PINNED_NAMES = SAMPLE_NAMES
 DEFAULT_NAMES = _task_names_at_collection.TaskNames(_task_names_at_collection.PROJECT_PREFIX)
+# A project whose prefix the session variable's name holds: the one case its exemption serves.
+VARIABLE_NAMES = _task_names_at_collection.TaskNames("SPH")
 
 
 def guard_names(root: Path) -> Any:
@@ -100,7 +102,7 @@ def test_the_project_names_are_todays() -> None:
     assert names.plan_review_path(519) == "docs/stories/SMP-519.plan-review.md"
     assert names.review_dir(519) == ".sph/review/SMP-519"
     assert names.subject(519, "a title") == "SMP-519: a title"
-    assert names.session_name(519, "plan", "split names") == "SMP_519 plan split names"
+    assert names.session_name(519, "sph-plan", "split names") == "SMP_519 sph-plan split names"
     assert names.sessions_record(519) == "SMP_519.json"
     assert names.slice_opening(2, 519) == "Slice 2 of SMP-519"
     assert names.followup_opening(519) == "Follow-up of SMP-519"
@@ -124,7 +126,7 @@ def test_another_prefix_gives_every_name_with_it() -> None:
         names.plan_review_path(7),
         names.review_dir(7),
         names.subject(7, "x"),
-        names.session_name(7, "plan", "short"),
+        names.session_name(7, "sph-plan", "short"),
         names.sessions_record(7),
         names.slice_opening(1, 7),
         names.followup_opening(7),
@@ -168,8 +170,8 @@ def test_another_prefix_reads_back_its_own_names_only() -> None:
     assert names.issue_from_branch("SMP_7") is None
     assert names.issue_from_dir("ZZ_7") == 7
     assert names.issue_from_dir("SMP_7") is None
-    assert names.parse_session("ZZ_7 plan short") == (7, "plan")
-    assert names.parse_session("SMP_7 plan short") is None
+    assert names.parse_session("ZZ_7 sph-plan short") == (7, "sph-plan")
+    assert names.parse_session("SMP_7 sph-plan short") is None
 
 
 def test_the_prefix_is_escaped_in_the_patterns() -> None:
@@ -205,16 +207,16 @@ def test_a_name_that_is_not_a_task_gives_none(name: str) -> None:
     names = _tn().names()
     assert names.issue_from_branch(name) is None
     assert names.issue_from_dir(name) is None
-    assert names.parse_session(name + " plan x") is None
+    assert names.parse_session(name + " sph-plan x") is None
 
 
 @pytest.mark.parametrize(
     ("name", "parsed"),
     [
-        ("SMP_466 plan launch agents", (466, "plan")),
-        ("SMP_466 implem", (466, "implem")),
-        ("SMP_466 implem ", (466, "implem")),
-        ("SMP_466 implem anything at all — here", (466, "implem")),
+        ("SMP_466 sph-plan launch agents", (466, "sph-plan")),
+        ("SMP_466 sph-implem", (466, "sph-implem")),
+        ("SMP_466 sph-implem ", (466, "sph-implem")),
+        ("SMP_466 sph-implem anything at all — here", (466, "sph-implem")),
     ],
 )
 def test_a_session_name_gives_its_issue_and_phase_word(name: str, parsed: tuple[int, str]) -> None:
@@ -222,14 +224,15 @@ def test_a_session_name_gives_its_issue_and_phase_word(name: str, parsed: tuple[
 
 
 @pytest.mark.parametrize(
-    "name", ["SMP_466", "SMP_466 ", "SMP_466  plan", "SMP_466x plan", "my SMP_466 plan", "SMP_466\tplan"]
+    "name",
+    ["SMP_466", "SMP_466 ", "SMP_466  sph-plan", "SMP_466x sph-plan", "my SMP_466 sph-plan", "SMP_466\tsph-plan"],
 )
 def test_a_session_name_that_is_not_a_tasks_gives_none(name: str) -> None:
     assert _tn().names().parse_session(name) is None
 
 
 def test_a_session_name_with_too_many_digits_gives_none() -> None:
-    assert _tn().names().parse_session("SMP_" + "9" * 5000 + " plan x") is None
+    assert _tn().names().parse_session("SMP_" + "9" * 5000 + " sph-plan x") is None
 
 
 # --------------------------------------------------------------------------- #
@@ -484,22 +487,21 @@ def test_the_script_guard_sees_what_it_must(tmp_path: Path, source: str, offends
     assert bool(script_offences(path, PINNED_NAMES)) is offends
 
 
-@pytest.mark.default_prefix_values
 @pytest.mark.parametrize(
     ("source", "offends"),
     [
         ("# reads SPH_SESSIONS_DIR\nx = 1", False),
         ('x = "SPH_SESSIONS_DIR"', False),
         ('x = "SPH_SESSIONS_DIRECTORY"', True),
-        ("MY_QS_SESSIONS_DIR = 1", True),
+        ("MY_SPH_SESSIONS_DIR = 1", True),
         ('x = os.environ["SPH_SESSIONS_DIR"]', False),
     ],
 )
 def test_the_script_guard_exempts_the_session_variable(tmp_path: Path, source: str, offends: bool) -> None:
-    """<prefix>-556 D8: the variable's name holds the default prefix, so these rows run under its names."""
+    """The variable's name holds the prefix ``SPH``, so these rows run under its names."""
     path = tmp_path / "some_script.py"
     path.write_text(source + "\n", encoding="utf-8")
-    assert bool(script_offences(path, DEFAULT_NAMES)) is offends
+    assert bool(script_offences(path, VARIABLE_NAMES)) is offends
 
 
 def test_the_script_guard_lets_render_agents_read_the_prefix(tmp_path: Path) -> None:
@@ -560,17 +562,16 @@ def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
     assert bool(template_offences(text, PINNED_NAMES)) is offends
 
 
-@pytest.mark.default_prefix_values
 @pytest.mark.parametrize(
     ("text", "offends"),
     [
         ("{# reads SPH_SESSIONS_DIR #}", False),
-        ("{# review_QS_SESSIONS_DIR #}", True),
+        ("{# review_SPH_SESSIONS_DIR #}", True),
     ],
 )
 def test_the_template_guard_exempts_the_session_variable(text: str, offends: bool) -> None:
-    """<prefix>-556 D8: the variable's name holds the default prefix, so these rows run under its names."""
-    assert bool(template_offences(text, DEFAULT_NAMES)) is offends
+    """The variable's name holds the prefix ``SPH``, so these rows run under its names."""
+    assert bool(template_offences(text, VARIABLE_NAMES)) is offends
 
 
 @pytest.mark.parametrize(
@@ -601,7 +602,6 @@ def test_the_shell_guard_sees_what_it_must(text: str, offends: bool) -> None:
     assert bool(shell_offences(text, PINNED_NAMES)) is offends
 
 
-@pytest.mark.default_prefix_values
 @pytest.mark.parametrize(
     ("text", "offends"),
     [
@@ -611,8 +611,8 @@ def test_the_shell_guard_sees_what_it_must(text: str, offends: bool) -> None:
     ],
 )
 def test_the_shell_guard_exempts_the_session_variable(text: str, offends: bool) -> None:
-    """<prefix>-556 D8: the variable's name holds the default prefix, so these rows run under its names."""
-    assert bool(shell_offences(text, DEFAULT_NAMES)) is offends
+    """The variable's name holds the prefix ``SPH``, so these rows run under its names."""
+    assert bool(shell_offences(text, VARIABLE_NAMES)) is offends
 
 
 # --------------------------------------------------------------------------- #
@@ -649,7 +649,7 @@ def zz_repo(git_main: Path) -> Path:
 
 @pytest.mark.real_task_names
 @pytest.mark.parametrize("content", [None, {"worktrees_dir": "../wt"}])
-def test_no_file_or_no_key_gives_the_qs_names(git_main: Path, content: Any) -> None:
+def test_no_file_or_no_key_gives_the_default_names(git_main: Path, content: Any) -> None:
     if content is not None:
         write_settings(git_main, content)
     assert _tn().names(git_main).prefix == _tn().PROJECT_PREFIX
@@ -673,14 +673,14 @@ def test_main_runs_no_git_command(zz_repo: Path, monkeypatch: pytest.MonkeyPatch
 
 
 @pytest.mark.real_task_names
-def test_a_directory_in_no_repository_gives_the_qs_names(tmp_path: Path) -> None:
+def test_a_directory_in_no_repository_gives_the_default_names(tmp_path: Path) -> None:
     plain = tmp_path / "plain"
     plain.mkdir()
     assert _tn().names(plain).prefix == _tn().PROJECT_PREFIX
 
 
 @pytest.mark.real_task_names
-def test_git_that_cannot_run_gives_the_qs_names(zz_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_git_that_cannot_run_gives_the_default_names(zz_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def no_git(*_a: Any, **_k: Any) -> Any:
         raise FileNotFoundError("git")
 
@@ -737,7 +737,7 @@ def test_the_first_call_sets_the_processs_project(
 
 
 @pytest.mark.real_task_names
-def test_a_first_call_outside_any_repository_sets_qs(zz_repo: Path, tmp_path: Path) -> None:
+def test_a_first_call_outside_any_repository_sets_the_default_prefix(zz_repo: Path, tmp_path: Path) -> None:
     plain = tmp_path / "plain"
     plain.mkdir()
     assert _tn().names(plain).prefix == _tn().PROJECT_PREFIX
@@ -879,7 +879,7 @@ def test_the_main_guard_sees_what_it_must(tmp_path: Path, source: str, offends: 
     assert bool(require_names_offences(path)) is offends
 
 
-def test_the_fixture_answers_qs_without_reads(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_the_fixture_answers_the_sample_without_reads(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _no_git(monkeypatch)
     assert _tn().names(tmp_path / "anything").prefix == "SMP"
     assert _tn().names(main=tmp_path).prefix == "SMP"

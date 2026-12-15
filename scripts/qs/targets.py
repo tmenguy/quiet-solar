@@ -39,6 +39,9 @@ _FACTORY_PREFIXES = (
     ".github/",
     "docs/workflow/",
     ".qs/",
+    # The pipeline built beside this one (QS-597).
+    "SPHarness/",
+    ".sph/",
 )
 
 # Repo-root files that configure the development environment, not the

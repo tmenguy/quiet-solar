@@ -193,10 +193,12 @@ def test_the_sweep_lines_follow_the_launch_text(
 ) -> None:
     """AC-8: with and without ``--launch``, the lines follow the launch text after a blank line."""
     seen: list = []
-    _sweep_returns(monkeypatch, ["Removed a session whose worktree is gone: SMP_9 plan x (aaaa1111).", "second"], seen)
+    _sweep_returns(
+        monkeypatch, ["Removed a session whose worktree is gone: SMP_9 sph-plan x (aaaa1111).", "second"], seen
+    )
     out = _main_with(monkeypatch, capsys, _repo(tmp_path), *(["--launch"] if launch else []))
     assert out["message"] == (
-        "LAUNCH TEXT\n\nRemoved a session whose worktree is gone: SMP_9 plan x (aaaa1111).\nsecond"
+        "LAUNCH TEXT\n\nRemoved a session whose worktree is gone: SMP_9 sph-plan x (aaaa1111).\nsecond"
     )
     assert len(seen) == 1
 

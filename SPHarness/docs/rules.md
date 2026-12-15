@@ -21,7 +21,8 @@ each rule, under the same heading, is in
 
 ## Sources of truth
 
-- `CLAUDE.md` and `docs/` are the only durable context. Never write
+- `CLAUDE.md`, `docs/` and `SPHarness/docs/` are the only durable
+  context. Never write
   Claude Code auto-memory for this project: it lives on one machine and
   nobody reviews it.
 - A task is GitHub issue `#<N>`, branch `<prefix>_<N>`, worktree
@@ -39,8 +40,8 @@ each rule, under the same heading, is in
   agent template and no shell script writes the prefix: they take their
   names from that module, or from the render variables
   ([agent-templates.md](agent-templates.md)). The gate enforces it on
-  every line of a script under `SPHarness/scripts/`, of an agent template and
-  of `SPHarness/scripts/worktree-setup.sh` — code, strings, docstrings and
+  every line of a script under `SPHarness/scripts/`, of an agent template
+  and of `SPHarness/scripts/worktree-setup.sh` — code, strings, docstrings and
   comments alike (`SPHarness/tests/test_task_names_project.py`, with the prefix of the
   tree it checks): a standalone `<prefix>`, one no ASCII letter or digit
   touches, is flagged, and so is, in a script, a read of
@@ -69,8 +70,8 @@ each rule, under the same heading, is in
   prefix (`PROJECT_PREFIX` of `task_names.py`) reaches a rendered agent.
   So a template writes a past-task reference of the default prefix
   only inside a Jinja comment.
-  (Lowercase `qs` in paths is no trace: the ratchet's
-  prefix match is case-sensitive.)
+  (The prefix in lower case is no trace: the ratchet's match is
+  case-sensitive.)
 - No script under `SPHarness/scripts/` (but `project_settings.py`, its one
   home), no agent template and not `SPHarness/scripts/worktree-setup.sh` names the
   base branch:
@@ -86,13 +87,11 @@ each rule, under the same heading, is in
   the word `main` ("the main checkout" stays allowed).
 - No pipeline file gains a trace of the project: a term of the setting
   `project_terms` or the prefix outside a past-task reference, in the
-  six parts the ratchet counts (`SPHarness/scripts/project_traces.py`,
-  [quality-gate.md](quality-gate.md)). The project's pages, the files
-  directly in `SPHarness/docs/` whose name matches `project-*.md`
-  (`project-rules.md`, `project-context.md` and any other the project
-  adds), are the project's and the ratchet skips them; a
-  `project-*.md` deeper down is the method's. A change that removes traces
-  lowers the baseline (`--lower`); a raise is a hand edit of
+  five parts the ratchet counts (`SPHarness/scripts/project_traces.py`,
+  [quality-gate.md](quality-gate.md)). The project's pages,
+  `docs/workflow/project-*.md` (`project-rules.md`, `project-context.md`
+  and any other the project adds), are the project's, outside those
+  parts. A change that removes traces lowers the baseline (`--lower`); a raise is a hand edit of
   `.sph/traces-baseline.json`, its reason in the commit message. The rule
   is the method's; only the word list is the project's.
 - How such a file writes about a task name, from now on (no existing

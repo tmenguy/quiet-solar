@@ -928,7 +928,7 @@ def test_setup_prints_no_hand_off_text(
 
     def claude(cmd: list[str], **_k: Any) -> subprocess.CompletedProcess[str]:
         if cmd[1] == "--bg":
-            return subprocess.CompletedProcess(cmd, 0, "backgrounded · abcd1234 · SMP_42 plan a b\n", "")
+            return subprocess.CompletedProcess(cmd, 0, "backgrounded · abcd1234 · SMP_42 sph-plan a b\n", "")
         return subprocess.CompletedProcess(cmd, 0, "[]", "")
 
     before = set(Path(tempfile.gettempdir()).glob("sph_launch_*"))
@@ -947,7 +947,7 @@ def test_setup_prints_no_hand_off_text(
     assert out["agent"] == "sph-create-plan"
     assert out["phase_agent_pinned"] is False  # no agent file in the fake worktree
     assert out["phase_model"]
-    assert 'Started "SMP_42 plan a b" (session abcd1234).' in out["message"]
+    assert 'Started "SMP_42 sph-plan a b" (session abcd1234).' in out["message"]
     assert set(Path(tempfile.gettempdir()).glob("sph_launch_*")) == before
     assert json.loads((_records / "SMP_42.json").read_text())["sessions"][0]["id"] == "abcd1234"
 
@@ -995,7 +995,7 @@ def test_a_new_worktree_forgets_the_sessions_of_an_earlier_setup(
 
     old = sessions.empty()
     old["short_name"] = "old name"
-    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 plan old name")
+    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 sph-plan old name")
     sessions.save(_records / "SMP_42.json", old)
     github.add(42, labels=_TASK)
     _worktree_setup(monkeypatch, tmp_path)
@@ -1005,7 +1005,7 @@ def test_a_new_worktree_forgets_the_sessions_of_an_earlier_setup(
     message = json.loads(capsys.readouterr().out)["message"]
     assert (
         "  Warning:   an earlier setup of #42 left a session that may still run: "
-        "SMP_42 plan old name (claude rm aaaa1111)"
+        "SMP_42 sph-plan old name (claude rm aaaa1111)"
     ) in message
 
 
@@ -1015,7 +1015,7 @@ def test_a_branch_only_setup_keeps_the_record(
     from launchers import sessions
 
     old = sessions.empty()
-    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 plan x")
+    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 sph-plan x")
     sessions.save(_records / "SMP_42.json", old)
     github.add(42, labels=_TASK)
     _main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
@@ -1031,7 +1031,7 @@ def test_a_setup_rerun_on_an_existing_worktree_keeps_its_sessions(
     from launchers import sessions
 
     live = sessions.empty()
-    sessions.add_session(live, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 plan a b")
+    sessions.add_session(live, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 sph-plan a b")
     sessions.save(_records / "SMP_42.json", live)
     github.add(42, labels=_TASK)
     kept = f"Worktree {tmp_path}/SMP_42 already set up on SMP_42 tracking origin/SMP_42.\n"
@@ -1050,7 +1050,7 @@ def test_a_rebuilt_worktree_forgets_the_sessions_of_an_earlier_setup(
     from launchers import sessions
 
     old = sessions.empty()
-    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 plan old")
+    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 sph-plan old")
     sessions.save(_records / "SMP_42.json", old)
     github.add(42, labels=_TASK)
     rebuilt = (
@@ -1063,7 +1063,7 @@ def test_a_rebuilt_worktree_forgets_the_sessions_of_an_earlier_setup(
     assert json.loads((_records / "SMP_42.json").read_text())["sessions"] == []
     message = json.loads(capsys.readouterr().out)["message"]
     assert (
-        "  Warning:   an earlier setup of #42 left a session that may still run: SMP_42 plan old (claude rm aaaa1111)"
+        "  Warning:   an earlier setup of #42 left a session that may still run: SMP_42 sph-plan old (claude rm aaaa1111)"
     ) in message
 
 
@@ -1087,7 +1087,7 @@ def test_a_failed_worktree_setup_forgets_the_sessions_only_when_the_worktree_was
 
     old = sessions.empty()
     old["short_name"] = "old name"
-    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 plan old")
+    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 sph-plan old")
     sessions.save(_records / "SMP_42.json", old)
     github.add(42, labels=_TASK)
     work_dir = _worktree_setup(monkeypatch, tmp_path, stdout="Error: git push failed\n", returncode=1)
@@ -1107,7 +1107,7 @@ def test_a_failed_worktree_setup_forgets_the_sessions_only_when_the_worktree_was
     out = json.loads(capsys.readouterr().out)
     assert out["error"] == "Worktree setup failed"
     record = json.loads((_records / "SMP_42.json").read_text())
-    warning = "an earlier setup of #42 left a session that may still run: SMP_42 plan old (claude rm aaaa1111)"
+    warning = "an earlier setup of #42 left a session that may still run: SMP_42 sph-plan old (claude rm aaaa1111)"
     if state in ("worktree", "unreadable"):
         assert record == old
         assert "earlier setup" not in out["detail"]
@@ -1148,7 +1148,7 @@ def test_a_failed_setup_that_rebuilt_an_existing_worktree_forgets_the_sessions(
     from launchers import sessions
 
     old = sessions.empty()
-    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 plan old")
+    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 sph-plan old")
     sessions.save(_records / "SMP_42.json", old)
     github.add(42, labels=_TASK)
     work_dir = _worktree_setup(monkeypatch, tmp_path, stdout=stdout + "Error: git push failed\n", returncode=1)
@@ -1205,7 +1205,7 @@ def test_the_stale_sessions_are_named_when_the_render_fails(
     import utils
 
     old = sessions.empty()
-    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 plan old")
+    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 sph-plan old")
     sessions.save(_records / "SMP_42.json", old)
     github.add(42, labels=_TASK)
     _worktree_setup(monkeypatch, tmp_path)
@@ -1216,7 +1216,9 @@ def test_the_stale_sessions_are_named_when_the_render_fails(
     with pytest.raises(SystemExit):
         setup_task.main()
     detail = json.loads(capsys.readouterr().out)["detail"]
-    assert "an earlier setup of #42 left a session that may still run: SMP_42 plan old (claude rm aaaa1111)" in detail
+    assert (
+        "an earlier setup of #42 left a session that may still run: SMP_42 sph-plan old (claude rm aaaa1111)" in detail
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1227,7 +1229,7 @@ def test_the_stale_sessions_are_named_when_the_render_fails(
 def _old_session(tmp_path: Any) -> dict:
     """A session of an earlier setup of #42, whose worktree (under the main checkout ``tmp_path``) was removed."""
     worktree = tmp_path.parent / f"{tmp_path.name}-worktrees" / "SMP_42"
-    return {"id": "aaaa1111", "kind": "background", "name": "SMP_42 plan old name", "cwd": str(worktree)}
+    return {"id": "aaaa1111", "kind": "background", "name": "SMP_42 sph-plan old name", "cwd": str(worktree)}
 
 
 def _claude_listing(entries: Any, seen: list[list[str]]):
@@ -1266,7 +1268,7 @@ def test_setup_sweeps_before_the_worktree_is_created(
     _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "a b"])
     assert order[:3] == ["claude agents", "claude rm", "worktree-setup.sh"]
     message = json.loads(capsys.readouterr().out)["message"]
-    assert "\n  Sessions:  Removed a session whose worktree is gone: SMP_42 plan old name (aaaa1111).\n" in message
+    assert "\n  Sessions:  Removed a session whose worktree is gone: SMP_42 sph-plan old name (aaaa1111).\n" in message
 
 
 def test_a_branch_only_setup_sweeps_too(
@@ -1287,7 +1289,7 @@ def test_an_earlier_session_is_removed_and_not_warned_about(
 
     old = sessions.empty()
     old["short_name"] = "old name"
-    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 plan old name")
+    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 sph-plan old name")
     sessions.save(_records / "SMP_42.json", old)
     github.add(42, labels=_TASK)
     seen: list[list[str]] = []
@@ -1297,7 +1299,7 @@ def test_an_earlier_session_is_removed_and_not_warned_about(
     assert json.loads((_records / "SMP_42.json").read_text()) == {"short_name": "new name", "sessions": []}
     message = json.loads(capsys.readouterr().out)["message"]
     assert "may still run" not in message
-    assert "Sessions:  Removed a session whose worktree is gone: SMP_42 plan old name (aaaa1111)." in message
+    assert "Sessions:  Removed a session whose worktree is gone: SMP_42 sph-plan old name (aaaa1111)." in message
 
 
 def test_a_failed_render_still_shows_the_sweep_lines(
@@ -1319,7 +1321,7 @@ def test_a_failed_render_still_shows_the_sweep_lines(
     with pytest.raises(SystemExit):
         setup_task.main()
     detail = json.loads(capsys.readouterr().out)["detail"]
-    assert detail.endswith("\nSessions: Removed a session whose worktree is gone: SMP_42 plan old name (aaaa1111).")
+    assert detail.endswith("\nSessions: Removed a session whose worktree is gone: SMP_42 sph-plan old name (aaaa1111).")
 
 
 @pytest.mark.parametrize("failure", ["branch", "worktree"])
@@ -1358,7 +1360,7 @@ def test_the_other_failures_show_the_sweep_lines(
     out = json.loads(capsys.readouterr().out)
     assert out["error"] == ("Failed to create branch" if failure == "branch" else "Worktree setup failed")
     assert out["detail"].endswith(
-        "\nSessions: Removed a session whose worktree is gone: SMP_42 plan old name (aaaa1111)."
+        "\nSessions: Removed a session whose worktree is gone: SMP_42 sph-plan old name (aaaa1111)."
     )
 
 
@@ -1799,7 +1801,7 @@ def test_another_prefix_names_every_part_of_the_setup(
     def claude(cmd: list[str], **_k: Any) -> subprocess.CompletedProcess[str]:
         if cmd[1] == "--bg":
             launched.append(list(cmd))
-            return subprocess.CompletedProcess(cmd, 0, "backgrounded · abcd1234 · ZZ_42 plan a b\n", "")
+            return subprocess.CompletedProcess(cmd, 0, "backgrounded · abcd1234 · ZZ_42 sph-plan a b\n", "")
         return subprocess.CompletedProcess(cmd, 0, "[]", "")
 
     github.add(42, labels=_TASK)
@@ -1820,8 +1822,8 @@ def test_another_prefix_names_every_part_of_the_setup(
     ]
     assert out["branch"] == "ZZ_42"
     assert out["worktree_path"].endswith("ZZ_42")
-    assert any("ZZ_42 plan a b" in arg for arg in launched[0])
-    assert json.loads((_records / "ZZ_42.json").read_text())["sessions"][0]["title"] == "ZZ_42 plan a b"
+    assert any("ZZ_42 sph-plan a b" in arg for arg in launched[0])
+    assert json.loads((_records / "ZZ_42.json").read_text())["sessions"][0]["title"] == "ZZ_42 sph-plan a b"
     assert leaked_prefixes(raw, exempt=True) == []
 
 

@@ -1,7 +1,7 @@
-"""This installation's rule files: the method's rules and the project's, and the ``CLAUDE.md`` that imports them.
+"""This installation's rule files: the method's rules and the project's, and the ``CLAUDE.md`` that names the method.
 
 Split from ``test_rule_files.py`` (QS-547 D6): these tests read
-``SPHarness/docs/`` and ``CLAUDE.md``.
+``SPHarness/docs/``, the project's pages and ``CLAUDE.md``.
 """
 
 from __future__ import annotations
@@ -10,13 +10,13 @@ import pytest
 
 from SPHarness.tests._paths import PROJECT_ROOT
 from SPHarness.tests.agents._rendered import agents_dir, collapsed
-from SPHarness.tests.agents.test_rule_files import _headings, _imports, _sections
+from SPHarness.tests.agents.test_rule_files import _headings, _sections
 
 pytestmark = pytest.mark.project_check
 
 WORKFLOW = PROJECT_ROOT / "SPHarness" / "docs"
 RULES = WORKFLOW / "rules.md"
-PROJECT_RULES = WORKFLOW / "project-rules.md"
+PROJECT_RULES = PROJECT_ROOT / "docs" / "workflow" / "project-rules.md"
 METHOD_HEADINGS = [
     "Sources of truth",
     "Lanes",
@@ -28,7 +28,7 @@ METHOD_HEADINGS = [
     "Commits",
 ]
 EXCEPT = "(except `SPHarness/docs/method.md`)"
-AS_CODE = "the root `CLAUDE.md` and the page it imports, `SPHarness/docs/method.md`"
+AS_CODE = "the root `CLAUDE.md` and `SPHarness/docs/method.md`"
 
 
 def test_the_method_rules_have_their_headings_and_open_on_the_project_part() -> None:
@@ -36,7 +36,7 @@ def test_the_method_rules_have_their_headings_and_open_on_the_project_part() -> 
     text = RULES.read_text(encoding="utf-8")
     assert _headings(RULES) == METHOD_HEADINGS
     opening = text.split("\n## ", 1)[0]
-    assert "[project-rules.md](project-rules.md)" in opening
+    assert "[project-rules.md](../../docs/workflow/project-rules.md)" in opening
     assert "| [overview.md](overview.md) |" in opening  # the on-demand table
 
 
@@ -51,19 +51,22 @@ def test_each_project_section_points_to_the_method_section() -> None:
     for heading, body in project:
         if heading == "Product rules":
             continue
-        first = body.strip().split("\n", 1)[0]
-        assert first == f'The method\'s rule: [rules.md](rules.md) "{heading}".', heading
+        pointer = " ".join(body.strip().split("\n\n", 1)[0].split())
+        assert f'[SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) "{heading}"' in pointer, heading
         assert heading in method, heading
 
 
-def test_claude_md_imports_the_method_page() -> None:
-    """Contracts: the import line stands on its own, outside any code block."""
+def test_claude_md_sends_the_harness_sessions_to_the_method_page() -> None:
+    """QS-597 D9: ``CLAUDE.md`` names the sessions of this harness and the page they follow, in one paragraph."""
     text = (PROJECT_ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    assert _imports(text) == ["SPHarness/docs/method.md"]
+    [paragraph] = [collapsed(part) for part in text.split("\n\n") if "SPHarness/docs/method.md" in part]
+    assert "`sph-*` agent" in paragraph
+    assert "`/sph-*` command" in paragraph
+    assert "[SPHarness/docs/method.md](SPHarness/docs/method.md)" in paragraph
     assert (WORKFLOW / "method.md").read_text(encoding="utf-8").startswith("# The development method\n")
 
 
-def test_the_imported_page_is_code_for_the_reviewers() -> None:
+def test_the_method_page_is_code_for_the_reviewers() -> None:
     """AC-11: every definition of agent text excepts ``method.md``; it is code next to ``CLAUDE.md``."""
     expected = {
         "sph-review-correctness-hunter": (2, True),

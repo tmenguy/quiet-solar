@@ -1,42 +1,38 @@
-"""This installation's ``pytest.ini`` keeps a bare ``pytest`` off ``SPHarness/tests``, and lets the harness run through.
+"""A bare ``pytest`` collects the project's tests alone, and the harness's run takes the harness's own settings.
 
-QS-547 D16, AC-12: ``addopts`` holds ``--ignore=SPHarness/tests``, so a bare
-``pytest`` or ``pytest tests/`` from the repository root never collects the
-harness tests under the product conftest. ``--ignore`` does not apply to a path
-named on the command line: the gate's harness invocation, which names
-``SPHarness/tests`` with ``--confcutdir=SPHarness/tests``, still collects them. Each run happens in a
-scratch tree that holds a copy of this installation's ``pytest.ini`` and two
-stub tests, so the harness run never collects the product suite.
+The project's ``pytest.ini`` names ``tests`` in ``testpaths``: a bare
+``pytest`` from the repository root never collects the harness's tests under
+the project's settings. The harness's run names ``SPHarness/pytest.ini`` and
+keeps the repository's root as pytest's root directory (QS-597 D7), so its
+node ids start with ``SPHarness/tests/`` and no option of the project's
+``pytest.ini`` applies. Each run happens in a scratch tree that holds a copy
+of both files and two stub tests.
 """
 
 from __future__ import annotations
 
-import configparser
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+import gate_helpers  # type: ignore[import-not-found]
 import pytest
 
 from SPHarness.tests._paths import PROJECT_ROOT
 
 pytestmark = pytest.mark.project_check
 
-_IGNORE = "--ignore=SPHarness/tests"
-
-
-def _addopts() -> list[str]:
-    parser = configparser.ConfigParser(inline_comment_prefixes=None, comment_prefixes=("#", ";"))
-    parser.read(PROJECT_ROOT / "pytest.ini", encoding="utf-8")
-    return parser["pytest"]["addopts"].split()
+_HARNESS_RUN = [gate_helpers.HARNESS_TESTS, *gate_helpers.HARNESS_SETTINGS, gate_helpers.HARNESS_CONFCUTDIR]
 
 
 @pytest.fixture
 def scratch(tmp_path: Path) -> Path:
-    shutil.copyfile(PROJECT_ROOT / "pytest.ini", tmp_path / "pytest.ini")
-    (tmp_path / "SPHarness" / "tests").mkdir(parents=True)
+    for name in ("tests", "SPHarness/tests"):
+        (tmp_path / name).mkdir(parents=True)
+    for name in ("pytest.ini", "SPHarness/pytest.ini"):
+        shutil.copyfile(PROJECT_ROOT / name, tmp_path / name)
     (tmp_path / "tests" / "test_b.py").write_text("def test_b():\n    pass\n", encoding="utf-8")
     (tmp_path / "SPHarness" / "tests" / "test_a.py").write_text("def test_a():\n    pass\n", encoding="utf-8")
     return tmp_path
@@ -56,16 +52,15 @@ def _collect(root: Path, *args: str) -> list[str]:
     return sorted(line for line in result.stdout.splitlines() if "::" in line)
 
 
-def test_the_ini_ignores_the_harness_tests() -> None:
-    assert _IGNORE in _addopts()
+def test_a_bare_run_collects_no_harness_test(scratch: Path) -> None:
+    assert _collect(scratch) == ["tests/test_b.py::test_b"]
 
 
-def test_the_explicit_harness_run_collects_as_without_the_ignore(scratch: Path) -> None:
-    without = " ".join(option for option in _addopts() if option != _IGNORE)
-    expected = ["SPHarness/tests/test_a.py::test_a"]
-    assert _collect(scratch, "SPHarness/tests", "--confcutdir=SPHarness/tests") == expected
-    assert _collect(scratch, "SPHarness/tests", "--confcutdir=SPHarness/tests", "-o", f"addopts={without}") == expected
+def test_the_harness_run_collects_its_tests_from_the_root(scratch: Path) -> None:
+    assert _collect(scratch, *_HARNESS_RUN) == ["SPHarness/tests/test_a.py::test_a"]
 
 
-def test_a_bare_run_of_tests_collects_no_harness_test(scratch: Path) -> None:
-    assert _collect(scratch, "tests/") == ["tests/test_b.py::test_b"]
+def test_the_harness_run_reads_no_option_of_the_projects(scratch: Path) -> None:
+    """The project's ``pytest.ini`` may name options the harness's environment does not know."""
+    (scratch / "pytest.ini").write_text("[pytest]\naddopts = --no-such-option\n", encoding="utf-8")
+    assert _collect(scratch, *_HARNESS_RUN) == ["SPHarness/tests/test_a.py::test_a"]

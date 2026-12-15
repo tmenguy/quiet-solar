@@ -26,10 +26,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements_test.txt
 
-      # The full run's `harness` check runs the harness's tests on the
-      # harness's environment, .qs/venv (QS-589).
+      # The full run runs both harnesses' tests, each on its harness's
+      # environment: .qs/venv (QS-589) and .sph/venv (QS-597).
       - name: Set up the harness's environment
         run: python scripts/qs/harness_env.py --setup
+
+      - name: Set up the SPHarness environment
+        run: python SPHarness/scripts/harness_env.py --setup
 
       # Lint, type check, translations and the whole suite at 100%
       # coverage: the project's full run, through the harness's contract

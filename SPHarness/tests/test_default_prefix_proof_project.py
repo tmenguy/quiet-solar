@@ -1,16 +1,14 @@
 """The proof: a script that writes the default prefix where it should read the settings fails a test (QS-557).
 
-For each of six parts, a copy of the harness (``SPHarness/scripts/``,
-``SPHarness/scripts/worktree-setup.sh``, ``SPHarness/tests/``, this installation's
-``pytest.ini`` and an empty ``tests/__init__.py``) has one script changed to
+For each of six parts, a copy of the harness (its scripts, its tests, its
+package's ``__init__.py`` and its ``pytest.ini``) has one script changed to
 write ``task_names.PROJECT_PREFIX``; the part's test modules run on it in a
 nested pytest that stops at its first failure. The failed test then runs on
 an unchanged copy, where it must pass: the failure comes from the change,
 not from a broken copy.
 
-Marked ``project_check``: the nested runs use this installation's
-``pytest.ini`` (markers, ``--strict-markers``, ``pythonpath``), a file
-outside the harness's trees. The module writes no default prefix: every
+Marked ``project_check``: the copy takes ``SPHarness/__init__.py`` and
+``SPHarness/pytest.ini``, two files outside the harness's scripts and tests. The module writes no default prefix: every
 change is built from ``task_names.PROJECT_PREFIX``. Each part names its
 script by its path in a string constant, so a change to that script selects
 this module in ``--impacted`` (the subprocess closure).
@@ -28,9 +26,9 @@ from pathlib import Path
 
 import pytest
 import task_names  # type: ignore[import-not-found]
-from gate_helpers import failed_id_lines  # type: ignore[import-not-found]
+from gate_helpers import HARNESS_CONFCUTDIR, HARNESS_SETTINGS, failed_id_lines  # type: ignore[import-not-found]
 
-from SPHarness.tests._paths import HARNESS_SCRIPTS, HARNESS_TESTS, PROJECT_ROOT, WORKTREE_SETUP
+from SPHarness.tests._paths import HARNESS_SCRIPTS, HARNESS_TESTS, PROJECT_ROOT
 
 pytestmark = pytest.mark.project_check
 
@@ -108,13 +106,12 @@ def _failed_ids(stdout: str) -> list[str]:
 
 
 def _copy(root: Path) -> Path:
-    """The harness, copied under ``root`` (no ``__pycache__``), with this installation's ``pytest.ini``."""
+    """The harness, copied under ``root`` (no ``__pycache__``, no docs)."""
     skip = shutil.ignore_patterns("__pycache__", ".pytest_cache")
     shutil.copytree(HARNESS_SCRIPTS, root / "SPHarness" / "scripts", ignore=skip)
-    shutil.copy2(WORKTREE_SETUP, root / "scripts" / WORKTREE_SETUP.name)
     shutil.copytree(HARNESS_TESTS, root / "SPHarness" / "tests", ignore=skip)
-    (root / "tests" / "__init__.py").write_text("", encoding="utf-8")
-    shutil.copy2(PROJECT_ROOT / "pytest.ini", root / "pytest.ini")
+    for name in ("__init__.py", "pytest.ini"):
+        shutil.copy2(PROJECT_ROOT / "SPHarness" / name, root / "SPHarness" / name)
     return root
 
 
@@ -124,7 +121,12 @@ def _run(root: Path, targets: list[str]) -> subprocess.CompletedProcess[str]:
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     command = [sys.executable, "-m", "pytest", *targets, "-x", "-q", "-rf", "-p", "no:cacheprovider"]
     return subprocess.run(
-        [*command, "--confcutdir=SPHarness/tests"], cwd=root, env=env, capture_output=True, text=True, check=False
+        [*command, *HARNESS_SETTINGS, HARNESS_CONFCUTDIR],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
 
 

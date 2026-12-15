@@ -3586,7 +3586,11 @@ def test_text_only_reads_the_changed_paths(led: Ledger, mod: ModuleType) -> None
     assert mod._text_only(ctx, "0" * 40, base, empty=True) is False
     doc = _commit(led.repo, "docs/é x.md", "text\n")  # a path git would quote
     assert mod._text_only(ctx, base, doc) is True
-    assert mod.TEXT_PREFIXES == ("docs/", "SPHarness/scripts/agent_templates/")  # review fix F-001: no test folder
+    assert mod.TEXT_PREFIXES == (
+        "docs/",
+        "SPHarness/docs/",
+        "SPHarness/scripts/agent_templates/",
+    )  # review fix F-001: no test folder
     assert mod._text_only(ctx, doc, _commit(led.repo, _PINNING_TEST, "assert True\n")) is False
     doc = _head(led.repo)
     _commit(led.repo, LEDGER_REL, "{}\n")  # the ledger is excluded, here as everywhere
@@ -3598,7 +3602,7 @@ def test_text_only_reads_the_changed_paths(led: Ledger, mod: ModuleType) -> None
 
 
 def test_text_only_counts_the_imported_page_as_code(led: Ledger, mod: ModuleType) -> None:
-    """QS-546 AC-13: ``SPHarness/docs/method.md``, which ``CLAUDE.md`` imports, is code; other docs stay text."""
+    """QS-546 AC-13: ``SPHarness/docs/method.md``, the method page, is code; other docs stay text."""
     ctx = mod._Ctx(led.repo, ISSUE, PROTECTED)
     assert mod.CODE_UNDER_TEXT == ("SPHarness/docs/method.md",)
     base = _head(led.repo)

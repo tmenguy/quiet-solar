@@ -25,12 +25,11 @@ pytestmark = pytest.mark.real_task_names
 BASELINE = ".sph/traces-baseline.json"
 TERMS = ["acme", "Big Corp"]
 PARTS = [
-    "SPHarness/scripts/**/*.py",
-    "SPHarness/scripts/agent_templates/*.j2",
-    "SPHarness/scripts/worktree-setup.sh",
-    "SPHarness/tests/**/*.py",
-    "SPHarness/docs/**/*.md",
-    ".claude/commands/*.md",
+    "SPHarness/**/*.py",
+    "SPHarness/**/*.j2",
+    "SPHarness/**/*.sh",
+    "SPHarness/**/*.md",
+    ".claude/commands/sph-*.md",
 ]
 
 
@@ -260,14 +259,14 @@ def test_lower_with_json_gives_the_state_after_the_write(tree: Path, capsys: pyt
 
 def test_lower_writes_an_absent_baseline(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
     put(tree, "SPHarness/scripts/a.py", "acme\n")
-    put(tree, ".claude/commands/x.md", "Big Corp, acme\n")
+    put(tree, ".claude/commands/sph-x.md", "Big Corp, acme\n")
     code, out, _ = run(tree, capsys, "--lower")
     assert code == 0
     assert "baseline written: 2 files\n" in out
     assert "no baseline:" not in out
     assert "not in the baseline" not in out
     assert json.loads((tree / BASELINE).read_text(encoding="utf-8")) == {
-        ".claude/commands/x.md": 2,
+        ".claude/commands/sph-x.md": 2,
         "SPHarness/scripts/a.py": 1,
     }
 
@@ -335,7 +334,7 @@ def test_a_past_task_reference_is_counted_apart(tree: Path, capsys: pytest.Captu
     _, data = run_json(tree, capsys)
     assert data["past_task_references"] == 2
     assert data["prefix"] == 1
-    assert data["parts"]["SPHarness/scripts/**/*.py"]["past_task_references"] == 2
+    assert data["parts"]["SPHarness/**/*.py"]["past_task_references"] == 2
 
 
 def test_a_two_word_term_across_lines_counts_once_on_its_first_line(
@@ -361,7 +360,7 @@ def test_terms_are_counted_independently(tmp_path: Path, capsys: pytest.CaptureF
     ]
 
 
-def test_the_pipeline_files_are_the_six_parts(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_pipeline_files_are_the_five_parts(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
     read = [
         "SPHarness/scripts/a.py",
         "SPHarness/scripts/sub/deep/b.py",
@@ -370,17 +369,18 @@ def test_the_pipeline_files_are_the_six_parts(tree: Path, capsys: pytest.Capture
         "SPHarness/tests/sub/c.py",
         "SPHarness/docs/d.md",
         "SPHarness/docs/lanes/e.md",
-        # QS-582 D6, D8: the project's pages are the `project-*.md` directly in SPHarness/docs, no deeper.
-        "SPHarness/docs/lanes/project-e.md",
-        "SPHarness/docs/project.md",
-        "SPHarness/docs/settings.md",
-        ".claude/commands/x.md",
+        "SPHarness/README.md",
+        "SPHarness/__init__.py",
+        "SPHarness/scripts/agent_templates/sub/t.j2",
+        "SPHarness/scripts/other.sh",
+        ".claude/commands/sph-x.md",
     ]
     skipped = [
         "SPHarness/scripts/a.txt",
         "SPHarness/scripts/.hidden/f.py",
         "SPHarness/scripts/.f.py",
-        "SPHarness/scripts/agent_templates/sub/t.j2",
+        "SPHarness/pytest.ini",
+        "SPHarness/tests/data/a.json",
         "scripts/other.sh",
         "scripts/x.py",
         "SPHarness/tests/c.txt",
@@ -388,13 +388,13 @@ def test_the_pipeline_files_are_the_six_parts(tree: Path, capsys: pytest.Capture
         "SPHarness/docs/.y/z.md",
         "SPHarness/docs/.z.md",
         "SPHarness/docs/a.txt",
+        # QS-582 D6, D8: the project's pages are the project's.
         "docs/workflow/project-rules.md",
-        "docs/workflow/project-context.md",
-        "docs/workflow/project-quality-gate.md",
-        "docs/workflow/project-anything.md",
         "docs/other.md",
-        ".claude/commands/.x.md",
-        ".claude/commands/sub/x.md",
+        ".sph/x.py",
+        ".claude/commands/x.md",
+        ".claude/commands/.sph-x.md",
+        ".claude/commands/sub/sph-x.md",
         ".claude/agents/x.md",
     ]
     for path in read + skipped:
@@ -402,12 +402,11 @@ def test_the_pipeline_files_are_the_six_parts(tree: Path, capsys: pytest.Capture
     code, data = run_json(tree, capsys)
     assert sorted(item["path"] for item in data["new_files"]) == sorted(read)
     assert {label: part["files"] for label, part in data["parts"].items()} == {
-        "SPHarness/scripts/**/*.py": 2,
-        "SPHarness/scripts/agent_templates/*.j2": 1,
-        "SPHarness/scripts/worktree-setup.sh": 1,
-        "SPHarness/tests/**/*.py": 1,
-        "SPHarness/docs/**/*.md": 5,
-        ".claude/commands/*.md": 1,
+        "SPHarness/**/*.py": 4,
+        "SPHarness/**/*.j2": 2,
+        "SPHarness/**/*.sh": 2,
+        "SPHarness/**/*.md": 3,
+        ".claude/commands/sph-*.md": 1,
     }
     put_baseline(tree, {path: 1 for path in read})
     assert run(tree, capsys)[0] == 0
@@ -511,15 +510,15 @@ def test_an_unreadable_directory_stops(tree: Path, capsys: pytest.CaptureFixture
 
 def test_a_part_under_an_unsearchable_parent_stops(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Review F-011 reopened: a part directory that cannot be looked at is not a missing one."""
-    put(tree, "SPHarness/tests/a.py", "acme\n")
-    path = put_baseline(tree, {"SPHarness/tests/a.py": 1})
+    put(tree, ".claude/commands/sph-a.md", "acme\n")
+    path = put_baseline(tree, {".claude/commands/sph-a.md": 1})
     before = path.read_bytes()
-    parent = tree / "tests"
+    parent = tree / ".claude"
     parent.chmod(0)
     try:
         if os.access(parent, os.X_OK):
             pytest.skip("this user searches any directory")
-        _assert_stop(*run(tree, capsys, "--lower"), "unreadable directory", "SPHarness/tests")
+        _assert_stop(*run(tree, capsys, "--lower"), "unreadable directory", ".claude/commands")
         assert path.read_bytes() == before
     finally:
         parent.chmod(0o755)
@@ -555,7 +554,7 @@ def test_a_name_that_is_no_regular_file_is_not_read(tree: Path, capsys: pytest.C
     os.mkfifo(tree / "SPHarness" / "scripts" / "pipe.py")
     put_baseline(tree, {"SPHarness/scripts/a.py": 1})
     code, data = run_json(tree, capsys)
-    assert (code, data["parts"]["SPHarness/scripts/**/*.py"]["files"]) == (0, 1)
+    assert (code, data["parts"]["SPHarness/**/*.py"]["files"]) == (0, 1)
 
 
 def test_a_missing_part_directory_is_no_error(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -614,17 +613,15 @@ def test_the_baseline_gets_the_mode_of_a_plain_file(tree: Path, capsys: pytest.C
         '{"SPHarness/scripts/a.py": "1"}',
         '{"SPHarness/scripts/a.py": null}',
         '{"SPHarness/docs/.y/z.md": 1}',
-        '{".claude/commands/sub/x.md": 1}',
+        '{".claude/commands/x.md": 1}',
+        '{".claude/commands/sub/sph-x.md": 1}',
         '{"./SPHarness/scripts/x.py": 1}',
         '{"/SPHarness/scripts/x.py": 1}',
         '{"SPHarness/scripts/../scripts/x.py": 1}',
         '{"SPHarness/scripts//x.py": 1}',
         '{"SPHarness/scripts\\\\x.py": 1}',
         '{"SPHarness/scripts/x.txt": 1}',
-        '{"SPHarness/scripts/agent_templates/sub/t.j2": 1}',
         '{"docs/workflow/project-rules.md": 1}',
-        '{"docs/workflow/project-context.md": 1}',
-        '{"docs/workflow/project-quality-gate.md": 1}',
         '{"SPHarness/scripts/worktree-setup.sh/x": 1}',
         '{"": 1}',
         "[" * 100_000 + "]" * 100_000,
@@ -679,8 +676,7 @@ def test_the_json_object(tree: Path, capsys: pytest.CaptureFixture[str]) -> None
             label: {"files": 0, "files_with_traces": 0, "traces": 0, "past_task_references": 0} for label in PARTS
         }
         | {
-            "SPHarness/scripts/**/*.py": {"files": 2, "files_with_traces": 1, "traces": 3, "past_task_references": 1},
-            "SPHarness/tests/**/*.py": {"files": 1, "files_with_traces": 1, "traces": 1, "past_task_references": 0},
+            "SPHarness/**/*.py": {"files": 3, "files_with_traces": 2, "traces": 4, "past_task_references": 1},
         },
         "baseline_found": True,
         "rises": [
@@ -705,12 +701,11 @@ def test_the_text_summary(tree: Path, capsys: pytest.CaptureFixture[str]) -> Non
     code, out, _ = run(tree, capsys)
     assert code == 0
     assert out.splitlines() == [
-        "SPHarness/scripts/**/*.py: 1 files, 3 traces in 1 files, 1 past-task references",
-        "SPHarness/scripts/agent_templates/*.j2: 0 files, 0 traces in 0 files, 0 past-task references",
-        "SPHarness/scripts/worktree-setup.sh: 0 files, 0 traces in 0 files, 0 past-task references",
-        "SPHarness/tests/**/*.py: 1 files, 1 traces in 1 files, 0 past-task references",
-        "SPHarness/docs/**/*.md: 0 files, 0 traces in 0 files, 0 past-task references",
-        ".claude/commands/*.md: 0 files, 0 traces in 0 files, 0 past-task references",
+        "SPHarness/**/*.py: 2 files, 4 traces in 2 files, 1 past-task references",
+        "SPHarness/**/*.j2: 0 files, 0 traces in 0 files, 0 past-task references",
+        "SPHarness/**/*.sh: 0 files, 0 traces in 0 files, 0 past-task references",
+        "SPHarness/**/*.md: 0 files, 0 traces in 0 files, 0 past-task references",
+        ".claude/commands/sph-*.md: 0 files, 0 traces in 0 files, 0 past-task references",
         "prefix: 1 traces",
         "term acme: 2 traces",
         "term Big Corp: 1 traces",
@@ -726,7 +721,7 @@ def test_the_text_order(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert code == 0
     lines = out.splitlines()
     assert lines[0] == "baseline lowered: 2 files changed"
-    assert lines[1].startswith("SPHarness/scripts/**/*.py:")
+    assert lines[1].startswith("SPHarness/**/*.py:")
     put(tree, "SPHarness/scripts/c.py", "acme\n")
     put(tree, "SPHarness/scripts/b.py", "acme\n")
     code, out, _ = run(tree, capsys)
@@ -736,7 +731,7 @@ def test_the_text_order(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
         "  SPHarness/scripts/c.py:1: [acme] acme",
         "note: SPHarness/scripts/b.py: 1 traces, baseline 2; run python SPHarness/scripts/project_traces.py --lower",
     ]
-    assert lines[3].startswith("SPHarness/scripts/**/*.py:")
+    assert lines[3].startswith("SPHarness/**/*.py:")
 
 
 def test_the_help_runs(capsys: pytest.CaptureFixture[str]) -> None:

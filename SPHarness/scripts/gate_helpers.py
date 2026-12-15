@@ -5,9 +5,9 @@
   to the files it can load; the project-check guard of the harness tests
   reads imports with them.
 - :func:`failed_id_lines` reads the failing tests from pytest's output.
-- :data:`HARNESS_CODE`, :data:`HARNESS_TESTS` and :data:`HARNESS_CONFCUTDIR`:
-  where the harness's code and its tests live, and the flag that keeps a project's conftest out of their
-  pytest run; :data:`HARNESS_RERUN_HINT`: how to rerun and debug the failing
+- :data:`HARNESS_CODE`, :data:`HARNESS_TESTS`, :data:`HARNESS_CONFCUTDIR` and :data:`HARNESS_SETTINGS`:
+  where the harness's code and its tests live, and the flags that keep a project's conftest and its
+  ``pytest.ini`` out of their pytest run; :data:`HARNESS_RERUN_HINT`: how to rerun and debug the failing
   ones. ``verify.py --harness-tests`` and a project's gate use them.
 
 The harness's tests import them from here, never from a project's gate.
@@ -24,6 +24,9 @@ HARNESS_CODE = "SPHarness/scripts"
 # The harness's tests, and their pytest run's cut-off: pytest loads a conftest only from `--confcutdir` down.
 HARNESS_TESTS = "SPHarness/tests"
 HARNESS_CONFCUTDIR = f"--confcutdir={HARNESS_TESTS}"
+# The harness's own pytest settings, read in place of the project's; the root directory stays the tree's root, where
+# the run starts, so that a node id reads `SPHarness/tests/…`.
+HARNESS_SETTINGS = ("-c", "SPHarness/pytest.ini", "--rootdir=.")
 # The failing ids are printed above it; it names no command for the whole directory.
 HARNESS_RERUN_HINT = (
     "rerun the failing ones: python SPHarness/scripts/verify.py --quick <their node ids>; "

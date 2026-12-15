@@ -6,10 +6,8 @@ outside an exempt region fails when it writes:
 
 - the default prefix ``task_names.PROJECT_PREFIX`` where no ASCII letter or
   digit touches it (``TaskNames.standalone_prefix``, case-sensitive), once
-  the past-task references (``TaskNames.past_task_reference``) and the
-  harness's environment variables (the prefix, ``_``, an uppercase ASCII
-  letter, then uppercase letters, digits or ``_``, as a whole identifier)
-  are taken out of the line;
+  the past-task references (``TaskNames.past_task_reference``) are taken
+  out of the line;
 - one of the product terms of :data:`_TERMS`, as ``project_traces.term_pattern``
   matches it (any ASCII case, not touched by an ASCII letter or digit).
 
@@ -30,7 +28,6 @@ harness's hard-coded values, and it writes each product term once, in
 from __future__ import annotations
 
 import ast
-import re
 from pathlib import Path
 
 import project_traces  # type: ignore[import-not-found]
@@ -92,9 +89,7 @@ class _Literals:
 
     def __init__(self) -> None:
         names = task_names.TaskNames(task_names.PROJECT_PREFIX)
-        prefix = re.escape(names.prefix)
         self.reference = names.past_task_reference()
-        self.variable = re.compile(rf"(?<![A-Za-z0-9_]){prefix}_[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])")
         self.standalone = names.standalone_prefix()
         self.terms = [project_traces.term_pattern(term) for term in _TERMS]
 
@@ -102,8 +97,7 @@ class _Literals:
         """``line`` writes the default prefix or a product term."""
         if any(pattern.search(line) for pattern in self.terms):
             return True
-        rest = self.variable.sub(" ", self.reference.sub(" ", line))
-        return self.standalone.search(rest) is not None
+        return self.standalone.search(self.reference.sub(" ", line)) is not None
 
 
 def module_offences(source: str, *, helper: bool, literals: _Literals | None = None) -> list[tuple[int, str]]:
@@ -164,9 +158,8 @@ _FLAGGED_PREFIX = {
     "the prefix quoted": f'x = "{_P}"',
     "a branch glob": f"x = '{_P}_*'",
     "a git identity": f"x = '{_P} Test'",
-    "a variable the prefix does not start": f"x = 'MY_{_P}_SESSIONS_DIR'",
+    "a variable the prefix starts": f"x = '{_P}_SESSIONS_DIR'",
     "a reference in brackets": f"x = '[{_P}-17]'",
-    "a variable in mixed case": f"x = '{_P}_Sessions'",
 }
 
 _ALLOWED_PREFIX = {
@@ -185,8 +178,6 @@ _ALLOWED_PREFIX = {
     "a reference before : ": f"x = 1  # {_P}-17: done",
     "a reference before a dot and a space": f"x = 1  # in {_P}-17. Then",
     "a reference before a dot at the end": f"x = 1  # in {_P}-17.",
-    "the sessions variable": f"x = '{_P}_SESSIONS_DIR'",
-    "a fake variable": f"x = '{_P}_FAKE_GH_LOG'",
     "a class the prefix starts": f"x = {_P}DataHandler",
     "the lowercase prefix": f"x = '{_P.lower()}'",
     "the sample's branch": "x = 'SMP_17'",
@@ -300,8 +291,8 @@ def test_a_helper_that_declares_the_mark_is_not_exempt(tmp_path: Path, name: str
     assert check(root) == [f"{name}:6: return {_LEAK}"]
 
 
-def test_a_helper_may_write_a_past_task_and_a_variable(tmp_path: Path) -> None:
-    root = _tree(tmp_path, {"_helper.py": f"# after {_P}-17\nX = '{_P}_SESSIONS_DIR'\n"})
+def test_a_helper_may_write_a_past_task(tmp_path: Path) -> None:
+    root = _tree(tmp_path, {"_helper.py": f"# after {_P}-17\nX = 1\n"})
     assert check(root) == []
 
 

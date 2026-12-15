@@ -30,7 +30,7 @@ def _callers() -> list[Path]:
         for path in sorted(HARNESS_SCRIPTS.rglob("*"))
         if path.is_file() and "__pycache__" not in path.parts and path.suffix in (".py", ".j2", ".md", ".sh")
     ]
-    commands = sorted((PROJECT_ROOT / ".claude" / "commands").glob("*.md"))
+    commands = sorted((PROJECT_ROOT / ".claude" / "commands").glob("sph-*.md"))
     return [
         *scripts,
         *commands,

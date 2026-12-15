@@ -5,9 +5,9 @@ a Markdown link to one would dangle on a fresh clone. The tracked source of
 truth is a template under ``SPHarness/scripts/agent_templates/``; docs must link
 there (or not at all).
 
-This scans ``SPHarness/docs/**``, ``docs/agents/**`` and ``CLAUDE.md`` for
-Markdown link targets pointing at ``.claude/agents/*.md`` and fails on any
-hit.
+This scans ``SPHarness/docs/**``, ``docs/agents/**``, the project's pages and
+``CLAUDE.md`` for Markdown link targets pointing at ``.claude/agents/*.md``
+and fails on any hit.
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ def _scanned_files() -> list[Path]:
     files: list[Path] = [PROJECT_ROOT / "CLAUDE.md"]
     for root in ("SPHarness/docs", "docs/agents"):
         files.extend(sorted((PROJECT_ROOT / root).rglob("*.md")))
+    files.extend(sorted((PROJECT_ROOT / "docs/workflow").glob("project-*.md")))
     return [f for f in files if f.is_file()]
 
 

@@ -38,13 +38,14 @@ Modes, exactly one per call:
   committed change set, for CI; ``--branch`` names the task branch on CI's
   detached checkout.
 - ``--harness-tests`` — the harness's tests in their own pytest run
-  (``--confcutdir=SPHarness/tests``: the project's conftest never loads), with
+  (``--confcutdir=SPHarness/tests``: the project's conftest never loads; ``-c
+  SPHarness/pytest.ini``: the harness's own settings, not the project's), with
   ``-n auto``: every run of them, the harness's own command, not a setting of
   the project's, run with the environment variables this script received.
   Its exit code is pytest's, and a failed run ends on the line that says how
   to rerun the failing tests. Three selections:
 
-  - no path: all of ``SPHarness/tests``, measured — for CI's ``Harness tests`` job
+  - no path: all of ``SPHarness/tests``, measured — for CI's ``SPH Harness tests`` job
     and the project's full run. It measures ``SPHarness/scripts``, child processes
     included, with the settings of ``SPHarness/scripts/coverage.ini``; after a green
     run it reads the total, rounded down to two decimals, and holds it
@@ -64,6 +65,10 @@ interpreter, ``<tree>/.sph/venv/bin/python`` (``harness_env.py``): with none,
 ``--doc-drift`` and ``--harness-tests`` print the missing-environment message
 and exit 2 (QS-589 D11). ``--lane-check`` needs no package and runs on the
 running interpreter.
+
+A command of the setting ``verify`` gets this script's own directory, absolute,
+in the environment variable ``HARNESS_GATE_DIR``: the project's gate uses the
+copy of the harness that called it.
 
 A command whose first element is ``python`` runs under the interpreter
 running this script; any other runs as given. Commands run from the root
@@ -104,6 +109,7 @@ CHECKER = HARNESS_DIR / "check_doc_drift.py"
 # The harness's tests run without the project's conftest: pytest loads one only from `--confcutdir` down.
 HARNESS_TESTS = gate_helpers.HARNESS_TESTS
 HARNESS_CONFCUTDIR = gate_helpers.HARNESS_CONFCUTDIR
+HARNESS_SETTINGS = gate_helpers.HARNESS_SETTINGS
 HARNESS_RERUN = f"[harness] {gate_helpers.HARNESS_RERUN_HINT}"
 # What the measured run measures, its settings and its floor (QS-590 D7), relative to the checked tree.
 HARNESS_CODE = gate_helpers.HARNESS_CODE
@@ -112,6 +118,10 @@ COVERAGE_SETTINGS = f"{HARNESS_CODE}/coverage.ini"
 FLOOR_BAND = Decimal("0.5")
 _CENTS = Decimal("0.01")
 _FLOOR_SHAPE = re.compile(r"\d{1,3}\.\d{2}")
+
+
+# What a command of the setting `verify` learns from the harness that runs it: this directory, absolute.
+GATE_DIR_ENV = "HARNESS_GATE_DIR"
 
 
 class _Stop(Exception):
@@ -130,9 +140,11 @@ def _command(key: str, *, required: bool = True) -> list[str] | None:
     return command
 
 
-def _run(command: list[str], *extra: str, env: dict[str, str] | None = None) -> int:
-    """Run ``command`` with ``extra`` appended from the tree's root, ``python`` as this interpreter; its exit code."""
+def _run(command: list[str], *extra: str, **variables: str) -> int:
+    """Run ``command``, the project's, with ``extra`` appended from the tree's root, ``python`` as this interpreter;
+    its exit code. Its environment is this process's, :data:`GATE_DIR_ENV` and ``variables`` added."""
     argv = [sys.executable, *command[1:]] if command[0] == "python" else list(command)
+    env = {**os.environ, GATE_DIR_ENV: str(HARNESS_DIR), **variables}
     try:
         return subprocess.run([*argv, *extra], cwd=str(REPO_ROOT), env=env, check=False).returncode
     except FileNotFoundError as exc:
@@ -192,7 +204,7 @@ def commit() -> int:
         if not passed():
             change_set.emit("verify", f"FAIL ({name}; the project's commit run was not started)")
             return 1
-    return _run(command, env={**os.environ, change_set.BASE_ENV: change_set.gate_base()})
+    return _run(command, **{change_set.BASE_ENV: change_set.gate_base()})
 
 
 def doc_drift(branch: str | None) -> int:
@@ -215,7 +227,7 @@ def doc_drift(branch: str | None) -> int:
 
 def _harness_run(python: str, paths: list[str], *extra: str) -> int:
     """One pytest run of the harness's tests on ``paths``: pytest's exit code, the rerun line on a failure."""
-    cmd = [python, "-m", "pytest", *paths, HARNESS_CONFCUTDIR, "-n", "auto", *extra]
+    cmd = [python, "-m", "pytest", *paths, *HARNESS_SETTINGS, HARNESS_CONFCUTDIR, "-n", "auto", *extra]
     print(f"[harness] $ {shlex.join(cmd)}", flush=True)
     rc = subprocess.run(cmd, cwd=str(REPO_ROOT), check=False).returncode
     if rc:

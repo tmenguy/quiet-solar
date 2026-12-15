@@ -229,10 +229,10 @@ def test_an_unknown_change_set_selects_all(hs: Any, tmp_path: Path) -> None:
 
 
 def test_the_package_init_selects_all(hs: Any, tmp_path: Path) -> None:
-    """D10: every harness run imports the ``tests`` package, which ``targets`` classifies as product."""
-    selection = hs.select(["tests/__init__.py"], _tree(tmp_path, 8))
+    """D10: every harness run imports the ``SPHarness`` package."""
+    selection = hs.select(["SPHarness/__init__.py"], _tree(tmp_path, 8))
     assert selection.kind == hs.ALL
-    assert "tests/__init__.py" in selection.reason
+    assert "SPHarness/__init__.py" in selection.reason
 
 
 def test_below_half_gives_the_modules(hs: Any, tmp_path: Path) -> None:

@@ -56,8 +56,8 @@ class Guard:
         self.directory = self.path.parent
         record = sessions.empty()
         record["short_name"] = "a b"
-        sessions.add_session(record, phase="create-plan", id="0000aaaa", session_id=None, title="SMP_42 plan a b")
-        sessions.add_session(record, phase="implement-task", id=SID, session_id=FULL, title="SMP_42 implem a b")
+        sessions.add_session(record, phase="create-plan", id="0000aaaa", session_id=None, title="SMP_42 sph-plan a b")
+        sessions.add_session(record, phase="implement-task", id=SID, session_id=FULL, title="SMP_42 sph-implem a b")
         sessions.save(self.path, record)
         monkeypatch.setattr(claude_launcher, "remove_session_detached", self.removed.append)
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", FULL)
@@ -154,7 +154,7 @@ def test_an_archived_session_removes_itself(
         "issue": 42,
         "id": SID,
         "phase": "implement-task",
-        "title": "SMP_42 implem a b",
+        "title": "SMP_42 sph-implem a b",
         "short_name": "a b",
         "worktree": str(guard.project),
     }
@@ -510,7 +510,7 @@ def test_bad_settings_leave_the_guard_at_exit_0(
     record = Path(os.environ["SPH_SESSIONS_DIR"])
     sessions = _sessions()
     rec = sessions.empty()
-    sessions.add_session(rec, phase="implement-task", id=SID, session_id=FULL, title="ZZ_7 implem a b")
+    sessions.add_session(rec, phase="implement-task", id=SID, session_id=FULL, title="ZZ_7 sph-implem a b")
     sessions.save(record / "ZZ_7.json", rec)
     sessions.write_guard_state(record, SID, "connected")
     assert _run_guard(monkeypatch, project) == 0
@@ -530,7 +530,7 @@ def test_the_guard_removes_an_archived_session_under_another_prefix(
     directory = Path(os.environ["SPH_SESSIONS_DIR"])
     sessions = _sessions()
     rec = sessions.empty()
-    sessions.add_session(rec, phase="implement-task", id=SID, session_id=FULL, title="ZZ_7 implem a b")
+    sessions.add_session(rec, phase="implement-task", id=SID, session_id=FULL, title="ZZ_7 sph-implem a b")
     sessions.save(directory / "ZZ_7.json", rec)
     sessions.write_guard_state(directory, SID, "connected")
     assert _run_guard(monkeypatch, project) == 2
@@ -562,7 +562,7 @@ def test_the_guard_ignores_another_prefix(
     sessions = _sessions()
     rec = sessions.empty()
     sessions.add_session(
-        rec, phase="implement-task", id=SID, session_id=FULL, title=names.session_name(7, "implem", "a b")
+        rec, phase="implement-task", id=SID, session_id=FULL, title=names.session_name(7, "sph-implem", "a b")
     )
     sessions.save(directory / names.sessions_record(7), rec)
     sessions.write_guard_state(directory, SID, "connected")

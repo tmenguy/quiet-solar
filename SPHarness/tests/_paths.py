@@ -20,7 +20,7 @@ _ROOT = Path(__file__).resolve().parents[2]
 
 HARNESS_SCRIPTS = _ROOT / "SPHarness" / "scripts"
 AGENT_TEMPLATES = HARNESS_SCRIPTS / "agent_templates"
-WORKTREE_SETUP = _ROOT / "SPHarness" / "scripts" / "worktree-setup.sh"
+WORKTREE_SETUP = HARNESS_SCRIPTS / "worktree-setup.sh"
 HARNESS_TESTS = _ROOT / "SPHarness" / "tests"
 PROJECT_ROOT = _ROOT
 
@@ -29,8 +29,8 @@ def harness_relative(path: Path) -> str:
     """The repository-relative POSIX path of a file of the harness's code or tests.
 
     Raises ``ValueError`` for a path outside ``HARNESS_SCRIPTS`` and
-    ``HARNESS_TESTS`` that is not ``WORKTREE_SETUP``.
+    ``HARNESS_TESTS``.
     """
-    if path == WORKTREE_SETUP or path.is_relative_to(HARNESS_SCRIPTS) or path.is_relative_to(HARNESS_TESTS):
+    if path.is_relative_to(HARNESS_SCRIPTS) or path.is_relative_to(HARNESS_TESTS):
         return path.relative_to(_ROOT).as_posix()
     raise ValueError(f"{path} is not part of the harness's code or tests")

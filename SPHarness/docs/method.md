@@ -2,13 +2,15 @@
 
 This page opens the method by which a task goes from its issue to its
 merged pull request, through the phases of the pipeline. Read
-[SPHarness/docs/rules.md](rules.md) (the method's rules),
-then the project's [docs/workflow/project-rules.md](../../docs/workflow/project-rules.md)
-and [docs/workflow/project-context.md](../../docs/workflow/project-context.md), before
-doing substantive work; `rules.md` lists the docs to read on demand.
+[SPHarness/docs/rules.md](rules.md) (the method's rules), then the
+project's [project-rules.md](../../docs/workflow/project-rules.md) and
+[project-context.md](../../docs/workflow/project-context.md), in
+`docs/workflow/`, before doing substantive work; `rules.md` lists the
+docs to read on demand.
 
 **No auto-memory.** Do not use or write Claude Code auto-memory for this
-project: `CLAUDE.md` and `docs/` are the only durable context.
+project: `CLAUDE.md`, `docs/` and `SPHarness/docs/` are the only durable
+context.
 
 ## Commands
 
@@ -23,16 +25,16 @@ the finish runs inside the implement session as a sub-agent. By hand, run
 forms run the phase as a one-shot sub-agent, which cannot take your
 answers mid-way (see [SPHarness/docs/harness.md](harness.md)).
 
-| Phase                | Started by                                   | By hand                                  | Where         |
-| -------------------- | -------------------------------------------- | ---------------------------------------- | ------------- |
-| Setup task           | `/sph-setup-task` (runs in the session)          | `claude --agent sph-setup-task`           | main checkout |
-| Create plan          | setup's question                             | `claude --agent sph-create-plan`          | worktree      |
-| Diagnose task        | setup's question                             | `claude --agent sph-diagnose-task`        | worktree      |
-| Implement (product)  | the plan's finalize                          | `claude --agent sph-implement-task`       | worktree      |
-| Implement (factory)  | the plan's finalize                          | `claude --agent sph-implement-setup-task` | worktree      |
-| Finish task          | "Finish the task?" (a sub-agent)             | `/sph-finish-task`                           | worktree      |
-| Release              | `/sph-release` (runs in the session)             | `claude --agent sph-release`              | main checkout |
-| What next            | `/sph-what-next`                                 | `python SPHarness/scripts/what_next.py --text`  | any checkout  |
+| Phase               | Started by                              | By hand                                        | Where         |
+| ------------------- | --------------------------------------- | ---------------------------------------------- | ------------- |
+| Setup task          | `/sph-setup-task` (runs in the session) | `claude --agent sph-setup-task`                | main checkout |
+| Create plan         | setup's question                        | `claude --agent sph-create-plan`               | worktree      |
+| Diagnose task       | setup's question                        | `claude --agent sph-diagnose-task`             | worktree      |
+| Implement (product) | the plan's finalize                     | `claude --agent sph-implement-task`            | worktree      |
+| Implement (factory) | the plan's finalize                     | `claude --agent sph-implement-setup-task`      | worktree      |
+| Finish task         | "Finish the task?" (a sub-agent)        | `/sph-finish-task`                             | worktree      |
+| Release             | `/sph-release` (runs in the session)    | `claude --agent sph-release`                   | main checkout |
+| What next           | `/sph-what-next`                        | `python SPHarness/scripts/what_next.py --text` | any checkout  |
 
 `bug-product` tasks go setup → diagnose → implement → finish; every other
 lane goes setup → create-plan → implement → finish. The implement agent

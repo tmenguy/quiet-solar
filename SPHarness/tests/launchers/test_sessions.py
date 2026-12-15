@@ -69,7 +69,7 @@ def test_an_unreadable_record_counts_as_empty(tmp_path: Path, capsys: pytest.Cap
     assert record == {"short_name": None, "sessions": []}
     assert "warning" in capsys.readouterr().err
     # ... and it is rewritten by the next save.
-    sessions.add_session(record, phase="create-plan", id="abcd1234", session_id=None, title="SMP_1 plan x")
+    sessions.add_session(record, phase="create-plan", id="abcd1234", session_id=None, title="SMP_1 sph-plan x")
     assert sessions.save(path, record)
     assert sessions.load(path)["sessions"][0]["id"] == "abcd1234"
 
@@ -351,7 +351,7 @@ def _notice(**changes: object) -> dict:
         "issue": 498,
         "id": "7e61b548",
         "phase": "implement-setup-task",
-        "title": "SMP_498 implem ghost sessions sweep",
+        "title": "SMP_498 sph-implem ghost sessions sweep",
         "short_name": "ghost sessions sweep",
         "worktree": "/x/sample-worktrees/SMP_498",
     }
@@ -421,12 +421,14 @@ def test_drop_sessions_keeps_the_rest_of_the_record(tmp_path: Path) -> None:
     record = sessions.empty()
     record["short_name"] = "a b"
     for sid in ("aaaa1111", "bbbb2222", "cccc3333"):
-        sessions.add_session(record, phase="create-plan", id=sid, session_id=None, title=f"SMP_42 plan {sid}")
+        sessions.add_session(record, phase="create-plan", id=sid, session_id=None, title=f"SMP_42 sph-plan {sid}")
     sessions.save(path, record)
     sessions.drop_sessions(path, ["aaaa1111", "cccc3333"])
     assert sessions.load(path) == {
         "short_name": "a b",
-        "sessions": [{"phase": "create-plan", "id": "bbbb2222", "session_id": None, "title": "SMP_42 plan bbbb2222"}],
+        "sessions": [
+            {"phase": "create-plan", "id": "bbbb2222", "session_id": None, "title": "SMP_42 sph-plan bbbb2222"}
+        ],
     }
 
 

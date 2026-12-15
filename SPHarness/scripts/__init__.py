@@ -1,1 +1,1 @@
-"""Quiet Solar development scripts."""
+"""The scripts of the pipeline."""

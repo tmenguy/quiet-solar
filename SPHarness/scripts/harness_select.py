@@ -8,12 +8,12 @@ runs nothing.
 
 - **Nothing** — a known change set that holds no factory or ``unknown``
   path (``targets.classify``), no code doc (``targets.CODE_DOCS_ROOT``) and
-  no ``tests/__init__.py``; and a change set whose selection is empty (a
+  no ``SPHarness/__init__.py``; and a change set whose selection is empty (a
   factory Python file outside ``SPHarness/scripts`` and ``SPHarness/tests``, or an
   ``unknown`` non-Python path, selects no module).
 - **All of ``SPHarness/tests``** — an unknown change set; a non-Python factory path
   or a code doc (the tests read them as text); a changed
-  ``tests/__init__.py``, which every harness run imports; a selection that
+  ``SPHarness/__init__.py``, which every harness run imports; a selection that
   holds at least half of the ``test_*.py`` modules under ``SPHarness/tests``.
 - **Else the modules**, the union of:
 
@@ -74,8 +74,8 @@ HARNESS_GUARD_TESTS = (
 )
 # The ratchet that counts the project's traces in the harness's files.
 TRACES_TESTS = f"{HARNESS_TESTS}/test_project_traces_project.py"
-# Every harness run imports the `tests` package, though `targets` classifies it as product.
-PACKAGE_INIT = "tests/__init__.py"
+# Every harness run imports the package that holds `SPHarness.tests`.
+PACKAGE_INIT = "SPHarness/__init__.py"
 
 NONE = "none"
 ALL = "all"

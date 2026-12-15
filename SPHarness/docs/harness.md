@@ -63,9 +63,9 @@ in the worktree, `stdin` closed, 60 s at most. It runs in the
 background as the phase's agent, on that agent's model, with Remote
 Control on: it is in the desktop app's sidebar and on the phone, and
 `claude attach <id>` opens it in a terminal. The title is
-`<prefix>_<N> <phase word> <short name>` — `plan`, `diag` or `implem`
-(`SPHarness/scripts/launchers/phases.py`), and the two or three words of the
-short name, stored with the task. The setup session keeps the name the
+`<prefix>_<N> <phase word> <short name>` — `sph-plan`, `sph-diag` or
+`sph-implem` (`SPHarness/scripts/launchers/phases.py`), and the two or three
+words of the short name, stored with the task. The setup session keeps the name the
 user or the app gave it.
 
 The JSON of both scripts carries `agent`, `phase_model`,
@@ -246,7 +246,7 @@ hand runs the same sub-agent.
    mid-session.
 2. **By hand in a terminal** — `claude --agent sph-<phase>` in the
    worktree, or the manual line a hand-off prints.
-3. **Slash command** — `/<phase>` in any session spawns the phase agent
+3. **Slash command** — `/sph-<phase>` in any session spawns the phase agent
    through the `Agent` tool: it runs to the end without the user being
    able to answer its questions, so the interactive loops (plan, review)
    lose their point. Three commands run inline instead, in the main
@@ -282,7 +282,7 @@ model picker. Pick the agent's model, the `model:` line of
 
 - **The app and the phone show the active agent nowhere**, nor the
   session's directory: a launched session's phase is in its title
-  (`<prefix>_<N> implem …`). A pin naming a missing
+  (`<prefix>_<N> sph-implem …`). A pin naming a missing
   agent silently falls back to the default one. A reopened session can
   be the previous phase, and orchestrators commit and push: confirm the
   phase before working. When in doubt, use `claude --agent sph-<phase>`:

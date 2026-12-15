@@ -18,20 +18,17 @@ pytestmark = pytest.mark.project_check
 
 
 def _prompts() -> dict[str, str]:
-    """Every rendered agent and every slash command, by name."""
+    """Every rendered agent and every slash command of the harness, by name."""
     texts = {path.name: path.read_text(encoding="utf-8") for path in sorted(agents_dir().glob("*.md"))}
-    for path in sorted((PROJECT_ROOT / ".claude" / "commands").glob("*.md")):
+    for path in sorted((PROJECT_ROOT / ".claude" / "commands").glob("sph-*.md")):
         texts[f"commands/{path.name}"] = path.read_text(encoding="utf-8")
     return texts
 
 
 def test_paths_named_in_the_prompts_exist() -> None:
-    missing = sorted(
-        f"{name}: {path}"
-        for name, text in _prompts().items()
-        for path in _PATH_RE.findall(text)
-        if not (PROJECT_ROOT / path).exists()
-    )
+    named = {(name, path) for name, text in _prompts().items() for path in _PATH_RE.findall(text)}
+    assert [path for _, path in named if path.startswith("SPHarness/")], "no path found: the scan is broken"
+    missing = sorted(f"{name}: {path}" for name, path in named if not (PROJECT_ROOT / path).exists())
     assert not missing, "\n".join(missing)
 
 
@@ -53,7 +50,7 @@ def test_flags_passed_to_the_scripts_exist() -> None:
     assert not unknown, "\n".join(sorted(unknown))
 
 
-CLOSE_ASKERS = (*(f"{stem}.md" for stem in (*FINISH_OFFERERS, "sph-finish-task")), "commands/finish-task.md")
+CLOSE_ASKERS = (*(f"{stem}.md" for stem in (*FINISH_OFFERERS, "sph-finish-task")), "commands/sph-finish-task.md")
 
 
 def _close_askers() -> dict[str, str]:

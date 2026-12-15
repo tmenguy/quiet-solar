@@ -14,7 +14,7 @@ from SPHarness.tests._paths import PROJECT_ROOT
 pytestmark = pytest.mark.project_check
 
 WORKFLOWS = PROJECT_ROOT / ".github" / "workflows"
-# The harness's entry point: every check of `sph-harness.yml`, and the release's full run (QS-580, QS-582).
+# The harness's entry point: every check of `sph-harness.yml` (QS-580, QS-582).
 _VERIFY = "python SPHarness/scripts/verify.py"
 # QS-589 D7: the one way to build the harness's environment, `.sph/venv`, on CI as on a developer's machine.
 _SETUP = "python SPHarness/scripts/harness_env.py --setup"
@@ -86,10 +86,10 @@ def harness_fixture() -> dict:
 
 
 def test_the_harness_workflow_has_its_two_jobs(harness: dict) -> None:
-    """QS-582 D2: the job names GitHub shows as checks are the ones they had in `pr-quality.yml`."""
+    """QS-597: the job names GitHub shows as checks, with the harness's name in front."""
     assert {name: job["name"] for name, job in harness["jobs"].items()} == {
-        "lane-check": "Lane Check",
-        "harness": "Harness tests",
+        "lane-check": "SPH Lane Check",
+        "harness": "SPH Harness tests",
     }
 
 
@@ -204,16 +204,13 @@ def test_the_harness_tests_job_drops_its_credentials(harness: dict) -> None:
 
 
 # ---------------------------------------------------------------------------
-# The release runs the project's full run through the contract
+# The release's full run needs the harness's environment
 # ---------------------------------------------------------------------------
 
 
-def test_the_release_runs_the_full_run_of_the_contract() -> None:
-    job = _load("release.yml")["jobs"]["quality-gate"]
-    assert f"{_VERIFY} --full" in [run.strip() for run in _runs(job)]
-
-
 def test_the_release_builds_the_harness_environment_before_the_full_run() -> None:
-    """QS-589 AC-8: the full run's ``harness`` check calls ``verify.py --harness-tests``, on ``.sph/venv``."""
+    """QS-589 AC-8, QS-597: the release's full run, whichever harness's ``verify.py`` starts it, runs this one's
+    tests too, on ``.sph/venv``."""
     runs = [run.strip() for run in _runs(_load("release.yml")["jobs"]["quality-gate"])]
-    assert runs.index(_SETUP) < runs.index(f"{_VERIFY} --full")
+    [full] = [run for run in runs if run.endswith("/verify.py --full")]
+    assert runs.index(_SETUP) < runs.index(full)

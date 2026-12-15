@@ -52,7 +52,7 @@ def test_the_command_prints_what_it_removed(repo: Path, fake_claude: FakeClaude)
     ghost = {
         "id": "aaaa1111",
         "kind": "background",
-        "name": "SMP_42 plan a b",
+        "name": "SMP_42 sph-plan a b",
         "cwd": str(repo.parent / "repo-worktrees" / "SMP_42"),
     }
     fake_claude.agents([ghost])
@@ -60,7 +60,7 @@ def test_the_command_prints_what_it_removed(repo: Path, fake_claude: FakeClaude)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
         "listing_error": None,
-        "message": "Removed a session whose worktree is gone: SMP_42 plan a b (aaaa1111).",
+        "message": "Removed a session whose worktree is gone: SMP_42 sph-plan a b (aaaa1111).",
     }
     assert ["rm", "aaaa1111"] in fake_claude.calls()
 
@@ -93,7 +93,7 @@ def test_the_warning_comes_before_the_notices(
         "issue": 42,
         "id": "bbbb2222",
         "phase": "implement-task",
-        "title": "SMP_42 implem a b",
+        "title": "SMP_42 sph-implem a b",
         "short_name": "a b",
         "worktree": str(repo.parent / "repo-worktrees" / "SMP_42"),
     }
@@ -101,7 +101,7 @@ def test_the_warning_comes_before_the_notices(
     fake_claude.agents("{not json")
     message = _main(repo, monkeypatch, capsys)[1]["message"].splitlines()
     assert message[0].startswith("Warning: the running sessions could not be read")
-    assert message[1].startswith("SMP_42 implem a b (bbbb2222) was archived on ")
+    assert message[1].startswith("SMP_42 sph-implem a b (bbbb2222) was archived on ")
 
 
 def test_outside_a_repository_is_exit_one(

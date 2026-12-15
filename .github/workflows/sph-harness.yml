@@ -1,4 +1,4 @@
-name: Harness checks
+name: SPH harness checks
 
 # The harness's checks, on every PR whatever its base: the lane check, doc
 # drift and the harness's tests. Every check is a command of the harness's
@@ -23,7 +23,7 @@ jobs:
   # A PR from a branch that is not a task branch (`<prefix>_<N>`) skips the
   # lane check and runs the doc-drift check without a story.
   lane-check:
-    name: Lane Check
+    name: SPH Lane Check
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -88,7 +88,7 @@ jobs:
   # 0.5 point above it, which names the floor to set (QS-590). About 6
   # minutes: the timeout holds it.
   harness:
-    name: Harness tests
+    name: SPH Harness tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Least privilege: this job `pip install`s third-party packages, so

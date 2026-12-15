@@ -145,6 +145,12 @@ def test_gitignore_ignores_the_harness_coverage_data() -> None:
     assert ".sph/coverage/" in _patterns()
 
 
+@pytest.mark.parametrize("path", [".sph/venv", ".sph/review/", ".sph/explain/"])
+def test_what_the_harness_writes_in_its_directory_is_ignored(path: str) -> None:
+    """QS-597: one machine's environment, review rounds and explanation pages."""
+    assert path in _patterns()
+
+
 def test_sph_local_settings_are_ignored() -> None:
     """QS-514 AC-11: the per-machine project settings are ignored, the tracked ones are not.
 
