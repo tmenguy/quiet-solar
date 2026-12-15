@@ -1,0 +1,368 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "d03edb7400fc3332d561eb5e8b11415acebec49b",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/verify.py:131",
+      "title": "Doc drift looks up the harness interpreter twice",
+      "note": "Simpler: _commit_doc_drift (l.131-136) and doc_drift (l.176-180) call harness_env.python(REPO_ROOT) only to check it and throw the result away, and _doc_drift_cmd (l.123) looks it up a second time. Its 'Raises harness_env.Missing' docstring describes a path both callers already prevent. Do as harness_tests (l.195-199) does: take python = harness_env.python(REPO_ROOT) once in the try and pass it to _doc_drift_cmd(python, paths, branch). The behaviour is the same (the check still comes before change_set.paths).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/verify.py:119-136",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/render_agents.py:67",
+      "title": "The script-run guard is pasted in two scripts",
+      "note": "Duplicates: scripts/qs/check_doc_drift.py:93-95. It is the same block ('__main__' and reach(pkg) not None, print the message on stderr, exit 2) with only the package name changed. Together the two copies are the whole 'message on stderr, exit 2' contract of these two scripts. One harness_env helper (e.g. require(package)), called once from each script, would hold it in one place.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/render_agents.py:67-69",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_verify.py:74",
+      "title": "Four builders of a fake harness interpreter in the tests",
+      "note": "Duplicates: tests/qs/test_harness_env.py:114 _fake_python(tree, body) already builds <tree>/.qs/venv/bin/python with any body. The same steps are re-done by hand in tests/qs/test_verify.py:74-80 (harness_python), tests/qs/test_finish_task.py:162-165 and tests/qs/agents/test_claude_settings_project.py:125-128. The expected message is also built twice: test_verify.py:89 missing() repeats test_harness_env.py:31 _message. Move both into the existing shared module (tests/qs/_sample.py or conftest.py) so there is one builder.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_harness_env.py:114-118",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/release.py:127",
+      "title": "A parameter threaded through release.py only to reword a warning",
+      "note": "Simpler: missing goes main (l.231) -> prepare(base, missing) (l.143) -> render_agents_after_pull(missing) (l.127), only to change one warning ({missing or exc}, l.137). reach returns None only when jinja2 imports, so a jinja2 ImportError at l.135 means reach returned harness_env.missing_message(harness_env.TREE). Compute that inside the except branch when exc.name == 'jinja2'. Both signatures then stay unchanged, and the same goes for next_step.main's held value (l.63/l.126).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/release.py:127-150",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/harness_env.py:159-173",
+      "title": "--setup cannot repair a .qs/venv whose base interpreter is gone",
+      "note": "Traced in the stdlib (venv/__init__.py:276, 'if not os.path.islink(dst)'): when venv is run over the existing dir without --clear, it keeps the dangling bin/python. The pip step (l.165) then cannot start, or venv itself fails in ensurepip. Either way the result is exit 1, and nothing tells the user to remove .qs/venv. This needs an uninstalled base Python, which the story does not claim to handle, so should-fix. The module's own docstring ('builds ... when it has no interpreter yet') already points at the fix: pass --clear when main_venv exists but its interpreter is not executable.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/harness_env.py:159-161",
+      "reproduces_when": "the Python that built the main checkout's .qs/venv is uninstalled or moved (bin/python a dangling link), and the user runs python3 scripts/qs/harness_env.py --setup as the hooks say",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/harness_env.py:150-161",
+      "title": "An existing environment's Python version is never checked",
+      "note": "Hypothetical: this needs a future raise of scripts/qs/.python-version plus harness code that uses syntax only the newer Python accepts. No run of this PR reaches it: the version file holds 3.14, and .qs/venv is built on 3.14.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/harness_env.py:89-92",
+      "title": "No guard against an endless re-run if the prefix is misread",
+      "note": "Hypothetical: this needs PYTHONHOME (or the like) pointing sys.prefix away from the venv while the venv lacks the package. No pipeline run sets that.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/harness_env.py:107",
+      "title": "A patch-level .python-version refuses every interpreter",
+      "note": "Hypothetical: the Contract fixes the file's form as major.minor ('3.14'). Only a hand-written patch-level value would trigger it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:660",
+      "title": "[discuss] The worktree setup's missing-environment warning never reaches the user",
+      "note": "Traced: worktree-setup.sh:473 prints the warning on stderr and exits 0, but setup_task.py:660-665 captures stderr and shows it only on a non-zero exit. harness_env.reach (l.83-85) returns None whenever jinja2 imports, so setup_task never checks .qs/venv. Graded should-fix rather than must-fix because the main session's own hooks already show the missing-environment message (D6), and the plan's commit fails with the setup command. Decision: (a) show the script's warning in setup_task's JSON/header and go on (the Contract stays as it is), or (b) have setup_task refuse when harness_env.python(main_dir) raises Missing (this changes setup_task's Contract, which today refuses only when jinja2 cannot be imported).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:660-682",
+      "reproduces_when": "the main checkout has venv (with jinja2, via Home Assistant) but no .qs/venv, e.g. right after the merge before --setup, and /setup-task N runs setup_task.py on the product venv's python",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Build it: when the main checkout has no .qs/venv, setup_task.py builds it (as harness_env.py --setup) before creating the worktree, then goes on; a failed build stops with its JSON error, exit 1, before creating anything. Contract and story updated."
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": ".claude/settings.json:90",
+      "title": "After the finish removes the worktree, the hooks may print a false missing-environment error",
+      "note": "The new Stop hook prints the message and exits 1 when the -x test fails, where the old one (venv/bin/python) did nothing. The session does stay open after the removal: harness.md:134 says it asks 'Close this session?'. Reading cannot settle whether Claude Code even starts a hook whose cwd is gone (if it cannot, that errored before this PR too). If it does show, it is a misleading message at the end of every finished task, with nothing lost: should-fix.",
+      "verdict": "PLAUSIBLE",
+      "evidence": ".claude/settings.json:92",
+      "reproduces_when": "the finish, run as a sub-agent of the implement session, merges and removes the worktree (finish_task.py:361-366), and the session's turn then ends, so the Stop hook fires with CLAUDE_PROJECT_DIR set to the removed worktree",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
