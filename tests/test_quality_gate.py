@@ -5194,7 +5194,7 @@ class TestFullRun:
             patch.object(quality_gate, "ci_typecheck", check("typecheck")),
             patch.object(quality_gate, "ci_translations", check("translations")),
             patch.object(quality_gate, "full_suite", check("tests")),
-            patch.object(quality_gate, "ci_harness", check("harness")),
+            patch.object(quality_gate, "harness_tests", check("harness")),
             patch.object(change_set, "paths", side_effect=AssertionError("the full run reads no change set")),
             patch.object(quality_gate, "_run", side_effect=AssertionError("the full run captures nothing")),
         ):
@@ -5284,6 +5284,7 @@ class TestCiCli:
             ["--ci", "lint", "--artifacts", "x"],
             ["--ci", "nope"],
             ["--ci", "doc-drift"],
+            ["--ci", "harness"],
             ["--ci", "lint", "--impacted"],
             ["--ci", "lint", "--quick", "tests/qs"],
             ["--ci", "lint", "--seed-testmon"],
@@ -5864,40 +5865,24 @@ class TestCheckPytestFilesSides:
 
 
 class TestHarnessCiJob:
-    """AC-2, AC-3: `--ci harness`, and the full run's `harness` check."""
+    """QS-582 AC-4: the harness tests are no CI job of the gate; the full run's `harness` check is the harness's run."""
 
-    def test_ci_harness_runs_all_of_tests_qs_on_its_own(self, capsys: pytest.CaptureFixture[str]) -> None:
-        steps = _Steps({"harness": 1})
+    @pytest.mark.parametrize("code", [0, 1])
+    def test_the_full_runs_harness_check_is_the_harness_entry_point(self, code: int) -> None:
+        steps = _Steps({"harness": code})
         with patch.object(quality_gate, "_step", steps):
-            assert quality_gate.ci_harness() == 1
-        assert steps.cmd("harness") == quality_gate._harness_cmd(["tests/qs"], "-n", "auto")
-        assert steps.env("harness")["TZ"] == "Europe/Paris"
-        assert _HINT in capsys.readouterr().out
+            assert quality_gate.harness_tests() == code
+        assert steps.cmd("harness") == [
+            quality_gate.VENV_PYTHON,
+            str(quality_gate.HARNESS_DIR / "verify.py"),
+            "--harness-tests",
+        ]
+        # D5: the environment the gate received — not the suite's `TZ` and `COVERAGE_CORE`.
+        assert [env for name, _, env in steps.calls if name == "harness"] == [None]
 
-    def test_a_green_harness_job_prints_no_hint(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with patch.object(quality_gate, "_step", _Steps()):
-            assert quality_gate.ci_harness() == 0
-        assert _HINT not in capsys.readouterr().out
-
-    def test_harness_is_a_ci_job_with_its_own_branch(self) -> None:
-        assert "harness" in quality_gate.CI_JOBS
-        with (
-            patch.object(quality_gate, "ci_harness", return_value=3) as harness,
-            patch.object(quality_gate, "ci_aggregate") as aggregate,
-        ):
-            assert quality_gate.run_ci_job("harness", shard=None, artifacts=Path(".")) == 3
-        harness.assert_called_once_with()
-        aggregate.assert_not_called()
-
-    def test_the_ci_flag_reaches_the_job(self) -> None:
-        with (
-            patch("sys.argv", ["quality_gate.py", "--ci", "harness"]),
-            patch.object(quality_gate, "ci_harness", return_value=0) as harness,
-            pytest.raises(SystemExit) as exc,
-        ):
-            quality_gate.main()
-        assert exc.value.code == 0
-        harness.assert_called_once_with()
+    def test_harness_is_not_a_ci_job(self) -> None:
+        assert quality_gate.CI_JOBS == ("lint", "typecheck", "shard", "aggregate")
+        assert not hasattr(quality_gate, "ci_harness")
 
     @pytest.mark.parametrize("name", ["full_suite", "ci_shard", "record_total"])
     def test_every_product_command_ignores_the_harness(self, name: str, tmp_path: Path) -> None:
@@ -7091,9 +7076,8 @@ def _gate_jobs(job: dict) -> list[str]:
         ("lint", ["lint"]),
         ("typecheck", ["typecheck"]),
         ("test-shard", ["shard"]),
-        ("harness", ["harness"]),
         ("test", ["aggregate"]),
-        ("lane-check", []),
+        ("hacs-validate", []),
     ],
 )
 def test_each_pr_check_is_a_job_of_the_gate(workflow_job: str, gate_jobs: list[str]) -> None:
@@ -7107,9 +7091,94 @@ def test_every_gate_job_is_run_by_the_pr_workflow() -> None:
     assert called == set(quality_gate.CI_JOBS)
 
 
-def test_the_harness_job_runs_the_gates_harness_job() -> None:
-    job = _workflow("pr-quality.yml")["jobs"]["harness"]
-    assert [run.strip() for run in _workflow_runs(job)][-1] == f"{_GATE_CMD} --ci harness"
+def test_the_pr_workflow_holds_the_projects_jobs_only() -> None:
+    """QS-582 D2, AC-3, AC-5: the five jobs keep their names; the harness's checks are `harness.yml`'s."""
+    jobs = _workflow("pr-quality.yml")["jobs"]
+    assert {name: job["name"] for name, job in jobs.items()} == {
+        "lint": "Ruff Lint & Format",
+        "typecheck": "MyPy Type Check",
+        "test-shard": "Tests shard ${{ matrix.shard }}/4",
+        "test": "Tests (100% Coverage)",
+        "hacs-validate": "HACS Validation",
+    }
+
+
+def test_the_pr_workflow_runs_no_harness_script() -> None:
+    """QS-582: the lane check, doc drift and the harness tests run in the harness's workflow."""
+    named = [
+        f"{name}: {run.strip()}"
+        for name, job in _workflow("pr-quality.yml")["jobs"].items()
+        for run in _workflow_runs(job)
+        if "scripts/qs/" in run
+    ]
+    assert not named, "\n".join(named)
+
+
+def test_shard_artifacts_reach_the_aggregate_job() -> None:
+    """What a shard writes at the repo root is uploaded; the aggregate job reads where it is downloaded."""
+    jobs = _workflow("pr-quality.yml")["jobs"]
+    upload = next(s for s in jobs["test-shard"]["steps"] if "upload-artifact" in s.get("uses", ""))
+    for pattern in (".coverage.shard-", "junit-shard-", "total-collected.txt"):
+        assert pattern in upload["with"]["path"]
+    assert upload["with"]["include-hidden-files"] is True
+    download = next(s for s in jobs["test"]["steps"] if "download-artifact" in s.get("uses", ""))
+    aggregate = next(run for run in _workflow_runs(jobs["test"]) if "--ci aggregate" in run)
+    assert f"--artifacts {download['with']['path']}" in aggregate
+
+
+def test_required_check_cannot_be_skipped() -> None:
+    """`Tests (100% Coverage)` is the required status check on `main`.
+
+    Renaming it blocks every PR. A skipped required check counts as passing,
+    so the job must run when a shard fails (`!cancelled()`, not `always()`,
+    which would turn a cancelled run red) and then fail on the shards' result.
+    QS-582 D3: it needs the shards only; the harness's checks block through the finish.
+    """
+    job = _workflow("pr-quality.yml")["jobs"]["test"]
+    assert job["name"] == "Tests (100% Coverage)"
+    condition = str(job["if"])
+    assert "!cancelled()" in condition
+    assert "always()" not in condition
+    assert job["needs"] == ["test-shard"]
+    shard_gate = [step for step in job["steps"] if str(step.get("if", "")) == "needs.test-shard.result != 'success'"]
+    assert len(shard_gate) == 1
+    assert "exit 1" in shard_gate[0]["run"]
+    assert "needs.harness" not in str(job)
+
+
+def test_coverage_pin_matches_requirements() -> None:
+    """The shards' data is written and read by the same coverage version."""
+    pins = {
+        m.group(1)
+        for run in _workflow_runs(_workflow("pr-quality.yml")["jobs"]["test"])
+        for m in re.finditer(r"coverage==([\d.]+)", run)
+    }
+    required = re.search(
+        r"^coverage==([\d.]+)", (_WORKFLOWS.parent.parent / "requirements_test.txt").read_text(), re.MULTILINE
+    )
+    assert required
+    assert pins == {required.group(1)}
+
+
+@pytest.mark.parametrize("job_name", ["test-shard", "test"])
+def test_jobs_that_install_packages_drop_their_credentials(job_name: str) -> None:
+    job = _workflow("pr-quality.yml")["jobs"][job_name]
+    assert job["permissions"] == {"contents": "read"}
+    checkouts = [step for step in job["steps"] if "actions/checkout" in str(step.get("uses", ""))]
+    assert checkouts
+    for step in checkouts:
+        assert step["with"]["persist-credentials"] is False
+
+
+def test_no_pr_quality_job_holds_an_issues_token() -> None:
+    for name, job in _workflow("pr-quality.yml")["jobs"].items():
+        assert "issues" not in job.get("permissions", {}), f"job {name} must not hold an issues-scoped token"
+
+
+def test_the_pr_checks_run_on_prs_to_every_branch() -> None:
+    """QS-540 AC-9: no ``branches`` filter, the event types kept."""
+    trigger = _workflow("pr-quality.yml")[True]["pull_request"]  # YAML 1.1 reads the key `on` as true
+    assert trigger == {"types": ["opened", "synchronize", "reopened"]}
 
 
 @pytest.mark.parametrize("workflow", ["pr-quality.yml", "release.yml"])

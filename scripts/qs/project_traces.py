@@ -77,21 +77,23 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 class Part(NamedTuple):
     """A part of the pipeline: the files whose name matches ``name`` in ``directory`` — at any depth below it
-    when ``deep`` — but the ``excluded`` paths."""
+    when ``deep`` — but the files directly in ``directory`` whose name matches ``excluded``, when it is set."""
 
     label: str
     directory: str
     name: str
     deep: bool = False
-    excluded: tuple[str, ...] = ()
+    excluded: str = ""
 
     def holds(self, path: str) -> bool:
         """``path``, relative and POSIX, is one of this part's files, whether it exists or not."""
-        if "\\" in path or path in self.excluded:
+        if "\\" in path:
             return False
         fixed = self.directory.split("/")
         segments = path.split("/")
         below = segments[len(fixed) :]
+        if self.excluded and len(below) == 1 and fnmatch.fnmatchcase(below[0], self.excluded):
+            return False
         return (
             segments[: len(fixed)] == fixed
             and bool(below)
@@ -111,7 +113,8 @@ PARTS = (
         "docs/workflow",
         "*.md",
         deep=True,
-        excluded=("docs/workflow/project-rules.md", "docs/workflow/project-context.md"),
+        # The project's pages (QS-582 D6, D8): `project-rules.md`, `project-context.md` and any other it adds.
+        excluded="project-*.md",
     ),
     Part(".claude/commands/*.md", ".claude/commands", "*.md"),
 )

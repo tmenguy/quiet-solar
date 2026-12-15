@@ -106,7 +106,7 @@ def read_project(main_dir: Path) -> tuple[str, Path]:
         raise ReleaseError(
             "no release step",
             f"the project names no release_step in {project_settings.SETTINGS_FILES[0]}: set it to the path of the "
-            "executable file that bumps the project's version (docs/workflow/project-settings.md)",
+            "executable file that bumps the project's version (docs/workflow/settings.md)",
         )
     return base, step
 

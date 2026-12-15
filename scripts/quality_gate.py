@@ -5,7 +5,8 @@ The harness calls it through its contract, the setting `verify` of
 `.qs/settings.json`, which `scripts/qs/verify.py` runs: `quick` is
 `--quick`, `commit` is `--impacted` (after the harness's lane check and
 doc-drift check), `full` the no-argument run, `after_merge`
-`--after-merge`. CI calls its `--ci` jobs directly.
+`--after-merge`. The project's CI workflow, `pr-quality.yml`, calls its `--ci`
+jobs directly; the harness's checks run in the harness's workflow.
 
 Usage:
     python scripts/quality_gate.py --impacted
@@ -30,10 +31,10 @@ Modes:
     (no argument)            Everything CI checks on the tree, in one process:
                              lint, type check, translations, the product suite
                              at 100% coverage, then the harness tests
-                             (`tests/qs`) in their own run. No shortcut of any
-                             kind.
+                             through the harness's own run (`verify.py
+                             --harness-tests`). No shortcut of any kind.
     --ci JOB                 One job of `.github/workflows/pr-quality.yml`:
-                             lint, typecheck, shard (with --shard N), harness,
+                             lint, typecheck, shard (with --shard N),
                              aggregate. --artifacts DIR is where a shard writes
                              its coverage data, JUnit report and test count, and
                              where aggregate reads them (default: the repo root).
@@ -3066,7 +3067,7 @@ def after_merge(worktree: Path) -> int:
 # same shards; a test keeps the two in step.
 CI_SPLITS = 4
 
-CI_JOBS = ("lint", "typecheck", "shard", "harness", "aggregate")
+CI_JOBS = ("lint", "typecheck", "shard", "aggregate")
 
 
 def _step(name: str, cmd: list[str], env: dict[str, str] | None = None) -> int:
@@ -3207,20 +3208,17 @@ def ci_aggregate(artifacts: Path) -> int:
     return translations or reconcile or coverage
 
 
-def ci_harness() -> int:
-    """The harness tests, all of `tests/qs`, in their own pytest run (QS-547).
+def harness_tests() -> int:
+    """The full run's `harness` check: the harness's own run of its tests, `verify.py --harness-tests` (QS-582 D5).
 
-    No coverage: the product's coverage is the shards'. A failure prints the
-    hint: rerun the failing ones through `--quick`, debug one by its node id.
+    The run CI's `Harness tests` job makes, in the environment the gate received: not the suite's `_suite_env()`.
+    A failure prints the harness's rerun line.
     """
-    rc = _step("harness", _harness_cmd([_HARNESS_TESTS], "-n", "auto"), _suite_env())
-    if rc:
-        print(f"[harness] {_HARNESS_HINT}", flush=True)
-    return rc
+    return _step("harness", [VENV_PYTHON, str(HARNESS_DIR / "verify.py"), "--harness-tests"])
 
 
 def full_suite() -> int:
-    """The whole product suite in one pytest run, at 100% coverage; the harness tests are `ci_harness`'s."""
+    """The whole product suite in one pytest run, at 100% coverage; the harness tests are `harness_tests`'s."""
     cmd = [
         VENV_PYTHON,
         "-m",
@@ -3247,7 +3245,7 @@ def full_run() -> int:
         ("typecheck", ci_typecheck),
         ("translations", ci_translations),
         ("tests", full_suite),
-        ("harness", ci_harness),
+        ("harness", harness_tests),
     ]
     codes = [(name, check()) for name, check in checks]
     failed = [name for name, rc in codes if rc]
@@ -3265,8 +3263,6 @@ def run_ci_job(job: str, *, shard: int | None, artifacts: Path) -> int:
     if job == "shard":
         assert shard is not None
         return ci_shard(shard, artifacts)
-    if job == "harness":
-        return ci_harness()
     return ci_aggregate(artifacts)
 
 

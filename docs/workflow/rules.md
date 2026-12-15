@@ -11,12 +11,12 @@ each rule, under the same heading, is in
 | [lanes/bug-product.md](lanes/bug-product.md) | the task's lane is `bug-product` |
 | [lane-model.md](lane-model.md) | you must decide or question a task's `kind` or `target` |
 | [adversarial-review.md](adversarial-review.md) | you spawn reviewers or run the code-review loop |
-| [quality-gate.md](quality-gate.md) | a gate run fails in a way its output does not explain, or you change the gate or CI |
+| [quality-gate.md](quality-gate.md) | a gate run fails in a way its output does not explain, or you change the gate or CI; the project's gate has its own page, which [project-rules.md](project-rules.md) "The quality gate" links |
 | [issue-links.md](issue-links.md) | you file an issue from a task, record a discovery, or read what blocks an issue |
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |
-| [project-settings.md](project-settings.md) | you change where the task worktrees go, the prefix of the task names, the base branch of the tasks or the project's steps (worktree, release), or add a project setting (`.qs/settings.json`) |
+| [settings.md](settings.md) | you change where the task worktrees go, the prefix of the task names, the base branch of the tasks or the project's steps (worktree, release), or add a project setting (`.qs/settings.json`) |
 
 ## Sources of truth
 
@@ -26,7 +26,7 @@ each rule, under the same heading, is in
 - A task is GitHub issue `#<N>`, branch `<prefix>_<N>`, worktree
   `<prefix>_<N>/` in the worktrees directory of the project settings —
   `<repo>-worktrees/` as shipped
-  ([project-settings.md](project-settings.md)). Its story is
+  ([settings.md](settings.md)). Its story is
   `docs/stories/<prefix>-<N>.story.md`; its review ledger is
   `docs/stories/<prefix>-<N>.review_ledger.json`, written only by
   `scripts/qs/review_ledger.py`.
@@ -34,7 +34,7 @@ each rule, under the same heading, is in
   ledger and plan-review paths, commit subject — is built by
   `scripts/qs/task_names.py` from the project's prefix, the setting
   `project_prefix` of `.qs/settings.json`
-  ([project-settings.md](project-settings.md)). No other script, no
+  ([settings.md](settings.md)). No other script, no
   agent template and no shell script writes the prefix: they take their
   names from that module, or from the render variables
   ([agent-templates.md](agent-templates.md)). The gate enforces it on
@@ -76,7 +76,7 @@ each rule, under the same heading, is in
   `main` and `master` are the constants `DEFAULT_BASE_BRANCH` and
   `ALWAYS_PROTECTED` of `project_settings.py`. A task's base is its
   issue's `base:<branch>` label, else the setting `base_branch`
-  ([project-settings.md](project-settings.md)), read through
+  ([settings.md](settings.md)), read through
   `scripts/qs/task_base.py` or the render variables `base_branch` and
   `base_ref`. The gate enforces it on every line, comments included
   (`tests/qs/test_base_branch_guard.py`): no `origin/main`, no quoted
@@ -86,7 +86,11 @@ each rule, under the same heading, is in
 - No pipeline file gains a trace of the project: a term of the setting
   `project_terms` or the prefix outside a past-task reference, in the
   six parts the ratchet counts (`scripts/qs/project_traces.py`,
-  [quality-gate.md](quality-gate.md)). A change that removes traces
+  [quality-gate.md](quality-gate.md)). The project's pages, the files
+  directly in `docs/workflow/` whose name matches `project-*.md`
+  (`project-rules.md`, `project-context.md` and any other the project
+  adds), are the project's and the ratchet skips them; a
+  `project-*.md` deeper down is the method's. A change that removes traces
   lowers the baseline (`--lower`); a raise is a hand edit of
   `.qs/traces-baseline.json`, its reason in the commit message. The rule
   is the method's; only the word list is the project's.
@@ -143,7 +147,7 @@ coverage. The project may name one direct way to run a single test, to
 debug it.
 
 The gate has three runs, the project's commands of the setting
-`verify` ([project-settings.md](project-settings.md)), run through the
+`verify` ([settings.md](settings.md)), run through the
 harness's one entry point, `scripts/qs/verify.py`; no agent, script or
 workflow of the harness names the project's gate:
 
@@ -157,8 +161,10 @@ workflow of the harness names the project's gate:
   (`verify.py --full`). It passes before a merge. Locally, run it only
   when the user asks.
 
-The lane check and doc drift are the harness's; everything else —
-lint, types, tests, coverage — is the project's
+The lane check, doc drift and CI's run of the harness tests
+(`verify.py --harness-tests`, in the harness's workflow) are the
+harness's; everything else — lint, types, tests, coverage — is the
+project's
 ([quality-gate.md](quality-gate.md), "The contract").
 
 When a run fails, fix the code or the tests; do not run the full gate

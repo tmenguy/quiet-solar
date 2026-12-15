@@ -153,11 +153,11 @@ sessions included), it is a background session named
 `<prefix>_<N> <phase word> …`, its directory is named `<prefix>_<N>`,
 no longer exists, and sits in one of this repository's worktrees
 directories — the default `<main>-worktrees/` or the one the project
-settings give now ([project-settings.md](project-settings.md)) — and it
+settings give now ([settings.md](settings.md)) — and it
 is not the session the sweep runs in. Settings whose `worktrees_dir` cannot be
 read leave the default directory alone in that list; the sweep still
 never raises. A tracked settings file that cannot give the prefix
-(`project_prefix`, [project-settings.md](project-settings.md)) stops the
+(`project_prefix`, [settings.md](settings.md)) stops the
 script before it sweeps: `sweep_sessions.py`, the setup, the hand-off
 and the finish exit with `bad project settings`. Each ghost is removed with
 `claude rm <id>` and leaves its task's record. A session of another

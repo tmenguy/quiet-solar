@@ -10,7 +10,7 @@
 # <worktrees_dir> is an absolute path, created with its parents when missing:
 # the directory the project settings give (QS-514). The script does not read
 # the settings — it does not parse JSON — so its caller (setup_task.py)
-# resolves them; see docs/workflow/project-settings.md.
+# resolves them; see docs/workflow/settings.md.
 #
 # <base> is the task's base branch (QS-540): a new branch starts from
 # origin/<base>. The caller (setup_task.py) has checked that it exists on

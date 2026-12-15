@@ -16,6 +16,7 @@ Usage::
     python scripts/qs/verify.py --after-merge WORKTREE
     python scripts/qs/verify.py --lane-check [--branch B]
     python scripts/qs/verify.py --doc-drift [--branch B]
+    python scripts/qs/verify.py --harness-tests
 
 Modes, exactly one per call:
 
@@ -34,6 +35,12 @@ Modes, exactly one per call:
 - ``--lane-check`` and ``--doc-drift`` — one harness check alone, on the
   committed change set, for CI; ``--branch`` names the task branch on CI's
   detached checkout.
+- ``--harness-tests`` — the harness's tests, all of ``tests/qs``, in their own
+  pytest run (``--confcutdir=tests/qs``: the project's conftest never loads),
+  with ``-n auto``, for CI's ``Harness tests`` job and the project's full run.
+  The harness's own command, not a setting of the project's, run in the
+  environment this script received; its exit code is pytest's, and a
+  failure ends on the line that says how to rerun the failing tests.
 
 A command whose first element is ``python`` runs under the interpreter
 running this script; any other runs as given. Commands run from the root
@@ -63,6 +70,15 @@ import project_settings  # type: ignore[import-not-found]
 HARNESS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = HARNESS_DIR.parents[1]
 CHECKER = HARNESS_DIR / "check_doc_drift.py"
+
+
+# The harness's tests run without the project's conftest: pytest loads one only from `--confcutdir` down.
+HARNESS_TESTS = "tests/qs"
+HARNESS_CONFCUTDIR = f"--confcutdir={HARNESS_TESTS}"
+HARNESS_RERUN = (
+    "[harness] rerun the failing ones: python scripts/qs/verify.py --quick <their node ids>; "
+    f"debug one: pytest <node id> {HARNESS_CONFCUTDIR}"
+)
 
 
 class _Stop(Exception):
@@ -158,6 +174,16 @@ def doc_drift(branch: str | None) -> int:
     return rc
 
 
+def harness_tests() -> int:
+    """``--harness-tests``: all of ``tests/qs`` in their own pytest run; pytest's exit code, the rerun line on a failure."""
+    cmd = [sys.executable, "-m", "pytest", HARNESS_TESTS, HARNESS_CONFCUTDIR, "-n", "auto"]
+    print(f"[harness] $ {shlex.join(cmd)}", flush=True)
+    rc = subprocess.run(cmd, cwd=str(REPO_ROOT), check=False).returncode
+    if rc:
+        print(HARNESS_RERUN, flush=True)
+    return rc
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="verify.py", description="Verify this tree with the project's commands (the setting verify)."
@@ -173,6 +199,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     modes.add_argument("--lane-check", action="store_true", help="The lane check alone (CI).")
     modes.add_argument("--doc-drift", action="store_true", help="The doc-drift check on the committed change set (CI).")
+    modes.add_argument(
+        "--harness-tests", action="store_true", help="The harness's tests, all of tests/qs, in their own run (CI)."
+    )
     parser.add_argument(
         "--branch",
         metavar="BRANCH",
@@ -195,6 +224,8 @@ def main(argv: list[str] | None = None) -> int:
         return lane_check.run(args.branch)
     if args.doc_drift:
         return doc_drift(args.branch)
+    if args.harness_tests:
+        return harness_tests()
     try:
         if args.commit:
             return commit()

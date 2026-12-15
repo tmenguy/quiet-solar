@@ -1,12 +1,10 @@
-"""The workflow YAML: the issue-triage keyword table, and the harness's checks in CI.
+"""The workflow YAML: the issue-triage keyword table, and the harness's workflow, ``harness.yml``.
 
-The tests of the project's gate jobs (``--ci <job>``, the shard matrix) are
-the project's: ``tests/test_quality_gate.py`` (QS-580).
+The project's workflow, ``pr-quality.yml``, is tested by the project:
+``tests/test_quality_gate.py`` (QS-580, QS-582 D9).
 """
 
 from __future__ import annotations
-
-import re
 
 import pytest
 import yaml
@@ -16,8 +14,10 @@ from tests.qs._paths import PROJECT_ROOT
 pytestmark = pytest.mark.project_check
 
 WORKFLOWS = PROJECT_ROOT / ".github" / "workflows"
-# The harness's entry point: the Lane Check job's two checks, and the release's full run (QS-580).
+# The harness's entry point: every check of `harness.yml`, and the release's full run (QS-580, QS-582).
 _VERIFY = "python scripts/qs/verify.py"
+# QS-582 D4: what a line of a `run:` of `harness.yml` may start with — an install, or the harness's entry point.
+_HARNESS_RUN_STARTS = ("pip install", "python -m pip install", _VERIFY)
 
 
 def _load(name: str) -> dict:
@@ -67,13 +67,46 @@ def test_triage_has_no_naive_substring_matching(triage_script: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# pr-quality.yml — the lane-check job (B1, reviews CR-3 + N-1)
+# harness.yml — the harness's checks: the lane check, doc drift, the harness tests (QS-582)
 # ---------------------------------------------------------------------------
 
 
-def test_lane_check_job_spec() -> None:
-    doc = _load("pr-quality.yml")
-    job = doc["jobs"]["lane-check"]
+def _runs(job: dict) -> list[str]:
+    return [step["run"] for step in job["steps"] if "run" in step]
+
+
+@pytest.fixture(name="harness")
+def harness_fixture() -> dict:
+    return _load("harness.yml")
+
+
+def test_the_harness_workflow_has_its_two_jobs(harness: dict) -> None:
+    """QS-582 D2: the job names GitHub shows as checks are the ones they had in `pr-quality.yml`."""
+    assert {name: job["name"] for name, job in harness["jobs"].items()} == {
+        "lane-check": "Lane Check",
+        "harness": "Harness tests",
+    }
+
+
+def test_the_harness_checks_run_on_prs_to_every_branch(harness: dict) -> None:
+    """No ``branches`` and no path filter: a skipped check would read as passing."""
+    assert harness[True] == {"pull_request": {"types": ["opened", "synchronize", "reopened"]}}  # YAML 1.1: `on` is true
+
+
+def test_every_run_is_an_install_or_the_harness_entry_point(harness: dict) -> None:
+    """QS-582 D4: the harness's workflow calls no script of the project's."""
+    lines = [
+        f"{name}: {line.strip()}"
+        for name, job in harness["jobs"].items()
+        for run in _runs(job)
+        for line in run.splitlines()
+        if line.strip() and not line.strip().startswith(_HARNESS_RUN_STARTS)
+    ]
+    assert not lines, "\n".join(lines)
+
+
+def test_lane_check_job_spec(harness: dict) -> None:
+    job = harness["jobs"]["lane-check"]
     # Own least-privilege permissions block; the OTHER jobs stay
     # `contents: read`-only — this one needs the labels.
     assert job["permissions"] == {"contents": "read", "issues": "read"}
@@ -105,18 +138,17 @@ def test_lane_check_job_spec() -> None:
     assert "${{" not in run_step["run"]
 
 
-def test_other_pr_quality_jobs_keep_read_only_tokens() -> None:
-    """The lane check must not have been grafted onto an existing job."""
-    doc = _load("pr-quality.yml")
-    for name, job in doc["jobs"].items():
+def test_only_the_lane_check_job_holds_an_issues_token(harness: dict) -> None:
+    """The lane check must not have been grafted onto another job."""
+    for name, job in harness["jobs"].items():
         if name == "lane-check":
             continue
         assert "issues" not in job.get("permissions", {}), f"job {name} must not hold an issues-scoped token"
         assert "--lane-check" not in str(job)
 
 
-def test_doc_drift_runs_in_the_job_that_has_the_full_history() -> None:
-    job = _load("pr-quality.yml")["jobs"]["lane-check"]
+def test_doc_drift_runs_in_the_job_that_has_the_full_history(harness: dict) -> None:
+    job = harness["jobs"]["lane-check"]
     step = next(s for s in job["steps"] if "--doc-drift" in s.get("run", ""))
     assert step["run"].startswith(f"{_VERIFY} --doc-drift")
     # The task branch reaches the shell through an env var, like the lane check's.
@@ -131,78 +163,31 @@ def test_doc_drift_runs_in_the_job_that_has_the_full_history() -> None:
     assert checkout["with"]["persist-credentials"] is False
 
 
-# ---------------------------------------------------------------------------
-# The release runs the project's full run through the contract
-# ---------------------------------------------------------------------------
-
-
-def _runs(job: dict) -> list[str]:
-    return [step["run"] for step in job["steps"] if "run" in step]
-
-
-def test_the_release_runs_the_full_run_of_the_contract() -> None:
-    job = _load("release.yml")["jobs"]["quality-gate"]
-    assert f"{_VERIFY} --full" in [run.strip() for run in _runs(job)]
-
-
-def test_shard_artifacts_reach_the_aggregate_job() -> None:
-    """What a shard writes at the repo root is uploaded; the aggregate job reads where it is downloaded."""
-    jobs = _load("pr-quality.yml")["jobs"]
-    upload = next(s for s in jobs["test-shard"]["steps"] if "upload-artifact" in s.get("uses", ""))
-    for pattern in (".coverage.shard-", "junit-shard-", "total-collected.txt"):
-        assert pattern in upload["with"]["path"]
-    assert upload["with"]["include-hidden-files"] is True
-    download = next(s for s in jobs["test"]["steps"] if "download-artifact" in s.get("uses", ""))
-    aggregate = next(run for run in _runs(jobs["test"]) if "--ci aggregate" in run)
-    assert f"--artifacts {download['with']['path']}" in aggregate
-
-
-def test_required_check_cannot_be_skipped() -> None:
-    """`Tests (100% Coverage)` is the required status check on `main`.
-
-    Renaming it blocks every PR. A skipped required check counts as passing,
-    so the job must run when a shard fails (`!cancelled()`, not `always()`,
-    which would turn a cancelled run red) and then fail on the shards' result.
-    """
-    job = _load("pr-quality.yml")["jobs"]["test"]
-    assert job["name"] == "Tests (100% Coverage)"
-    condition = str(job["if"])
-    assert "!cancelled()" in condition
-    assert "always()" not in condition
-    assert any("needs.test-shard.result" in str(step.get("if", "")) for step in job["steps"])
-    # QS-547 D5: the harness job blocks through the required check; skipped, cancelled and failure all fail.
-    assert "harness" in job["needs"]
-    assert any(str(step.get("if", "")) == "needs.harness.result != 'success'" for step in job["steps"])
-
-
-def test_the_harness_job_always_runs() -> None:
-    """QS-547 D5, AC-3: no path filter, no condition, the same setup as the shards."""
-    workflow = _load("pr-quality.yml")
-    job = workflow["jobs"]["harness"]
-    assert job["name"] == "Harness tests"
+def test_the_harness_tests_job_always_runs(harness: dict) -> None:
+    """QS-547 D5, QS-582: no condition, a time limit, the last step the harness's own run of its tests."""
+    job = harness["jobs"]["harness"]
     assert "if" not in job
-    trigger = workflow.get("on", workflow.get(True))
-    assert not {"paths", "paths-ignore"} & set(trigger["pull_request"])
-    assert job["timeout-minutes"] == workflow["jobs"]["test-shard"]["timeout-minutes"]
+    assert job["timeout-minutes"] == 20
+    assert [run.strip() for run in _runs(job)][-1] == f"{_VERIFY} --harness-tests"
+
+
+def test_the_harness_tests_job_installs_the_two_requirement_files(harness: dict) -> None:
+    """QS-582 D11: the harness has no environment of its own yet; pytest-xdist comes from these files."""
+    job = harness["jobs"]["harness"]
+    setup_python = next(s for s in job["steps"] if "setup-python" in s.get("uses", ""))
+    assert setup_python["with"]["python-version"] == "3.14"
+    assert setup_python["with"]["cache"] == "pip"
+    assert setup_python["with"]["cache-dependency-path"].split() == ["requirements.txt", "requirements_test.txt"]
     install = [run for run in _runs(job) if "pip install" in run]
-    assert install == [run for run in _runs(workflow["jobs"]["test-shard"]) if "pip install" in run]
+    assert [line.strip() for run in install for line in run.splitlines() if line.strip()] == [
+        "python -m pip install --upgrade pip",
+        "pip install -r requirements.txt -r requirements_test.txt",
+    ]
 
 
-def test_coverage_pin_matches_requirements() -> None:
-    """The shards' data is written and read by the same coverage version."""
-    pins = {
-        m.group(1)
-        for run in _runs(_load("pr-quality.yml")["jobs"]["test"])
-        for m in re.finditer(r"coverage==([\d.]+)", run)
-    }
-    required = re.search(r"^coverage==([\d.]+)", (PROJECT_ROOT / "requirements_test.txt").read_text(), re.MULTILINE)
-    assert required
-    assert pins == {required.group(1)}
-
-
-@pytest.mark.parametrize("job_name", ["test-shard", "harness", "test"])
-def test_jobs_that_install_packages_drop_their_credentials(job_name: str) -> None:
-    job = _load("pr-quality.yml")["jobs"][job_name]
+def test_the_harness_tests_job_drops_its_credentials(harness: dict) -> None:
+    """It `pip install`s third-party packages: a read-only token, none left in the git credential store."""
+    job = harness["jobs"]["harness"]
     assert job["permissions"] == {"contents": "read"}
     checkouts = [step for step in job["steps"] if "actions/checkout" in str(step.get("uses", ""))]
     assert checkouts
@@ -210,7 +195,11 @@ def test_jobs_that_install_packages_drop_their_credentials(job_name: str) -> Non
         assert step["with"]["persist-credentials"] is False
 
 
-def test_the_pr_checks_run_on_prs_to_every_branch() -> None:
-    """QS-540 AC-9: no ``branches`` filter, the event types kept."""
-    trigger = _load("pr-quality.yml")[True]["pull_request"]  # YAML 1.1 reads the key `on` as true
-    assert trigger == {"types": ["opened", "synchronize", "reopened"]}
+# ---------------------------------------------------------------------------
+# The release runs the project's full run through the contract
+# ---------------------------------------------------------------------------
+
+
+def test_the_release_runs_the_full_run_of_the_contract() -> None:
+    job = _load("release.yml")["jobs"]["quality-gate"]
+    assert f"{_VERIFY} --full" in [run.strip() for run in _runs(job)]
