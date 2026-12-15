@@ -7,3 +7,6 @@ source ./venv/bin/activate
 # Install required packages
 pip3 install -r requirements.txt
 pip3 install -r requirements_test.txt
+
+# The harness's environment, .qs/venv (scripts/qs/requirements.txt)
+python3 scripts/qs/harness_env.py --setup

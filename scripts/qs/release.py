@@ -47,6 +47,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import harness_env  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
@@ -123,26 +124,30 @@ def run_step(step: Path, version: str, main_dir: Path) -> None:
         raise ReleaseError("the release step failed", detail)
 
 
-def render_agents_after_pull() -> None:
-    """Re-render the main checkout's agents; warn on failure, never stop the release."""
+def render_agents_after_pull(missing: str | None = None) -> None:
+    """Re-render the main checkout's agents; warn on failure, never stop the release. ``missing``: the
+    missing-environment message, when the harness's environment could not be reached (QS-589 D5)."""
     main_dir = get_main_worktree()
     try:
         import render_agents  # noqa: PLC0415 — local so a missing jinja2 is caught here
 
         render_agents.render_all(main_dir)
     except ImportError as exc:
-        print(f"warning: agent render failed ({exc}); run python scripts/qs/render_agents.py", file=sys.stderr)
+        print(
+            f"warning: agent render failed ({missing or exc}); run python scripts/qs/render_agents.py", file=sys.stderr
+        )
     except render_agents.RenderError as exc:
         print(f"warning: agent render failed ({exc}); run python scripts/qs/render_agents.py", file=sys.stderr)
 
 
-def prepare(base: str) -> tuple[str, str]:
-    """Refuse a checkout off ``base``; pull, render, refuse an unsafe tree; return the next tag and ``HEAD``."""
+def prepare(base: str, missing: str | None = None) -> tuple[str, str]:
+    """Refuse a checkout off ``base``; pull, render, refuse an unsafe tree; return the next tag and ``HEAD``.
+    ``missing``: as :func:`render_agents_after_pull`."""
     branch = get_current_branch()
     if branch != base:
         raise ReleaseError(f"Must be on {base} branch, currently on {branch}")
     _git(["pull"])
-    render_agents_after_pull()
+    render_agents_after_pull(missing)
     status = _git(["status", "--porcelain"])
     if status:
         raise ReleaseError("the working tree is not clean", status)
@@ -222,6 +227,8 @@ def publish(tag: str, version: str, base: str, step: Path) -> dict:
 
 
 def main() -> int:
+    # QS-589 D5: on an interpreter without jinja2, re-run on the harness's; with none, the render warns.
+    missing = harness_env.reach("jinja2")
     parser = argparse.ArgumentParser(description="Create release")
     parser.add_argument("--dry-run", action="store_true", help="Show the tag and HEAD to approve")
     parser.add_argument("--tag", help="The approved dry run's tag")
@@ -233,7 +240,7 @@ def main() -> int:
 
     try:
         base, step = read_project(get_main_worktree())
-        tag, head = prepare(base)
+        tag, head = prepare(base, missing)
     except project_settings.SettingsError as exc:
         return task_names.stop(exc).code
     except ReleaseError as exc:

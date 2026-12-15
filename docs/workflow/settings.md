@@ -492,8 +492,14 @@ own part as an executable file, its *step*, named in its settings
   nothing is pushed, the worktree is removed with whatever the step left
   in it, its branch kept, and the next setup creates the worktree again
   and runs the step again. A worktree that cannot be removed is said on
-  stderr, with the command to remove it. Without a step, nothing of the main checkout is linked
-  or copied into the worktree.
+  stderr, with the command to remove it. Before the step, with or
+  without one, the script links the worktree's `.qs/venv` to the main
+  checkout's, the harness's environment
+  ([quality-gate.md](quality-gate.md), "The harness's environment"), and
+  says so on stderr; when the main checkout has none, it says the
+  environment is missing, with the setup command, and goes on. Without a
+  step, nothing else of the main checkout is linked or copied into the
+  worktree.
 - **The release step** runs as `<step> <version>` (`YYYY.MM.DD.N`, the
   tag without its `v`) from the main checkout, in the real run only, on
   a clean tree; it leaves the project's version change in the working

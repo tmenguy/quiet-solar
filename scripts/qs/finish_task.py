@@ -109,6 +109,7 @@ from pathlib import Path
 from typing import Any
 
 import cleanup_worktree  # type: ignore[import-not-found]
+import harness_env  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import pr_ready  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
@@ -385,11 +386,6 @@ def _unblocked(task: Task) -> str:
     return text
 
 
-def _main_python(task: Task) -> str:
-    venv_python = task.main_dir / "venv" / "bin" / "python"
-    return str(venv_python) if venv_python.exists() else sys.executable
-
-
 def _update_main(task: Task, base: str, done: list[str]) -> bool:
     """Fast-forward the main checkout to ``origin/<base>``, the merged PR's base (D5), when it is on that branch;
     False when it is not there afterwards."""
@@ -462,14 +458,25 @@ def _record_base(task: Task, pr: dict[str, Any], done: list[str]) -> None:
     done.append(f"Issue #{issue} closed: merged into {base}.")
 
 
+def _main_python(task: Task, step: str, done: list[str]) -> str | None:
+    """The main checkout's harness interpreter (QS-589 D9); ``None`` and a ``Warning:`` line that skips ``step``
+    when it is missing."""
+    try:
+        return harness_env.python(task.main_dir)
+    except harness_env.Missing as exc:
+        done.append(f"Warning: {step} was skipped: {exc}.")
+        return None
+
+
 def _render_main(task: Task, done: list[str]) -> None:
     """Render main's agents with main's own renderer: the merge may have brought newer templates."""
     script = task.main_dir / "scripts" / "qs" / "render_agents.py"
     if not script.is_file():
         return
-    result = run(
-        [_main_python(task), str(script), "--work-dir", str(task.main_dir)], check=False, cwd=str(task.main_dir)
-    )
+    python = _main_python(task, "the render of main's agents", done)
+    if python is None:
+        return
+    result = run([python, str(script), "--work-dir", str(task.main_dir)], check=False, cwd=str(task.main_dir))
     if result.returncode == 0:
         done.append("Agents rendered on main.")
     else:
@@ -484,9 +491,10 @@ def _after_merge(task: Task, done: list[str]) -> None:
     script = task.main_dir / "scripts" / "qs" / "verify.py"
     if not script.is_file():
         return
-    result = run(
-        [_main_python(task), str(script), "--after-merge", str(task.work_dir)], check=False, cwd=str(task.main_dir)
-    )
+    python = _main_python(task, "the after-merge step", done)
+    if python is None:
+        return
+    result = run([python, str(script), "--after-merge", str(task.work_dir)], check=False, cwd=str(task.main_dir))
     if result.returncode != 0:
         command = f"python scripts/qs/verify.py --after-merge {task.work_dir}"
         done.append(f"Warning: the after-merge step failed ({_last_line(result)}): {command}, in the main checkout.")

@@ -84,9 +84,17 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import harness_env  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
-import yaml
+
+# QS-589 D5: run as a script on an interpreter without PyYAML, re-run on the tree's harness interpreter, before the
+# import; with none, the missing-environment message. Imported as a module, the caller handles the ImportError.
+if __name__ == "__main__" and (_missing := harness_env.reach("yaml")) is not None:
+    print(_missing, file=sys.stderr)
+    sys.exit(2)
+
+import yaml  # noqa: E402 - after the re-run above, which must come first
 
 # Resolve paths relative to repo root (parent of scripts/qs/).
 SCRIPT_DIR = Path(__file__).resolve().parent

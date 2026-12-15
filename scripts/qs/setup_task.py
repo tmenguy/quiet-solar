@@ -102,6 +102,7 @@ from pathlib import Path
 from typing import Any
 
 import create_issue  # type: ignore[import-not-found]
+import harness_env  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
@@ -516,6 +517,12 @@ def _usage_error(args: argparse.Namespace) -> str | None:
 
 
 def main() -> None:
+    # QS-589 D5: on an interpreter without jinja2, re-run on the harness's; with none, stop before creating anything:
+    # the render below is fatal once the worktree exists.
+    missing = harness_env.reach("jinja2")
+    if missing is not None:
+        output_json({"error": "the harness's environment is missing", "detail": missing})
+        sys.exit(1)
     parser = argparse.ArgumentParser(description="Set a task up: issue, branch, worktree, next phase's session")
     parser.add_argument("issue_number", type=int, nargs="?", default=None, help="An existing GitHub issue")
     parser.add_argument("--new", action="store_true", help="File a new issue first")
