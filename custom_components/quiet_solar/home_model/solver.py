@@ -431,13 +431,14 @@ class PeriodSolver:
         self,
         limited_discharge_per_price=None,
         existing_battery_commands=None,
-        discharge_efficiency: float = 1.0,
     ):
         """Simulate the battery over the horizon under the given commands.
 
-        ``discharge_efficiency`` (QS-457 D7c, default lossless): on a
-        discharging slot the battery loses ``delivered / discharge_efficiency``.
-        Only ``_plan_grid_charge`` passes the battery's one-way efficiency.
+        The battery physics applies the one-way efficiency on every lossy flow
+        (QS-463 D1). ``battery_charge`` is stored Wh; the discharged and leak
+        buckets and the ``limited_discharge_per_price`` budgets are Wh
+        delivered to the house (D5). A non-forced command's ``power_consign``
+        is the external power of the slot (D12).
         """
         available_power_list = self._available_power_no_battery
         max_inverter_dc_to_ac_power = self._max_inverter_dc_to_ac_power
@@ -459,6 +460,7 @@ class PeriodSolver:
             # outage safety floor: minimum discharge power the battery keeps
             # available even under a discharge-limiting command (default 0)
             floor_discharge_power = float(self._battery.min_discharging_power)
+            e = self._battery.efficiency / 100.0
 
             init_battery_charge = self._battery.current_charge
             if init_battery_charge is None:
@@ -506,57 +508,62 @@ class PeriodSolver:
                         solar_production=float(self._solar_production[i]),
                     )
 
-                    if charging_power < 0.0 and discharge_efficiency < 1.0:
-                        # lossy discharge (D7c): delivering x costs x / e of stored
-                        # energy, bounded by what is left above empty
-                        stored_loss = min(-charging_power / discharge_efficiency, max_possible_discharge)
-                        delivered = stored_loss * discharge_efficiency
-                        consumption_power += -charging_power - delivered
-                        charging_power = -stored_loss
-
                 battery_ext_consumption_power[i] = consumption_power
                 battery_possible_discharge[i] = max_possible_discharge
 
-                charged_energy = (charging_power * float(self._durations_s[i])) / 3600.0
+                duration_s = float(self._durations_s[i])
+                charged_energy = (charging_power * duration_s) / 3600.0
 
-                # incompressible leak: the slice of a slot's discharge that flows
+                # D12: a non-forced consign is the external power — the DC-bus
+                # charge on a charging DC-coupled battery (stored as is), else
+                # the house-side consumption of the battery
+                if self._battery.is_dc_coupled and charging_power > 0.0:
+                    external_power = charging_power
+                else:
+                    external_power = consumption_power
+
+                # D5: energy delivered to the house by a discharging slot
+                delivered_energy = 0.0
+                if charged_energy < 0.0:
+                    delivered_energy = (max(0.0, -consumption_power) * duration_s) / 3600.0
+
+                # incompressible leak: the slice of a slot's delivery that flows
                 # even under a flipped (green-charge-only) command, bounded by the
                 # floor F over the slot duration. Idempotent under the flip clamp
                 # below, so it is computed once here with the pre-flip value.
-                if charged_energy < 0.0:
-                    leak_energy = min(-charged_energy, floor_discharge_power * float(self._durations_s[i]) / 3600.0)
-                else:
-                    leak_energy = 0.0
+                leak_energy = min(delivered_energy, floor_discharge_power * duration_s / 3600.0)
 
                 if limited_discharge_per_price is not None:
                     limit_discharge = limited_discharge_per_price.get(self._prices[i], None)
                     if limit_discharge is not None:
-                        # flip when the COMPRESSIBLE part (charged_energy + leak)
+                        # flip when the COMPRESSIBLE delivery (delivered - leak)
                         # exhausts the budget — the leak is incompressible and flows
                         # regardless. The flip condition uses the pre-clamp value.
-                        if limit_discharge + min(0.0, charged_energy + leak_energy) <= 0.0:
+                        if limit_discharge - (delivered_energy - leak_energy) <= 0.0:
                             # forbid the compressible discharge (keep it for higher
-                            # prices) but keep the incompressible leak
-                            charged_energy = max(charged_energy, -leak_energy)
-                            charging_power = max(charging_power, -floor_discharge_power)
+                            # prices) but keep the incompressible leak: F delivered,
+                            # F / e stored
+                            delivered_energy = leak_energy
+                            charged_energy = max(charged_energy, -leak_energy / e)
+                            charging_power = max(charging_power, -floor_discharge_power / e)
+                            external_power = max(external_power, -floor_discharge_power)
                             battery_commands[i] = copy_command(CMD_GREEN_CHARGE_ONLY)
 
-                        # debit only the discharge that SURVIVES the flip (post-clamp):
-                        # a flipped slot keeps only its leak (charged_energy + leak == 0),
-                        # so it consumes no budget and the residual stays available for
-                        # later same-price slots. Reduces exactly to the pre-QS-349
-                        # behaviour at F = 0 (leak = 0 => flipped slot debits nothing).
+                        # debit only the delivery that SURVIVES the flip (post-clamp):
+                        # a flipped slot keeps only its leak, so it consumes no budget
+                        # and the residual stays available for later same-price slots.
+                        # Reduces exactly to the pre-QS-349 behaviour at F = 0.
                         limited_discharge_per_price[self._prices[i]] = max(
-                            0.0, limit_discharge + min(0.0, charged_energy + leak_energy)
+                            0.0, limit_discharge - (delivered_energy - leak_energy)
                         )
 
                 if not is_forced:
                     # a forced slot keeps its consign (QS-457 D7)
-                    battery_commands[i].power_consign = charging_power
+                    battery_commands[i].power_consign = external_power
 
                 if charged_energy < 0.0:
                     prices_discharged_energy_buckets[self._prices[i]] = (
-                        prices_discharged_energy_buckets.get(self._prices[i], 0.0) - charged_energy
+                        prices_discharged_energy_buckets.get(self._prices[i], 0.0) + delivered_energy
                     )
                     prices_leak_energy_buckets[self._prices[i]] = (
                         prices_leak_energy_buckets.get(self._prices[i], 0.0) + leak_energy
@@ -704,11 +711,11 @@ class PeriodSolver:
         def round_q(x: float) -> float:
             return math.floor(x / q + 0.5) * q
 
-        # 1. hold baseline (D1c), lossy discharge (D7c)
+        # 1. hold baseline (D1c), on the battery physics of the published trajectory (QS-463 D6)
         hold = [copy_command(c) for c in result]
         for i in range(w_start, w_end + 1):
             hold[i] = copy_command(CMD_GREEN_CHARGE_ONLY)
-        bcp = self._battery_get_charging_power(existing_battery_commands=hold, discharge_efficiency=e)
+        bcp = self._battery_get_charging_power(existing_battery_commands=hold)
         charge = [float(c) for c in bcp.battery_charge]
         init_charge = battery.current_charge
         if init_charge is None:
@@ -760,8 +767,9 @@ class PeriodSolver:
                 no_load = float(self._total_consumed_power[i]) - float(self._ua_consumption[i]) <= 1e-6
                 forceable[i] = cap[i] >= 0.0 and no_load
             else:
-                # an AC base is rounded up so a forced slot never stores less than its hold
-                base[i] = ceil_q(max(0.0, signed[i])) if not battery.is_dc_coupled else 0.0
+                # an AC base is the hold's external intake (stored / e, QS-463 D6), rounded
+                # up so a forced slot never stores less than its hold
+                base[i] = ceil_q(max(0.0, signed[i]) / e) if not battery.is_dc_coupled else 0.0
                 cap[i] = tot_cap - base[i]
                 if battery.is_dc_coupled:
                     cap[i] = min(cap[i], inv)
@@ -1014,6 +1022,21 @@ class PeriodSolver:
             constraints.append((c, c.score(self._start_time)))
         return constraints
 
+    def _battery_drain_budget_wh(
+        self,
+        battery_charge: npt.NDArray[np.float64],
+        start_idx: int,
+        end_idx: int,
+        floor_wh: float,
+    ) -> float:
+        """Energy the loads can draw from the battery above the floor (QS-463 D9).
+
+        The peak stored charge over [start_idx, end_idx] above ``floor_wh``,
+        converted to delivered energy (x e): it is spent by loads.
+        """
+        max_future_charge_wh = float(np.max(battery_charge[start_idx : end_idx + 1]))
+        return (self._battery.efficiency / 100.0) * max(0.0, max_future_charge_wh - floor_wh)
+
     def _prepare_battery_segmentation(self, over_budget=0.2):
 
         to_shave_segment = None
@@ -1052,6 +1075,11 @@ class PeriodSolver:
             # not empty segments, so we can use the battery as we want ... or all empty we can do nothing
             pass
         else:
+            # QS-463 D8: the empty segments' grid energy is energy to deliver.
+            # Holding back y Wh of AC load stores e_c x y, which delivers
+            # e x e_c x y; the shave segment's own import is saved 1:1.
+            e = self._battery.efficiency / 100.0
+            e_c = self._battery.solar_charge_efficiency
             energy_to_get_back = [0.0] * len(empty_segments)
             segments_to_shave = [None] * len(empty_segments)
             for s_idx, s in enumerate(empty_segments):
@@ -1066,6 +1094,7 @@ class PeriodSolver:
                         * self._durations_s[i]
                         / 3600.0
                     )
+                energy_to_get_back[s_idx] /= e * e_c
 
                 if s_idx == 0:
                     if s[0] > 0:
@@ -1097,11 +1126,13 @@ class PeriodSolver:
                 if init_battery_charge is None:
                     init_battery_charge = self._battery.get_value_empty()
 
-                reclaim_energy = self._battery.get_value_full() - (1.0 - over_budget) * min(
-                    float(battery_charge[to_shave_segment[0]]), init_battery_charge
-                )
+                # the stored-room caps, made external by / e_c (D8)
+                reclaim_energy = (
+                    self._battery.get_value_full()
+                    - (1.0 - over_budget) * min(float(battery_charge[to_shave_segment[0]]), init_battery_charge)
+                ) / e_c
                 reclaim_energy = min(reclaim_energy, energy_to_get_back[s_idx]) * (1.0 + over_budget)
-                reclaim_energy = min(self._battery.get_value_full(), reclaim_energy)
+                reclaim_energy = min(self._battery.get_value_full() / e_c, reclaim_energy)
 
                 _LOGGER.info(
                     "_prepare_battery_segmentation: at %s battery is expected to be empty",
@@ -1192,11 +1223,19 @@ class PeriodSolver:
         # this gate, every positive-delta call to `_constraints_delta`
         # would seed `bat_charge_traj` and silently change solver
         # behavior across the entire system (review fix #04 must-fix #1).
+        #
+        # QS-463 D7: the guard works in DELIVERABLE energy (stored x e, the
+        # floor too), so an extra load of x Wh placed in a slot counts as a
+        # drain of x / e stored Wh — an upper bound of the real drain, so the
+        # guard stays safe whatever the slot's battery state.
         bat_charge_traj: npt.NDArray[np.float64] | None = None
+        guard_min_wh = battery_min_wh
         if battery_min_wh > 0 and energy_delta > 0 and self._battery is not None:
-            bat_charge_traj = self._battery_get_charging_power(
-                existing_battery_commands=battery_commands
-            ).battery_charge.copy()
+            e = self._battery.efficiency / 100.0
+            guard_min_wh = e * battery_min_wh
+            bat_charge_traj = (
+                e * self._battery_get_charging_power(existing_battery_commands=battery_commands).battery_charge
+            )
             # Load-bearing safety guard (NOT an `assert`, so it survives
             # `python -O`): NaN in the battery-charge trajectory would
             # silently disable Layer 3 (since `max(0, NaN - floor) = 0`
@@ -1275,7 +1314,7 @@ class PeriodSolver:
                         time_slots=self._time_slots,
                         power_headroom=self._max_possible_production - self._total_consumed_power,
                         bat_charge_traj=bat_charge_traj,
-                        battery_min_wh=battery_min_wh,
+                        battery_min_wh=guard_min_wh,
                         fill_order_reverse=fill_order_reverse,
                     )
                 )
@@ -1305,7 +1344,7 @@ class PeriodSolver:
                         bat_possible_discharge = refreshed.battery_possible_discharge
                         # re-seed the trajectory for the next constraint's guard
                         if bat_charge_traj is not None:
-                            bat_charge_traj = refreshed.battery_charge.copy()
+                            bat_charge_traj = (self._battery.efficiency / 100.0) * refreshed.battery_charge
                             if np.any(np.isnan(bat_charge_traj)):
                                 raise ValueError(
                                     "_battery_get_charging_power returned NaN values during "
@@ -1563,9 +1602,11 @@ class PeriodSolver:
                     max_power_to_deplete = 0.0
                     additional_energy_to_deplete = 0.0
                 else:
-                    additional_energy_to_deplete = 0.0 - (
+                    # in Wh delivered to the loads (QS-463 D9), negative value to
+                    # consume it, 80% of battery usage
+                    additional_energy_to_deplete = 0.0 - (self._battery.efficiency / 100.0) * (
                         0.8 * battery_min - self._battery.get_value_empty()
-                    )  # in Wh, negative value to consume it, 80% of battery usage
+                    )
                     max_power_to_deplete = self._battery.get_max_discharging_power()
 
         # update max_possible_production with battery info before first allocation
@@ -1833,8 +1874,9 @@ class PeriodSolver:
                 # block the surplus block.  Recomputed AFTER the
                 # refill-feasibility shrink below so the budget reflects
                 # only head-room reachable from inside the shrunk window.
-                max_future_charge_wh = float(np.max(battery_charge[probe_window_start : probe_window_end + 1]))
-                battery_drain_budget_wh = max(0.0, max_future_charge_wh - floor_wh)
+                battery_drain_budget_wh = self._battery_drain_budget_wh(
+                    battery_charge, probe_window_start, probe_window_end, floor_wh
+                )
 
                 # AC-3 first-pass envelope using the full probe.
                 #   energy_to_be_spent = min(0.7 * waste,
@@ -1904,8 +1946,9 @@ class PeriodSolver:
                 # always-recompute ensures `battery_drain_budget_wh` is
                 # not stale even if a future change weakens the guard.
                 if probe_window_end >= probe_window_start:
-                    max_future_charge_wh = float(np.max(battery_charge[probe_window_start : probe_window_end + 1]))
-                    battery_drain_budget_wh = max(0.0, max_future_charge_wh - floor_wh)
+                    battery_drain_budget_wh = self._battery_drain_budget_wh(
+                        battery_charge, probe_window_start, probe_window_end, floor_wh
+                    )
 
                 # Re-cap energy_to_be_spent by the shrunk probe's actually
                 # usable surplus: solar AFTER probe_window_end is the

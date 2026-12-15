@@ -200,7 +200,7 @@ def _forced(solver: PeriodSolver) -> dict[int, float]:
 def _peak_import_lossy(solver: PeriodSolver, commands=None) -> float:
     """Peak-price grid import (Wh) when the plan is simulated with a lossy discharge."""
     cmds = [copy_command(c) for c in (commands or solver._final_battery_commands)]
-    res = solver._battery_get_charging_power(existing_battery_commands=cmds, discharge_efficiency=E)
+    res = solver._battery_get_charging_power(existing_battery_commands=cmds)
     total = 0.0
     for i in range(len(cmds)):
         if not _is_hc(solver, i):
@@ -286,9 +286,10 @@ def test_partial_solar_refill_reduces_grid_charge():
     solver = _solver(battery, house=house, pv=pv, tariffs=_hc_tariffs(START, [(0, 10)]))
     solver.solve()
 
-    # hold baseline: charge peaks at 8000 Wh at 16:00 → room 2000 Wh; the
-    # evening deficit (> 5 kWh stored) is far above it
-    expected_grid = 2000.0 / E
+    # hold baseline: the 1000 W AC surplus stores 8 h x 1000 x E = 7600 Wh by
+    # 16:00 (QS-463 D1) → room 2400 Wh; the evening deficit (> 5 kWh stored) is
+    # far above it
+    expected_grid = (10000.0 - 8 * 1000.0 * E) / E
     assert _forced(solver)
     assert _planned_grid_wh(solver) == pytest.approx(expected_grid, abs=_tol_wh(solver))
 
@@ -714,7 +715,7 @@ def _signed_hold_power(solver: PeriodSolver) -> list[float]:
     for i in range(len(cmds)):
         if _is_hc(solver, i):
             cmds[i] = copy_command(CMD_GREEN_CHARGE_ONLY)
-    res = solver._battery_get_charging_power(existing_battery_commands=cmds, discharge_efficiency=E)
+    res = solver._battery_get_charging_power(existing_battery_commands=cmds)
     out = []
     prev = solver._battery.current_charge
     for i in range(len(cmds)):
@@ -724,7 +725,7 @@ def _signed_hold_power(solver: PeriodSolver) -> list[float]:
 
 
 def test_window_with_solar_ac_consign_includes_baseline_charge():
-    """AC-9: AC forced slots carry ceil_q(max(0, s_i)) + one common grid part."""
+    """AC-9: AC forced slots carry ceil_q(max(0, s_i) / e) + one common grid part (QS-463 D6)."""
     battery = _battery(charge=2000.0)
     # solar (537 W surplus, not a multiple of q) only in the first half of the window
     solver = _solver(battery, house=500.0, pv=lambda t: 1037.0 if t < START + timedelta(hours=4) else 0.0)
@@ -734,8 +735,9 @@ def test_window_with_solar_ac_consign_includes_baseline_charge():
     signed = _signed_hold_power(solver)
     grid_parts = set()
     for i, p in forced.items():
-        base = math.ceil(max(0.0, signed[i]) / Q - 1e-9) * Q
-        assert p >= signed[i]
+        # the hold stores s_i = e x its external intake: the base is that intake
+        base = math.ceil(max(0.0, signed[i]) / E / Q - 1e-9) * Q
+        assert E * p >= signed[i]
         grid_parts.add(p - base)
     assert len(grid_parts) == 1
     assert grid_parts.pop() >= Q
@@ -744,6 +746,47 @@ def test_window_with_solar_ac_consign_includes_baseline_charge():
     assert sunny_slots and dark_slots
     # the solar slots carry exactly ceil_q(537) = 550 W more than the dark ones
     assert {p - dark_slots[0] for p in sunny_slots} == {550.0}
+
+
+def _published_charge(solver: PeriodSolver) -> list[float]:
+    """Stored charge per slot of the published trajectory (solve()'s final recompute)."""
+    cmds = [copy_command(c) for c in solver._final_battery_commands]
+    return [float(c) for c in solver._battery_get_charging_power(existing_battery_commands=cmds).battery_charge]
+
+
+@pytest.mark.parametrize("floor", [0.0, 500.0])
+def test_published_trajectory_matches_plan(floor):
+    """QS-463 AC-5: the published trajectory empties the battery at the end of the peak, no shortfall."""
+    battery = _battery(charge=6000.0, floor=floor)
+    solver = _solver(battery, house=500.0)
+    solver.solve()
+    assert _forced(solver)
+
+    tol = _tol_wh(solver)
+    charge = _published_charge(solver)
+    # no leftover charge after the peak it was sized for
+    assert charge[-1] <= battery.get_value_empty() + tol
+    # no shortfall during the peak
+    assert _peak_import_lossy(solver) <= tol
+
+
+def test_ac_forced_slot_stores_at_least_hold():
+    """QS-463 AC-5 / D6: on an AC battery with solar in the window, a forced slot stores at least its hold."""
+    # the hold stores ~1950 W of solar: the stored-power base ceil_q(1950) = 1950
+    # plus one quantum of grid would store only 0.95 x 2000 = 1900 W
+    battery = _battery(charge=0.0)
+    solver = _solver(battery, house=500.0, pv=lambda t: 2552.7 if t < START + timedelta(hours=4) else 0.0)
+    solver.solve()
+    forced = _forced(solver)
+    assert forced
+    signed = _signed_hold_power(solver)
+    charge = _published_charge(solver)
+    sunny = [i for i in forced if signed[i] > 0.0]
+    assert sunny, "the scenario must force slots that store solar in their hold"
+    for i in forced:
+        prev = charge[i - 1] if i > 0 else battery.current_charge
+        stored_power = (charge[i] - prev) * 3600.0 / float(solver._durations_s[i])
+        assert stored_power >= signed[i] - 1e-6
 
 
 def _dc_solver(

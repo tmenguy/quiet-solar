@@ -234,6 +234,10 @@ def reconstruct_battery_charge_evolution(
     """
     Reconstruct battery charge evolution from power profile.
 
+    Integrates the external battery power 1:1, so it is valid only for a
+    lossless battery (`efficiency = 100`): at a lower efficiency the stored
+    change differs from the external power (QS-463 D1).
+
     Args:
         initial_charge: Initial battery charge (Wh)
         battery_power: Battery power at each slot (W), positive = charging

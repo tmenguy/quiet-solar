@@ -150,14 +150,17 @@ class Battery(AbstractDevice):
           100 % grid; P < PV curtails PV, P >= PV stores all PV and P - PV comes
           from the grid, bounded by the inverter.
 
-        The grid leg is stored with the one-way efficiency ``e`` (charge loss
-        only); the PV leg is stored as is. Returns (stored charging power,
-        external consumption power, possible discharge = 0).
+        The grid leg is stored with the one-way efficiency ``e``; the PV leg
+        is stored with ``e`` on an AC-coupled battery (AC -> DC) and as is on
+        a DC-coupled one (QS-463 D1). The room to full bounds the stored
+        power, the external legs back-solved when it binds. Returns (stored
+        charging power, external consumption power, possible discharge = 0).
         """
         if current_charge is None:
             current_charge = self.current_charge if self.current_charge is not None else 0.0
 
         e = self.efficiency / 100.0
+        e_pv = self.solar_charge_efficiency
         inv = float(max_inverter_dc_to_ac_power) if max_inverter_dc_to_ac_power is not None else float("inf")
         room = max(0.0, (self.get_value_full() - current_charge) * 3600.0 / duration_s)
 
@@ -169,14 +172,14 @@ class Battery(AbstractDevice):
             pv_part = min(p_eff, max(0.0, -available_power))
         grid = p_eff - pv_part
 
-        if pv_part + e * grid > room:
-            if room <= pv_part:
-                pv_part = room
+        if e_pv * pv_part + e * grid > room:
+            if room <= e_pv * pv_part:
+                pv_part = room / e_pv
                 grid = 0.0
             else:
-                grid = (room - pv_part) / e
+                grid = (room - e_pv * pv_part) / e
 
-        stored = pv_part + e * grid
+        stored = e_pv * pv_part + e * grid
         if self.is_dc_coupled:
             # the house sees no PV (pv - pv_part is curtailed), grid import = house + grid
             ext = grid + solar_production - clamped_over_dc_power
@@ -184,6 +187,13 @@ class Battery(AbstractDevice):
             ext = pv_part + grid
 
         return stored, ext, 0.0
+
+    @property
+    def solar_charge_efficiency(self) -> float:
+        """Efficiency of a solar charge: 1 on a DC-coupled battery, e on an AC-coupled one (QS-463 D1)."""
+        if self.is_dc_coupled:
+            return 1.0
+        return self.efficiency / 100.0
 
     def get_charger_power(
         self,
@@ -193,15 +203,26 @@ class Battery(AbstractDevice):
         duration_s: float,
         current_charge: float | None = None,
         solar_production: float = 0.0,
-    ):
-        # available_power = ua + p - pv + cp
-        # cp : the clamped dc power
-        # ua : the non-controllable load consumption
-        # p  : load power
-        # pv : solar panel production
+    ) -> tuple[float, float, float]:
+        """Physics of a non-forced battery slot, with the one-way efficiency (QS-463).
 
+        ``available_power`` = ua + p - pv + cp (non-controllable load, load
+        power, solar production, clamped DC power ``cp``).
+
+        With ``e = efficiency / 100`` (D1): delivering ``x`` to the house
+        costs ``x / e`` of stored energy; an AC intake ``x`` stores ``e·x`` on
+        an AC-coupled battery and ``x`` on a DC-coupled one; the DC clamp is
+        stored as is. The power limits bound the external (AC-side, or DC-bus
+        with the clamp) power, the SOC bounds the stored energy (D3).
+
+        Returns (stored charging power, external consumption power,
+        deliverable possible discharge — D4).
+        """
         if current_charge is None:
             current_charge = self.current_charge if self.current_charge is not None else 0.0
+
+        e = self.efficiency / 100.0
+        e_c = self.solar_charge_efficiency
 
         inverter_ac_limit = (
             float(max_inverter_dc_to_ac_power) if max_inverter_dc_to_ac_power is not None else float("inf")
@@ -220,25 +241,29 @@ class Battery(AbstractDevice):
         else:
             battery_ac_in = min(self.max_charging_power, min(0.0 - available_power, inverter_ac_limit))
 
+        # external DC-bus intake bounded by max_charging_power, the clamp first
+        # (stored as is); only its AC part loses (1 - e_c)
         battery_dc_in = min(self.max_charging_power, clamped_over_dc_power + battery_ac_in)
-        battery_dc_out = battery_ac_out
+        ac_part_in = battery_dc_in - min(self.max_charging_power, clamped_over_dc_power)
 
-        charging_power = battery_dc_in - battery_dc_out
+        charging_power = battery_dc_in - (1.0 - e_c) * ac_part_in - battery_ac_out / e
 
-        possible_charge = min(
-            self.max_charging_power, max(0.0, (self.get_value_full() - current_charge) * 3600 / duration_s)
+        # stored bounds: the room to full, and what is left above empty
+        stored_room = max(0.0, (self.get_value_full() - current_charge) * 3600 / duration_s)
+        stored_left = max(0.0, (current_charge - self.get_value_empty()) * 3600 / duration_s)
+        possible_discharge = min(self.max_discharging_power, e * stored_left)
+
+        # external flows back-solved from the stored bounds (D3)
+        battery_ac_in = min(
+            battery_ac_in,
+            max(0.0, min(self.max_charging_power - clamped_over_dc_power, (stored_room - clamped_over_dc_power) / e_c)),
         )
-        possible_discharge = min(
-            self.max_discharging_power, max(0.0, (current_charge - self.get_value_empty()) * 3600 / duration_s)
-        )
-
-        battery_ac_in = min(battery_ac_in, max(0.0, possible_charge - clamped_over_dc_power))
         battery_ac_out = min(battery_ac_out, possible_discharge)
 
         if charging_power > 0:
-            charging_power = min(charging_power, possible_charge)
+            charging_power = min(charging_power, stored_room)
         else:
-            charging_power = max(charging_power, -possible_discharge)
+            charging_power = max(charging_power, -possible_discharge / e)
 
         return charging_power, battery_ac_in - battery_ac_out, possible_discharge
 

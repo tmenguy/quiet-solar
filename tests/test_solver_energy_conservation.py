@@ -11,13 +11,14 @@ These tests validate fundamental physics constraints and business logic:
 from datetime import datetime, timedelta
 
 import numpy as np
+import pytest
 import pytz
 
 from custom_components.quiet_solar.const import (
     CONSTRAINT_TYPE_BEFORE_BATTERY_GREEN,
     CONSTRAINT_TYPE_MANDATORY_END_TIME,
 )
-from custom_components.quiet_solar.home_model.commands import LoadCommand
+from custom_components.quiet_solar.home_model.commands import CMD_FORCE_CHARGE, LoadCommand, copy_command
 from custom_components.quiet_solar.home_model.constraints import (
     MultiStepsPowerLoadConstraint,
     TimeBasedSimplePowerLoadConstraint,
@@ -812,3 +813,73 @@ class TestSolverBatterySegmentation:
         print("✅ Battery segmentation prevents empty periods!")
         print(f"   - Minimum SOC reached: {100 * min_soc_reached / battery.capacity:.1f}%")
         print("   - Battery never empty: ✓")
+
+
+@pytest.mark.parametrize("dc", [False, True])
+def test_lossy_battery_day_energy_balance(dc):
+    """QS-463 AC-13: end to end at the 95 % default, every slot follows the lossy physics.
+
+    A day with a solar surplus and an evening load; the DC-coupled battery has
+    an inverter limit below the PV peak, so the clamped PV charges it as is.
+    The expected stored change is computed from e and e_c, not with the
+    lossless `reconstruct_battery_charge_evolution`.
+    """
+    e = 0.95
+    e_c = 1.0 if dc else e
+    start = datetime(2024, 6, 1, 0, 0, 0, tzinfo=pytz.UTC)
+    battery = create_test_battery(
+        capacity_wh=10000.0,
+        initial_soc_percent=50.0,
+        max_charge_power=3000.0,
+        max_discharge_power=3000.0,
+        is_dc_coupled=dc,
+        efficiency=95.0,
+    )
+    solver = PeriodSolver(
+        start_time=start,
+        end_time=start + timedelta(hours=24),
+        tariffs=0.20 / 1000.0,
+        actionable_loads=[],
+        battery=battery,
+        pv_forecast=build_realistic_solar_forecast(start_time=start, num_hours=24, peak_power=8000.0),
+        unavoidable_consumption_forecast=build_realistic_consumption_forecast(
+            start_time=start, num_hours=24, base_load=500.0, peak_evening_load=2500.0, night_load=300.0
+        ),
+        max_inverter_dc_to_ac_power=5000.0 if dc else None,
+    )
+
+    solver.solve(with_self_test=True)
+
+    published = solver._final_battery_commands
+    res = solver._battery_get_charging_power(existing_battery_commands=[copy_command(c) for c in published])
+    clamp = solver._battery_charge_power_by_inverter_AC_clamping
+    seen = {"charge": 0, "discharge": 0, "clamp": 0}
+    prev = battery.current_charge
+    for i, charge in enumerate(res.battery_charge):
+        charge = float(charge)
+        dur_h = float(solver._durations_s[i]) / 3600.0
+        stored_power = (charge - prev) / dur_h
+        ext = float(res.battery_ext_consumption_power[i])
+        clamp_i = min(float(clamp[i]), battery.max_charging_power) if clamp is not None else 0.0
+        assert battery.get_value_empty() - 1e-6 <= charge <= battery.get_value_full() + 1e-6
+        if stored_power < -1e-9:
+            seen["discharge"] += 1
+            # delivering x to the house costs x / e stored
+            assert stored_power == pytest.approx(ext / e)
+        elif ext > 1e-9:
+            seen["charge"] += 1
+            # an external intake x stores e_c x, the clamp as is
+            assert stored_power == pytest.approx(e_c * ext + clamp_i)
+            seen["clamp"] += clamp_i > 0.0
+        else:
+            # no external intake: only the clamp, curtailed when the battery is full
+            assert stored_power <= clamp_i + 1e-6
+        if not published[i].is_like(CMD_FORCE_CHARGE):
+            # D12: the consign is the external power (the DC-bus charge on a DC battery)
+            expected_consign = stored_power if dc and stored_power > 0.0 else ext
+            assert published[i].power_consign == pytest.approx(expected_consign)
+        prev = charge
+
+    assert seen["charge"] > 0 and seen["discharge"] > 0
+    if dc:
+        assert seen["clamp"] > 0

@@ -23,6 +23,7 @@ import pytz
 
 from custom_components.quiet_solar.const import (
     CONSTRAINT_TYPE_BEFORE_BATTERY_GREEN,
+    CONSTRAINT_TYPE_FILLER,
     CONSTRAINT_TYPE_MANDATORY_END_TIME,
     SOLAR_WASTE_CONFIDENCE_FACTOR,
     SOLAR_WASTE_SAFETY_MARGIN_FRACTION,
@@ -659,7 +660,8 @@ def _big_sun_surplus_scenario() -> tuple[PeriodSolver, TestLoad]:
             pv.append((hour, 0.0))
     ua = _flat_forecast(start, 24, 500.0)
 
-    bat = Battery(name="b")
+    # lossless (QS-463 D10): the test pins the fill order, not the battery physics
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 8_000
     bat.max_charge_SOC_percent = 90.0
@@ -1986,3 +1988,70 @@ def test_surplus_envelope_pinned_by_additive_bound_when_drain_tight():
             assert 0 < e2bs < float("inf"), (
                 f"AC-3 envelope must produce a finite positive budget; got {e2bs}"
             )
+
+
+# =============================================================================
+# QS-463 — the Layer-3 guard and the drain budget in delivered energy
+# =============================================================================
+
+
+@pytest.mark.parametrize(("efficiency", "expected_power"), [(95.0, 380.0), (100.0, 400.0)])
+def test_floor_guard_counts_drain_over_efficiency(efficiency, expected_power):
+    """QS-463 AC-7 / D7: an extra load of x Wh drains x / e stored Wh.
+
+    Forward minimum 100 Wh above the floor: a 400 W step for one 15-min slot
+    (100 Wh delivered, a drain of 105.3 Wh at e = 0.95) is clamped to 380 W
+    (95 Wh, a drain of 100 Wh); lossless, the 400 W step fits.
+    """
+    start = datetime(2024, 6, 1, 0, 0, tzinfo=pytz.UTC)
+    end = start + timedelta(hours=1)
+    bat = Battery(name="b", battery_capacity=10000, device_efficiency=efficiency)
+    bat._current_charge_value = 5000.0
+    load = TestLoad(name="load")
+    steps = [copy_command(CMD_AUTO_FROM_CONSIGN, power_consign=p) for p in (380.0, 400.0)]
+    constraint = MultiStepsPowerLoadConstraint(
+        time=start,
+        load=load,
+        type=CONSTRAINT_TYPE_FILLER,
+        end_of_constraint=end,
+        initial_value=0.0,
+        target_value=1000.0,
+        power_steps=steps,
+        support_auto=True,
+    )
+    load.push_live_constraint(start, constraint)
+    s = _make_solver(
+        start=start,
+        end=end,
+        pv=[(start, 0.0), (end, 0.0)],
+        ua=[(start, 0.0), (end, 0.0)],
+        battery=bat,
+        loads=[load],
+    )
+    actions = {load: [None] * len(s._durations_s)}
+
+    s._constraints_delta(
+        100.0,
+        [(constraint, 1.0)],
+        {constraint: constraint},
+        {constraint: (0, 0, 0, 0)},
+        actions,
+        0,
+        0,
+        battery_min_wh=5000.0 - 100.0,
+    )
+
+    assert actions[load][0].power_consign == pytest.approx(expected_power)
+
+
+def test_drain_budget_is_delivered_energy():
+    """QS-463 AC-8 / D9: the drain budget is e x (max future charge - floor), 0 below the floor."""
+    start = datetime(2024, 6, 1, 0, 0, tzinfo=pytz.UTC)
+    end = start + timedelta(hours=1)
+    bat = Battery(name="b", battery_capacity=10000, device_efficiency=95)
+    s = _make_solver(start=start, end=end, pv=[(start, 0.0), (end, 0.0)], ua=[(start, 0.0), (end, 0.0)], battery=bat)
+    charge = np.array([1000.0, 3000.0, 2000.0, 1500.0])
+
+    assert s._battery_drain_budget_wh(charge, 0, 3, 1000.0) == pytest.approx(0.95 * 2000.0)
+    assert s._battery_drain_budget_wh(charge, 2, 3, 1000.0) == pytest.approx(0.95 * 1000.0)
+    assert s._battery_drain_budget_wh(charge, 3, 3, 2000.0) == 0.0

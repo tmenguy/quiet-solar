@@ -76,6 +76,7 @@ docs covering it before you write the change.
 | Hysteresis & switching cost | principle | [principles/hysteresis-and-switching-cost.md](principles/hysteresis-and-switching-cost.md) |
 | Strategic vs tactical control | principle | [principles/strategic-tactical-control.md](principles/strategic-tactical-control.md) |
 | Event-driven with periodic fallback | principle | [principles/event-driven-with-fallback.md](principles/event-driven-with-fallback.md) |
+| Power consign and efficiency | principle | [principles/power-consign-and-efficiency.md](principles/power-consign-and-efficiency.md) |
 
 ## Lookup by persona / use case
 

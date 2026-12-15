@@ -2376,28 +2376,134 @@ def test_force_charge_keeps_consign():
 
 
 def test_lossy_discharge_baseline():
-    """QS-457 D7c: discharge_efficiency=e makes delivering 950 W cost 1000 W of stored power."""
+    """QS-463 AC-3: on the default physics, delivering 950 W costs 1000 W of stored power."""
     battery = Battery(name="bat", battery_capacity=20000, device_efficiency=95)
     battery.max_discharging_power = 6000
     battery._current_charge_value = 10000.0
-    solver = _flat_solver(battery, house_w=950.0, pv_w=0.0)
+    solver = _flat_solver(battery, house_w=950.0, pv_w=0.0, hours=1)
 
-    lossless = solver._battery_get_charging_power()
-    lossy = solver._battery_get_charging_power(discharge_efficiency=0.95)
+    res = solver._battery_get_charging_power()
 
-    assert lossless.battery_charge[0] == pytest.approx(10000.0 - 950.0)
-    assert lossy.battery_charge[0] == pytest.approx(10000.0 - 1000.0)
-    assert lossy.battery_ext_consumption_power[0] == pytest.approx(-950.0)
+    price = solver._prices[0]
+    assert res.battery_charge[0] == pytest.approx(10000.0 - 1000.0)
+    assert res.battery_ext_consumption_power[0] == pytest.approx(-950.0)
+    # D5: the discharged bucket holds the energy delivered to the house
+    assert res.prices_discharged_energy_buckets[price] == pytest.approx(950.0)
+    # D4: the possible discharge is the deliverable power
+    assert res.battery_possible_discharge[0] == pytest.approx(6000.0)
 
 
 def test_lossy_discharge_limited_by_remaining_charge():
-    """QS-457 D7c: near empty, the lossy discharge delivers only e x what is left."""
+    """QS-463 AC-3: near empty, the discharge delivers only e x what is left."""
     battery = Battery(name="bat", battery_capacity=20000, device_efficiency=95)
     battery.max_discharging_power = 6000
     battery._current_charge_value = 500.0
-    solver = _flat_solver(battery, house_w=950.0, pv_w=0.0)
+    solver = _flat_solver(battery, house_w=950.0, pv_w=0.0, hours=1)
 
-    lossy = solver._battery_get_charging_power(discharge_efficiency=0.95)
+    res = solver._battery_get_charging_power()
 
-    assert lossy.battery_charge[0] == pytest.approx(0.0)
-    assert lossy.battery_ext_consumption_power[0] == pytest.approx(-475.0)
+    assert res.battery_charge[0] == pytest.approx(0.0)
+    assert res.battery_ext_consumption_power[0] == pytest.approx(-475.0)
+    assert res.prices_discharged_energy_buckets[solver._prices[0]] == pytest.approx(475.0)
+    assert res.battery_possible_discharge[0] == pytest.approx(475.0)
+
+
+@pytest.mark.parametrize(
+    ("dc", "house_w", "pv_w", "expected_consign", "expected_stored"),
+    [
+        (False, 500.0, 2500.0, 2000.0, 1900.0),
+        (True, 500.0, 2500.0, 2000.0, 2000.0),
+        (False, 950.0, 0.0, -950.0, -1000.0),
+        (True, 950.0, 0.0, -950.0, -1000.0),
+    ],
+)
+def test_power_consign_is_external_power(dc, house_w, pv_w, expected_consign, expected_stored):
+    """QS-463 AC-3 / D12: a non-forced consign is the external power, not the stored one."""
+    battery = Battery(name="bat", battery_capacity=20000, device_efficiency=95, battery_is_dc_coupled=dc)
+    battery.max_charging_power = 6000
+    battery.max_discharging_power = 6000
+    battery._current_charge_value = 10000.0
+    solver = _flat_solver(battery, house_w=house_w, pv_w=pv_w, hours=1)
+
+    res = solver._battery_get_charging_power()
+
+    assert res.battery_commands[0].power_consign == pytest.approx(expected_consign)
+    assert res.battery_charge[0] - 10000.0 == pytest.approx(expected_stored)
+
+
+@pytest.mark.parametrize(("efficiency", "expected"), [(95.0, -0.95 * 0.8 * 5000.0), (100.0, -0.8 * 5000.0)])
+def test_off_grid_depletion_is_delivered_energy(efficiency, expected):
+    """QS-463 AC-8 / D9: the off-grid depletion amount is e x (0.8 x min charge - empty)."""
+    battery = Battery(name="bat", battery_capacity=20000, device_efficiency=efficiency)
+    battery._current_charge_value = 5000.0
+    solver = _flat_solver(battery, house_w=0.0, pv_w=0.0, hours=1)
+    captured: list[float] = []
+    real_allocate = solver._allocate_constraints
+
+    def _capture(*args, **kwargs):
+        captured.append(kwargs["additional_energy_to_deplete"])
+        return real_allocate(*args, **kwargs)
+
+    with patch.object(solver, "_allocate_constraints", side_effect=_capture):
+        solver.solve(is_off_grid=True)
+
+    assert captured[0] == pytest.approx(expected)
+
+
+def test_price_shift_moves_delivered_energy():
+    """QS-463 AC-4 / D5: the price shift compares delivered with grid energy.
+
+    Cheap 2 h then expensive 2 h of a 1000 W house: the battery delivers
+    D = 2000 Wh in the cheap bucket and leaves G = 1500 Wh of expensive import.
+    Holding G delivered back at the cheap price keeps G / e stored, which
+    delivers exactly G at the expensive price.
+    """
+    e = 0.95
+    start = datetime(2024, 6, 1, 0, 0, 0, tzinfo=pytz.UTC)
+    end = start + timedelta(hours=4)
+    cheap, expensive = 0.1 / 1000.0, 0.3 / 1000.0
+    battery = Battery(name="bat", battery_capacity=20000, device_efficiency=95)
+    battery.max_discharging_power = 3000
+    battery._current_charge_value = (2000.0 + 500.0) / e
+    ua = [(start + timedelta(hours=h), 1000.0) for h in range(5)]
+    pv = [(start + timedelta(hours=h), 0.0) for h in range(5)]
+    solver = PeriodSolver(
+        start_time=start,
+        end_time=end,
+        tariffs=[(start, cheap), (start + timedelta(hours=2), expensive)],
+        actionable_loads=[],
+        battery=battery,
+        pv_forecast=pv,
+        unavoidable_consumption_forecast=ua,
+    )
+    before = solver._battery_get_charging_power()
+    d_cheap = before.prices_discharged_energy_buckets[cheap]
+    g_expensive = before.prices_remaining_grid_energy_buckets[expensive]
+    assert d_cheap == pytest.approx(2000.0)
+    assert g_expensive == pytest.approx(1500.0)
+
+    solver.solve(with_self_test=True)
+
+    after = solver._battery_get_charging_power(
+        existing_battery_commands=[copy_command(c) for c in solver._final_battery_commands]
+    )
+
+    def _physical_import(res, price):
+        # the grid buckets are dispatch-relative on flipped slots (U10): rebuild the physical import
+        total = 0.0
+        for i in range(len(solver._prices)):
+            if solver._prices[i] == price:
+                grid = float(solver._available_power_no_battery[i]) + float(res.battery_ext_consumption_power[i])
+                total += max(0.0, grid) * float(solver._durations_s[i]) / 3600.0
+        return total
+
+    assert _physical_import(after, expensive) == pytest.approx(
+        _physical_import(before, expensive) - g_expensive, abs=0.01 * g_expensive
+    )
+    assert _physical_import(after, cheap) == pytest.approx(_physical_import(before, cheap) + g_expensive, rel=0.01)
+    prev = battery.current_charge
+    stored_drop = 0.0
+    for c in after.battery_charge:
+        stored_drop += max(0.0, prev - float(c))
+        prev = float(c)
+    assert stored_drop == pytest.approx(sum(after.prices_discharged_energy_buckets.values()) / e, rel=0.01)

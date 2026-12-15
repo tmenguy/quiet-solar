@@ -6,6 +6,7 @@ These builders create common test scenarios with realistic data patterns.
 
 from datetime import datetime, timedelta
 
+from custom_components.quiet_solar.const import CONF_DEVICE_EFFICIENCY
 from custom_components.quiet_solar.home_model.battery import Battery
 from custom_components.quiet_solar.home_model.commands import CMD_CST_AUTO_CONSIGN, LoadCommand
 from custom_components.quiet_solar.home_model.load import TestLoad
@@ -141,6 +142,7 @@ def create_test_battery(
     max_discharge_power: float = 3000.0,
     is_dc_coupled: bool = True,
     name: str = "test_battery",
+    efficiency: float = 100.0,
 ) -> Battery:
     """
     Create a test battery with typical parameters.
@@ -153,11 +155,13 @@ def create_test_battery(
         max_charge_power: Max charging power (W)
         max_discharge_power: Max discharging power (W)
         name: Battery name
+        efficiency: One-way efficiency (%); 100 (lossless) by default so the
+            scenarios built on it keep their lossless values (QS-463 D10)
 
     Returns:
         Configured Battery instance
     """
-    battery = Battery(name=name)
+    battery = Battery(name=name, **{CONF_DEVICE_EFFICIENCY: efficiency})
     battery.capacity = capacity_wh
     battery.max_charging_power = max_charge_power
     battery.max_discharging_power = max_discharge_power
