@@ -34,17 +34,17 @@ jobs:
           # The change set is the PR's base (origin/$GITHUB_BASE_REF)...HEAD
           # — the fetch must reach the merge base.
           fetch-depth: 0
-          # A third-party package is installed below: don't leave the
+          # Third-party packages are installed below: don't leave the
           # token in the git credential store. The lane check reads
           # GH_TOKEN from its own step's env.
           persist-credentials: false
 
-      # Same interpreter as every other job: the system Python is 3.12
-      # and the harness's scripts use 3.14-only syntax.
-      - name: Set up Python 3.14
+      # The harness's minimum Python, from its one file: the runner's
+      # system Python is older, and the harness's scripts use newer syntax.
+      - name: Set up the harness's Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.14'
+          python-version-file: scripts/qs/.python-version
 
       # HEAD_REF goes through an env var, never direct `${{ }}`
       # interpolation into `run:`: branch names may contain
@@ -61,11 +61,12 @@ jobs:
           python scripts/qs/verify.py --lane-check
           --branch "$HEAD_REF"
 
-      # The doc-drift checker parses YAML frontmatter. Installed after
-      # the lane check so no token is in reach of the package.
-      - name: Install PyYAML
+      # The doc-drift checker parses YAML frontmatter: it runs on the
+      # harness's environment, built as on a developer's machine. Built
+      # after the lane check so no token is in reach of the packages.
+      - name: Set up the harness's environment
         if: ${{ !cancelled() }}
-        run: pip install pyyaml
+        run: python scripts/qs/harness_env.py --setup
 
       # A changed product file (product tests included) whose doc under
       # docs/agents/ was neither updated nor declared `Doc-OK` in the
@@ -80,8 +81,8 @@ jobs:
 
   # The harness's tests, `tests/qs`, in their own pytest run, which never
   # loads the project's conftest (QS-547), through the harness's own command
-  # (QS-582 D4). The harness has no environment of its own yet: the job
-  # installs the project's requirements, which bring pytest-xdist.
+  # (QS-582 D4), on the harness's environment: its requirements only
+  # (scripts/qs/requirements.txt), none of the project's (QS-589).
   harness:
     name: Harness tests
     runs-on: ubuntu-latest
@@ -95,19 +96,15 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Python 3.14
+      - name: Set up the harness's Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.14'
+          python-version-file: scripts/qs/.python-version
           cache: 'pip'
-          cache-dependency-path: |
-            requirements.txt
-            requirements_test.txt
+          cache-dependency-path: scripts/qs/requirements.txt
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt -r requirements_test.txt
+      - name: Set up the harness's environment
+        run: python scripts/qs/harness_env.py --setup
 
       - name: Run the harness tests
         run: python scripts/qs/verify.py --harness-tests

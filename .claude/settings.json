@@ -22,6 +22,10 @@
       "Bash(python **/scripts/qs/check_doc_drift.py:*)",
       "Bash(python scripts/qs/finish_task.py:*)",
       "Bash(python **/scripts/qs/finish_task.py:*)",
+      "Bash(python scripts/qs/harness_env.py:*)",
+      "Bash(python **/scripts/qs/harness_env.py:*)",
+      "Bash(python3 scripts/qs/harness_env.py:*)",
+      "Bash(python3 **/scripts/qs/harness_env.py:*)",
       "Bash(python scripts/qs/context.py:*)",
       "Bash(python **/scripts/qs/context.py:*)",
       "Bash(python scripts/qs/targets.py:*)",
@@ -83,8 +87,8 @@
     ]
   },
   "hooks": {
-    "SessionStart": [{"hooks": [{"type": "command", "command": "if [ -x \"$CLAUDE_PROJECT_DIR/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/scripts/qs/session_guard.py\"; fi", "timeout": 10}]}],
-    "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "if [ -x \"$CLAUDE_PROJECT_DIR/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/scripts/qs/session_guard.py\"; fi", "timeout": 10}]}],
-    "Stop": [{"hooks": [{"type": "command", "command": "if [ -x \"$CLAUDE_PROJECT_DIR/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/scripts/qs/session_guard.py\"; fi", "timeout": 10}]}]
+    "SessionStart": [{"hooks": [{"type": "command", "command": "if [ -x \"$CLAUDE_PROJECT_DIR/.qs/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.qs/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/scripts/qs/session_guard.py\"; fi; [ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.qs/venv/bin/python — run: python3 scripts/qs/harness_env.py --setup\" >&2; exit 1", "timeout": 10}]}],
+    "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "if [ -x \"$CLAUDE_PROJECT_DIR/.qs/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.qs/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/scripts/qs/session_guard.py\"; fi; [ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.qs/venv/bin/python — run: python3 scripts/qs/harness_env.py --setup\" >&2; exit 1", "timeout": 10}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "if [ -x \"$CLAUDE_PROJECT_DIR/.qs/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.qs/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/scripts/qs/session_guard.py\"; fi; [ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.qs/venv/bin/python — run: python3 scripts/qs/harness_env.py --setup\" >&2; exit 1", "timeout": 10}]}]
   }
 }

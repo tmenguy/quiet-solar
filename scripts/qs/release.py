@@ -47,6 +47,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import harness_env  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
@@ -131,7 +132,8 @@ def render_agents_after_pull() -> None:
 
         render_agents.render_all(main_dir)
     except ImportError as exc:
-        print(f"warning: agent render failed ({exc}); run python scripts/qs/render_agents.py", file=sys.stderr)
+        why = harness_env.explain(exc, "jinja2")
+        print(f"warning: agent render failed ({why}); run python scripts/qs/render_agents.py", file=sys.stderr)
     except render_agents.RenderError as exc:
         print(f"warning: agent render failed ({exc}); run python scripts/qs/render_agents.py", file=sys.stderr)
 
@@ -222,6 +224,8 @@ def publish(tag: str, version: str, base: str, step: Path) -> dict:
 
 
 def main() -> int:
+    # QS-589 D5: on an interpreter without jinja2, re-run on the harness's; with none, the render warns.
+    harness_env.reach("jinja2")
     parser = argparse.ArgumentParser(description="Create release")
     parser.add_argument("--dry-run", action="store_true", help="Show the tag and HEAD to approve")
     parser.add_argument("--tag", help="The approved dry run's tag")

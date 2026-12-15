@@ -16,8 +16,13 @@ pytestmark = pytest.mark.project_check
 WORKFLOWS = PROJECT_ROOT / ".github" / "workflows"
 # The harness's entry point: every check of `harness.yml`, and the release's full run (QS-580, QS-582).
 _VERIFY = "python scripts/qs/verify.py"
-# QS-582 D4: what a line of a `run:` of `harness.yml` may start with — an install, or the harness's entry point.
-_HARNESS_RUN_STARTS = ("pip install", "python -m pip install", _VERIFY)
+# QS-589 D7: the one way to build the harness's environment, `.qs/venv`, on CI as on a developer's machine.
+_SETUP = "python scripts/qs/harness_env.py --setup"
+# QS-582 D4, QS-589 AC-8: what a line of a `run:` of `harness.yml` may be — the harness's setup, or its entry point;
+# no other install.
+_HARNESS_RUN_STARTS = (_SETUP, _VERIFY)
+# QS-589 D4: the harness's minimum Python, written once.
+_VERSION_FILE = "scripts/qs/.python-version"
 
 
 def _load(name: str) -> dict:
@@ -93,8 +98,8 @@ def test_the_harness_checks_run_on_prs_to_every_branch(harness: dict) -> None:
     assert harness[True] == {"pull_request": {"types": ["opened", "synchronize", "reopened"]}}  # YAML 1.1: `on` is true
 
 
-def test_every_run_is_an_install_or_the_harness_entry_point(harness: dict) -> None:
-    """QS-582 D4: the harness's workflow calls no script of the project's."""
+def test_every_run_is_the_setup_or_the_harness_entry_point(harness: dict) -> None:
+    """QS-582 D4: the harness's workflow calls no script of the project's; QS-589: and installs nothing else."""
     lines = [
         f"{name}: {line.strip()}"
         for name, job in harness["jobs"].items()
@@ -116,12 +121,12 @@ def test_lane_check_job_spec(harness: dict) -> None:
     # The change set is origin/main...HEAD — must reach the merge base.
     assert checkout["with"]["fetch-depth"] == 0
 
-    # Review-fix #01 must-fix: the job must pin the SAME interpreter as
-    # every other job — ubuntu-latest's system Python is 3.12 and the
-    # harness's scripts use 3.14-only syntax, so without this step the
-    # fail-closed job blocks every PR with a SyntaxError.
+    # Review-fix #01 must-fix: ubuntu-latest's system Python is older than the
+    # harness's and its scripts use newer syntax, so without this step the
+    # fail-closed job blocks every PR with a SyntaxError. QS-589 D4: the
+    # version is the harness's own file.
     setup_python = next(s for s in job["steps"] if "setup-python" in s.get("uses", ""))
-    assert setup_python["with"]["python-version"] == "3.14"
+    assert setup_python["with"] == {"python-version-file": _VERSION_FILE}
 
     run_step = next(s for s in job["steps"] if "run" in s)
     # `gh` reads GH_TOKEN; preinstalled on ubuntu-latest, no install step.
@@ -155,9 +160,14 @@ def test_doc_drift_runs_in_the_job_that_has_the_full_history(harness: dict) -> N
     assert step["env"]["HEAD_REF"] == "${{ github.head_ref }}"
     assert '--branch "$HEAD_REF"' in step["run"]
     assert "${{" not in step["run"]
-    # The checker needs PyYAML, installed after the step that holds the token.
+    # QS-589 AC-8: the checker needs PyYAML, from the harness's environment, built after the step that holds the
+    # token; it runs even when the lane check failed, as doc drift does.
     names = [s.get("name", "") for s in job["steps"]]
-    assert names.index("Lane check") < names.index("Install PyYAML") < names.index("Doc drift")
+    assert names.index("Lane check") < names.index("Set up the harness's environment") < names.index("Doc drift")
+    setup = job["steps"][names.index("Set up the harness's environment")]
+    assert setup["run"].strip() == _SETUP
+    assert setup["if"] == "${{ !cancelled() }}"
+    assert "env" not in setup
     assert "GH_TOKEN" not in step.get("env", {})
     checkout = job["steps"][0]
     assert checkout["with"]["persist-credentials"] is False
@@ -171,18 +181,16 @@ def test_the_harness_tests_job_always_runs(harness: dict) -> None:
     assert [run.strip() for run in _runs(job)][-1] == f"{_VERIFY} --harness-tests"
 
 
-def test_the_harness_tests_job_installs_the_two_requirement_files(harness: dict) -> None:
-    """QS-582 D11: the harness has no environment of its own yet; pytest-xdist comes from these files."""
+def test_the_harness_tests_job_builds_the_harness_environment_only(harness: dict) -> None:
+    """QS-589 AC-8: the harness's Python and environment; none of the project's requirements."""
     job = harness["jobs"]["harness"]
     setup_python = next(s for s in job["steps"] if "setup-python" in s.get("uses", ""))
-    assert setup_python["with"]["python-version"] == "3.14"
-    assert setup_python["with"]["cache"] == "pip"
-    assert setup_python["with"]["cache-dependency-path"].split() == ["requirements.txt", "requirements_test.txt"]
-    install = [run for run in _runs(job) if "pip install" in run]
-    assert [line.strip() for run in install for line in run.splitlines() if line.strip()] == [
-        "python -m pip install --upgrade pip",
-        "pip install -r requirements.txt -r requirements_test.txt",
-    ]
+    assert setup_python["with"] == {
+        "python-version-file": _VERSION_FILE,
+        "cache": "pip",
+        "cache-dependency-path": "scripts/qs/requirements.txt",
+    }
+    assert [run.strip() for run in _runs(job)] == [_SETUP, f"{_VERIFY} --harness-tests"]
 
 
 def test_the_harness_tests_job_drops_its_credentials(harness: dict) -> None:
@@ -203,3 +211,9 @@ def test_the_harness_tests_job_drops_its_credentials(harness: dict) -> None:
 def test_the_release_runs_the_full_run_of_the_contract() -> None:
     job = _load("release.yml")["jobs"]["quality-gate"]
     assert f"{_VERIFY} --full" in [run.strip() for run in _runs(job)]
+
+
+def test_the_release_builds_the_harness_environment_before_the_full_run() -> None:
+    """QS-589 AC-8: the full run's ``harness`` check calls ``verify.py --harness-tests``, on ``.qs/venv``."""
+    runs = [run.strip() for run in _runs(_load("release.yml")["jobs"]["quality-gate"])]
+    assert runs.index(_SETUP) < runs.index(f"{_VERIFY} --full")

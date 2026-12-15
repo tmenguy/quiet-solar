@@ -25,8 +25,9 @@ Modes, exactly one per call:
 - ``--commit`` — the pre-commit run: the harness's lane check
   (``lane_check.py``), then its doc-drift check (``check_doc_drift.py``) on
   the change set, untracked files included (skipped, with a ``SKIP`` line,
-  when the change set cannot be computed), then the command ``commit``. A
-  failed check ends the run before the command, exit 1.
+  when the change set cannot be computed; failed, with the missing-environment
+  message, when the harness's environment is missing), then the command
+  ``commit``. A failed check ends the run before the command, exit 1.
 - ``--full`` — the command ``full``: everything the project checks, on the
   whole tree.
 - ``--after-merge WORKTREE`` — the command ``after_merge``, the worktree's
@@ -38,9 +39,15 @@ Modes, exactly one per call:
 - ``--harness-tests`` — the harness's tests, all of ``tests/qs``, in their own
   pytest run (``--confcutdir=tests/qs``: the project's conftest never loads),
   with ``-n auto``, for CI's ``Harness tests`` job and the project's full run.
-  The harness's own command, not a setting of the project's, run in the
-  environment this script received; its exit code is pytest's, and a
+  The harness's own command, not a setting of the project's, run with the
+  environment variables this script received; its exit code is pytest's, and a
   failure ends on the line that says how to rerun the failing tests.
+
+The doc-drift checker and the harness tests run on the tree's harness
+interpreter, ``<tree>/.qs/venv/bin/python`` (``harness_env.py``): with none,
+``--doc-drift`` and ``--harness-tests`` print the missing-environment message
+and exit 2 (QS-589 D11). ``--lane-check`` needs no package and runs on the
+running interpreter.
 
 A command whose first element is ``python`` runs under the interpreter
 running this script; any other runs as given. Commands run from the root
@@ -65,6 +72,7 @@ from pathlib import Path
 
 import change_set  # type: ignore[import-not-found]
 import gate_helpers  # type: ignore[import-not-found]
+import harness_env  # type: ignore[import-not-found]
 import lane_check  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 
@@ -108,16 +116,11 @@ def _run(command: list[str], *extra: str, env: dict[str, str] | None = None) -> 
         return 127
 
 
-def _checker_python() -> str:
-    """The checker needs PyYAML: the tree's venv interpreter when it has one, else this one."""
-    venv = REPO_ROOT / "venv" / "bin" / "python"
-    return str(venv) if venv.exists() else sys.executable
-
-
-def _doc_drift_cmd(paths: list[str], branch: str | None) -> list[str]:
-    """The doc-drift checker over ``paths``, on the checked tree; ``branch`` names the task branch whose story may
-    hold ``Doc-OK`` lines (default: the current branch)."""
-    cmd = [_checker_python(), str(CHECKER), "--repo-root", str(REPO_ROOT)]
+def _doc_drift_cmd(python: str, paths: list[str], branch: str | None) -> list[str]:
+    """The doc-drift checker over ``paths``, on the checked tree, run by ``python``, the tree's harness interpreter
+    (the checker needs PyYAML); ``branch`` names the task branch whose story may hold ``Doc-OK`` lines (default:
+    the current branch)."""
+    cmd = [python, str(CHECKER), "--repo-root", str(REPO_ROOT)]
     if branch:
         cmd.extend(["--branch", branch])
     return [*cmd, "--paths", *paths]
@@ -125,12 +128,18 @@ def _doc_drift_cmd(paths: list[str], branch: str | None) -> list[str]:
 
 def _commit_doc_drift() -> bool:
     """The pre-commit run's doc drift, on the change set with the untracked files; True when it passes or skips."""
+    try:
+        python = harness_env.python(REPO_ROOT)
+    except harness_env.Missing as exc:
+        change_set.emit("doc-drift", str(exc))
+        change_set.emit("doc-drift", "FAIL")
+        return False
     paths = change_set.paths(untracked=True)
     if paths is None:
         change_set.emit("doc-drift", "SKIP (the change set could not be computed)")
         return True
     result = subprocess.run(
-        _doc_drift_cmd(paths, None),
+        _doc_drift_cmd(python, paths, None),
         cwd=str(REPO_ROOT),
         capture_output=True,
         encoding="utf-8",
@@ -164,11 +173,16 @@ def commit() -> int:
 
 def doc_drift(branch: str | None) -> int:
     """``--doc-drift``: the checker on the committed change set; it fails when git cannot give the change set."""
+    try:
+        python = harness_env.python(REPO_ROOT)
+    except harness_env.Missing as exc:
+        print(exc, file=sys.stderr)
+        return 2
     paths = change_set.paths(untracked=False)
     if paths is None:
         print("[doc-drift] FAIL (the change set could not be computed: git failure)", flush=True)
         return 1
-    cmd = _doc_drift_cmd(paths, branch)
+    cmd = _doc_drift_cmd(python, paths, branch)
     print(f"[doc-drift] $ {shlex.join(cmd)}", flush=True)
     rc = subprocess.run(cmd, cwd=str(REPO_ROOT), check=False).returncode
     print(f"[doc-drift] {'PASS' if rc == 0 else f'FAIL (exit {rc})'}", flush=True)
@@ -176,8 +190,14 @@ def doc_drift(branch: str | None) -> int:
 
 
 def harness_tests() -> int:
-    """``--harness-tests``: all of ``tests/qs`` in their own pytest run; pytest's exit code, the rerun line on a failure."""
-    cmd = [sys.executable, "-m", "pytest", HARNESS_TESTS, HARNESS_CONFCUTDIR, "-n", "auto"]
+    """``--harness-tests``: all of ``tests/qs`` in their own pytest run, on the tree's harness interpreter; pytest's
+    exit code, the rerun line on a failure."""
+    try:
+        python = harness_env.python(REPO_ROOT)
+    except harness_env.Missing as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    cmd = [python, "-m", "pytest", HARNESS_TESTS, HARNESS_CONFCUTDIR, "-n", "auto"]
     print(f"[harness] $ {shlex.join(cmd)}", flush=True)
     rc = subprocess.run(cmd, cwd=str(REPO_ROOT), check=False).returncode
     if rc:

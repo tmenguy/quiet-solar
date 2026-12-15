@@ -20,7 +20,7 @@ import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
 from tests.qs._sample import SAMPLE_NAMES, SAMPLE_SETTINGS, Sample
-from tests.qs.conftest import write_settings
+from tests.qs.conftest import harness_missing, write_harness_python, write_settings
 
 RECORDER = """\
 import json, os, pathlib, sys
@@ -73,6 +73,7 @@ def vf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
 
 @pytest.fixture
 def tree(vf: Any) -> Tree:
+    write_harness_python(vf.REPO_ROOT)  # QS-589: the tree's harness interpreter
     return Tree(vf.REPO_ROOT)
 
 
@@ -308,17 +309,39 @@ def test_an_unknown_change_set_skips_doc_drift_and_runs_the_command(
     assert "[doc-drift] SKIP (the change set could not be computed)" in capsys.readouterr().err
 
 
-def test_the_checker_runs_under_the_trees_venv_when_it_has_one(vf: Any, tree: Tree) -> None:
-    """D15: the checker needs PyYAML; the tree's venv has it, the interpreter running verify.py may not."""
-    assert vf._checker_python() == sys.executable
-    venv = tree.root / "venv" / "bin"
-    venv.mkdir(parents=True)
-    (venv / "python").write_text("")
-    assert vf._checker_python() == str(venv / "python")
+def test_the_checker_runs_on_the_trees_harness_interpreter(
+    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QS-589 AC-5: the checker needs PyYAML; the tree's harness environment has it, whatever ``venv`` holds."""
+    (tree.root / "venv" / "bin").mkdir(parents=True)
+    (tree.root / "venv" / "bin" / "python").write_text("")
+    run = _Pytest(0)
+    monkeypatch.setattr(vf.subprocess, "run", run)
+    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: ["a.py"])
+    assert vf.main(["--doc-drift"]) == 0
+    [(cmd, _kwargs)] = run.calls
+    assert cmd[0] == str(tree.root / ".qs" / "venv" / "bin" / "python")
+
+
+def test_commit_fails_on_doc_drift_without_the_harness_environment(
+    vf: Any, tree: Tree, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QS-589 AC-5, D11: the doc-drift check fails with the message; the project's command does not start."""
+    tree.settings(tree.commands(commit=0))
+    (tree.root / ".qs" / "venv" / "bin" / "python").unlink()
+    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: [SOURCE])
+    assert vf.main(["--commit"]) == 1
+    assert tree.calls() == []
+    err = capsys.readouterr().err.splitlines()
+    assert err[-3:] == [
+        f"[doc-drift] {harness_missing(tree.root)}",
+        "[doc-drift] FAIL",
+        "[verify] FAIL (doc drift; the project's commit run was not started)",
+    ]
 
 
 def test_the_checker_is_given_the_tree_and_the_branch(vf: Any, tree: Tree) -> None:
-    cmd = vf._doc_drift_cmd(["a.py"], "feature")
+    cmd = vf._doc_drift_cmd("python", ["a.py"], "feature")
     assert cmd[1:] == [
         str(HARNESS_SCRIPTS / "check_doc_drift.py"),
         "--repo-root",
@@ -328,7 +351,7 @@ def test_the_checker_is_given_the_tree_and_the_branch(vf: Any, tree: Tree) -> No
         "--paths",
         "a.py",
     ]
-    assert "--branch" not in vf._doc_drift_cmd(["a.py"], None)
+    assert "--branch" not in vf._doc_drift_cmd("python", ["a.py"], None)
 
 
 # --------------------------------------------------------------------------- #
@@ -389,6 +412,18 @@ def test_doc_drift_fails_closed_when_git_cannot_give_the_change_set(
     assert "[doc-drift] FAIL (the change set could not be computed: git failure)" in capsys.readouterr().out
 
 
+def test_doc_drift_without_the_harness_environment_exits_2(
+    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """QS-589 AC-5, D11: the run cannot start: the message, exit 2."""
+    (tree.root / ".qs" / "venv" / "bin" / "python").unlink()
+    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: [SOURCE])
+    assert vf.main(["--doc-drift"]) == 2
+    out, err = capsys.readouterr()
+    assert err == f"{harness_missing(tree.root)}\n"
+    assert out == ""
+
+
 def test_the_checks_read_no_settings(vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch) -> None:
     """CI's checks run whatever the project's commands are."""
     tree.settings("not a command")
@@ -425,7 +460,8 @@ def test_harness_tests_run_tests_qs_on_their_own(
     monkeypatch.setenv("TZ", "Asia/Tokyo")
     assert vf.main(["--harness-tests"]) == code
     [(cmd, kwargs)] = run.calls
-    assert cmd == [sys.executable, "-m", "pytest", "tests/qs", "--confcutdir=tests/qs", "-n", "auto"]
+    python = str(tree.root / ".qs" / "venv" / "bin" / "python")
+    assert cmd == [python, "-m", "pytest", "tests/qs", "--confcutdir=tests/qs", "-n", "auto"]
     assert Path(kwargs["cwd"]) == tree.root
     # The environment this process received, nothing of the project's added.
     assert kwargs.get("env") is None
@@ -436,6 +472,18 @@ def test_harness_tests_run_tests_qs_on_their_own(
     )
     assert (out.splitlines()[-1:] == [rerun]) is (code != 0)
     assert (rerun in out) is (code != 0)
+
+
+def test_harness_tests_without_the_harness_environment_exit_2(
+    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """QS-589 AC-5, D11: no fallback to the running interpreter."""
+    (tree.root / ".qs" / "venv" / "bin" / "python").unlink()
+    run = _Pytest(0)
+    monkeypatch.setattr(vf.subprocess, "run", run)
+    assert vf.main(["--harness-tests"]) == 2
+    assert run.calls == []
+    assert capsys.readouterr().err == f"{harness_missing(tree.root)}\n"
 
 
 @pytest.mark.parametrize("argv", [["--harness-tests", "--branch", "x"], ["--harness-tests", "--full"]])

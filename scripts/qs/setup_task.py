@@ -102,6 +102,7 @@ from pathlib import Path
 from typing import Any
 
 import create_issue  # type: ignore[import-not-found]
+import harness_env  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
@@ -546,6 +547,18 @@ def main() -> None:
     if problem:
         output_json({"error": "bad arguments", "detail": problem})
         sys.exit(2)
+
+    # QS-589 D5, D12: the task's sessions run on the harness's environment: build it when the main checkout has
+    # none (once per machine), then, on an interpreter without jinja2, re-run on it — before anything is created,
+    # since the render below is fatal once the worktree exists.
+    problem = harness_env.ensure()
+    if problem is not None:
+        output_json({"error": "the harness's environment could not be built", "detail": problem})
+        sys.exit(1)
+    missing = harness_env.reach("jinja2")
+    if missing is not None:
+        output_json({"error": "the harness's environment is missing", "detail": missing})
+        sys.exit(1)
 
     # An unknown phase would cut a worktree for a launcher that cannot be built.
     if args.next_cmd is not None:

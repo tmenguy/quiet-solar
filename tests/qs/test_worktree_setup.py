@@ -2,8 +2,8 @@
 
 The ``<prefix>_<N>`` task path: a branch cut from ``origin/<base>``, published
 with an upstream; a re-run is a no-op. The script links and copies nothing
-of the main checkout: a project's own worktree step, given as its fourth
-argument, does (QS-579).
+of the main checkout but the harness's environment (QS-589): a project's own
+worktree step, given as its fourth argument, does (QS-579).
 
 The fixture is the sample project (``tests/qs/_sample.py``: a bare ``origin``
 on the base ``trunk`` plus its clone, with an isolated git config) holding a
@@ -639,3 +639,34 @@ def test_a_bad_step_is_a_usage_error(repo: Repo, case: str) -> None:
     assert "[<step>]" in res.stdout
     assert not repo.worktrees.exists()
     assert repo.git("worktree", "list", "--porcelain").stdout.count("worktree ") == 1
+
+
+# --------------------------------------------------------------------------- #
+# QS-589 AC-3 — the harness's environment is linked, before the project's step
+# --------------------------------------------------------------------------- #
+
+
+def test_the_harness_environment_is_linked_before_the_step(repo: Repo) -> None:
+    """D3: the worktree's ``.qs/venv`` is a link to the main checkout's, made before the step runs; said on
+    stderr."""
+    venv = repo.clone / ".qs" / "venv"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "bin" / "python").write_text("#!/bin/sh\nexit 0\n")
+    step, log = _recording_step(repo, extra='test -L "$2/.qs/venv" || exit 9')
+    res = repo.setup(BRANCH, step=step)
+    assert res.returncode == 0, res.stdout + res.stderr
+    link = repo.worktrees / BRANCH / ".qs" / "venv"
+    assert link.is_symlink() and link.resolve() == venv.resolve()
+    assert len(_runs(log)) == 1
+    assert f"Linked the harness's environment: {link} -> {venv}" in res.stderr.splitlines()
+    assert repo.git("status", "--porcelain", cwd=repo.worktrees / BRANCH).stdout == ""
+
+
+def test_without_the_harness_environment_the_setup_says_so_and_succeeds(repo: Repo) -> None:
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = repo.worktrees / BRANCH
+    assert not os.path.lexists(wt / ".qs" / "venv")
+    python = repo.clone / ".qs" / "venv" / "bin" / "python"
+    message = f"the harness's environment is missing: {python} — run: python3 scripts/qs/harness_env.py --setup"
+    assert message in res.stderr.splitlines()

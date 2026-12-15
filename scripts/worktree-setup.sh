@@ -20,7 +20,9 @@
 # of an executable file, which the caller resolves from the setting
 # worktree_step. The script runs `<step> <main checkout> <worktree>` in a new
 # or rebuilt worktree; without it, nothing of the main checkout is linked or
-# copied into the worktree.
+# copied into the worktree but the harness's environment (QS-589): before the
+# step, the worktree's .qs/venv is linked to the main checkout's when that
+# exists (scripts/qs/harness_env.py holds the rule).
 
 set -euo pipefail
 
@@ -454,6 +456,21 @@ if git -C "$MAIN_DIR" show-ref --verify --quiet "refs/heads/${BRANCH}" 2>/dev/nu
 else
     echo "Creating worktree at ${WORKTREE_DIR} on new branch ${BRANCH}..."
     git -C "$MAIN_DIR" worktree add "$WORKTREE_DIR" -b "$BRANCH" "origin/${BASE}"
+fi
+
+# QS-589 D3: one harness environment per repository, the main checkout's
+# .qs/venv; a new or rebuilt worktree gets a link to it, before the project's
+# step. Without it, the setup says so (the hooks would say it at every call)
+# and goes on.
+HARNESS_VENV="${MAIN_DIR}/.qs/venv"
+if [ -d "$HARNESS_VENV" ]; then
+    if [ ! -e "${WORKTREE_DIR}/.qs/venv" ] && [ ! -L "${WORKTREE_DIR}/.qs/venv" ]; then
+        mkdir -p "${WORKTREE_DIR}/.qs"
+        ln -s "$HARNESS_VENV" "${WORKTREE_DIR}/.qs/venv"
+        echo "Linked the harness's environment: ${WORKTREE_DIR}/.qs/venv -> ${HARNESS_VENV}" >&2
+    fi
+else
+    echo "the harness's environment is missing: ${HARNESS_VENV}/bin/python — run: python3 scripts/qs/harness_env.py --setup" >&2
 fi
 
 # QS-579: the project's own worktree step, when the caller gives one. It runs

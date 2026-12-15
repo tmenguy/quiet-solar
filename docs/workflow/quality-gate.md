@@ -2,9 +2,9 @@
 
 Read this when a gate run fails in a way its output does not explain, or
 before changing the gate or CI. This page describes the contract between
-the harness and the project's gate, and the harness's own checks: the
-lane check, doc drift, the harness tests, the harness's CI workflow and
-the ratchet. The project's gate — its runs, its own CI workflow — is
+the harness and the project's gate, the harness's environment, and the
+harness's own checks: the lane check, doc drift, the harness tests, the
+harness's CI workflow and the ratchet. The project's gate — its runs, its own CI workflow — is
 described in the project's pages, which
 [project-rules.md](project-rules.md) "The quality gate" links. The rules
 every phase follows are in [rules.md](rules.md) and
@@ -27,7 +27,7 @@ from the tree it checks, and the harness's own checks:
 | `--full` | the command `full` | the user, or an agent on the user's request; the release workflow |
 | `--after-merge <worktree>` | the command `after_merge`, the worktree appended; nothing when the project has none | `finish_task.py`, in the main checkout after a merge |
 | `--lane-check`, `--doc-drift` | one harness check alone, on the committed change set | CI's `Lane Check` job |
-| `--harness-tests` | the harness's tests, all of `tests/qs`, in their own pytest run; the harness's own command, no setting | CI's `Harness tests` job; a project's full run may call it |
+| `--harness-tests` | the harness's tests, all of `tests/qs`, in their own pytest run, on the harness's environment; the harness's own command, no setting | CI's `Harness tests` job; a project's full run may call it |
 
 Where each check lives:
 
@@ -42,6 +42,62 @@ check), and the harness never imports the project's gate. The helpers
 that the harness tests share with the gate live in
 `scripts/qs/gate_helpers.py`.
 
+## The harness's environment
+
+The harness declares its own dependencies and its own Python (QS-589);
+the project's environment is the project's.
+
+- **Its dependencies** — `scripts/qs/requirements.txt`, each pinned:
+  `jinja2` and `pyyaml`, which its scripts import; `pytest`,
+  `pytest-xdist` and `pytest-cov`, which its tests need (the root
+  `pytest.ini` passes `--cov-report`, which pytest refuses without
+  `pytest-cov`). Its minimum Python is written once,
+  `scripts/qs/.python-version`: the setup reads it, and CI passes it to
+  `actions/setup-python`.
+- **The rule** — the harness's interpreter of a tree, a worktree or the
+  main checkout, is `<tree>/.qs/venv/bin/python`
+  (`scripts/qs/harness_env.py`, the one module that builds the path);
+  no setting names another. One environment per repository: the main
+  checkout's `.qs/venv` is a directory, a worktree's a link to it, which
+  `scripts/worktree-setup.sh` makes in every new worktree before the
+  project's step ([settings.md](settings.md)). Git ignores `.qs/venv`.
+- **The setup** — `python3 scripts/qs/harness_env.py --setup` builds the
+  main checkout's `.qs/venv` with the running interpreter when it has
+  none (with `--clear` over one whose interpreter is gone: its base
+  Python was removed), then installs the requirements of the tree it runs in into it;
+  run in a worktree, it then links the worktree's `.qs/venv` to it.
+  Rerun, it updates: after a change of the requirements, run it again (it
+  does not tell a stale environment from a fresh one). It refuses, exit 1
+  and one `error:` line, an interpreter older than `.python-version`, a
+  tree whose main checkout git cannot name, a worktree whose `.qs/venv`
+  is not that link, and a failed `venv` or `pip`. Run it once per
+  machine, and in a worktree made before the environment existed.
+- **What runs on it** — the hooks of `.claude/settings.json` (the archive
+  guard, [harness.md](harness.md)); the doc-drift checker and the
+  harness tests' run that `verify.py` starts; the finish's render of
+  main's agents and its `verify.py --after-merge`, on the main checkout's
+  environment. Every other script of `scripts/qs/` uses the standard
+  library only and runs on the `python` the agent calls.
+- **The re-run** — the scripts that import a package (`check_doc_drift.py`
+  needs `yaml`; `render_agents.py`, and `next_step.py`, `release.py` and
+  `setup_task.py`, which render in-process, need `jinja2`), started on an
+  interpreter that cannot import it, re-run themselves on their tree's
+  harness interpreter with the same arguments, before anything else.
+- **A missing environment is said**, never skipped in silence: one line,
+  the same from every caller,
+  `the harness's environment is missing: <path> — run: python3 scripts/qs/harness_env.py --setup`.
+  The hooks print it on stderr and exit 1, an error that blocks nothing
+  (in a session whose worktree is gone, they say nothing);
+  `verify.py --doc-drift` and `--harness-tests` print it and exit 2, and
+  the pre-commit run's doc drift fails with it; the finish skips its two
+  steps, a `Warning:` line each; `render_agents.py` and
+  `check_doc_drift.py` print it and exit 2, `next_step.py` and
+  `release.py` put it in their render warning and go on. `setup_task.py`
+  builds the environment when its tree has none, after its argument
+  checks and before it creates anything, and stops with its JSON error
+  when the build fails.
+  `verify.py --lane-check` needs no package and runs on any interpreter.
+
 ## The pre-commit run
 
 `verify.py --commit` runs, in this order, and stops at the first that
@@ -53,7 +109,9 @@ was not started)`, exit 1:
    a warning.
 2. **Doc drift** — `check_doc_drift.py` on the change set, untracked
    files included (see [rules.md](rules.md) "Doc maintenance"); skipped,
-   with a `SKIP` line, when the change set cannot be computed.
+   with a `SKIP` line, when the change set cannot be computed; failed,
+   with the missing-environment message, without the harness's
+   environment.
 3. **The project's `commit` command.**
 
 Both checks take seconds, and so does their fix: running the tests
@@ -94,12 +152,14 @@ never collects them under the product conftest. A relative `--ignore`
 resolves against the working directory: it holds from the repository
 root only (`cd tests && pytest` still collects them). The plugins the
 project's environment installs (their entry points) still load in the
-harness run: `--confcutdir` removes the conftest only.
+harness run: `--confcutdir` removes the conftest only. Locally they are
+the project's, until the harness owns its local runs; in the harness's
+own run, those of the harness's environment.
 
 - **Their own run** — `verify.py --harness-tests` runs
   `<python> -m pytest tests/qs --confcutdir=tests/qs -n auto` from the
-  root of the tree, `<python>` being its own interpreter, in the
-  environment it received; its exit code is pytest's, and a failure ends
+  root of the tree, `<python>` being the tree's harness interpreter, with
+  the environment variables it received; its exit code is pytest's, and a failure ends
   on the line that says how to rerun the failing ones
   (`verify.py --quick <their node ids>`) and debug one
   (`pytest <node id> --confcutdir=tests/qs`). It reads no setting: the
@@ -263,15 +323,19 @@ environment. CI's `Harness tests` job runs it on every PR.
 every PR, whatever its base (QS-540: a task may be based on another
 branch than `main`), with no `branches` or path filter and no `if:` on a
 job, since a skipped check would read as passing. Every line of its
-`run:` steps is a `pip install` or a call of `verify.py`: it calls no
-script of the project's (QS-582 D4).
+`run:` steps is the harness's setup (`harness_env.py --setup`) or a call
+of `verify.py`: it calls no script of the project's (QS-582 D4) and
+installs none of the project's requirements. Both jobs set up the
+harness's Python from `scripts/qs/.python-version` and build `.qs/venv`
+with the same command as a developer (QS-589).
 
-- `Lane Check`: `verify.py --lane-check`, then `verify.py --doc-drift`,
-  each with `--branch` (CI's checkout is detached); its own job, the one
-  that fetches the full history and holds `issues: read`;
-- `Harness tests`: `verify.py --harness-tests`. The job installs the
-  project's requirements for now (the harness has no environment of its
-  own yet), which bring `pytest-xdist`.
+- `Lane Check`: `verify.py --lane-check`, on the bare interpreter, then
+  the setup — after the step that holds the token, so no package has it
+  in reach — then `verify.py --doc-drift`, each check with `--branch`
+  (CI's checkout is detached); its own job, the one that fetches the
+  full history and holds `issues: read`;
+- `Harness tests`: the setup, then `verify.py --harness-tests`; its pip
+  cache is keyed on `scripts/qs/requirements.txt`.
 
 Its checks are not required by branch protection: they block through
 the finish, which merges a PR only once every check of the PR passed

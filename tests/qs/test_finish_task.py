@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,7 +22,7 @@ import pytest
 
 from tests.qs._fake_github import FakeGitHub
 from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PRODUCT, SAMPLE_SETTINGS, make_sample
-from tests.qs.conftest import FakeClaude
+from tests.qs.conftest import FakeClaude, harness_missing, write_harness_python
 
 ISSUE = 42
 BRANCH = SAMPLE_NAMES.branch(ISSUE)
@@ -138,7 +137,7 @@ def make_world(
     """
     root = tmp_path.resolve()
     files = {
-        ".gitignore": ".testmondata*\n*.log\n.gate-*\n.rendered\n",
+        ".gitignore": ".testmondata*\n*.log\n.gate-*\n.rendered\n.qs/venv\n",
         "scripts/qs/verify.py": GATE_STUB,
         "scripts/qs/render_agents.py": RENDER_STUB,
     }
@@ -158,6 +157,7 @@ def make_world(
     if base != SAMPLE_BASE:
         world.git("push", "-q", "origin", f"{SAMPLE_BASE}:{base}")
         world.git("fetch", "-q", "origin")
+    write_harness_python(world.main)  # QS-589: the main checkout's harness environment
     world.git("worktree", "add", "-q", "-b", branch, str(world.work), f"origin/{base}")
     world.commit("feature.txt")
     world.git("push", "-q", "-u", "origin", branch, cwd=world.work)
@@ -244,7 +244,7 @@ class FakeGh:
             if self.fail_git is not None and words[: len(self.fail_git)] == self.fail_git:
                 return subprocess.CompletedProcess(cmd, 1, "", "fatal: the remote hung up")
             return self.real_run(cmd, **kwargs)
-        if cmd[0] == sys.executable:
+        if cmd[0] == str(self.world.main / ".qs" / "venv" / "bin" / "python"):
             assert self._inside(cmd[1]), f"a script outside the throwaway repository: {cmd}"
             return self.real_run(cmd, **kwargs)
         assert cmd[0] == "gh", cmd
@@ -529,6 +529,27 @@ def test_a_main_checkout_on_another_branch_is_left_alone(env: Env, capsys) -> No
     assert out["status"] == "done"
     assert "the main checkout is on 'side'" in out["message"]
     assert env.world.git("branch", "--show-current") == "side"
+    assert not (env.world.main / ".rendered").exists()
+    assert env.world.gate_calls() == []
+    assert_cleaned(env)
+
+
+def test_the_render_and_the_step_run_on_the_main_checkouts_harness_interpreter(env: Env, capsys) -> None:
+    """QS-589 AC-7: the runner accepts no other interpreter for a script; both ran."""
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert "Agents rendered on main." in out["done"]
+    assert env.world.gate_calls() == [["--after-merge", str(env.world.work)]]
+
+
+def test_without_the_harness_environment_each_step_is_a_warning(env: Env, capsys) -> None:
+    """QS-589 AC-7: the render and the after-merge step are skipped, each with the message; the finish goes on."""
+    (env.world.main / ".qs" / "venv" / "bin" / "python").unlink()
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    message = harness_missing(env.world.main)
+    warnings = [line for line in out["done"] if message in line]
+    assert len(warnings) == 2 and all(line.startswith("Warning: ") for line in warnings)
     assert not (env.world.main / ".rendered").exists()
     assert env.world.gate_calls() == []
     assert_cleaned(env)

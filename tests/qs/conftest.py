@@ -144,6 +144,19 @@ def _task_base_without_reads(
         monkeypatch.setattr(task_base, "setting", lambda main, names: SAMPLE_BASE)
 
 
+@pytest.fixture(autouse=True)
+def _no_harness_build(
+    request: pytest.FixtureRequest, _add_scripts_qs_to_syspath: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QS-589 review F-009: the in-process ``harness_env.ensure`` builds nothing and answers ready — unless the test
+    carries the marker ``real_harness_build``. ``setup_task.main`` calls it, and a copy of the harness (the default
+    prefix proof) has no environment: no test installs packages."""
+    if request.node.get_closest_marker("real_harness_build") is None:
+        import harness_env  # type: ignore[import-not-found]
+
+        monkeypatch.setattr(harness_env, "ensure", lambda tree=None: None)
+
+
 @pytest.fixture
 def sample_product(
     request: pytest.FixtureRequest, _add_scripts_qs_to_syspath: None, monkeypatch: pytest.MonkeyPatch
@@ -295,6 +308,27 @@ def write_step(directory: Path, relative: str, body: str = "#!/bin/sh\nexit 0\n"
     path.write_text(body, encoding="utf-8")
     path.chmod(mode)
     return path
+
+
+# ---------------------------------------------------------------------------
+# QS-589 — the harness's environment, .qs/venv
+# ---------------------------------------------------------------------------
+
+
+def write_harness_python(tree: Path, body: str | None = None) -> Path:
+    """Write ``<tree>/.qs/venv/bin/python``, executable: ``body``, by default a wrapper of this interpreter, which
+    has the harness's packages; return its path."""
+    python = tree / ".qs" / "venv" / "bin" / "python"
+    python.parent.mkdir(parents=True, exist_ok=True)
+    python.write_text(body if body is not None else f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+    python.chmod(0o755)
+    return python
+
+
+def harness_missing(tree: Path) -> str:
+    """The missing-environment message for ``tree``'s harness interpreter."""
+    python = tree / ".qs" / "venv" / "bin" / "python"
+    return f"the harness's environment is missing: {python} — run: python3 scripts/qs/harness_env.py --setup"
 
 
 @pytest.fixture

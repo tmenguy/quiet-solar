@@ -49,6 +49,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+import harness_env  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 from launchers.phases import UnknownPhaseError  # type: ignore[import-not-found]
@@ -58,6 +59,8 @@ from utils import main_checkout_of, output_json  # type: ignore[import-not-found
 
 
 def main() -> None:
+    # QS-589 D5: on an interpreter without jinja2, re-run on the harness's; with none, the render warns (below).
+    harness_env.reach("jinja2")
     parser = argparse.ArgumentParser(description="Hand off to the next phase; --launch starts its session.")
     parser.add_argument(
         "--next-cmd",
@@ -120,7 +123,7 @@ def main() -> None:
                 file=sys.stderr,
             )
     except ImportError as exc:
-        print(f"{_render_warn} ({exc})", file=sys.stderr)
+        print(f"{_render_warn} ({harness_env.explain(exc, 'jinja2')})", file=sys.stderr)
     except render_agents.RenderError as exc:
         print(f"{_render_warn} ({exc})", file=sys.stderr)
 

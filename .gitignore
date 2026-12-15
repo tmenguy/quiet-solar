@@ -213,6 +213,10 @@ custom_components/*
 # QS-514: the per-machine project settings (.qs/settings.json is tracked).
 .qs/settings.local.json
 
+# QS-589: the harness's environment (a directory in the main checkout, a link in a
+# worktree), built by scripts/qs/harness_env.py --setup.
+.qs/venv
+
 # pytest-homeassistant (HA 2026.12+): the HA config dir of the test runs —
 # test outputs only (.npy histories, www/, blueprints/).
 tests/testing_config/

@@ -115,8 +115,8 @@ gate runs them:
   failing ones with `--quick <their node ids>`, debug one with
   `pytest <node id> --confcutdir=tests/qs`.
 - **In the full run** — the check `harness`: `verify.py --harness-tests`,
-  the harness's own run, under the gate's interpreter and in the
-  environment the gate received — not the suite's `TZ` and
+  the harness's own run, on the harness's interpreter (`.qs/venv`), with
+  the environment variables the gate received — not the suite's `TZ` and
   `COVERAGE_CORE` (QS-582 D5). A failure is listed as `harness` among the
   failed checks. CI runs the same command in the harness's workflow.
 - **In `--impacted`** — a separate testmon pass, in the testmon

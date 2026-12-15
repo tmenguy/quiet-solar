@@ -37,8 +37,18 @@ The method's rule: [rules.md](rules.md) "The quality gate".
 
 `scripts/quality_gate.py` is the gate, behind the contract: the setting
 `verify` of `.qs/settings.json` names its runs, and the agents run them
-through `scripts/qs/verify.py`. Use the project interpreter
-(`venv/bin/python`, or `source venv/bin/activate`).
+through `scripts/qs/verify.py`. Two environments, each built once per
+machine in the main checkout, and both by `bash setenv.sh`:
+
+- `venv`, the product's (`requirements.txt`, `requirements_test.txt`):
+  the gate and its tools run on it. Use it (`venv/bin/python`, or
+  `source venv/bin/activate`); a worktree gets a link to it from the
+  worktree step.
+- `.qs/venv`, the harness's (`scripts/qs/requirements.txt`): the hooks,
+  doc drift, the harness tests' full run, the renders and the finish run
+  on it. Build or update it with
+  `python3 scripts/qs/harness_env.py --setup`; a worktree gets a link to
+  it ([quality-gate.md](quality-gate.md), "The harness's environment").
 
 ```bash
 python scripts/qs/verify.py --quick tests/test_solver.py   # iterate on known tests (the gate's --quick)
