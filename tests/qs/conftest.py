@@ -64,6 +64,12 @@ def _working_directory_is_temporary(
 
 
 @pytest.fixture(autouse=True)
+def _no_handed_base(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A gate run under ``verify.py --commit`` hands its base down (``change_set.BASE_ENV``, QS-580): no test reads it."""
+    monkeypatch.delenv("HARNESS_GATE_BASE", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _add_scripts_qs_to_syspath() -> Iterator[None]:
     """Make the ``scripts/qs`` modules importable as top-level."""
     added = False

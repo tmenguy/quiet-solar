@@ -16,7 +16,7 @@ from unittest.mock import patch
 import pytest
 
 from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS
-from tests.qs.conftest import write_settings
+from tests.qs.conftest import git_commit_all, write_settings
 
 FACTORY_TASK = ["kind:feature", "target:factory"]
 PRODUCT_TASK = ["kind:bug", "target:product"]
@@ -111,24 +111,21 @@ def test_run_keeps_a_timeouts_partial_stderr(cs: Any) -> None:
 
 
 def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(["git", *args], cwd=str(repo), check=True, capture_output=True, text=True).stdout
+    """``git <args>`` in ``repo``, as the fixed author of ``git_commit_all``."""
+    identity = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    return subprocess.run(["git", *identity, *args], cwd=str(repo), check=True, capture_output=True, text=True).stdout
 
 
 @pytest.fixture
-def repo(cs: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A repository on branch ``feature``, forked from the sample's base, with one doc edit; no git
-    configuration of the developer is read."""
-    gitconfig = tmp_path / "gitconfig"
-    gitconfig.write_text("[user]\n\tname = t\n\temail = t@example.invalid\n", encoding="utf-8")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gitconfig))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    repo = tmp_path / "repo"
-    (repo / "docs").mkdir(parents=True)
+def repo(cs: Any, git_main: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A repository on branch ``feature``, forked from the sample's base, with one doc edit (``git_main``: no git
+    configuration of the developer is read)."""
+    repo = git_main
+    _git(repo, "checkout", "-q", "-b", SAMPLE_BASE)
+    (repo / "docs").mkdir()
     (repo / "docs" / "a.md").write_text("base\n")
     (repo / "mod.py").write_text("A = 1\n")
-    _git(repo, "init", "-q", "-b", SAMPLE_BASE)
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "base")
+    git_commit_all(repo, "base")
     _git(repo, "checkout", "-qb", "feature")
     (repo / "docs" / "a.md").write_text("edited\n")
     monkeypatch.setattr(cs, "REPO_ROOT", repo)
@@ -484,6 +481,18 @@ class TestGateBase:
         monkeypatch.setenv("GITHUB_BASE_REF", "integration")
         with patch.object(cs, "task_issue", side_effect=AssertionError("no label read in CI")):
             assert cs.gate_base() == "integration"
+
+    def test_the_base_verify_hands_down_wins_after_the_pr_base(self, cs: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+        """QS-580 review F-011: a child of ``verify.py --commit`` takes the base its parent resolved, reading no label."""
+        assert cs.BASE_ENV == "HARNESS_GATE_BASE"  # tests/qs/conftest.py clears it by this name
+        monkeypatch.setenv(cs.BASE_ENV, "handed-down")
+        with patch.object(cs, "task_issue", side_effect=AssertionError("no label read")):
+            assert cs.resolve_gate_base() == "handed-down"
+        monkeypatch.setenv("GITHUB_BASE_REF", "integration")
+        assert cs.resolve_gate_base() == "integration"
+        monkeypatch.delenv("GITHUB_BASE_REF")
+        monkeypatch.setenv(cs.BASE_ENV, " ")
+        assert cs.resolve_gate_base() == "beta-test"
 
     def test_an_empty_pr_base_is_ignored(self, cs: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("GITHUB_BASE_REF", "")

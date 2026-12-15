@@ -151,75 +151,21 @@ def _in_lint_targets(p: str) -> bool:
 
 
 def _run(cmd: list[str], cwd: str | None = None, timeout: float | None = None) -> subprocess.CompletedProcess[str]:
-    """Run a subprocess, capturing stdout/stderr.
+    """Run a subprocess from `cwd` (the repo root by default), capturing stdout/stderr: the harness's `change_set.run`.
 
-    `timeout` (QS-276 review-fix S1) bounds calls on the inner-loop hot
-    path (e.g. the `--impacted` `git fetch`): a hung/slow remote (VPN
-    drop, dead SSH host) must not block the sub-15s gate indefinitely. A
-    timeout is surfaced as a non-zero `CompletedProcess` (returncode
-    124, matching the shell convention) rather than a raised
-    `TimeoutExpired`, so callers handle it via the normal returncode
-    path. Callers that omit `timeout` keep the original unbounded
-    behavior.
-
-    QS-276 review-fix SF1: pins `encoding="utf-8", errors="replace"`
-    (matching `_stream_pytest`) so non-ASCII output from git / diff-cover
-    can't raise `UnicodeDecodeError` under `LANG=C` / `LC_ALL=POSIX` and
-    bypass the normal return-code handling.
-
-    QS-276 review-fix MF1 (#04): a missing executable (e.g. the venv
-    interpreter absent on a CI runner) is surfaced as returncode 127
-    (shell "command not found"), NOT a raised `FileNotFoundError`. This
-    lets the tooling probes (`_impacted_tooling_available`,
-    `_testmon_available`, `_has_xdist`) degrade to "unavailable" → the
-    integration tests skip cleanly instead of erroring.
+    A timeout is a non-zero `CompletedProcess` (returncode 124, the
+    partial output kept) rather than a raised `TimeoutExpired`, a missing
+    executable returncode 127 (the tooling probes read it as "unavailable"),
+    and the output is decoded as UTF-8 with replacement: callers handle
+    every failure through the return code. One wrapper for the gate and
+    the harness's change set (QS-580).
     """
-    try:
-        return subprocess.run(
-            cmd,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            cwd=cwd or str(REPO_ROOT),
-            timeout=timeout,
-        )
-    except subprocess.TimeoutExpired as exc:
-        # NH1: preserve any partial output captured before the timeout —
-        # it aids diagnosis. `exc.stdout`/`.stderr` may be bytes (decode),
-        # str (already decoded), or None.
-        out = _decode_maybe(exc.stdout)
-        err = _decode_maybe(exc.stderr)
-        timeout_note = f"timed out after {timeout}s"
-        return subprocess.CompletedProcess(
-            args=cmd,
-            returncode=124,
-            stdout=out,
-            # SF-C (#04): use `err.strip()` so a whitespace-only stderr is
-            # treated as empty and doesn't inject a leading blank line.
-            stderr=f"{err}\n{timeout_note}".strip() if err.strip() else timeout_note,
-        )
-    except FileNotFoundError as exc:
-        # MF1: executable not found — degrade to a non-zero result so
-        # callers handle it via the normal return-code path (probes treat
-        # 127 as "tool unavailable").
-        return subprocess.CompletedProcess(args=cmd, returncode=127, stdout="", stderr=str(exc))
-
-
-def _decode_maybe(value: bytes | str | None) -> str:
-    """Return `value` as text — decode bytes (utf-8/replace), pass through str, "" for None."""
-    if value is None:
-        return ""
-    if isinstance(value, bytes):
-        return value.decode("utf-8", "replace")
-    return value
+    return change_set.run(cmd, timeout=timeout, cwd=cwd or str(REPO_ROOT))
 
 
 def _emit(name: str, line: str) -> None:
-    """Write a gate-prefixed line to stderr.
-
-    Used by every gate so its log output is line-prefixed exactly once.
-    """
-    print(f"[{name}] {line.rstrip()}", file=sys.stderr)
+    """Write a gate-prefixed line to stderr: the harness's `change_set.emit`, once per line."""
+    change_set.emit(name, line)
 
 
 _HAS_XDIST_CACHE: bool | None = None
@@ -1432,18 +1378,23 @@ _GATE_SOURCES = frozenset(
 # The prefix guard's scan of the real tree, with this installation's prefix (QS-547, after <prefix>-548).
 _PREFIX_GUARD_TESTS = "tests/qs/test_task_names_project.py"
 _BASE_GUARD_TESTS = "tests/qs/test_base_branch_guard.py"
+# The guard that no script names the project's gate and no harness test imports it (QS-580 AC-5, AC-6): it reads
+# the scripts and the harness tests as text.
+_CALLER_GUARD_TESTS = "tests/qs/test_verify_project.py"
 # The modules that read every script as text, which testmon cannot follow: the prefix guard's scans, the main
 # guard (`test_only_a_main_stops`, review F-032) and the base guard.
-_SCRIPT_GUARD_TESTS = (_BASE_GUARD_TESTS, "tests/qs/test_task_names.py", _PREFIX_GUARD_TESTS)
+_SCRIPT_GUARD_TESTS = (_BASE_GUARD_TESTS, "tests/qs/test_task_names.py", _PREFIX_GUARD_TESTS, _CALLER_GUARD_TESTS)
 _TRACES_TESTS = "tests/qs/test_project_traces_project.py"
 _GATE_TESTS = "tests/test_quality_gate.py"
+# The CI workflows: the gate's tests check that they run its jobs (QS-580), and read them as text.
+_WORKFLOWS_PREFIX = ".github/workflows/"
 _UI_ASSETS_PREFIX = "custom_components/quiet_solar/ui/"
 _UI_ASSETS_TESTS = "tests/test_dashboard_rendering.py"
 
 
 # The modules that read every harness test module as text, which testmon cannot follow: the project-check guard
 # and the literal guard (QS-574).
-_HARNESS_GUARD_TESTS = ("tests/qs/test_project_check_guard.py", "tests/qs/test_literal_guard.py")
+_HARNESS_GUARD_TESTS = ("tests/qs/test_project_check_guard.py", "tests/qs/test_literal_guard.py", _CALLER_GUARD_TESTS)
 # Every harness run imports the `tests` package, though `targets` classifies it as product (review F-022).
 _HARNESS_PACKAGE_INIT = "tests/__init__.py"
 _HARNESS_ENV = "harness"
@@ -1470,7 +1421,8 @@ def _impacted_extra_test_paths(paths: list[str] | None, selection: HarnessSelect
       invocation.
 
     And one file the testmon pass ignores by path: a change to the gate's
-    own sources → `tests/test_quality_gate.py`.
+    own sources, or to a CI workflow (which those tests read as text) →
+    `tests/test_quality_gate.py`.
 
     The other harness tests are the harness run's (`_impacted_harness`,
     QS-547). `None` (unknown change set) selects everything: fail-closed.
@@ -1484,7 +1436,7 @@ def _impacted_extra_test_paths(paths: list[str] | None, selection: HarnessSelect
             selection = _harness_selection(paths)
         if selection != "all":
             extra.append(_TRACES_TESTS)
-    if any(p in _GATE_SOURCES for p in paths):
+    if any(p in _GATE_SOURCES or p.startswith(_WORKFLOWS_PREFIX) for p in paths):
         extra.append(_GATE_TESTS)
     if any(p.startswith(_UI_ASSETS_PREFIX) for p in non_py):
         extra.append(_UI_ASSETS_TESTS)
@@ -3085,7 +3037,7 @@ def after_merge(worktree: Path) -> int:
         if problem is None:
             print("Testmon baseline of main: copied from the worktree (main's tree is the worktree's).")
             return 0
-        why = f"the worktree's baseline was not copied ({TESTMON_DATA.name} left as it was: {problem})"
+        why = f"the worktree's baseline was not copied ([adopt-testmon] {TESTMON_DATA.name} left as it was: {problem})"
     try:
         _launch_detached(
             [sys.executable, str(Path(__file__).resolve()), "--seed-testmon", "--detached"], REPO_ROOT, SEED_LOG

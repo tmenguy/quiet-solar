@@ -257,6 +257,20 @@ def test_commit_runs_the_checks_then_the_command(
     assert "[doc-drift] PASS" in capsys.readouterr().err
 
 
+def test_commit_hands_its_base_to_the_command(vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch) -> None:
+    """QS-580 review F-011: the command reads the base verify.py resolved, not the issue's labels a second time."""
+    (tree.root / "base.py").write_text(
+        "import os, pathlib\n"
+        f"pathlib.Path('base.txt').write_text(os.environ.get({vf.change_set.BASE_ENV!r}, 'none'))\n",
+        encoding="utf-8",
+    )
+    tree.settings({"commit": ["python", "base.py"]})
+    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: [])
+    monkeypatch.setattr(vf.change_set, "gate_base", lambda: "integration")
+    assert vf.main(["--commit"]) == 0
+    assert (tree.root / "base.txt").read_text(encoding="utf-8") == "integration"
+
+
 def test_a_failed_lane_check_stops_before_the_command(
     vf: Any, tree: Tree, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

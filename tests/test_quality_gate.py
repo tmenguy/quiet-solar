@@ -34,26 +34,16 @@ import targets
 
 QG_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "quality_gate"
 
-# The harness's modules the gate imports, directly or through one another: a copied gate needs them beside it.
-_GATE_HARNESS_MODULES = (
-    "change_set.py",
-    "gate_helpers.py",
-    "targets.py",
-    "project_settings.py",
-    "task_base.py",
-    "task_names.py",
-    "utils.py",
-)
-
 
 def _copy_gate(root: Path) -> Path:
-    """Copy the gate to `<root>/scripts/` and the harness's modules it imports to `<root>/scripts/qs/`; return the
-    copied gate."""
+    """Copy the gate to `<root>/scripts/` and the harness's modules of its sources (`_GATE_SOURCES`: the ones it
+    imports, directly or through one another) to `<root>/scripts/qs/`; return the copied gate."""
     (root / "scripts" / "qs").mkdir(parents=True, exist_ok=True)
     gate = root / "scripts" / "quality_gate.py"
     shutil.copy2(SCRIPTS_DIR / "quality_gate.py", gate)
-    for name in _GATE_HARNESS_MODULES:
-        shutil.copy2(HARNESS_DIR / name, root / "scripts" / "qs" / name)
+    for source in quality_gate._GATE_SOURCES:
+        if source.startswith("scripts/qs/"):
+            shutil.copy2(HARNESS_DIR / source.removeprefix("scripts/qs/"), root / source)
     return gate
 
 
@@ -61,17 +51,6 @@ def _copy_gate(root: Path) -> Path:
 
 
 _DEFAULT_EARLY_EXIT_PATHS = ["custom_components/quiet_solar/home_model/load.py"]
-
-
-@pytest.fixture(autouse=True)
-def _labels_isolated(tmp_path_factory: pytest.TempPathFactory):
-    """No test reads a real issue's labels nor writes the checkout's label cache (`change_set`, QS-580)."""
-    root = tmp_path_factory.mktemp("lane")
-    with (
-        patch.object(change_set, "task_issue", return_value=None),
-        patch.object(change_set, "LABEL_CACHE_FILE", root / ".lane_check_cache"),
-    ):
-        yield
 
 
 # QS-371: the REAL cheap-check step, captured at import time — the autouse
@@ -105,14 +84,11 @@ _REAL_GATE_JOURNAL = quality_gate._gate_journal
 @pytest.fixture(autouse=True)
 def _gate_base_isolated(monkeypatch: pytest.MonkeyPatch):
     """QS-540 D15: every test runs on the base `main`, whatever the environment (`GITHUB_BASE_REF` set by CI or by
-    hand) and the checkout's branch say; the memos of the base and of the issue's labels start empty. The base and
-    the change set are the harness's (`change_set`, QS-580): its git calls go through the gate's `_run`, so that a
-    test that patches `_run` answers them too."""
+    hand, the base `verify.py --commit` hands down) and the checkout's branch say. The base is the harness's
+    (`change_set`, QS-580)."""
     monkeypatch.delenv("GITHUB_BASE_REF", raising=False)
-    monkeypatch.setattr(change_set, "_GATE_BASE", None)
-    monkeypatch.setattr(change_set, "_LABELS", {})
+    monkeypatch.delenv(change_set.BASE_ENV, raising=False)
     monkeypatch.setattr(change_set, "gate_base", lambda: "main")
-    monkeypatch.setattr(change_set, "run", lambda *a, **k: quality_gate._run(*a, **k))
 
 
 @pytest.fixture(autouse=True)
@@ -1356,7 +1332,10 @@ class TestImpactedToolingAvailable:
 
 
 class TestResolveDiffBase:
-    """`_resolve_diff_base` walks origin/main → main → upstream merge-base."""
+    """`_resolve_diff_base` walks origin/main → main → upstream merge-base.
+
+    Its git calls, the gate's and the harness's ladder's (`change_set.base_ladder`), all go through
+    `change_set.run`, which the gate's `_run` delegates to: the tests patch that one (QS-580)."""
 
     @staticmethod
     def _router(
@@ -1406,7 +1385,7 @@ class TestResolveDiffBase:
         return _side_effect
 
     def test_origin_main_wins(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with patch.object(quality_gate, "_run", side_effect=self._router({"origin/main": 0, "main": 0})):
+        with patch.object(change_set, "run", side_effect=self._router({"origin/main": 0, "main": 0})):
             assert quality_gate._resolve_diff_base() == "origin/main"
         # review-fix NH2 (#05): the chosen base is announced for debuggability.
         assert "diff base: origin/main" in capsys.readouterr().err
@@ -1421,7 +1400,7 @@ class TestResolveDiffBase:
         return [c for c in mock_run.call_args_list if c.args[0][:2] == ["git", "fetch"]]
 
     def test_fetches_origin_main_before_resolving_refs(self) -> None:
-        with patch.object(quality_gate, "_run", side_effect=self._router({"origin/main": 0})) as mock_run:
+        with patch.object(change_set, "run", side_effect=self._router({"origin/main": 0})) as mock_run:
             quality_gate._resolve_diff_base()
         argvs = [c.args[0] for c in mock_run.call_args_list]
         fetch_idx = argvs.index(["git", "fetch", "origin", "main"])
@@ -1429,7 +1408,7 @@ class TestResolveDiffBase:
         assert fetch_idx < verify_idx, argvs
 
     def test_falls_back_to_local_main(self) -> None:
-        with patch.object(quality_gate, "_run", side_effect=self._router({"origin/main": 1, "main": 0})):
+        with patch.object(change_set, "run", side_effect=self._router({"origin/main": 1, "main": 0})):
             assert quality_gate._resolve_diff_base() == "main"
 
     def test_falls_back_to_upstream_merge_base(self, capsys: pytest.CaptureFixture[str]) -> None:
@@ -1438,13 +1417,13 @@ class TestResolveDiffBase:
             upstream=(0, "origin/feature"),
             merge_base=(0, "deadbeefcafe"),
         )
-        with patch.object(quality_gate, "_run", side_effect=router):
+        with patch.object(change_set, "run", side_effect=router):
             assert quality_gate._resolve_diff_base() == "deadbeefcafe"
         assert "diff base: deadbeefcafe" in capsys.readouterr().err
 
     def test_none_when_no_upstream(self) -> None:
         router = self._router({"origin/main": 1, "main": 1}, upstream=(1, ""))
-        with patch.object(quality_gate, "_run", side_effect=router):
+        with patch.object(change_set, "run", side_effect=router):
             assert quality_gate._resolve_diff_base() is None
 
     def test_none_when_merge_base_fails(self) -> None:
@@ -1453,12 +1432,12 @@ class TestResolveDiffBase:
             upstream=(0, "origin/feature"),
             merge_base=(1, ""),
         )
-        with patch.object(quality_gate, "_run", side_effect=router):
+        with patch.object(change_set, "run", side_effect=router):
             assert quality_gate._resolve_diff_base() is None
 
     def test_fetch_is_bounded_by_timeout(self) -> None:
         """review-fix S1: the hot-path fetch must pass a subprocess timeout."""
-        with patch.object(quality_gate, "_run", side_effect=self._router({"origin/main": 0})) as mock_run:
+        with patch.object(change_set, "run", side_effect=self._router({"origin/main": 0})) as mock_run:
             quality_gate._resolve_diff_base()
         fetch_calls = self._fetch_calls(mock_run)
         assert len(fetch_calls) == 1, [c.args[0] for c in mock_run.call_args_list]
@@ -1476,7 +1455,7 @@ class TestResolveDiffBase:
                 return _cp(0)
             return _cp(1)
 
-        with patch.object(quality_gate, "_run", side_effect=_side_effect):
+        with patch.object(change_set, "run", side_effect=_side_effect):
             base = quality_gate._resolve_diff_base()
         assert base == "origin/main"  # stale local origin/main still resolves
         assert "git fetch origin main` failed/timed out" in capsys.readouterr().err
@@ -1487,7 +1466,7 @@ class TestResolveDiffBase:
             {"origin/main": 0, "main": 0},
             reachable={"origin/main": 1},  # origin/main has no common ancestor
         )
-        with patch.object(quality_gate, "_run", side_effect=router):
+        with patch.object(change_set, "run", side_effect=router):
             assert quality_gate._resolve_diff_base() == "main"  # falls through to reachable main
         assert "no merge-base with HEAD" in capsys.readouterr().err
 
@@ -1498,7 +1477,7 @@ class TestResolveDiffBase:
             reachable={"origin/main": 1, "main": 1},
             upstream=(1, ""),
         )
-        with patch.object(quality_gate, "_run", side_effect=router):
+        with patch.object(change_set, "run", side_effect=router):
             assert quality_gate._resolve_diff_base() is None
 
 
@@ -1531,14 +1510,14 @@ class TestFetchTtl:
         """
         marker = self._marker(tmp_path, age_seconds=1, content="beef\t\tbranch 'main' of https://host/upstream\n")
         router = self._router(marker, remote_url=(0, "https://host/fork"))
-        with patch.object(quality_gate, "_run", side_effect=router) as mock_run:
+        with patch.object(change_set, "run", side_effect=router) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
 
     def test_marker_recording_origins_main_skips(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         marker = self._marker(tmp_path, age_seconds=30, content="beef\t\tbranch 'main' of https://host/fork\n")
         router = self._router(marker, remote_url=(0, "https://host/fork"))
-        with patch.object(quality_gate, "_run", side_effect=router) as mock_run:
+        with patch.object(change_set, "run", side_effect=router) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert TestResolveDiffBase._fetch_calls(mock_run) == []
         assert "fetch skipped" in capsys.readouterr().err
@@ -1553,7 +1532,7 @@ class TestFetchTtl:
         """
         marker = self._marker(tmp_path, age_seconds=30, content="beef\t\tbranch 'main' of https://host/repo\n")
         router = self._router(marker, remote_url=(0, "https://host/repo.git"))
-        with patch.object(quality_gate, "_run", side_effect=router) as mock_run:
+        with patch.object(change_set, "run", side_effect=router) as mock_run:
             quality_gate._resolve_diff_base()
         assert TestResolveDiffBase._fetch_calls(mock_run) == []
         assert "fetch skipped" in capsys.readouterr().err
@@ -1562,14 +1541,14 @@ class TestFetchTtl:
         """No `origin` remote at all (or any probe failure) → unknown → fetch."""
         marker = self._marker(tmp_path, age_seconds=30)
         router = self._router(marker, remote_url=(128, ""))
-        with patch.object(quality_gate, "_run", side_effect=router) as mock_run:
+        with patch.object(change_set, "run", side_effect=router) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
 
     def test_empty_origin_url_still_fetches(self, tmp_path: Path) -> None:
         marker = self._marker(tmp_path, age_seconds=30)
         router = self._router(marker, remote_url=(0, "  \n"))
-        with patch.object(quality_gate, "_run", side_effect=router) as mock_run:
+        with patch.object(change_set, "run", side_effect=router) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
 
@@ -1590,7 +1569,7 @@ class TestFetchTtl:
         worktree `.git` is a FILE, so a literal `.git/FETCH_HEAD` would be a
         path under a non-directory and the TTL would silently never hit."""
         marker = self._marker(tmp_path, age_seconds=60)
-        with patch.object(quality_gate, "_run", side_effect=self._router(marker)) as mock_run:
+        with patch.object(change_set, "run", side_effect=self._router(marker)) as mock_run:
             quality_gate._resolve_diff_base()
         probes = [c.args[0] for c in mock_run.call_args_list if c.args[0][:2] == ["git", "rev-parse"]]
         assert ["git", "rev-parse", "--git-path", "FETCH_HEAD"] in probes, probes
@@ -1599,7 +1578,7 @@ class TestFetchTtl:
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         marker = self._marker(tmp_path, age_seconds=180)
-        with patch.object(quality_gate, "_run", side_effect=self._router(marker)) as mock_run:
+        with patch.object(change_set, "run", side_effect=self._router(marker)) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert TestResolveDiffBase._fetch_calls(mock_run) == []
         err = capsys.readouterr().err
@@ -1607,33 +1586,33 @@ class TestFetchTtl:
 
     def test_skip_line_renders_seconds_under_a_minute(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         marker = self._marker(tmp_path, age_seconds=12)
-        with patch.object(quality_gate, "_run", side_effect=self._router(marker)):
+        with patch.object(change_set, "run", side_effect=self._router(marker)):
             quality_gate._resolve_diff_base()
         assert "fetch skipped (origin/main fetched 12s ago)" in capsys.readouterr().err
 
     def test_outside_ttl_fetches(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         marker = self._marker(tmp_path, age_seconds=quality_gate._FETCH_TTL_SECONDS + 5)
-        with patch.object(quality_gate, "_run", side_effect=self._router(marker)) as mock_run:
+        with patch.object(change_set, "run", side_effect=self._router(marker)) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
         assert "fetch skipped" not in capsys.readouterr().err
 
     def test_missing_marker_fetches(self, tmp_path: Path) -> None:
         absent = tmp_path / "FETCH_HEAD"  # never created
-        with patch.object(quality_gate, "_run", side_effect=self._router(absent)) as mock_run:
+        with patch.object(change_set, "run", side_effect=self._router(absent)) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
 
     def test_rev_parse_failure_fetches(self) -> None:
         """A failing `--git-path` probe → fetch exactly as before the TTL."""
-        with patch.object(quality_gate, "_run", side_effect=self._router(None)) as mock_run:
+        with patch.object(change_set, "run", side_effect=self._router(None)) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
 
     def test_empty_git_path_stdout_fetches(self) -> None:
         """A zero-rc probe with empty stdout is unusable — fetch."""
         router = TestResolveDiffBase._router({"origin/main": 0}, git_path=(0, "  \n"))
-        with patch.object(quality_gate, "_run", side_effect=router) as mock_run:
+        with patch.object(change_set, "run", side_effect=router) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
 
@@ -1651,7 +1630,7 @@ class TestFetchTtl:
                 return _cp(0)
             return _cp(1)
 
-        with patch.object(quality_gate, "_run", side_effect=_side_effect):
+        with patch.object(change_set, "run", side_effect=_side_effect):
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert "git fetch origin main` failed/timed out" in capsys.readouterr().err
 
@@ -1680,7 +1659,7 @@ class TestFetchTtl:
                 return _cp(0)
             raise AssertionError(f"unexpected cmd {cmd!r}")
 
-        with patch.object(quality_gate, "_run", side_effect=_side_effect) as mock_run:
+        with patch.object(change_set, "run", side_effect=_side_effect) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1, "exactly one retry fetch"
         err = capsys.readouterr().err
@@ -1691,7 +1670,7 @@ class TestFetchTtl:
         exactly one extra fetch."""
         marker = self._marker(tmp_path, age_seconds=60)
         router = self._router(marker, rev_parse={"origin/main": 1, "main": 1}, upstream=(1, ""))
-        with patch.object(quality_gate, "_run", side_effect=router) as mock_run:
+        with patch.object(change_set, "run", side_effect=router) as mock_run:
             assert quality_gate._resolve_diff_base() is None
         assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
 
@@ -1706,7 +1685,7 @@ class TestFetchTtl:
         TTL would have turned an existing safety net OFF.
         """
         marker = self._marker(tmp_path, age_seconds=5, content="")
-        with patch.object(quality_gate, "_run", side_effect=self._router(marker)) as mock_run:
+        with patch.object(change_set, "run", side_effect=self._router(marker)) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
 
@@ -1730,7 +1709,7 @@ class TestFetchTtl:
                 return _cp(0)
             return _cp(1)
 
-        with patch.object(quality_gate, "_run", side_effect=_side_effect):
+        with patch.object(change_set, "run", side_effect=_side_effect):
             quality_gate._resolve_diff_base()
         assert "git fetch origin main` failed/timed out" in capsys.readouterr().err
 
@@ -1747,7 +1726,7 @@ class TestFetchTtl:
         `branch 'other' of …`.
         """
         marker = self._marker(tmp_path, age_seconds=1, content="cafe1234\t\tbranch 'other' of /tmp/up\n")
-        with patch.object(quality_gate, "_run", side_effect=self._router(marker)) as mock_run:
+        with patch.object(change_set, "run", side_effect=self._router(marker)) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
 
@@ -1762,7 +1741,7 @@ class TestFetchTtl:
             age_seconds=30,
             content=("aaaa1111\t\tbranch 'main' of github\nbbbb2222\tnot-for-merge\tbranch 'other' of github\n"),
         )
-        with patch.object(quality_gate, "_run", side_effect=self._router(marker)) as mock_run:
+        with patch.object(change_set, "run", side_effect=self._router(marker)) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert TestResolveDiffBase._fetch_calls(mock_run) == []
         assert "fetch skipped" in capsys.readouterr().err
@@ -1771,7 +1750,7 @@ class TestFetchTtl:
         """main can appear flagged `not-for-merge` (e.g. fetched while on another
         branch). The ref still came down, so the skip is legitimate."""
         marker = self._marker(tmp_path, age_seconds=30, content="aaaa1111\tnot-for-merge\tbranch 'main' of github\n")
-        with patch.object(quality_gate, "_run", side_effect=self._router(marker)) as mock_run:
+        with patch.object(change_set, "run", side_effect=self._router(marker)) as mock_run:
             quality_gate._resolve_diff_base()
         assert TestResolveDiffBase._fetch_calls(mock_run) == []
 
@@ -1779,7 +1758,7 @@ class TestFetchTtl:
         """A directory where the marker should be (or any read error) is unknown."""
         weird = tmp_path / "FETCH_HEAD"
         weird.mkdir()
-        with patch.object(quality_gate, "_run", side_effect=self._router(weird)) as mock_run:
+        with patch.object(change_set, "run", side_effect=self._router(weird)) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
 
@@ -1792,7 +1771,7 @@ class TestFetchTtl:
         network share whose server clock runs ahead. `None` — the module's
         established "unknown, do not skip" convention — is the right answer."""
         marker = self._marker(tmp_path, age_seconds=-3600)  # one hour in the FUTURE
-        with patch.object(quality_gate, "_run", side_effect=self._router(marker)) as mock_run:
+        with patch.object(change_set, "run", side_effect=self._router(marker)) as mock_run:
             assert quality_gate._resolve_diff_base() == "origin/main"
         assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
 
@@ -1815,7 +1794,7 @@ class TestFetchTtl:
             reachable={"origin/main": 1, "main": 1},
             upstream=(1, ""),
         )
-        with patch.object(quality_gate, "_run", side_effect=router):
+        with patch.object(change_set, "run", side_effect=router):
             assert quality_gate._resolve_diff_base() is None
         err = capsys.readouterr().err
         assert err.count("no merge-base with HEAD") == 2, (
@@ -5374,6 +5353,10 @@ class TestImpactedExtraTests:
             (["scripts/qs/gate_helpers.py"], [], [TRACES, "tests/test_quality_gate.py"]),
             # The gate no longer runs the doc-drift checker (QS-580).
             (["scripts/qs/check_doc_drift.py"], [], [TRACES]),
+            # The workflows' tests of the gate's jobs live in the gate's tests (QS-580 review F-009).
+            ([".github/workflows/pr-quality.yml"], None, ["tests/test_quality_gate.py"]),
+            ([".github/workflows/release.yml"], None, ["tests/test_quality_gate.py"]),
+            ([".github/ISSUE_TEMPLATE/bug-factory.yml"], None, []),
             (["scripts/qs/task_base.py"], [], [TRACES, "tests/test_quality_gate.py"]),
             # A harness script's or test's lines are read as text by the ratchet (<prefix>-545 D10, QS-547 D19).
             (["scripts/qs/review_ledger.py"], [], [TRACES]),
@@ -5613,13 +5596,13 @@ class TestGateBaseConsumers:
 
     def test_the_ladder_walks_the_base(self, capsys: pytest.CaptureFixture[str]) -> None:
         router = TestResolveDiffBase._router({"origin/integration": 0, "origin/main": 0})
-        with patch.object(quality_gate, "_run", side_effect=router) as run:
+        with patch.object(change_set, "run", side_effect=router) as run:
             assert quality_gate._resolve_diff_base() == "origin/integration"
         assert ["git", "fetch", "origin", "integration"] in [c.args[0] for c in run.call_args_list]
         assert "diff base: origin/integration" in capsys.readouterr().err
 
     def test_the_fetch_warning_names_the_base(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with patch.object(quality_gate, "_run", return_value=_cp(1)):
+        with patch.object(change_set, "run", return_value=_cp(1)):
             quality_gate._fetch_base()
         assert "git fetch origin integration` failed/timed out" in capsys.readouterr().err
 
@@ -5638,7 +5621,7 @@ class TestGateBaseConsumers:
         router = TestResolveDiffBase._router(
             {"origin/integration": 0}, git_path=(0, str(marker)), remote_url=(0, "https://host/fork")
         )
-        with patch.object(quality_gate, "_run", side_effect=router) as run:
+        with patch.object(change_set, "run", side_effect=router) as run:
             assert quality_gate._resolve_diff_base() == "origin/integration"
         assert (TestResolveDiffBase._fetch_calls(run) == []) is skips
         if skips:
@@ -7022,7 +7005,11 @@ class TestAfterMerge:
             assert quality_gate.after_merge(world["work"]) == 0
         assert world["launched"] == [self._seed(world)]
         out = capsys.readouterr().out
-        assert "the worktree's baseline was not copied (.testmondata left as it was: a seed is running here)" in out
+        # The finish's text before QS-580: the last line of `--adopt-testmon`, its tag included (review F-001).
+        assert (
+            "the worktree's baseline was not copied ([adopt-testmon] .testmondata left as it was: a seed is running here)"
+            in out
+        )
 
     def test_a_seed_that_cannot_start_is_a_warning_and_exit_1(
         self, world: dict[str, Any], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -7146,3 +7133,10 @@ def test_shard_matrix_matches_the_gate() -> None:
     assert job["name"].endswith(f"/{quality_gate.CI_SPLITS}")
     run = next(run for run in _workflow_runs(job) if "--ci shard" in run)
     assert "--shard ${{ matrix.shard }}" in run
+
+
+def test_the_caller_guard_is_a_text_guard_of_scripts_and_tests() -> None:
+    """QS-580 review F-010: `tests/qs/test_verify_project.py` reads the scripts and the harness tests as text."""
+    guard = "tests/qs/test_verify_project.py"
+    assert guard in quality_gate._SCRIPT_GUARD_TESTS
+    assert guard in quality_gate._HARNESS_GUARD_TESTS

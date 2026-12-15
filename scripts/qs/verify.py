@@ -50,6 +50,7 @@ bare interpreter.
 from __future__ import annotations
 
 import argparse
+import os
 import shlex
 import subprocess
 import sys
@@ -80,11 +81,11 @@ def _command(key: str, *, required: bool = True) -> list[str] | None:
     return command
 
 
-def _run(command: list[str], *extra: str) -> int:
+def _run(command: list[str], *extra: str, env: dict[str, str] | None = None) -> int:
     """Run ``command`` with ``extra`` appended from the tree's root, ``python`` as this interpreter; its exit code."""
     argv = [sys.executable, *command[1:]] if command[0] == "python" else list(command)
     try:
-        return subprocess.run([*argv, *extra], cwd=str(REPO_ROOT), check=False).returncode
+        return subprocess.run([*argv, *extra], cwd=str(REPO_ROOT), env=env, check=False).returncode
     except FileNotFoundError as exc:
         print(f"error: {shlex.join(argv)}: {exc}", file=sys.stderr)
         return 127
@@ -130,14 +131,18 @@ def _commit_doc_drift() -> bool:
 
 
 def commit() -> int:
-    """``--commit``: the lane check, doc drift, then the project's ``commit``; a failed check stops the run."""
+    """``--commit``: the lane check, doc drift, then the project's ``commit``; a failed check stops the run.
+
+    The command gets the gate's base this process resolved (``change_set.BASE_ENV``): it reads the issue's
+    labels, and warns when it cannot, once per run rather than once per process.
+    """
     command = _command("commit")
     assert command is not None
     for name, passed in (("lane check", lambda: lane_check.run(None) == 0), ("doc drift", _commit_doc_drift)):
         if not passed():
             change_set.emit("verify", f"FAIL ({name}; the project's commit run was not started)")
             return 1
-    return _run(command)
+    return _run(command, env={**os.environ, change_set.BASE_ENV: change_set.gate_base()})
 
 
 def doc_drift(branch: str | None) -> int:

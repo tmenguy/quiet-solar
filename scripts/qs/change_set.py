@@ -5,9 +5,10 @@ The lane check, the doc-drift check and the project's gate all ask the
 same two questions — which branch is this task diffed against, and which
 paths does it change — and read the answers here:
 
-- :func:`gate_base`: ``$GITHUB_BASE_REF`` (CI on a PR), else the ``base:``
-  label of the task's issue, else the project's setting ``base_branch``;
-  resolved once per process.
+- :func:`gate_base`: ``$GITHUB_BASE_REF`` (CI on a PR), else the base
+  ``verify.py --commit`` hands to its command (:data:`BASE_ENV`), else the
+  ``base:`` label of the task's issue, else the project's setting
+  ``base_branch``; resolved once per process.
 - :func:`base_ladder`: ``origin/<base>``, then ``<base>``, then the
   upstream's merge-base — the first that shares history with ``HEAD``. No
   fetch: a caller that wants a fresh ``origin/<base>`` fetches first.
@@ -49,6 +50,10 @@ LABEL_CACHE_TTL_S = 600.0
 # pre-commit run. A timeout is exit 124, read as "the labels could not be read".
 GH_TIMEOUT_S = 10.0
 
+# The base `verify.py --commit` resolved, handed to the project's command it runs: that process takes it rather
+# than reading the issue's labels a second time.
+BASE_ENV = "HARNESS_GATE_BASE"
+
 # The truthy spellings CI providers use for `CI`, and GitHub Actions' own `GITHUB_ACTIONS`.
 _CI_TRUTHY = ("1", "true", "yes", "on", "y", "t")
 
@@ -58,16 +63,17 @@ _GATE_BASE: str | None = None
 _LABELS: dict[tuple[int, str], list[str] | None] = {}
 
 
-def run(cmd: list[str], timeout: float | None = None) -> subprocess.CompletedProcess[str]:
-    """Run ``cmd`` from the repository root, its output captured as UTF-8 (undecodable bytes replaced).
+def run(cmd: list[str], timeout: float | None = None, cwd: str | None = None) -> subprocess.CompletedProcess[str]:
+    """Run ``cmd`` from ``cwd`` (the repository root by default), its output captured as UTF-8 (undecodable bytes
+    replaced).
 
     A timeout is exit 124 (its partial output kept, the stderr naming the
     timeout), a missing executable exit 127: callers read return codes,
-    never exceptions.
+    never exceptions. The project's gate runs its commands through it too.
     """
     try:
         return subprocess.run(
-            cmd, capture_output=True, encoding="utf-8", errors="replace", cwd=str(REPO_ROOT), timeout=timeout
+            cmd, capture_output=True, encoding="utf-8", errors="replace", cwd=cwd or str(REPO_ROOT), timeout=timeout
         )
     except subprocess.TimeoutExpired as exc:
         out, err = (_decode(value) for value in (exc.stdout, exc.stderr))
@@ -199,13 +205,15 @@ def gate_base() -> str:
 
 
 def resolve_gate_base() -> str:
-    """``$GITHUB_BASE_REF`` when set and not empty (CI on a PR); else the ``base:`` label of the issue of a task
+    """``$GITHUB_BASE_REF`` when set and not empty (CI on a PR); else :data:`BASE_ENV` when set and not empty
+    (the base of the ``verify.py --commit`` that runs this process); else the ``base:`` label of the issue of a task
     branch; else the project's setting ``base_branch`` — on a branch that is no task's, with no ``base:`` label,
     or, with a warning, when the task's names or labels cannot be read or hold two or an invalid ``base:`` label;
     else, with a warning, when the setting cannot be read, the default base."""
-    ci_base = os.environ.get("GITHUB_BASE_REF", "").strip()
-    if ci_base:
-        return ci_base
+    for variable in ("GITHUB_BASE_REF", BASE_ENV):
+        handed = os.environ.get(variable, "").strip()
+        if handed:
+            return handed
     labelled, problem = None, None
     main = project_settings.main_checkout_of(REPO_ROOT)
     try:

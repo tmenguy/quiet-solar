@@ -110,7 +110,10 @@ pytest runs, and `tests/test_quality_gate.py` alone takes minutes.
 **The gate's base** (QS-540) is the harness's (`scripts/qs/change_set.py`),
 which the lane check, doc drift and the gate share; it is resolved once
 per process: `$GITHUB_BASE_REF`
-when it is set and not empty (CI, on a PR: the PR's base); else, on a
+when it is set and not empty (CI, on a PR: the PR's base); else the base
+`verify.py --commit` resolved and hands to the project's command
+(`HARNESS_GATE_BASE`), so a run reads the issue's labels, and warns
+when it cannot, once; else, on a
 task branch, the `base:<branch>` label of its issue (read once per
 process, shared with the lane check); else the project's setting
 `base_branch` ([project-settings.md](project-settings.md)) — on a branch
