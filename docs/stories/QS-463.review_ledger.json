@@ -332,5 +332,15 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "filed",
+      "issue": 595,
+      "title": "Test batteries ignore the SOC limits they set"
+    }
+  ]
 }
