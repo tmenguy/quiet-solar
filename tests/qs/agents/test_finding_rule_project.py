@@ -31,3 +31,21 @@ def test_the_review_doc_extends_the_planners_call_beyond_reviews() -> None:
     review = collapsed((WORKFLOW / "adversarial-review.md").read_text(encoding="utf-8"))
     assert "The rule holds outside reviews too: at intake, while drafting and at FINALIZE" in review
     assert "the alignment check lists the story's planner's calls without asking them" in review
+
+
+def test_the_review_doc_lets_the_planner_judge_a_discuss() -> None:
+    """QS-592 AC-4: a reviewer's `discuss` is the planner's to judge, with its three cases; it is no longer called a
+    decision for the user."""
+    review = collapsed((WORKFLOW / "adversarial-review.md").read_text(encoding="utf-8"))
+    assert "`discuss` is a decision for the user" not in review
+    assert "`discuss` is a proposed decision, not a defect, which the planner judges" in review
+    for fragment in (
+        "A reviewer's `discuss` is the planner's to judge",
+        "when the user already answered it",
+        "when the reviewer's evidence shows that one option breaks something",
+        "when it changes neither behaviour, scope nor a contract",
+        "only what is left goes to the user, in one batch",
+        "the row of a `discuss` finding the planner settled — a `(planner's call)`, or the user's choice",
+    ):
+        assert fragment in review, fragment
+    assert "goes to the user only when the choice changes behaviour" not in review

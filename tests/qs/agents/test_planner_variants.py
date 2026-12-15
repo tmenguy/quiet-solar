@@ -252,13 +252,44 @@ def test_triage_drops_what_does_not_matter(tmp_path: Path, labels: list[str]) ->
         for fragment in (
             "`rejected — hypothetical`",
             "`rejected — implementation detail`",
-            f"changes behaviour, scope or {_CONTRACT[stem]}",
+            f"changes neither behaviour, scope nor {_CONTRACT[stem]}",
             "`(planner's call)`",
             "`## Check after round <n>`",
         ):
             assert fragment in triage, (stem, fragment)
         assert "never yours: batch them all" not in triage, stem
         _in_order(triage, ["`rejected — implementation detail`", "From round 2 on, the story changes only"])
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_the_planner_judges_a_reviewers_discuss(tmp_path: Path, labels: list[str]) -> None:
+    """QS-592 AC-1, AC-2, AC-3: a `discuss` finding is a reviewer's proposal the planner judges; three cases never
+    reach the user (already answered, an option shown broken, no behaviour/scope/contract change); only what is left
+    is asked; the old filter and the cheap-revert clause are gone; the in-place list covers case 1's row."""
+    for stem, text in _render(tmp_path, labels).items():
+        triage = collapsed(section(text, "## TRIAGE", "## FINALIZE"))
+        _in_order(
+            triage,
+            [
+                "a `discuss` finding is a reviewer's proposal, not a verdict: you judge it.",
+                "It is **not** a question for the user when",
+                "1. the user already answered it, in the issue or in an answer of this task",
+                "write the row as their choice, citing the answer, state `resolved`;",
+                "2. the reviewer's evidence shows one option breaks something (a test, a run, a contract)",
+                "that is a false sentence of the story, not a choice — correct it, state `resolved`;",
+                f"3. it changes neither behaviour, scope nor {_CONTRACT[stem]}",
+                "one of your own calls (**Your own calls.**, above)",
+                "`(planner's call)` row, state `resolved`",
+                "Only what is left goes to the user",
+                "each is `open` until they answer",
+            ],
+        )
+        assert "goes to the user only when the choice changes behaviour" not in triage, stem
+        assert "could change it back cheaply" not in triage, stem
+        in_place = collapsed(section(text, "**From round 2 on", "**The review record**"))
+        assert "the row of a `discuss` finding you settled — a `(planner's call)`, or the user's choice of case 1" in (
+            in_place
+        ), stem
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
@@ -337,7 +368,7 @@ def test_the_planner_settles_its_own_calls_at_every_moment(tmp_path: Path, label
             assert fragment in own, (stem, fragment)
         triage = collapsed(section(text, "## TRIAGE", "## FINALIZE"))
         for fragment in (
-            f"changes behaviour, scope or {_CONTRACT[stem]}",
+            f"changes neither behaviour, scope nor {_CONTRACT[stem]}",
             "`(planner's call)`",
             "**Your own calls.**",
         ):

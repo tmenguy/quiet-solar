@@ -175,12 +175,21 @@ round. At every round, round 1 included:
 - an `improve` or `clarify` finding about the detail of the
   implementation — a helper's name, an import form, a test's internals —
   is `rejected — implementation detail`: a story does not hold it;
-- a `discuss` finding goes to the user only when the choice changes
-  behaviour, scope or [[ contract ]]: batch those into one set of
-  questions (decision format); each is `open` until they answer. Any
-  other fork is one of your own calls (**Your own calls.**, above): its
-  `(planner's call)` row, state `resolved`, is listed among the
-  debatable calls of your end-of-review message.
+- a `discuss` finding is a reviewer's proposal, not a verdict: you
+  judge it. It is **not** a question for the user when
+  1. the user already answered it, in the issue or in an answer of this
+     task — a choice their answer implies counts: write the row as
+     their choice, citing the answer, state `resolved`;
+  2. the reviewer's evidence shows one option breaks something (a test,
+     a run, a contract): that is a false sentence of the story, not a
+     choice — correct it, state `resolved`;
+  3. it changes neither behaviour, scope nor [[ contract ]]: it is one
+     of your own calls (**Your own calls.**, above): its
+     `(planner's call)` row, state `resolved`, is listed among the
+     debatable calls of your end-of-review message.
+
+  Only what is left goes to the user: batch those into one set of
+  questions (decision format); each is `open` until they answer.
 
 **From round 2 on, the story changes only for an accepted `critical` or
 `redesign` finding**: every accepted finding adds text, and the next
@@ -193,7 +202,8 @@ becomes one line under the story's `Notes for the implementer`, state
   binding text stays unambiguous;
 - a sentence that a reviewer shows false: replace it by the true one,
   and add nothing;
-- the `(planner's call)` row of a `discuss` finding you settled[[ ";" if can_split else "." ]]
+- the row of a `discuss` finding you settled — a `(planner's call)`, or
+  the user's choice of case 1[[ ";" if can_split else "." ]]
 [% if can_split %]
 - a `clarify` finding on a brief of the `Split` section — a brief is
   filed as it stands, as the body of an issue.
