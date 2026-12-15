@@ -1,0 +1,346 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "eb19d034dc38138a4d41ac257b2b312da9db3f85",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "2b8ca99f6119b1c6a94b292286899de4565e8407",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "new",
+        "F-008": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/home_model/solver.py:1347",
+      "title": "The one-way efficiency e = efficiency / 100 is recomputed at seven sites with no single owner",
+      "note": "Duplicates: Battery.solar_charge_efficiency (battery.py:191-196) already turns efficiency percent into a fraction, but the diff recomputes `efficiency / 100.0` at battery.py:224 and solver.py:463, :1038, :1081, :1234, :1347, :1607. The same expression was already at battery.py:162 and solver.py:658. Fix: add a sibling property on Battery (e.g. one_way_efficiency) that solar_charge_efficiency returns on an AC-coupled battery, and read it at those sites. At solver.py:1347, reuse the local e from :1234: it is always bound there, because bat_charge_traj is non-None only on that branch.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/home_model/solver.py:1347",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: custom_components/quiet_solar/home_model/solver.py:1358"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "tests/test_solver.py:439",
+      "title": "[discuss] Most existing non-physics solver tests still run at the 95 % default instead of 100 % (AC-9, Task 0)",
+      "note": "AC-9 and Task 0 say the non-re-pinned solver tests run with their battery at 100 %. tests/test_solver.py sets no efficiency on any of its 13 legacy Battery(...) objects, and test_solver_pre_discharge_regression.py sets none either, so AC-9 as written is not met. Decision: set CONF_DEVICE_EFFICIENCY 100 on those batteries (meets AC-9 and Task 0 as written), or accept D10's narrower reading, which forces 100 % only where pinned values assume lossless storage, and reword AC-9 to match.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_solver.py:439",
+      "reproduces_when": "any existing solver test that builds Battery(name=...) without CONF_DEVICE_EFFICIENCY (tests/test_solver.py:439, :553, :656, :774, :949, :1025, :1143, :2093, :2170, :2217, :2257, :2429, :2774; tests/test_solver_pre_discharge_regression.py:71) now runs at the 95 % default (battery.py:80)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Set 100 %: efficiency 100 on the non-physics test batteries"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/test_solver.py:439"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/home_model/solver.py:1916-1932",
+      "title": "[discuss] The surplus pre-discharge refill-feasibility shrink still pays back the drain 1:1 (lossless)",
+      "note": "Traced: remaining_refill_demand_wh starts at energy_to_be_spent (delivered Wh; the drain budget is already scaled by e per D9 at :1038). It is paid back 1:1 by the AC surplus at :1919-1921, but restoring x delivered needs x/(e*e_c) of surplus. The demand also counts load energy taken from in-window solar, which partly offsets the error. The shrink is not among D2's listed heuristics (D5-D9), although the Goal says every stored/house conversion applies e. Decision: extend the scope and divide the drain part of the demand by e*e_c, or leave it as is and add a follow-up issue.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/home_model/solver.py:1916",
+      "reproduces_when": "a big-sun day, AC-coupled battery at the 95 % default, surplus pre-discharge triggered with energy_to_be_spent about 5000 Wh mostly from battery_drain_budget_wh: the walk-back stops after about 5000 Wh of later surplus, while refilling the drained stored energy needs about 5540 Wh",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: divide the drain part of the refill demand by e*e_c"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: custom_components/quiet_solar/home_model/solver.py:1930"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/home_model/solver.py:1747-1752",
+      "title": "[discuss] Pre-existing: price-shift 'complete price cover' branch subtracts 0 from energy_to_cover",
+      "note": "Line 1751 sets energy_can_still_be_discharged = 0, then line 1752 subtracts it, so energy_to_cover never drops. The diff does not touch these lines, so the bug was already there and is outside what the story delivers. Decision: fix it here (subtract the bucket before zeroing it) or leave it for a follow-up issue.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/home_model/solver.py:1751",
+      "reproduces_when": "three tariffs: the off-peak bucket delivers 1000 Wh, the mid bucket 4000 Wh, the peak bucket imports 2000 Wh. Off-peak is zeroed while energy_to_cover stays 2000, so mid is limited to 2000: 3000 Wh is withheld for a 2000 Wh need",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix here: subtract before zeroing, with a 3-tariff test"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: custom_components/quiet_solar/home_model/solver.py:1763"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/home_model/battery.py:249",
+      "title": "efficiency = 0 makes every solve crash with ZeroDivisionError",
+      "note": "Hypothetical: the division by e at battery.py:249 is unconditional, but e = 0 is reachable only through a hand-edited config entry. The config flow's NumberSelector enforces min=1 (config_flow.py:635), and no real battery has 0 % efficiency.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/home_model/battery.py:249",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/home_model/solver.py:1146-1149",
+      "title": "Segmentation peak log lines add external Wh to stored Wh",
+      "note": "The log lines add stored battery_charge to energy_to_get_back and reclaim_energy, which are external Wh since D8 (:1097, :1133). The effect is limited to the log, so it is harmless.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/home_model/solver.py:1148",
+      "reproduces_when": "any solve at efficiency < 100 with an empty segment, info logging on",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/home_model/battery.py:194",
+      "title": "A stored efficiency of 0 makes every solve divide by zero",
+      "note": "Hypothetical: one_way_efficiency (battery.py:194) has no lower bound (load.py:167), and e divides at battery.py:254/271 and solver.py:547; but the config UI enforces min=1 (config_flow.py:635), so only a hand-edited config entry reaches e = 0. Same hazard as the default-skipped F-005, re-raised on the changed battery.py code.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/home_model/load.py:167",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "tests/test_solver_energy_conservation.py",
+      "title": "AC-13 checks a clamp-only DC charging slot only as stored <= clamp, not its exact value",
+      "note": "The else branch only asserts stored_power <= clamp_i; in this scenario clamp-only slots occur when the room to full binds, where AC-13's 'plus the clamp' equality does not hold anyway, so pinning min(clamp, room) only tightens the test; the code itself is correct (charging slots are pinned exactly at :872).",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_solver_energy_conservation.py:876",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "filed",
+      "issue": 595,
+      "title": "Test batteries ignore the SOC limits they set"
+    }
+  ]
+}

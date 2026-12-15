@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from unittest import TestCase
 
 import numpy as np
+import pytest
 import pytz
 
 from custom_components.quiet_solar.const import (
@@ -435,7 +436,7 @@ class TestSolver(TestCase):
         car = TestLoad(name="car")
 
         # Create battery with moderate charge
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 8000  # 8kWh
         battery.max_charging_power = 3000  # 3kW
         battery.max_discharging_power = 3000  # 3kW
@@ -549,7 +550,7 @@ class TestSolver(TestCase):
         car = TestLoad(name="car")
 
         # Battery nearly full
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 8000  # 8kWh
         battery.max_charging_power = 3000  # 3kW
         battery.max_discharging_power = 3000  # 3kW
@@ -652,7 +653,7 @@ class TestSolver(TestCase):
         car = TestLoad(name="car")
 
         # Battery starts low
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 6000  # 6kWh
         battery.max_charging_power = 2500  # 2.5kW
         battery.max_discharging_power = 2500  # 2.5kW
@@ -770,7 +771,7 @@ class TestSolver(TestCase):
         car = TestLoad(name="car")
 
         # Battery moderately charged
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 6000  # 6kWh
         battery.max_charging_power = 2500  # 2.5kW
         battery.max_discharging_power = 2500  # 2.5kW
@@ -945,7 +946,7 @@ class TestSolver(TestCase):
         tariffs = 0.25 / 1000.0
 
         # Full battery case
-        full_battery = Battery(name="full_battery")
+        full_battery = Battery(name="full_battery", device_efficiency=100.0)
         full_battery.capacity = 5000  # 5kWh
         full_battery.max_charging_power = 2000  # 2kW
         full_battery.max_discharging_power = 2000  # 2kW
@@ -1021,7 +1022,7 @@ class TestSolver(TestCase):
         heating = TestLoad(name="heating")
 
         # Battery mid-level
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 8000  # 8kWh
         battery.max_charging_power = 3000  # 3kW
         battery.max_discharging_power = 3000  # 3kW
@@ -1139,7 +1140,7 @@ class TestSolver(TestCase):
         water_heater = TestLoad(name="water_heater")
 
         # Battery starts low
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 6000  # 6kWh
         battery.max_charging_power = 2500  # 2.5kW
         battery.max_discharging_power = 2500  # 2.5kW
@@ -2089,7 +2090,7 @@ class TestSolver(TestCase):
 
         tariffs = 0.20 / 1000.0
 
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 8000  # 8kWh
         battery.max_charging_power = 3000  # 3kW
         battery.max_discharging_power = 3000  # 3kW
@@ -2166,7 +2167,7 @@ def test_prepare_battery_segmentation_single_empty_middle():
     dt = datetime(year=2024, month=6, day=1, hour=0, minute=0, second=0, microsecond=0, tzinfo=pytz.UTC)
     start_time = dt
     end_time = dt + timedelta(hours=6)
-    battery = Battery(name="test_battery")
+    battery = Battery(name="test_battery", device_efficiency=100.0)
     battery.capacity = 7000
     battery.max_charging_power = 1500
     battery.max_discharging_power = 1500
@@ -2213,7 +2214,7 @@ def test_prepare_battery_segmentation_no_empty():
     dt = datetime(year=2024, month=6, day=1, hour=0, minute=0, second=0, microsecond=0, tzinfo=pytz.UTC)
     start_time = dt
     end_time = dt + timedelta(hours=6)
-    battery = Battery(name="test_battery")
+    battery = Battery(name="test_battery", device_efficiency=100.0)
     battery.capacity = 7000
     battery.max_charging_power = 1500
     battery.max_discharging_power = 1500
@@ -2253,7 +2254,7 @@ def test_prepare_battery_segmentation_over_budget():
     dt = datetime(year=2024, month=6, day=1, hour=0, minute=0, second=0, microsecond=0, tzinfo=pytz.UTC)
     start_time = dt
     end_time = dt + timedelta(hours=6)
-    battery = Battery(name="test_battery")
+    battery = Battery(name="test_battery", device_efficiency=100.0)
     battery.capacity = 7000
     battery.max_charging_power = 1500
     battery.max_discharging_power = 1500
@@ -2425,7 +2426,7 @@ def test_battery_get_charging_power_returns_nine_tuple():
     dt = datetime(year=2024, month=6, day=1, hour=0, minute=0, second=0, microsecond=0, tzinfo=pytz.UTC)
     start_time = dt
     end_time = dt + timedelta(hours=4)
-    battery = Battery(name="test_battery")
+    battery = Battery(name="test_battery", device_efficiency=100.0)
     battery.capacity = 7000
     battery.max_charging_power = 1500
     battery.max_discharging_power = 1500
@@ -2770,7 +2771,7 @@ def _qs390_constraint(
 
 
 def _qs390_battery() -> Battery:
-    battery = Battery(name="bat")
+    battery = Battery(name="bat", device_efficiency=100.0)
     battery.capacity = 10000
     battery.max_charging_power = 3000
     battery.max_discharging_power = 3000
@@ -2938,3 +2939,59 @@ def test_qs390_t4_evening_no_flapping_regression_guard():
     offs = [x for x in transitions if x[1] != "on"]
     assert len(ons) == 1, transitions
     assert len(offs) == 0, transitions
+
+
+def _segmentation_solver(*, dc: bool, max_soc: float) -> PeriodSolver:
+    """1 h idle at 1300 Wh, then 2 h of a 1000 W house load: the battery empties mid-way."""
+    start = datetime(2024, 6, 1, 0, 0, tzinfo=pytz.UTC)
+    battery = Battery(
+        name="bat",
+        battery_capacity=10000,
+        battery_min_charge_percent_value=10.0,
+        battery_max_charge_percent_value=max_soc,
+        battery_is_dc_coupled=dc,
+        device_efficiency=95,
+    )
+    battery._current_charge_value = 1300.0
+    ua = [(start + timedelta(minutes=15 * k), 0.0 if k < 4 else 1000.0) for k in range(13)]
+    pv = [(start + timedelta(minutes=15 * k), 0.0) for k in range(13)]
+    return PeriodSolver(
+        start_time=start,
+        end_time=start + timedelta(hours=3),
+        tariffs=0.2 / 1000.0,
+        actionable_loads=[],
+        battery=battery,
+        pv_forecast=pv,
+        unavoidable_consumption_forecast=ua,
+    )
+
+
+@pytest.mark.parametrize(("dc", "max_soc"), [(False, 100.0), (True, 100.0), (False, 15.0), (True, 15.0)])
+def test_segmentation_reclaim_applies_efficiency(dc, max_soc):
+    """QS-463 AC-6 / D8: the empty segments' grid energy is delivered energy.
+
+    Holding back y Wh of AC load stores e_c x y, which delivers e x e_c x y: the
+    reclaim is G_empty / (e x e_c) x 1.2, capped by the room / e_c.
+    """
+    e = 0.95
+    e_c = 1.0 if dc else e
+    solver = _segmentation_solver(dc=dc, max_soc=max_soc)
+    battery = solver._battery
+    sim = solver._battery_get_charging_power()
+    empty = [battery.is_value_empty(float(c) * 0.8) for c in sim.battery_charge]
+    first_empty = empty.index(True)
+    assert first_empty > 0 and all(empty[first_empty:])
+    grid = np.maximum(0.0, solver._available_power + sim.battery_ext_consumption_power) * solver._durations_s / 3600.0
+    # no grid import in the shave segment
+    assert float(np.sum(grid[:first_empty])) == 0.0
+    g_empty = float(np.sum(grid[first_empty:]))
+
+    to_shave, energy_delta = solver._prepare_battery_segmentation()
+
+    assert to_shave == [0, len(empty) - 1]
+    room = battery.get_value_full() - 0.8 * 1300.0
+    expected = min(room / e_c, g_empty / (e * e_c)) * 1.2
+    expected = min(battery.get_value_full() / e_c, expected)
+    assert -energy_delta == pytest.approx(expected)
+    if max_soc == 100.0:
+        assert -energy_delta == pytest.approx(g_empty / (e * e_c) * 1.2)

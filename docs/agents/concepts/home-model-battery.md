@@ -4,7 +4,7 @@ slug: home-model-battery
 kind: concept
 covers:
   - custom_components/quiet_solar/home_model/battery.py
-last_verified: 2026-12-03
+last_verified: 2026-12-15
 ---
 
 # Battery (home_model) — pure-domain charge/discharge model
@@ -78,6 +78,24 @@ to model the floor's discharge during `CMD_GREEN_CHARGE_ONLY` slots (see
 
 - `efficiency` defaults to `BATTERY_DEFAULT_EFFICIENCY_PERCENT` (95) — the
   **one-way** charge/discharge efficiency `e` (round trip `e²`).
+- **Lossy flows** (QS-463 D1), applied once on every flow that crosses an
+  AC/DC conversion: a delivery of `x` to the house costs `x / e` stored; a
+  grid intake `x` stores `e · x`; an **AC-coupled** solar intake (surplus PV,
+  forced or not) stores `e · x`; on a **DC-coupled** hybrid, PV reaching the
+  battery (surplus, the inverter clamp, the PV leg of a forced charge) is
+  stored as is. The PV inverter's own loss is already in the AC solar
+  forecast. `solar_charge_efficiency` is that solar factor `e_c` (`1` DC,
+  `e` AC).
+- **Bounds** (D3): power limits (`max_charging_power`,
+  `max_discharging_power`, inverter limits) bound the **external** power
+  (AC side, or the DC bus with the clamp); the SOC bounds bound the
+  **stored** energy. Near full the external intake is back-solved
+  (`room / e_c`, the clamp first); near empty the delivery is `e ×` what is
+  left.
+- `get_charger_power(...)` returns (stored charging power, external
+  consumption power, possible discharge); the possible discharge is the
+  **deliverable** power `min(max_discharging_power, e × left / duration)`
+  (D4). At `efficiency = 100` every result is the lossless one.
 - `charge_from_grid` is `False` in the domain model; `QSBattery` overrides
   it (usable number + switch ON).
 - `get_forced_charger_power(...)` is the pure physics of
@@ -85,7 +103,8 @@ to model the floor's discharge during `CMD_GREEN_CHARGE_ONLY` slots (see
   AC-coupled stores PV surplus first then grid (PV beyond P still serves
   the house); DC hybrid feeds only the battery (the house is 100 % grid,
   `P < PV` curtails, `P ≥ PV` adds grid up to the inverter). The grid leg is
-  stored with `e`; a near-full battery back-solves the grid leg.
+  stored with `e`, the PV leg with `e` on an AC-coupled battery and as is on
+  a DC hybrid (D1); a near-full battery back-solves the lossy legs.
 - `grid_charge_quantum_w` — planned grid-charge granularity (50 W here).
 - **Phase fallback** (D10): before `super().__init__`, a missing `CONF_IS_3P`
   follows `home.configured_3p`, and a missing `CONF_MONO_PHASE` on a
@@ -106,8 +125,12 @@ to model the floor's discharge during `CMD_GREEN_CHARGE_ONLY` slots (see
   live in this file. Anything that doesn't need HA APIs belongs in
   `home_model/`.
 - Forgetting the DC-coupled distinction when reasoning about
-  efficiency. AC-coupled batteries have a round-trip penalty that
-  DC-coupled don't.
+  efficiency: an AC-coupled battery stores solar with `e` (AC → DC),
+  a DC-coupled one stores its PV as is; both lose `e` on a grid charge
+  and on every discharge.
+- Mixing stored and external energy: the solver's discharged buckets
+  and the possible discharge are delivered (external) energy, the
+  charge trajectory is stored energy.
 - Ignoring SOC bounds when computing "available capacity". The solver
   must use the *usable* range, not the nominal capacity.
 

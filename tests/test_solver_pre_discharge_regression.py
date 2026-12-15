@@ -68,7 +68,7 @@ def _build_pre_discharge_scenario() -> tuple[PeriodSolver, TestLoad, MultiStepsP
     # (~3 kWh) leaves the trajectory minimum at ~4 kWh — comfortably
     # above the safety floor (1.35 kWh).  This isolates Layer 3's job to
     # preventing PLACEMENT-INDUCED dips below the floor.
-    battery = Battery(name="bat")
+    battery = Battery(name="bat", device_efficiency=100.0)
     battery.capacity = 10_000.0
     battery._current_charge_value = 7_000.0
     battery.min_charge_SOC_percent = 5.0

@@ -192,6 +192,7 @@ def test_get_charger_power_charge_from_excess_solar_and_soc_clamp():
         device_type="battery",
         **{
             CONF_BATTERY_CAPACITY: 10000,
+            CONF_DEVICE_EFFICIENCY: 100,
             CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 3000,
             CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 3000,
         },
@@ -231,6 +232,7 @@ def test_get_charger_power_discharge_clamps_to_inverter():
         device_type="battery",
         **{
             CONF_BATTERY_CAPACITY: 10000,
+            CONF_DEVICE_EFFICIENCY: 100,
             CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 4000,
             CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 4000,
         },
@@ -277,6 +279,7 @@ def test_get_charger_power_inverter_limit_and_dc_clamp():
         device_type="battery",
         **{
             CONF_BATTERY_CAPACITY: 10000,
+            CONF_DEVICE_EFFICIENCY: 100,
             CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 3000,
             CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 3000,
         },
@@ -347,6 +350,7 @@ def test_get_charger_power_discharge_soc_clamp_and_unknown_charge():
         device_type="battery",
         **{
             CONF_BATTERY_CAPACITY: 10000,
+            CONF_DEVICE_EFFICIENCY: 100,
             CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 4000,
             CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 4000,
         },
@@ -400,6 +404,7 @@ def test_get_charger_power_dc_coupled_discharge_clamped_by_pv():
         device_type="battery",
         **{
             CONF_BATTERY_CAPACITY: 10000,
+            CONF_DEVICE_EFFICIENCY: 100,
             CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 5000,
             CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 5000,
             CONF_BATTERY_IS_DC_COUPLED: True,
@@ -427,6 +432,7 @@ def test_get_charger_power_dc_coupled_discharge_clamped_by_pv():
         device_type="battery",
         **{
             CONF_BATTERY_CAPACITY: 10000,
+            CONF_DEVICE_EFFICIENCY: 100,
             CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 5000,
             CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 5000,
             CONF_BATTERY_IS_DC_COUPLED: False,
@@ -453,6 +459,7 @@ def test_get_charger_power_dc_coupled_pv_saturates_inverter():
         device_type="battery",
         **{
             CONF_BATTERY_CAPACITY: 10000,
+            CONF_DEVICE_EFFICIENCY: 100,
             CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 5000,
             CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 5000,
             CONF_BATTERY_IS_DC_COUPLED: True,
@@ -475,6 +482,96 @@ def test_get_charger_power_dc_coupled_pv_saturates_inverter():
 
 
 # ---------------------------------------------------------------------------
+# QS-463 — one-way efficiency on every lossy flow of get_charger_power
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("dc", "available", "clamp", "inv", "pv", "max_charge", "position", "expected"),
+    [
+        # surplus AC solar is stored with e; DC solar as is (D1)
+        (False, -2000, 0, None, 0, 6000, None, (1900.0, 2000.0, 6000.0)),
+        (True, -2000, 0, None, 0, 6000, None, (2000.0, 2000.0, 6000.0)),
+        # the DC clamp is stored as is, the AC intake too on a DC battery
+        (True, -500, 1000, 5000, 0, 6000, None, (1500.0, 500.0, None)),
+        # delivering 950 W costs 1000 W of stored power
+        (False, 950, 0, None, 0, 6000, None, (-1000.0, -950.0, 6000.0)),
+        # near empty: 400 Wh left deliver 380 Wh (D3, D4)
+        (False, 1000, 0, None, 0, 6000, ("empty", 400.0), (-400.0, -380.0, 380.0)),
+        # near full: 760 Wh of room take 800 W external (D3 back-solve)
+        (False, -2000, 0, None, 0, 6000, ("full", 760.0), (760.0, 800.0, None)),
+        # max_charging_power bounds the external intake (D3)
+        (False, -3000, 0, None, 0, 1500, None, (1425.0, 1500.0, None)),
+        # DC discharge limited to inverter - pv, stored cost / e
+        (True, 3000, 0, 5000, 4000, 6000, None, (-1000.0 / 0.95, -1000.0, None)),
+        # DC near full: the room bounds stored and external alike
+        (True, -2000, 0, None, 0, 6000, ("full", 300.0), (300.0, 300.0, None)),
+    ],
+)
+def test_get_charger_power_one_way_efficiency(dc, available, clamp, inv, pv, max_charge, position, expected):
+    """AC-1: losses of D1, bounds of D3 and deliverable possible discharge of D4 at e = 0.95."""
+    battery = _make_battery(
+        **{
+            CONF_BATTERY_CAPACITY: 100000,
+            CONF_BATTERY_MAX_CHARGE_POWER_VALUE: max_charge,
+            CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: 6000,
+            CONF_BATTERY_IS_DC_COUPLED: dc,
+            CONF_DEVICE_EFFICIENCY: 95,
+        }
+    )
+    if position is None:
+        current_charge = battery.get_value_full() / 2.0
+    elif position[0] == "empty":
+        current_charge = battery.get_value_empty() + position[1]
+    else:
+        current_charge = battery.get_value_full() - position[1]
+
+    stored, consumption, possible_discharge = battery.get_charger_power(
+        available_power=float(available),
+        clamped_over_dc_power=float(clamp),
+        max_inverter_dc_to_ac_power=inv,
+        duration_s=3600.0,
+        current_charge=current_charge,
+        solar_production=float(pv),
+    )
+
+    expected_stored, expected_consumption, expected_possible = expected
+    assert stored == pytest.approx(expected_stored)
+    assert consumption == pytest.approx(expected_consumption)
+    if expected_possible is not None:
+        assert possible_discharge == pytest.approx(expected_possible)
+
+
+@pytest.mark.parametrize(("dc", "expected_solar"), [(False, 0.9), (True, 1.0)])
+def test_one_way_and_solar_charge_efficiency(dc, expected_solar):
+    """QS-463: e is the one-way efficiency as a fraction; e_c is 1 on a DC battery, e on an AC one."""
+    battery = _make_battery(**{CONF_BATTERY_IS_DC_COUPLED: dc, CONF_DEVICE_EFFICIENCY: 90})
+    assert battery.one_way_efficiency == pytest.approx(0.9)
+    assert battery.solar_charge_efficiency == pytest.approx(expected_solar)
+
+
+def test_get_charger_power_room_back_solve_with_dc_clamp():
+    """A clamp beyond the room fills it alone: no external intake, stored = room."""
+    battery = _make_battery(
+        **{
+            CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 6000,
+            CONF_BATTERY_IS_DC_COUPLED: True,
+            CONF_DEVICE_EFFICIENCY: 95,
+        }
+    )
+    stored, consumption, _ = battery.get_charger_power(
+        available_power=-1000.0,
+        clamped_over_dc_power=2000.0,
+        max_inverter_dc_to_ac_power=5000.0,
+        duration_s=3600.0,
+        current_charge=battery.get_value_full() - 500.0,
+        solar_production=7000.0,
+    )
+    assert stored == pytest.approx(500.0)
+    assert consumption == pytest.approx(0.0)
+
+
+# ---------------------------------------------------------------------------
 # QS-457 — forced charge physics, efficiency default, phase fallback
 # ---------------------------------------------------------------------------
 
@@ -494,19 +591,23 @@ _HOUSE_W = 500.0
 @pytest.mark.parametrize(
     ("dc", "power", "pv", "clamp", "inv", "room_w", "expected_stored", "expected_ext", "expected_import"),
     [
-        (False, 2000, 3500, 0, None, None, 2000.0, 2000.0, None),
+        (False, 2000, 3500, 0, None, None, 1900.0, 2000.0, None),
         (False, 2000, 0, 0, None, None, 1900.0, 2000.0, None),
-        (False, 6000, 8000, 0, 5000, None, 5950.0, 6000.0, None),
+        (False, 6000, 8000, 0, 5000, None, 5700.0, 6000.0, None),
         (True, 2000, 3000, 0, 5000, None, 2000.0, 3000.0, _HOUSE_W),
         (True, 5000, 3000, 0, 5000, None, 4900.0, 5000.0, None),
         (True, 5000, 3000, 0, 1500, None, 4425.0, 4500.0, None),
         (True, 6000, 6000, 1000, 5000, None, 6000.0, 5000.0, _HOUSE_W),
         (False, 2000, 0, 0, None, 1000.0, 1000.0, 1000.0 / 0.95, None),
+        (False, 2000, 3500, 0, None, 1000.0, 1000.0, 1000.0 / 0.95, None),
         (True, 2000, 3000, 0, 5000, 1000.0, 1000.0, 3000.0, _HOUSE_W),
     ],
 )
 def test_forced_charger_power(dc, power, pv, clamp, inv, room_w, expected_stored, expected_ext, expected_import):
-    """AC-1: CMD_FORCE_CHARGE physics for AC-coupled and DC-coupled hybrid batteries."""
+    """CMD_FORCE_CHARGE physics for AC-coupled and DC-coupled hybrid batteries.
+
+    QS-463 AC-2: the PV leg of an AC-coupled battery is stored with e (D1).
+    """
     battery = _make_battery(
         **{
             CONF_BATTERY_MAX_CHARGE_POWER_VALUE: 6000,

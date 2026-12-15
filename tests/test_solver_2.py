@@ -59,7 +59,7 @@ class TestSolver2(TestCase):
         water_boiler = TestLoad(name="water_boiler")
 
         # Create battery with moderate charge
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 10000  # 10kWh
         battery.max_charging_power = 3000  # 3kW
         battery.max_discharging_power = 3000  # 3kW
@@ -227,7 +227,7 @@ class TestSolver2(TestCase):
         water_heater = TestLoad(name="water_heater")
 
         # Create test battery - nearly full, limited remaining capacity
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 10000  # 10kWh
         battery.max_charging_power = 4000  # 4kW
         battery.max_discharging_power = 4000  # 4kW
@@ -410,7 +410,7 @@ class TestSolver2(TestCase):
         heating = TestLoad(name="heating")  # Evening necessity
 
         # Create test battery - mid-level charge
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 15000  # 15kWh
         battery.max_charging_power = 5000  # 5kW
         battery.max_discharging_power = 5000  # 5kW
@@ -570,7 +570,7 @@ class TestSolver2(TestCase):
         tariffs = 0.25 / 1000.0
 
         # Test with completely full battery
-        full_battery = Battery(name="full_battery")
+        full_battery = Battery(name="full_battery", device_efficiency=100.0)
         full_battery.capacity = 8000
         full_battery.max_charging_power = 3000
         full_battery.max_discharging_power = 3000
@@ -643,7 +643,7 @@ class TestSolver2(TestCase):
         car = TestLoad(name="car")
 
         # Create test battery - starts nearly EMPTY
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 8000  # 8kWh
         battery.max_charging_power = 3500  # 3.5kW max charge rate
         battery.max_discharging_power = 3500  # 3.5kW max discharge rate
@@ -864,7 +864,7 @@ class TestSolver2(TestCase):
         water_heater = TestLoad(name="water_heater")
 
         # Create test battery - starts nearly empty, needs charge for night
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 10000  # 10kWh
         battery.max_charging_power = 4000  # 4kW max charge rate
         battery.max_discharging_power = 4000  # 4kW max discharge rate
@@ -1082,7 +1082,7 @@ class TestSolver2(TestCase):
         car = TestLoad(name="car")
 
         # Create test battery - starts moderately charged (will become full during peak solar)
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 8000  # 8kWh
         battery.max_charging_power = 3000  # 3kW max charge rate
         battery.max_discharging_power = 3000  # 3kW max discharge rate
@@ -1503,7 +1503,7 @@ def test_merge_commands_slots_none_new_commands():
 def test_battery_force_charge_positive_charging():
     """CMD_FORCE_CHARGE with room to charge: forced slots charge and keep their consign (QS-457 D7)."""
     dt = datetime(2024, 6, 1, 8, 0, 0, tzinfo=pytz.UTC)
-    battery = Battery(name="bat")
+    battery = Battery(name="bat", device_efficiency=100.0)
     battery.capacity = 10000
     battery.max_charging_power = 3000
     battery.max_discharging_power = 3000
@@ -1537,7 +1537,7 @@ def test_battery_force_charge_positive_charging():
 def test_battery_force_charge_zero_when_full():
     """CMD_FORCE_CHARGE on a full battery: nothing stored, consign kept (QS-457 D7)."""
     dt = datetime(2024, 6, 1, 8, 0, 0, tzinfo=pytz.UTC)
-    battery = Battery(name="bat")
+    battery = Battery(name="bat", device_efficiency=100.0)
     battery.capacity = 5000
     battery.max_charging_power = 2000
     battery.max_discharging_power = 2000
@@ -1568,7 +1568,7 @@ def test_battery_force_charge_zero_when_full():
 def test_battery_force_charge_limited_discharge_update():
     """CMD_FORCE_CHARGE keeps its consign even when PV could charge more (QS-457 D7: no rewrite)."""
     dt = datetime(2024, 6, 1, 8, 0, 0, tzinfo=pytz.UTC)
-    battery = Battery(name="bat")
+    battery = Battery(name="bat", device_efficiency=100.0)
     battery.capacity = 10000
     battery.max_charging_power = 5000
     battery.max_discharging_power = 5000
@@ -1600,7 +1600,7 @@ def test_battery_force_charge_limited_discharge_update():
 def test_prepare_battery_segmentation_first_segment_empty():
     """_prepare_battery_segmentation with empty segment at index 0 hits continue (line 510)."""
     dt = datetime(2024, 6, 1, 0, 0, 0, tzinfo=pytz.UTC)
-    battery = Battery(name="bat")
+    battery = Battery(name="bat", device_efficiency=100.0)
     battery.capacity = 7000
     battery.max_charging_power = 1500
     battery.max_discharging_power = 1500
@@ -1641,7 +1641,7 @@ def test_prepare_battery_segmentation_first_segment_empty():
 def test_prepare_battery_segmentation_null_current_charge():
     """_prepare_battery_segmentation with battery.current_charge=None hits line 516."""
     dt = datetime(2024, 6, 1, 0, 0, 0, tzinfo=pytz.UTC)
-    battery = Battery(name="bat")
+    battery = Battery(name="bat", device_efficiency=100.0)
     battery.capacity = 7000
     battery.max_charging_power = 1500
     battery.max_discharging_power = 1500
@@ -1788,7 +1788,7 @@ def test_solve_loads_with_piloted_device_no_home():
 def test_solve_off_grid_empty_battery():
     """solve(is_off_grid=True) with empty battery sets depletion to 0 (lines 789-790)."""
     dt = datetime(2024, 6, 1, 8, 0, 0, tzinfo=pytz.UTC)
-    battery = Battery(name="bat")
+    battery = Battery(name="bat", device_efficiency=100.0)
     battery.capacity = 5000
     battery.max_charging_power = 2000
     battery.max_discharging_power = 2000
@@ -1891,7 +1891,7 @@ def test_output_none_command_slots_replaced_with_idle():
 def test_output_none_battery_command_replaced():
     """Solve output loop replaces None battery commands with CMD_GREEN_CHARGE_AND_DISCHARGE (line 1112)."""
     dt = datetime(2024, 6, 1, 8, 0, 0, tzinfo=pytz.UTC)
-    battery = Battery(name="bat")
+    battery = Battery(name="bat", device_efficiency=100.0)
     battery.capacity = 7000
     battery.max_charging_power = 1500
     battery.max_discharging_power = 1500
@@ -2048,7 +2048,7 @@ class TestSolverBatterySegmentation(TestCase):
         dt = datetime(year=2024, month=6, day=1, hour=0, minute=0, second=0, tzinfo=pytz.UTC)
         end_time = dt + timedelta(hours=10)
 
-        battery = Battery(name="test_bat")
+        battery = Battery(name="test_bat", device_efficiency=100.0)
         battery.capacity = 10000
         battery.max_charging_power = 3000
         battery.max_discharging_power = 3000
@@ -2097,7 +2097,7 @@ class TestSolverBatteryCommandOutput(TestCase):
 
         load = TestLoad(name="load1")
 
-        battery = Battery(name="bat")
+        battery = Battery(name="bat", device_efficiency=100.0)
         battery.capacity = 10000
         battery.max_charging_power = 3000
         battery.max_discharging_power = 3000
@@ -2200,7 +2200,7 @@ def test_prepare_battery_segmentation_null_charge_line516():
     None before calling _prepare_battery_segmentation.
     """
     dt = datetime(2024, 6, 1, 0, 0, 0, tzinfo=pytz.UTC)
-    battery = Battery(name="bat_null")
+    battery = Battery(name="bat_null", device_efficiency=100.0)
     battery.capacity = 10000
     battery.max_charging_power = 3000
     battery.max_discharging_power = 3000
@@ -2238,7 +2238,7 @@ def test_prepare_battery_segmentation_null_charge_line516():
 def test_solve_off_grid_truly_empty_battery_lines789_790():
     """Lines 789-790: off-grid solve with battery so empty that is_value_empty(min*0.8) is True."""
     dt = datetime(2024, 6, 1, 8, 0, 0, tzinfo=pytz.UTC)
-    battery = Battery(name="bat_empty")
+    battery = Battery(name="bat_empty", device_efficiency=100.0)
     battery.capacity = 5000
     battery.max_charging_power = 2000
     battery.max_discharging_power = 2000
@@ -2285,7 +2285,7 @@ def test_surplus_off_grid_best_effort_skip():
 
     normal_load = TestLoad(name="normal_heater")
 
-    battery = Battery(name="test_battery")
+    battery = Battery(name="test_battery", device_efficiency=100.0)
     battery.capacity = 10000
     battery.max_charging_power = 4000
     battery.max_discharging_power = 4000
@@ -2376,28 +2376,177 @@ def test_force_charge_keeps_consign():
 
 
 def test_lossy_discharge_baseline():
-    """QS-457 D7c: discharge_efficiency=e makes delivering 950 W cost 1000 W of stored power."""
+    """QS-463 AC-3: on the default physics, delivering 950 W costs 1000 W of stored power."""
     battery = Battery(name="bat", battery_capacity=20000, device_efficiency=95)
     battery.max_discharging_power = 6000
     battery._current_charge_value = 10000.0
-    solver = _flat_solver(battery, house_w=950.0, pv_w=0.0)
+    solver = _flat_solver(battery, house_w=950.0, pv_w=0.0, hours=1)
 
-    lossless = solver._battery_get_charging_power()
-    lossy = solver._battery_get_charging_power(discharge_efficiency=0.95)
+    res = solver._battery_get_charging_power()
 
-    assert lossless.battery_charge[0] == pytest.approx(10000.0 - 950.0)
-    assert lossy.battery_charge[0] == pytest.approx(10000.0 - 1000.0)
-    assert lossy.battery_ext_consumption_power[0] == pytest.approx(-950.0)
+    price = solver._prices[0]
+    assert res.battery_charge[0] == pytest.approx(10000.0 - 1000.0)
+    assert res.battery_ext_consumption_power[0] == pytest.approx(-950.0)
+    # D5: the discharged bucket holds the energy delivered to the house
+    assert res.prices_discharged_energy_buckets[price] == pytest.approx(950.0)
+    # D4: the possible discharge is the deliverable power
+    assert res.battery_possible_discharge[0] == pytest.approx(6000.0)
 
 
 def test_lossy_discharge_limited_by_remaining_charge():
-    """QS-457 D7c: near empty, the lossy discharge delivers only e x what is left."""
+    """QS-463 AC-3: near empty, the discharge delivers only e x what is left."""
     battery = Battery(name="bat", battery_capacity=20000, device_efficiency=95)
     battery.max_discharging_power = 6000
     battery._current_charge_value = 500.0
-    solver = _flat_solver(battery, house_w=950.0, pv_w=0.0)
+    solver = _flat_solver(battery, house_w=950.0, pv_w=0.0, hours=1)
 
-    lossy = solver._battery_get_charging_power(discharge_efficiency=0.95)
+    res = solver._battery_get_charging_power()
 
-    assert lossy.battery_charge[0] == pytest.approx(0.0)
-    assert lossy.battery_ext_consumption_power[0] == pytest.approx(-475.0)
+    assert res.battery_charge[0] == pytest.approx(0.0)
+    assert res.battery_ext_consumption_power[0] == pytest.approx(-475.0)
+    assert res.prices_discharged_energy_buckets[solver._prices[0]] == pytest.approx(475.0)
+    assert res.battery_possible_discharge[0] == pytest.approx(475.0)
+
+
+@pytest.mark.parametrize(
+    ("dc", "house_w", "pv_w", "expected_consign", "expected_stored"),
+    [
+        (False, 500.0, 2500.0, 2000.0, 1900.0),
+        (True, 500.0, 2500.0, 2000.0, 2000.0),
+        (False, 950.0, 0.0, -950.0, -1000.0),
+        (True, 950.0, 0.0, -950.0, -1000.0),
+    ],
+)
+def test_power_consign_is_external_power(dc, house_w, pv_w, expected_consign, expected_stored):
+    """QS-463 AC-3 / D12: a non-forced consign is the external power, not the stored one."""
+    battery = Battery(name="bat", battery_capacity=20000, device_efficiency=95, battery_is_dc_coupled=dc)
+    battery.max_charging_power = 6000
+    battery.max_discharging_power = 6000
+    battery._current_charge_value = 10000.0
+    solver = _flat_solver(battery, house_w=house_w, pv_w=pv_w, hours=1)
+
+    res = solver._battery_get_charging_power()
+
+    assert res.battery_commands[0].power_consign == pytest.approx(expected_consign)
+    assert res.battery_charge[0] - 10000.0 == pytest.approx(expected_stored)
+
+
+@pytest.mark.parametrize(("efficiency", "expected"), [(95.0, -0.95 * 0.8 * 5000.0), (100.0, -0.8 * 5000.0)])
+def test_off_grid_depletion_is_delivered_energy(efficiency, expected):
+    """QS-463 AC-8 / D9: the off-grid depletion amount is e x (0.8 x min charge - empty)."""
+    battery = Battery(name="bat", battery_capacity=20000, device_efficiency=efficiency)
+    battery._current_charge_value = 5000.0
+    solver = _flat_solver(battery, house_w=0.0, pv_w=0.0, hours=1)
+    captured: list[float] = []
+    real_allocate = solver._allocate_constraints
+
+    def _capture(*args, **kwargs):
+        captured.append(kwargs["additional_energy_to_deplete"])
+        return real_allocate(*args, **kwargs)
+
+    with patch.object(solver, "_allocate_constraints", side_effect=_capture):
+        solver.solve(is_off_grid=True)
+
+    assert captured[0] == pytest.approx(expected)
+
+
+def test_price_shift_moves_delivered_energy():
+    """QS-463 AC-4 / D5: the price shift compares delivered with grid energy.
+
+    Cheap 2 h then expensive 2 h of a 1000 W house: the battery delivers
+    D = 2000 Wh in the cheap bucket and leaves G = 1500 Wh of expensive import.
+    Holding G delivered back at the cheap price keeps G / e stored, which
+    delivers exactly G at the expensive price.
+    """
+    e = 0.95
+    start = datetime(2024, 6, 1, 0, 0, 0, tzinfo=pytz.UTC)
+    end = start + timedelta(hours=4)
+    cheap, expensive = 0.1 / 1000.0, 0.3 / 1000.0
+    battery = Battery(name="bat", battery_capacity=20000, device_efficiency=95)
+    battery.max_discharging_power = 3000
+    battery._current_charge_value = (2000.0 + 500.0) / e
+    ua = [(start + timedelta(hours=h), 1000.0) for h in range(5)]
+    pv = [(start + timedelta(hours=h), 0.0) for h in range(5)]
+    solver = PeriodSolver(
+        start_time=start,
+        end_time=end,
+        tariffs=[(start, cheap), (start + timedelta(hours=2), expensive)],
+        actionable_loads=[],
+        battery=battery,
+        pv_forecast=pv,
+        unavoidable_consumption_forecast=ua,
+    )
+    before = solver._battery_get_charging_power()
+    d_cheap = before.prices_discharged_energy_buckets[cheap]
+    g_expensive = before.prices_remaining_grid_energy_buckets[expensive]
+    assert d_cheap == pytest.approx(2000.0)
+    assert g_expensive == pytest.approx(1500.0)
+
+    solver.solve(with_self_test=True)
+
+    after = solver._battery_get_charging_power(
+        existing_battery_commands=[copy_command(c) for c in solver._final_battery_commands]
+    )
+
+    def _physical_import(res, price):
+        # the grid buckets are dispatch-relative on flipped slots (U10): rebuild the physical import
+        total = 0.0
+        for i in range(len(solver._prices)):
+            if solver._prices[i] == price:
+                grid = float(solver._available_power_no_battery[i]) + float(res.battery_ext_consumption_power[i])
+                total += max(0.0, grid) * float(solver._durations_s[i]) / 3600.0
+        return total
+
+    assert _physical_import(after, expensive) == pytest.approx(
+        _physical_import(before, expensive) - g_expensive, abs=0.01 * g_expensive
+    )
+    assert _physical_import(after, cheap) == pytest.approx(_physical_import(before, cheap) + g_expensive, rel=0.01)
+    prev = battery.current_charge
+    stored_drop = 0.0
+    for c in after.battery_charge:
+        stored_drop += max(0.0, prev - float(c))
+        prev = float(c)
+    assert stored_drop == pytest.approx(sum(after.prices_discharged_energy_buckets.values()) / e, rel=0.01)
+
+
+def test_price_shift_complete_cover_reduces_remaining_need():
+    """QS-463 F-004: a cheaper bucket fully given up reduces the need left for the next one.
+
+    Off-peak 1 h, mid 4 h, peak 4 h of a 1000 W house, 7100 Wh stored: the
+    battery delivers 1000 / 4000 / 2100 Wh, the peak imports 1900 Wh. Shifting
+    withholds all of off-peak and 900 of mid (whole 250 Wh slots: 1000), not
+    another 1900 of mid on top of off-peak.
+    """
+    start = datetime(2024, 6, 1, 0, 0, 0, tzinfo=pytz.UTC)
+    end = start + timedelta(hours=9)
+    off, mid, peak = 0.1 / 1000.0, 0.2 / 1000.0, 0.3 / 1000.0
+    battery = Battery(name="bat", battery_capacity=20000, device_efficiency=100.0)
+    battery.max_discharging_power = 3000
+    battery._current_charge_value = 7100.0
+    ua = [(start + timedelta(hours=h), 1000.0) for h in range(10)]
+    pv = [(start + timedelta(hours=h), 0.0) for h in range(10)]
+    solver = PeriodSolver(
+        start_time=start,
+        end_time=end,
+        tariffs=[(start, off), (start + timedelta(hours=1), mid), (start + timedelta(hours=5), peak)],
+        actionable_loads=[],
+        battery=battery,
+        pv_forecast=pv,
+        unavoidable_consumption_forecast=ua,
+    )
+
+    solver.solve(with_self_test=True)
+
+    res = solver._battery_get_charging_power(
+        existing_battery_commands=[copy_command(c) for c in solver._final_battery_commands]
+    )
+    imports: dict[float, float] = {}
+    for i in range(len(solver._prices)):
+        grid = float(solver._available_power_no_battery[i]) + float(res.battery_ext_consumption_power[i])
+        price = float(solver._prices[i])
+        imports[price] = imports.get(price, 0.0) + max(0.0, grid) * float(solver._durations_s[i]) / 3600.0
+    assert imports.get(peak, 0.0) == pytest.approx(0.0, abs=1.0)
+    assert imports.get(off, 0.0) == pytest.approx(1000.0, abs=1.0)
+    assert imports.get(mid, 0.0) == pytest.approx(1000.0, abs=1.0)
+    # no leftover charge beyond the slot granularity
+    assert res.battery_charge[-1] <= 250.0

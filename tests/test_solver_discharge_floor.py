@@ -21,6 +21,7 @@ from custom_components.quiet_solar.const import (
     CONF_BATTERY_MAX_CHARGE_POWER_VALUE,
     CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE,
     CONF_BATTERY_MIN_DISCHARGE_POWER_VALUE,
+    CONF_DEVICE_EFFICIENCY,
 )
 from custom_components.quiet_solar.home_model.battery import Battery
 from custom_components.quiet_solar.home_model.commands import (
@@ -42,8 +43,12 @@ def _build_solver(
     minutes: int | None = None,
     capacity: float = 10000.0,
     max_dis: float = 5000.0,
+    efficiency: float = 100.0,
 ):
-    """Build a PeriodSolver + battery with a controlled uniform scenario."""
+    """Build a PeriodSolver + battery with a controlled uniform scenario.
+
+    Lossless by default (QS-463 D10): these tests are about the floor logic.
+    """
     start = datetime(2024, 6, 1, 0, 0, tzinfo=pytz.UTC)
     span = timedelta(minutes=minutes) if minutes is not None else timedelta(hours=hours)
     end = start + span
@@ -56,6 +61,7 @@ def _build_solver(
             CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: max_dis,
             CONF_BATTERY_MAX_CHARGE_POWER_VALUE: max_dis,
             CONF_BATTERY_MIN_DISCHARGE_POWER_VALUE: floor,
+            CONF_DEVICE_EFFICIENCY: efficiency,
         },
     )
     battery._current_charge_value = current_charge
@@ -173,6 +179,37 @@ def test_flip_keeps_leak_and_preserves_residual_budget():
     assert budget[price] == pytest.approx(300.0)
     # leak energy per slot is F * duration
     assert result.prices_leak_energy_buckets[price] == pytest.approx(300.0 * dur_h * len(battery_commands))
+
+
+def test_leak_is_delivered_energy():
+    """QS-463 AC-3: a flipped slot keeps a leak of F x duration delivered, F x duration / e stored."""
+    solver, _ = _build_solver(floor=300, pv_w=0, ua_w=2000, current_charge=8000, minutes=15, efficiency=95.0)
+    price = solver._prices[0]
+    dur_h = float(solver._durations_s[0]) / 3600.0
+    # delivered 2000 W => 500 Wh; leak 75 Wh; compressible 425 Wh > budget => flip
+    budget = {price: 300.0}
+    cmds = [copy_command(CMD_GREEN_CHARGE_AND_DISCHARGE) for _ in solver._available_power_no_battery]
+
+    result = solver._battery_get_charging_power(existing_battery_commands=cmds, limited_discharge_per_price=budget)
+
+    assert result.battery_commands[0].is_like(CMD_GREEN_CHARGE_ONLY)
+    # D12: the consign is the external power, -F
+    assert result.battery_commands[0].power_consign == pytest.approx(-300.0)
+    # stored: F x duration / e
+    assert result.battery_charge[0] == pytest.approx(8000.0 - 300.0 * dur_h / 0.95)
+    # delivered: the leak bucket and the discharged bucket hold F x duration per slot
+    assert result.prices_leak_energy_buckets[price] == pytest.approx(300.0 * dur_h)
+    assert result.prices_discharged_energy_buckets[price] == pytest.approx(300.0 * dur_h)
+    assert budget[price] == pytest.approx(300.0)
+
+    # with ample budget, the bucket counts the delivered 500 Wh and debits 500 - 75
+    solver, _ = _build_solver(floor=300, pv_w=0, ua_w=2000, current_charge=8000, minutes=15, efficiency=95.0)
+    budget = {price: 1000.0}
+    cmds = [copy_command(CMD_GREEN_CHARGE_AND_DISCHARGE) for _ in solver._available_power_no_battery]
+    result = solver._battery_get_charging_power(existing_battery_commands=cmds, limited_discharge_per_price=budget)
+    assert result.battery_charge[0] == pytest.approx(8000.0 - 500.0 / 0.95)
+    assert result.prices_discharged_energy_buckets[price] == pytest.approx(500.0)
+    assert budget[price] == pytest.approx(575.0)
 
 
 def test_no_flip_when_compressible_budget_survives():
