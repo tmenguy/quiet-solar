@@ -12,6 +12,17 @@
         "F-001": "new",
         "F-002": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "9faa78e1739c16b5a77e17e726b47bbf194da364",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-002": "resolved"
+      }
     }
   ],
   "findings": [
@@ -65,7 +76,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -80,6 +91,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/test_solver_pre_discharge.py:91"
         }
       ]
     }
