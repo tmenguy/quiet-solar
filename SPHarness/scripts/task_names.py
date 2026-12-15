@@ -2,14 +2,14 @@
 
 A task is GitHub issue ``#<N>``; its names come from the prefix of the
 project, the setting ``project_prefix`` of the tracked
-``.qs/settings.json`` of its main checkout, :data:`PROJECT_PREFIX` when
+``.sph/settings.json`` of its main checkout, :data:`PROJECT_PREFIX` when
 it gives none: the branch and worktree directory ``QS_<N>``, the
 reference ``QS-<N>`` of its story, ledger and plan-review files, of its
 commit subjects and of its openings, the session name
 ``QS_<N> <phase word> <short name>`` and the sessions record
 ``QS_<N>.json``. This module is the only one that writes the prefix:
 every script, the worktree script and the agent templates take their names
-from :func:`names`, and the guard tests of ``tests/qs/test_task_names.py``
+from :func:`names`, and the guard tests of ``SPHarness/tests/test_task_names.py``
 keep it so.
 
 The reverse — the issue from a branch, a directory or a session name —
@@ -33,7 +33,7 @@ import re
 
 PROJECT_PREFIX = "QS"
 STORY_DIR = "docs/stories"
-REVIEW_DIR = ".qs/review"
+REVIEW_DIR = ".sph/review"
 
 # The branch or worktree directory of a task under some prefix; project_settings checks a prefix the same way.
 _TASK_DIR_SHAPE = re.compile(r"[A-Za-z][A-Za-z0-9]{0,15}_[0-9]+")
@@ -91,7 +91,7 @@ class TaskNames:
         return f"{STORY_DIR}/{self.ref(issue)}.plan-review.md"
 
     def review_dir(self, issue: int | str) -> str:
-        """The code review's working directory: ``.qs/review/QS-<N>``."""
+        """The code review's working directory: ``.sph/review/QS-<N>``."""
         return f"{REVIEW_DIR}/{self.ref(issue)}"
 
     def subject(self, issue: int | str, text: str) -> str:
@@ -118,7 +118,7 @@ class TaskNames:
         """The glob of the task branches: ``QS_*``."""
         return f"{self.prefix}_*"
 
-    # -- the prefix in a text (the guard of tests/qs/test_task_names.py, project_traces.py) ---------------
+    # -- the prefix in a text (the guard of SPHarness/tests/test_task_names.py, project_traces.py) ---------------
 
     def prefix_in(self, text: str) -> str | None:
         """The prefix as ``text`` writes it where no ASCII letter or digit touches it, in any ASCII case (the

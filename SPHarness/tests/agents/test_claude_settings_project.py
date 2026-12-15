@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS, PROJECT_ROOT
-from tests.qs.agents.test_claude_settings import TRACES, _allows
-from tests.qs.conftest import write_harness_python
+from SPHarness.tests._paths import HARNESS_SCRIPTS, PROJECT_ROOT
+from SPHarness.tests.agents.test_claude_settings import TRACES, _allows
+from SPHarness.tests.conftest import write_harness_python
 
 pytestmark = pytest.mark.project_check
 
@@ -43,11 +43,11 @@ def _allow() -> list[str]:
 
 @pytest.mark.parametrize("script", SCRIPTS)
 def test_settings_allow_the_script_from_any_directory(script: str) -> None:
-    """Both forms: run from the worktree root, and through a path that ends in ``scripts/qs/``."""
+    """Both forms: run from the worktree root, and through a path that ends in ``SPHarness/scripts/``."""
     assert (HARNESS_SCRIPTS / script).is_file()
     allow = _allow()
-    assert f"Bash(python scripts/qs/{script}:*)" in allow
-    assert f"Bash(python **/scripts/qs/{script}:*)" in allow
+    assert f"Bash(python SPHarness/scripts/{script}:*)" in allow
+    assert f"Bash(python **/SPHarness/scripts/{script}:*)" in allow
 
 
 def test_settings_allow_git_show() -> None:
@@ -56,19 +56,19 @@ def test_settings_allow_git_show() -> None:
 
 
 def test_settings_allow_the_harness_setup_in_its_python3_form() -> None:
-    """QS-589 AC-4: the missing-environment message names ``python3 scripts/qs/harness_env.py --setup``."""
+    """QS-589 AC-4: the missing-environment message names ``python3 SPHarness/scripts/harness_env.py --setup``."""
     allow = _allow()
-    assert "Bash(python3 scripts/qs/harness_env.py:*)" in allow
-    assert "Bash(python3 **/scripts/qs/harness_env.py:*)" in allow
+    assert "Bash(python3 SPHarness/scripts/harness_env.py:*)" in allow
+    assert "Bash(python3 **/SPHarness/scripts/harness_env.py:*)" in allow
 
 
 MISSING = (
-    "the harness's environment is missing: $CLAUDE_PROJECT_DIR/.qs/venv/bin/python"
-    " — run: python3 scripts/qs/harness_env.py --setup"
+    "the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python"
+    " — run: python3 SPHarness/scripts/harness_env.py --setup"
 )
 GUARD = (
-    'if [ -x "$CLAUDE_PROJECT_DIR/.qs/venv/bin/python" ]; then exec "$CLAUDE_PROJECT_DIR/.qs/venv/bin/python" '
-    '"$CLAUDE_PROJECT_DIR/scripts/qs/session_guard.py"; fi; [ -d "$CLAUDE_PROJECT_DIR" ] || exit 0; '
+    'if [ -x "$CLAUDE_PROJECT_DIR/.sph/venv/bin/python" ]; then exec "$CLAUDE_PROJECT_DIR/.sph/venv/bin/python" '
+    '"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py"; fi; [ -d "$CLAUDE_PROJECT_DIR" ] || exit 0; '
     f'echo "{MISSING}" >&2; exit 1'
 )
 
@@ -116,7 +116,7 @@ def _hook_commands() -> list[str]:
 
 @pytest.mark.parametrize("built", [True, False], ids=["built", "missing"])
 def test_each_hook_runs_the_guard_on_the_harness_environment_or_says_it_is_missing(tmp_path: Path, built: bool) -> None:
-    """QS-589 AC-4, D6: the guard on ``.qs/venv``'s interpreter, no ``venv`` needed; without it, the message on
+    """QS-589 AC-4, D6: the guard on ``.sph/venv``'s interpreter, no ``venv`` needed; without it, the message on
     stderr and exit 1, a non-blocking hook error."""
     project = tmp_path / "project"
     (project / "venv" / "bin").mkdir(parents=True)  # the project's venv is never run
@@ -136,7 +136,7 @@ def test_each_hook_runs_the_guard_on_the_harness_environment_or_says_it_is_missi
             assert result.returncode == 1
             assert result.stderr == MISSING.replace("$CLAUDE_PROJECT_DIR", str(project)) + "\n"
     calls = log.read_text().splitlines() if built else []
-    assert calls == ([str(project / "scripts" / "qs" / "session_guard.py")] * 3 if built else [])
+    assert calls == ([str(project / "SPHarness" / "scripts" / "session_guard.py")] * 3 if built else [])
 
 
 def test_a_hook_in_a_removed_project_says_nothing(tmp_path: Path) -> None:

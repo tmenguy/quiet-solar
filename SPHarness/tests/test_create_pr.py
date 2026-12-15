@@ -1,4 +1,4 @@
-"""Tests for ``scripts/qs/create_pr.py`` — the PR body and the Lane note (QS-332 B5).
+"""Tests for ``SPHarness/scripts/create_pr.py`` — the PR body and the Lane note (QS-332 B5).
 
 Machine-owned, no agent involvement: a cross-target diff injects a
 ``## Lane note`` section recomputed from ``targets.classify`` — never
@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from tests.qs._sample import SAMPLE_NAMES, SAMPLE_PRODUCT
+from SPHarness.tests._sample import SAMPLE_NAMES, SAMPLE_PRODUCT
 
 PR_URL = "https://github.com/tmenguy/quiet-solar/pull/99\n"
 
@@ -108,7 +108,7 @@ def test_no_crossing_body_is_the_summary_and_the_links(
     fake_run, seen = _make_fake_run(
         issue_body="plain brief",
         issue_labels=["kind:feature", "target:factory"],
-        changed_files=["scripts/qs/targets.py", "docs/workflow/lanes/bug-product.md"],
+        changed_files=["SPHarness/scripts/targets.py", "SPHarness/docs/lanes/bug-product.md"],
     )
     _run_main(monkeypatch, fake_run)
     body = _created_body(seen)
@@ -160,7 +160,7 @@ def test_body_never_adds_refs(
     fake_run, seen = _make_fake_run(
         issue_body="intro\n\nRefs #321\n\n### Parent epic\n\n#321\n",
         issue_labels=labels,
-        changed_files=["scripts/qs/targets.py"],
+        changed_files=["SPHarness/scripts/targets.py"],
     )
     _run_main(monkeypatch, fake_run)
     body = _created_body(seen)
@@ -175,7 +175,7 @@ def test_crossing_diff_injects_lane_note(monkeypatch: pytest.MonkeyPatch, capsys
         issue_body="",
         issue_labels=["kind:feature", "target:factory"],
         changed_files=[
-            "scripts/qs/targets.py",
+            "SPHarness/scripts/targets.py",
             PRODUCT_FILE,
             "tests/test_solver.py",
             "docs/stories/SMP-42.story.md",  # neutral — never listed
@@ -234,7 +234,7 @@ def test_non_dict_issue_json_stops_before_the_push(
         if head == GIT_PUSH:
             return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
         if head == GIT_DIFF:
-            return subprocess.CompletedProcess(cmd, 0, stdout="scripts/qs/x.py\n", stderr="")
+            return subprocess.CompletedProcess(cmd, 0, stdout="SPHarness/scripts/x.py\n", stderr="")
         if head == GH_ISSUE_VIEW:
             return subprocess.CompletedProcess(cmd, 0, stdout=raw, stderr="")
         if head == GH_PR_CREATE:
@@ -281,7 +281,7 @@ def test_issue_lookup_happens_once_and_reads_the_labels_only(
     fake_run, seen = _make_fake_run(
         issue_body="Refs #321\n",
         issue_labels=["kind:feature", "target:factory"],
-        changed_files=["scripts/qs/x.py"],
+        changed_files=["SPHarness/scripts/x.py"],
     )
     _run_main(monkeypatch, fake_run)
     views = [c for c in seen if c[:3] == GH_ISSUE_VIEW]
@@ -389,7 +389,7 @@ def test_a_bad_setting_stops_before_any_call(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], git_main: Any
 ) -> None:
     """AC-6: exit 2 ``bad project settings``, before the push or any ``gh`` call."""
-    from tests.qs.conftest import write_settings
+    from SPHarness.tests.conftest import write_settings
 
     path = write_settings(git_main, {"base_branch": "a..b"})
     monkeypatch.chdir(git_main)

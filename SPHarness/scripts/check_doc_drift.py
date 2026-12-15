@@ -95,7 +95,7 @@ if __name__ == "__main__":
 
 import yaml  # noqa: E402 - after the re-run above, which must come first
 
-# Resolve paths relative to repo root (parent of scripts/qs/).
+# Resolve paths relative to repo root (parent of SPHarness/scripts/).
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_REPO_ROOT = SCRIPT_DIR.parent.parent
 

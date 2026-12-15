@@ -5,7 +5,7 @@ The pipeline is being separated from the project it was built in. A
 *trace* of the project is an occurrence, in one of the pipeline's files,
 of a term of the setting ``project_terms`` or of the prefix of the task
 names. This script counts them, file by file, against the tracked
-baseline ``.qs/traces-baseline.json``: a file's count may go down, never
+baseline ``.sph/traces-baseline.json``: a file's count may go down, never
 up, and no file outside the baseline may hold a trace.
 
 What counts:
@@ -43,7 +43,7 @@ hand edit of the baseline, visible in its PR.
 
 Usage::
 
-    python scripts/qs/project_traces.py [--root DIR] [--lower] [--json]
+    python SPHarness/scripts/project_traces.py [--root DIR] [--lower] [--json]
 
 Standard library only, with ``project_settings``, ``task_names`` and ``utils``.
 """
@@ -67,8 +67,8 @@ import task_names  # type: ignore[import-not-found]
 
 import utils  # type: ignore[import-not-found]
 
-BASELINE = ".qs/traces-baseline.json"
-LOWER = "python scripts/qs/project_traces.py --lower"
+BASELINE = ".sph/traces-baseline.json"
+LOWER = "python SPHarness/scripts/project_traces.py --lower"
 CUT = 100
 RISE = "counts would rise"
 NEW_TRACED = "files outside the baseline have traces"
@@ -104,13 +104,13 @@ class Part(NamedTuple):
 
 
 PARTS = (
-    Part("scripts/qs/**/*.py", "scripts/qs", "*.py", deep=True),
-    Part("scripts/qs/agent_templates/*.j2", "scripts/qs/agent_templates", "*.j2"),
-    Part("scripts/worktree-setup.sh", "scripts", "worktree-setup.sh"),
-    Part("tests/qs/**/*.py", "tests/qs", "*.py", deep=True),
+    Part("SPHarness/scripts/**/*.py", "SPHarness/scripts", "*.py", deep=True),
+    Part("SPHarness/scripts/agent_templates/*.j2", "SPHarness/scripts/agent_templates", "*.j2"),
+    Part("SPHarness/scripts/worktree-setup.sh", "scripts", "worktree-setup.sh"),
+    Part("SPHarness/tests/**/*.py", "SPHarness/tests", "*.py", deep=True),
     Part(
-        "docs/workflow/**/*.md",
-        "docs/workflow",
+        "SPHarness/docs/**/*.md",
+        "SPHarness/docs",
         "*.md",
         deep=True,
         # The project's pages (QS-582 D6, D8): `project-rules.md`, `project-context.md` and any other it adds.
@@ -224,7 +224,7 @@ def read_baseline(root: Path) -> dict[str, int] | None:
 
 
 def write_baseline(root: Path, counts: dict[str, int]) -> None:
-    """Write ``counts`` as the baseline of ``root``, keys sorted, at once (``.qs`` created when missing); raises
+    """Write ``counts`` as the baseline of ``root``, keys sorted, at once (``.sph`` created when missing); raises
     ``OSError``."""
     utils.atomic_write(root / BASELINE, json.dumps(dict(sorted(counts.items())), indent=2) + "\n")
 
@@ -246,7 +246,7 @@ def _shown(ranks: list[int], labels: list[str]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Count the project's traces in the pipeline's files against .qs/traces-baseline.json."
+        description="Count the project's traces in the pipeline's files against .sph/traces-baseline.json."
     )
     parser.add_argument("--root", help="the tree to check (default: the repository this script is in)")
     parser.add_argument("--lower", action="store_true", help="rewrite the baseline with today's lower counts")

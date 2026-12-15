@@ -2,19 +2,19 @@
 
 The step-back rule, the fixed line and the pointer to the explaining page
 live in the ``ask_format()`` macro, which the two planners and the two
-implement agents render; ``qs-setup-task`` renders none of them.
+implement agents render; ``sph-setup-task`` renders none of them.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from tests.qs.agents._rendered import agents_dir, collapsed, section
+from SPHarness.tests.agents._rendered import agents_dir, collapsed, section
 
-ASKING_AGENTS = ("qs-create-plan", "qs-diagnose-task", "qs-implement-task", "qs-implement-setup-task")
-PLANNERS = ("qs-create-plan", "qs-diagnose-task")
+ASKING_AGENTS = ("sph-create-plan", "sph-diagnose-task", "sph-implement-task", "sph-implement-setup-task")
+PLANNERS = ("sph-create-plan", "sph-diagnose-task")
 FIXED_LINE = 'Not clear? Answer "explain".'
-PAGE = "docs/workflow/explaining.md"
+PAGE = "SPHarness/docs/explaining.md"
 
 
 def _text(stem: str) -> str:
@@ -38,8 +38,8 @@ def test_every_asking_agent_steps_back(stem: str) -> None:
 
 
 def test_setup_asks_without_the_question_rule() -> None:
-    """AC-1, AC-2, AC-3 — `qs-setup-task` is left out (D2)."""
-    text = _text("qs-setup-task")
+    """AC-1, AC-2, AC-3 — `sph-setup-task` is left out (D2)."""
+    text = _text("sph-setup-task")
     assert "**Step back.**" not in text
     assert FIXED_LINE not in text
     assert PAGE not in text
@@ -82,10 +82,10 @@ def test_every_asking_agent_reads_the_explaining_page(stem: str) -> None:
 
 
 def test_the_product_implement_agent_may_write_explanation_pages() -> None:
-    """AC-3 — `qs-implement-task`'s **Edit scope.** names `.qs/explain/` (D12)."""
-    raw = (agents_dir() / "qs-implement-task.md").read_text(encoding="utf-8")
+    """AC-3 — `sph-implement-task`'s **Edit scope.** names `.sph/explain/` (D12)."""
+    raw = (agents_dir() / "sph-implement-task.md").read_text(encoding="utf-8")
     scope = collapsed(section(raw, "**Edit scope.**", "**Docs.**"))
-    assert "explanation pages under `.qs/explain/`" in scope
+    assert "explanation pages under `.sph/explain/`" in scope
 
 
 @pytest.mark.parametrize("stem", PLANNERS)

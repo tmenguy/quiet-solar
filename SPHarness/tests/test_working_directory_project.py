@@ -1,7 +1,7 @@
 """A harness test marked ``project_check`` keeps the invocation's working directory (QS-557 AC-1, AC-2).
 
-The twin of ``tests/qs/test_working_directory.py``: the fixture of
-``tests/qs/conftest.py`` leaves a marked test where pytest was started.
+The twin of ``SPHarness/tests/test_working_directory.py``: the fixture of
+``SPHarness/tests/conftest.py`` leaves a marked test where pytest was started.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS, harness_relative
+from SPHarness.tests._paths import HARNESS_SCRIPTS, harness_relative
 
 pytestmark = pytest.mark.project_check
 

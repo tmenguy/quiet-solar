@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import PROJECT_ROOT
+from SPHarness.tests._paths import PROJECT_ROOT
 
 pytestmark = pytest.mark.project_check
 

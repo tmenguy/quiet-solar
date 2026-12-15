@@ -7,26 +7,26 @@ in the same words wherever they apply. The review doc's part is in
 
 from __future__ import annotations
 
-from tests.qs.agents._rendered import agents_dir, collapsed, section
+from SPHarness.tests.agents._rendered import agents_dir, collapsed, section
 
 REVIEWERS = frozenset(
     {
-        "qs-plan-concrete-planner",
-        "qs-plan-dev-proxy",
-        "qs-plan-scope-guardian",
-        "qs-plan-slice-auditor",
-        "qs-plan-delta-auditor",
-        "qs-diag-root-cause-skeptic",
-        "qs-diag-fix-minimalist",
-        "qs-review-correctness-hunter",
-        "qs-review-edge-case-hunter",
-        "qs-review-fit-auditor",
-        "qs-review-acceptance-auditor",
-        "qs-review-regression-proof",
-        "qs-review-finding-verifier",
+        "sph-plan-concrete-planner",
+        "sph-plan-dev-proxy",
+        "sph-plan-scope-guardian",
+        "sph-plan-slice-auditor",
+        "sph-plan-delta-auditor",
+        "sph-diag-root-cause-skeptic",
+        "sph-diag-fix-minimalist",
+        "sph-review-correctness-hunter",
+        "sph-review-edge-case-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor",
+        "sph-review-regression-proof",
+        "sph-review-finding-verifier",
     }
 )
-_REVIEWER_PREFIXES = ("qs-plan-", "qs-diag-", "qs-review-")
+_REVIEWER_PREFIXES = ("sph-plan-", "sph-diag-", "sph-review-")
 
 FINDING_RULE = collapsed(
     """**Real consequences only.** A finding states its consequence: what
@@ -69,7 +69,7 @@ def test_every_reviewer_carries_the_finding_rule() -> None:
 
 def test_the_verifier_grades_a_hypothetical_finding() -> None:
     """AC-6: a hypothetical finding is graded down, not refuted, after the fit-auditor rules of step 3."""
-    text = (agents_dir() / "qs-review-finding-verifier.md").read_text(encoding="utf-8")
+    text = (agents_dir() / "sph-review-finding-verifier.md").read_text(encoding="utf-8")
     verdicts = collapsed(section(text, "2. **Verdicts.**", "3. **Grade.**"))
     assert "| `Rule:` |" in verdicts
     assert "| `Deeper fix:` |" in verdicts
@@ -92,13 +92,13 @@ def test_the_verifier_grades_a_hypothetical_finding() -> None:
 def test_what_a_plan_holds() -> None:
     """AC-7: the planner and the concrete planner say what a plan holds; a planner's call is a marked row."""
     agents = _agents()
-    for stem in ("qs-create-plan", "qs-plan-concrete-planner"):
+    for stem in ("sph-create-plan", "sph-plan-concrete-planner"):
         assert PLAN_HOLDS in agents[stem], stem
-    assert DO_NOT_ASK_FOR_MORE in agents["qs-plan-concrete-planner"]
-    assert agents["qs-plan-concrete-planner"].index(PLAN_HOLDS) < agents["qs-plan-concrete-planner"].index(
+    assert DO_NOT_ASK_FOR_MORE in agents["sph-plan-concrete-planner"]
+    assert agents["sph-plan-concrete-planner"].index(PLAN_HOLDS) < agents["sph-plan-concrete-planner"].index(
         DO_NOT_ASK_FOR_MORE
     )
-    for stem in ("qs-create-plan", "qs-diagnose-task"):
+    for stem in ("sph-create-plan", "sph-diagnose-task"):
         assert "or a fork the planner settled, marked `(planner's call)`" in agents[stem], stem
 
 
@@ -109,7 +109,7 @@ def test_the_verifier_sees_the_users_rejection_past_a_default_skip() -> None:
     proposes the relation, reads the same `history` — whatever the region, since the default skip
     usually leaves the file untouched.
     """
-    text = (agents_dir() / "qs-review-finding-verifier.md").read_text(encoding="utf-8")
+    text = (agents_dir() / "sph-review-finding-verifier.md").read_text(encoding="utf-8")
     relations = collapsed(section(text, "5. **Relations**", "6. **Dropped findings.**"))
     _in = relations[relations.index("`FLIP-FLOP` —") : relations.index("a `REFUTED` finding relates")]
     for fragment in (

@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS, PROJECT_ROOT
-from tests.qs.agents.test_prompts_match_code import _CALL_RE, _FLAG_RE, _PATH_RE
-from tests.qs.docs.test_on_demand_docs import SIDE_FILES
+from SPHarness.tests._paths import HARNESS_SCRIPTS, PROJECT_ROOT
+from SPHarness.tests.agents.test_prompts_match_code import _CALL_RE, _FLAG_RE, _PATH_RE
+from SPHarness.tests.docs.test_on_demand_docs import SIDE_FILES
 
 pytestmark = pytest.mark.project_check
 

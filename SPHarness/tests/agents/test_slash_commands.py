@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.qs._paths import PROJECT_ROOT
+from SPHarness.tests._paths import PROJECT_ROOT
 
 import render_agents  # type: ignore[import-not-found]  # isort: skip
 
@@ -37,14 +37,14 @@ def test_command_shape(path: Path) -> None:
     # Claude Code substitutes every occurrence: a second one would paste the
     # user's text into the middle of an instruction.
     assert text.count("$ARGUMENTS") == 1
-    agent = f"qs-{path.stem}"
+    agent = f"sph-{path.stem}"
     if agent in render_agents.ORCHESTRATORS:
         assert agent in text
 
 
 def test_setup_runs_in_the_session_that_receives_it() -> None:
-    """QS-466 AC-20: /setup-task runs the setup in this session, so that it can ask; no sub-agent."""
+    """QS-466 AC-20: /sph-setup-task runs the setup in this session, so that it can ask; no sub-agent."""
     text = (COMMANDS_DIR / "setup-task.md").read_text(encoding="utf-8")
-    assert ".claude/agents/qs-setup-task.md" in text
+    assert ".claude/agents/sph-setup-task.md" in text
     assert "without the `Agent` tool" in text
     assert "subagent" not in text.lower()

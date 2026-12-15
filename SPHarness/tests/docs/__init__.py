@@ -1,1 +1,1 @@
-"""Tests that lock structural contracts in docs/workflow/."""
+"""Tests that lock structural contracts in SPHarness/docs/."""

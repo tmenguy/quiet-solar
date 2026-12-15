@@ -1,8 +1,8 @@
-"""QS-498 C4 — the archive guard, ``scripts/qs/session_guard.py``.
+"""QS-498 C4 — the archive guard, ``SPHarness/scripts/session_guard.py``.
 
 The guard runs in this process, with its stdin and its environment set by
 the test; the detached ``claude rm`` is replaced by a recorder. The record,
-the guard state and the notices live in ``$QS_SESSIONS_DIR`` (temporary).
+the guard state and the notices live in ``$SPH_SESSIONS_DIR`` (temporary).
 """
 
 from __future__ import annotations
@@ -18,9 +18,9 @@ from typing import Any
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs._sample import SAMPLE_NAMES, SAMPLE_SETTINGS
-from tests.qs.conftest import FakeClaude, write_settings
+from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._sample import SAMPLE_NAMES, SAMPLE_SETTINGS
+from SPHarness.tests.conftest import FakeClaude, write_settings
 
 SID = "aaaa1111"
 FULL = f"{SID}-394c-4003-8f18-00aa9692ed24"
@@ -106,7 +106,7 @@ class Guard:
 
 @pytest.fixture
 def guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Guard:
-    """The task's worktree carries the sample's ``.qs/settings.json`` (read from disk, no commit): the script run as a
+    """The task's worktree carries the sample's ``.sph/settings.json`` (read from disk, no commit): the script run as a
     subprocess reads them."""
     project = tmp_path / "repo-worktrees" / SAMPLE_NAMES.branch(42)
     project.mkdir(parents=True)
@@ -507,7 +507,7 @@ def test_bad_settings_leave_the_guard_at_exit_0(
     removed: list[str] = []
     monkeypatch.setattr(claude_launcher, "remove_session_detached", removed.append)
     project = _zz_project(tmp_path, "ZZ_7", "not json")
-    record = Path(os.environ["QS_SESSIONS_DIR"])
+    record = Path(os.environ["SPH_SESSIONS_DIR"])
     sessions = _sessions()
     rec = sessions.empty()
     sessions.add_session(rec, phase="implement-task", id=SID, session_id=FULL, title="ZZ_7 implem a b")
@@ -527,7 +527,7 @@ def test_the_guard_removes_an_archived_session_under_another_prefix(
     removed: list[str] = []
     monkeypatch.setattr(claude_launcher, "remove_session_detached", removed.append)
     project = _zz_project(tmp_path, "ZZ_7", json.dumps({"project_prefix": "ZZ"}))
-    directory = Path(os.environ["QS_SESSIONS_DIR"])
+    directory = Path(os.environ["SPH_SESSIONS_DIR"])
     sessions = _sessions()
     rec = sessions.empty()
     sessions.add_session(rec, phase="implement-task", id=SID, session_id=FULL, title="ZZ_7 implem a b")
@@ -558,7 +558,7 @@ def test_the_guard_ignores_another_prefix(
     removed: list[str] = []
     monkeypatch.setattr(claude_launcher, "remove_session_detached", removed.append)
     project = _zz_project(tmp_path, names.branch(7), json.dumps({"project_prefix": "ZZ"}))
-    directory = Path(os.environ["QS_SESSIONS_DIR"])
+    directory = Path(os.environ["SPH_SESSIONS_DIR"])
     sessions = _sessions()
     rec = sessions.empty()
     sessions.add_session(

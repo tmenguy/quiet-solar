@@ -61,28 +61,28 @@ CLASS_EFFORT: dict[str, str | None] = {
 
 # --- the table -------------------------------------------------------------
 # The planning orchestrators are the only lane-dependent rows.
-_PLANNING: frozenset[str] = frozenset({"qs-create-plan", "qs-diagnose-task"})
+_PLANNING: frozenset[str] = frozenset({"sph-create-plan", "sph-diagnose-task"})
 
 # Lane-invariant rows; reviewers are deliberately mixed across classes.
 _FLAT: dict[str, str] = {
-    "qs-plan-concrete-planner": "deep",
-    "qs-plan-dev-proxy": "deep",
-    "qs-plan-scope-guardian": "frontier",
-    "qs-plan-delta-auditor": "light",
-    "qs-plan-slice-auditor": "deep",
-    "qs-diag-root-cause-skeptic": "deep",
-    "qs-diag-fix-minimalist": "frontier",
-    "qs-implement-task": "deep",
-    "qs-implement-setup-task": "deep",
-    "qs-review-edge-case-hunter": "deep",
-    "qs-review-correctness-hunter": "deep",
-    "qs-review-fit-auditor": "frontier",
-    "qs-review-acceptance-auditor": "frontier",
-    "qs-review-regression-proof": "frontier",
-    "qs-review-finding-verifier": "deep",
-    "qs-finish-task": "fast",
-    "qs-setup-task": "light",
-    "qs-release": "fast",
+    "sph-plan-concrete-planner": "deep",
+    "sph-plan-dev-proxy": "deep",
+    "sph-plan-scope-guardian": "frontier",
+    "sph-plan-delta-auditor": "light",
+    "sph-plan-slice-auditor": "deep",
+    "sph-diag-root-cause-skeptic": "deep",
+    "sph-diag-fix-minimalist": "frontier",
+    "sph-implement-task": "deep",
+    "sph-implement-setup-task": "deep",
+    "sph-review-edge-case-hunter": "deep",
+    "sph-review-correctness-hunter": "deep",
+    "sph-review-fit-auditor": "frontier",
+    "sph-review-acceptance-auditor": "frontier",
+    "sph-review-regression-proof": "frontier",
+    "sph-review-finding-verifier": "deep",
+    "sph-finish-task": "fast",
+    "sph-setup-task": "light",
+    "sph-release": "fast",
 }
 
 STEMS: frozenset[str] = frozenset(_FLAT) | _PLANNING

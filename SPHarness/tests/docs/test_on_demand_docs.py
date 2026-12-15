@@ -1,7 +1,7 @@
 """The on-demand docs a prompt points to name scripts and flags that exist.
 
 A rare procedure lives in a side file instead of a system prompt. It keeps
-the cross-checks the prompts have (``tests/qs/agents/test_prompts_match_code.py``):
+the cross-checks the prompts have (``SPHarness/tests/agents/test_prompts_match_code.py``):
 a path or a CLI flag named there exists (``test_on_demand_docs_project.py``,
 which reads this installation's docs, QS-547 D6), and a prompt still points
 to the file.
@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import pytest
 
-from tests.qs.agents._rendered import agents_dir
+from SPHarness.tests.agents._rendered import agents_dir
 
-SIDE_FILES = ("docs/workflow/split.md", "docs/workflow/planner-issues.md")
+SIDE_FILES = ("SPHarness/docs/split.md", "SPHarness/docs/planner-issues.md")
 
 
 @pytest.mark.parametrize("doc", SIDE_FILES)

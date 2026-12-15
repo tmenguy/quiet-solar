@@ -1,4 +1,4 @@
-"""Tests for ``scripts/qs/models.py`` — the per-phase model policy."""
+"""Tests for ``SPHarness/scripts/models.py`` — the per-phase model policy."""
 
 from __future__ import annotations
 
@@ -6,11 +6,11 @@ import sys
 
 import pytest
 
-from tests.qs._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
+from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
 
 TEMPLATES_DIR = AGENT_TEMPLATES
 
-# Module-scope import needs ``scripts/qs`` on ``sys.path`` before the
+# Module-scope import needs ``SPHarness/scripts`` on ``sys.path`` before the
 # per-test conftest fixture fires (same idiom as ``test_render_agents.py``).
 sys.path.insert(0, str(HARNESS_SCRIPTS))
 
@@ -24,24 +24,24 @@ _EFFORT_LEVELS = {"low", "medium", "high", "xhigh", "max"}
 _CLAUDE_ALIASES = {"opus", "fable", "sonnet", "haiku"}
 
 _FLAT_TABLE = [
-    ("qs-plan-concrete-planner", "deep"),
-    ("qs-plan-dev-proxy", "deep"),
-    ("qs-plan-scope-guardian", "frontier"),
-    ("qs-plan-delta-auditor", "light"),
-    ("qs-plan-slice-auditor", "deep"),
-    ("qs-diag-root-cause-skeptic", "deep"),
-    ("qs-diag-fix-minimalist", "frontier"),
-    ("qs-implement-task", "deep"),
-    ("qs-implement-setup-task", "deep"),
-    ("qs-review-edge-case-hunter", "deep"),
-    ("qs-review-correctness-hunter", "deep"),
-    ("qs-review-fit-auditor", "frontier"),
-    ("qs-review-acceptance-auditor", "frontier"),
-    ("qs-review-regression-proof", "frontier"),
-    ("qs-review-finding-verifier", "deep"),
-    ("qs-finish-task", "fast"),
-    ("qs-setup-task", "light"),
-    ("qs-release", "fast"),
+    ("sph-plan-concrete-planner", "deep"),
+    ("sph-plan-dev-proxy", "deep"),
+    ("sph-plan-scope-guardian", "frontier"),
+    ("sph-plan-delta-auditor", "light"),
+    ("sph-plan-slice-auditor", "deep"),
+    ("sph-diag-root-cause-skeptic", "deep"),
+    ("sph-diag-fix-minimalist", "frontier"),
+    ("sph-implement-task", "deep"),
+    ("sph-implement-setup-task", "deep"),
+    ("sph-review-edge-case-hunter", "deep"),
+    ("sph-review-correctness-hunter", "deep"),
+    ("sph-review-fit-auditor", "frontier"),
+    ("sph-review-acceptance-auditor", "frontier"),
+    ("sph-review-regression-proof", "frontier"),
+    ("sph-review-finding-verifier", "deep"),
+    ("sph-finish-task", "fast"),
+    ("sph-setup-task", "light"),
+    ("sph-release", "fast"),
 ]
 
 # --- resolve() -------------------------------------------------------------
@@ -66,7 +66,7 @@ def test_phase_agents_have_policy_rows() -> None:
     assert set(PHASE_TO_AGENT.values()) <= models.STEMS
 
 
-@pytest.mark.parametrize("stem", ["qs-create-plan", "qs-diagnose-task"])
+@pytest.mark.parametrize("stem", ["sph-create-plan", "sph-diagnose-task"])
 def test_planning_kind_gate(stem: str) -> None:
     for lane in ("bug-product", "bug-factory"):
         assert models.resolve(lane, stem) == "deep"
@@ -89,12 +89,12 @@ def test_flat_table_literal(stem: str, cls: str) -> None:
 
 
 def test_flat_table_covers_every_non_planning_stem() -> None:
-    assert {s for s, _ in _FLAT_TABLE} == models.STEMS - {"qs-create-plan", "qs-diagnose-task"}
+    assert {s for s, _ in _FLAT_TABLE} == models.STEMS - {"sph-create-plan", "sph-diagnose-task"}
 
 
 def test_unknown_stem_raises() -> None:
-    with pytest.raises(models.ModelPolicyError, match="qs-nope"):
-        models.resolve(None, "qs-nope")
+    with pytest.raises(models.ModelPolicyError, match="sph-nope"):
+        models.resolve(None, "sph-nope")
     assert issubclass(models.ModelPolicyError, ValueError)
 
 

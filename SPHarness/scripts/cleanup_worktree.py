@@ -8,7 +8,7 @@ it is proven to be a linked worktree of this repo (``remove_worktree``).
 
 Usage::
 
-    python scripts/qs/cleanup_worktree.py --work-dir /path --issue 42 --force
+    python SPHarness/scripts/cleanup_worktree.py --work-dir /path --issue 42 --force
 
 The branch is never touched (finish-task deletes the remote branch on
 its own). Project settings that cannot give the prefix stop it with exit
@@ -150,7 +150,7 @@ def _main_worktree_or_fallback() -> Path:
     ``get_main_worktree()`` runs ``git worktree list`` in the *process cwd*. In
     the retry path the cwd is often the just-removed worktree, so it dies. Fall
     back to running the same listing anchored at this script's own repo
-    (``scripts/qs/`` → repo root two levels up). If both fail, re-raise the
+    (``SPHarness/scripts/`` → repo root two levels up). If both fail, re-raise the
     original error so the caller can report it.
 
     The fallback only helps when the script runs from **outside** the removed

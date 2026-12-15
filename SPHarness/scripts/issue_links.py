@@ -11,9 +11,9 @@ for :mod:`context` alike.
 
 Usage::
 
-    python scripts/qs/issue_links.py add --issue N [--parent P] [--blocked-by M[,M…]]
-    python scripts/qs/issue_links.py remove --issue N --blocked-by M[,M…]
-    python scripts/qs/issue_links.py strip-text-copy --issue N [--apply]
+    python SPHarness/scripts/issue_links.py add --issue N [--parent P] [--blocked-by M[,M…]]
+    python SPHarness/scripts/issue_links.py remove --issue N --blocked-by M[,M…]
+    python SPHarness/scripts/issue_links.py strip-text-copy --issue N [--apply]
 
 ``add`` posts the missing links; ``remove`` deletes "blocked by" links —
 the cleanup of a split the user regrets. Both print ``{"issue",

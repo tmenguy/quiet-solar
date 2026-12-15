@@ -2,7 +2,7 @@
 """Render the per-worktree agent files from Jinja templates.
 
 One tracked template per agent lives under
-``scripts/qs/agent_templates/`` (``qs-<name>.md.j2``, plus the
+``SPHarness/scripts/agent_templates/`` (``sph-<name>.md.j2``, plus the
 leading-underscore partials ``_base``, ``_macros``, ``_planner`` and
 ``_implement``, ``.md.j2`` each). This
 module renders them into the gitignored ``.claude/agents/`` with the
@@ -15,7 +15,7 @@ Public API:
   worktree (task-bound or task-agnostic); **always** returns every key.
 - :func:`render_all` — render every template, writing atomically;
   returns the list of files written.
-- :func:`main` — the ``python scripts/qs/render_agents.py`` CLI.
+- :func:`main` — the ``python SPHarness/scripts/render_agents.py`` CLI.
 
 Custom Jinja delimiters (``[[ ]]`` for variables, ``[% %]`` for blocks)
 keep the runtime placeholders of the agent prose (``{{pr_number}}``,
@@ -33,7 +33,7 @@ Nor does it write the base branch (QS-540): ``[[ base_branch ]]`` is the
 task's base — its issue's ``base:`` label, else the project's setting —
 and ``[[ base_ref ]]`` its ``origin/<base>``. Nor does it write a product
 path (QS-581): ``[[ product_paths ]]`` is ``targets.py``'s product list.
-The variables are listed in ``docs/workflow/agent-templates.md``.
+The variables are listed in ``SPHarness/docs/agent-templates.md``.
 
 The CLI exits 0 on success, 1 on a render error (``error: …`` on
 stderr), and 2 when the project settings cannot give the prefix or the base (QS-521, QS-540:
@@ -93,10 +93,10 @@ ORCHESTRATORS: frozenset[str] = frozenset(PHASE_TO_AGENT.values())
 # the ``lane_paragraph`` macro.
 LANE_AWARE: frozenset[str] = frozenset(
     {
-        "qs-create-plan",
-        "qs-diagnose-task",
-        "qs-implement-task",
-        "qs-implement-setup-task",
+        "sph-create-plan",
+        "sph-diagnose-task",
+        "sph-implement-task",
+        "sph-implement-setup-task",
     }
 )
 
@@ -105,19 +105,19 @@ LANE_AWARE: frozenset[str] = frozenset(
 # contracts ("plan text only", "diff only") hold.
 SUBAGENTS: frozenset[str] = frozenset(
     {
-        "qs-plan-concrete-planner",
-        "qs-plan-dev-proxy",
-        "qs-plan-scope-guardian",
-        "qs-plan-delta-auditor",
-        "qs-plan-slice-auditor",
-        "qs-diag-root-cause-skeptic",
-        "qs-diag-fix-minimalist",
-        "qs-review-edge-case-hunter",
-        "qs-review-correctness-hunter",
-        "qs-review-fit-auditor",
-        "qs-review-acceptance-auditor",
-        "qs-review-regression-proof",
-        "qs-review-finding-verifier",
+        "sph-plan-concrete-planner",
+        "sph-plan-dev-proxy",
+        "sph-plan-scope-guardian",
+        "sph-plan-delta-auditor",
+        "sph-plan-slice-auditor",
+        "sph-diag-root-cause-skeptic",
+        "sph-diag-fix-minimalist",
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor",
+        "sph-review-regression-proof",
+        "sph-review-finding-verifier",
     }
 )
 
@@ -131,7 +131,7 @@ _AGENTS_DIR = Path(".claude") / "agents"
 
 def _default_templates_dir(work_dir: str) -> Path:
     """``work_dir``-first templates dir; fall back to this package's copy."""
-    candidate = Path(work_dir) / "scripts" / "qs" / "agent_templates"
+    candidate = Path(work_dir) / "SPHarness" / "scripts" / "agent_templates"
     if candidate.is_dir():
         return candidate
     return Path(__file__).parent / "agent_templates"
@@ -208,7 +208,7 @@ def build_render_context(
     value, or a readable placeholder when no task is bound.
 
     ``model=None`` (the default) means "the policy": :func:`render_all`
-    resolves each agent's model from ``scripts/qs/models.py``. An explicit
+    resolves each agent's model from ``SPHarness/scripts/models.py``. An explicit
     ``str`` / ``Mapping`` (stem → value) is an override: a value that is a
     model **class** (``deep`` / ``frontier`` / ``light`` / ``fast``) is
     translated to its model; any other value (a full Claude
@@ -311,7 +311,7 @@ def _make_env(templates_dir: Path) -> jinja2.Environment:
 
 
 def _discover_stems(templates_dir: Path) -> list[str]:
-    """Sorted ``qs-*`` stems from ``*.md.j2`` minus leading-underscore files."""
+    """Sorted ``sph-*`` stems from ``*.md.j2`` minus leading-underscore files."""
     stems: list[str] = []
     for path in sorted(templates_dir.glob("*.md.j2")):
         if path.name.startswith("_"):
@@ -385,7 +385,7 @@ def render_all(
         try:
             spec_for[stem] = models.resolve(context.get("lane"), stem)
         except models.ModelPolicyError as exc:
-            raise RenderError(f"no model policy row for agent {stem!r}; add it to scripts/qs/models.py") from exc
+            raise RenderError(f"no model policy row for agent {stem!r}; add it to SPHarness/scripts/models.py") from exc
 
     # ``jinja2``'s loader raises NON-jinja2 exceptions on several load
     # failure modes — ``UnicodeDecodeError`` (⊂ ``ValueError``) on a
@@ -427,7 +427,7 @@ def render_all(
 
 
 def _prune_orphans(out_path: Path, stems: list[str]) -> None:
-    """Delete rendered ``qs-*.md`` agents that no longer have a template.
+    """Delete rendered ``sph-*.md`` agents that no longer have a template.
 
     Called only once every template is rendered and written, so a render
     error deletes nothing: a removed phase must not stay launchable from a
@@ -436,7 +436,7 @@ def _prune_orphans(out_path: Path, stems: list[str]) -> None:
     itself succeeded.
     """
     keep = {f"{stem}.md" for stem in stems}
-    for path in sorted((out_path / _AGENTS_DIR).glob("qs-*.md")):
+    for path in sorted((out_path / _AGENTS_DIR).glob("sph-*.md")):
         if path.name not in keep:
             with contextlib.suppress(OSError):
                 path.unlink()

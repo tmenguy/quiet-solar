@@ -1,11 +1,11 @@
-"""Real-git tests for ``scripts/worktree-setup.sh``.
+"""Real-git tests for ``SPHarness/scripts/worktree-setup.sh``.
 
 The ``<prefix>_<N>`` task path: a branch cut from ``origin/<base>``, published
 with an upstream; a re-run is a no-op. The script links and copies nothing
 of the main checkout but the harness's environment (QS-589): a project's own
 worktree step, given as its fourth argument, does (QS-579).
 
-The fixture is the sample project (``tests/qs/_sample.py``: a bare ``origin``
+The fixture is the sample project (``SPHarness/tests/_sample.py``: a bare ``origin``
 on the base ``trunk`` plus its clone, with an isolated git config) holding a
 copy of the script; the branches are the sample's names. The script runs
 under ``/bin/bash`` when it exists (macOS bash 3.2), else ``bash``.
@@ -21,9 +21,9 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._gitrepo import Repo, make_repo
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_IDENTITY, SAMPLE_NAMES, SAMPLE_PREFIX, SAMPLE_PRODUCT
-from tests.qs.conftest import write_step
+from SPHarness.tests._gitrepo import Repo, make_repo
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_IDENTITY, SAMPLE_NAMES, SAMPLE_PREFIX, SAMPLE_PRODUCT
+from SPHarness.tests.conftest import write_step
 
 BRANCH = SAMPLE_NAMES.branch(42)
 OTHER_BRANCH = SAMPLE_NAMES.branch(43)
@@ -41,16 +41,16 @@ def test_the_repository_is_the_sample(repo: Repo) -> None:
     assert repo.git("branch", "--show-current").stdout.strip() == SAMPLE_BASE
     tracked = set(repo.git("ls-files").stdout.splitlines())
     assert tracked == {
-        ".qs/settings.json",
+        ".sph/settings.json",
         f"{SAMPLE_PRODUCT}/__init__.py",
         "README.md",
-        "scripts/worktree-setup.sh",
+        "SPHarness/scripts/worktree-setup.sh",
         ".gitignore",
     }
     assert (repo.clone / ".gitignore").read_text(encoding="utf-8") == (
         "venv\nvenv/\nconfig/\n.mypy_cache/\n.testmondata\n__pycache__/\n"
     )
-    assert json.loads((repo.clone / ".qs" / "settings.json").read_text(encoding="utf-8"))["project_prefix"] == (
+    assert json.loads((repo.clone / ".sph" / "settings.json").read_text(encoding="utf-8"))["project_prefix"] == (
         SAMPLE_PREFIX
     )
     assert repo.git("config", "user.name").stdout.strip() == SAMPLE_IDENTITY[0]
@@ -72,7 +72,7 @@ def test_no_step_links_no_untracked_package(repo: Repo) -> None:
     """QS-579 AC-3 (review F-004): an untracked package of the main checkout's package directory is not linked
     into the worktree without a step. The directory's name is read from ``targets.py``'s product list, the first
     entry, which hard-codes this installation's (``sample_product`` not requested), never written here."""
-    import targets  # type: ignore[import-not-found]  # scripts/qs is on sys.path through the autouse fixture
+    import targets  # type: ignore[import-not-found]  # SPHarness/scripts is on sys.path through the autouse fixture
 
     packages = Path(targets._PRODUCT_PREFIXES[0].rstrip("/"))
     (repo.clone / packages / "other").mkdir(parents=True)
@@ -107,7 +107,7 @@ def test_task_mode(repo: Repo) -> None:
     again = repo.setup(BRANCH)
     assert again.returncode == 0
     assert "already set up" in again.stdout
-    import setup_task  # scripts/qs is on sys.path only through the autouse fixture
+    import setup_task  # SPHarness/scripts is on sys.path only through the autouse fixture
 
     # QS-501: setup_task.py reads this line to keep the recorded sessions.
     assert setup_task._worktree_kept(again.stdout, BRANCH)
@@ -115,7 +115,7 @@ def test_task_mode(repo: Repo) -> None:
 
 def test_a_partial_worktree_is_reported_rebuilt(repo: Repo) -> None:
     """QS-501 F-003: setup_task.py reads the recovery line of a rebuilt tracked worktree."""
-    import setup_task  # scripts/qs is on sys.path only through the autouse fixture
+    import setup_task  # SPHarness/scripts is on sys.path only through the autouse fixture
 
     assert repo.setup(BRANCH).returncode == 0
     wt = repo.worktrees / BRANCH
@@ -128,7 +128,7 @@ def test_a_partial_worktree_is_reported_rebuilt(repo: Repo) -> None:
 
 def test_a_locked_partial_worktree_is_not_reported_rebuilt(repo: Repo) -> None:
     """QS-504: a locked worktree survives the failed `git worktree remove --force`, so it was not rebuilt."""
-    import setup_task  # scripts/qs is on sys.path only through the autouse fixture
+    import setup_task  # SPHarness/scripts is on sys.path only through the autouse fixture
 
     assert repo.setup(BRANCH).returncode == 0
     wt = repo.worktrees / BRANCH
@@ -143,7 +143,7 @@ def test_a_locked_partial_worktree_is_not_reported_rebuilt(repo: Repo) -> None:
 
 def test_a_stale_directory_is_reported_rebuilt(repo: Repo) -> None:
     """QS-501 F-003: setup_task.py reads the recovery line of a directory that is not a worktree."""
-    import setup_task  # scripts/qs is on sys.path only through the autouse fixture
+    import setup_task  # SPHarness/scripts is on sys.path only through the autouse fixture
 
     (repo.worktrees / BRANCH).mkdir(parents=True)
     res = repo.setup(BRANCH)
@@ -647,15 +647,15 @@ def test_a_bad_step_is_a_usage_error(repo: Repo, case: str) -> None:
 
 
 def test_the_harness_environment_is_linked_before_the_step(repo: Repo) -> None:
-    """D3: the worktree's ``.qs/venv`` is a link to the main checkout's, made before the step runs; said on
+    """D3: the worktree's ``.sph/venv`` is a link to the main checkout's, made before the step runs; said on
     stderr."""
-    venv = repo.clone / ".qs" / "venv"
+    venv = repo.clone / ".sph" / "venv"
     (venv / "bin").mkdir(parents=True)
     (venv / "bin" / "python").write_text("#!/bin/sh\nexit 0\n")
-    step, log = _recording_step(repo, extra='test -L "$2/.qs/venv" || exit 9')
+    step, log = _recording_step(repo, extra='test -L "$2/.sph/venv" || exit 9')
     res = repo.setup(BRANCH, step=step)
     assert res.returncode == 0, res.stdout + res.stderr
-    link = repo.worktrees / BRANCH / ".qs" / "venv"
+    link = repo.worktrees / BRANCH / ".sph" / "venv"
     assert link.is_symlink() and link.resolve() == venv.resolve()
     assert len(_runs(log)) == 1
     assert f"Linked the harness's environment: {link} -> {venv}" in res.stderr.splitlines()
@@ -666,7 +666,7 @@ def test_without_the_harness_environment_the_setup_says_so_and_succeeds(repo: Re
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
     wt = repo.worktrees / BRANCH
-    assert not os.path.lexists(wt / ".qs" / "venv")
-    python = repo.clone / ".qs" / "venv" / "bin" / "python"
-    message = f"the harness's environment is missing: {python} — run: python3 scripts/qs/harness_env.py --setup"
+    assert not os.path.lexists(wt / ".sph" / "venv")
+    python = repo.clone / ".sph" / "venv" / "bin" / "python"
+    message = f"the harness's environment is missing: {python} — run: python3 SPHarness/scripts/harness_env.py --setup"
     assert message in res.stderr.splitlines()

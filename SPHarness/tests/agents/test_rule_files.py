@@ -1,11 +1,11 @@
 """The method's rules and the project's, in two files, and the agents that read them.
 
-``docs/workflow/rules.md`` holds the method's rules; ``docs/workflow/project-rules.md``
+``SPHarness/docs/rules.md`` holds the method's rules; ``docs/workflow/project-rules.md``
 holds the project's part, under the same headings, each section pointing to the
-method's. ``docs/workflow/method.md`` is the method's part of ``CLAUDE.md``, which
+method's. ``SPHarness/docs/method.md`` is the method's part of ``CLAUDE.md``, which
 imports it: the code reviewers review it as code, like the root ``CLAUDE.md``.
 
-The tests that read this installation's ``docs/workflow/`` and ``CLAUDE.md``
+The tests that read this installation's ``SPHarness/docs/`` and ``CLAUDE.md``
 are in ``test_rule_files_project.py`` (QS-547 D6); these read the agents
 rendered from the templates, and strings.
 """
@@ -15,9 +15,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from tests.qs.agents._rendered import agents_dir, without_fences
+from SPHarness.tests.agents._rendered import agents_dir, without_fences
 
-RULES_PATH = "docs/workflow/rules.md"
+RULES_PATH = "SPHarness/docs/rules.md"
 PROJECT_RULES_PATH = "docs/workflow/project-rules.md"
 
 
@@ -62,6 +62,6 @@ def test_sections_keep_duplicates_and_skip_fenced_headings(tmp_path: Path) -> No
 
 def test_the_import_check_reads_every_fence_kind(tmp_path: Path) -> None:
     """Review F-017: an import inside a ``~~~`` fence is not an import."""
-    assert _imports("x\n\n@docs/workflow/method.md\n") == ["docs/workflow/method.md"]
-    assert _imports("~~~\n@docs/workflow/method.md\n~~~\n") == []
-    assert _imports("```\n@docs/workflow/method.md\n```\n") == []
+    assert _imports("x\n\n@SPHarness/docs/method.md\n") == ["SPHarness/docs/method.md"]
+    assert _imports("~~~\n@SPHarness/docs/method.md\n~~~\n") == []
+    assert _imports("```\n@SPHarness/docs/method.md\n```\n") == []

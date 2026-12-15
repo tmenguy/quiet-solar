@@ -1,16 +1,16 @@
 #!/bin/bash
 # Creates a git worktree for parallel story/bugfix development.
 #
-# Usage: bash scripts/worktree-setup.sh <branch> <worktrees_dir> <base> [<step>]
+# Usage: bash SPHarness/scripts/worktree-setup.sh <branch> <worktrees_dir> <base> [<step>]
 # Result: <worktrees_dir>/<branch>/ on the branch <branch>, ready for development
 #
 # <branch> is the task branch, built by the caller (setup_task.py, from
-# scripts/qs/task_names.py): the script does not know how a task is named.
+# SPHarness/scripts/task_names.py): the script does not know how a task is named.
 #
 # <worktrees_dir> is an absolute path, created with its parents when missing:
 # the directory the project settings give (QS-514). The script does not read
 # the settings — it does not parse JSON — so its caller (setup_task.py)
-# resolves them; see docs/workflow/settings.md.
+# resolves them; see SPHarness/docs/settings.md.
 #
 # <base> is the task's base branch (QS-540): a new branch starts from
 # origin/<base>. The caller (setup_task.py) has checked that it exists on
@@ -21,8 +21,8 @@
 # worktree_step. The script runs `<step> <main checkout> <worktree>` in a new
 # or rebuilt worktree; without it, nothing of the main checkout is linked or
 # copied into the worktree but the harness's environment (QS-589): before the
-# step, the worktree's .qs/venv is linked to the main checkout's when that
-# exists (scripts/qs/harness_env.py holds the rule).
+# step, the worktree's .sph/venv is linked to the main checkout's when that
+# exists (SPHarness/scripts/harness_env.py holds the rule).
 
 set -euo pipefail
 
@@ -33,12 +33,12 @@ set -euo pipefail
 # trap per signal).
 TMPFILES=()
 # shellcheck disable=SC2317  # invoked via trap, not directly
-_qs_cleanup_tmpfiles() {
+_sph_cleanup_tmpfiles() {
     if [ "${#TMPFILES[@]}" -gt 0 ]; then
         rm -f "${TMPFILES[@]}"
     fi
 }
-trap _qs_cleanup_tmpfiles EXIT
+trap _sph_cleanup_tmpfiles EXIT
 
 # FIX #04 MF-2 / SF-1 / SF-3: the visible content of a directory, the first
 # few offending names, one per line (empty when there is none).
@@ -58,7 +58,7 @@ trap _qs_cleanup_tmpfiles EXIT
 # QS-517 F-010: under pipefail, `head` closing the pipe early makes `find`
 # die of SIGPIPE (status 141), which is not a failure here. Any other `find`
 # failure fails the function (F-019): the check fails closed before an rm -rf.
-_qs_visible_content() {
+_sph_visible_content() {
     local skip=(.git .DS_Store __pycache__ .pytest_cache .mypy_cache .ruff_cache .tox)
     if [ "${2:-}" != "strict" ]; then
         skip+=(.idea .vscode .envrc .python-version .venv node_modules)
@@ -206,7 +206,7 @@ fi
 # `branch` line (a branch X_17 never matches X_173), and prints `L <path>`
 # for a locked one, `- <path>` otherwise.
 REGISTRATION_CLEARED="no"
-_qs_unlock_hint() {
+_sph_unlock_hint() {
     {
         echo "Error: could not remove the registration of worktree $1."
         echo "If it is locked because its volume is not mounted, mount it and re-run the setup."
@@ -244,10 +244,10 @@ while IFS= read -r entry; do
     else
         echo "Worktree ${listed} is listed by git but its .git is gone."
         # Emptied below before the remove: a locked one is refused first.
-        [ "${entry%% *}" = "L" ] && _qs_unlock_hint "$listed"
+        [ "${entry%% *}" = "L" ] && _sph_unlock_hint "$listed"
         if [ ! -d "$listed" ]; then
             CONTENT="(not a readable directory)"
-        elif ! CONTENT="$(_qs_visible_content "$listed" strict)"; then
+        elif ! CONTENT="$(_sph_visible_content "$listed" strict)"; then
             echo "Error: could not list the content of ${listed}." >&2
             exit 1
         fi
@@ -262,7 +262,7 @@ while IFS= read -r entry; do
         rm -rf "$listed"
     fi
     echo "Removing its registration to recover..."
-    git -C "$MAIN_DIR" worktree remove --force "$listed" || _qs_unlock_hint "$listed"
+    git -C "$MAIN_DIR" worktree remove --force "$listed" || _sph_unlock_hint "$listed"
     REGISTRATION_CLEARED="yes"
 done <<EOF_WORKTREES
 ${BRANCH_WORKTREES}
@@ -375,7 +375,7 @@ if [ -d "$WORKTREE_DIR" ]; then
         fi
     fi
     if [ -d "$WORKTREE_DIR" ]; then
-        OFFENDING="$(_qs_visible_content "$WORKTREE_DIR")"
+        OFFENDING="$(_sph_visible_content "$WORKTREE_DIR")"
         if [ -n "$OFFENDING" ]; then
             HAS_NONGIT_CONTENT="$OFFENDING"
         fi
@@ -459,18 +459,18 @@ else
 fi
 
 # QS-589 D3: one harness environment per repository, the main checkout's
-# .qs/venv; a new or rebuilt worktree gets a link to it, before the project's
+# .sph/venv; a new or rebuilt worktree gets a link to it, before the project's
 # step. Without it, the setup says so (the hooks would say it at every call)
 # and goes on.
-HARNESS_VENV="${MAIN_DIR}/.qs/venv"
+HARNESS_VENV="${MAIN_DIR}/.sph/venv"
 if [ -d "$HARNESS_VENV" ]; then
-    if [ ! -e "${WORKTREE_DIR}/.qs/venv" ] && [ ! -L "${WORKTREE_DIR}/.qs/venv" ]; then
-        mkdir -p "${WORKTREE_DIR}/.qs"
-        ln -s "$HARNESS_VENV" "${WORKTREE_DIR}/.qs/venv"
-        echo "Linked the harness's environment: ${WORKTREE_DIR}/.qs/venv -> ${HARNESS_VENV}" >&2
+    if [ ! -e "${WORKTREE_DIR}/.sph/venv" ] && [ ! -L "${WORKTREE_DIR}/.sph/venv" ]; then
+        mkdir -p "${WORKTREE_DIR}/.sph"
+        ln -s "$HARNESS_VENV" "${WORKTREE_DIR}/.sph/venv"
+        echo "Linked the harness's environment: ${WORKTREE_DIR}/.sph/venv -> ${HARNESS_VENV}" >&2
     fi
 else
-    echo "the harness's environment is missing: ${HARNESS_VENV}/bin/python — run: python3 scripts/qs/harness_env.py --setup" >&2
+    echo "the harness's environment is missing: ${HARNESS_VENV}/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup" >&2
 fi
 
 # QS-579: the project's own worktree step, when the caller gives one. It runs

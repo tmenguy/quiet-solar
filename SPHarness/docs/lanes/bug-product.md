@@ -12,7 +12,7 @@ loop runs a bug roster.
 
 ---
 
-## `diagnose-task` (`qs-diagnose-task`)
+## `diagnose-task` (`sph-diagnose-task`)
 
 **Runs on**: the worktree.
 **Input**: the issue (from the task facts).
@@ -27,11 +27,11 @@ when no unit test can reproduce the bug.
 session), chosen at FINALIZE. When the bug is superseded by the Iceberg issue, or
 is no defect, there is no next phase: the diagnosis offers the finish
 ("Finish the task? It removes the worktree and the remote branch.") and
-runs it as a `qs-finish-task` sub-agent. A bug never splits.
+runs it as an `sph-finish-task` sub-agent. A bug never splits.
 
 The diagnose prompt holds the whole protocol; it does not read this
-file. Its review is one round of `qs-diag-root-cause-skeptic` and
-`qs-diag-fix-minimalist`; `qs-plan-delta-auditor` alone checks the
+file. Its review is one round of `sph-diag-root-cause-skeptic` and
+`sph-diag-fix-minimalist`; `sph-plan-delta-auditor` alone checks the
 correction, and joins a round the user asks for after it.
 
 ---
@@ -39,7 +39,7 @@ correction, and joins a round the user asks for after it.
 ## `implement-task` in this lane
 
 Fixes the diagnosed bug in the product's paths
-([project-rules.md](../project-rules.md) "Lanes"), with the red-test protocol:
+([project-rules.md](../../../docs/workflow/project-rules.md) "Lanes"), with the red-test protocol:
 
 1. Write each specified regression test first. Run each one red with
    `pytest <file>::<test> -v` and record the failure output in the
@@ -63,14 +63,14 @@ the roster differs. `review_ledger.py start-round` reads the lane from
 the issue's labels at round 1, records it in the ledger and returns the
 roster (`--bug-product` / `--no-bug-product` override it):
 
-- **full round**: `qs-review-edge-case-hunter` (regression is the main
-  risk), `qs-review-correctness-hunter` (what the fix breaks elsewhere
-  in the repo), `qs-review-fit-auditor` in round 1 only (the project
+- **full round**: `sph-review-edge-case-hunter` (regression is the main
+  risk), `sph-review-correctness-hunter` (what the fix breaks elsewhere
+  in the repo), `sph-review-fit-auditor` in round 1 only (the project
   rules, duplicates, leftovers, simplification, efficiency, altitude)
-  and `qs-review-regression-proof` (the red output the story records,
+  and `sph-review-regression-proof` (the red output the story records,
   root cause against symptom, diff against plan);
-- **delta round**: `qs-review-edge-case-hunter` and
-  `qs-review-correctness-hunter` (see "Rosters" in
+- **delta round**: `sph-review-edge-case-hunter` and
+  `sph-review-correctness-hunter` (see "Rosters" in
   [adversarial-review.md](../adversarial-review.md)).
 
 The fix is at the diagnosed scope, so a pre-existing bug (the
@@ -79,8 +79,8 @@ as "follow-up" / "skip" only: neither is fixed in the bug's PR. A
 finding on the fix's own code — a duplicate, a simplification, an
 efficiency finding — is fixed by default, as in every lane.
 
-`qs-review-acceptance-auditor` does not run:
-for a bug, acceptance is the red test, which `qs-review-regression-proof`
+`sph-review-acceptance-auditor` does not run:
+for a bug, acceptance is the red test, which `sph-review-regression-proof`
 audits. It receives `explained`, the files a review fix touched after
 round 1 and the review ledger, which count as explained in its
 diff-against-plan audit. The finding verifier runs once per round, as in

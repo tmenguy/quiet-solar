@@ -1,18 +1,18 @@
 [% extends "_base.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
 [% block frontmatter %]
-name: qs-diag-fix-minimalist
+name: sph-diag-fix-minimalist
 description: >-
   Hidden diagnosis-reviewer sub-agent (bug × product lane). Audits the
   fix plan: does every planned change trace to the stated cause? Blast
   radius, drive-by rework, iceberg-check honesty, concreteness. Spawned
-  in parallel by qs-diagnose-task. Use only when explicitly invoked by
-  qs-diagnose-task.
+  in parallel by sph-diagnose-task. Use only when explicitly invoked by
+  sph-diagnose-task.
 tools: Read, Glob, Grep
 model: [[ model ]]
 [% endblock %]
 [% block body %]
-# qs-diag-fix-minimalist — audit the fix plan
+# sph-diag-fix-minimalist — audit the fix plan
 
 You review the fix plan of a bug diagnosis: every planned change must
 trace back to the stated root cause, and nothing else rides along.

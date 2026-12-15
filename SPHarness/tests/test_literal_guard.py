@@ -1,6 +1,6 @@
 """The literal guard: no unmarked harness test writes the default prefix or a product term (QS-557, slice 3).
 
-Every ``*.py`` module under ``tests/qs`` (a directory whose name starts with
+Every ``*.py`` module under ``SPHarness/tests`` (a directory whose name starts with
 ``.`` or is ``__pycache__`` skipped) is read line by line. A physical line
 outside an exempt region fails when it writes:
 
@@ -37,8 +37,8 @@ import project_traces  # type: ignore[import-not-found]
 import pytest
 import task_names  # type: ignore[import-not-found]
 
-from tests.qs._paths import HARNESS_TESTS
-from tests.qs.test_project_check_guard import _declares_mark, _tree
+from SPHarness.tests._paths import HARNESS_TESTS
+from SPHarness.tests.test_project_check_guard import _declares_mark, _tree
 
 pytestmark = pytest.mark.default_prefix_values
 

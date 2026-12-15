@@ -3,7 +3,7 @@
 
 Usage::
 
-    python scripts/qs/finish_task.py [--work-dir PATH] [--wait SECONDS]
+    python SPHarness/scripts/finish_task.py [--work-dir PATH] [--wait SECONDS]
         [--merge-anyway] [--discard-local-work] [--keep-worktree] [--cleanup-closed-pr]
 
 Run it from the task's worktree, and run it again until it says ``done``.
@@ -139,7 +139,7 @@ KEPT_OPEN = {
 
 # QS-536: the prompts that ask "Close this session?" carry this sentence word
 # for word, before that question;
-# tests/qs/agents/test_prompts_match_code_project.py checks it. This module
+# SPHarness/tests/agents/test_prompts_match_code_project.py checks it. This module
 # does not use it.
 SHELL_RESET = (
     "When `done` has `Worktree removed: …`, Claude Code refuses this session's "
@@ -247,7 +247,7 @@ def _command(task: Task, args: argparse.Namespace, *extra: str) -> str:
         if given or flag in extra
     ]
     wait = [] if args.wait == WAIT_S else ["--wait", str(args.wait)]
-    return shlex.join(["python", "scripts/qs/finish_task.py", "--work-dir", str(task.work_dir), *wait, *flags])
+    return shlex.join(["python", "SPHarness/scripts/finish_task.py", "--work-dir", str(task.work_dir), *wait, *flags])
 
 
 # --------------------------------------------------------------------------- #
@@ -382,7 +382,7 @@ def _unblocked(task: Task) -> str:
         return f"What this merge unblocked could not be read: {str(exc) or repr(exc)}"
     text = f"What this merge unblocked:\n\n{table}"
     if result["unblocked"]:
-        text += "\n\nTo start one, from the main checkout: /setup-task --issue <N>"
+        text += "\n\nTo start one, from the main checkout: /sph-setup-task --issue <N>"
     return text
 
 
@@ -470,7 +470,7 @@ def _main_python(task: Task, step: str, done: list[str]) -> str | None:
 
 def _render_main(task: Task, done: list[str]) -> None:
     """Render main's agents with main's own renderer: the merge may have brought newer templates."""
-    script = task.main_dir / "scripts" / "qs" / "render_agents.py"
+    script = task.main_dir / "SPHarness" / "scripts" / "render_agents.py"
     if not script.is_file():
         return
     python = _main_python(task, "the render of main's agents", done)
@@ -482,13 +482,13 @@ def _render_main(task: Task, done: list[str]) -> None:
     else:
         done.append(
             f"Warning: the agents could not be rendered on main ({_last_line(result)}); "
-            "run python scripts/qs/render_agents.py there."
+            "run python SPHarness/scripts/render_agents.py there."
         )
 
 
 def _after_merge(task: Task, done: list[str]) -> None:
     """Run the project's after-merge step in the main checkout, with the worktree's path (QS-580 D3)."""
-    script = task.main_dir / "scripts" / "qs" / "verify.py"
+    script = task.main_dir / "SPHarness" / "scripts" / "verify.py"
     if not script.is_file():
         return
     python = _main_python(task, "the after-merge step", done)
@@ -496,7 +496,7 @@ def _after_merge(task: Task, done: list[str]) -> None:
         return
     result = run([python, str(script), "--after-merge", str(task.work_dir)], check=False, cwd=str(task.main_dir))
     if result.returncode != 0:
-        command = f"python scripts/qs/verify.py --after-merge {task.work_dir}"
+        command = f"python SPHarness/scripts/verify.py --after-merge {task.work_dir}"
         done.append(f"Warning: the after-merge step failed ({_last_line(result)}): {command}, in the main checkout.")
         return
     lines = [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
@@ -669,8 +669,8 @@ def after_merge(
     parts = ["\n".join([merged, *done]), unblocked]
     if release:
         parts.append(
-            "Production code was merged: run /release from the main checkout "
-            "(or claude --agent qs-release there) when you want to ship it."
+            "Production code was merged: run /sph-release from the main checkout "
+            "(or claude --agent sph-release there) when you want to ship it."
         )
     return _result("done", "\n\n".join(parts), pr=pr, done=done, close_session=_close_command(own))
 
@@ -678,7 +678,7 @@ def after_merge(
 def _wait_state_file(task: Task) -> Path | None:
     """Where the waiting time is kept: the worktree's own git directory, which goes with the worktree."""
     result = _git(task.work_dir, "rev-parse", "--absolute-git-dir")
-    return Path(result.stdout.strip()) / "qs-finish-wait.json" if result.returncode == 0 else None
+    return Path(result.stdout.strip()) / "sph-finish-wait.json" if result.returncode == 0 else None
 
 
 def waiting(task: Task, args: argparse.Namespace, pr: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:

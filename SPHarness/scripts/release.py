@@ -3,10 +3,10 @@
 
 Usage::
 
-    python scripts/qs/release.py --dry-run
-    python scripts/qs/release.py --tag <tag> --head <sha>
+    python SPHarness/scripts/release.py --dry-run
+    python SPHarness/scripts/release.py --tag <tag> --head <sha>
 
-Both runs first read, from the main checkout's ``.qs/settings.json``, the
+Both runs first read, from the main checkout's ``.sph/settings.json``, the
 project's base (the setting ``base_branch``) and its release step (the
 setting ``release_step``, QS-579): settings that cannot give them stop the
 release (``bad project settings``, exit 2), and so does a project that
@@ -107,7 +107,7 @@ def read_project(main_dir: Path) -> tuple[str, Path]:
         raise ReleaseError(
             "no release step",
             f"the project names no release_step in {project_settings.SETTINGS_FILES[0]}: set it to the path of the "
-            "executable file that bumps the project's version (docs/workflow/settings.md)",
+            "executable file that bumps the project's version (SPHarness/docs/settings.md)",
         )
     return base, step
 
@@ -133,9 +133,9 @@ def render_agents_after_pull() -> None:
         render_agents.render_all(main_dir)
     except ImportError as exc:
         why = harness_env.explain(exc, "jinja2")
-        print(f"warning: agent render failed ({why}); run python scripts/qs/render_agents.py", file=sys.stderr)
+        print(f"warning: agent render failed ({why}); run python SPHarness/scripts/render_agents.py", file=sys.stderr)
     except render_agents.RenderError as exc:
-        print(f"warning: agent render failed ({exc}); run python scripts/qs/render_agents.py", file=sys.stderr)
+        print(f"warning: agent render failed ({exc}); run python SPHarness/scripts/render_agents.py", file=sys.stderr)
 
 
 def prepare(base: str) -> tuple[str, str]:

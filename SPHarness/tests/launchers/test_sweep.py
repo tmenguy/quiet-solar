@@ -1,8 +1,8 @@
 """QS-498 C1/C2 — the sweep of the sessions whose worktree is gone.
 
-``claude`` is the fake on ``PATH`` (``tests/qs/conftest.py``): the sweep runs
+``claude`` is the fake on ``PATH`` (``SPHarness/tests/conftest.py``): the sweep runs
 its real commands against it. The records go to ``_record_under_tmp``, the
-guard's files and the notices to ``$QS_SESSIONS_DIR``.
+guard's files and the notices to ``$SPH_SESSIONS_DIR``.
 """
 
 from __future__ import annotations
@@ -18,8 +18,8 @@ from typing import Any
 
 import pytest
 
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS, Sample
-from tests.qs.conftest import FakeClaude, write_settings
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS, Sample
+from SPHarness.tests.conftest import FakeClaude, write_settings
 
 
 def _launcher() -> Any:
@@ -285,7 +285,7 @@ def test_a_notice_is_printed_once(main: Path, fake_claude: FakeClaude, _record_u
     assert first == [
         "SMP_42 implem a b (bbbb2222) was archived on 2026-12-08 22:02 while its task was running: "
         "the pipeline stopped it and started its removal. To start that phase again: "
-        f"python scripts/qs/next_step.py --next-cmd implement-task --work-dir {worktree} --issue 42 "
+        f"python SPHarness/scripts/next_step.py --next-cmd implement-task --work-dir {worktree} --issue 42 "
         "--title 'ghost sessions' --launch"
     ]
     assert _launcher().sweep(main)["lines"] == []

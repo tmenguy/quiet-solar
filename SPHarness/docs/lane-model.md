@@ -4,8 +4,8 @@ Every task is born in exactly one of **four lanes** — {bug, feature} ×
 {product, factory} — declared by exactly one `kind:*` and exactly one
 `target:*` label. The rules are in
 [rules.md](rules.md) "Lanes" (the paths in
-[project-rules.md](project-rules.md) "Lanes"), and the one
-machine-readable definition is `scripts/qs/targets.py`. This page holds
+[project-rules.md](../../docs/workflow/project-rules.md) "Lanes"), and the one
+machine-readable definition is `SPHarness/scripts/targets.py`. This page holds
 the reasons behind them.
 
 There are two flows: the default one,
@@ -51,7 +51,7 @@ Why one target per task:
 
 Purpose settles the cases a flat path list gets wrong:
 
-- `tests/` is product — its job is to guarantee the product; `tests/qs/`
+- `tests/` is product — its job is to guarantee the product; `SPHarness/tests/`
   is factory.
 - `docs/agents/` is product: it describes the product, and the drift
   checker ties it to product source.
@@ -62,7 +62,7 @@ Purpose settles the cases a flat path list gets wrong:
 
 The factory holds two different things:
 
-- **code** — `scripts/qs/`, ordinary Python that `tests/qs` pins;
+- **code** — `SPHarness/scripts/`, ordinary Python that `SPHarness/tests` pins;
 - **prompts** — the agent templates. No test can prove that an agent
   obeys an instruction: a change is only seen in a following session,
   and every line of an agent body is paid on every run.

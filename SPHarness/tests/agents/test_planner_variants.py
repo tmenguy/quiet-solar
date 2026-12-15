@@ -1,6 +1,6 @@
 """The two planners render for every lane, and route by the declared target.
 
-``qs-create-plan`` and ``qs-diagnose-task`` share one body and branch on the
+``sph-create-plan`` and ``sph-diagnose-task`` share one body and branch on the
 task's ``kind``, ``target`` and lane at render time. Every branch must
 render, and the phase the plan hands off to is the one the target declares.
 """
@@ -12,13 +12,13 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import AGENT_TEMPLATES
-from tests.qs.agents._rendered import collapsed, section
+from SPHarness.tests._paths import AGENT_TEMPLATES
+from SPHarness.tests.agents._rendered import collapsed, section
 
 import render_agents  # type: ignore[import-not-found]  # isort: skip
 
 TEMPLATES = AGENT_TEMPLATES
-PLANNERS = ("qs-create-plan", "qs-diagnose-task")
+PLANNERS = ("sph-create-plan", "sph-diagnose-task")
 LABEL_SETS = [
     ["kind:feature", "target:product"],
     ["kind:feature", "target:factory"],
@@ -55,7 +55,7 @@ def test_planners_render_for_every_lane(tmp_path: Path, labels: list[str]) -> No
     ],
 )
 def test_the_plan_hands_off_to_the_phase_of_the_declared_target(tmp_path: Path, labels: list[str], phase: str) -> None:
-    plan = _render(tmp_path, labels)["qs-create-plan"]
+    plan = _render(tmp_path, labels)["sph-create-plan"]
     assert _NEXT_CMD_RE.findall(plan) == [phase]
 
 
@@ -68,7 +68,7 @@ def test_a_durable_decision_goes_to_the_owner_of_its_doc(tmp_path: Path, labels:
     """QS-487 AC-4: the owner of a doc comes from ``targets.py``; no label is hard-coded."""
     for stem, text in _render(tmp_path, labels).items():
         section = _durable(text)
-        assert "scripts/qs/targets.py" in section, stem
+        assert "SPHarness/scripts/targets.py" in section, stem
         # The first column may be `neutral` or `unknown`: the owner is mapped to a declarable target,
         # and classify() matches by prefix, so the path is repo-relative.
         assert "`product` or `factory`" in section, stem
@@ -82,7 +82,7 @@ def test_the_durable_route_names_both_rule_files(tmp_path: Path, labels: list[st
     """QS-546 AC-6: a rule of the method goes to ``rules.md``, a rule of this project to ``project-rules.md``."""
     for stem, text in _render(tmp_path, labels).items():
         durable = _durable(text)
-        assert "`docs/workflow/rules.md` (a rule of the method)" in durable, stem
+        assert "`SPHarness/docs/rules.md` (a rule of the method)" in durable, stem
         assert "`docs/workflow/project-rules.md` (a rule of this project)" in durable, stem
 
 
@@ -90,10 +90,10 @@ def test_the_durable_route_names_both_rule_files(tmp_path: Path, labels: list[st
 def test_a_diagnosis_never_records_a_durable_decision_in_the_fix(tmp_path: Path, labels: list[str]) -> None:
     """QS-487 AC-5: a diagnosis offers a follow-up only; a plan may record the decision in its own story."""
     rendered = _render(tmp_path, labels)
-    diagnosis = _durable(rendered["qs-diagnose-task"])
+    diagnosis = _durable(rendered["sph-diagnose-task"])
     assert "follow-up" in diagnosis
     assert "acceptance criterion" not in diagnosis
-    plan = _durable(rendered["qs-create-plan"])
+    plan = _durable(rendered["sph-create-plan"])
     assert "follow-up" in plan
     assert "acceptance criterion" in plan
 
@@ -101,7 +101,7 @@ def test_a_diagnosis_never_records_a_durable_decision_in_the_fix(tmp_path: Path,
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_a_doc_criterion_is_a_manual_check_in_a_product_story(tmp_path: Path, labels: list[str]) -> None:
     """QS-487 AC-6: a product (or unlabelled) plan verifies a doc criterion by a named manual check."""
-    text = _render(tmp_path, labels)["qs-create-plan"]
+    text = _render(tmp_path, labels)["sph-create-plan"]
     if "target:factory" in labels:
         assert "a doc is not code" not in collapsed(text)
         assert "**Docs to maintain.**" not in text
@@ -110,10 +110,10 @@ def test_a_doc_criterion_is_a_manual_check_in_a_product_story(tmp_path: Path, la
     assert "manual check" in collapsed(section(text, "**Docs to maintain.**", "**Status line.**"))
 
 
-_KEEP = {"qs-create-plan": "Keep discussing", "qs-diagnose-task": "Keep diagnosing"}
+_KEEP = {"sph-create-plan": "Keep discussing", "sph-diagnose-task": "Keep diagnosing"}
 _CONTRACT = {
-    "qs-create-plan": "a `Contracts` entry",
-    "qs-diagnose-task": "the `Root cause`, the `Fix plan` or an `Acceptance` entry",
+    "sph-create-plan": "a `Contracts` entry",
+    "sph-diagnose-task": "the `Root cause`, the `Fix plan` or an `Acceptance` entry",
 }
 
 
@@ -332,22 +332,22 @@ def test_the_round_1_roster_follows_the_lane(tmp_path: Path, labels: list[str]) 
     """QS-572 AC-5: factory plans get two reviewers, product (and unknown) plans the dev proxy too; diagnoses
     their two; the slice auditor only for a split, never for a bug; no critic, no premise checker."""
     rendered = _render(tmp_path, labels)
-    plan, diagnosis = _roster(rendered["qs-create-plan"]), _roster(rendered["qs-diagnose-task"])
-    reviewers = set(re.findall(r"^- `(qs-[a-z-]+)`", plan, re.MULTILINE))
-    expected = {"qs-plan-concrete-planner", "qs-plan-scope-guardian", "qs-plan-delta-auditor"}
+    plan, diagnosis = _roster(rendered["sph-create-plan"]), _roster(rendered["sph-diagnose-task"])
+    reviewers = set(re.findall(r"^- `(sph-[a-z-]+)`", plan, re.MULTILINE))
+    expected = {"sph-plan-concrete-planner", "sph-plan-scope-guardian", "sph-plan-delta-auditor"}
     if "target:factory" not in labels:
-        expected.add("qs-plan-dev-proxy")
+        expected.add("sph-plan-dev-proxy")
     if "kind:bug" not in labels:
-        expected.add("qs-plan-slice-auditor")
+        expected.add("sph-plan-slice-auditor")
         assert "only when the story has a `Split` section" in collapsed(plan)
     assert reviewers == expected
-    assert set(re.findall(r"^- `(qs-[a-z-]+)`", diagnosis, re.MULTILINE)) == {
-        "qs-diag-root-cause-skeptic",
-        "qs-diag-fix-minimalist",
-        "qs-plan-delta-auditor",
+    assert set(re.findall(r"^- `(sph-[a-z-]+)`", diagnosis, re.MULTILINE)) == {
+        "sph-diag-root-cause-skeptic",
+        "sph-diag-fix-minimalist",
+        "sph-plan-delta-auditor",
     }
     for text in rendered.values():
-        assert "qs-plan-" + "critic" not in text and "qs-plan-" + "premise" not in text
+        assert "sph-plan-" + "critic" not in text and "sph-plan-" + "premise" not in text
         assert "in a round the user asked for after round 1" in collapsed(_roster(text))
 
 
@@ -361,7 +361,7 @@ def test_the_check_needs_a_round(tmp_path: Path, labels: list[str]) -> None:
         _in_order(advisory, ["changed at the alignment check after a round, run the check"])
 
 
-_MODE = {"qs-create-plan": "## DISCUSS", "qs-diagnose-task": "## DIAGNOSE"}
+_MODE = {"sph-create-plan": "## DISCUSS", "sph-diagnose-task": "## DIAGNOSE"}
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")

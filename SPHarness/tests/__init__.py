@@ -1,1 +1,1 @@
-"""Tests for scripts/qs/ — the pipeline's scripts."""
+"""Tests for SPHarness/scripts/ — the pipeline's scripts."""

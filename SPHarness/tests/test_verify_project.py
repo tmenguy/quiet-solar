@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS, HARNESS_TESTS, PROJECT_ROOT, WORKTREE_SETUP
+from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS, HARNESS_TESTS, PROJECT_ROOT, WORKTREE_SETUP
 
 pytestmark = pytest.mark.project_check
 
@@ -48,7 +48,7 @@ def test_the_callers_hold_the_templates_and_the_scripts() -> None:
 
 
 def test_no_caller_names_the_gate() -> None:
-    """AC-5: they name ``scripts/qs/verify.py`` and its modes."""
+    """AC-5: they name ``SPHarness/scripts/verify.py`` and its modes."""
     found = [
         f"{path.relative_to(PROJECT_ROOT)}:{number}: {line.strip()}"
         for path in _callers()
@@ -60,8 +60,8 @@ def test_no_caller_names_the_gate() -> None:
 
 def test_the_claude_settings_allow_verify_in_both_forms() -> None:
     allow = json.loads((PROJECT_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"]["allow"]
-    assert "Bash(python scripts/qs/verify.py:*)" in allow
-    assert "Bash(python **/scripts/qs/verify.py:*)" in allow
+    assert "Bash(python SPHarness/scripts/verify.py:*)" in allow
+    assert "Bash(python **/SPHarness/scripts/verify.py:*)" in allow
 
 
 def _imports(tree: ast.Module) -> set[str]:

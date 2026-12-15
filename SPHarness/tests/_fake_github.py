@@ -1,7 +1,7 @@
 """A stateful fake GitHub for the tests of ``issue_links`` and ``create_issue`` (QS-467).
 
 It stands in for ``utils.run`` and answers the command families
-``scripts/qs/issue_links.py`` and ``scripts/qs/create_issue.py`` run:
+``SPHarness/scripts/issue_links.py`` and ``SPHarness/scripts/create_issue.py`` run:
 
 - the GraphQL read of an issue (``gh api graphql … -F number=<N>``);
 - the REST id of an issue (``gh api repos/{owner}/{repo}/issues/<n> --jq .id``);

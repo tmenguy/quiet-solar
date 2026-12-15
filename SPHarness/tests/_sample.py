@@ -1,10 +1,10 @@
 """The sample project: what the in-process harness code sees by default.
 
 Its prefix is ``SMP``, its base ``trunk``, its product ``src/sample/``. The
-conftest's defaults answer its names and base (``tests/qs/conftest.py``); a
+conftest's defaults answer its names and base (``SPHarness/tests/conftest.py``); a
 test that needs a real repository builds one with :func:`make_sample` or
 the ``sample`` fixture. Import it only as
-``from tests.qs._sample import <names>``.
+``from SPHarness.tests._sample import <names>``.
 
 - :data:`SAMPLE_NAMES` is ``task_names.TaskNames(SAMPLE_PREFIX)`` of the
   module imported at collection: for expected strings and module-level
@@ -27,10 +27,10 @@ from typing import Any
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS
+from SPHarness.tests._paths import HARNESS_SCRIPTS
 
 # The modules that build constants from SAMPLE_NAMES import it at collection, before the autouse fixture of
-# conftest.py puts scripts/qs on sys.path: it is put there here (idempotent with the fixture).
+# conftest.py puts SPHarness/scripts on sys.path: it is put there here (idempotent with the fixture).
 if str(HARNESS_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(HARNESS_SCRIPTS))
 
@@ -96,7 +96,7 @@ def make_sample(
 ) -> Sample:
     """Build the sample under ``root``: ``origin.git`` (bare, on the base) and its clone ``repo``.
 
-    One commit, pushed: ``.qs/settings.json`` (:data:`SAMPLE_SETTINGS`
+    One commit, pushed: ``.sph/settings.json`` (:data:`SAMPLE_SETTINGS`
     updated with ``settings``), ``src/sample/__init__.py``, ``README.md``
     and ``files`` (repository-relative path → text).
     """
@@ -134,7 +134,7 @@ def make_sample(
     sample.git("checkout", "-q", "-B", base)
 
     content = {
-        ".qs/settings.json": json.dumps(tracked, indent=2) + "\n",
+        ".sph/settings.json": json.dumps(tracked, indent=2) + "\n",
         f"{SAMPLE_PRODUCT}/__init__.py": '"""The sample product."""\n',
         "README.md": "The sample project.\n",
         **(files or {}),

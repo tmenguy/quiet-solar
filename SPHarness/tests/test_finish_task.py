@@ -1,4 +1,4 @@
-"""Behaviour of ``scripts/qs/finish_task.py``.
+"""Behaviour of ``SPHarness/scripts/finish_task.py``.
 
 A real git setup under ``tmp_path``, built from the sample project (a bare
 origin, a main checkout on its base, a task worktree on the sample's branch of
@@ -20,9 +20,9 @@ from typing import Any
 
 import pytest
 
-from tests.qs._fake_github import FakeGitHub
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PRODUCT, SAMPLE_SETTINGS, make_sample
-from tests.qs.conftest import FakeClaude, harness_missing, write_harness_python
+from SPHarness.tests._fake_github import FakeGitHub
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PRODUCT, SAMPLE_SETTINGS, make_sample
+from SPHarness.tests.conftest import FakeClaude, harness_missing, write_harness_python
 
 ISSUE = 42
 BRANCH = SAMPLE_NAMES.branch(ISSUE)
@@ -131,18 +131,18 @@ def make_world(
 
     The main checkout and the origin are on the sample's base; another
     ``base`` is pushed from it. ``settings`` updates the sample's tracked
-    ``.qs/settings.json``; ``settings_text``, when given, is that file's raw
+    ``.sph/settings.json``; ``settings_text``, when given, is that file's raw
     text. Either is in the sample's one commit, as a file, so the main
     checkout stays clean and on the sample's base.
     """
     root = tmp_path.resolve()
     files = {
-        ".gitignore": ".testmondata*\n*.log\n.gate-*\n.rendered\n.qs/venv\n",
-        "scripts/qs/verify.py": GATE_STUB,
-        "scripts/qs/render_agents.py": RENDER_STUB,
+        ".gitignore": ".testmondata*\n*.log\n.gate-*\n.rendered\n.sph/venv\n",
+        "SPHarness/scripts/verify.py": GATE_STUB,
+        "SPHarness/scripts/render_agents.py": RENDER_STUB,
     }
     if settings is not None or settings_text is not None:
-        files[".qs/settings.json"] = (
+        files[".sph/settings.json"] = (
             settings_text if settings_text is not None else json.dumps({**SAMPLE_SETTINGS, **(settings or {})})
         )
     sample = make_sample(root, monkeypatch, files=files)
@@ -195,7 +195,7 @@ class FakeGh:
         self.mergeable = "MERGEABLE"
         self.checks: list[Response] = [ok(GREEN)]  # a queue: the last answer repeats
         self.merge_answers: list[str] = ["merge"]  # a queue: merge, refuse, merged-meanwhile, new-commit
-        self.diff = ["scripts/qs/tool.py"]
+        self.diff = ["SPHarness/scripts/tool.py"]
         self.refuse: set[str] = set()  # gh reads answered with a failure: list, view
         self.fail_git: tuple[str, ...] | None = None  # a git command (its words after -C <dir>) that fails
         self.issues = FakeGitHub()
@@ -244,7 +244,7 @@ class FakeGh:
             if self.fail_git is not None and words[: len(self.fail_git)] == self.fail_git:
                 return subprocess.CompletedProcess(cmd, 1, "", "fatal: the remote hung up")
             return self.real_run(cmd, **kwargs)
-        if cmd[0] == str(self.world.main / ".qs" / "venv" / "bin" / "python"):
+        if cmd[0] == str(self.world.main / ".sph" / "venv" / "bin" / "python"):
             assert self._inside(cmd[1]), f"a script outside the throwaway repository: {cmd}"
             return self.real_run(cmd, **kwargs)
         assert cmd[0] == "gh", cmd
@@ -378,7 +378,7 @@ def make_env(world: World, monkeypatch: pytest.MonkeyPatch) -> Env:
     # QS-466: no test removes a real session, and none runs as the session that runs the tests.
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     # QS-498: the records and the guard's files stay inside the throwaway repository's directory.
-    monkeypatch.setenv("QS_SESSIONS_DIR", str(world.root / "qs-sessions"))
+    monkeypatch.setenv("SPH_SESSIONS_DIR", str(world.root / "sph-sessions"))
 
     def remove_session(session: str, timeout: int = 0) -> str | None:
         env.removed.append(session)
@@ -507,13 +507,13 @@ def test_a_failed_step_is_a_warning_that_names_the_command(env: Env, capsys) -> 
     assert out["status"] == "done"
     [warning] = [line for line in out["done"] if "after-merge" in line]
     assert warning.startswith("Warning: ")
-    assert f"python scripts/qs/verify.py --after-merge {env.world.work}" in warning
+    assert f"python SPHarness/scripts/verify.py --after-merge {env.world.work}" in warning
     assert FAILED_LINE in warning
     assert_cleaned(env)
 
 
 def test_a_main_checkout_without_verify_runs_no_step(env: Env, capsys) -> None:
-    script = env.world.work / "scripts" / "qs" / "verify.py"
+    script = env.world.work / "SPHarness" / "scripts" / "verify.py"
     env.world.git("rm", "-q", str(script), cwd=env.world.work)
     env.world.git("commit", "-q", "-m", "no verify.py", cwd=env.world.work)
     env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
@@ -544,7 +544,7 @@ def test_the_render_and_the_step_run_on_the_main_checkouts_harness_interpreter(e
 
 def test_without_the_harness_environment_each_step_is_a_warning(env: Env, capsys) -> None:
     """QS-589 AC-7: the render and the after-merge step are skipped, each with the message; the finish goes on."""
-    (env.world.main / ".qs" / "venv" / "bin" / "python").unlink()
+    (env.world.main / ".sph" / "venv" / "bin" / "python").unlink()
     out = finish(env, capsys)
     assert out["status"] == "done"
     message = harness_missing(env.world.main)
@@ -556,7 +556,7 @@ def test_without_the_harness_environment_each_step_is_a_warning(env: Env, capsys
 
 
 def test_a_failed_render_is_a_warning(env: Env, capsys) -> None:
-    script = env.world.work / "scripts" / "qs" / "render_agents.py"
+    script = env.world.work / "SPHarness" / "scripts" / "render_agents.py"
     script.write_text("import sys\nprint('error: no model policy row', file=sys.stderr)\nsys.exit(1)\n")
     env.world.git("commit", "-q", "-am", "a renderer that fails", cwd=env.world.work)
     env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
@@ -576,7 +576,7 @@ def test_the_report_lists_what_the_merge_unblocked(env: Env, capsys) -> None:
     env.gh.issues.add(50, title="The next slice", labels=["kind:feature", "target:factory"], blocked_by=[ISSUE])
     out = finish(env, capsys)
     assert "| #50 | The next slice |" in out["message"]
-    assert "/setup-task --issue <N>" in out["message"]
+    assert "/sph-setup-task --issue <N>" in out["message"]
 
 
 def test_unreadable_issues_do_not_stop_the_clean_up(env: Env, capsys) -> None:
@@ -596,8 +596,8 @@ def release_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
 @pytest.mark.parametrize(
     ("files", "hint"),
     [
-        ([f"{SAMPLE_PRODUCT}/home_model/load.py", "scripts/qs/x.py"], True),
-        (["scripts/qs/x.py", "docs/workflow/rules.md"], False),
+        ([f"{SAMPLE_PRODUCT}/home_model/load.py", "SPHarness/scripts/x.py"], True),
+        (["SPHarness/scripts/x.py", "SPHarness/docs/rules.md"], False),
         ([], False),
     ],
 )
@@ -608,7 +608,7 @@ def test_release_is_suggested_when_product_code_was_merged(
     """AC-9: a merge into the setting base whose diff holds a path ``targets.classify`` calls ``product``."""
     release_env.gh.diff = files
     out = finish(release_env, capsys)
-    assert ("/release" in out["message"]) is hint
+    assert ("/sph-release" in out["message"]) is hint
     assert len(release_env.gh.calls("pr", "diff")) == 1
 
 
@@ -622,7 +622,7 @@ def test_pending_ci_is_a_wait(env: Env, capsys) -> None:
     out = finish(env, capsys)
     assert out["status"] == "waiting"
     assert sum(env.clock.sleeps) == env.module.WAIT_S
-    assert out["run"] == f"python scripts/qs/finish_task.py --work-dir {env.world.work}"
+    assert out["run"] == f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
     assert "1 of 2 check(s) pending: Tests" in out["message"]
     assert_untouched(env)
 
@@ -635,7 +635,7 @@ def test_a_long_wait_becomes_a_question(env: Env, capsys) -> None:
         out = finish(env, capsys, "--wait", "0")
         statuses.append(out["status"])
     assert statuses == ["waiting", "waiting", "waiting", "question", "waiting", "waiting", "question"]
-    command = f"python scripts/qs/finish_task.py --work-dir {env.world.work} --wait 0"
+    command = f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work} --wait 0"
     assert out["answers"] == [
         {"answer": "keep waiting", "run": command},
         {"answer": "stop and leave everything as it is", "run": None},
@@ -761,7 +761,7 @@ def test_local_work_after_the_merge_is_a_question(env: Env, capsys, work: str) -
         env.world.commit("after-the-merge.txt")
     out = finish(env, capsys)
     assert out["status"] == "question"
-    command = f"python scripts/qs/finish_task.py --work-dir {env.world.work}"
+    command = f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
     assert out["answers"] == [
         {"answer": "yes", "run": f"{command} --discard-local-work"},
         {"answer": "no, keep the worktree", "run": f"{command} --keep-worktree"},
@@ -813,7 +813,7 @@ def test_no_pr_with_local_work_is_a_question(env: Env, capsys, work: str) -> Non
         env.world.commit("local-only.txt")
     out = finish(env, capsys)
     assert out["status"] == "question"
-    command = f"python scripts/qs/finish_task.py --work-dir {env.world.work} --discard-local-work"
+    command = f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work} --discard-local-work"
     assert out["answers"] == [{"answer": "yes", "run": command}, {"answer": "no", "run": None}]
     assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
 
@@ -1256,7 +1256,7 @@ def zz_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
 def _zz_record(env: Env) -> Path:
     from launchers import sessions  # type: ignore[import-not-found]
 
-    path = Path(os.environ["QS_SESSIONS_DIR"]) / "ZZ_7.json"
+    path = Path(os.environ["SPH_SESSIONS_DIR"]) / "ZZ_7.json"
     assert sessions.save(path, {"short_name": "a b", "sessions": [ZZ_PLAN, ZZ_IMPLEM]})
     return path
 
@@ -1396,7 +1396,7 @@ def _bad_settings_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
     if name == "settings.json":
         return make_env(make_world(tmp_path, monkeypatch, settings_text=content), monkeypatch)
     env = make_env(make_world(tmp_path, monkeypatch), monkeypatch)
-    (env.world.main / ".qs" / name).write_text(content)
+    (env.world.main / ".sph" / name).write_text(content)
     return env
 
 
@@ -1414,7 +1414,7 @@ def test_bad_settings_stop_the_finish_before_anything(
 ) -> None:
     """AC-6: status ``error``, every key and ``error``/``detail``, exit 2, nothing on stderr, nothing touched."""
     env = _bad_settings_env(tmp_path, monkeypatch, name, content)
-    path = env.world.main / ".qs" / name
+    path = env.world.main / ".sph" / name
     rc = env.module.main(["--work-dir", str(env.world.work)])
     captured = capsys.readouterr()
     out = json.loads(captured.out)
@@ -1502,7 +1502,7 @@ def test_a_merge_into_another_branch_closes_the_issue(integration_env: Env, caps
     ]
     assert env.gh.issue_state == "CLOSED"
     assert "Issue #42 closed: merged into integration." in out["message"]
-    assert "/release" not in out["message"]
+    assert "/sph-release" not in out["message"]
     assert_cleaned(env)
 
 
@@ -1560,7 +1560,7 @@ def test_the_release_is_suggested_only_for_the_setting_base(integration_env: Env
     """AC-9: no hint, and no diff asked, for a merge into another base."""
     integration_env.gh.diff = [f"{SAMPLE_PRODUCT}/home_model/load.py"]
     out = finish(integration_env, capsys)
-    assert "/release" not in out["message"]
+    assert "/sph-release" not in out["message"]
     assert integration_env.gh.calls("pr", "diff") == []
 
 
@@ -1657,7 +1657,7 @@ def test_a_bad_base_setting_stops_the_finish_before_anything(
 ) -> None:
     """AC-6: status ``error``, ``bad project settings`` naming the file, nothing touched."""
     env = _bad_settings_env(tmp_path, monkeypatch, name, content)
-    path = env.world.main / ".qs" / name
+    path = env.world.main / ".sph" / name
     rc = env.module.main(["--work-dir", str(env.world.work)])
     out = json.loads(capsys.readouterr().out)
     assert rc == 2

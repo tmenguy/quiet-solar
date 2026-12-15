@@ -3,7 +3,7 @@
 
 Usage::
 
-    python scripts/qs/pr_ready.py --pr <N> --work-dir <PATH> [--wait <SECONDS>]
+    python SPHarness/scripts/pr_ready.py --pr <N> --work-dir <PATH> [--wait <SECONDS>]
 
 - ``--pr`` (int ≥ 1): the PR number.
 - ``--work-dir``: the task's worktree, for the local check.

@@ -12,7 +12,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from tests.qs._paths import PROJECT_ROOT
+from SPHarness.tests._paths import PROJECT_ROOT
 
 pytestmark = pytest.mark.project_check
 

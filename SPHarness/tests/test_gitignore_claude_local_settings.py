@@ -2,11 +2,11 @@
 
 The launcher writes the per-worktree GUI phase pin into
 `<worktree>/.claude/settings.local.json` (see
-`scripts/qs/launchers/claude.py::_write_phase_agent`). That file is
+`SPHarness/scripts/launchers/claude.py::_write_phase_agent`). That file is
 per-developer and must never be committed. The agent files
 (`.claude/agents/*.md`) are rendered per
 worktree and gitignored too — the templates under
-`scripts/qs/agent_templates/` are the tracked source of truth. What
+`SPHarness/scripts/agent_templates/` are the tracked source of truth. What
 stays tracked is `.claude/commands/` and `.claude/settings.json`.
 
 It is deliberately **not** described as machine-written: Claude Code
@@ -26,7 +26,7 @@ the writer's **siblings** — the atomic-write temp
 `SystemExit` but not `SIGKILL`, an OOM kill, or power loss, so a temp can
 survive; un-ignored it would be swept into the next commit by a
 `git add .claude/` and would
-make `qs-finish-task` prompt "Force-delete and lose this work?" over a
+make `sph-finish-task` prompt "Force-delete and lose this work?" over a
 stray temp file.
 
 `settings.local.json.bak` stays in the covered list even though review-fix
@@ -41,7 +41,7 @@ import fnmatch
 
 import pytest
 
-from tests.qs._paths import PROJECT_ROOT
+from SPHarness.tests._paths import PROJECT_ROOT
 
 pytestmark = pytest.mark.project_check
 
@@ -136,31 +136,31 @@ def test_gitignore_ignores_rendered_agent_files() -> None:
 
 def test_gitignore_ignores_explain_pages() -> None:
     """QS-458 AC-6: the planners' level-2 explanation pages are never committed."""
-    assert ".qs/explain/" in _patterns()
+    assert ".sph/explain/" in _patterns()
 
 
 def test_gitignore_ignores_the_harness_coverage_data() -> None:
-    """QS-590 AC-5: the measured run's data, under ``.qs/coverage/`` (``scripts/qs/coverage.ini``), is never
+    """QS-590 AC-5: the measured run's data, under ``.sph/coverage/`` (``SPHarness/scripts/coverage.ini``), is never
     committed — a directory of its own, whatever names coverage gives its files."""
-    assert ".qs/coverage/" in _patterns()
+    assert ".sph/coverage/" in _patterns()
 
 
-def test_qs_local_settings_are_ignored() -> None:
+def test_sph_local_settings_are_ignored() -> None:
     """QS-514 AC-11: the per-machine project settings are ignored, the tracked ones are not.
 
-    Read as text, like the tests above: ``.qs/settings.json`` is tracked, so
+    Read as text, like the tests above: ``.sph/settings.json`` is tracked, so
     no pattern may cover it.
     """
     patterns = _patterns()
-    assert ".qs/settings.local.json" in patterns
-    assert not [p for p in patterns if fnmatch.fnmatch(".qs/settings.json", p)]
-    assert not {".qs", ".qs/", ".qs/*", ".qs/*.json"} & set(patterns)
+    assert ".sph/settings.local.json" in patterns
+    assert not [p for p in patterns if fnmatch.fnmatch(".sph/settings.json", p)]
+    assert not {".sph", ".sph/", ".sph/*", ".sph/*.json"} & set(patterns)
 
 
 def test_staging_the_product_tree_takes_no_third_party_integration(tmp_path) -> None:
     """QS-581 F-001: ``git add <package directory>/`` (the product implement agent's staging) stages the integration
     and the ``__init__.py`` beside it, never another integration — a new one included, symlinked in as
-    ``scripts/worktree-setup.sh`` does — so no integration needs its own line.
+    ``SPHarness/scripts/worktree-setup.sh`` does — so no integration needs its own line.
 
     Run in a scratch repository holding a copy of ``.gitignore``, with the user's and the system's git configuration
     (global excludes included) shut out. The paths are read, never written: the package directory is the first

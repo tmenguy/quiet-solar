@@ -2,7 +2,7 @@ name: Harness checks
 
 # The harness's checks, on every PR whatever its base: the lane check, doc
 # drift and the harness's tests. Every check is a command of the harness's
-# entry point, `scripts/qs/verify.py`: this file calls no script of the
+# entry point, `SPHarness/scripts/verify.py`: this file calls no script of the
 # project's, and the project's checks are its own workflow's. No `branches`
 # or path filter and no `if:` on a job: a skipped check would read as
 # passing. These checks are not required by branch protection: they block
@@ -44,7 +44,7 @@ jobs:
       - name: Set up the harness's Python
         uses: actions/setup-python@v6
         with:
-          python-version-file: scripts/qs/.python-version
+          python-version-file: SPHarness/scripts/.python-version
 
       # HEAD_REF goes through an env var, never direct `${{ }}`
       # interpolation into `run:`: branch names may contain
@@ -58,7 +58,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_REF: ${{ github.head_ref }}
         run: >-
-          python scripts/qs/verify.py --lane-check
+          python SPHarness/scripts/verify.py --lane-check
           --branch "$HEAD_REF"
 
       # The doc-drift checker parses YAML frontmatter: it runs on the
@@ -66,7 +66,7 @@ jobs:
       # after the lane check so no token is in reach of the packages.
       - name: Set up the harness's environment
         if: ${{ !cancelled() }}
-        run: python scripts/qs/harness_env.py --setup
+        run: python SPHarness/scripts/harness_env.py --setup
 
       # A changed product file (product tests included) whose doc under
       # docs/agents/ was neither updated nor declared `Doc-OK` in the
@@ -76,15 +76,15 @@ jobs:
         env:
           HEAD_REF: ${{ github.head_ref }}
         run: >-
-          python scripts/qs/verify.py --doc-drift
+          python SPHarness/scripts/verify.py --doc-drift
           --branch "$HEAD_REF"
 
-  # The harness's tests, `tests/qs`, in their own pytest run, which never
+  # The harness's tests, `SPHarness/tests`, in their own pytest run, which never
   # loads the project's conftest (QS-547), through the harness's own command
   # (QS-582 D4), on the harness's environment: its requirements only
-  # (scripts/qs/requirements.txt), none of the project's (QS-589). The run
-  # measures scripts/qs, child processes included, and fails when the figure
-  # leaves its band: below the floor of scripts/qs/coverage.ini, or more than
+  # (SPHarness/scripts/requirements.txt), none of the project's (QS-589). The run
+  # measures SPHarness/scripts, child processes included, and fails when the figure
+  # leaves its band: below the floor of SPHarness/scripts/coverage.ini, or more than
   # 0.5 point above it, which names the floor to set (QS-590). About 6
   # minutes: the timeout holds it.
   harness:
@@ -103,12 +103,12 @@ jobs:
       - name: Set up the harness's Python
         uses: actions/setup-python@v6
         with:
-          python-version-file: scripts/qs/.python-version
+          python-version-file: SPHarness/scripts/.python-version
           cache: 'pip'
-          cache-dependency-path: scripts/qs/requirements.txt
+          cache-dependency-path: SPHarness/scripts/requirements.txt
 
       - name: Set up the harness's environment
-        run: python scripts/qs/harness_env.py --setup
+        run: python SPHarness/scripts/harness_env.py --setup
 
       - name: Run the harness tests
-        run: python scripts/qs/verify.py --harness-tests
+        run: python SPHarness/scripts/verify.py --harness-tests

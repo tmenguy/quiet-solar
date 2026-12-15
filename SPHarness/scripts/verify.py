@@ -3,21 +3,21 @@
 
 The agents, the harness's scripts and CI call this script, never the
 project's own gate. The project names its commands in the setting
-``verify`` of its tracked ``.qs/settings.json`` (``project_settings``),
+``verify`` of its tracked ``.sph/settings.json`` (``project_settings``),
 read from the tree this script checks — the repository of its own checkout,
 a worktree or the main checkout — so that a change of the commands is
 checked with its own commands, locally as in CI.
 
 Usage::
 
-    python scripts/qs/verify.py --quick PATH [PATH ...]
-    python scripts/qs/verify.py --commit
-    python scripts/qs/verify.py --full
-    python scripts/qs/verify.py --after-merge WORKTREE
-    python scripts/qs/verify.py --lane-check [--branch B]
-    python scripts/qs/verify.py --doc-drift [--branch B]
-    python scripts/qs/verify.py --harness-tests [PATH ...]
-    python scripts/qs/verify.py --harness-tests --changed
+    python SPHarness/scripts/verify.py --quick PATH [PATH ...]
+    python SPHarness/scripts/verify.py --commit
+    python SPHarness/scripts/verify.py --full
+    python SPHarness/scripts/verify.py --after-merge WORKTREE
+    python SPHarness/scripts/verify.py --lane-check [--branch B]
+    python SPHarness/scripts/verify.py --doc-drift [--branch B]
+    python SPHarness/scripts/verify.py --harness-tests [PATH ...]
+    python SPHarness/scripts/verify.py --harness-tests --changed
 
 Modes, exactly one per call:
 
@@ -38,29 +38,29 @@ Modes, exactly one per call:
   committed change set, for CI; ``--branch`` names the task branch on CI's
   detached checkout.
 - ``--harness-tests`` — the harness's tests in their own pytest run
-  (``--confcutdir=tests/qs``: the project's conftest never loads), with
+  (``--confcutdir=SPHarness/tests``: the project's conftest never loads), with
   ``-n auto``: every run of them, the harness's own command, not a setting of
   the project's, run with the environment variables this script received.
   Its exit code is pytest's, and a failed run ends on the line that says how
   to rerun the failing tests. Three selections:
 
-  - no path: all of ``tests/qs``, measured — for CI's ``Harness tests`` job
-    and the project's full run. It measures ``scripts/qs``, child processes
-    included, with the settings of ``scripts/qs/coverage.ini``; after a green
+  - no path: all of ``SPHarness/tests``, measured — for CI's ``Harness tests`` job
+    and the project's full run. It measures ``SPHarness/scripts``, child processes
+    included, with the settings of ``SPHarness/scripts/coverage.ini``; after a green
     run it reads the total, rounded down to two decimals, and holds it
     between the floor ``[harness] floor`` of that file and 0.5 point above:
     below, or further above (the floor is then raised by hand to the figure
     the line names), exit 1. A floor that cannot be read: exit 2, before any
     run;
   - ``PATH…``: the named test files, directories or node ids, each inside
-    ``tests/qs``, not measured — the project's quick run hands them over;
+    ``SPHarness/tests``, not measured — the project's quick run hands them over;
   - ``--changed``: the tests the change set calls for (``harness_select``),
     not measured — the project's pre-commit run hands it over. Its first line
     says what it runs and why; a change set the tests do not read runs
     nothing (``SKIP``, exit 0).
 
 The doc-drift checker and the harness tests run on the tree's harness
-interpreter, ``<tree>/.qs/venv/bin/python`` (``harness_env.py``): with none,
+interpreter, ``<tree>/.sph/venv/bin/python`` (``harness_env.py``): with none,
 ``--doc-drift`` and ``--harness-tests`` print the missing-environment message
 and exit 2 (QS-589 D11). ``--lane-check`` needs no package and runs on the
 running interpreter.
@@ -70,7 +70,7 @@ running this script; any other runs as given. Commands run from the root
 of the tree; their output is streamed and their exit code is this script's
 (127 when the executable is missing). Exit 2: a usage error, or a
 ``verify`` setting that is absent for the mode, is not a list of non-empty
-strings, or is set in ``.qs/settings.local.json`` — the message names the
+strings, or is set in ``.sph/settings.local.json`` — the message names the
 file and the key.
 
 Standard library only, with its siblings: CI's lane-check job runs it on a
@@ -255,7 +255,7 @@ def _figure(python: str) -> Decimal | str:
 
 
 def _measured(python: str) -> int:
-    """All of ``tests/qs``, measured; after a green run, the figure held to its floor."""
+    """All of ``SPHarness/tests``, measured; after a green run, the figure held to its floor."""
     floor = _floor()
     rc = _harness_run(python, [HARNESS_TESTS], f"--cov={HARNESS_CODE}", f"--cov-config={COVERAGE_SETTINGS}")
     if rc:
@@ -327,8 +327,8 @@ def _parser() -> argparse.ArgumentParser:
         nargs="*",
         metavar="PATH",
         help=(
-            "The harness's tests in their own run: all of tests/qs, measured (CI, the full run); the named paths "
-            "inside tests/qs; or, with --changed, the tests the change set calls for."
+            "The harness's tests in their own run: all of SPHarness/tests, measured (CI, the full run); the named paths "
+            "inside SPHarness/tests; or, with --changed, the tests the change set calls for."
         ),
     )
     parser.add_argument(

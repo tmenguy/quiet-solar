@@ -27,21 +27,24 @@ def test_failed_id_lines_reads_the_short_summary_only(helpers: Any) -> None:
         "ERROR    module:file.py:12 a log record\n",
         "FAILED before the summary\n",
         "=========== short test summary info ===========\n",
-        "FAILED tests/qs/test_a.py::test_x - assert 1 == 2\n",
+        "FAILED SPHarness/tests/test_a.py::test_x - assert 1 == 2\n",
         "something else\n",
-        "ERROR tests/qs/test_b.py - ImportError\n",
+        "ERROR SPHarness/tests/test_b.py - ImportError\n",
     ]
     assert helpers.failed_id_lines(out) == [
-        "FAILED tests/qs/test_a.py::test_x - assert 1 == 2",
-        "ERROR tests/qs/test_b.py - ImportError",
+        "FAILED SPHarness/tests/test_a.py::test_x - assert 1 == 2",
+        "ERROR SPHarness/tests/test_b.py - ImportError",
     ]
     assert helpers.failed_id_lines(["FAILED x\n"]) == []
 
 
 def test_import_base_of_an_absolute_import(helpers: Any, tmp_path: Path) -> None:
-    module = tmp_path / "tests" / "qs" / "test_x.py"
-    assert helpers.import_base(_from("from tests.qs.a import b"), module, tmp_path, "tests.qs") == (tmp_path, ["a"])
-    assert helpers.import_base(_from("from other import b"), module, tmp_path, "tests.qs") is None
+    module = tmp_path / "SPHarness" / "tests" / "test_x.py"
+    assert helpers.import_base(_from("from SPHarness.tests.a import b"), module, tmp_path, "SPHarness.tests") == (
+        tmp_path,
+        ["a"],
+    )
+    assert helpers.import_base(_from("from other import b"), module, tmp_path, "SPHarness.tests") is None
     assert helpers.import_base(_from("from a import b"), module, tmp_path, "") == (tmp_path, ["a"])
 
 

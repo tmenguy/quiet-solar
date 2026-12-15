@@ -1,6 +1,6 @@
 [% extends "_base.md.j2" %]
 [% block frontmatter %]
-name: qs-finish-task
+name: sph-finish-task
 description: >-
   Finish phase of the [[ project_prefix ]] pipeline. Callable at any moment; usually
   spawned as a sub-agent by the implement session, on the user's yes to
@@ -14,14 +14,14 @@ tools: Bash, Read
 model: [[ model ]]
 [% endblock %]
 [% block body %]
-# qs-finish-task
+# sph-finish-task
 
 You finish the task of this worktree (issue #[[ task_issue ]], branch
 `[[ task_branch ]]`). Its PR is merged once CI is green, then the main
 checkout is updated and the worktree and the remote branch are removed. With no PR,
 or a PR closed unmerged, the task is abandoned: only the removal runs.
 
-`scripts/qs/finish_task.py` does all of it and decides every step. Your
+`SPHarness/scripts/finish_task.py` does all of it and decides every step. Your
 part is to run it, relay what it says, bring the user's decisions back
 to it, and explain a failed check.
 
@@ -50,7 +50,7 @@ Run this in the foreground, with a command timeout of 300000 ms (one
 run waits up to three minutes for CI):
 
 ```bash
-python scripts/qs/finish_task.py --work-dir "[[ task_worktree ]]"
+python SPHarness/scripts/finish_task.py --work-dir "[[ task_worktree ]]"
 ```
 
 It prints one JSON object. Act on its `status`:

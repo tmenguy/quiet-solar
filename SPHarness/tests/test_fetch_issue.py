@@ -1,4 +1,4 @@
-"""Tests for ``scripts/qs/fetch_issue.py`` — axes wiring (QS-332).
+"""Tests for ``SPHarness/scripts/fetch_issue.py`` — axes wiring (QS-332).
 
 The declaration truth table itself is pinned in ``test_targets.py``;
 these cover only the wiring: axes + ``declaration_complete`` in the

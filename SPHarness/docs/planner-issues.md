@@ -1,6 +1,6 @@
 # Issues a planning session files or closes
 
-Read on demand by `qs-create-plan` and `qs-diagnose-task`. Their prompts
+Read on demand by `sph-create-plan` and `sph-diagnose-task`. Their prompts
 say what to offer and when; this file holds the mechanics of three
 uncommon steps.
 
@@ -14,7 +14,7 @@ the body in a quoted heredoc, so that the shell expands neither
 backticks, `$` nor quotes:
 
 ```bash
-python scripts/qs/create_issue.py --title '<title>' --labels "<labels>" --parent <N> --blocked-by <M> --body "$(cat <<'ISSUE_BODY'
+python SPHarness/scripts/create_issue.py --title '<title>' --labels "<labels>" --parent <N> --blocked-by <M> --body "$(cat <<'ISSUE_BODY'
 <body>
 ISSUE_BODY
 )"
@@ -28,7 +28,7 @@ its exit code alone:
   entry.
 - **3** — the issue exists (`issue_number`) but a link failed. Retry
   once with
-  `python scripts/qs/issue_links.py add --issue <X> --parent <N>` (plus
+  `python SPHarness/scripts/issue_links.py add --issue <X> --parent <N>` (plus
   `--blocked-by <M>`), and tell the user what is still missing.
 - **1** — nothing was filed: say so, and keep the entry without a
   number.
@@ -57,9 +57,9 @@ another task — is ignored.
 
 ## Leaving a bug without a fix
 
-`qs-diagnose-task` ends without a fix in two cases. Both offer the
+`sph-diagnose-task` ends without a fix in two cases. Both offer the
 finish ("Finish the task? It removes the worktree and the remote
-branch."), run as a `qs-finish-task` sub-agent on the user's yes, which
+branch."), run as an `sph-finish-task` sub-agent on the user's yes, which
 then only cleans up.
 
 - **Superseded** — the Iceberg issue replaces this bug. Close this issue
@@ -73,7 +73,7 @@ then only cleans up.
   removes the worktree that holds the story.
 
 **An open fix PR.** A fix may already have been tried, the user coming
-back to diagnose after its review. Run `python scripts/qs/context.py`:
+back to diagnose after its review. Run `python SPHarness/scripts/context.py`:
 when `pr_number` is not null, close that PR before offering the finish —
 `gh pr close <pr_number> --comment "superseded — see issue"` — because
 `finish-task` merges an open PR as soon as its CI is green. If the close

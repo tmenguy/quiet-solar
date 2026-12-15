@@ -15,8 +15,8 @@ from unittest.mock import patch
 
 import pytest
 
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS
-from tests.qs.conftest import git_commit_all, write_settings
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS
+from SPHarness.tests.conftest import git_commit_all, write_settings
 
 FACTORY_TASK = ["kind:feature", "target:factory"]
 PRODUCT_TASK = ["kind:bug", "target:product"]
@@ -484,7 +484,7 @@ class TestGateBase:
 
     def test_the_base_verify_hands_down_wins_after_the_pr_base(self, cs: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         """QS-580 review F-011: a child of ``verify.py --commit`` takes the base its parent resolved, reading no label."""
-        assert cs.BASE_ENV == "HARNESS_GATE_BASE"  # tests/qs/conftest.py clears it by this name
+        assert cs.BASE_ENV == "HARNESS_GATE_BASE"  # SPHarness/tests/conftest.py clears it by this name
         monkeypatch.setenv(cs.BASE_ENV, "handed-down")
         with patch.object(cs, "task_issue", side_effect=AssertionError("no label read")):
             assert cs.resolve_gate_base() == "handed-down"
@@ -542,7 +542,7 @@ class TestGateBase:
         import project_settings  # type: ignore[import-not-found]
 
         default = project_settings.DEFAULT_BASE_BRANCH
-        setting["error"] = "/x/.qs/settings.json: not valid JSON"
+        setting["error"] = "/x/.sph/settings.json: not valid JSON"
         assert cs.gate_base() == default
         err = capsys.readouterr().err
         assert "warning" in err and "not valid JSON" in err and f"origin/{default}" in err

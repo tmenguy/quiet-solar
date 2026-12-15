@@ -1,4 +1,4 @@
-"""Tests for ``scripts/qs/release.py``: the checks around the release.
+"""Tests for ``SPHarness/scripts/release.py``: the checks around the release.
 
 The release runs on the sample: its base ``trunk`` (the setting
 ``base_branch``) and a sample release step (QS-579) that records its
@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 
-from tests.qs._sample import SAMPLE_BASE
-from tests.qs.conftest import write_settings, write_step
+from SPHarness.tests._sample import SAMPLE_BASE
+from SPHarness.tests.conftest import write_settings, write_step
 
 _SHA = "a" * 40
 _STEP = """#!/bin/sh
@@ -101,7 +101,7 @@ def _run(
     import release
     import render_agents
 
-    if not (tmp_path / ".qs" / "settings.json").exists():
+    if not (tmp_path / ".sph" / "settings.json").exists():
         _project(tmp_path)
     monkeypatch.setattr(release, "run_git", repo.git)
     monkeypatch.setattr(release, "run_gh", repo.gh)
@@ -260,7 +260,7 @@ def test_bad_project_settings_make_the_render_warn(
     (QS-579 D10: the release itself stops on settings it cannot read, before the pull)."""
     import release
 
-    from tests.qs.conftest import write_settings
+    from SPHarness.tests.conftest import write_settings
 
     path = write_settings(git_main, "not json")
     monkeypatch.setattr(release, "get_main_worktree", lambda: git_main)
@@ -319,7 +319,7 @@ def test_no_release_step_is_refused_before_the_pull(
     out = _out(capsys)
     assert out["error"] == "no release step"
     assert "release_step" in out["detail"]
-    assert ".qs/settings.json" in out["detail"]
+    assert ".sph/settings.json" in out["detail"]
     assert repo.calls == []
 
 

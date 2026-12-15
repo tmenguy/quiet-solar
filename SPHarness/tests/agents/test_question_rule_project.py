@@ -1,18 +1,18 @@
 """This installation's docs hold the explaining procedure and say any question can be explained (QS-596).
 
-Split from ``test_question_rule.py``: these tests read ``docs/workflow/``.
+Split from ``test_question_rule.py``: these tests read ``SPHarness/docs/``.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from tests.qs._paths import PROJECT_ROOT
-from tests.qs.agents._rendered import collapsed
+from SPHarness.tests._paths import PROJECT_ROOT
+from SPHarness.tests.agents._rendered import collapsed
 
 pytestmark = pytest.mark.project_check
 
-WORKFLOW = PROJECT_ROOT / "docs" / "workflow"
+WORKFLOW = PROJECT_ROOT / "SPHarness" / "docs"
 
 
 def _doc(name: str) -> str:
@@ -34,7 +34,7 @@ def test_the_explaining_page_holds_the_procedure() -> None:
         "what each option changes in it",
         "a small text diagram",
         "Do not send the same options again without that",
-        "`.qs/explain/<prefix>-<N>-<slug>.html`",
+        "`.sph/explain/<prefix>-<N>-<slug>.html`",
         "publish it with the artifact tool when the session has one",
         "ask only those questions again, with their options",
     ):
@@ -45,7 +45,7 @@ def test_the_explaining_page_holds_the_procedure() -> None:
 
 def test_the_docs_say_any_question_can_be_explained() -> None:
     """AC-6 — the review doc says any planner question can be explained; the implement edit scope names
-    `.qs/explain/`."""
+    `.sph/explain/`."""
     review = _doc("adversarial-review.md")
     assert "Any question, at any of these moments, can be explained on request ([explaining.md](explaining.md))" in (
         review
@@ -53,4 +53,4 @@ def test_the_docs_say_any_question_can_be_explained() -> None:
     protocols = _doc("phase-protocols.md")
     implement = protocols[protocols.index("## `implement-task` / `implement-setup-task`") :]
     scope = implement[: implement.index("**Output**")]
-    assert "explanation pages under `.qs/explain/`" in scope
+    assert "explanation pages under `.sph/explain/`" in scope

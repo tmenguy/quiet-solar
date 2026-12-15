@@ -1,14 +1,14 @@
 """The guard of ``project_check``: no unmarked harness test reaches this installation by a path (QS-547 D8).
 
-The harness's code (``scripts/qs/``, ``scripts/worktree-setup.sh``) and its
-tests (``tests/qs/``) leave with the harness; every other file of the real
-repository is this installation. ``tests/qs/_paths.py`` is the one module that
-computes the repository root. Every other module under ``tests/qs`` is parsed
+The harness's code (``SPHarness/scripts/``, ``SPHarness/scripts/worktree-setup.sh``) and its
+tests (``SPHarness/tests/``) leave with the harness; every other file of the real
+repository is this installation. ``SPHarness/tests/_paths.py`` is the one module that
+computes the repository root. Every other module under ``SPHarness/tests`` is parsed
 with ``ast`` and fails on:
 
 1. a bare ``__file__`` (an ``ast.Name``; ``mod.__file__`` and strings do not count);
 2. an import of ``_paths`` in any other form than
-   ``from tests.qs._paths import <names>`` (a ``*`` included);
+   ``from SPHarness.tests._paths import <names>`` (a ``*`` included);
 3. ``PROJECT_ROOT`` imported (under any alias) by a helper (``_*.py``,
    ``conftest.py``) or by a module not marked ``project_check``; and
    ``project_check`` set anywhere but as the module-level ``pytestmark`` of
@@ -22,16 +22,16 @@ with ``ast`` and fails on:
    ``invocation_params``, ``inipath`` or ``invocation_dir``, or ``.path`` /
    ``.fspath`` read on ``request``, ``node`` or ``item`` (``request.node.path``
    included): the test's own file;
-7. a name imported from a ``tests.qs`` module that took it from ``_paths``
+7. a name imported from a ``SPHarness.tests`` module that took it from ``_paths``
    or bound it at module level to an expression using a ``_paths`` name
    (every module imports ``_paths`` directly); and an unmarked module
    importing from a marked one (imports go from a marked ``_project.py``
    sibling to its unmarked twin, never back). Imports count in their
-   absolute (``tests.qs.…``, ``import tests.qs.<x>`` included) and relative
+   absolute (``SPHarness.tests.…``, ``import SPHarness.tests.<x>`` included) and relative
    (``from .x import``) forms.
 
 The guard sees paths, not the working directory: the autouse fixture
-``_working_directory_is_temporary`` of ``tests/qs/conftest.py`` closes that
+``_working_directory_is_temporary`` of ``SPHarness/tests/conftest.py`` closes that
 route (QS-557). An unmarked test runs in a fresh empty directory from
 ``tmp_path_factory``, in no git repository, so a test with no explicit ``cwd``
 (a subprocess, ``git`` without ``-C``) reads no checkout; a test marked
@@ -39,7 +39,7 @@ route (QS-557). An unmarked test runs in a fresh empty directory from
 function scope: module code, collection, and fixtures of a wider scope run in
 the invocation's working directory, the real repository in every gate run.
 
-What it does not cover, and is written down in ``docs/workflow/quality-gate.md``:
+What it does not cover, and is written down in ``SPHarness/docs/quality-gate.md``:
 
 - A script run as a subprocess may find the repository from its own location.
 - A longer expression built from a ``_paths`` name
@@ -61,17 +61,17 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS, HARNESS_TESTS, WORKTREE_SETUP, harness_relative
+from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS, HARNESS_TESTS, WORKTREE_SETUP, harness_relative
 
 # The import resolver of gate_helpers serves the guard too (review F-011); it is imported at collection, before the
-# autouse fixture of conftest.py puts scripts/qs on sys.path (idempotent with the fixture).
+# autouse fixture of conftest.py puts SPHarness/scripts on sys.path (idempotent with the fixture).
 sys.path.insert(0, str(HARNESS_SCRIPTS))
 
 from gate_helpers import import_base as _import_base  # type: ignore[import-not-found]  # noqa: E402
 from gate_helpers import module_files as _module_files  # type: ignore[import-not-found]  # noqa: E402
 
-_PATHS_MODULE = "tests.qs._paths"
-_PACKAGE = "tests.qs"
+_PATHS_MODULE = "SPHarness.tests._paths"
+_PACKAGE = "SPHarness.tests"
 _ROOT_ATTRS = frozenset({"rootpath", "rootdir", "invocation_params", "inipath", "invocation_dir"})
 # A test item's own file: the equivalent of `__file__` (review F-004).
 _ITEM_PATH_ATTRS = frozenset({"path", "fspath"})
@@ -150,7 +150,7 @@ class _Module:
 
 
 def _resolve(root: Path, module: _Module, node: ast.ImportFrom) -> Path | None:
-    """The file under ``root`` that ``node`` imports from: absolute ``tests.qs.<x>`` or relative."""
+    """The file under ``root`` that ``node`` imports from: absolute ``SPHarness.tests.<x>`` or relative."""
     where = _import_base(node, module.path, root, _PACKAGE)
     if where is None or not where[1]:
         return None
@@ -159,7 +159,7 @@ def _resolve(root: Path, module: _Module, node: ast.ImportFrom) -> Path | None:
 
 
 def _imported_submodules(root: Path, module: _Module, node: ast.ImportFrom) -> list[Path]:
-    """``from tests.qs.x import y`` where ``y`` is itself a module: the files it names."""
+    """``from SPHarness.tests.x import y`` where ``y`` is itself a module: the files it names."""
     where = _import_base(node, module.path, root, _PACKAGE)
     if where is None:
         return []
@@ -194,18 +194,20 @@ def _module_offences(root: Path, module: _Module, modules: dict[Path, _Module]) 
     for node in ast.walk(tree):
         # Rule 1.
         if isinstance(node, ast.Name) and node.id == "__file__":
-            found.append((node.lineno, "rule 1: __file__ (import a name from tests.qs._paths)"))
+            found.append((node.lineno, "rule 1: __file__ (import a name from SPHarness.tests._paths)"))
         # Rule 2.
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name.split(".")[-1] == "_paths":
-                    found.append((node.lineno, "rule 2: import _paths only as from tests.qs._paths import <names>"))
+                    found.append(
+                        (node.lineno, "rule 2: import _paths only as from SPHarness.tests._paths import <names>")
+                    )
         if isinstance(node, ast.ImportFrom):
             last = (node.module or "").split(".")[-1]
             direct = node.level == 0 and node.module == _PATHS_MODULE
             star = direct and any(alias.name == "*" for alias in node.names)
             if (last == "_paths" and not direct) or star or any(alias.name == "_paths" for alias in node.names):
-                found.append((node.lineno, "rule 2: import _paths only as from tests.qs._paths import <names>"))
+                found.append((node.lineno, "rule 2: import _paths only as from SPHarness.tests._paths import <names>"))
             # Rule 3: PROJECT_ROOT.
             if direct and any(alias.name == "PROJECT_ROOT" for alias in node.names):
                 if module.helper:
@@ -225,7 +227,7 @@ def _module_offences(root: Path, module: _Module, modules: dict[Path, _Module]) 
                 if keyword.arg == "cwd" and any(
                     isinstance(n, ast.Name) and n.id in names for n in ast.walk(keyword.value)
                 ):
-                    found.append((keyword.value.lineno, "rule 4: a tests.qs._paths name as a working directory"))
+                    found.append((keyword.value.lineno, "rule 4: a SPHarness.tests._paths name as a working directory"))
         if isinstance(node, ast.List | ast.Tuple):
             for before, after in zip(node.elts, node.elts[1:], strict=False):
                 if (
@@ -233,7 +235,7 @@ def _module_offences(root: Path, module: _Module, modules: dict[Path, _Module]) 
                     and before.value == "-C"
                     and any(isinstance(n, ast.Name) and n.id in names for n in ast.walk(after))
                 ):
-                    found.append((after.lineno, "rule 4: a tests.qs._paths name after -C"))
+                    found.append((after.lineno, "rule 4: a SPHarness.tests._paths name after -C"))
         # Rule 5: climbing out of a _paths name.
         if isinstance(node, ast.Name) and node.id in names:
             parent = parents.get(id(node))
@@ -256,7 +258,7 @@ def _module_offences(root: Path, module: _Module, modules: dict[Path, _Module]) 
                     grand = parents.get(id(parent))
                     climbs = isinstance(grand, ast.Attribute) and grand.attr in _PARENT_ATTRS
             if climbs:
-                found.append((node.lineno, "rule 5: climbs out of a tests.qs._paths name"))
+                found.append((node.lineno, "rule 5: climbs out of a SPHarness.tests._paths name"))
         # Rule 6.
         if isinstance(node, ast.Attribute) and node.attr in _ROOT_ATTRS:
             found.append((node.lineno, f"rule 6: reads {node.attr}"))
@@ -271,7 +273,7 @@ def _module_offences(root: Path, module: _Module, modules: dict[Path, _Module]) 
     # Rule 7.
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            # `import tests.qs.<x>`: the module itself, in its absolute form (review F-037).
+            # `import SPHarness.tests.<x>`: the module itself, in its absolute form (review F-037).
             for alias in node.names:
                 names = alias.name.split(".")
                 if names[:2] != _PACKAGE.split(".") or names[-1] == "_paths":
@@ -296,7 +298,10 @@ def _module_offences(root: Path, module: _Module, modules: dict[Path, _Module]) 
                 taken = {alias.name for alias in node.names} & other.exported_paths_names()
                 for name in sorted(taken):
                     found.append(
-                        (node.lineno, f"rule 7: {name} comes from tests.qs._paths through {other.rel}: import it there")
+                        (
+                            node.lineno,
+                            f"rule 7: {name} comes from SPHarness.tests._paths through {other.rel}: import it there",
+                        )
                     )
     return found
 
@@ -318,7 +323,7 @@ def check(root: Path) -> list[str]:
 
 
 def test_the_product_conftest_is_not_loaded(request: pytest.FixtureRequest) -> None:
-    """Every conftest plugin of this run has its file under ``tests/qs``: run with ``--confcutdir=tests/qs``."""
+    """Every conftest plugin of this run has its file under ``SPHarness/tests``: run with ``--confcutdir=SPHarness/tests``."""
     conftests = [
         Path(plugin.__file__).resolve()
         for plugin in request.config.pluginmanager.get_plugins()
@@ -328,7 +333,7 @@ def test_the_product_conftest_is_not_loaded(request: pytest.FixtureRequest) -> N
     outside = [str(path) for path in conftests if not path.is_relative_to(HARNESS_TESTS)]
     assert outside == [], (
         "the harness tests run without the product conftest: run them with "
-        "python scripts/qs/verify.py --quick <paths>, or one with pytest <node id> --confcutdir=tests/qs"
+        "python SPHarness/scripts/verify.py --quick <paths>, or one with pytest <node id> --confcutdir=SPHarness/tests"
     )
 
 
@@ -348,23 +353,23 @@ def test_the_guard_reads_every_module() -> None:
 
 
 def test_harness_relative() -> None:
-    assert harness_relative(HARNESS_SCRIPTS / "x.py") == "scripts/qs/x.py"
-    assert harness_relative(AGENT_TEMPLATES / "a.md.j2") == "scripts/qs/agent_templates/a.md.j2"
-    assert harness_relative(HARNESS_TESTS / "y.py") == "tests/qs/y.py"
-    assert harness_relative(WORKTREE_SETUP) == "scripts/worktree-setup.sh"
+    assert harness_relative(HARNESS_SCRIPTS / "x.py") == "SPHarness/scripts/x.py"
+    assert harness_relative(AGENT_TEMPLATES / "a.md.j2") == "SPHarness/scripts/agent_templates/a.md.j2"
+    assert harness_relative(HARNESS_TESTS / "y.py") == "SPHarness/tests/y.py"
+    assert harness_relative(WORKTREE_SETUP) == "SPHarness/scripts/worktree-setup.sh"
     for outside in (Path("/elsewhere/worktree-setup.sh"), Path(f"{HARNESS_TESTS}x") / "test_x.py"):
         with pytest.raises(ValueError, match="not part of the harness"):
             harness_relative(outside)
 
 
 _MARKED = "import pytest\npytestmark = pytest.mark.project_check\n"
-_IMPORTS = "from tests.qs._paths import HARNESS_SCRIPTS, PROJECT_ROOT\n"
-_SCRIPTS = "from tests.qs._paths import HARNESS_SCRIPTS\n"
+_IMPORTS = "from SPHarness.tests._paths import HARNESS_SCRIPTS, PROJECT_ROOT\n"
+_SCRIPTS = "from SPHarness.tests._paths import HARNESS_SCRIPTS\n"
 
 _OFFENDING = {
     "bare __file__": ("test_a.py", "x = __file__\n", "rule 1"),
-    "aliased PROJECT_ROOT": ("test_a.py", "from tests.qs._paths import PROJECT_ROOT as R\n", "rule 3"),
-    "PROJECT_ROOT in a helper": ("_helper.py", "from tests.qs._paths import PROJECT_ROOT\n", "rule 3"),
+    "aliased PROJECT_ROOT": ("test_a.py", "from SPHarness.tests._paths import PROJECT_ROOT as R\n", "rule 3"),
+    "PROJECT_ROOT in a helper": ("_helper.py", "from SPHarness.tests._paths import PROJECT_ROOT\n", "rule 3"),
     "PROJECT_ROOT in a marked conftest": ("conftest.py", _MARKED + _IMPORTS, "rule 3"),
     "the mark as a decorator": (
         "test_a.py",
@@ -376,10 +381,10 @@ _OFFENDING = {
         "import pytest\n@pytest.mark.project_check\nclass TestX:\n    pass\n",
         "rule 3",
     ),
-    "import tests.qs._paths": ("test_a.py", "import tests.qs._paths\n", "rule 2"),
+    "import SPHarness.tests._paths": ("test_a.py", "import SPHarness.tests._paths\n", "rule 2"),
     "from ._paths": ("test_a.py", "from ._paths import HARNESS_SCRIPTS\n", "rule 2"),
     "from _paths": ("test_a.py", "from _paths import HARNESS_SCRIPTS\n", "rule 2"),
-    "from tests.qs import _paths": ("test_a.py", "from tests.qs import _paths\n", "rule 2"),
+    "from SPHarness.tests import _paths": ("test_a.py", "from SPHarness.tests import _paths\n", "rule 2"),
     "cwd from a _paths name": (
         "test_a.py",
         _SCRIPTS + "import subprocess\ndef f(cwd=None):\n    subprocess.run(['x'], cwd=cwd or str(HARNESS_SCRIPTS))\n",
@@ -399,7 +404,7 @@ _OFFENDING = {
         _SCRIPTS + "from pathlib import Path\nx = Path(HARNESS_SCRIPTS).parent\n",
         "rule 5",
     ),
-    "a star import": ("test_a.py", "from tests.qs._paths import *\nx = PROJECT_ROOT\n", "rule 2"),
+    "a star import": ("test_a.py", "from SPHarness.tests._paths import *\nx = PROJECT_ROOT\n", "rule 2"),
     "request.path": ("test_a.py", "def test_x(request):\n    return request.path.parents[2]\n", "rule 6"),
     "request.node.path": ("test_a.py", "def test_x(request):\n    return request.node.path\n", "rule 6"),
     "request.fspath": ("test_a.py", "def test_x(request):\n    return request.fspath\n", "rule 6"),
@@ -425,7 +430,7 @@ def test_the_guard_sees_what_it_must(tmp_path: Path, name: str, source: str, rul
 
 
 def _tree(tmp_path: Path, files: dict[str, str]) -> Path:
-    """A ``tests/qs``-like root: ``files`` by relative path, each package with its ``__init__.py``."""
+    """A ``SPHarness/tests``-like root: ``files`` by relative path, each package with its ``__init__.py``."""
     for rel, source in files.items():
         path = tmp_path / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -442,13 +447,13 @@ def test_rule_7_sees_an_absolute_import_of_a_reexported_name(tmp_path: Path) -> 
         tmp_path,
         {
             "agents/_rendered.py": _SCRIPTS + "X = HARNESS_SCRIPTS / 'x'\n",
-            "agents/test_a.py": "from tests.qs.agents._rendered import HARNESS_SCRIPTS, X\n",
+            "agents/test_a.py": "from SPHarness.tests.agents._rendered import HARNESS_SCRIPTS, X\n",
         },
     )
     found = check(root)
     assert found == [
-        "agents/test_a.py:1: rule 7: HARNESS_SCRIPTS comes from tests.qs._paths through agents/_rendered.py: import it there",
-        "agents/test_a.py:1: rule 7: X comes from tests.qs._paths through agents/_rendered.py: import it there",
+        "agents/test_a.py:1: rule 7: HARNESS_SCRIPTS comes from SPHarness.tests._paths through agents/_rendered.py: import it there",
+        "agents/test_a.py:1: rule 7: X comes from SPHarness.tests._paths through agents/_rendered.py: import it there",
     ]
 
 
@@ -457,7 +462,7 @@ def test_rule_7_sees_a_relative_import_of_a_reexported_name(tmp_path: Path) -> N
         tmp_path, {"docs/test_b.py": _SCRIPTS + "R = HARNESS_SCRIPTS\n", "docs/test_c.py": "from .test_b import R\n"}
     )
     assert check(root) == [
-        "docs/test_c.py:1: rule 7: R comes from tests.qs._paths through docs/test_b.py: import it there"
+        "docs/test_c.py:1: rule 7: R comes from SPHarness.tests._paths through docs/test_b.py: import it there"
     ]
 
 
@@ -466,22 +471,22 @@ def test_rule_7_sees_an_unmarked_module_importing_from_a_marked_one(tmp_path: Pa
         tmp_path,
         {
             "test_x_project.py": _MARKED
-            + "from tests.qs._paths import PROJECT_ROOT\ndef read():\n    return PROJECT_ROOT\n",
-            "test_x.py": "from tests.qs.test_x_project import read\n",
+            + "from SPHarness.tests._paths import PROJECT_ROOT\ndef read():\n    return PROJECT_ROOT\n",
+            "test_x.py": "from SPHarness.tests.test_x_project import read\n",
         },
     )
     assert check(root) == ["test_x.py:1: rule 7: an unmarked module imports from test_x_project.py, marked"]
 
 
 def test_rule_7_sees_a_plain_import_of_a_marked_module(tmp_path: Path) -> None:
-    """Review F-037: `import tests.qs.<x>` is the absolute form too."""
+    """Review F-037: `import SPHarness.tests.<x>` is the absolute form too."""
     root = _tree(
         tmp_path,
         {
             "test_x_project.py": _MARKED
-            + "from tests.qs._paths import PROJECT_ROOT\ndef read():\n    return PROJECT_ROOT\n",
-            "test_x.py": "import tests.qs.test_x_project as p\nx = p.read()\n",
-            "agents/test_y.py": "import tests.qs.test_x_project\n",
+            + "from SPHarness.tests._paths import PROJECT_ROOT\ndef read():\n    return PROJECT_ROOT\n",
+            "test_x.py": "import SPHarness.tests.test_x_project as p\nx = p.read()\n",
+            "agents/test_y.py": "import SPHarness.tests.test_x_project\n",
         },
     )
     assert check(root) == [
@@ -491,12 +496,12 @@ def test_rule_7_sees_a_plain_import_of_a_marked_module(tmp_path: Path) -> None:
 
 
 def test_a_plain_import_of_an_unmarked_module_passes(tmp_path: Path) -> None:
-    root = _tree(tmp_path, {"test_a.py": "X = 1\n", "test_b.py": "import tests.qs.test_a\n"})
+    root = _tree(tmp_path, {"test_a.py": "X = 1\n", "test_b.py": "import SPHarness.tests.test_a\n"})
     assert check(root) == []
 
 
 def test_rule_7_sees_a_module_imported_from_its_package(tmp_path: Path) -> None:
-    root = _tree(tmp_path, {"test_x_project.py": _MARKED, "test_x.py": "from tests.qs import test_x_project\n"})
+    root = _tree(tmp_path, {"test_x_project.py": _MARKED, "test_x.py": "from SPHarness.tests import test_x_project\n"})
     assert check(root) == ["test_x.py:1: rule 7: an unmarked module imports from test_x_project.py, marked"]
 
 
@@ -519,7 +524,7 @@ _PASSING = {
     ),
     "the mark in a list": (
         "test_a.py",
-        "import pytest\nfrom tests.qs._paths import PROJECT_ROOT\n"
+        "import pytest\nfrom SPHarness.tests._paths import PROJECT_ROOT\n"
         + "pytestmark = [pytest.mark.real_task_names, pytest.mark.project_check]\n",
     ),
     "a path attribute of something else": (
@@ -544,7 +549,7 @@ def test_a_marked_sibling_may_import_from_its_unmarked_twin(tmp_path: Path) -> N
         tmp_path,
         {
             "test_x.py": "import re\nPATTERN = re.compile('x')\ndef helper():\n    return 1\n",
-            "test_x_project.py": _MARKED + "from tests.qs.test_x import PATTERN, helper\n",
+            "test_x_project.py": _MARKED + "from SPHarness.tests.test_x import PATTERN, helper\n",
             "_helper.py": _SCRIPTS + "Y = HARNESS_SCRIPTS\n",
         },
     )

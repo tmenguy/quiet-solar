@@ -3,14 +3,14 @@
 
 Usage::
 
-    python scripts/qs/sweep_sessions.py
+    python SPHarness/scripts/sweep_sessions.py
 
 No argument: it sweeps the repository of the current directory, whose
 main checkout is the parent of its git common dir. A ghost is a
 background session named ``<prefix>_<N> <phase word> …`` whose directory is
 named ``<prefix>_<N>``, no longer exists, and sits in the default worktrees
 directory or in the one the project settings give now
-(``docs/workflow/settings.md``); the session this command runs in
+(``SPHarness/docs/settings.md``); the session this command runs in
 is never one. Each ghost is removed (``claude rm``) and leaves its
 task's record. The notices of the sessions the archive guard found
 archived (``session_guard.py``) are printed once. The setup, the

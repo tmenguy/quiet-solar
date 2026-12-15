@@ -1,7 +1,7 @@
-"""Tests for ``scripts/qs/project_settings.py`` (QS-514): the project's settings, ``.qs/settings.json``.
+"""Tests for ``SPHarness/scripts/project_settings.py`` (QS-514): the project's settings, ``.sph/settings.json``.
 
 The settings are read in a temporary main checkout. The git calls of
-``unignored_problem`` run in ``git_main`` (``tests/qs/conftest.py``), under an
+``unignored_problem`` run in ``git_main`` (``SPHarness/tests/conftest.py``), under an
 isolated git configuration: the developer's global excludes are never read
 (finding F11 of QS-311).
 """
@@ -16,8 +16,8 @@ from typing import Any
 
 import pytest
 
-from tests.qs._sample import SAMPLE_NAMES
-from tests.qs.conftest import write_settings, write_step
+from SPHarness.tests._sample import SAMPLE_NAMES
+from SPHarness.tests.conftest import write_settings, write_step
 
 
 def _ps() -> Any:
@@ -148,7 +148,7 @@ def test_bad_settings_name_the_file(main: Path, name: str, content: Any, what: s
 
 def test_a_settings_path_that_cannot_be_read_names_the_file(main: Path) -> None:
     ps = _ps()
-    path = main / ".qs" / "settings.json"
+    path = main / ".sph" / "settings.json"
     path.mkdir(parents=True)
     with pytest.raises(ps.SettingsError) as exc:
         ps.load(main)
@@ -394,7 +394,7 @@ def test_an_unusable_tracked_file_names_it(main: Path, content: Any) -> None:
 
 def test_a_tracked_path_that_cannot_be_read_names_it(main: Path) -> None:
     ps = _ps()
-    path = main / ".qs" / "settings.json"
+    path = main / ".sph" / "settings.json"
     path.mkdir(parents=True)
     with pytest.raises(ps.SettingsError) as exc:
         ps.project_prefix(main)
@@ -441,7 +441,7 @@ def test_the_key_in_the_local_file_names_it(main: Path, value: Any, tracked: Any
     with pytest.raises(ps.SettingsError) as exc:
         ps.project_prefix(main)
     assert str(exc.value).startswith(str(path))
-    assert ".qs/settings.json" in str(exc.value)
+    assert ".sph/settings.json" in str(exc.value)
 
 
 def test_the_tracked_file_is_named_first(main: Path) -> None:
@@ -473,7 +473,7 @@ def test_an_unusable_local_file_does_not_stop_the_prefix(main: Path, content: An
 
 def test_a_local_path_that_cannot_be_read_does_not_stop_the_prefix(main: Path) -> None:
     write_settings(main, {"project_prefix": "ZZ"})
-    (main / ".qs" / "settings.local.json").mkdir()
+    (main / ".sph" / "settings.local.json").mkdir()
     assert _ps().project_prefix(main) == "ZZ"
 
 
@@ -777,7 +777,7 @@ def test_the_base_in_the_local_file_names_it(main: Path, value: Any, tracked: An
     with pytest.raises(ps.SettingsError) as exc:
         ps.base_branch(main)
     assert str(exc.value).startswith(str(path))
-    assert ".qs/settings.json" in str(exc.value)
+    assert ".sph/settings.json" in str(exc.value)
 
 
 def test_a_bad_tracked_base_is_named_before_the_local_file(main: Path) -> None:
@@ -987,7 +987,7 @@ def test_a_step_in_the_local_file_names_it(main: Path, key: str, value: Any, tra
     with pytest.raises(ps.SettingsError) as exc:
         getattr(ps, key)(main)
     assert str(exc.value).startswith(str(path))
-    assert ".qs/settings.json" in str(exc.value)
+    assert ".sph/settings.json" in str(exc.value)
 
 
 @pytest.mark.parametrize("key", STEP_KEYS)

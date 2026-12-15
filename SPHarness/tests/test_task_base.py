@@ -1,6 +1,6 @@
-"""Tests for ``scripts/qs/task_base.py`` (QS-540): a task's base branch.
+"""Tests for ``SPHarness/scripts/task_base.py`` (QS-540): a task's base branch.
 
-The names are the sample project's (``tests/qs/_sample.py``); the origin
+The names are the sample project's (``SPHarness/tests/_sample.py``); the origin
 checks run on its real bare origin and clone; the ``gh`` calls go to a fake
 ``utils.run_gh``.
 """
@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_PREFIX, make_sample
-from tests.qs.conftest import write_settings
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_PREFIX, make_sample
+from SPHarness.tests.conftest import write_settings
 
 
 def _tb() -> Any:

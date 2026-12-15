@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._sample import (
+from SPHarness.tests._sample import (
     SAMPLE_BASE,
     SAMPLE_NAMES,
     SAMPLE_PREFIX,
@@ -50,8 +50,8 @@ def test_the_main_checkout_tracks_the_base_and_is_clean(sample: Sample) -> None:
 
 def test_the_tracked_files_are_there(sample: Sample) -> None:
     tracked = set(_git(sample, "ls-files").splitlines())
-    assert {".qs/settings.json", "src/sample/__init__.py", "README.md"} <= tracked
-    assert json.loads((sample.main / ".qs" / "settings.json").read_text(encoding="utf-8")) == SAMPLE_SETTINGS
+    assert {".sph/settings.json", "src/sample/__init__.py", "README.md"} <= tracked
+    assert json.loads((sample.main / ".sph" / "settings.json").read_text(encoding="utf-8")) == SAMPLE_SETTINGS
 
 
 def test_project_settings_reads_the_sample(sample: Sample) -> None:

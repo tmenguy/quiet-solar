@@ -1,18 +1,18 @@
 """This installation's review doc states the finding rule once, and the replaced rules are gone (QS-560).
 
-Split from ``test_finding_rule.py``: these tests read ``docs/workflow/``.
+Split from ``test_finding_rule.py``: these tests read ``SPHarness/docs/``.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from tests.qs._paths import PROJECT_ROOT
-from tests.qs.agents._rendered import collapsed
+from SPHarness.tests._paths import PROJECT_ROOT
+from SPHarness.tests.agents._rendered import collapsed
 
 pytestmark = pytest.mark.project_check
 
-WORKFLOW = PROJECT_ROOT / "docs" / "workflow"
+WORKFLOW = PROJECT_ROOT / "SPHarness" / "docs"
 
 
 def test_the_review_doc_states_the_rules_once() -> None:

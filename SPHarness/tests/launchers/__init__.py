@@ -1,1 +1,1 @@
-"""Tests for scripts/qs/launchers/ and scripts/qs/next_step.py."""
+"""Tests for SPHarness/scripts/launchers/ and SPHarness/scripts/next_step.py."""

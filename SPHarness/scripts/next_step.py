@@ -8,7 +8,7 @@ then starts the next phase's session in the background and records it
 
 Usage::
 
-    python scripts/qs/next_step.py \\
+    python SPHarness/scripts/next_step.py \\
         --next-cmd "/create-plan" \\
         --work-dir /path/to/worktree \\
         --issue 42 \\
@@ -99,7 +99,9 @@ def main() -> None:
     # failure must never break a handoff (the payload's
     # `phase_agent_pinned: false` is the second signal). The import is
     # function-local so a missing ``jinja2`` is caught here as ``ImportError``.
-    _render_warn = f"warning: agent render failed; run python scripts/qs/render_agents.py --work-dir {args.work_dir}"
+    _render_warn = (
+        f"warning: agent render failed; run python SPHarness/scripts/render_agents.py --work-dir {args.work_dir}"
+    )
     # The lane selects the planning orchestrators' model class, hence the
     # pinned effortLevel and ``phase_model``. Bound before the ``try``: when
     # the render raises, the handoff falls back to the no-lane row, and the
@@ -114,12 +116,12 @@ def main() -> None:
         if render_context["facts_state"] == "unbound":
             print(
                 "warning: agent render is task-agnostic (branch does not "
-                f"resolve to a {names.branch('<N>')} issue); run python scripts/qs/context.py",
+                f"resolve to a {names.branch('<N>')} issue); run python SPHarness/scripts/context.py",
                 file=sys.stderr,
             )
         elif render_context["facts_state"] == "lookup_failed":
             print(
-                "warning: agent render proceeded with lookup_failed task facts; run python scripts/qs/context.py",
+                "warning: agent render proceeded with lookup_failed task facts; run python SPHarness/scripts/context.py",
                 file=sys.stderr,
             )
     except ImportError as exc:

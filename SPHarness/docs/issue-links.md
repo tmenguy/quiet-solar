@@ -2,7 +2,7 @@
 
 Read this when you file an issue from a task, record a discovery, or need
 to know what blocks an issue. Splitting a task into slices is in
-`docs/workflow/split.md`.
+`SPHarness/docs/split.md`.
 
 ## The two links
 
@@ -24,17 +24,17 @@ summary or the `is:blocked` search, which lag after a write.
 
 ## Commands
 
-- `python scripts/qs/create_issue.py --title … --body … --labels …
+- `python SPHarness/scripts/create_issue.py --title … --body … --labels …
   --parent <N> [--blocked-by <M>]` files an issue and links it in the same
   command. Exit 3: the issue exists but a link failed; retry with
   `issue_links.py add`.
-- `python scripts/qs/issue_links.py add --issue <N> [--parent <P>]
+- `python SPHarness/scripts/issue_links.py add --issue <N> [--parent <P>]
   [--blocked-by <M>]` adds links; `remove --issue <N> --blocked-by <M>`
   removes "blocked by" links. It is the only writer of links.
-- `python scripts/qs/context.py` reports the current task's `parent`,
+- `python SPHarness/scripts/context.py` reports the current task's `parent`,
   `parent_story`, `open_blockers` and `links_state` (`github`, or
   `unknown` when the links could not be read).
-- `python scripts/qs/issue_links.py strip-text-copy --issue <N>` prints
+- `python SPHarness/scripts/issue_links.py strip-text-copy --issue <N>` prints
   the obsolete `qs-links` block an old issue may carry in its body;
   `--apply` removes it. Nothing reads that block.
 
@@ -78,9 +78,9 @@ are `unknown`.
 
 ## Choosing what to start
 
-- `python scripts/qs/what_next.py` reads the whole graph: first the
+- `python SPHarness/scripts/what_next.py` reads the whole graph: first the
   issues a closed blocker freed, most recently freed first, then the five
-  most recent issues that never had a blocker. `/what-next` prints that
+  most recent issues that never had a blocker. `/sph-what-next` prints that
   table and starts nothing.
 - `setup_task.py --auto` sets up its pick: the most recently unblocked
   issue that is not in progress, has no abandoned blocker and declares

@@ -1,8 +1,8 @@
 """The guard of the base branch's literals (QS-540 D8, AC-8).
 
-``main`` and ``master`` are written in ``scripts/qs/project_settings.py`` only
+``main`` and ``master`` are written in ``SPHarness/scripts/project_settings.py`` only
 (``DEFAULT_BASE_BRANCH``, ``ALWAYS_PROTECTED``): no other script under
-``scripts/qs/``, no agent template and not ``scripts/worktree-setup.sh`` hands them to git or ``gh``.
+``SPHarness/scripts/``, no agent template and not ``SPHarness/scripts/worktree-setup.sh`` hands them to git or ``gh``.
 They take the task's base from ``task_base.py`` or the render variables
 ``base_branch`` / ``base_ref``.
 
@@ -20,8 +20,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS, WORKTREE_SETUP, harness_relative
-from tests.qs._sample import SAMPLE_PREFIX
+from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS, WORKTREE_SETUP, harness_relative
+from SPHarness.tests._sample import SAMPLE_PREFIX
 
 EXEMPT = ("project_settings.py",)
 
@@ -70,12 +70,12 @@ def test_the_tree_names_no_base_branch() -> None:
 
 def test_the_guard_reads_what_it_must() -> None:
     files = {harness_relative(path) for path, _ in guarded()}
-    assert {"scripts/qs/verify.py", "scripts/qs/change_set.py"} <= files
-    assert "scripts/qs/launchers/claude.py" in files
-    assert "scripts/qs/agent_templates/_implement.md.j2" in files
-    assert "scripts/worktree-setup.sh" in files
-    assert "scripts/qs/release.py" in files  # QS-579 AC-11: no longer exempt
-    assert "scripts/qs/project_settings.py" not in files
+    assert {"SPHarness/scripts/verify.py", "SPHarness/scripts/change_set.py"} <= files
+    assert "SPHarness/scripts/launchers/claude.py" in files
+    assert "SPHarness/scripts/agent_templates/_implement.md.j2" in files
+    assert "SPHarness/scripts/worktree-setup.sh" in files
+    assert "SPHarness/scripts/release.py" in files  # QS-579 AC-11: no longer exempt
+    assert "SPHarness/scripts/project_settings.py" not in files
 
 
 @pytest.mark.parametrize(

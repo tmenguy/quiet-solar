@@ -1,4 +1,4 @@
-"""Tests for ``scripts/qs/launchers/claude.py`` ``build_payload``.
+"""Tests for ``SPHarness/scripts/launchers/claude.py`` ``build_payload``.
 
 The phase pin, the CLI floor warning, and (QS-466) the launch of the next
 phase's session and its record. No test starts a real session: the
@@ -16,17 +16,17 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._sample import Sample, make_sample
+from SPHarness.tests._sample import Sample, make_sample
 
 
 def test_build_payload_resolves_bare_and_slash_phase_to_the_same_agent() -> None:
-    """Both forms of ``next_cmd`` give ``qs-create-plan``; the manual command names it."""
+    """Both forms of ``next_cmd`` give ``sph-create-plan``; the manual command names it."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     bare = claude_launcher.build_payload("/tmp/work", 42, "Fix bug", next_cmd="create-plan")
     slash = claude_launcher.build_payload("/tmp/work", 42, "Fix bug", next_cmd="/create-plan")
-    assert bare["agent"] == slash["agent"] == "qs-create-plan"
-    assert "--agent qs-create-plan" in bare["message"]
+    assert bare["agent"] == slash["agent"] == "sph-create-plan"
+    assert "--agent sph-create-plan" in bare["message"]
     # The slash form is turned into the phase name once (first prompt, title).
     assert bare["message"] == slash["message"]
     assert "'Start the create-plan phase.'" in slash["message"]
@@ -58,12 +58,12 @@ def test_launch_argv_has_no_model_and_no_permission_flag() -> None:
     """QS-466 C1: the exact argv; no ``--model``, ``--permission-mode`` or skip flag."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    argv = claude_launcher.launch_argv("qs-implement-task", "SMP_1 implem a b", "/implement-task")
+    argv = claude_launcher.launch_argv("sph-implement-task", "SMP_1 implem a b", "/implement-task")
     assert argv == [
         "claude",
         "--bg",
         "--agent",
-        "qs-implement-task",
+        "sph-implement-task",
         "-n",
         "SMP_1 implem a b",
         "--remote-control",
@@ -77,7 +77,7 @@ def test_manual_command_quotes_every_part() -> None:
 
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    argv = claude_launcher.launch_argv("qs-test agent's-name", "SMP_1 plan it's", "create-plan")
+    argv = claude_launcher.launch_argv("sph-test agent's-name", "SMP_1 plan it's", "create-plan")
     line = claude_launcher.manual_command("/tmp/a dir", argv)
     assert line.startswith("cd '/tmp/a dir' && claude --bg")
     assert shlex.split(line) == ["cd", "/tmp/a dir", "&&", *argv]
@@ -115,7 +115,7 @@ def test_claude_build_payload_rejects_invalid_next_cmd(bad_next_cmd: str) -> Non
 # --------------------------------------------------------------------------- #
 # QS-311 AC2 — the per-worktree GUI phase pin.
 #
-# ``build_payload`` writes ``{"agent": "qs-<phase>"}`` into
+# ``build_payload`` writes ``{"agent": "sph-<phase>"}`` into
 # ``<work_dir>/.claude/settings.local.json`` so a Claude Code **GUI**
 # session opened on the worktree boots as the phase orchestrator (the GUI
 # has no ``--agent`` flag). The write is guarded, in this order:
@@ -154,7 +154,7 @@ def in_sample(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Monk
     return sample
 
 
-def _fake_worktree(tmp_path: Path, agent: str = "qs-create-plan") -> Path:
+def _fake_worktree(tmp_path: Path, agent: str = "sph-create-plan") -> Path:
     """Return ``tmp_path`` prepared as a linked worktree holding ``<agent>.md``.
 
     A *linked* git worktree's ``.git`` is a FILE containing a ``gitdir:``
@@ -191,8 +191,8 @@ def test_writes_agent_key_into_new_settings_file(tmp_path: Path) -> None:
         next_cmd="create-plan",
     )
 
-    assert payload["agent"] == "qs-create-plan"
-    assert _settings(work_dir) == {"agent": "qs-create-plan", "effortLevel": "high"}
+    assert payload["agent"] == "sph-create-plan"
+    assert _settings(work_dir) == {"agent": "sph-create-plan", "effortLevel": "high"}
     # The atomic-write temp sibling must not survive the call. The name
     # carries the writer's PID (review-fix #01 N5), so glob for it.
     assert _tmp_siblings(work_dir) == []
@@ -219,7 +219,7 @@ def test_merges_and_preserves_existing_keys(tmp_path: Path) -> None:
     assert _settings(work_dir) == {
         "permissions": {"allow": ["Bash(git status)"]},
         "model": "opus",
-        "agent": "qs-create-plan",
+        "agent": "sph-create-plan",
         "effortLevel": "high",
     }
 
@@ -231,7 +231,7 @@ def test_replaces_pre_existing_agent_value(tmp_path: Path) -> None:
 
     work_dir = _fake_worktree(tmp_path)
     (work_dir / SETTINGS_REL).write_text(
-        json.dumps({"agent": "qs-implement-task"}),
+        json.dumps({"agent": "sph-implement-task"}),
         encoding="utf-8",
     )
 
@@ -242,7 +242,7 @@ def test_replaces_pre_existing_agent_value(tmp_path: Path) -> None:
         next_cmd="create-plan",
     )
 
-    assert _settings(work_dir) == {"agent": "qs-create-plan", "effortLevel": "high"}
+    assert _settings(work_dir) == {"agent": "sph-create-plan", "effortLevel": "high"}
 
 
 def test_skips_when_destination_is_main_checkout(
@@ -263,7 +263,7 @@ def test_skips_when_destination_is_main_checkout(
         next_cmd="create-plan",
     )
 
-    assert payload["agent"] == "qs-create-plan"
+    assert payload["agent"] == "sph-create-plan"
     assert not (work_dir / SETTINGS_REL).exists()
 
 
@@ -283,7 +283,7 @@ def test_skips_when_agent_file_absent(tmp_path: Path) -> None:
         next_cmd="create-plan",
     )
 
-    assert payload["agent"] == "qs-create-plan"
+    assert payload["agent"] == "sph-create-plan"
     assert not (tmp_path / SETTINGS_REL).exists()
 
 
@@ -314,7 +314,7 @@ def test_skips_without_invoking_git_when_agent_file_absent(
         next_cmd="create-plan",
     )
 
-    assert payload["agent"] == "qs-create-plan"
+    assert payload["agent"] == "sph-create-plan"
     assert not (tmp_path / SETTINGS_REL).exists()
 
 
@@ -411,7 +411,7 @@ def test_bom_prefixed_settings_are_parsed_and_merged(
     assert payload["phase_agent_pinned"] is True
     assert _settings(work_dir) == {
         "model": "opus",
-        "agent": "qs-create-plan",
+        "agent": "sph-create-plan",
         "effortLevel": "high",
     }
     assert "warning:" not in capsys.readouterr().err
@@ -541,7 +541,7 @@ def test_second_write_is_byte_identical(tmp_path: Path) -> None:
 
     assert first == second
     # Pin the on-disk format: 2-space indent + trailing newline.
-    assert first.decode("utf-8") == (json.dumps({"agent": "qs-create-plan", "effortLevel": "high"}, indent=2) + "\n")
+    assert first.decode("utf-8") == (json.dumps({"agent": "sph-create-plan", "effortLevel": "high"}, indent=2) + "\n")
 
 
 def test_no_write_for_non_worktree_path(tmp_path: Path) -> None:
@@ -549,13 +549,13 @@ def test_no_write_for_non_worktree_path(tmp_path: Path) -> None:
 
     ``/tmp/work`` is the path this module's tests passed before QS-311.
     Both guards reject it — there is no
-    ``.claude/agents/qs-create-plan.md`` there (guard 1) and no ``.git``
+    ``.claude/agents/sph-create-plan.md`` there (guard 1) and no ``.git``
     *file* either (guard 2) — which is why AC4 holds with zero edits to
     those tests.
 
     Review-fix #03 C5: the assertion runs against a ``tmp_path`` stand-in
     rather than the real global ``/tmp/work``. A leftover
-    ``/tmp/work/.claude/agents/qs-create-plan.md`` on any machine — this
+    ``/tmp/work/.claude/agents/sph-create-plan.md`` on any machine — this
     module's own earlier runs could not create one, but a developer
     experimenting could — would have satisfied guard 1 and failed the test
     for a reason that has nothing to do with the invariant.
@@ -661,7 +661,7 @@ def test_warns_on_stderr_when_agent_file_absent(
     captured = capsys.readouterr()
     assert captured.out == "", f"unexpected stdout output: {captured.out!r}"
     assert "warning:" in captured.err
-    assert "qs-create-plan" in captured.err
+    assert "sph-create-plan" in captured.err
 
 
 @pytest.mark.usefixtures("in_sample")
@@ -743,7 +743,7 @@ def test_unlink_failure_does_not_break_handoff(
     )
 
     assert payload["phase_agent_pinned"] is True
-    assert _settings(work_dir) == {"agent": "qs-create-plan", "effortLevel": "high"}
+    assert _settings(work_dir) == {"agent": "sph-create-plan", "effortLevel": "high"}
 
 
 @pytest.mark.usefixtures("in_sample")
@@ -839,7 +839,7 @@ def test_reread_before_replace_preserves_late_key(
     assert _settings(work_dir) == {
         "model": "opus",
         "permissions": {"allow": ["Bash(ls)"]},
-        "agent": "qs-create-plan",
+        "agent": "sph-create-plan",
         "effortLevel": "high",
     }
 
@@ -1059,7 +1059,7 @@ def test_symlinked_claude_dir_is_refused(
     # guard 1 is satisfied through the link.
     shared = tmp_path / "main-checkout" / ".claude"
     (shared / "agents").mkdir(parents=True)
-    (shared / "agents" / "qs-create-plan.md").write_text("# stub\n")
+    (shared / "agents" / "sph-create-plan.md").write_text("# stub\n")
     existing = json.dumps({"permissions": {"allow": ["Bash(git status)"]}})
     (shared / "settings.local.json").write_text(existing, encoding="utf-8")
 
@@ -1155,7 +1155,7 @@ def test_published_pin_carries_the_target_mode(tmp_path: Path) -> None:
     # NEW file rather than of an untouched original.
     assert _settings(work_dir) == {
         "env": {"TOKEN": "s3cr"},
-        "agent": "qs-create-plan",
+        "agent": "sph-create-plan",
         "effortLevel": "high",
     }
 
@@ -1198,7 +1198,7 @@ def test_mode_failure_still_publishes_the_pin(
     assert payload["phase_agent_pinned"] is True
     assert _settings(work_dir) == {
         "model": "opus",
-        "agent": "qs-create-plan",
+        "agent": "sph-create-plan",
         "effortLevel": "high",
     }
     # Review-fix #06 F2: the degrade must be OBSERVABLE. Silence here is
@@ -1259,7 +1259,7 @@ def test_late_non_object_keeps_the_first_render(
     # The first render stands: the list is discarded, not merged onto.
     assert _settings(work_dir) == {
         "model": "opus",
-        "agent": "qs-create-plan",
+        "agent": "sph-create-plan",
         "effortLevel": "high",
     }
 
@@ -1305,7 +1305,7 @@ def test_guard_two_rejects_when_agent_file_present_but_no_git(
 
     work_dir = _fake_worktree(tmp_path)
     (work_dir / ".git").unlink()
-    assert (work_dir / ".claude" / "agents" / "qs-create-plan.md").is_file()
+    assert (work_dir / ".claude" / "agents" / "sph-create-plan.md").is_file()
 
     payload = claude_launcher.build_payload(
         str(work_dir),
@@ -1337,7 +1337,7 @@ def test_pin_carries_effort_level_for_create_plan(tmp_path: Path, lane: str | No
         next_cmd="create-plan",
         lane=lane,
     )
-    assert _settings(work_dir) == {"agent": "qs-create-plan", "effortLevel": "high"}
+    assert _settings(work_dir) == {"agent": "sph-create-plan", "effortLevel": "high"}
 
 
 @pytest.mark.usefixtures("in_sample")
@@ -1347,13 +1347,13 @@ def test_fast_phase_drops_stale_effort_level(tmp_path: Path, lane: str | None) -
     while foreign keys — including the user's own ``model`` — survive."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    work_dir = _fake_worktree(tmp_path, agent="qs-finish-task")
+    work_dir = _fake_worktree(tmp_path, agent="sph-finish-task")
     (work_dir / SETTINGS_REL).write_text(
         json.dumps(
             {
                 "permissions": {"allow": ["Bash(ls)"]},
                 "model": "fable",
-                "agent": "qs-implement-task",
+                "agent": "sph-implement-task",
                 "effortLevel": "medium",
             },
         ),
@@ -1370,7 +1370,7 @@ def test_fast_phase_drops_stale_effort_level(tmp_path: Path, lane: str | None) -
     assert _settings(work_dir) == {
         "permissions": {"allow": ["Bash(ls)"]},
         "model": "fable",
-        "agent": "qs-finish-task",
+        "agent": "sph-finish-task",
     }
 
 
@@ -1379,9 +1379,9 @@ def test_fast_phase_without_prior_effort_level(tmp_path: Path) -> None:
     """Removing an absent ``effortLevel`` is a no-op, not an error."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    work_dir = _fake_worktree(tmp_path, agent="qs-finish-task")
+    work_dir = _fake_worktree(tmp_path, agent="sph-finish-task")
     claude_launcher.build_payload(str(work_dir), 358, "Title", next_cmd="finish-task")
-    assert _settings(work_dir) == {"agent": "qs-finish-task"}
+    assert _settings(work_dir) == {"agent": "sph-finish-task"}
 
 
 # --------------------------------------------------------------------------- #
@@ -1469,7 +1469,7 @@ def test_phase_model_emitted_when_pin_succeeds(tmp_path: Path) -> None:
     """`phase_model` is present alongside a successful pin (`phase_agent_pinned` True)."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    work_dir = _fake_worktree(tmp_path, agent="qs-create-plan")
+    work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
     payload = claude_launcher.build_payload(
         str(work_dir),
         367,
@@ -1485,13 +1485,13 @@ def test_phase_model_emitted_when_pin_succeeds(tmp_path: Path) -> None:
 def test_phase_model_emitted_when_pin_skipped(tmp_path: Path) -> None:
     """`phase_model` is present even when the pin is skipped (`phase_agent_pinned` False).
 
-    The worktree stubs ``qs-create-plan.md`` only, so a handoff to
-    ``implement-task`` finds no ``qs-implement-task.md`` and guard 1 skips
+    The worktree stubs ``sph-create-plan.md`` only, so a handoff to
+    ``implement-task`` finds no ``sph-implement-task.md`` and guard 1 skips
     the pin — the payload must still name the model.
     """
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    work_dir = _fake_worktree(tmp_path, agent="qs-create-plan")
+    work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
     payload = claude_launcher.build_payload(
         str(work_dir),
         367,
@@ -1700,7 +1700,7 @@ def test_build_payload_warns_on_old_cli(
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     recorded = _patch_claude_version(monkeypatch, _FakeProc("2.1.278 (Claude Code)"))
-    work_dir = _fake_worktree(tmp_path, agent="qs-create-plan")
+    work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
     payload = claude_launcher.build_payload(
         str(work_dir),
         367,
@@ -1720,7 +1720,7 @@ def test_build_payload_warns_on_old_cli(
     assert recorded["errors"] == "replace"
     # Payload is intact — the guard neither blocks nor alters it.
     assert payload["phase_model"] == _model("frontier")
-    assert payload["agent"] == "qs-create-plan"
+    assert payload["agent"] == "sph-create-plan"
     assert payload["phase_agent_pinned"] is True
 
 
@@ -1735,7 +1735,7 @@ def test_build_payload_silent_when_cli_missing(
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     recorded = _patch_claude_version(monkeypatch, FileNotFoundError("claude"))
-    work_dir = _fake_worktree(tmp_path, agent="qs-create-plan")
+    work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
     payload = claude_launcher.build_payload(
         str(work_dir),
         367,
@@ -1766,7 +1766,7 @@ def test_build_payload_silent_on_cli_timeout(
         monkeypatch,
         subprocess.TimeoutExpired(cmd="claude", timeout=5),
     )
-    work_dir = _fake_worktree(tmp_path, agent="qs-create-plan")
+    work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
     payload = claude_launcher.build_payload(
         str(work_dir),
         367,
@@ -1800,7 +1800,7 @@ def test_build_payload_silent_on_unicode_decode_error(
         monkeypatch,
         UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte"),
     )
-    work_dir = _fake_worktree(tmp_path, agent="qs-create-plan")
+    work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
     payload = claude_launcher.build_payload(
         str(work_dir),
         367,
@@ -1834,7 +1834,7 @@ def test_build_payload_silent_on_unhelpful_cli(
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     recorded = _patch_claude_version(monkeypatch, result)
-    work_dir = _fake_worktree(tmp_path, agent="qs-create-plan")
+    work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
     payload = claude_launcher.build_payload(
         str(work_dir),
         367,
@@ -1859,7 +1859,7 @@ def test_build_payload_reads_stderr_version(
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     _patch_claude_version(monkeypatch, _FakeProc("", stderr="2.1.278 (Claude Code)"))
-    work_dir = _fake_worktree(tmp_path, agent="qs-create-plan")
+    work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
     claude_launcher.build_payload(
         str(work_dir),
         367,
@@ -1890,7 +1890,7 @@ def test_build_payload_scans_stderr_behind_nonempty_stdout(
         monkeypatch,
         _FakeProc("Update available\n", stderr="2.1.278 (Claude Code)"),
     )
-    work_dir = _fake_worktree(tmp_path, agent="qs-create-plan")
+    work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
     claude_launcher.build_payload(
         str(work_dir),
         367,
@@ -1919,7 +1919,7 @@ def test_unknown_next_cmd_raises_before_floor_guard(
         monkeypatch,
         AssertionError("floor guard must not run before phase resolves"),
     )
-    work_dir = _fake_worktree(tmp_path, agent="qs-create-plan")
+    work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
     with pytest.raises(ValueError):
         claude_launcher.build_payload(
             str(work_dir),
@@ -1944,7 +1944,7 @@ def test_old_cli_payload_equals_stubbed_payload(
     """N6: the warning touches stderr only — the full payload dict is identical."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    work_dir = _fake_worktree(tmp_path, agent="qs-create-plan")
+    work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
 
     _patch_claude_version(monkeypatch, _FakeProc("2.1.278 (Claude Code)"))
     warned = claude_launcher.build_payload(
@@ -1988,7 +1988,7 @@ def test_autouse_guard_prevents_claude_subprocess(
         monkeypatch,
         AssertionError("claude --version must not be called"),
     )
-    work_dir = _fake_worktree(tmp_path, agent="qs-create-plan")
+    work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
     (work_dir / SETTINGS_REL).write_text('\ufeff{"model": "opus"}', encoding="utf-8")
 
     payload = claude_launcher.build_payload(
@@ -2086,7 +2086,7 @@ def test_launch_runs_the_background_command_in_the_work_dir(
         "claude",
         "--bg",
         "--agent",
-        "qs-create-plan",
+        "sph-create-plan",
         "-n",
         "SMP_466 plan launch agents auto",
         "--remote-control",
@@ -2173,7 +2173,7 @@ def test_a_failed_launch_gives_the_manual_command(
         str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n", launch=True
     )
     assert payload["launch_error"] is not None and error in payload["launch_error"]
-    argv = claude_launcher.launch_argv("qs-create-plan", "SMP_5 plan s n", "create-plan")
+    argv = claude_launcher.launch_argv("sph-create-plan", "SMP_5 plan s n", "create-plan")
     assert payload["message"] == (
         f"The session did not start: {payload['launch_error']}\n"
         "It may have started anyway: look for it with claude agents before starting it by hand.\n"
@@ -2195,9 +2195,9 @@ def test_without_launch_nothing_is_started(tmp_path: Path, monkeypatch: pytest.M
     payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
     assert fake.calls == []
     assert payload["phase_agent_pinned"] is True
-    assert _settings(work_dir)["agent"] == "qs-create-plan"
+    assert _settings(work_dir)["agent"] == "sph-create-plan"
     assert payload["launch_error"] is None
-    argv = claude_launcher.launch_argv("qs-create-plan", "SMP_5 plan s n", "create-plan")
+    argv = claude_launcher.launch_argv("sph-create-plan", "SMP_5 plan s n", "create-plan")
     assert payload["message"] == (
         "Not started. To start it by hand (such a session is not recorded: archiving it does not stop it):\n"
         f"  {claude_launcher.manual_command(str(work_dir), argv)}"
@@ -2209,12 +2209,12 @@ def test_the_pin_is_written_before_the_launch(tmp_path: Path, monkeypatch: pytes
     """AC-7."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    work_dir = _fake_worktree(tmp_path, agent="qs-implement-task")
+    work_dir = _fake_worktree(tmp_path, agent="sph-implement-task")
     fake = _Claude(monkeypatch)
     seen: list[str] = []
     fake.on_bg = lambda: seen.append(_settings(work_dir)["agent"])
     claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="implement-task", launch=True)
-    assert seen == ["qs-implement-task"]
+    assert seen == ["sph-implement-task"]
 
 
 def test_the_payload_has_no_hand_off_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -2223,12 +2223,12 @@ def test_the_payload_has_no_hand_off_text(tmp_path: Path, monkeypatch: pytest.Mo
 
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    before = set(Path(tempfile.gettempdir()).glob("qs_launch_*"))
+    before = set(Path(tempfile.gettempdir()).glob("sph_launch_*"))
     _Claude(monkeypatch)
     for launch in (False, True):
         payload = claude_launcher.build_payload(str(tmp_path), 8, "T", next_cmd="create-plan", launch=launch)
         assert set(payload) == {"agent", "phase_agent_pinned", "phase_model", "launch_error", "message"}
-    assert set(Path(tempfile.gettempdir()).glob("qs_launch_*")) == before
+    assert set(Path(tempfile.gettempdir()).glob("sph_launch_*")) == before
 
 
 def test_a_phase_already_running_is_not_started_twice(

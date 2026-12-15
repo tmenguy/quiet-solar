@@ -7,12 +7,12 @@ one shot: it cannot ask you questions. When a decision is needed (CI
 still pending after 30 minutes, local work that would be lost, a PR
 closed unmerged), it prints the question with the command for each
 answer, and stops. For an interactive session, run
-`claude --agent qs-finish-task` in the worktree.
+`claude --agent sph-finish-task` in the worktree.
 
 The implement session offers the finish itself ("Finish the task?") and
 runs it the same way: this command is for a finish asked for by hand.
 
-Use the **qs-finish-task** subagent to handle this. Pass the user's full
+Use the **sph-finish-task** subagent to handle this. Pass the user's full
 request verbatim as the task description, and print its final message as
 it is. When `done` has `Worktree removed: …`, Claude Code refuses this
 session's next Bash command, whatever it is, then moves its shell to the

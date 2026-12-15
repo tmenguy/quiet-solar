@@ -1,4 +1,4 @@
-"""Tests for ``scripts/qs/targets.py`` — the lane domain module (QS-332).
+"""Tests for ``SPHarness/scripts/targets.py`` — the lane domain module (QS-332).
 
 One truth table, three consumers (``fetch_issue.py``, ``setup_task.py``,
 the quality gate). These tests pin the shared table itself; per-caller
@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import pytest
 
-from tests.qs._sample import SAMPLE_PRODUCT
+from SPHarness.tests._sample import SAMPLE_PRODUCT
 
 
 @pytest.fixture(name="targets")
 def targets_fixture():
-    """Import inside the fixture: ``tests/qs/conftest.py``'s autouse
-    fixture inserts ``scripts/qs/`` on ``sys.path`` at fixture time and
+    """Import inside the fixture: ``SPHarness/tests/conftest.py``'s autouse
+    fixture inserts ``SPHarness/scripts/`` on ``sys.path`` at fixture time and
     purges the module on teardown (same pattern as ``test_context.py``).
     """
     import targets as mod
@@ -33,15 +33,15 @@ def targets_fixture():
     [
         # --- factory prefixes ---
         ("scripts/quality_gate.py", "factory"),
-        ("scripts/qs/verify.py", "factory"),
-        ("scripts/worktree-setup.sh", "factory"),
-        ("tests/qs/test_context.py", "factory"),
-        ("tests/qs/agents/test_lane_steps_parity.py", "factory"),
-        (".claude/agents/qs-setup-task.md", "factory"),
+        ("SPHarness/scripts/verify.py", "factory"),
+        ("SPHarness/scripts/worktree-setup.sh", "factory"),
+        ("SPHarness/tests/test_context.py", "factory"),
+        ("SPHarness/tests/agents/test_lane_steps_parity.py", "factory"),
+        (".claude/agents/sph-setup-task.md", "factory"),
         (".github/workflows/pr-quality.yml", "factory"),
         ("docs/workflow/project-rules.md", "factory"),
-        ("docs/workflow/lanes/bug-product.md", "factory"),
-        (".qs/settings.json", "factory"),
+        ("SPHarness/docs/lanes/bug-product.md", "factory"),
+        (".sph/settings.json", "factory"),
         # --- factory carve-out by the purpose rule (review CR-1) ---
         ("tests/test_quality_gate.py", "factory"),
         # --- factory basenames (top-level only) ---
@@ -84,9 +84,9 @@ def test_classify(targets, path: str, expected: str) -> None:
     assert targets.classify(path) == expected
 
 
-def test_classify_tests_qs_beats_product_tests(targets) -> None:
-    """``tests/qs/`` is factory even though ``tests/`` is product."""
-    assert targets.classify("tests/qs/test_targets.py") == "factory"
+def test_classify_harness_tests_beats_product_tests(targets) -> None:
+    """``SPHarness/tests/`` is factory even though ``tests/`` is product."""
+    assert targets.classify("SPHarness/tests/test_targets.py") == "factory"
     assert targets.classify("tests/test_constraints.py") == "product"
 
 
@@ -255,10 +255,10 @@ def test_validate_declaration_non_canonical_value_remediation_converges(
 
 @pytest.mark.usefixtures("sample_product")
 def test_main_classifies_paths(targets, capsys: pytest.CaptureFixture[str]) -> None:
-    targets.main(["scripts/qs/targets.py", f"{SAMPLE_PRODUCT}/x.py", "mystery.bin"])
+    targets.main(["SPHarness/scripts/targets.py", f"{SAMPLE_PRODUCT}/x.py", "mystery.bin"])
     out = capsys.readouterr().out.splitlines()
     assert out == [
-        "factory\tscripts/qs/targets.py",
+        "factory\tSPHarness/scripts/targets.py",
         f"product\t{SAMPLE_PRODUCT}/x.py",
         "unknown\tmystery.bin",
     ]

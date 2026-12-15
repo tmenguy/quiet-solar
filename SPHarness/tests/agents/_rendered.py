@@ -16,9 +16,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-from tests.qs._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
+from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
 
-# ``render_agents`` is a top-level module under ``scripts/qs/`` — put it on
+# ``render_agents`` is a top-level module under ``SPHarness/scripts/`` — put it on
 # ``sys.path`` here (idempotent with the autouse fixture) so this module can
 # import it at import time, before the fixture fires.
 sys.path.insert(0, str(HARNESS_SCRIPTS))
@@ -32,7 +32,7 @@ _cache: list[Path] = []
 def rendered_root() -> Path:
     """Render all templates once into a cached temp dir."""
     if not _cache:
-        tmp = Path(tempfile.mkdtemp(prefix="qs_rendered_"))
+        tmp = Path(tempfile.mkdtemp(prefix="sph_rendered_"))
         atexit.register(shutil.rmtree, tmp, ignore_errors=True)
         ctx = _r.build_render_context(tmp, bound=False, fetch=False)
         _r.render_all(tmp, context=ctx, out_root=tmp, templates_dir=AGENT_TEMPLATES)

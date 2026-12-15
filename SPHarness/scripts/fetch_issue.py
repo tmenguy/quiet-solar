@@ -2,7 +2,7 @@
 """Fetch an existing GitHub issue's details.
 
 Usage:
-    python scripts/qs/fetch_issue.py --issue 42
+    python SPHarness/scripts/fetch_issue.py --issue 42
 
 Output: JSON with issue number, title, body, labels, state, the parsed
 lane axes (``kind``/``target``/``lane``) and ``declaration_complete``.

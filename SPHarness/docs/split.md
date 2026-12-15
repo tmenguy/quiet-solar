@@ -2,10 +2,10 @@
 
 A task that holds several releases is split into **slices**, each one a
 release of its own. This file is read on demand: by the planner
-(`qs-create-plan`) and the implement agents when a split is on the
-table, and by `qs-plan-slice-auditor`.
+(`sph-create-plan`) and the implement agents when a split is on the
+table, and by `sph-plan-slice-auditor`.
 
-The agent writes the story. `python scripts/qs/split_task.py` does the
+The agent writes the story. `python SPHarness/scripts/split_task.py` does the
 GitHub side from the story's `Split` section, and never writes the
 story. The agent proposes, the user decides: nothing is split without
 their yes.
@@ -38,7 +38,7 @@ a perimeter outside that list appears.
 
 ## When
 
-- **Planning** (`qs-create-plan`): once the shape of the plan is known,
+- **Planning** (`sph-create-plan`): once the shape of the plan is known,
   before the story is first written, and again each time the scope
   grows — an answer integrated at the alignment check, an accepted
   review finding, a `discuss` finding of the slice auditor. The slices
@@ -52,7 +52,7 @@ a perimeter outside that list appears.
 Preview the hand-over. It reads GitHub and writes nothing:
 
 ```bash
-python scripts/qs/split_task.py --issue <N> --handover
+python SPHarness/scripts/split_task.py --issue <N> --handover
 ```
 
 - `handed_over` — the open issues this task blocks that are not its
@@ -121,7 +121,7 @@ to be understood without opening the parent task.
 Then check the section, and fix it until the command exits 0:
 
 ```bash
-python scripts/qs/split_task.py --issue <N> --check
+python SPHarness/scripts/split_task.py --issue <N> --check
 ```
 
 Until the filing run, nothing of the split exists on GitHub: the user
@@ -133,7 +133,7 @@ may drop it freely.
 `Split` section writes the line `split_hash: <h>` in its round of the
 review record (`docs/stories/<prefix>-<N>.plan-review.md`).
 
-- `qs-plan-slice-auditor` runs in a round only when the section
+- `sph-plan-slice-auditor` runs in a round only when the section
   appeared or changed since the last review — round 1 of a story that
   has one, or a later round whose hash differs from the one the last
   round recorded, or that round recorded none — or when the user asked
@@ -152,7 +152,7 @@ Filing cannot be undone, so it comes last: at FINALIZE for the planner,
 after the audit for an implement agent.
 
 ```bash
-python scripts/qs/split_task.py --issue <N>
+python SPHarness/scripts/split_task.py --issue <N>
 ```
 
 It files the later slices along the chain (adopting the ones already
@@ -178,7 +178,7 @@ prints, not its exit code alone:
   - `true`, `null` or missing — part of the split may exist: no plain
     drop. Fix and re-run, or clean up by hand (below).
 
-Then re-run `python scripts/qs/context.py` and use its `title` from
+Then re-run `python SPHarness/scripts/context.py` and use its `title` from
 there on (the hand-off, the PR title): the issue was retitled.
 
 ## Dropping a split
@@ -190,7 +190,7 @@ chain (a re-run is safe) or clean up by hand, in this order:
 1. for each issue the split made wait on a slice — the `handed_over`
    list of the runs, and a filed slice that a new slice blocks after a
    second split — run
-   `python scripts/qs/issue_links.py remove --issue <Y> --blocked-by <slice>`;
+   `python SPHarness/scripts/issue_links.py remove --issue <Y> --blocked-by <slice>`;
 2. close each filed slice as "not planned";
 3. restore the issue's title — the original one is in the `Split`
    section;
@@ -216,7 +216,7 @@ An implement agent may split only before its PR opens, at a green point
 `Iceberg:` discovery.
 
 1. **Reach a green point.** Run the pre-commit gate
-   (`python scripts/qs/verify.py --commit`), then commit
+   (`python SPHarness/scripts/verify.py --commit`), then commit
    everything locally with the message
    `<prefix>-<N>: green point before split`. No push. After it,
    `git status --porcelain` must print nothing: this commit, S, holds
@@ -227,7 +227,7 @@ An implement agent may split only before its PR opens, at a green point
    and what is removed. For each piece of code that leaves slice 1, its
    brief names commit S, by SHA and subject, and the removed paths. On
    the no, carry on: work outside the story's scope stays a discovery.
-3. **Audit**, before anything is filed. Spawn `qs-plan-slice-auditor`
+3. **Audit**, before anything is filed. Spawn `sph-plan-slice-auditor`
    once. Its prompt carries the story's path, the issue body
    (`gh issue view <N> --json body`), the task's `kind` and `target`,
    and this sentence: "code kept in slice 1 because it ships alone is

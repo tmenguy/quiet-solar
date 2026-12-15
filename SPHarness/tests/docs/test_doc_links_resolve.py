@@ -2,7 +2,7 @@
 
 ``test_doc_links_resolve_project.py`` scans the files of
 ``test_agent_dir_links._scanned_files()`` (``CLAUDE.md``,
-``docs/workflow/**``, ``docs/agents/**``, this installation's, QS-547 D6): inline links and images,
+``SPHarness/docs/**``, ``docs/agents/**``, this installation's, QS-547 D6): inline links and images,
 ``[text](target)`` and ``![alt](target)``, and reference definitions
 ``[label]: target`` at the start of a line, the target maybe on the next
 line and followed by nothing but a title (a footnote ``[^x]:`` is not
@@ -25,7 +25,7 @@ from urllib.parse import unquote
 
 import pytest
 
-from tests.qs.agents._rendered import without_fences
+from SPHarness.tests.agents._rendered import without_fences
 
 # A code span: a run of backticks, the shortest content that holds no blank line, the same run again.
 _CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n).)+?)(?<!`)\1(?!`)", re.DOTALL)

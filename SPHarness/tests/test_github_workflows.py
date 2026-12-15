@@ -1,4 +1,4 @@
-"""The workflow YAML: the issue-triage keyword table, and the harness's workflow, ``harness.yml``.
+"""The workflow YAML: the issue-triage keyword table, and the harness's workflow, ``sph-harness.yml``.
 
 The project's workflow, ``pr-quality.yml``, is tested by the project:
 ``tests/test_quality_gate.py`` (QS-580, QS-582 D9).
@@ -9,20 +9,20 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from tests.qs._paths import PROJECT_ROOT
+from SPHarness.tests._paths import PROJECT_ROOT
 
 pytestmark = pytest.mark.project_check
 
 WORKFLOWS = PROJECT_ROOT / ".github" / "workflows"
-# The harness's entry point: every check of `harness.yml`, and the release's full run (QS-580, QS-582).
-_VERIFY = "python scripts/qs/verify.py"
-# QS-589 D7: the one way to build the harness's environment, `.qs/venv`, on CI as on a developer's machine.
-_SETUP = "python scripts/qs/harness_env.py --setup"
-# QS-582 D4, QS-589 AC-8: what a line of a `run:` of `harness.yml` may be — the harness's setup, or its entry point;
+# The harness's entry point: every check of `sph-harness.yml`, and the release's full run (QS-580, QS-582).
+_VERIFY = "python SPHarness/scripts/verify.py"
+# QS-589 D7: the one way to build the harness's environment, `.sph/venv`, on CI as on a developer's machine.
+_SETUP = "python SPHarness/scripts/harness_env.py --setup"
+# QS-582 D4, QS-589 AC-8: what a line of a `run:` of `sph-harness.yml` may be — the harness's setup, or its entry point;
 # no other install.
 _HARNESS_RUN_STARTS = (_SETUP, _VERIFY)
 # QS-589 D4: the harness's minimum Python, written once.
-_VERSION_FILE = "scripts/qs/.python-version"
+_VERSION_FILE = "SPHarness/scripts/.python-version"
 
 
 def _load(name: str) -> dict:
@@ -72,7 +72,7 @@ def test_triage_has_no_naive_substring_matching(triage_script: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# harness.yml — the harness's checks: the lane check, doc drift, the harness tests (QS-582)
+# sph-harness.yml — the harness's checks: the lane check, doc drift, the harness tests (QS-582)
 # ---------------------------------------------------------------------------
 
 
@@ -82,7 +82,7 @@ def _runs(job: dict) -> list[str]:
 
 @pytest.fixture(name="harness")
 def harness_fixture() -> dict:
-    return _load("harness.yml")
+    return _load("sph-harness.yml")
 
 
 def test_the_harness_workflow_has_its_two_jobs(harness: dict) -> None:
@@ -188,7 +188,7 @@ def test_the_harness_tests_job_builds_the_harness_environment_only(harness: dict
     assert setup_python["with"] == {
         "python-version-file": _VERSION_FILE,
         "cache": "pip",
-        "cache-dependency-path": "scripts/qs/requirements.txt",
+        "cache-dependency-path": "SPHarness/scripts/requirements.txt",
     }
     assert [run.strip() for run in _runs(job)] == [_SETUP, f"{_VERIFY} --harness-tests"]
 
@@ -214,6 +214,6 @@ def test_the_release_runs_the_full_run_of_the_contract() -> None:
 
 
 def test_the_release_builds_the_harness_environment_before_the_full_run() -> None:
-    """QS-589 AC-8: the full run's ``harness`` check calls ``verify.py --harness-tests``, on ``.qs/venv``."""
+    """QS-589 AC-8: the full run's ``harness`` check calls ``verify.py --harness-tests``, on ``.sph/venv``."""
     runs = [run.strip() for run in _runs(_load("release.yml")["jobs"]["quality-gate"])]
     assert runs.index(_SETUP) < runs.index(f"{_VERIFY} --full")

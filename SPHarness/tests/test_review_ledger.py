@@ -1,4 +1,4 @@
-"""Tests for ``scripts/qs/review_ledger.py``.
+"""Tests for ``SPHarness/scripts/review_ledger.py``.
 
 The ledger is the review loop's durable record of findings, decisions
 and state history, and the place every loop rule lives.
@@ -10,7 +10,7 @@ end-to-end scenarios each have a named test here.
 
 Every test drives ``main()`` in-process against an isolated real git
 repo under ``tmp_path`` (``_repo`` fixture — the env-isolation pattern of
-``tests/qs/_gitrepo.py``). Nothing reaches the network: the ``led``
+``SPHarness/tests/_gitrepo.py``). Nothing reaches the network: the ``led``
 fixture stands in for the sync with origin, the issue's labels and
 ``gh``; the tests of the sync itself use a bare repository as origin.
 """
@@ -30,8 +30,8 @@ from typing import Any
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS, HARNESS_TESTS
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_IDENTITY, SAMPLE_NAMES
+from SPHarness.tests._paths import HARNESS_SCRIPTS, HARNESS_TESTS
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_IDENTITY, SAMPLE_NAMES
 
 SCRIPT_PATH = HARNESS_SCRIPTS / "review_ledger.py"
 ISSUE = 7
@@ -89,7 +89,7 @@ def mod() -> ModuleType:
 def _finding(
     key: str = "C-1",
     *,
-    source: str = "qs-review-edge-case-hunter",
+    source: str = "sph-review-edge-case-hunter",
     severity: str = "must-fix",
     where: str = "a.py:1",
     title: str = "a title",
@@ -140,7 +140,13 @@ def _obj(
 
 def _merged(count: int) -> list[dict[str, str]]:
     """``count`` reviewer findings as the agent pipes them to ``consolidate``, keyed ``C-1``… by the script."""
-    one = {"source": "qs-review-edge-case-hunter", "severity": "must-fix", "where": "a.py:1", "title": "t", "body": "b"}
+    one = {
+        "source": "sph-review-edge-case-hunter",
+        "severity": "must-fix",
+        "where": "a.py:1",
+        "title": "t",
+        "body": "b",
+    }
     return [dict(one) for _ in range(count)]
 
 
@@ -597,9 +603,9 @@ def test_add_validation_check_errors(led: Ledger) -> None:
     "finding",
     [
         {**_finding(severity="should-fix", verdict="PLAUSIBLE"), "grave_if_true": True},
-        _finding(reproduces_when=None, source="qs-review-acceptance-auditor"),
-        _finding(reproduces_when=None, source="qs-review-regression-proof"),
-        _finding(severity="should-fix", reproduces_when=None, source="qs-review-fit-auditor"),
+        _finding(reproduces_when=None, source="sph-review-acceptance-auditor"),
+        _finding(reproduces_when=None, source="sph-review-regression-proof"),
+        _finding(severity="should-fix", reproduces_when=None, source="sph-review-fit-auditor"),
         _finding(reproduces_when=None, graded="nice-to-have"),
         _finding(severity="nice-to-have", verdict=None, evidence=None, reproduces_when=None),
         _finding(severity="nice-to-have", graded="should-fix"),
@@ -633,9 +639,9 @@ def test_add_validation_accepts_verified(led: Ledger, finding: dict[str, Any]) -
 def test_scenario_exempt_reviewers(mod: ModuleType) -> None:
     """Only the reviewers whose findings are about the story, the PR or a written rule skip the scenario."""
     assert {
-        "qs-review-acceptance-auditor",
-        "qs-review-regression-proof",
-        "qs-review-fit-auditor",
+        "sph-review-acceptance-auditor",
+        "sph-review-regression-proof",
+        "sph-review-fit-auditor",
     } == mod.SCENARIO_EXEMPT
 
 
@@ -786,7 +792,13 @@ INPUT_REL = SAMPLE_NAMES.review_dir(ISSUE)
 
 
 def _entry(title: str, where: str = "a.py:1", severity: str = "should-fix") -> dict[str, str]:
-    return {"source": "qs-review-edge-case-hunter", "severity": severity, "where": where, "title": title, "body": "why"}
+    return {
+        "source": "sph-review-edge-case-hunter",
+        "severity": severity,
+        "where": where,
+        "title": title,
+        "body": "why",
+    }
 
 
 def test_consolidate_keys_the_findings_and_writes_the_verifier_input(led: Ledger) -> None:
@@ -1146,10 +1158,10 @@ def test_start_round_first_round_is_full(led: Ledger) -> None:
         "head": _head(led.repo),
         "reason": None,
         "roster": [
-            "qs-review-edge-case-hunter",
-            "qs-review-correctness-hunter",
-            "qs-review-fit-auditor",
-            "qs-review-acceptance-auditor",
+            "sph-review-edge-case-hunter",
+            "sph-review-correctness-hunter",
+            "sph-review-fit-auditor",
+            "sph-review-acceptance-auditor",
         ],
         "brief": out["brief"],
     }
@@ -1338,7 +1350,7 @@ def test_show_md_table(led: Ledger) -> None:
     lines = out.strip().splitlines()
     assert lines[0] == "| ID | Round | Source | Sev | Where | Title | State | By | Relation |"
     assert lines[2] == (
-        "| F-001 | 1 | qs-review-edge-case-hunter | must-fix | a.py:1 | pipe \\| inside | rejected | user |  |"
+        "| F-001 | 1 | sph-review-edge-case-hunter | must-fix | a.py:1 | pipe \\| inside | rejected | user |  |"
     )
 
 
@@ -1471,7 +1483,7 @@ def test_scenario_1_accept_then_resolved_plus_a_repeat(led: Ledger) -> None:
     _accepted_round1(led)
     out = led.round(
         _obj(
-            [_finding(source="qs-review-correctness-hunter", kind="DUPLICATE", ref="F-001")],
+            [_finding(source="sph-review-correctness-hunter", kind="DUPLICATE", ref="F-001")],
             [_check("F-001", "RESOLVED")],
         )
     )
@@ -1818,9 +1830,9 @@ def test_fix08_f059_recovery_hint_points_to_next_round_without_restating_routing
 # start-round: the roster
 # ---------------------------------------------------------------------------
 
-_EDGE, _ACCEPT = "qs-review-edge-case-hunter", "qs-review-acceptance-auditor"
-_REGRESSION = "qs-review-regression-proof"
-_CORRECT, _FIT = "qs-review-correctness-hunter", "qs-review-fit-auditor"
+_EDGE, _ACCEPT = "sph-review-edge-case-hunter", "sph-review-acceptance-auditor"
+_REGRESSION = "sph-review-regression-proof"
+_CORRECT, _FIT = "sph-review-correctness-hunter", "sph-review-fit-auditor"
 
 
 @pytest.mark.parametrize("bug", [False, True])
@@ -2896,7 +2908,7 @@ def test_followups_lists_late_should_fix(led: Ledger) -> None:
             "title": "late one",
             "blocked": True,
             "round": 3,
-            "source": "qs-review-edge-case-hunter",
+            "source": "sph-review-edge-case-hunter",
             "verdict": "CONFIRMED",
             "severity": "should-fix",
             "where": "a.py:3",
@@ -3477,8 +3489,8 @@ def test_finish_after_a_stop_says_so_and_counts_what_is_left(led: Ledger) -> Non
 # A copy of docs/stories/<prefix>-471.review_ledger.json as recorded: the replay is a harness test (QS-547).
 QS471_LEDGER = HARNESS_TESTS / "data" / "recorded-471.review_ledger.json"
 _DOC = "docs/x.md"
-_TEMPLATE = "scripts/qs/agent_templates/x.md.j2"
-_PINNING_TEST = "tests/qs/agents/test_x.py"
+_TEMPLATE = "SPHarness/scripts/agent_templates/x.md.j2"
+_PINNING_TEST = "SPHarness/tests/agents/test_x.py"
 
 
 def _before_round(led: Ledger, n: int, *, accepted: bool) -> str:
@@ -3493,7 +3505,7 @@ _CHECK_CASES: dict[str, tuple[int, bool, tuple[str, ...], tuple[str, ...], str, 
     "text-only": (3, True, (_DOC, _TEMPLATE), (), "check", "text-only change"),
     # Review fix F-001 (reverses D5): the tests that pin text are code — a reviewer reads them.
     "pinning-test-is-code": (3, True, (_DOC, _PINNING_TEST), (), "delta", None),
-    "doc-test-is-code": (3, True, (_TEMPLATE, "tests/qs/docs/test_x.py"), (), "delta", None),
+    "doc-test-is-code": (3, True, (_TEMPLATE, "SPHarness/tests/docs/test_x.py"), (), "delta", None),
     "fixed-no-commit-pinning-test": (
         3,
         True,
@@ -3503,7 +3515,7 @@ _CHECK_CASES: dict[str, tuple[int, bool, tuple[str, ...], tuple[str, ...], str, 
         "fixed without a commit",
     ),
     "text-and-code": (3, True, (_DOC, _TEMPLATE, "a.py"), (), "delta", None),
-    "other-test-is-code": (3, True, (_DOC, "tests/qs/test_x.py"), (), "delta", None),
+    "other-test-is-code": (3, True, (_DOC, "SPHarness/tests/test_x.py"), (), "delta", None),
     "prefix-is-a-directory": (3, True, ("docs.py",), (), "delta", None),
     "nothing-accepted": (3, False, (_DOC,), (), "delta", None),
     "round-2": (2, True, (_DOC,), (), "full", None),
@@ -3574,7 +3586,7 @@ def test_text_only_reads_the_changed_paths(led: Ledger, mod: ModuleType) -> None
     assert mod._text_only(ctx, "0" * 40, base, empty=True) is False
     doc = _commit(led.repo, "docs/é x.md", "text\n")  # a path git would quote
     assert mod._text_only(ctx, base, doc) is True
-    assert mod.TEXT_PREFIXES == ("docs/", "scripts/qs/agent_templates/")  # review fix F-001: no test folder
+    assert mod.TEXT_PREFIXES == ("docs/", "SPHarness/scripts/agent_templates/")  # review fix F-001: no test folder
     assert mod._text_only(ctx, doc, _commit(led.repo, _PINNING_TEST, "assert True\n")) is False
     doc = _head(led.repo)
     _commit(led.repo, LEDGER_REL, "{}\n")  # the ledger is excluded, here as everywhere
@@ -3586,16 +3598,16 @@ def test_text_only_reads_the_changed_paths(led: Ledger, mod: ModuleType) -> None
 
 
 def test_text_only_counts_the_imported_page_as_code(led: Ledger, mod: ModuleType) -> None:
-    """QS-546 AC-13: ``docs/workflow/method.md``, which ``CLAUDE.md`` imports, is code; other docs stay text."""
+    """QS-546 AC-13: ``SPHarness/docs/method.md``, which ``CLAUDE.md`` imports, is code; other docs stay text."""
     ctx = mod._Ctx(led.repo, ISSUE, PROTECTED)
-    assert mod.CODE_UNDER_TEXT == ("docs/workflow/method.md",)
+    assert mod.CODE_UNDER_TEXT == ("SPHarness/docs/method.md",)
     base = _head(led.repo)
-    method = _commit(led.repo, "docs/workflow/method.md", "the method\n")
+    method = _commit(led.repo, "SPHarness/docs/method.md", "the method\n")
     assert mod._text_only(ctx, base, method) is False  # the page alone
-    both = _commit(led.repo, "docs/workflow/rules.md", "the rules\n")
+    both = _commit(led.repo, "SPHarness/docs/rules.md", "the rules\n")
     assert mod._text_only(ctx, base, both) is False  # the page with another doc
     assert mod._text_only(ctx, method, both) is True  # another doc alone
-    assert mod._text_only(ctx, both, _commit(led.repo, "docs/workflow/method.md.bak", "x\n")) is True  # exact path
+    assert mod._text_only(ctx, both, _commit(led.repo, "SPHarness/docs/method.md.bak", "x\n")) is True  # exact path
 
 
 def test_check_round_reopens_a_fix_that_did_not_land(led: Ledger) -> None:
@@ -3749,7 +3761,7 @@ def test_the_main_reads_the_setting(
     led: Ledger, mod: ModuleType, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """QS-540: the ledger's main protects the setting of the main checkout."""
-    from tests.qs.conftest import write_settings
+    from SPHarness.tests.conftest import write_settings
 
     write_settings(led.repo, {"base_branch": "beta-test"})
     monkeypatch.setitem(mod._COMMANDS, "show", lambda ctx, args: {"protected": sorted(ctx.protected)})
@@ -3760,7 +3772,7 @@ def test_the_main_reads_the_setting(
 @pytest.mark.real_task_base
 def test_a_bad_setting_stops_the_ledger(led: Ledger, mod: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
     """QS-540 AC-6: exit 2, ``bad project settings`` naming the file."""
-    from tests.qs.conftest import write_settings
+    from SPHarness.tests.conftest import write_settings
 
     path = write_settings(led.repo, {"base_branch": "a..b"})
     with pytest.raises(SystemExit) as exc:
@@ -3780,10 +3792,10 @@ def test_a_bad_setting_stops_the_ledger(led: Ledger, mod: ModuleType, capsys: py
 def test_another_prefix_names_the_ledger_and_its_commits(
     mod: ModuleType, _repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from tests.qs.test_task_names import leaked_prefixes
+    from SPHarness.tests.test_task_names import leaked_prefixes
 
     _git(_repo, "checkout", "-q", "-b", "ZZ_7")
-    _commit(_repo, ".qs/settings.json", json.dumps({"project_prefix": "ZZ"}))
+    _commit(_repo, ".sph/settings.json", json.dumps({"project_prefix": "ZZ"}))
     monkeypatch.chdir(_repo.parent)  # --root names the repository, not the current directory
     led = Ledger(mod, _repo, capsys, monkeypatch)
     started = led.start()

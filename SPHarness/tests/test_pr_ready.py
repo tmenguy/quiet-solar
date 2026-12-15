@@ -1,4 +1,4 @@
-"""QS-485 AC-1 … AC-5: ``scripts/qs/pr_ready.py``, the readiness verdict of ``finish-task``.
+"""QS-485 AC-1 … AC-5: ``SPHarness/scripts/pr_ready.py``, the readiness verdict of ``finish-task``.
 
 ``utils.run`` is patched with a runner that answers ``gh`` itself and passes
 ``git`` on to the real ``utils.run``: a real git repository in ``tmp_path``
@@ -18,8 +18,8 @@ from typing import Any
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs._sample import SAMPLE_NAMES, make_sample
+from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._sample import SAMPLE_NAMES, make_sample
 
 PR = 485
 BRANCH = SAMPLE_NAMES.branch(PR)
@@ -640,7 +640,7 @@ def test_exit_codes() -> None:
 
 
 def test_script_runs_as_a_command(repo: Repo) -> None:
-    """``python scripts/qs/pr_ready.py`` prints the JSON verdict (bad arguments: no gh needed)."""
+    """``python SPHarness/scripts/pr_ready.py`` prints the JSON verdict (bad arguments: no gh needed)."""
     script = HARNESS_SCRIPTS / "pr_ready.py"
     result = subprocess.run(
         [sys.executable, str(script), "--pr", "-3", "--work-dir", str(repo.work)], capture_output=True, text=True

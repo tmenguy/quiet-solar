@@ -1,7 +1,7 @@
-"""Tests for ``scripts/qs/split_task.py`` — split a task into linked issues (QS-472).
+"""Tests for ``SPHarness/scripts/split_task.py`` — split a task into linked issues (QS-472).
 
 Every test patches ``utils.run`` with the stateful fake of
-:mod:`tests.qs._fake_github`, so every ``gh`` call is seen, in order. The
+:mod:`SPHarness.tests._fake_github`, so every ``gh`` call is seen, in order. The
 story is a file under ``tmp_path``, served by a patched ``find_story_file``.
 """
 
@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 import pytest
 
-from tests.qs._fake_github import FakeGitHub
+from SPHarness.tests._fake_github import FakeGitHub
 
 N = 472
 LABELS = "kind:feature,target:factory"

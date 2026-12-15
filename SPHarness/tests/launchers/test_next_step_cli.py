@@ -1,4 +1,4 @@
-"""Tests for ``scripts/qs/next_step.py`` invoked as a subprocess.
+"""Tests for ``SPHarness/scripts/next_step.py`` invoked as a subprocess.
 
 ``next_step.py`` is stdlib-only and must work from any CWD (AC-9). The
 phase-name → agent-name resolution is a static dict — no filesystem
@@ -20,8 +20,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs._sample import SAMPLE_NAMES
+from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._sample import SAMPLE_NAMES
 
 NEXT_STEP_PY = HARNESS_SCRIPTS / "next_step.py"
 
@@ -77,7 +77,7 @@ def test_valid_phase_emits_payload_and_exits_zero(tmp_path: Path, work_dir: str)
     )
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
-    assert payload["agent"] == "qs-create-plan"
+    assert payload["agent"] == "sph-create-plan"
     assert payload["launch_error"] is None
     assert payload["message"].startswith("Not started.")
     assert "Start the create-plan phase." in payload["message"]
@@ -131,9 +131,9 @@ def test_a_failed_launch_exits_zero(tmp_path: Path, work_dir: str) -> None:
     payload = json.loads(result.stdout)
     assert payload["launch_error"] == "error: Remote Control is not enabled"
     assert payload["message"].startswith("The session did not start: error: Remote Control is not enabled\n")
-    assert f"cd {work_dir} && claude --bg --agent qs-implement-task" in payload["message"]
+    assert f"cd {work_dir} && claude --bg --agent sph-implement-task" in payload["message"]
     assert _title_in(payload["message"], "implement-task", 42, "fix bug")
-    assert any(line.startswith("--bg --agent qs-implement-task") for line in log.read_text().splitlines())
+    assert any(line.startswith("--bg --agent sph-implement-task") for line in log.read_text().splitlines())
 
 
 def test_without_launch_the_cli_starts_nothing(tmp_path: Path, work_dir: str) -> None:
@@ -178,7 +178,7 @@ def test_slash_form_accepted_for_back_compat(tmp_path: Path, work_dir: str) -> N
     )
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
-    assert payload["agent"] == "qs-create-plan"
+    assert payload["agent"] == "sph-create-plan"
     assert _title_in(payload["message"], "create-plan", 42, "fix bug")
 
 
@@ -234,7 +234,7 @@ def test_every_known_phase_resolves(phase: str, tmp_path: Path, work_dir: str) -
     )
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
-    assert payload["agent"] == f"qs-{phase}"
+    assert payload["agent"] == f"sph-{phase}"
     assert _title_in(payload["message"], phase, 42, "title")
 
 
@@ -314,7 +314,7 @@ def test_render_import_error_warns_and_still_emits_payload(
     assert exc.value.code == 0
     cap = capsys.readouterr()
     assert "agent render failed" in cap.err
-    assert json.loads(cap.out)["agent"] == "qs-create-plan"
+    assert json.loads(cap.out)["agent"] == "sph-create-plan"
 
 
 def test_render_render_error_warns_and_still_emits_payload(
@@ -348,7 +348,7 @@ def test_render_render_error_warns_and_still_emits_payload(
     assert exc.value.code == 0
     cap = capsys.readouterr()
     assert "agent render failed" in cap.err
-    assert json.loads(cap.out)["agent"] == "qs-create-plan"
+    assert json.loads(cap.out)["agent"] == "sph-create-plan"
 
 
 def _handoff_argv(work_dir: str) -> list[str]:
@@ -383,7 +383,7 @@ def test_render_warns_on_unbound_facts(
     assert exc.value.code == 0
     cap = capsys.readouterr()
     assert "task-agnostic" in cap.err
-    assert json.loads(cap.out)["agent"] == "qs-create-plan"
+    assert json.loads(cap.out)["agent"] == "sph-create-plan"
 
 
 def test_handoff_survives_load_time_template_error(
@@ -398,7 +398,7 @@ def test_handoff_survives_load_time_template_error(
     tdir = tmp_path / "tpl"
     tdir.mkdir()
     (tdir / "_base.md.j2").write_text("[% block body %][% endblock %]\n")
-    (tdir / "qs-bad.md.j2").write_text('[% extends "_base.md.j2" %][% block body %][[ 1 + [% endblock %]')
+    (tdir / "sph-bad.md.j2").write_text('[% extends "_base.md.j2" %][% block body %][[ 1 + [% endblock %]')
     monkeypatch.setattr(render_agents, "_default_templates_dir", lambda wd: tdir)
     monkeypatch.setattr(sys, "argv", _handoff_argv(str(tmp_path)))
 
@@ -407,7 +407,7 @@ def test_handoff_survives_load_time_template_error(
     assert exc.value.code == 0
     cap = capsys.readouterr()
     assert "agent render failed" in cap.err
-    assert json.loads(cap.out)["agent"] == "qs-create-plan"
+    assert json.loads(cap.out)["agent"] == "sph-create-plan"
 
 
 def test_handoff_survives_non_utf8_template(
@@ -421,7 +421,7 @@ def test_handoff_survives_non_utf8_template(
     tdir = tmp_path / "tpl"
     tdir.mkdir()
     (tdir / "_base.md.j2").write_text("[% block body %][% endblock %]\n")
-    (tdir / "qs-bad.md.j2").write_bytes(b'[% extends "_base.md.j2" %][% block body %]\xff\xfe[% endblock %]')
+    (tdir / "sph-bad.md.j2").write_bytes(b'[% extends "_base.md.j2" %][% block body %]\xff\xfe[% endblock %]')
     monkeypatch.setattr(render_agents, "_default_templates_dir", lambda wd: tdir)
     monkeypatch.setattr(sys, "argv", _handoff_argv(str(tmp_path)))
 
@@ -430,7 +430,7 @@ def test_handoff_survives_non_utf8_template(
     assert exc.value.code == 0
     cap = capsys.readouterr()
     assert "agent render failed" in cap.err
-    assert json.loads(cap.out)["agent"] == "qs-create-plan"
+    assert json.loads(cap.out)["agent"] == "sph-create-plan"
 
 
 # --------------------------------------------------------------------------- #

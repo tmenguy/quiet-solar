@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS, PROJECT_ROOT
-from tests.qs.test_no_real_sessions import _child
+from SPHarness.tests._paths import HARNESS_SCRIPTS, PROJECT_ROOT
+from SPHarness.tests.test_no_real_sessions import _child
 
 pytestmark = pytest.mark.project_check
 

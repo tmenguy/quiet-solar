@@ -2,9 +2,9 @@
 
 The harness runs the generic part of the worktree setup and of the
 release; this installation gives the rest as two executable files, named
-in its ``.qs/settings.json`` (``worktree_step``, ``release_step``). These
+in its ``.sph/settings.json`` (``worktree_step``, ``release_step``). These
 tests run the real files: this installation's worktree step on the sample's main
-checkout and worktree, through ``scripts/worktree-setup.sh``, gives the links
+checkout and worktree, through ``SPHarness/scripts/worktree-setup.sh``, gives the links
 and copies the script gave before it had a step; the release step bumps the
 manifest's version and nothing else.
 
@@ -24,9 +24,9 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._gitrepo import Repo, make_repo
-from tests.qs._paths import PROJECT_ROOT
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES
+from SPHarness.tests._gitrepo import Repo, make_repo
+from SPHarness.tests._paths import PROJECT_ROOT
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES
 
 pytestmark = [pytest.mark.project_check, pytest.mark.default_prefix_values]
 

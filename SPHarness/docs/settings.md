@@ -5,13 +5,13 @@ is read from a settings file (QS-514). Read this when you change where
 the task worktrees go, the prefix of the task names, the base branch of
 the tasks, the project's verification commands, the project's own
 steps of the worktree setup and of the release, or add a setting.
-The one reader is `scripts/qs/project_settings.py`.
+The one reader is `SPHarness/scripts/project_settings.py`.
 
 ## The two files
 
-- **`.qs/settings.json`** is tracked: the project's settings, changed
+- **`.sph/settings.json`** is tracked: the project's settings, changed
   by a task and a PR like any file.
-- **`.qs/settings.local.json`** is ignored by git: one machine's
+- **`.sph/settings.local.json`** is ignored by git: one machine's
   override, changed at once, without a commit.
 
 Both are optional. Each is a JSON object, read as UTF-8 (a byte order
@@ -51,7 +51,7 @@ back on the default directory.
 The prefix of every task name (QS-521): the branch and worktree
 directory `<prefix>_<N>`, the story `docs/stories/<prefix>-<N>.story.md`,
 the ledger, the commit subjects, the session names and records. The names
-are built by `scripts/qs/task_names.py` from this value.
+are built by `SPHarness/scripts/task_names.py` from this value.
 
 - **The value**: 1 to 16 ASCII letters and digits, starting with a
   letter (`[A-Za-z][A-Za-z0-9]{0,15}`, matched in full: a trailing
@@ -59,14 +59,14 @@ are built by `scripts/qs/task_names.py` from this value.
   names its prefix in the key `project_prefix` of its tracked file.
 - **Absent**: with no key, or no tracked file, the prefix is the
   harness's default prefix, `PROJECT_PREFIX` of
-  `scripts/qs/task_names.py`. A worktree that merged main may run
+  `SPHarness/scripts/task_names.py`. A worktree that merged main may run
   against a main checkout that is not pulled yet.
-- **Where it is read**: in the tracked `.qs/settings.json`, by the rule
+- **Where it is read**: in the tracked `.sph/settings.json`, by the rule
   above. Every read that names a task reads the main checkout's — its
   copy in the main checkout's working tree, committed or not; never a
   worktree's copy. The ratchet and the prefix guard
-  (`tests/qs/test_task_names_project.py`) read the copy of the tree they check.
-  The key is **refused in `.qs/settings.local.json`**: the prefix is a
+  (`SPHarness/tests/test_task_names_project.py`) read the copy of the tree they check.
+  The key is **refused in `.sph/settings.local.json`**: the prefix is a
   fact of the project, not of a machine. Every script that needs a task name stops on it, with
   an error that names the local file.
 - **A file that cannot give it** — the tracked file cannot be read, is
@@ -118,7 +118,7 @@ are built by `scripts/qs/task_names.py` from this value.
   worktree removal no longer sees the old-prefix branch as a task's and
   stops ("not on a task branch"). Then remove the worktree
   (`git worktree remove`), its session record
-  (`<git common dir>/qs-sessions/<old branch>.json`) and the task's
+  (`<git common dir>/sph-sessions/<old branch>.json`) and the task's
   sessions (`claude rm <id>`) by hand.
 - **Changing it** does not rename the tasks of a project that has some:
   their branches, worktrees, stories and sessions keep their old names,
@@ -141,10 +141,10 @@ quality gate measures the change set against it.
   accepted): a task's finish deletes its own branch, which must never
   be a base. The shipped file holds `"base_branch": "main"`.
 - **Absent**: with no key, or no tracked file, the base is `main`.
-- **Where it is read**: in the tracked `.qs/settings.json` of the main
+- **Where it is read**: in the tracked `.sph/settings.json` of the main
   checkout only, as every read that names a task — its copy in the main checkout's
   working tree, whatever branch the main checkout is on. The key is
-  **refused in `.qs/settings.local.json`**, with an error that names
+  **refused in `.sph/settings.local.json`**, with an error that names
   that file.
 - **A file that cannot give it** stops every script that reads it before
   its first side effect, as for `project_prefix` (exit 2, `bad project
@@ -164,7 +164,7 @@ session and any clone: the render (`base_branch`, `base_ref`),
 issue with no `base:` label — a task set up before QS-540 — has the
 setting's base.
 
-`/setup-task --base <branch>` gives a task another base than the
+`/sph-setup-task --base <branch>` gives a task another base than the
 setting (App fixes a bug on `integration`). The setup creates the label
 in the repository when it is missing (green, "The task's base branch"),
 and refuses a label that differs from `base:<branch>` only in case.
@@ -235,12 +235,12 @@ takes the new setting.
 
 The words that name the project in the pipeline's files (QS-545): its
 names, its package path, its platform, its domain words. The ratchet
-`scripts/qs/project_traces.py` counts them, with the prefix of the task
+`SPHarness/scripts/project_traces.py` counts them, with the prefix of the task
 names, in the pipeline's files, against the baseline
-`.qs/traces-baseline.json`
+`.sph/traces-baseline.json`
 ([quality-gate.md](quality-gate.md), "The ratchet on the project's
 traces"). The list itself is the project's: read it in
-`.qs/settings.json`.
+`.sph/settings.json`.
 
 - **The value**: a JSON array of strings. Each is printable ASCII
   words (`!` to `~`) separated by single spaces, the first character an
@@ -266,8 +266,8 @@ traces"). The list itself is the project's: read it in
   its own.
 - **Absent**: with no key, or no tracked file, there is no term: only
   the prefix is counted.
-- **Where it is read**: in the tracked `.qs/settings.json` only; the key
-  is **refused in `.qs/settings.local.json`**, with an error that names
+- **Where it is read**: in the tracked `.sph/settings.json` only; the key
+  is **refused in `.sph/settings.local.json`**, with an error that names
   that file. The ratchet, a check of a tree's own files, reads it — with
   `project_prefix` and the baseline — **from the tree it checks**
   (`--root`, by default the repository of the script), by the rule of
@@ -277,15 +277,15 @@ traces"). The list itself is the project's: read it in
   `"error": "bad project settings"`, the detail naming the file. No
   other script reads the key.
 - **Changing it** changes the counts: rewrite the baseline in the same
-  PR (delete `.qs/traces-baseline.json`, then run
-  `python scripts/qs/project_traces.py --lower`), and name in the commit
+  PR (delete `.sph/traces-baseline.json`, then run
+  `python SPHarness/scripts/project_traces.py --lower`), and name in the commit
   message the files whose count rose.
 
 ## `verify`
 
 The project's verification commands (QS-580): the contract between the
 harness and the project's own gate. The agents, the harness's scripts
-and CI call one entry point, `scripts/qs/verify.py`, which runs these
+and CI call one entry point, `SPHarness/scripts/verify.py`, which runs these
 commands ([quality-gate.md](quality-gate.md), "The contract").
 
 - **The value**: a JSON object; its known keys each hold a command, a
@@ -304,8 +304,8 @@ commands ([quality-gate.md](quality-gate.md), "The contract").
   under the interpreter that runs `verify.py`; any other runs as given.
   Commands run from the root of the tree; their exit code is
   `verify.py`'s.
-- **Where it is read**: in the tracked `.qs/settings.json` only — the
-  key is **refused in `.qs/settings.local.json`**, with an error that
+- **Where it is read**: in the tracked `.sph/settings.json` only — the
+  key is **refused in `.sph/settings.local.json`**, with an error that
   names that file — of **the tree `verify.py` checks**, the repository
   of its own checkout (a worktree, the main checkout, CI's checkout),
   not the main checkout: it says how to verify this tree, so a PR that
@@ -316,8 +316,8 @@ commands ([quality-gate.md](quality-gate.md), "The contract").
 
 This installation's value names its gate, `scripts/quality_gate.py`
 (`--quick`, `--impacted`, no argument, `--after-merge`): read it in
-`.qs/settings.json`, and the gate's part of the rules in
-[project-rules.md](project-rules.md) "The quality gate".
+`.sph/settings.json`, and the gate's part of the rules in
+[project-rules.md](../../docs/workflow/project-rules.md) "The quality gate".
 
 ## `worktrees_dir`
 
@@ -326,7 +326,7 @@ non-empty string that a path can hold — no NUL character, no lone
 surrogate (a JSON `\ud800` escape alone).
 
 - Every `{project}` in the value is replaced by **the project's name**:
-  the name of the directory that holds `.qs/`, in the main checkout — the
+  the name of the directory that holds `.sph/`, in the main checkout — the
   main checkout's directory name (`my-project`). `{project}` is
   optional, and no other brace form is special.
 - Then the value is an absolute path; a path that starts with `~`,
@@ -335,7 +335,7 @@ surrogate (a JSON `\ud800` escape alone).
   resolved.
 - Absent from both files, it is `../{project}-worktrees`.
 
-The shipped `.qs/settings.json` holds that same value, today's
+The shipped `.sph/settings.json` holds that same value, today's
 location: `<main checkout>/../<repo>-worktrees/<prefix>_<N>`. Examples,
 for a project `my-project` whose prefix is `AB`:
 
@@ -347,7 +347,7 @@ for a project `my-project` whose prefix is `AB`:
 | `/Volumes/fast/wt` | `/Volumes/fast/wt/AB_7` |
 
 A directory that does not exist is created, with its parents, by
-`scripts/worktree-setup.sh`, which receives the resolved directory from
+`SPHarness/scripts/worktree-setup.sh`, which receives the resolved directory from
 `setup_task.py` (the script does not read the settings). The directory
 the task's worktree is in, or will be created in, is checked first: one
 that cannot be created — a volume that is not mounted, a read-only
@@ -474,8 +474,8 @@ own part as an executable file, its *step*, named in its settings
   stays inside it once normalized, naming a regular, executable file of
   the main checkout; the harness names no interpreter, so the file may be
   in any language. A key is a fact of the project: it is read from the
-  tracked `.qs/settings.json` of the main checkout only, and **refused
-  in `.qs/settings.local.json`**. A bad value, or the key in the local
+  tracked `.sph/settings.json` of the main checkout only, and **refused
+  in `.sph/settings.local.json`**. A bad value, or the key in the local
   file, is `bad project settings`, the detail naming the file and the
   problem. This installation's steps are `scripts/worktree-step.sh` and
   `scripts/release-step.py`.
@@ -485,7 +485,7 @@ own part as an executable file, its *step*, named in its settings
   not on a worktree already set up. `setup_task.py` reads the key (a bad
   value stops a setup that needs a worktree before anything is created,
   exit 2; a branch-only setup does not read it) and hands the step's
-  absolute path to `scripts/worktree-setup.sh` as its fourth argument.
+  absolute path to `SPHarness/scripts/worktree-setup.sh` as its fourth argument.
   The step's output goes to the script's stderr. A step that exits
   non-zero fails the setup (`Worktree setup failed`, the detail holding
   `Error: the project's worktree step failed (exit <code>): <step>`):
@@ -493,7 +493,7 @@ own part as an executable file, its *step*, named in its settings
   in it, its branch kept, and the next setup creates the worktree again
   and runs the step again. A worktree that cannot be removed is said on
   stderr, with the command to remove it. Before the step, with or
-  without one, the script links the worktree's `.qs/venv` to the main
+  without one, the script links the worktree's `.sph/venv` to the main
   checkout's, the harness's environment
   ([quality-gate.md](quality-gate.md), "The harness's environment"), and
   says so on stderr; when the main checkout has none, it says the

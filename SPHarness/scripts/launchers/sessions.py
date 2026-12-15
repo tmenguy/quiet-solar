@@ -1,6 +1,6 @@
 """The record of the sessions the pipeline started for a task (QS-466 C4).
 
-One JSON file per task, ``<git common dir>/qs-sessions/<prefix>_<N>.json``:
+One JSON file per task, ``<git common dir>/sph-sessions/<prefix>_<N>.json``:
 under the repository's shared git directory, so it is never committed, is
 the same file from every worktree of the repository, and outlives the
 task's worktree until the finish deletes it::
@@ -13,7 +13,7 @@ task's worktree until the finish deletes it::
       ]
     }
 
-The same directory (QS-498 C5; ``QS_SESSIONS_DIR`` replaces it, for the
+The same directory (QS-498 C5; ``SPH_SESSIONS_DIR`` replaces it, for the
 tests) holds, never committed, the archive guard's files:
 ``guard/<id>``, one word per session (``connected`` or ``archived``);
 ``guard/<id>.cleared``, the session id the session ``<id>`` got at its
@@ -43,7 +43,7 @@ import task_names  # type: ignore[import-not-found]
 from utils import git_common_dir  # type: ignore[import-not-found]
 
 SHORT_NAME_MAX = 40
-SESSIONS_DIR_ENV = "QS_SESSIONS_DIR"
+SESSIONS_DIR_ENV = "SPH_SESSIONS_DIR"
 GUARD_STATES = ("connected", "archived")
 _SESSION_KEYS = ("phase", "id", "session_id", "title")
 _NOTICES = "notices.jsonl"
@@ -52,7 +52,7 @@ _NOTICES = "notices.jsonl"
 def sessions_dir(work_dir: str | Path) -> Path | None:
     """The directory of the records and of the guard's files, or ``None`` when ``work_dir`` is not in a repository.
 
-    ``<git common dir>/qs-sessions``, or ``$QS_SESSIONS_DIR`` when it is set
+    ``<git common dir>/sph-sessions``, or ``$SPH_SESSIONS_DIR`` when it is set
     and not empty: the variable replaces the directory, not the check.
     """
     if not Path(work_dir).is_dir():
@@ -61,7 +61,7 @@ def sessions_dir(work_dir: str | Path) -> Path | None:
     if common is None:
         return None
     chosen = os.environ.get(SESSIONS_DIR_ENV, "")
-    return Path(chosen) if chosen else common / "qs-sessions"
+    return Path(chosen) if chosen else common / "sph-sessions"
 
 
 def record_path(work_dir: str | Path, issue: int | str) -> Path | None:

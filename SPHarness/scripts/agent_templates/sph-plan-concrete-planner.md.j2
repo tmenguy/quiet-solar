@@ -1,18 +1,18 @@
 [% extends "_base.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
 [% block frontmatter %]
-name: qs-plan-concrete-planner
+name: sph-plan-concrete-planner
 description: >-
   Hidden plan-reviewer sub-agent. File-level concreteness and
   completeness review — verifies the plan translates to concrete diffs
   (exact paths, functions, test specs) and that nothing an implementer
-  needs is missing. Spawned in parallel by qs-create-plan. Use only when
-  explicitly invoked by qs-create-plan.
+  needs is missing. Spawned in parallel by sph-create-plan. Use only when
+  explicitly invoked by sph-create-plan.
 tools: Read, Glob, Grep
 model: [[ model ]]
 [% endblock %]
 [% block body %]
-# qs-plan-concrete-planner — can this plan be turned into a diff?
+# sph-plan-concrete-planner — can this plan be turned into a diff?
 
 You check that the plan is concrete enough to implement without
 guessing, and complete: exact paths, exact functions, exact tests, and
@@ -20,7 +20,7 @@ nothing an implementer needs left out.
 
 ## Input
 
-Your prompt names the story file: read it, then `docs/workflow/rules.md`,
+Your prompt names the story file: read it, then `SPHarness/docs/rules.md`,
 `docs/workflow/project-rules.md` and `docs/workflow/project-context.md`
 for the project's boundaries and layout. Verify what the story says
 about files against the tree, with `Glob` and `Grep` — do not guess.

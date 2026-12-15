@@ -14,8 +14,8 @@ from unittest.mock import patch
 
 import pytest
 
-from tests.qs._sample import SAMPLE_NAMES, SAMPLE_PRODUCT
-from tests.qs.conftest import write_settings
+from SPHarness.tests._sample import SAMPLE_NAMES, SAMPLE_PRODUCT
+from SPHarness.tests.conftest import write_settings
 
 FACTORY_TASK = ["kind:feature", "target:factory"]
 PRODUCT_TASK = ["kind:bug", "target:product"]
@@ -74,7 +74,7 @@ def test_a_branch_that_is_no_task_skips_silently(lane: Any) -> None:
 
 
 def test_a_missing_declaration_fails_with_the_backfill(lane: Any) -> None:
-    res = _check(lane, ["bug"], ["docs/workflow/x.md"])
+    res = _check(lane, ["bug"], ["SPHarness/docs/x.md"])
     assert res.declaration_missing is not None
     assert f"gh issue edit {ISSUE} --add-label" in res.declaration_missing
     assert "<N>" not in res.declaration_missing
@@ -82,18 +82,18 @@ def test_a_missing_declaration_fails_with_the_backfill(lane: Any) -> None:
 
 
 def test_a_cross_target_diff_warns_and_lists_every_crossing_file(lane: Any) -> None:
-    res = _check(lane, FACTORY_TASK, ["scripts/qs/x.py", PRODUCT_FILE, "tests/test_a.py", STORY])
+    res = _check(lane, FACTORY_TASK, ["SPHarness/scripts/x.py", PRODUCT_FILE, "tests/test_a.py", STORY])
     assert res.declaration_missing is None
     assert res.warning is not None
     assert PRODUCT_FILE in res.warning and "tests/test_a.py" in res.warning
     assert STORY not in res.warning
     assert "split" in res.warning.lower()
     assert "verify these serve the declared factory purpose" in res.warning.lower()
-    assert "docs/workflow/lane-model.md" in res.warning
+    assert "SPHarness/docs/lane-model.md" in res.warning
 
 
 def test_no_crossing_means_no_warning(lane: Any) -> None:
-    res = _check(lane, FACTORY_TASK, ["scripts/qs/x.py", "docs/workflow/lanes/bug-product.md", "README.md"])
+    res = _check(lane, FACTORY_TASK, ["SPHarness/scripts/x.py", "SPHarness/docs/lanes/bug-product.md", "README.md"])
     assert res == lane.LaneCheckResult(None, None, None)
 
 
@@ -109,7 +109,7 @@ def test_two_labels_are_a_complete_declaration(lane: Any) -> None:
 
 
 def test_a_product_task_warns_on_a_factory_file(lane: Any) -> None:
-    res = _check(lane, PRODUCT_TASK, ["scripts/qs/x.py"])
+    res = _check(lane, PRODUCT_TASK, ["SPHarness/scripts/x.py"])
     assert res.warning is not None and "target:product" in res.warning
 
 
@@ -117,7 +117,7 @@ def test_a_product_task_warns_on_a_factory_file(lane: Any) -> None:
 @pytest.mark.parametrize("unreadable", ["labels", "change-set"])
 def test_an_unreadable_input_skips_locally_and_fails_in_ci(lane: Any, ci: bool, unreadable: str) -> None:
     labels = None if unreadable == "labels" else FACTORY_TASK
-    changed = None if unreadable == "change-set" else ["scripts/qs/x.py"]
+    changed = None if unreadable == "change-set" else ["SPHarness/scripts/x.py"]
     res = _check(lane, labels, changed, ci=ci)
     if ci:
         assert res.declaration_missing is not None and "failing closed in CI" in res.declaration_missing
@@ -131,7 +131,7 @@ def test_null_labels_fail_the_declaration_rather_than_the_read(lane: Any) -> Non
     answer = subprocess.CompletedProcess([], 0, stdout=json.dumps({"labels": None}), stderr="")
     with (
         patch.object(lane.change_set, "task_issue", return_value=(ISSUE, BRANCH)),
-        patch.object(lane.change_set, "paths", return_value=["scripts/qs/x.py"]),
+        patch.object(lane.change_set, "paths", return_value=["SPHarness/scripts/x.py"]),
         patch.object(lane.change_set, "is_ci", return_value=False),
         patch.object(lane.change_set, "run", return_value=answer),
     ):

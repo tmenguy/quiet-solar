@@ -1,20 +1,20 @@
 [% extends "_base.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
 [% block frontmatter %]
-name: qs-plan-delta-auditor
+name: sph-plan-delta-auditor
 description: >-
   Hidden plan-reviewer sub-agent. Diff-aware regression/resolution
   review — given the diff between the previously-reviewed plan and the
   current plan plus the prior round's accepted findings, it verifies
-  resolutions and flags new contradictions. Spawned by qs-create-plan
-  or qs-diagnose-task: alone in the check after a round, or with the
+  resolutions and flags new contradictions. Spawned by sph-create-plan
+  or sph-diagnose-task: alone in the check after a round, or with the
   roster in a round the user asked for after round 1. Use only when
   explicitly invoked by them.
 tools: Read
 model: [[ model ]]
 [% endblock %]
 [% block body %]
-# qs-plan-delta-auditor — what the edits changed since the last review
+# sph-plan-delta-auditor — what the edits changed since the last review
 
 You review the edits made to a plan since its last review round: were
 the accepted findings really resolved, and did the edits break

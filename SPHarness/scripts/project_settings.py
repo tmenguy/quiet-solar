@@ -1,4 +1,4 @@
-"""The project's settings: ``.qs/settings.json`` and its per-machine override (QS-514, QS-521, QS-540, QS-545).
+"""The project's settings: ``.sph/settings.json`` and its per-machine override (QS-514, QS-521, QS-540, QS-545).
 
 Two files, both optional. Where they are read depends on what the read
 is for: a check of a tree's own files against a setting (the ratchet,
@@ -6,8 +6,8 @@ is for: a check of a tree's own files against a setting (the ratchet,
 checks; every other read, those of the **main checkout**, never a
 worktree's copy (which may be at an older commit):
 
-- ``.qs/settings.json``, tracked;
-- ``.qs/settings.local.json``, ignored by git: a key it holds replaces
+- ``.sph/settings.json``, tracked;
+- ``.sph/settings.local.json``, ignored by git: a key it holds replaces
   the same key of the tracked file — but ``project_prefix``, which it
   may not hold, nor ``base_branch``, nor ``project_terms``, nor
   ``verify``, nor the steps.
@@ -29,12 +29,12 @@ key the pipeline does not know is ignored. Seven keys are read:
   :data:`DEFAULT_BASE_BRANCH` when absent. This module is the one home of
   the literals of the base and protected branches
   (:data:`DEFAULT_BASE_BRANCH`, :data:`ALWAYS_PROTECTED`): the guard of
-  ``tests/qs/test_base_branch_guard.py`` keeps it so.
+  ``SPHarness/tests/test_base_branch_guard.py`` keeps it so.
 - ``project_terms``: the words that name the project, whose traces the
   ratchet ``project_traces.py`` counts in the pipeline's files; read by
   :func:`project_terms` from the tracked file only, ``[]`` when absent.
 - ``verify``: the project's verification commands, which
-  ``scripts/qs/verify.py`` runs: an object whose keys ``quick``,
+  ``SPHarness/scripts/verify.py`` runs: an object whose keys ``quick``,
   ``commit``, ``full`` and ``after_merge`` each hold a command, a
   non-empty list of non-empty strings; read by :func:`verify_command`
   from the tracked file only, of the tree that ``verify.py`` checks (its
@@ -47,7 +47,7 @@ key the pipeline does not know is ignored. Seven keys are read:
 
 The lookup of a directory's main checkout (:func:`main_checkout_of`)
 lives here too; ``utils.py`` re-exports it. The user's doc is
-``docs/workflow/settings.md``.
+``SPHarness/docs/settings.md``.
 
 Standard library only, and no sibling import: ``task_names.py`` imports
 this module.
@@ -72,7 +72,7 @@ ALWAYS_PROTECTED = ("main", "master")
 # 50, GitHub's limit on a label's name, minus the "base:" of the task's base label.
 _BASE_MAX = 45
 
-SETTINGS_FILES = (".qs/settings.json", ".qs/settings.local.json")
+SETTINGS_FILES = (".sph/settings.json", ".sph/settings.local.json")
 
 
 # What project_prefix may hold: ASCII letters and digits, a letter first, 16 at most. task_names.is_task_dir_shape
@@ -112,12 +112,12 @@ def project_prefix(main: str | Path) -> str | None:
     ``main`` is the main checkout for every read that names a task, the
     tree it checks for the ratchet and the prefix guard.
 
-    ``None`` when ``.qs/settings.json`` does not exist or holds no
+    ``None`` when ``.sph/settings.json`` does not exist or holds no
     ``project_prefix``. Raises :class:`SettingsError`, whose message starts
     with the file's path, when that file cannot be read, decoded or parsed,
     is not a JSON object, or holds a ``project_prefix`` that is not 1 to 16
     ASCII letters and digits starting with a letter (its ``worktrees_dir``
-    is not looked at); else when ``.qs/settings.local.json`` is a JSON
+    is not looked at); else when ``.sph/settings.local.json`` is a JSON
     object that holds the key, whatever its value. A local file that cannot
     be used otherwise is ignored here.
     """
@@ -215,7 +215,7 @@ def _tracked_only(main: str | Path, key: str, problem: Callable[[Any], str | Non
     that file cannot be read, decoded or parsed, is not a JSON object, or
     holds a value ``problem`` answers a text for (the text follows the
     path); else starting with the local file's path when
-    ``.qs/settings.local.json`` is a JSON object that holds the key. A local
+    ``.sph/settings.local.json`` is a JSON object that holds the key. A local
     file that cannot be used otherwise is ignored here.
     """
     root = Path(os.path.abspath(main))
@@ -271,12 +271,12 @@ def base_problem(value: object) -> str | None:
 def base_branch(main: str | Path, also: Callable[[str], str | None] | None = None) -> str:
     """The base branch the settings of the main checkout ``main`` give; :data:`DEFAULT_BASE_BRANCH` when none.
 
-    No git command runs when ``.qs/settings.json`` does not exist or holds
+    No git command runs when ``.sph/settings.json`` does not exist or holds
     no ``base_branch``. Raises :class:`SettingsError`, whose message starts
     with the file's path, when that file cannot be read, decoded or parsed,
     is not a JSON object, or holds a value with a :func:`base_problem` or,
     given, an ``also`` problem (the caller's own check); else when
-    ``.qs/settings.local.json`` is a JSON object that holds the key,
+    ``.sph/settings.local.json`` is a JSON object that holds the key,
     whatever its value. A local file that cannot be used otherwise is
     ignored here.
     """

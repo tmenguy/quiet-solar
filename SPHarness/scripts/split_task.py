@@ -5,7 +5,7 @@ The agent writes the story — a narrowed slice 1, and a ``## Split``
 section holding one table row and one brief per later slice. This script
 does the GitHub side, and never writes the story::
 
-    python scripts/qs/split_task.py --issue N [--check | --handover]
+    python SPHarness/scripts/split_task.py --issue N [--check | --handover]
 
 - ``--check`` parses the section and prints the plan; no ``gh`` call.
 - ``--handover`` previews which open issues blocked by the task would
@@ -56,7 +56,7 @@ Every real-run output carries ``started``: ``true`` when the split exists
 on GitHub (a ``#X`` in a later row of the story, a slice found or created
 by this run, or the marker on the task), ``false`` only when all of those
 were checked and are absent, ``null`` when unknown. A regretted split may
-be dropped freely only on ``false``; see ``docs/workflow/split.md``,
+be dropped freely only on ``false``; see ``SPHarness/docs/split.md``,
 "Dropping a split", for the manual cleanup procedure.
 """
 

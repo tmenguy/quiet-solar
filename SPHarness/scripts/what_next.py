@@ -3,8 +3,8 @@
 
 Usage::
 
-    python scripts/qs/what_next.py [--text]
-    python scripts/qs/what_next.py --unblocked-by N [--text]
+    python SPHarness/scripts/what_next.py [--text]
+    python SPHarness/scripts/what_next.py --unblocked-by N [--text]
 
 The first form lists every open issue worth starting, in two sections:
 

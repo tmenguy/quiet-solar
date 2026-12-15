@@ -1,4 +1,4 @@
-"""Tests for ``scripts/qs/cleanup_worktree.py`` — the worktree removal.
+"""Tests for ``SPHarness/scripts/cleanup_worktree.py`` — the worktree removal.
 
 The script un-registers and deletes a task's linked worktree, and never
 touches its branch. Ownership is proven against the main worktree's
@@ -18,9 +18,9 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS
-from tests.qs.conftest import write_settings
+from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS
+from SPHarness.tests.conftest import write_settings
 
 SCRIPT = HARNESS_SCRIPTS / "cleanup_worktree.py"
 BRANCH = SAMPLE_NAMES.branch(77)

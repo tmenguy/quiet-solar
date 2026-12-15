@@ -1,20 +1,20 @@
 """This installation's rule files: the method's rules and the project's, and the ``CLAUDE.md`` that imports them.
 
 Split from ``test_rule_files.py`` (QS-547 D6): these tests read
-``docs/workflow/`` and ``CLAUDE.md``.
+``SPHarness/docs/`` and ``CLAUDE.md``.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from tests.qs._paths import PROJECT_ROOT
-from tests.qs.agents._rendered import agents_dir, collapsed
-from tests.qs.agents.test_rule_files import _headings, _imports, _sections
+from SPHarness.tests._paths import PROJECT_ROOT
+from SPHarness.tests.agents._rendered import agents_dir, collapsed
+from SPHarness.tests.agents.test_rule_files import _headings, _imports, _sections
 
 pytestmark = pytest.mark.project_check
 
-WORKFLOW = PROJECT_ROOT / "docs" / "workflow"
+WORKFLOW = PROJECT_ROOT / "SPHarness" / "docs"
 RULES = WORKFLOW / "rules.md"
 PROJECT_RULES = WORKFLOW / "project-rules.md"
 METHOD_HEADINGS = [
@@ -27,8 +27,8 @@ METHOD_HEADINGS = [
     "Pull requests",
     "Commits",
 ]
-EXCEPT = "(except `docs/workflow/method.md`)"
-AS_CODE = "the root `CLAUDE.md` and the page it imports, `docs/workflow/method.md`"
+EXCEPT = "(except `SPHarness/docs/method.md`)"
+AS_CODE = "the root `CLAUDE.md` and the page it imports, `SPHarness/docs/method.md`"
 
 
 def test_the_method_rules_have_their_headings_and_open_on_the_project_part() -> None:
@@ -59,16 +59,16 @@ def test_each_project_section_points_to_the_method_section() -> None:
 def test_claude_md_imports_the_method_page() -> None:
     """Contracts: the import line stands on its own, outside any code block."""
     text = (PROJECT_ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    assert _imports(text) == ["docs/workflow/method.md"]
+    assert _imports(text) == ["SPHarness/docs/method.md"]
     assert (WORKFLOW / "method.md").read_text(encoding="utf-8").startswith("# The development method\n")
 
 
 def test_the_imported_page_is_code_for_the_reviewers() -> None:
     """AC-11: every definition of agent text excepts ``method.md``; it is code next to ``CLAUDE.md``."""
     expected = {
-        "qs-review-correctness-hunter": (2, True),
-        "qs-review-fit-auditor": (1, True),
-        "qs-review-edge-case-hunter": (1, False),
+        "sph-review-correctness-hunter": (2, True),
+        "sph-review-fit-auditor": (1, True),
+        "sph-review-edge-case-hunter": (1, False),
     }
     for stem, (excepts, as_code) in expected.items():
         text = collapsed((agents_dir() / f"{stem}.md").read_text(encoding="utf-8"))

@@ -1,9 +1,9 @@
-"""Tests for ``scripts/qs/what_next.py`` — the issues worth starting, and why (QS-470).
+"""Tests for ``SPHarness/scripts/what_next.py`` — the issues worth starting, and why (QS-470).
 
 The ranking and the table are tested through ``rank`` / ``render_table``
 on hand-built issues (the shape of ``issue_links.read_open_issues``);
 ``main`` and ``in_progress_branches`` through the stateful fake of
-:mod:`tests.qs._fake_github`, which stands in for ``utils.run``.
+:mod:`SPHarness.tests._fake_github`, which stands in for ``utils.run``.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from tests.qs._fake_github import FakeGitHub
+from SPHarness.tests._fake_github import FakeGitHub
 
 TASK = ["kind:feature", "target:factory"]
 BUG = ["kind:bug", "target:product"]

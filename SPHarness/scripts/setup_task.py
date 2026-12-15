@@ -3,9 +3,9 @@
 
 Usage::
 
-    python scripts/qs/setup_task.py <issue_number> [--title "..."]
-    python scripts/qs/setup_task.py --new --title "..." --body-file F --labels kind:K,target:T
-    python scripts/qs/setup_task.py --auto
+    python SPHarness/scripts/setup_task.py <issue_number> [--title "..."]
+    python SPHarness/scripts/setup_task.py --new --title "..." --body-file F --labels kind:K,target:T
+    python SPHarness/scripts/setup_task.py --auto
         [--short-name "two or three words"] [--no-worktree] [--next-cmd "/create-plan"] [--despite-blockers]
         [--base <branch>]
 
@@ -16,7 +16,7 @@ from ``--body-file``, the labels must declare the lane), or the one
 lane, unless ``--next-cmd`` names one.
 
 An unknown ``--next-cmd`` is refused before any ``gh`` or git call.
-With a worktree, the project settings (``.qs/settings.json``, QS-514) are
+With a worktree, the project settings (``.sph/settings.json``, QS-514) are
 read and the worktrees directory checked next, before any issue, branch
 or worktree is created. The project's prefix (QS-521) is read from the
 main checkout's tracked file by every setup: with a worktree, just before
@@ -182,11 +182,11 @@ def blocker_message(kind: str, issue: int, blockers: list[dict]) -> str:
         lines.append(f"- wait for {waiting} to be done")
     if abandoned:
         lines.append(f'- close this task: gh issue close {issue} --reason "not planned"')
-    lines.append(f"- set it up anyway: /setup-task --issue {issue} --despite-blockers")
+    lines.append(f"- set it up anyway: /sph-setup-task --issue {issue} --despite-blockers")
     for ref in abandoned:
         number = ref["number"]
         lines.append(
-            f"- reopen #{number} and set it up first: gh issue reopen {number}, then /setup-task --issue {number}"
+            f"- reopen #{number} and set it up first: gh issue reopen {number}, then /sph-setup-task --issue {number}"
         )
     return "\n".join(lines)
 
@@ -399,8 +399,8 @@ def _fail_render(
         {
             "error": "agent render failed",
             "detail": _with_sessions(
-                f"{exc}. Remedy: python scripts/qs/render_agents.py --work-dir "
-                f"{work_dir}, then python scripts/qs/next_step.py --next-cmd "
+                f"{exc}. Remedy: python SPHarness/scripts/render_agents.py --work-dir "
+                f"{work_dir}, then python SPHarness/scripts/next_step.py --next-cmd "
                 f"{phase} --work-dir {work_dir} --issue {issue} --title "
                 f"{title!r}"
                 + (" --launch" if launch else "")
@@ -662,7 +662,7 @@ def main() -> None:
         # directory recreated there). A failed run also made it fresh when it had
         # removed it to rebuild it.
         worktree_absent = not _holds_git(work)
-        setup_script = main_dir / "scripts" / "worktree-setup.sh"
+        setup_script = main_dir / "SPHarness" / "scripts" / "worktree-setup.sh"
         result = subprocess.run(
             ["bash", str(setup_script), branch, str(work.parent), base, *([] if step is None else [str(step)])],
             capture_output=True,

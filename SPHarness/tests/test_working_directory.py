@@ -1,11 +1,11 @@
 """An unmarked harness test runs in a fresh, empty, temporary working directory (QS-557 AC-1, AC-2).
 
-The autouse fixture of ``tests/qs/conftest.py`` moves every test that is not
+The autouse fixture of ``SPHarness/tests/conftest.py`` moves every test that is not
 marked ``project_check`` into its own directory from ``tmp_path_factory``,
 outside any repository, so code that finds its repository from the process's
 working directory reads no checkout. Module code runs before it: ``_IMPORT_CWD``
 keeps the invocation's directory. The marked twin is
-``tests/qs/test_working_directory_project.py``.
+``SPHarness/tests/test_working_directory_project.py``.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS, harness_relative
+from SPHarness.tests._paths import HARNESS_SCRIPTS, harness_relative
 
 _IMPORT_CWD = Path.cwd()
 

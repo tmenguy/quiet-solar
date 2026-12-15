@@ -10,14 +10,14 @@ enumerate edge cases.
 
 - The **plan review** runs on demand inside the planner's mode loop, and
   is **one round**: the lane's plan reviewers, then — when that round's
-  correction calls for it — the diff-aware `qs-plan-delta-auditor`
+  correction calls for it — the diff-aware `sph-plan-delta-auditor`
   alone, a check. A second round runs only on the user's request.
-  `qs-create-plan` runs `qs-plan-slice-auditor` only when the story's
+  `sph-create-plan` runs `sph-plan-slice-auditor` only when the story's
   `Split` section appeared or changed, or the user asked about a split.
 - The **code review** is a loop the implement agent runs on its own PR,
   in the same session, right after opening it: a reviewer fan-out, one
   **finding verifier** over their consolidated output, the fixes, then
-  another round — until `scripts/qs/review_ledger.py` says it is over.
+  another round — until `SPHarness/scripts/review_ledger.py` says it is over.
   There is no separate review phase. A factory task's loop is short:
   round 1, then at most a check of its must-fix fixes; CI judges the
   rest ("The factory loop").
@@ -39,7 +39,7 @@ the one sequential step: it runs after the fan-out, on its output.
 
 Every reviewer, plan, diagnosis and code alike, applies one rule to
 what it reports (`finding_rule` in
-`scripts/qs/agent_templates/_macros.md.j2`, rendered in the same words
+`SPHarness/scripts/agent_templates/_macros.md.j2`, rendered in the same words
 in each of them). A finding states its consequence: what behaviour breaks, and for whom.
 Its scenario is one that a real input, file, user or run of the project
 reaches, not one that can only be constructed. A finding against a
@@ -54,9 +54,9 @@ real use reaches is hypothetical: at most one line, its title starting
 A plan, for its part, holds the problem, the decisions, the contracts,
 the acceptance criteria with their `Verified by:`, the tasks and the
 files they touch — not how each function is written (`plan_holds`,
-rendered in `qs-create-plan` and `qs-plan-concrete-planner`).
+rendered in `sph-create-plan` and `sph-plan-concrete-planner`).
 
-## Plan reviewers (spawned by `qs-create-plan` and `qs-diagnose-task`)
+## Plan reviewers (spawned by `sph-create-plan` and `sph-diagnose-task`)
 
 Each gets the story's path, which it reads itself, plus what its row
 says (from round 2 on, the path of the review record too), and returns findings
@@ -67,21 +67,21 @@ the planner judges; a reviewer never asks the user itself.
 
 | Reviewer | Sees | Looks for |
 |---|---|---|
-| `qs-plan-concrete-planner` | plan + repo, read-only | vague or non-existent paths, vague test specs; every acceptance criterion has a `Verified by:`, every contract a task touches is in `Contracts`, every file that must change is assigned to a task |
-| `qs-plan-dev-proxy` | plan + project rules and context + the code the tasks land in | what would make the implementer fail (layer boundaries, async anti-patterns, missing context, coverage infeasibility), and whether the plan fits the code: a mechanism duplicating an existing one, the wrong layer, a bypassed single source of truth |
-| `qs-plan-scope-guardian` | plan + issue body + repo | scope against the issue: over-engineering, gold-plating, silent expansion — and too little, as a `discuss`. It names each `Contracts` entry, criterion, task or extra section that no requirement and no `Decisions` row stands behind (a removal is `redesign`); a part that could leave as its own issue is `discuss` |
-| `qs-plan-slice-auditor` | plan + issue body + the task's `kind` and `target` + repo | one release or several: a smaller self-sufficient perimeter (a feature without a `Split` section), each slice's scope and dependencies (a feature with one), whether a bug fix is minimal. A missing split or a different cut is always `discuss`. It also runs once when an implement agent splits a story before its PR |
-| `qs-plan-delta-auditor` (the check; a requested round 2+) | the diff between the previously reviewed story and the current one, plus the review record, whose last round names the findings marked `resolved` | whether the edits resolved each of those findings, and what they broke. It reads nothing else, and answers "No delta to review." on an empty diff |
+| `sph-plan-concrete-planner` | plan + repo, read-only | vague or non-existent paths, vague test specs; every acceptance criterion has a `Verified by:`, every contract a task touches is in `Contracts`, every file that must change is assigned to a task |
+| `sph-plan-dev-proxy` | plan + project rules and context + the code the tasks land in | what would make the implementer fail (layer boundaries, async anti-patterns, missing context, coverage infeasibility), and whether the plan fits the code: a mechanism duplicating an existing one, the wrong layer, a bypassed single source of truth |
+| `sph-plan-scope-guardian` | plan + issue body + repo | scope against the issue: over-engineering, gold-plating, silent expansion — and too little, as a `discuss`. It names each `Contracts` entry, criterion, task or extra section that no requirement and no `Decisions` row stands behind (a removal is `redesign`); a part that could leave as its own issue is `discuss` |
+| `sph-plan-slice-auditor` | plan + issue body + the task's `kind` and `target` + repo | one release or several: a smaller self-sufficient perimeter (a feature without a `Split` section), each slice's scope and dependencies (a feature with one), whether a bug fix is minimal. A missing split or a different cut is always `discuss`. It also runs once when an implement agent splits a story before its PR |
+| `sph-plan-delta-auditor` (the check; a requested round 2+) | the diff between the previously reviewed story and the current one, plus the review record, whose last round names the findings marked `resolved` | whether the edits resolved each of those findings, and what they broke. It reads nothing else, and answers "No delta to review." on an empty diff |
 
 The roster of a round follows the lane:
 
 | Planner | Lane | Roster |
 |---|---|---|
-| `qs-create-plan` | `target:factory` | concrete planner, scope guardian |
-| `qs-create-plan` | `target:product` (or a target not known at render time) | concrete planner, scope guardian, dev proxy |
-| `qs-diagnose-task` | `bug-product` | `qs-diag-root-cause-skeptic`, `qs-diag-fix-minimalist` ([lanes/bug-product.md](lanes/bug-product.md)) |
+| `sph-create-plan` | `target:factory` | concrete planner, scope guardian |
+| `sph-create-plan` | `target:product` (or a target not known at render time) | concrete planner, scope guardian, dev proxy |
+| `sph-diagnose-task` | `bug-product` | `sph-diag-root-cause-skeptic`, `sph-diag-fix-minimalist` ([lanes/bug-product.md](lanes/bug-product.md)) |
 
-`qs-create-plan` adds the slice auditor to a round only when the
+`sph-create-plan` adds the slice auditor to a round only when the
 story's `Split` section appeared or changed since the last review
 ([split.md](split.md), "Review"), or when the user asked about a split;
 a bug's plan never runs it. A plan review is **one round**, on the
@@ -190,21 +190,21 @@ reviewer gets the same prompt, the round's `brief` printed by
 `review_ledger.py start-round`: the command that prints the diff to
 review, the story path, and the ledger path to ignore.
 
-- **`qs-review-edge-case-hunter`** — the diff plus the repo, read-only:
+- **`sph-review-edge-case-hunter`** — the diff plus the repo, read-only:
   unhandled boundaries (empty / None / 0 / negative / max inputs, cold
   start, concurrent state, partial failure, retry, cache miss). In a
   delta round it reviews the change since the last reviewed head, still
   walks the boundaries of every function the change touches, and skips
-  agent text (`docs/` (except `docs/workflow/method.md`),
-  `scripts/qs/agent_templates/`): "walk every
+  agent text (`docs/` (except `SPHarness/docs/method.md`),
+  `SPHarness/scripts/agent_templates/`): "walk every
   boundary" always finds one more unspecified case in prose.
-- **`qs-review-correctness-hunter`** — the diff plus the repo, and the
+- **`sph-review-correctness-hunter`** — the diff plus the repo, and the
   story for intent only (what the change means to do, which choices are
   deliberate): what only shows against the repo. Five angles — a
   cross-file tracer (callers and readers of every changed signature,
   key, flag or state), removed behaviour (the guard a deleted line
   carried), API use and the pitfalls of the project's stack, as
-  [project-context.md](project-context.md) describes it, wrappers that
+  [project-context.md](../../docs/workflow/project-context.md) describes it, wrappers that
   forward less than their callers use, and the enclosing function of
   each hunk. A bug already there that the change — the
   whole PR, not the round's diff — neither adds nor re-exposes is
@@ -215,9 +215,9 @@ review, the story path, and the ledger path to ignore.
   rounds only, for a statement the code contradicts (a command, flag,
   path or key the script does not have); never the prose, never
   `docs/stories/`.
-- **`qs-review-fit-auditor`** — the diff plus the repo, the story for
+- **`sph-review-fit-auditor`** — the diff plus the repo, the story for
   intent only, and the rule sources: `CLAUDE.md` and the page it imports
-  (`docs/workflow/method.md`), `docs/workflow/rules.md`,
+  (`SPHarness/docs/method.md`), `SPHarness/docs/rules.md`,
   `docs/workflow/project-rules.md`, `docs/workflow/project-context.md`.
   Code only, tests included, in round 1 only (see "Rosters");
   never agent text. Six
@@ -234,14 +234,14 @@ review, the story path, and the ledger path to ignore.
   passes — a `# type: ignore[<code>]` or `# noqa: <code>` the repo
   already carries, with the same code, on the same kind of statement,
   as the `# type: ignore[import-not-found]` of a sibling import in
-  `scripts/qs/` or `tests/qs/`. A `# pragma: no cover` is always asked.
-- **`qs-review-acceptance-auditor`** — the diff plus the story, two
+  `SPHarness/scripts/` or `SPHarness/tests/`. A `# pragma: no cover` is always asked.
+- **`sph-review-acceptance-auditor`** — the diff plus the story, two
   questions only: a traceability matrix of the acceptance criteria
   (implemented? tested? — a criterion verified by a named manual check
   is audited by doing that check on the diff), and any deviation from a
   `Contracts` entry — a must-fix, a contract being binding. It does not
   re-litigate the design, and never reads the PR body (below).
-- **`qs-review-regression-proof`** (bug × product lane) — the diff plus
+- **`sph-review-regression-proof`** (bug × product lane) — the diff plus
   the diagnosis story: does the fix remove the diagnosed cause, with a
   red test whose output the story records? See
   [lanes/bug-product.md](lanes/bug-product.md).
@@ -255,7 +255,7 @@ and what it shows or lacks is never a finding.
 
 The implement agent conducts the review of its own PR; it never reviews
 the code and never judges a finding. What is deterministic is a
-subcommand of `scripts/qs/review_ledger.py`; what needs judgment stays
+subcommand of `SPHarness/scripts/review_ledger.py`; what needs judgment stays
 with the agent — merging the reviewers' findings, fixing, wording the
 follow-up issues, talking to the user. The loop is
 
@@ -270,7 +270,7 @@ repeat:  review_ledger.py next-round   →   do its `action`
 | `fix-then-review` | fix exactly the `findings` listed (proven by tests, the same gates) and commit; the next `start-round` pushes |
 | `fix-then-finish` | a factory task whose reviews are over: fix the `findings` listed, commit, then `cap --decision fixed`; the fix is not reviewed |
 | `ask-user` | show the `findings` the `question` names (ID, title, link to `where`), ask the `question` the answer carries — the round cap, or an unverified round — and do the `then` of the option chosen |
-| `done` | `followups` lists what the loop leaves behind; the agent recommends, the user decides, `followup` files or drops each one; `finish` commits, pushes and posts the PR comment; offer the finish, run as a `qs-finish-task` sub-agent |
+| `done` | `followups` lists what the loop leaves behind; the agent recommends, the user decides, `followup` files or drops each one; `finish` commits, pushes and posts the PR comment; offer the finish, run as an `sph-finish-task` sub-agent |
 
 A fresh implement session on a branch that already has a PR resumes the
 loop from the ledger: `next-round` says where it stands. An answer may
@@ -291,8 +291,8 @@ loop" below.
   full.
 - **A `check` round** takes the place of a reviewer round, from round 3
   on, when the fix of the last round touched no code: every changed
-  path is text (`docs/` (except `docs/workflow/method.md`),
-  `scripts/qs/agent_templates/`), or the fix left
+  path is text (`docs/` (except `SPHarness/docs/method.md`),
+  `SPHarness/scripts/agent_templates/`), or the fix left
   no commit at all (declared with `--fixed-no-commit`). No reviewer runs: the verifier alone checks the
   accepted findings. It counts toward the cap, and a fix that did not
   land reopens its finding. A text-only change after a round that
@@ -383,9 +383,9 @@ round no longer reports, on the fix it reviews:
 
 ### The finding verifier grades
 
-`qs-review-finding-verifier` (read-only, no shell) runs once per round,
+`sph-review-finding-verifier` (read-only, no shell) runs once per round,
 after the consolidation. It reads the files `consolidate` wrote for it
-under `.qs/review/<prefix>-<N>/` — the round, the consolidated
+under `.sph/review/<prefix>-<N>/` — the round, the consolidated
 findings, the round's diff, the PR description, the ledger — plus the
 code and the story, and returns one JSON object: per finding a **verdict**
 (`CONFIRMED` / `PLAUSIBLE` / `REFUTED`, with `file:line` evidence), a
@@ -397,7 +397,7 @@ the consolidation left out (`add` refuses such a round). In a `check`
 round it runs alone: its checks are the round.
 
 `graded` is final, in both directions, by the severity grid of its
-prompt (`severity_grid` in `scripts/qs/agent_templates/_macros.md.j2`).
+prompt (`severity_grid` in `SPHarness/scripts/agent_templates/_macros.md.j2`).
 `add` enforces what follows from the grid: `must-fix` requires the
 verdict `CONFIRMED`, and a finding without a verdict or without a
 scenario is `nice-to-have` (the findings of the acceptance auditor, the
@@ -474,7 +474,7 @@ user had left the finding for a follow-up, "skip" otherwise.
 ### The ledger
 
 `docs/stories/<prefix>-<N>.review_ledger.json`, written only by
-`scripts/qs/review_ledger.py`. Findings get stable IDs (`F-001`…) and a
+`SPHarness/scripts/review_ledger.py`. Findings get stable IDs (`F-001`…) and a
 state history: `open` → `accepted` / `rejected` (by `user`,
 `default-skip` or `verifier`); `accepted` → `resolved` (check) or back
 to `open` (still present / reopened); `rejected` by the user → `open`
@@ -520,7 +520,7 @@ it.
 
 The plan reviewers and the code reviewers are **disjoint sets**. The
 plan reviewers never see the PR; the code reviewers never see the plan
-draft (the acceptance auditor, `qs-review-regression-proof`, the
+draft (the acceptance auditor, `sph-review-regression-proof`, the
 correctness hunter and the fit auditor see the *final* story file, not
 the draft). This separation prevents the plan reviewers from drifting into
 implementation suggestions and the code reviewers from re-litigating

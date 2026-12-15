@@ -48,13 +48,13 @@ flowchart TB
 
 ✋ marks where the user decides. `setup-task` and `release` run on the
 main checkout; the other phases run in the task's worktree. `release` is
-independent of any task, and `/what-next` (which issues are worth
+independent of any task, and `/sph-what-next` (which issues are worth
 starting) only reads, from any checkout.
 
 - There is no review phase: the implement agent reviews its own PR in
   the same session — parallel reviewers, a finding verifier, the fixes,
   another round — then offers the finish, which it runs as a
-  `qs-finish-task` sub-agent. See
+  `sph-finish-task` sub-agent. See
   [adversarial-review.md](adversarial-review.md) "The code-review loop".
 - The implement variant follows the task's declared target:
   `implement-task` for `target:product`, `implement-setup-task` for
@@ -69,16 +69,16 @@ starting) only reads, from any checkout.
 
 The pipeline runs two kinds of agent.
 
-**Phase orchestrators** — `qs-setup-task`, `qs-create-plan`,
-`qs-diagnose-task`, `qs-implement-task`, `qs-implement-setup-task`,
-`qs-finish-task`, `qs-release` — talk with the user: intake questions,
+**Phase orchestrators** — `sph-setup-task`, `sph-create-plan`,
+`sph-diagnose-task`, `sph-implement-task`, `sph-implement-setup-task`,
+`sph-finish-task`, `sph-release` — talk with the user: intake questions,
 decisions on findings, the alignment check, the round cap. Each runs as
 its own session, started by the previous phase's hand-off
-(`claude --bg --agent qs-<phase> …`) or by hand with
-`claude --agent qs-<phase>`, so the agent's body is the system prompt
+(`claude --bg --agent sph-<phase> …`) or by hand with
+`claude --agent sph-<phase>`, so the agent's body is the system prompt
 and the user can answer it mid-flight. One phase, one session. Two are
-exceptions: `qs-setup-task` usually runs inside the session that
-received `/setup-task`, and `qs-finish-task` usually runs as a sub-agent
+exceptions: `sph-setup-task` usually runs inside the session that
+received `/sph-setup-task`, and `sph-finish-task` usually runs as a sub-agent
 of the implement session, which holds the user and acts on its answer.
 
 **Sub-agents** — the plan reviewers, the diagnosis reviewers, the code
@@ -87,7 +87,7 @@ orchestrator spawns them with the `Agent` tool, all of a round's
 reviewers in one message so they run in parallel and none sees another's
 findings. They return a report and end.
 
-A slash command (`/create-plan`, …) also starts a phase, but as a
+A slash command (`/sph-create-plan`, …) also starts a phase, but as a
 sub-agent: it runs to the end without the user being able to answer it.
 Use it only where the pipeline's hand-off is not available. In the desktop app, a
 session opened by hand on the worktree runs as the pinned phase. Both

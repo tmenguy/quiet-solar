@@ -1,7 +1,7 @@
 """``harness_env.py``: the harness's environment, its one rule and its setup (QS-589 AC-1, AC-2, AC-6).
 
-The rule: the harness's interpreter of a tree is ``<tree>/.qs/venv/bin/python``.
-``--setup`` builds the main checkout's ``.qs/venv`` and, in a worktree, links
+The rule: the harness's interpreter of a tree is ``<tree>/.sph/venv/bin/python``.
+``--setup`` builds the main checkout's ``.sph/venv`` and, in a worktree, links
 the worktree's to it; here ``venv`` and ``pip`` are fakes, but for one real
 build. The re-run helper (D5) puts a script that needs a package on that
 interpreter.
@@ -20,13 +20,13 @@ from typing import Any
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs._sample import Sample
-from tests.qs.conftest import harness_missing, write_harness_python
+from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._sample import Sample
+from SPHarness.tests.conftest import harness_missing, write_harness_python
 
 REQUIREMENTS = HARNESS_SCRIPTS / "requirements.txt"
 VERSION_FILE = HARNESS_SCRIPTS / ".python-version"
-SETUP = "python3 scripts/qs/harness_env.py --setup"
+SETUP = "python3 SPHarness/scripts/harness_env.py --setup"
 
 
 @pytest.fixture
@@ -87,8 +87,8 @@ def test_any_python3_parses_the_module() -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_the_rule_is_the_trees_qs_venv(he: Any, tmp_path: Path) -> None:
-    assert he.interpreter(tmp_path) == tmp_path / ".qs" / "venv" / "bin" / "python"
+def test_the_rule_is_the_trees_sph_venv(he: Any, tmp_path: Path) -> None:
+    assert he.interpreter(tmp_path) == tmp_path / ".sph" / "venv" / "bin" / "python"
 
 
 def test_a_missing_interpreter_raises_the_message(he: Any, tmp_path: Path) -> None:
@@ -104,7 +104,7 @@ def test_a_present_interpreter_is_returned(he: Any, tmp_path: Path) -> None:
 
 
 def test_a_dangling_link_is_missing(he: Any, tmp_path: Path) -> None:
-    venv = tmp_path / ".qs" / "venv"
+    venv = tmp_path / ".sph" / "venv"
     venv.parent.mkdir(parents=True)
     venv.symlink_to(tmp_path / "gone")
     with pytest.raises(he.Missing):
@@ -146,7 +146,7 @@ def fakes(he: Any, monkeypatch: pytest.MonkeyPatch) -> Fakes:
 
 
 def _requirements_file(tree: Path) -> Path:
-    path = tree / "scripts" / "qs" / "requirements.txt"
+    path = tree / "SPHarness" / "scripts" / "requirements.txt"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("jinja2==3.1.6\n", encoding="utf-8")
     return path
@@ -157,7 +157,7 @@ def test_the_setup_builds_the_main_checkouts_environment(
 ) -> None:
     requirements = _requirements_file(sample.main)
     assert he.setup(sample.main) == 0
-    venv = sample.main / ".qs" / "venv"
+    venv = sample.main / ".sph" / "venv"
     assert fakes.calls == [
         [sys.executable, "-m", "venv", str(venv)],
         [str(venv / "bin" / "python"), "-m", "pip", "install", "--disable-pip-version-check", "-r", str(requirements)],
@@ -180,10 +180,10 @@ def test_in_a_worktree_the_setup_links_the_main_checkouts(
     """The main checkout's environment, built from the worktree's requirements; the worktree's a link to it."""
     requirements = _requirements_file(sample_worktree)
     assert he.setup(sample_worktree) == 0
-    main_venv = sample.main / ".qs" / "venv"
+    main_venv = sample.main / ".sph" / "venv"
     assert fakes.calls[0] == [sys.executable, "-m", "venv", str(main_venv)]
     assert fakes.calls[1][-1] == str(requirements)
-    link = sample_worktree / ".qs" / "venv"
+    link = sample_worktree / ".sph" / "venv"
     assert link.is_symlink() and link.resolve() == main_venv.resolve()
     assert he.python(sample_worktree) == str(link / "bin" / "python")
     fakes.calls.clear()
@@ -201,7 +201,7 @@ def test_a_foreign_environment_in_the_worktree_is_refused(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _requirements_file(sample_worktree)
-    venv = sample_worktree / ".qs" / "venv"
+    venv = sample_worktree / ".sph" / "venv"
     if foreign == "directory":
         venv.mkdir(parents=True)
     else:
@@ -210,13 +210,13 @@ def test_a_foreign_environment_in_the_worktree_is_refused(
     assert he.setup(sample_worktree) == 1
     assert fakes.calls == []
     [line] = capsys.readouterr().err.splitlines()
-    assert str(venv) in line and str(sample.main / ".qs" / "venv") in line
+    assert str(venv) in line and str(sample.main / ".sph" / "venv") in line
 
 
 def test_an_environment_without_its_interpreter_is_built_again(he: Any, fakes: Fakes, sample: Sample) -> None:
     """Review F-005: its base Python gone, ``bin/python`` dangles; ``venv`` over it would keep the dangling link."""
     _requirements_file(sample.main)
-    venv = sample.main / ".qs" / "venv"
+    venv = sample.main / ".sph" / "venv"
     (venv / "bin").mkdir(parents=True)
     (venv / "bin" / "python").symlink_to(sample.root / "gone-python")
     assert he.setup(sample.main) == 0
@@ -231,7 +231,7 @@ def test_the_build_says_its_steps_on_stderr_only(
     assert he.build(sample_worktree) is None
     out, err = capsys.readouterr()
     assert out == ""
-    assert f"linked: {sample_worktree / '.qs' / 'venv'} -> {sample.main / '.qs' / 'venv'}" in err.splitlines()
+    assert f"linked: {sample_worktree / '.sph' / 'venv'} -> {sample.main / '.sph' / 'venv'}" in err.splitlines()
 
 
 @pytest.mark.real_harness_build
@@ -295,7 +295,7 @@ def test_the_cli_sets_up_the_tree_it_belongs_to(he: Any, monkeypatch: pytest.Mon
     monkeypatch.setattr(he, "setup", setup)
     assert he.main(["--setup"]) == 0
     [tree] = seen
-    assert tree / "scripts" / "qs" == HARNESS_SCRIPTS
+    assert tree / "SPHarness" / "scripts" == HARNESS_SCRIPTS
 
 
 def test_the_cli_needs_a_mode(he: Any) -> None:
@@ -307,7 +307,7 @@ def test_the_cli_needs_a_mode(he: Any) -> None:
 def test_a_real_build(sample: Sample) -> None:
     """The real ``venv`` and ``pip``, offline: the main checkout's own copy of the module, an empty requirements
     file."""
-    scripts = sample.main / "scripts" / "qs"
+    scripts = sample.main / "SPHarness" / "scripts"
     scripts.mkdir(parents=True)
     for name in ("harness_env.py", ".python-version", "project_settings.py"):
         shutil.copy2(HARNESS_SCRIPTS / name, scripts / name)
@@ -320,7 +320,7 @@ def test_a_real_build(sample: Sample) -> None:
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    python = sample.main / ".qs" / "venv" / "bin" / "python"
+    python = sample.main / ".sph" / "venv" / "bin" / "python"
     assert os.access(python, os.X_OK)
     assert subprocess.run([str(python), "-m", "pip", "--version"], capture_output=True, check=False).returncode == 0
 
@@ -343,7 +343,7 @@ def execs(he: Any, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
         raise Exec
 
     monkeypatch.setattr(he.os, "execv", execv)
-    monkeypatch.setattr(sys, "argv", ["scripts/qs/tool.py", "--a", "b"])
+    monkeypatch.setattr(sys, "argv", ["SPHarness/scripts/tool.py", "--a", "b"])
     return calls
 
 
@@ -357,7 +357,7 @@ def test_a_missing_package_reruns_on_the_trees_interpreter(he: Any, execs: list[
     python = write_harness_python(tmp_path, "#!/bin/sh\nexit 0\n")
     with pytest.raises(Exec):
         he.reach("no_such_package_anywhere", tmp_path)
-    assert execs == [[str(python), str(python), "scripts/qs/tool.py", "--a", "b"]]
+    assert execs == [[str(python), str(python), "SPHarness/scripts/tool.py", "--a", "b"]]
 
 
 def test_with_no_interpreter_the_message_is_returned(he: Any, execs: list[list[str]], tmp_path: Path) -> None:
@@ -370,7 +370,7 @@ def test_on_the_trees_interpreter_already_the_message_is_returned(
 ) -> None:
     """No loop: the environment that lacks the package is the running one."""
     write_harness_python(tmp_path, "#!/bin/sh\nexit 0\n")
-    monkeypatch.setattr(sys, "prefix", str(tmp_path / ".qs" / "venv"))
+    monkeypatch.setattr(sys, "prefix", str(tmp_path / ".sph" / "venv"))
     assert he.reach("no_such_package_anywhere", tmp_path) == harness_missing(tmp_path)
     assert execs == []
 
@@ -405,7 +405,7 @@ def test_a_real_rerun_lands_on_the_environment_and_stops_there(tmp_path: Path, l
     """A real venv without the package: the script re-runs once on it, through the worktree's link too, then
     says the message."""
     tree = tmp_path / "tree"
-    scripts = tree / "scripts" / "qs"
+    scripts = tree / "SPHarness" / "scripts"
     scripts.mkdir(parents=True)
     shutil.copy2(HARNESS_SCRIPTS / "harness_env.py", scripts / "harness_env.py")
     (scripts / "tool.py").write_text(
@@ -416,11 +416,11 @@ def test_a_real_rerun_lands_on_the_environment_and_stops_there(tmp_path: Path, l
         "print(missing)\n",
         encoding="utf-8",
     )
-    built = tmp_path / "built" if linked else tree / ".qs" / "venv"
+    built = tmp_path / "built" if linked else tree / ".sph" / "venv"
     subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(built)], check=True)
     if linked:
-        (tree / ".qs").mkdir()
-        (tree / ".qs" / "venv").symlink_to(built)
+        (tree / ".sph").mkdir()
+        (tree / ".sph" / "venv").symlink_to(built)
     result = subprocess.run(
         [sys.executable, str(scripts / "tool.py"), "x"], capture_output=True, text=True, check=False
     )
@@ -446,8 +446,8 @@ def bare_python(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def _harness_copy(root: Path) -> Path:
-    """A tree holding a copy of the harness's scripts, and no ``.qs/venv``."""
-    shutil.copytree(HARNESS_SCRIPTS, root / "scripts" / "qs", ignore=shutil.ignore_patterns("__pycache__"))
+    """A tree holding a copy of the harness's scripts, and no ``.sph/venv``."""
+    shutil.copytree(HARNESS_SCRIPTS, root / "SPHarness" / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
     return root
 
 
@@ -458,7 +458,7 @@ def test_run_without_the_package_or_the_environment_the_script_says_it(
     """The message, exit 2, no traceback: the re-run and the message come before the third-party import."""
     tree = _harness_copy(tmp_path / "tree")
     result = subprocess.run(
-        [str(bare_python), str(tree / "scripts" / "qs" / script), "--help"],
+        [str(bare_python), str(tree / "SPHarness" / "scripts" / script), "--help"],
         capture_output=True,
         text=True,
         check=False,
@@ -474,7 +474,7 @@ def test_run_without_the_package_the_script_reruns_on_the_environment(
     tree = _harness_copy(tmp_path / "tree")
     log = tmp_path / "argv"
     write_harness_python(tree, f'#!/bin/sh\nprintf "%s\\n" "$@" > "{log}"\nexit 0\n')
-    path = str(tree / "scripts" / "qs" / script)
+    path = str(tree / "SPHarness" / "scripts" / script)
     result = subprocess.run([str(bare_python), path, "--a", "b"], capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
     assert log.read_text().splitlines() == [path, "--a", "b"]
@@ -510,7 +510,7 @@ def _reach(monkeypatch: pytest.MonkeyPatch, answer: str | None | type[Exception]
     return asked
 
 
-MISSING = "the harness's environment is missing: /x/.qs/venv/bin/python — run: " + SETUP
+MISSING = "the harness's environment is missing: /x/.sph/venv/bin/python — run: " + SETUP
 
 
 def _without_jinja2(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -551,7 +551,7 @@ def test_next_step_without_the_environment_warns_with_the_message_and_hands_off(
     out, err = capsys.readouterr()
     [warning] = [line for line in err.splitlines() if "agent render failed" in line]
     assert warning.endswith(f"({harness_env.missing_message(harness_env.TREE)})")
-    assert json.loads(out)["agent"] == "qs-create-plan"
+    assert json.loads(out)["agent"] == "sph-create-plan"
 
 
 def test_release_reruns_before_anything(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -576,7 +576,7 @@ def test_release_without_the_environment_warns_with_the_message(
     release.render_agents_after_pull()
     missing = harness_env.missing_message(harness_env.TREE)
     assert capsys.readouterr().err == (
-        f"warning: agent render failed ({missing}); run python scripts/qs/render_agents.py\n"
+        f"warning: agent render failed ({missing}); run python SPHarness/scripts/render_agents.py\n"
     )
 
 

@@ -1,20 +1,20 @@
-"""Shared fixtures for the top-level ``tests/qs/`` subtree.
+"""Shared fixtures for the top-level ``SPHarness/tests/`` subtree.
 
-Mirrors :mod:`tests.qs.launchers.conftest`: inserts ``scripts/qs/`` onto
+Mirrors :mod:`SPHarness.tests.launchers.conftest`: inserts ``SPHarness/scripts/`` onto
 ``sys.path`` so ``next_step``, ``launchers.claude`` (etc.) can
 be imported as top-level modules — matching how ``next_step.py`` and
 ``setup_task.py`` import them at runtime.
 
-The inner ``tests/qs/launchers/conftest.py`` keeps its own copy of this
+The inner ``SPHarness/tests/launchers/conftest.py`` keeps its own copy of this
 pattern; both fixtures are idempotent (the ``added`` flag guards
 against double-insertion / double-removal), so a test under
-``tests/qs/launchers/`` gets the same effective sys.path whether one
+``SPHarness/tests/launchers/`` gets the same effective sys.path whether one
 or both fixtures fire.
 
 Robustness (review fix #01 should-fix #16): module purge uses
 ``Path.is_relative_to`` rather than naive substring matching so an
 unrelated module whose ``__file__`` happens to contain the
-``scripts/qs/`` substring is not accidentally evicted. The
+``SPHarness/scripts/`` substring is not accidentally evicted. The
 ``sys.path`` removal is also guarded so a sibling fixture that
 already popped the entry can't raise ``ValueError`` here.
 """
@@ -31,8 +31,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_PREFIX, SAMPLE_PRODUCT, Sample, make_sample
+from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_PREFIX, SAMPLE_PRODUCT, Sample, make_sample
 
 
 @pytest.fixture(autouse=True)
@@ -70,18 +70,18 @@ def _no_handed_base(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _add_scripts_qs_to_syspath() -> Iterator[None]:
-    """Make the ``scripts/qs`` modules importable as top-level."""
+def _add_harness_scripts_to_syspath() -> Iterator[None]:
+    """Make the ``SPHarness/scripts`` modules importable as top-level."""
     added = False
     path_str = str(HARNESS_SCRIPTS)
-    # ``HARNESS_SCRIPTS`` is already resolved (``tests/qs/_paths.py``), so
+    # ``HARNESS_SCRIPTS`` is already resolved (``SPHarness/tests/_paths.py``), so
     # the per-module path comparison is symmetric with the fixture's setup.
     scripts_resolved = HARNESS_SCRIPTS
     if path_str not in sys.path:
         sys.path.insert(0, path_str)
         added = True
 
-    # Snapshot modules originating from scripts/qs/ so we can purge them
+    # Snapshot modules originating from SPHarness/scripts/ so we can purge them
     # after the test and avoid cross-test pollution from module-level
     # state. Same idempotency caveat documented in the launchers
     # conftest applies.
@@ -97,7 +97,7 @@ def _add_scripts_qs_to_syspath() -> Iterator[None]:
                 continue
             # Resolve the module path and use ``is_relative_to`` so a
             # naive substring match can't evict unrelated modules
-            # whose path happens to contain the scripts-qs path
+            # whose path happens to contain the harness's scripts path
             # string (review fix #01 should-fix #16).
             try:
                 mod_path = Path(mod_file).resolve()
@@ -114,10 +114,10 @@ def _add_scripts_qs_to_syspath() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def _task_names_without_reads(
-    request: pytest.FixtureRequest, _add_scripts_qs_to_syspath: None, monkeypatch: pytest.MonkeyPatch
+    request: pytest.FixtureRequest, _add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """QS-521, QS-556: the process's project is forgotten, and the in-process ``task_names.names`` answers the
-    sample project's names (``tests/qs/_sample.py``) with no git command and no file read — unless the test
+    sample project's names (``SPHarness/tests/_sample.py``) with no git command and no file read — unless the test
     carries the marker ``real_task_names``.
 
     The many tests that replace ``subprocess.run`` with a fake that refuses an unexpected git command stay
@@ -133,7 +133,7 @@ def _task_names_without_reads(
 
 @pytest.fixture(autouse=True)
 def _task_base_without_reads(
-    request: pytest.FixtureRequest, _add_scripts_qs_to_syspath: None, monkeypatch: pytest.MonkeyPatch
+    request: pytest.FixtureRequest, _add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """QS-540, QS-556: the in-process ``task_base.setting`` answers the sample project's base with no file read
     and no git command — unless the test carries the marker ``real_task_base``. A script run as a subprocess
@@ -146,7 +146,7 @@ def _task_base_without_reads(
 
 @pytest.fixture(autouse=True)
 def _no_harness_build(
-    request: pytest.FixtureRequest, _add_scripts_qs_to_syspath: None, monkeypatch: pytest.MonkeyPatch
+    request: pytest.FixtureRequest, _add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """QS-589 review F-009: the in-process ``harness_env.ensure`` builds nothing and answers ready — unless the test
     carries the marker ``real_harness_build``. ``setup_task.main`` calls it, and a copy of the harness (the default
@@ -159,7 +159,7 @@ def _no_harness_build(
 
 @pytest.fixture
 def sample_product(
-    request: pytest.FixtureRequest, _add_scripts_qs_to_syspath: None, monkeypatch: pytest.MonkeyPatch
+    request: pytest.FixtureRequest, _add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The scripts that hard-code this installation's product see the sample's, ``src/sample/`` (QS-573).
 
@@ -186,7 +186,7 @@ def sample_product(
 
 @pytest.fixture
 def sample(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
-    """The sample project, built under ``<tmp>/sample`` (``tests/qs/_sample.py``)."""
+    """The sample project, built under ``<tmp>/sample`` (``SPHarness/tests/_sample.py``)."""
     return make_sample(tmp_path / "sample", monkeypatch)
 
 
@@ -215,15 +215,15 @@ _FAKE_CLAUDE = f'''#!{sys.executable}
 """{FAKE_CLAUDE_MARK}: logs its call, answers ``agents`` and ``rm``, does nothing else."""
 import json, os, sys
 
-log = os.environ.get("QS_FAKE_CLAUDE_LOG")
+log = os.environ.get("SPH_FAKE_CLAUDE_LOG")
 if log:
     with open(log, "a", encoding="utf-8") as fh:
         fh.write(json.dumps(sys.argv[1:]) + "\\n")
 args = sys.argv[1:]
 if args[:1] == ["agents"]:
-    answer = os.environ.get("QS_FAKE_CLAUDE_AGENTS")
+    answer = os.environ.get("SPH_FAKE_CLAUDE_AGENTS")
     print(open(answer, encoding="utf-8").read() if answer else "[]")
-elif args[:1] == ["rm"] and args[1:2] and args[1] in os.environ.get("QS_FAKE_CLAUDE_RM_FAIL", "").split(","):
+elif args[:1] == ["rm"] and args[1:2] and args[1] in os.environ.get("SPH_FAKE_CLAUDE_RM_FAIL", "").split(","):
     print("error: the removal failed", file=sys.stderr)
     sys.exit(1)
 '''
@@ -247,10 +247,10 @@ def _no_real_sessions(
     All through the environment, so that a script a test starts inherits it.
     """
     monkeypatch.setenv("PATH", f"{_fake_claude_bin}{os.pathsep}{os.environ.get('PATH', '')}")
-    monkeypatch.setenv("QS_SESSIONS_DIR", str(tmp_path_factory.mktemp("qs-sessions-dir")))
+    monkeypatch.setenv("SPH_SESSIONS_DIR", str(tmp_path_factory.mktemp("sph-sessions-dir")))
     for name in SESSION_VARIABLES:
         monkeypatch.delenv(name, raising=False)
-    for name in ("QS_FAKE_CLAUDE_LOG", "QS_FAKE_CLAUDE_AGENTS", "QS_FAKE_CLAUDE_RM_FAIL"):
+    for name in ("SPH_FAKE_CLAUDE_LOG", "SPH_FAKE_CLAUDE_AGENTS", "SPH_FAKE_CLAUDE_RM_FAIL"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -261,15 +261,15 @@ class FakeClaude:
         self._log = directory / "claude-calls.jsonl"
         self._agents = directory / "claude-agents.json"
         self._monkeypatch = monkeypatch
-        monkeypatch.setenv("QS_FAKE_CLAUDE_LOG", str(self._log))
+        monkeypatch.setenv("SPH_FAKE_CLAUDE_LOG", str(self._log))
 
     def agents(self, answer: object) -> None:
         """``claude agents`` prints ``answer``: JSON for anything but a string, printed as it is."""
         self._agents.write_text(answer if isinstance(answer, str) else json.dumps(answer), encoding="utf-8")
-        self._monkeypatch.setenv("QS_FAKE_CLAUDE_AGENTS", str(self._agents))
+        self._monkeypatch.setenv("SPH_FAKE_CLAUDE_AGENTS", str(self._agents))
 
     def fail_rm(self, *ids: str) -> None:
-        self._monkeypatch.setenv("QS_FAKE_CLAUDE_RM_FAIL", ",".join(ids))
+        self._monkeypatch.setenv("SPH_FAKE_CLAUDE_RM_FAIL", ",".join(ids))
 
     def calls(self) -> list[list[str]]:
         if not self._log.exists():
@@ -288,8 +288,8 @@ def fake_claude(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Mo
 
 
 def write_settings(main: Path, content: str | bytes | dict, name: str = "settings.json") -> Path:
-    """Write ``<main>/.qs/<name>``: a dict as JSON, a str as UTF-8 text, bytes as they are."""
-    path = main / ".qs" / name
+    """Write ``<main>/.sph/<name>``: a dict as JSON, a str as UTF-8 text, bytes as they are."""
+    path = main / ".sph" / name
     path.parent.mkdir(parents=True, exist_ok=True)
     if isinstance(content, dict):
         content = json.dumps(content)
@@ -311,14 +311,14 @@ def write_step(directory: Path, relative: str, body: str = "#!/bin/sh\nexit 0\n"
 
 
 # ---------------------------------------------------------------------------
-# QS-589 — the harness's environment, .qs/venv
+# QS-589 — the harness's environment, .sph/venv
 # ---------------------------------------------------------------------------
 
 
 def write_harness_python(tree: Path, body: str | None = None) -> Path:
-    """Write ``<tree>/.qs/venv/bin/python``, executable: ``body``, by default a wrapper of this interpreter, which
+    """Write ``<tree>/.sph/venv/bin/python``, executable: ``body``, by default a wrapper of this interpreter, which
     has the harness's packages; return its path."""
-    python = tree / ".qs" / "venv" / "bin" / "python"
+    python = tree / ".sph" / "venv" / "bin" / "python"
     python.parent.mkdir(parents=True, exist_ok=True)
     python.write_text(body if body is not None else f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
     python.chmod(0o755)
@@ -327,8 +327,8 @@ def write_harness_python(tree: Path, body: str | None = None) -> Path:
 
 def harness_missing(tree: Path) -> str:
     """The missing-environment message for ``tree``'s harness interpreter."""
-    python = tree / ".qs" / "venv" / "bin" / "python"
-    return f"the harness's environment is missing: {python} — run: python3 scripts/qs/harness_env.py --setup"
+    python = tree / ".sph" / "venv" / "bin" / "python"
+    return f"the harness's environment is missing: {python} — run: python3 SPHarness/scripts/harness_env.py --setup"
 
 
 @pytest.fixture

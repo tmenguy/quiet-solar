@@ -20,13 +20,13 @@ import ast
 from pathlib import Path
 
 # The harness's code.
-HARNESS_CODE = "scripts/qs"
+HARNESS_CODE = "SPHarness/scripts"
 # The harness's tests, and their pytest run's cut-off: pytest loads a conftest only from `--confcutdir` down.
-HARNESS_TESTS = "tests/qs"
+HARNESS_TESTS = "SPHarness/tests"
 HARNESS_CONFCUTDIR = f"--confcutdir={HARNESS_TESTS}"
 # The failing ids are printed above it; it names no command for the whole directory.
 HARNESS_RERUN_HINT = (
-    "rerun the failing ones: python scripts/qs/verify.py --quick <their node ids>; "
+    "rerun the failing ones: python SPHarness/scripts/verify.py --quick <their node ids>; "
     f"debug one: pytest <node id> {HARNESS_CONFCUTDIR}"
 )
 

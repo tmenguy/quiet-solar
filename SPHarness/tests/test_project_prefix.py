@@ -19,12 +19,12 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs.conftest import git_commit_all, write_settings
+from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests.conftest import git_commit_all, write_settings
 
 _FAKE_GH = f"""#!{sys.executable}
 import json, os, sys
-with open(os.environ["QS_FAKE_GH_LOG"], "a", encoding="utf-8") as fh:
+with open(os.environ["SPH_FAKE_GH_LOG"], "a", encoding="utf-8") as fh:
     fh.write(json.dumps(sys.argv[1:]) + "\\n")
 sys.exit(1)
 """
@@ -102,7 +102,7 @@ def repo(git_main: Path, tmp_path: Path) -> Repo:
     (bin_dir / "gh").write_text(_FAKE_GH, encoding="utf-8")
     (bin_dir / "gh").chmod(0o755)
     gh_log = tmp_path / "gh-calls.jsonl"
-    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "QS_FAKE_GH_LOG": str(gh_log)}
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "SPH_FAKE_GH_LOG": str(gh_log)}
     return Repo(main=git_main, work=work, gh_log=gh_log, env=env)
 
 
@@ -178,7 +178,7 @@ def test_every_script_of_the_contract_is_run() -> None:
         for path in HARNESS_SCRIPTS.glob("*.py")
         if "require_names(" in path.read_text(encoding="utf-8") and path.name != "task_names.py"
     )
-    # setup_task.py is checked in-process (tests/qs/test_setup_task.py); finish_task.py reads the names itself.
+    # setup_task.py is checked in-process (SPHarness/tests/test_setup_task.py); finish_task.py reads the names itself.
     assert sorted((set(SCRIPT_NAMES) - {"finish_task.py"}) | {"setup_task.py"}) == callers
     assert "task_names.names(main=" in (HARNESS_SCRIPTS / "finish_task.py").read_text(encoding="utf-8")
 
@@ -298,7 +298,7 @@ def test_every_base_reader_of_the_contract_is_run() -> None:
         for path in HARNESS_SCRIPTS.glob("*.py")
         if "require_setting(" in path.read_text(encoding="utf-8") and path.name != "task_base.py"
     )
-    # setup_task.py is checked in-process (tests/qs/test_setup_task.py); finish_task.py reads the setting itself.
+    # setup_task.py is checked in-process (SPHarness/tests/test_setup_task.py); finish_task.py reads the setting itself.
     assert sorted((set(BASE_READERS) - {"finish_task.py"}) | {"setup_task.py"}) == callers
     assert "task_base.setting(main_dir, names)" in (HARNESS_SCRIPTS / "finish_task.py").read_text(encoding="utf-8")
 

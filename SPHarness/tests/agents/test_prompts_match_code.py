@@ -15,19 +15,19 @@ import re
 
 import pytest
 
-from tests.qs.agents._rendered import agents_dir, collapsed, section
+from SPHarness.tests.agents._rendered import agents_dir, collapsed, section
 
 import review_ledger  # type: ignore[import-not-found]  # isort: skip
 import targets  # type: ignore[import-not-found]  # isort: skip
 
-IMPLEMENT_AGENTS = ("qs-implement-task", "qs-implement-setup-task")
-VERIFIER = "qs-review-finding-verifier"
+IMPLEMENT_AGENTS = ("sph-implement-task", "sph-implement-setup-task")
+VERIFIER = "sph-review-finding-verifier"
 
 # A repository path written out in full. A placeholder (`<lane>`, `{{issue}}`)
 # stops the match before its extension, so only concrete paths are checked.
 _PATH_RE = re.compile(r"(?<![\w./-])((?:scripts|docs)/[\w./-]+\.(?:py|sh|md))(?!\.?\w)")
 # A script call and the rest of its command, up to the end of the line or of the command.
-_CALL_RE = re.compile(r"scripts/qs/(\w+)\.py((?:\\\n|[^\n`|;&)#])*)")
+_CALL_RE = re.compile(r"SPHarness/scripts/(\w+)\.py((?:\\\n|[^\n`|;&)#])*)")
 _FLAG_RE = re.compile(r"(?<![\w-])--[a-z][a-z0-9-]*")
 # The paths an implement agent commits: the one ``git add`` line of its step 4.
 _STAGING_RE = re.compile(r"^git add (.*?) ':\(exclude\)", re.MULTILINE)
@@ -94,7 +94,7 @@ def test_implement_agents_name_every_scenario_exempt_reviewer(stem: str) -> None
 
 def test_verifier_judges_every_evidence_line_of_the_fit_auditor() -> None:
     """Every evidence line the fit auditor may write has its row in step 2 of the verifier."""
-    fit = (agents_dir() / "qs-review-fit-auditor.md").read_text(encoding="utf-8")
+    fit = (agents_dir() / "sph-review-fit-auditor.md").read_text(encoding="utf-8")
     labels = re.findall(r"^\| `([A-Z][a-z]+(?: [a-z]+)?):", fit, re.MULTILINE)
     assert len(labels) == 6, labels
     text = (agents_dir() / f"{VERIFIER}.md").read_text(encoding="utf-8")
@@ -102,8 +102,8 @@ def test_verifier_judges_every_evidence_line_of_the_fit_auditor() -> None:
     assert not [label for label in labels if f"`{label}:`" not in verdicts]
 
 
-PLANNERS = ("qs-create-plan", "qs-diagnose-task")
-FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "qs-diagnose-task")
+PLANNERS = ("sph-create-plan", "sph-diagnose-task")
+FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "sph-diagnose-task")
 
 
 def test_the_planners_can_launch_the_implement_phase() -> None:
@@ -135,8 +135,8 @@ def test_the_finish_statuses_are_known_to_its_callers(stem: str) -> None:
 
 
 def test_the_finish_states_its_answer_format() -> None:
-    """QS-466 AC-21: qs-finish-task, run as a sub-agent, ends with the JSON object in one fenced block."""
-    text = (agents_dir() / "qs-finish-task.md").read_text(encoding="utf-8")
+    """QS-466 AC-21: sph-finish-task, run as a sub-agent, ends with the JSON object in one fenced block."""
+    text = (agents_dir() / "sph-finish-task.md").read_text(encoding="utf-8")
     assert "## Run as a sub-agent" in text
     assert "fenced `json` block" in text
     assert "Never\nask the user" in text or "Never ask the user" in text
@@ -152,35 +152,35 @@ def _staged_paths(stem: str) -> list[str]:
 
 def test_the_product_implement_agent_stages_every_product_tree() -> None:
     """QS-487 AC-1: the product agent stages product or neutral paths, and every product tree of ``targets.py``."""
-    staged = _staged_paths("qs-implement-task")
+    staged = _staged_paths("sph-implement-task")
     assert not [path for path in staged if targets.classify(path) not in ("product", "neutral")]
     missing = [
         prefix
         for prefix in targets._PRODUCT_PREFIXES
         if not any(path.startswith(prefix) or prefix.startswith(path) for path in staged)
     ]
-    assert not missing, f"product trees not staged by qs-implement-task: {missing}"
+    assert not missing, f"product trees not staged by sph-implement-task: {missing}"
 
 
 def test_the_product_implement_agent_may_edit_what_it_stages() -> None:
     """QS-487 AC-2: every product tree the product agent stages is in its edit scope."""
-    text = (agents_dir() / "qs-implement-task.md").read_text(encoding="utf-8")
+    text = (agents_dir() / "sph-implement-task.md").read_text(encoding="utf-8")
     scope = section(text, "**Edit scope.**", "**Docs.**")
-    staged = [path for path in _staged_paths("qs-implement-task") if targets.classify(path) == "product"]
+    staged = [path for path in _staged_paths("sph-implement-task") if targets.classify(path) == "product"]
     assert staged, "no product path staged: the scan is broken"
     assert not [path for path in staged if f"`{path}`" not in scope]
 
 
 def test_the_factory_implement_agent_keeps_docs() -> None:
     """QS-487 AC-3: the factory agent still stages ``docs/`` and still may edit it."""
-    assert "docs/" in _staged_paths("qs-implement-setup-task")
-    text = (agents_dir() / "qs-implement-setup-task.md").read_text(encoding="utf-8")
+    assert "docs/" in _staged_paths("sph-implement-setup-task")
+    text = (agents_dir() / "sph-implement-setup-task.md").read_text(encoding="utf-8")
     assert "`docs/`" in section(text, "**Edit scope.**", "**Discoveries.**")
 
 
 def test_the_setup_agent_passes_the_base_through() -> None:
     """QS-540 AC-10: ``--base`` reaches the script, and the one question names the base."""
-    text = (agents_dir() / "qs-setup-task.md").read_text(encoding="utf-8")
+    text = (agents_dir() / "sph-setup-task.md").read_text(encoding="utf-8")
     calls = [rest for script, rest in _CALL_RE.findall(text) if script == "setup_task"]
     assert any("--base" in _FLAG_RE.findall(rest) for rest in calls)
     assert "on base `<base>`" in section(text, "## 2. Ask once", "## 3. Run the setup")

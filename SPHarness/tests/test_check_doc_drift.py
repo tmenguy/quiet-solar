@@ -1,4 +1,4 @@
-"""Tests for ``scripts/qs/check_doc_drift.py``.
+"""Tests for ``SPHarness/scripts/check_doc_drift.py``.
 
 The drift checker exists so the doc hierarchy under ``docs/agents/``
 stays anchored to the source files it claims to ``covers:``. Every
@@ -13,8 +13,8 @@ non-JSON text output paths, the "covers not a list" malformed
 branch, etc.) so the script reaches 100% coverage without any
 ``# pragma: no cover`` markers (AC-8 requirement).
 
-The autouse ``_add_scripts_qs_to_syspath`` fixture in
-``tests/qs/conftest.py`` puts ``scripts/qs/`` on ``sys.path``, so
+The autouse ``_add_harness_scripts_to_syspath`` fixture in
+``SPHarness/tests/conftest.py`` puts ``SPHarness/scripts/`` on ``sys.path``, so
 tests can ``import check_doc_drift`` in-process — both faster than
 subprocess and visible to coverage measurement.
 """
@@ -30,9 +30,9 @@ from typing import Any
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PRODUCT
-from tests.qs.conftest import write_settings
+from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PRODUCT
+from SPHarness.tests.conftest import write_settings
 
 pytestmark = pytest.mark.usefixtures("sample_product")
 
@@ -103,7 +103,7 @@ def _import_module() -> Any:
 
     Imported per-test (under the autouse conftest fixture) so the
     syspath setup/teardown stays consistent with the other
-    ``tests/qs/`` modules.
+    ``SPHarness/tests/`` modules.
     """
     import check_doc_drift  # type: ignore[import-not-found]
 
@@ -288,12 +288,12 @@ def test_ignores_paths_outside_the_tracked_product(tmp_path: Path, capsys: pytes
     would trigger exit 2). A warning lands on stderr instead.
     """
     repo = _setup_repo(tmp_path)
-    _write_doc(repo, "off_tree", covers=["docs/workflow/foo.md"])
+    _write_doc(repo, "off_tree", covers=["SPHarness/docs/foo.md"])
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 0
     captured = capsys.readouterr()
-    assert "docs/workflow/foo.md" in captured.err
+    assert "SPHarness/docs/foo.md" in captured.err
 
 
 def test_a_covered_test_file_of_the_product_is_tracked(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -1255,7 +1255,7 @@ def test_bad_settings_stop_the_story_lookup(tmp_path: Path, capsys: pytest.Captu
     assert exc.value.code == 2
     out = json.loads(capsys.readouterr().out)
     assert out["error"] == "bad project settings"
-    assert str(repo / ".qs" / "settings.json") in out["detail"]
+    assert str(repo / ".sph" / "settings.json") in out["detail"]
 
 
 @pytest.mark.real_task_names

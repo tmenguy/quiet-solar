@@ -3,7 +3,7 @@
 A hand-off ends with one question; on the user's yes, ``build_payload``
 starts the next phase's session in the background::
 
-    claude --bg --agent qs-<phase> -n "<title>" --remote-control "<title>" \
+    claude --bg --agent sph-<phase> -n "<title>" --remote-control "<title>" \
         "Start the <phase> phase."
 
 with the worktree as ``cwd`` and ``stdin`` closed. The session runs as the
@@ -56,7 +56,7 @@ from launchers.phases import (  # type: ignore[import-not-found]
 )
 
 # Separate import block on purpose: ``utils`` is a sibling top-level module
-# under ``scripts/qs/``, not part of the ``launchers`` package. Not an isort
+# under ``SPHarness/scripts/``, not part of the ``launchers`` package. Not an isort
 # ``I001`` violation — verify with ``ruff check --select I001`` before
 # "fixing" it. (``models`` and ``project_settings`` are siblings too, but
 # isort sorts them into the block above.)
@@ -301,7 +301,7 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
     key, which Claude Code reads at *session* start. Writing it at every
     handoff keeps the worktree pinned to the phase the pipeline just
     handed off to. CLI sessions are unaffected: ``--agent`` overrides the
-    setting. See ``docs/workflow/harness.md`` → "GUI launch surface
+    setting. See ``SPHarness/docs/harness.md`` → "GUI launch surface
     (Claude Code Desktop)".
 
     Guards, in this order (the order is load-bearing):
@@ -599,7 +599,7 @@ def build_payload(
     # first and never spawns ``claude``.
     _warn_if_cli_below_floor()
     # ``agent`` is a PHASE_TO_AGENT value here, and every one has a policy
-    # row (tests/qs/test_models.py). The model is resolved BEFORE the
+    # row (SPHarness/tests/test_models.py). The model is resolved BEFORE the
     # settings write: a class lacking a model row would otherwise leave the
     # pin written and then raise.
     model_class = models.resolve(lane, agent)
@@ -834,7 +834,7 @@ def _notice_line(main_dir: str | Path, notice: dict[str, Any]) -> str:
     if not ids or ids[-1] != notice["id"]:
         return line
     command = [
-        "python", "scripts/qs/next_step.py", "--next-cmd", notice["phase"], "--work-dir", notice["worktree"],
+        "python", "SPHarness/scripts/next_step.py", "--next-cmd", notice["phase"], "--work-dir", notice["worktree"],
         "--issue", str(notice["issue"]), "--title", notice["short_name"] or notice["title"], "--launch",
     ]  # fmt: skip
     return f"{line} To start that phase again: {shlex.join(command)}"

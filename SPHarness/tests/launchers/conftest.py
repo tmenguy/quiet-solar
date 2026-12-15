@@ -1,4 +1,4 @@
-"""Shared fixtures: put scripts/qs/ on sys.path so the launcher modules can
+"""Shared fixtures: put SPHarness/scripts/ on sys.path so the launcher modules can
 be imported as top-level (``launchers.claude`` etc.), matching how
 ``next_step.py`` and ``setup_task.py`` import them at runtime.
 
@@ -16,12 +16,12 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs._sample import SAMPLE_NAMES
+from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._sample import SAMPLE_NAMES
 
 
 @pytest.fixture(autouse=True)
-def _add_scripts_qs_to_syspath() -> Iterator[None]:
+def _add_harness_scripts_to_syspath() -> Iterator[None]:
     """Make ``launchers.*`` and ``next_step`` importable as top-level."""
     added = False
     path_str = str(HARNESS_SCRIPTS)
@@ -29,7 +29,7 @@ def _add_scripts_qs_to_syspath() -> Iterator[None]:
         sys.path.insert(0, path_str)
         added = True
 
-    # Snapshot modules originating from scripts/qs/ so we can purge them after
+    # Snapshot modules originating from SPHarness/scripts/ so we can purge them after
     # the test and avoid cross-test pollution from module-level state.
     #
     # Limitation (review-fix #03 NTH6): this only purges modules imported
@@ -59,7 +59,7 @@ def _add_scripts_qs_to_syspath() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def _neutralize_cli_floor_guard(
-    _add_scripts_qs_to_syspath: None,
+    _add_harness_scripts_to_syspath: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> object:
     """Stop every ``build_payload`` call spawning the real ``claude --version``.
@@ -74,7 +74,7 @@ def _neutralize_cli_floor_guard(
 
     Returns the real function so the ``real_cli_floor_guard`` fixture can
     restore it for the S4 end-to-end tests that must exercise the guard
-    (see ``real_cli_floor_guard``). Depends on ``_add_scripts_qs_to_syspath``
+    (see ``real_cli_floor_guard``). Depends on ``_add_harness_scripts_to_syspath``
     so ``launchers.claude`` is importable when this runs.
     """
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
@@ -110,12 +110,12 @@ def real_cli_floor_guard(
 
 @pytest.fixture(autouse=True)
 def _record_under_tmp(
-    _add_scripts_qs_to_syspath: None,
+    _add_harness_scripts_to_syspath: None,
     request: pytest.FixtureRequest,
     tmp_path_factory: pytest.TempPathFactory,
     monkeypatch: pytest.MonkeyPatch,
 ) -> Path | None:
-    """QS-466: no launcher test reads or writes the repository's own ``.git/qs-sessions/``.
+    """QS-466: no launcher test reads or writes the repository's own ``.git/sph-sessions/``.
 
     ``sessions.record_path`` points into a fresh temporary directory, kept
     out of ``tmp_path`` (often the work dir itself). ``test_sessions.py``
@@ -126,6 +126,6 @@ def _record_under_tmp(
         return None
     from launchers import sessions  # type: ignore[import-not-found]
 
-    records = tmp_path_factory.mktemp("qs-sessions")
+    records = tmp_path_factory.mktemp("sph-sessions")
     monkeypatch.setattr(sessions, "record_path", lambda _work_dir, issue: records / SAMPLE_NAMES.sessions_record(issue))
     return records

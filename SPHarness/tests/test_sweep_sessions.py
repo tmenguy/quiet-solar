@@ -1,4 +1,4 @@
-"""QS-498 C3/AC-6 — ``scripts/qs/sweep_sessions.py``, run as a script against the fake ``claude``."""
+"""QS-498 C3/AC-6 — ``SPHarness/scripts/sweep_sessions.py``, run as a script against the fake ``claude``."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs._sample import SAMPLE_SETTINGS
-from tests.qs.conftest import FakeClaude, write_settings
+from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._sample import SAMPLE_SETTINGS
+from SPHarness.tests.conftest import FakeClaude, write_settings
 
 SCRIPT = HARNESS_SCRIPTS / "sweep_sessions.py"
 
@@ -37,7 +37,7 @@ def _main(cwd: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixt
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """A main checkout with the sample's ``.qs/settings.json`` (read from disk, no commit): the script run as a child
+    """A main checkout with the sample's ``.sph/settings.json`` (read from disk, no commit): the script run as a child
     process reads them too."""
     main = tmp_path / "repo"
     main.mkdir()

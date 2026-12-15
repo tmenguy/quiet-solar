@@ -1,4 +1,4 @@
-"""Tests for scripts/qs/utils.py workflow helper functions."""
+"""Tests for SPHarness/scripts/utils.py workflow helper functions."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs._sample import SAMPLE_PRODUCT
+from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._sample import SAMPLE_PRODUCT
 
-# Add scripts/qs to path so we can import utils
+# Add SPHarness/scripts to path so we can import utils
 sys.path.insert(0, str(HARNESS_SCRIPTS))
 
 from utils import atomic_write, find_pr_for_branch, get_changed_files  # type: ignore[import-not-found]  # noqa: E402

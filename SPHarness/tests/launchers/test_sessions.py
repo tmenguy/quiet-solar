@@ -25,10 +25,10 @@ def _repo(tmp_path: Path) -> Path:
 
 
 def test_record_path_is_under_the_git_common_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("QS_SESSIONS_DIR")
+    monkeypatch.delenv("SPH_SESSIONS_DIR")
     sessions = _sessions()
     repo = _repo(tmp_path)
-    assert sessions.record_path(str(repo), 466) == (repo / ".git").resolve() / "qs-sessions" / "SMP_466.json"
+    assert sessions.record_path(str(repo), 466) == (repo / ".git").resolve() / "sph-sessions" / "SMP_466.json"
 
 
 def test_record_path_is_none_for_a_missing_dir(tmp_path: Path) -> None:
@@ -86,7 +86,7 @@ def test_an_unreadable_file_counts_as_empty(tmp_path: Path, capsys: pytest.Captu
 
 def test_save_and_load_round_trip(tmp_path: Path) -> None:
     sessions = _sessions()
-    path = tmp_path / "deep" / "qs-sessions" / "SMP_7.json"
+    path = tmp_path / "deep" / "sph-sessions" / "SMP_7.json"
     record = sessions.empty()
     sessions.resolve_short_name(record, "launch agents auto", "ignored")
     sessions.add_session(record, phase="create-plan", id="d689aff2", session_id="d689aff2-full", title="T")
@@ -103,7 +103,7 @@ def test_a_save_that_fails_warns_and_returns_false(tmp_path: Path, capsys: pytes
     sessions = _sessions()
     blocker = tmp_path / "file"
     blocker.write_text("x")
-    assert sessions.save(blocker / "qs-sessions" / "SMP_1.json", sessions.empty()) is False
+    assert sessions.save(blocker / "sph-sessions" / "SMP_1.json", sessions.empty()) is False
     assert "could not be written" in capsys.readouterr().err
 
 
@@ -207,18 +207,18 @@ def test_the_sessions_directory_is_under_the_git_common_dir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str | None
 ) -> None:
     if value is None:
-        monkeypatch.delenv("QS_SESSIONS_DIR")
+        monkeypatch.delenv("SPH_SESSIONS_DIR")
     else:
-        monkeypatch.setenv("QS_SESSIONS_DIR", value)
+        monkeypatch.setenv("SPH_SESSIONS_DIR", value)
     repo = _repo(tmp_path)
-    assert _sessions().sessions_dir(repo) == (repo / ".git").resolve() / "qs-sessions"
+    assert _sessions().sessions_dir(repo) == (repo / ".git").resolve() / "sph-sessions"
 
 
 def test_the_sessions_directory_can_be_set(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """AC-23: ``QS_SESSIONS_DIR`` holds the records, the guard states and the notices; not outside a repository."""
+    """AC-23: ``SPH_SESSIONS_DIR`` holds the records, the guard states and the notices; not outside a repository."""
     sessions = _sessions()
     chosen = tmp_path / "chosen"
-    monkeypatch.setenv("QS_SESSIONS_DIR", str(chosen))
+    monkeypatch.setenv("SPH_SESSIONS_DIR", str(chosen))
     repo = _repo(tmp_path)
     assert sessions.sessions_dir(repo) == chosen
     assert sessions.record_path(repo, 498) == chosen / "SMP_498.json"

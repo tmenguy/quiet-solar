@@ -1,6 +1,6 @@
-"""Tests for ``scripts/qs/utils.py`` additions made by factory tasks (QS-340).
+"""Tests for ``SPHarness/scripts/utils.py`` additions made by factory tasks (QS-340).
 
-Factory-classified on purpose (``tests/qs/``), like ``tests/qs/test_qs_utils.py``,
+Factory-classified on purpose (``SPHarness/tests/``), like ``SPHarness/tests/test_sph_utils.py``,
 the older tests of the same module (moved from ``tests/`` by QS-547).
 """
 

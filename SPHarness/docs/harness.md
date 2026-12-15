@@ -10,8 +10,8 @@ launcher or the model policy.
   `.claude/commands/`. An agent's tools are the `tools:` line of its
   frontmatter.
 - What is deterministic is a Python script with JSON output; what is
-  specific to Claude Code is in `scripts/qs/launchers/claude.py` and in
-  the hook script `scripts/qs/session_guard.py`; prompts keep only
+  specific to Claude Code is in `SPHarness/scripts/launchers/claude.py` and in
+  the hook script `SPHarness/scripts/session_guard.py`; prompts keep only
   judgment.
 
 ## A task in two sessions
@@ -19,7 +19,7 @@ launcher or the model policy.
 The pipeline starts the sessions of a task, and the user drives it with
 buttons (QS-466):
 
-1. In a session on the main checkout, the user types `/setup-task …`.
+1. In a session on the main checkout, the user types `/sph-setup-task …`.
    The command runs in that session (it does not spawn a sub-agent), so
    setup can ask: it proposes the lane and a short name in one question
    — "Set up as `<kind>` · `<target>`, sessions named "`<short name>`",
@@ -32,7 +32,7 @@ buttons (QS-466):
    button — finalizing starts the implem session (QS-523).
 3. At the end of the implementation: "Finish the task? It merges the PR
    as soon as CI is green." The finish runs inside the implement session,
-   as a `qs-finish-task` sub-agent ("The finish" below).
+   as an `sph-finish-task` sub-agent ("The finish" below).
 4. After the finish: "Close this session?".
 
 A launched session starts its phase at once: the yes — or, for the
@@ -46,17 +46,17 @@ the implem session yet starts nothing; "start the next phase" (or
 The hand-off runs
 
 ```bash
-python scripts/qs/next_step.py --next-cmd <phase> --work-dir <worktree> --issue <N> --title "<title>" [--launch]
+python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir <worktree> --issue <N> --title "<title>" [--launch]
 ```
 
 It re-renders the worktree's agents and pins the next phase for the
 desktop app (below). With `--launch` — the user's go — it then starts
 the session; `setup_task.py` does the same after the setup, except with
-`--no-worktree`. The session is started by `scripts/qs/launchers/claude.py`
+`--no-worktree`. The session is started by `SPHarness/scripts/launchers/claude.py`
 with
 
 ```text
-claude --bg --agent qs-<phase> -n "<title>" --remote-control "<title>" "Start the <phase> phase."
+claude --bg --agent sph-<phase> -n "<title>" --remote-control "<title>" "Start the <phase> phase."
 ```
 
 in the worktree, `stdin` closed, 60 s at most. It runs in the
@@ -64,7 +64,7 @@ background as the phase's agent, on that agent's model, with Remote
 Control on: it is in the desktop app's sidebar and on the phone, and
 `claude attach <id>` opens it in a terminal. The title is
 `<prefix>_<N> <phase word> <short name>` — `plan`, `diag` or `implem`
-(`scripts/qs/launchers/phases.py`), and the two or three words of the
+(`SPHarness/scripts/launchers/phases.py`), and the two or three words of the
 short name, stored with the task. The setup session keeps the name the
 user or the app gave it.
 
@@ -99,11 +99,11 @@ the manual line in a terminal). This case was not tested.
 ## The record, and the sessions' end
 
 Every session started is recorded in
-`<git common dir>/qs-sessions/<prefix>_<N>.json`
-(`scripts/qs/launchers/sessions.py`, never committed): the short name,
+`<git common dir>/sph-sessions/<prefix>_<N>.json`
+(`SPHarness/scripts/launchers/sessions.py`, never committed): the short name,
 and per session its phase, its short id, its full session id and its
 title. The same directory holds the archive guard's files (below). The
-variable that `SESSIONS_DIR_ENV` of `scripts/qs/launchers/sessions.py`
+variable that `SESSIONS_DIR_ENV` of `SPHarness/scripts/launchers/sessions.py`
 names, when set, replaces that directory: it exists for the tests,
 which must never touch the real one. `claude agents` lists the running
 sessions. A stopped session is woken with
@@ -145,7 +145,7 @@ finish that ends `done`, the pipeline removes the background sessions
 it started whose worktree is gone, and says which ones. On demand:
 
 ```bash
-python scripts/qs/sweep_sessions.py
+python SPHarness/scripts/sweep_sessions.py
 ```
 
 A session is a ghost when, in `claude agents --json --all` (stopped
@@ -169,7 +169,7 @@ archive guard.
 **Archiving a session** from the phone or the desktop app hides it — it
 leaves the phone and the app's sidebar, and its Remote Control is cut
 ("Remote Control disconnected … code 4090") — but its process keeps
-running. The archive guard stops it: `scripts/qs/session_guard.py`, run
+running. The archive guard stops it: `SPHarness/scripts/session_guard.py`, run
 by the hooks of `.claude/settings.json` when a session starts, before
 each shell command and at the end of each turn. Its one signal is
 `CLAUDE_CODE_BRIDGE_SESSION_ID`, set while Remote Control is connected
@@ -182,7 +182,7 @@ message (setup, hand-off, finish, or `sweep_sessions.py`) says which
 session was stopped, when, and the `next_step.py … --launch` command
 that starts its phase again while the phase is not over. Limits:
 
-- Without the harness's environment (`.qs/venv`,
+- Without the harness's environment (`.sph/venv`,
   [quality-gate.md](quality-gate.md), "The harness's environment") the
   guard does not run: each hook says the environment is missing, with
   the setup command, an error that blocks nothing. A session whose
@@ -231,12 +231,12 @@ that starts its phase again while the phase is not over. Limits:
 ## The finish
 
 The finish is not a session of its own. On the yes to "Finish the
-task?", the implement session spawns `qs-finish-task` with the `Agent`
+task?", the implement session spawns `sph-finish-task` with the `Agent`
 tool: the sub-agent runs `finish_task.py` until it answers `done`,
 `question`, `blocked` or `error`, and returns that JSON object. The
 session that spawned it prints the report, fixes what blocks in its own
 context, asks the question, or stops. A diagnosis that leaves a bug
-without a fix offers the finish the same way. `/finish-task` typed by
+without a fix offers the finish the same way. `/sph-finish-task` typed by
 hand runs the same sub-agent.
 
 ## Ways to start a phase
@@ -244,15 +244,15 @@ hand runs the same sub-agent.
 1. **The hand-off** — setup's button or the plan's finalize, above. One
    phase, one session: an agent's system prompt cannot change
    mid-session.
-2. **By hand in a terminal** — `claude --agent qs-<phase>` in the
+2. **By hand in a terminal** — `claude --agent sph-<phase>` in the
    worktree, or the manual line a hand-off prints.
 3. **Slash command** — `/<phase>` in any session spawns the phase agent
    through the `Agent` tool: it runs to the end without the user being
    able to answer its questions, so the interactive loops (plan, review)
    lose their point. Three commands run inline instead, in the main
-   session: `/setup-task`, because setup asks one question first;
-   `/release`, because the push needs the user's approval in the session
-   that runs it; and `/what-next`, a read-only list with no agent.
+   session: `/sph-setup-task`, because setup asks one question first;
+   `/sph-release`, because the push needs the user's approval in the session
+   that runs it; and `/sph-what-next`, a read-only list with no agent.
 4. **Desktop app, through the pin** — "GUI launch surface" below.
 
 ## GUI launch surface (Claude Code Desktop)
@@ -276,7 +276,7 @@ its agent. The pin is for a session opened by hand in the app on the
 worktree — a **new** session (a restored one keeps the agent it started
 with): it runs as the phase's agent, on the model the user picks in the
 model picker. Pick the agent's model, the `model:` line of
-`.claude/agents/qs-<phase>.md` (`phase_model` in the hand-off's JSON).
+`.claude/agents/sph-<phase>.md` (`phase_model` in the hand-off's JSON).
 
 ### Traps
 
@@ -285,14 +285,14 @@ model picker. Pick the agent's model, the `model:` line of
   (`<prefix>_<N> implem …`). A pin naming a missing
   agent silently falls back to the default one. A reopened session can
   be the previous phase, and orchestrators commit and push: confirm the
-  phase before working. When in doubt, use `claude --agent qs-<phase>`:
+  phase before working. When in doubt, use `claude --agent sph-<phase>`:
   `--agent` always overrides the pin.
 - **Any session started in a pinned worktree without `--agent` is
   pinned**: `claude -p …`, an SDK run, a script. Such a session runs as
   the pinned phase, which commits and pushes. Pass `--agent` in any
   automation.
 - **The main checkout is never pinned.** Reach `setup-task` and
-  `release` there with `/setup-task` and `/release`. `setup-task
+  `release` there with `/sph-setup-task` and `/sph-release`. `setup-task
   --no-worktree` has no pin either.
 - **A worktree the app creates for its own isolation has no pin**: the
   file is gitignored, so it does not follow `HEAD`. Turn isolation off
@@ -315,7 +315,7 @@ and may disappear; nothing in the pipeline depends on it.
 
 ## Model policy
 
-`scripts/qs/models.py` is the only place that names model ids: four
+`SPHarness/scripts/models.py` is the only place that names model ids: four
 classes, each with one exact id and one effort, and each agent's class
 (see [agent-templates.md](agent-templates.md) "Models"). The renderer
 writes the model and the effort into every agent's frontmatter. That

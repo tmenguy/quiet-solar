@@ -2,7 +2,7 @@
 """Create a GitHub issue for a story or bug, optionally linked to its task.
 
 Usage:
-    python scripts/qs/create_issue.py --title "..." [--body "..."] [--labels bug]
+    python SPHarness/scripts/create_issue.py --title "..." [--body "..."] [--labels bug]
         [--parent P] [--blocked-by M[,M...]]
 
 Output: JSON with issue number and URL.
@@ -18,7 +18,7 @@ project settings that cannot give the prefix (QS-521: the JSON stop
 ``bad project settings``, its line on stderr) — nothing run; 3 = the
 issue was created but a link failed — the JSON
 still carries ``issue_number``; retry with
-``python scripts/qs/issue_links.py add``.
+``python SPHarness/scripts/issue_links.py add``.
 """
 
 from __future__ import annotations

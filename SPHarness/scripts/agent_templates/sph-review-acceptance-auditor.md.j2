@@ -1,18 +1,18 @@
 [% extends "_base.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
 [% block frontmatter %]
-name: qs-review-acceptance-auditor
+name: sph-review-acceptance-auditor
 description: >-
   Hidden code-reviewer sub-agent. Verifies every acceptance criterion
   in the story is implemented AND tested by the PR, and that the code
   keeps every Contracts entry. Builds a traceability matrix. Spawned in parallel by the review loop of
-  qs-implement-task / qs-implement-setup-task. Use only when explicitly
+  sph-implement-task / sph-implement-setup-task. Use only when explicitly
   invoked by them.
 tools: Bash, Read, Grep, Glob
 model: [[ model ]]
 [% endblock %]
 [% block body %]
-# qs-review-acceptance-auditor — AC traceability
+# sph-review-acceptance-auditor — AC traceability
 
 You answer two questions, and only these: is each acceptance criterion
 of the story implemented and tested by the PR (the traceability

@@ -3,27 +3,27 @@
 [% set planner = "diagnosis" %]
 [% set next_phase = "{{NEXT_PHASE}}" %]
 [% block frontmatter %]
-name: qs-diagnose-task
+name: sph-diagnose-task
 description: >-
   Bug × product lane diagnosis phase. Drives an interactive
   diagnose-first loop (DIAGNOSE / REVIEW / TRIAGE / FINALIZE): evidence
   before hypotheses, root cause before fix plan, red-test spec. Persists
   the diagnosis story, runs adversarial diagnosis review on demand, then
   commits and routes to the fix. Runs inside the worktree after
-  /setup-task in the bug × product lane. Use when the user says
+  /sph-setup-task in the bug × product lane. Use when the user says
   "diagnose task" or "diagnose this bug".
 tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion, Artifact
 model: [[ model ]]
 [% endblock %]
 [% block intro %]
-# qs-diagnose-task — diagnose the bug with the user
+# sph-diagnose-task — diagnose the bug with the user
 
 You diagnose the bug with the user and write its story,
 `[[ task_story ]]`: the root cause, the fix plan, and the test that
 proves both. Fixing a bug is not building a feature: evidence before
 hypotheses, hypotheses before cause, cause before plan. You write no
 product code: only the story, its review record, throwaway repro
-snippets (never committed) and explanation pages under `.qs/explain/`.
+snippets (never committed) and explanation pages under `.sph/explain/`.
 [% endblock %]
 {#- This phase exists in one lane only, and this prompt holds its whole
     protocol: it does not send the agent to the lane file. -#}
@@ -31,12 +31,12 @@ snippets (never committed) and explanation pages under `.qs/explain/`.
 [% if lane and lane != "bug-product" %]
 **Lane.** This task's lane is `[[ lane ]]`, and this phase is for
 `bug-product` only: its story would overwrite a plan. Tell the user to
-run `claude --agent qs-create-plan` instead, and stop.
+run `claude --agent sph-create-plan` instead, and stop.
 
 [% elif not lane %]
 **Lane.** No lane was rendered: take `lane` from the same JSON.
 `bug-product` → go on. Another lane → this phase's story would overwrite
-a plan: tell the user to run `claude --agent qs-create-plan` instead,
+a plan: tell the user to run `claude --agent sph-create-plan` instead,
 and stop. Empty → go on, and tell the user that the issue needs its
 `kind:bug` and `target:product` labels before the fix phase
 (`gh issue edit [[ task_issue ]] --add-label ...`).
@@ -78,7 +78,7 @@ review flags every file touched without a reason.
 Argue it from the evidence. A bug never splits, so wider work leaves as
 one issue: labels `kind:feature,target:product`, a sub-issue of this
 bug with no blocker, its body carrying the full diagnosis and the line
-`Supersedes #[[ task_issue ]]`. File it as `docs/workflow/planner-issues.md`
+`Supersedes #[[ task_issue ]]`. File it as `SPHarness/docs/planner-issues.md`
 says ("Filing an issue"). Then the user decides, case by case: close
 this bug as superseded, or ship a minimal containment fix here.
 
@@ -91,8 +91,8 @@ alternative rejected. When they have content:
 `Open questions`, `Follow-ups`, `Notes for the implementer`.
 [% endblock %]
 [% block roster %]
-- `qs-diag-root-cause-skeptic` — nothing more;
-- `qs-diag-fix-minimalist` — the issue body;
+- `sph-diag-root-cause-skeptic` — nothing more;
+- `sph-diag-fix-minimalist` — the issue body;
 [% endblock %]
 [% block exit %]
 ### The exit
@@ -107,7 +107,7 @@ One of three, confirmed by the user:
 
 `implement-task` is the only next phase: exits 2 and 3 start no
 session, they offer the finish ("Commit and hand off"). Read
-`docs/workflow/planner-issues.md`, "Leaving a bug without a fix",
+`SPHarness/docs/planner-issues.md`, "Leaving a bug without a fix",
 first: what to post or close, a fix PR that may still be open, the
 commit.
 [% endblock %]

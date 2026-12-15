@@ -9,7 +9,7 @@ from __future__ import annotations
 import fnmatch
 
 # The ratchet on the project's traces (<prefix>-545 D15): its check runs without a prompt, its --lower prompts.
-TRACES = "scripts/qs/project_traces.py"
+TRACES = "SPHarness/scripts/project_traces.py"
 
 
 def _allows(rule: str, command: str) -> bool:
@@ -24,5 +24,5 @@ def _allows(rule: str, command: str) -> bool:
 
 
 def test_the_matcher_matches_a_prefix_rule() -> None:
-    assert _allows("Bash(python scripts/qs/what_next.py:*)", "python scripts/qs/what_next.py --text")
-    assert not _allows("Bash(python scripts/qs/what_next.py:*)", f"python {TRACES} --lower")
+    assert _allows("Bash(python SPHarness/scripts/what_next.py:*)", "python SPHarness/scripts/what_next.py --text")
+    assert not _allows("Bash(python SPHarness/scripts/what_next.py:*)", f"python {TRACES} --lower")

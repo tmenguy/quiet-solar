@@ -4,12 +4,12 @@ Read this before changing an agent, its model or the renderer.
 
 ## One template per agent
 
-Each agent is one Jinja template, `scripts/qs/agent_templates/qs-<name>.md.j2`,
+Each agent is one Jinja template, `SPHarness/scripts/agent_templates/sph-<name>.md.j2`,
 that extends `_base.md.j2` and fills its `frontmatter` and `body` blocks
 — except the two planners, which extend `_planner.md.j2`, and the two
 implement agents, which extend `_implement.md.j2`. Shared prose lives in
 macros in `_macros.md.j2`.
-`scripts/qs/render_agents.py` renders every template into the gitignored
+`SPHarness/scripts/render_agents.py` renders every template into the gitignored
 `.claude/agents/`. The template is the source: an edit to a rendered file
 is lost at the next render, and a doc must never link to one (a fresh
 clone does not have it).
@@ -17,7 +17,7 @@ clone does not have it).
 Rendering prints the task's fixed facts (issue, branch, worktree, story
 path, lane) into the orchestrators, so a session starts oriented and the
 model never substitutes them itself. Values that change during the task
-come from `python scripts/qs/context.py` at runtime. Outside a task branch
+come from `python SPHarness/scripts/context.py` at runtime. Outside a task branch
 the facts render as placeholders (`<N>`, `<prefix>_<N>`, `<worktree>`).
 
 ## Render variables
@@ -43,21 +43,21 @@ for each agent (its `model` replaces the context's override). A
 | `task_ref` | the task's reference, `AB-519`, as in commit subjects and PR titles; placeholder `<prefix>-<N>` |
 | `task_ledger` | the review ledger path, `docs/stories/AB-519.review_ledger.json`; placeholder with `<N>` |
 | `task_review_record` | the plan-review record path, `docs/stories/AB-519.plan-review.md`; placeholder with `<N>` |
-| `project_prefix` | the project's prefix (`project_prefix` of `.qs/settings.json`, `AB` in these examples): the name of the pipeline, and of heredoc markers (`[[ project_prefix ]]_LEDGER`) |
+| `project_prefix` | the project's prefix (`project_prefix` of `.sph/settings.json`, `AB` in these examples): the name of the pipeline, and of heredoc markers (`[[ project_prefix ]]_LEDGER`) |
 | `branch_form`, `ref_form` | the placeholders `<prefix>_<N>` and `<prefix>-<N>` built from the project's prefix (`AB_<N>`, `AB-<N>` in these examples), for prose about any task |
 | `parent_story_form` | `docs/stories/<prefix>-<parent>.story.md`, from the project's prefix |
 | `base_branch` | the task's base branch (QS-540): the bound task's `base:<branch>` label, else the project's setting `base_branch` (`main` here); the setting when the render is unbound or the labels could not be read. A template never writes `main` itself ([settings.md](settings.md)) |
 | `base_ref` | `origin/<base_branch>`, for the diffs and the reads of the base |
-| `product_paths` | the product's path prefixes, each ending in `/` (QS-581): the list `_PRODUCT_PREFIXES` of `scripts/qs/targets.py`, in its order, read at the render. The product implement agent's edit scope and `git add` line are built from it |
+| `product_paths` | the product's path prefixes, each ending in `/` (QS-581): the list `_PRODUCT_PREFIXES` of `SPHarness/scripts/targets.py`, in its order, read at the render. The product implement agent's edit scope and `git add` line are built from it |
 | `model` | per agent, the model id the policy resolves (or the caller's override) |
 | `effort` | per agent, the thinking effort of its model class, or `None` |
-| `stem`, `template` | the agent's name (`qs-<name>`) and its template's file name |
+| `stem`, `template` | the agent's name (`sph-<name>`) and its template's file name |
 | `orchestrator`, `lane_aware` | whether the agent is a phase's orchestrator, and whether its protocol varies by lane |
 
 A template never writes the project's prefix: every task name comes
-from `scripts/qs/task_names.py` through these variables (the examples
+from `SPHarness/scripts/task_names.py` through these variables (the examples
 above take the prefix `AB`). The rule, its guard
-(`tests/qs/test_task_names_project.py`) and its exemptions are those of
+(`SPHarness/tests/test_task_names_project.py`) and its exemptions are those of
 [rules.md](rules.md#sources-of-truth) "Sources of truth", which also
 says how the rendered agents are checked. What is specific to a
 template: the guard reads every line of it, Jinja comments included,
@@ -68,8 +68,8 @@ Nor does a template write the project itself (QS-581). No product
 path: it uses `product_paths`. No domain knowledge of the project —
 its framework, its layers, its diagnostics, its hot paths, its
 examples: it names the page that states it,
-[project-context.md](project-context.md) (what the product is and how
-it runs) or [project-rules.md](project-rules.md) (the project's part
+[project-context.md](../../docs/workflow/project-context.md) (what the product is and how
+it runs) or [project-rules.md](../../docs/workflow/project-rules.md) (the project's part
 of the rules), and the agent reads that page. A neutral example (a
 `parser.py`, a `tests/test_parser.py`) stands in for one of the
 project's files. The ratchet counts what a template still writes of
@@ -90,14 +90,14 @@ error.
   handoff continues);
 - on the main checkout after a merge (finish-task) and after the pull of
   a release (`release.py`);
-- by hand: `python scripts/qs/render_agents.py [--work-dir <dir>]`, once
+- by hand: `python SPHarness/scripts/render_agents.py [--work-dir <dir>]`, once
   on a fresh clone, and after editing a template to check it renders.
 
 Claude Code picks up a re-rendered `.claude/agents/` within seconds.
 
 ## Models
 
-Each agent's model and thinking effort come from `scripts/qs/models.py`
+Each agent's model and thinking effort come from `SPHarness/scripts/models.py`
 and are rendered into its frontmatter; no template sets a model. The
 policy has four classes (`deep`, `frontier`, `light`, `fast`), each
 mapped to one exact model id in `MODELS` and one effort in `CLASS_EFFORT`.

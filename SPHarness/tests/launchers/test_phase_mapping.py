@@ -1,6 +1,6 @@
 """Phase-name → agent-name mapping (single source of truth).
 
-Lives in ``scripts/qs/launchers/phases.py`` and is imported by both
+Lives in ``SPHarness/scripts/launchers/phases.py`` and is imported by both
 ``claude.py`` and ``next_step.py``. The mapping covers every phase the
 pipeline knows about; ``resolve_agent_for_next_cmd`` accepts either
 the slash form (``"/create-plan"``) or the bare phase name and raises
@@ -31,20 +31,20 @@ def test_phase_to_agent_covers_every_known_phase() -> None:
     assert set(PHASE_TO_AGENT) == set(_KNOWN_PHASES)
 
 
-def test_phase_to_agent_values_match_qs_prefix() -> None:
-    """Every value is ``qs-<key>`` — the static-agent file convention."""
+def test_phase_to_agent_values_match_sph_prefix() -> None:
+    """Every value is ``sph-<key>`` — the static-agent file convention."""
     from launchers.phases import PHASE_TO_AGENT  # type: ignore[import-not-found]
 
     for phase, agent in PHASE_TO_AGENT.items():
-        assert agent == f"qs-{phase}", f"Expected mapping {phase!r} → 'qs-{phase}', got {agent!r}"
+        assert agent == f"sph-{phase}", f"Expected mapping {phase!r} → 'sph-{phase}', got {agent!r}"
 
 
 @pytest.mark.parametrize("phase", _KNOWN_PHASES)
 def test_resolve_bare_phase_name(phase: str) -> None:
-    """Bare phase name resolves to the qs-prefixed agent."""
+    """Bare phase name resolves to the sph-prefixed agent."""
     from launchers.phases import resolve_agent_for_next_cmd  # type: ignore[import-not-found]
 
-    assert resolve_agent_for_next_cmd(phase) == f"qs-{phase}"
+    assert resolve_agent_for_next_cmd(phase) == f"sph-{phase}"
 
 
 @pytest.mark.parametrize("phase", _KNOWN_PHASES)
@@ -52,7 +52,7 @@ def test_resolve_slash_phase_name(phase: str) -> None:
     """Slash form (back-compat for callers that pass /create-plan)."""
     from launchers.phases import resolve_agent_for_next_cmd  # type: ignore[import-not-found]
 
-    assert resolve_agent_for_next_cmd(f"/{phase}") == f"qs-{phase}"
+    assert resolve_agent_for_next_cmd(f"/{phase}") == f"sph-{phase}"
 
 
 @pytest.mark.parametrize("bogus", ["foo", "  ", "/nope", "/", "create plan"])

@@ -4,7 +4,7 @@
 Single machine-readable source of truth for the lane model — 4 lanes =
 {bug, feature} x {product, factory}, declared by exactly one ``kind:*``
 and exactly one ``target:*`` label. The reasons of the model are in
-``docs/workflow/lane-model.md``. Three consumers in-repo: the quality
+``SPHarness/docs/lane-model.md``. Three consumers in-repo: the quality
 gate, ``fetch_issue.py`` and ``setup_task.py`` (declaration validation).
 The declaration-validity rule lives HERE and only here (one truth table).
 
@@ -15,7 +15,7 @@ interpreter.
 
 Ad-hoc classification query::
 
-    python scripts/qs/targets.py <path> [<path> ...]
+    python SPHarness/scripts/targets.py <path> [<path> ...]
 """
 
 from __future__ import annotations
@@ -31,14 +31,14 @@ TARGETS = ("product", "factory")
 # though their path prefix says otherwise (review CR-1).
 _FACTORY_CARVE_OUTS = frozenset({"tests/test_quality_gate.py"})
 
-# ``tests/qs/`` must be checked before the product ``tests/`` prefix.
+# ``SPHarness/tests/`` must be checked before the product ``tests/`` prefix.
 _FACTORY_PREFIXES = (
     "scripts/",
-    "tests/qs/",
+    "SPHarness/tests/",
     ".claude/",
     ".github/",
-    "docs/workflow/",
-    ".qs/",
+    "SPHarness/docs/",
+    ".sph/",
 )
 
 # Repo-root files that configure the development environment, not the

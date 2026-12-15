@@ -2,7 +2,7 @@
 
 Every task starts from a base branch and its PR goes back to it. The
 project's default is the setting ``base_branch`` of the tracked
-``.qs/settings.json`` (:func:`project_settings.base_branch`); a task set up
+``.sph/settings.json`` (:func:`project_settings.base_branch`); a task set up
 with ``--base <branch>`` has another. The setup writes the base of every
 task as the label ``base:<branch>`` of its issue, which every phase reads
 (:func:`of_task`); an issue with no such label has the setting's base.

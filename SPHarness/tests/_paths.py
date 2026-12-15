@@ -1,8 +1,8 @@
 """Where the harness's code and tests are, and where this installation is.
 
-The one module under ``tests/qs`` that computes the repository root
-(``tests/qs/test_project_check_guard.py`` enforces it). Import it only as
-``from tests.qs._paths import <names>``.
+The one module under ``SPHarness/tests`` that computes the repository root
+(``SPHarness/tests/test_project_check_guard.py`` enforces it). Import it only as
+``from SPHarness.tests._paths import <names>``.
 
 - ``HARNESS_SCRIPTS``, ``AGENT_TEMPLATES``, ``WORKTREE_SETUP`` and
   ``HARNESS_TESTS`` are the harness's code and its tests: reading them is
@@ -18,10 +18,10 @@ from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[2]
 
-HARNESS_SCRIPTS = _ROOT / "scripts" / "qs"
+HARNESS_SCRIPTS = _ROOT / "SPHarness" / "scripts"
 AGENT_TEMPLATES = HARNESS_SCRIPTS / "agent_templates"
-WORKTREE_SETUP = _ROOT / "scripts" / "worktree-setup.sh"
-HARNESS_TESTS = _ROOT / "tests" / "qs"
+WORKTREE_SETUP = _ROOT / "SPHarness" / "scripts" / "worktree-setup.sh"
+HARNESS_TESTS = _ROOT / "SPHarness" / "tests"
 PROJECT_ROOT = _ROOT
 
 

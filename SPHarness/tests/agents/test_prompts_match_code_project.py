@@ -10,9 +10,9 @@ import re
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS, PROJECT_ROOT
-from tests.qs.agents._rendered import agents_dir
-from tests.qs.agents.test_prompts_match_code import _CALL_RE, _FLAG_RE, _PATH_RE, FINISH_OFFERERS
+from SPHarness.tests._paths import HARNESS_SCRIPTS, PROJECT_ROOT
+from SPHarness.tests.agents._rendered import agents_dir
+from SPHarness.tests.agents.test_prompts_match_code import _CALL_RE, _FLAG_RE, _PATH_RE, FINISH_OFFERERS
 
 pytestmark = pytest.mark.project_check
 
@@ -36,7 +36,7 @@ def test_paths_named_in_the_prompts_exist() -> None:
 
 
 def test_flags_passed_to_the_scripts_exist() -> None:
-    """A flag written after ``scripts/qs/<name>.py`` is one that script defines."""
+    """A flag written after ``SPHarness/scripts/<name>.py`` is one that script defines."""
     unknown = set()
     checked = 0
     for name, text in _prompts().items():
@@ -53,7 +53,7 @@ def test_flags_passed_to_the_scripts_exist() -> None:
     assert not unknown, "\n".join(sorted(unknown))
 
 
-CLOSE_ASKERS = (*(f"{stem}.md" for stem in (*FINISH_OFFERERS, "qs-finish-task")), "commands/finish-task.md")
+CLOSE_ASKERS = (*(f"{stem}.md" for stem in (*FINISH_OFFERERS, "sph-finish-task")), "commands/finish-task.md")
 
 
 def _close_askers() -> dict[str, str]:
@@ -69,8 +69,8 @@ def test_the_finish_is_offered_not_handed_off() -> None:
     for stem in FINISH_OFFERERS:
         text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
         assert "Finish the task?" in text, stem
-        assert "`qs-finish-task`" in text, stem
-        assert "scripts/qs/finish_task.py" in text, stem
+        assert "`sph-finish-task`" in text, stem
+        assert "SPHarness/scripts/finish_task.py" in text, stem
 
 
 def test_keep_it_open_says_when_the_session_goes() -> None:

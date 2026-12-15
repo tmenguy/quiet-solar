@@ -2,7 +2,7 @@
 """Create a pull request.
 
 Usage:
-    python scripts/qs/create_pr.py --title "..." --summary "..." [--issue N]
+    python SPHarness/scripts/create_pr.py --title "..." --summary "..." [--issue N]
 
 Output: JSON with PR number and URL.
 

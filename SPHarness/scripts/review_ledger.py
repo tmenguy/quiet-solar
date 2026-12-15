@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic review-finding ledger.
 
-The implement agents (``qs-implement-task``, ``qs-implement-setup-task``)
+The implement agents (``sph-implement-task``, ``sph-implement-setup-task``)
 run the review loop on their own PR and record every finding, decision
 and state change of its rounds in
 ``docs/stories/<prefix>-<N>.review_ledger.json`` through this script — the
@@ -91,7 +91,7 @@ MAX_REVIEW_ROUNDS = 4
 FACTORY_ROUNDS = 2
 # Reviewers whose findings are about the story or the PR, or about a written
 # rule or the existing code, not a runtime input.
-SCENARIO_EXEMPT = frozenset({"qs-review-acceptance-auditor", "qs-review-regression-proof", "qs-review-fit-auditor"})
+SCENARIO_EXEMPT = frozenset({"sph-review-acceptance-auditor", "sph-review-regression-proof", "sph-review-fit-auditor"})
 _TOP_KEYS = frozenset({"mode", "checks", "findings"})
 _TOP_OPTIONAL = frozenset({"dropped"})
 _CHECK_KEYS = frozenset({"ref", "status", "evidence"})
@@ -117,7 +117,7 @@ ROUND_FLAGS = ("force-full", "fixed-no-commit")
 _WHERE_RE = re.compile(r"^(?P<path>[^\s:]+)(:\d+(-\d+)?)?$")
 _LIVE = ("accepted", "resolved")
 _GH_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
-_SCRIPT = "python scripts/qs/review_ledger.py"
+_SCRIPT = "python SPHarness/scripts/review_ledger.py"
 
 
 class LedgerError(Exception):
@@ -323,12 +323,12 @@ def _changed_since(ctx: _Ctx, base: str, head: str) -> bool:
 
 
 # A changed path under one of these is *text*; any other path is code — the
-# tests that pin that text (``tests/qs/agents/``, ``tests/qs/docs/``) included, so that a
+# tests that pin that text (``SPHarness/tests/agents/``, ``SPHarness/tests/docs/``) included, so that a
 # reviewer reads every change to an assertion. ``CODE_UNDER_TEXT`` names the exact
-# paths under them that are code all the same: ``docs/workflow/method.md``, which the
+# paths under them that are code all the same: ``SPHarness/docs/method.md``, which the
 # root ``CLAUDE.md`` imports into every session, is reviewed as ``CLAUDE.md`` is.
-TEXT_PREFIXES = ("docs/", "scripts/qs/agent_templates/")
-CODE_UNDER_TEXT = ("docs/workflow/method.md",)
+TEXT_PREFIXES = ("docs/", "SPHarness/scripts/agent_templates/")
+CODE_UNDER_TEXT = ("SPHarness/docs/method.md",)
 
 
 def _text_only(ctx: _Ctx, base: str, head: str, *, empty: bool = False) -> bool:
@@ -338,7 +338,7 @@ def _text_only(ctx: _Ctx, base: str, head: str, *, empty: bool = False) -> bool:
     of ``CODE_UNDER_TEXT`` (the page ``CLAUDE.md`` imports, reviewed as it is);
     the tests that pin their wording are code. This is its own axis: not ``targets.classify``
     (product / factory) and not the quality gate's dev-only list — a change
-    under ``scripts/qs/`` is factory and dev-only, and it is code here.
+    under ``SPHarness/scripts/`` is factory and dev-only, and it is code here.
 
     A git error is "not text-only". So is no changed path at all, unless
     ``empty`` says a change that touched nothing counts (a fix declared
@@ -379,13 +379,13 @@ def _roster(bug_product: bool, mode: str, n: int) -> list[str]:
     The fit auditor runs in round 1 only: its findings are should-fix by
     design, fixed in round 1.
     """
-    hunters = ["qs-review-edge-case-hunter", "qs-review-correctness-hunter"]
+    hunters = ["sph-review-edge-case-hunter", "sph-review-correctness-hunter"]
     if mode == "check":
         return []
     if mode == "delta":
         return hunters
-    fit = ["qs-review-fit-auditor"] if n == 1 else []
-    return [*hunters, *fit, "qs-review-regression-proof" if bug_product else "qs-review-acceptance-auditor"]
+    fit = ["sph-review-fit-auditor"] if n == 1 else []
+    return [*hunters, *fit, "sph-review-regression-proof" if bug_product else "sph-review-acceptance-auditor"]
 
 
 def _factory(data: dict[str, Any]) -> bool:
@@ -449,7 +449,7 @@ def _brief(ctx: _Ctx, rnd: dict[str, Any], base: str | None, roster: list[str], 
         f"Story: {task_names.names().story_path(ctx.issue)}",
         f"Ignore {ctx.rel}: it is review bookkeeping, not code.",
     ]
-    if "qs-review-regression-proof" in roster:
+    if "sph-review-regression-proof" in roster:
         # Everything changed after round 1 is a review fix: the regression-proof
         # reviewer does not hold it against the diagnosis's file list.
         names = _git(ctx.root, "diff", "--name-only", f"{first_head}..{rnd['head']}").stdout.split()
@@ -1757,7 +1757,7 @@ def cmd_followup(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         out = {**record, "status": filed["status"], "labels": labels, "blocked": blocked}
         out["duplicates"], out["links"] = filed["duplicates"], filed["links"]
         if any(link["status"] == "failed" for link in filed["links"]):
-            retry = f"python scripts/qs/issue_links.py add --issue {filed['issue']} --parent {ctx.issue}"
+            retry = f"python SPHarness/scripts/issue_links.py add --issue {filed['issue']} --parent {ctx.issue}"
             out["hint"] = f"a link failed: run `{retry}{f' --blocked-by {ctx.issue}' if blocked else ''}` once"
     records.append(record)
     data["followups"] = records

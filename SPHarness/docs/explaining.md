@@ -30,7 +30,7 @@ be about one question or several questions of a batch.
    self-contained interactive HTML page instead: a diagram of the parts,
    a step-through of the case, a toggle between the options; inline CSS
    and JS, no network. Write it to
-   `.qs/explain/<prefix>-<N>-<slug>.html` (gitignored), give its path,
+   `.sph/explain/<prefix>-<N>-<slug>.html` (gitignored), give its path,
    and publish it with the artifact tool when the session has one.
 4. Then ask only those questions again, with their options, in the form
    the prompt gives them (the alignment check keeps its own: no

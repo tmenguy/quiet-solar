@@ -1,4 +1,4 @@
-"""Tests for ``scripts/qs/context.py`` — stdout contract and gh overlap.
+"""Tests for ``SPHarness/scripts/context.py`` — stdout contract and gh overlap.
 
 Most cases here are *characterization* tests: they pin ``context.py``'s
 pre-parallelization behaviour (byte-identical stdout, guard
@@ -27,8 +27,8 @@ miss ``context._issue_title`` (it holds its own reference); patching
 ``context.run_gh`` would miss ``utils.find_pr_for_branch``.
 
 ``context`` / ``utils`` are imported *inside* each test because
-``tests/qs/conftest.py``'s autouse ``_add_scripts_qs_to_syspath`` fixture
-inserts ``scripts/qs/`` at fixture time and purges those modules on
+``SPHarness/tests/conftest.py``'s autouse ``_add_harness_scripts_to_syspath`` fixture
+inserts ``SPHarness/scripts/`` at fixture time and purges those modules on
 teardown.
 """
 
@@ -661,7 +661,7 @@ def test_pr_only_failure_propagates_without_a_note(monkeypatch: pytest.MonkeyPat
     fails the local git work, and the both-raise case surfaces the title
     error first. Deleting that leg would silently swallow a PR-side
     exception and print a context with ``pr_number: null`` at exit 0 — on a
-    normal, non-interrupt path. `--cov` never measures `scripts/qs`, so the
+    normal, non-interrupt path. `--cov` never measures `SPHarness/scripts`, so the
     gate cannot catch it; only this case can (review fix #03 D).
     """
     import context  # type: ignore[import-not-found]
@@ -866,8 +866,8 @@ def test_another_prefix_finds_its_story(
     monkeypatch: pytest.MonkeyPatch, git_main: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     import utils  # type: ignore[import-not-found]
-    from tests.qs.conftest import write_settings
-    from tests.qs.test_task_names import leaked_prefixes
+    from SPHarness.tests.conftest import write_settings
+    from SPHarness.tests.test_task_names import leaked_prefixes
 
     write_settings(git_main, {"project_prefix": "ZZ"})
     story = git_main / "docs" / "stories" / "ZZ-7.story.md"

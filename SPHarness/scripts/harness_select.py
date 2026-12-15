@@ -1,34 +1,34 @@
 #!/usr/bin/env python3
-"""The harness tests a change set calls for: nothing, all of ``tests/qs``, or some of its modules.
+"""The harness tests a change set calls for: nothing, all of ``SPHarness/tests``, or some of its modules.
 
 ``verify.py --harness-tests --changed`` runs what :func:`select` returns for
 the change set (``change_set.paths(untracked=True)``). The selection is
-static: it reads the tree's ``scripts/qs`` and ``tests/qs`` with ``ast`` and
+static: it reads the tree's ``SPHarness/scripts`` and ``SPHarness/tests`` with ``ast`` and
 runs nothing.
 
 - **Nothing** — a known change set that holds no factory or ``unknown``
   path (``targets.classify``), no code doc (``targets.CODE_DOCS_ROOT``) and
   no ``tests/__init__.py``; and a change set whose selection is empty (a
-  factory Python file outside ``scripts/qs`` and ``tests/qs``, or an
+  factory Python file outside ``SPHarness/scripts`` and ``SPHarness/tests``, or an
   ``unknown`` non-Python path, selects no module).
-- **All of ``tests/qs``** — an unknown change set; a non-Python factory path
+- **All of ``SPHarness/tests``** — an unknown change set; a non-Python factory path
   or a code doc (the tests read them as text); a changed
   ``tests/__init__.py``, which every harness run imports; a selection that
-  holds at least half of the ``test_*.py`` modules under ``tests/qs``.
+  holds at least half of the ``test_*.py`` modules under ``SPHarness/tests``.
 - **Else the modules**, the union of:
 
-  - for a changed ``scripts/qs`` module: the guards that read every script
+  - for a changed ``SPHarness/scripts`` module: the guards that read every script
     as text (:data:`SCRIPT_GUARD_TESTS`) and the closure
     (:func:`_closure_tests`): the scripts the module reaches, then the
     test modules that run one, or import one;
-  - for a changed ``tests/qs`` module: itself when it is a test module,
+  - for a changed ``SPHarness/tests`` module: itself when it is a test module,
     and the guards that read every test module as text
     (:data:`HARNESS_GUARD_TESTS`);
-  - for any changed ``.py`` of ``scripts/qs`` or ``tests/qs``: the ratchet
+  - for any changed ``.py`` of ``SPHarness/scripts`` or ``SPHarness/tests``: the ratchet
     (:data:`TRACES_TESTS`), which counts the project's traces in them as
     text.
 
-  Each ``tests/qs`` module so reached passes the selection on
+  Each ``SPHarness/tests`` module so reached passes the selection on
   (:func:`_carry`): a ``conftest.py`` or a package's ``__init__.py`` to the
   test modules below its directory, any other module to the test modules
   that import it, and on through them. A module the change set deletes
@@ -172,7 +172,7 @@ def _texts(tree: ast.AST) -> _Texts:
 
 @functools.cache
 def _import_pattern(rel: str) -> re.Pattern[str]:
-    """The script ``rel`` (relative to ``scripts/qs``) imported by name in code held by a string (review F-002).
+    """The script ``rel`` (relative to ``SPHarness/scripts``) imported by name in code held by a string (review F-002).
 
     ``import <module>`` and ``from <module> import …``, and for a module in a
     package, ``from <package> import …, <name>, …``. An ``__init__.py`` is its
@@ -187,10 +187,10 @@ def _import_pattern(rel: str) -> re.Pattern[str]:
 
 
 def _names_script(texts: _Texts, rel: str, unique: bool) -> bool:
-    """Whether ``texts`` name the script ``rel`` (relative to ``scripts/qs``), to run or to import it.
+    """Whether ``texts`` name the script ``rel`` (relative to ``SPHarness/scripts``), to run or to import it.
 
     By its relative path; by its basename when that basename is unique under
-    ``scripts/qs``; else by its basename together with its directory's name as
+    ``SPHarness/scripts``; else by its basename together with its directory's name as
     another piece (``HARNESS_SCRIPTS / "launchers" / "sessions.py"``); each at
     a word boundary. An ``__init__.py`` never matches by basename. Or by an
     import of it written in a string, which a child process runs.
@@ -227,8 +227,8 @@ def _import_targets(
 ) -> set[Path]:
     """The files under ``root`` that ``module`` imports, at top level and in functions.
 
-    ``package`` is the dotted name of ``root`` (``""`` for ``scripts/qs``, whose
-    modules are imported by bare name; ``tests.qs`` for the tests). ``from a
+    ``package`` is the dotted name of ``root`` (``""`` for ``SPHarness/scripts``, whose
+    modules are imported by bare name; ``SPHarness.tests`` for the tests). ``from a
     import x`` also names ``a/x.py`` when it exists, and ``a.b`` names the
     package ``a/__init__.py`` as well, which Python runs first. A relative
     import counts from ``module``'s directory, wherever that is. A file of
@@ -266,7 +266,7 @@ def _import_targets(
 
 
 class _Tests(NamedTuple):
-    """The ``tests/qs`` of a tree: its Python files, and the ones that parse, with their trees."""
+    """The ``SPHarness/tests`` of a tree: its Python files, and the ones that parse, with their trees."""
 
     directory: Path
     files: list[Path]
@@ -299,7 +299,7 @@ def _carry(tests: _Tests, reached: set[Path], gone: frozenset[Path] = frozenset(
     selected: set[Path] = set()
     carriers = list(reached)
     seen = set(carriers)
-    imports = {f: _import_targets(tests.directory, f, tree, "tests.qs", gone) for f, tree in tests.trees.items()}
+    imports = {f: _import_targets(tests.directory, f, tree, "SPHarness.tests", gone) for f, tree in tests.trees.items()}
     while carriers:
         carrier = carriers.pop()
         if _is_test(carrier):
@@ -319,18 +319,18 @@ def _relative(root: Path, files: set[Path]) -> list[str]:
 
 
 def _changed_tests(changed: list[str], root: Path) -> list[str]:
-    """The test modules that the changed ``tests/qs`` files ``changed`` select (:func:`_carry`)."""
+    """The test modules that the changed ``SPHarness/tests`` files ``changed`` select (:func:`_carry`)."""
     tests = _read_tests(root)
     return _relative(root, _carry(tests, {root / p for p in changed}, _gone(root, changed)))
 
 
 def _closure_tests(changed: list[str], root: Path) -> list[str]:
-    """The ``tests/qs`` modules that run or import a script whose closure holds a changed ``scripts/qs`` module.
+    """The ``SPHarness/tests`` modules that run or import a script whose closure holds a changed ``SPHarness/scripts`` module.
 
     A changed module reaches itself and every script that imports it (an
     ``import`` anywhere in the file) or runs it (a string constant, not a
     docstring, that names ``<script>.py`` at a word boundary), directly or
-    not. A file of ``tests/qs`` takes part when one of its string constants
+    not. A file of ``SPHarness/tests`` takes part when one of its string constants
     names one of those scripts, when it imports one in code a child process
     runs (a string), or when it imports one in its own code (QS-590 D2, in
     place of testmon); :func:`_carry` turns those files into test modules.

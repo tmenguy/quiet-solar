@@ -1,9 +1,9 @@
-"""A real-git fixture for the ``scripts/worktree-setup.sh`` tests, built on the sample project.
+"""A real-git fixture for the ``SPHarness/scripts/worktree-setup.sh`` tests, built on the sample project.
 
-:func:`make_repo` builds the sample (``tests/qs/_sample.py``: a bare
+:func:`make_repo` builds the sample (``SPHarness/tests/_sample.py``: a bare
 ``origin`` on the base ``trunk``, its clone, the sample's settings, product
 and git identity, git isolated in ``Repo.env`` and in the process
-environment) and adds, tracked, a copy of ``scripts/worktree-setup.sh`` and a
+environment) and adds, tracked, a copy of ``SPHarness/scripts/worktree-setup.sh`` and a
 ``.gitignore``; then the untracked items a project's worktree step may
 link or copy: ``venv/``, ``config/<x>``, ``.mypy_cache/`` and
 ``.testmondata``. Without a step, the script links and copies none of them
@@ -19,13 +19,13 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import WORKTREE_SETUP
-from tests.qs._sample import SAMPLE_BASE, Sample, make_sample
+from SPHarness.tests._paths import WORKTREE_SETUP
+from SPHarness.tests._sample import SAMPLE_BASE, Sample, make_sample
 
 BASH = "/bin/bash" if Path("/bin/bash").exists() else (shutil.which("bash") or "bash")
 
 _TRACKED = {
-    "scripts/worktree-setup.sh": WORKTREE_SETUP.read_text(encoding="utf-8"),
+    "SPHarness/scripts/worktree-setup.sh": WORKTREE_SETUP.read_text(encoding="utf-8"),
     ".gitignore": "venv\nvenv/\nconfig/\n.mypy_cache/\n.testmondata\n__pycache__/\n",
 }
 
@@ -49,7 +49,7 @@ class Repo(Sample):
     def run(self, *args: str) -> subprocess.CompletedProcess[str]:
         """The script with raw arguments."""
         return subprocess.run(
-            [BASH, str(self.clone / "scripts" / "worktree-setup.sh"), *args],
+            [BASH, str(self.clone / "SPHarness" / "scripts" / "worktree-setup.sh"), *args],
             cwd=str(self.clone),
             env=self.env,
             capture_output=True,

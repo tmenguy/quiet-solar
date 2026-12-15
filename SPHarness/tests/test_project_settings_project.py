@@ -1,4 +1,4 @@
-"""This installation's shipped settings, ``.qs/settings.json`` (QS-514 AC-1).
+"""This installation's shipped settings, ``.sph/settings.json`` (QS-514 AC-1).
 
 Split from ``test_project_settings.py`` (QS-547 D6): it reads the shipped
 file.
@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from tests.qs._paths import PROJECT_ROOT
-from tests.qs.conftest import write_settings
-from tests.qs.test_project_settings import _ps
+from SPHarness.tests._paths import PROJECT_ROOT
+from SPHarness.tests.conftest import write_settings
+from SPHarness.tests.test_project_settings import _ps
 
 pytestmark = pytest.mark.project_check
 
@@ -27,7 +27,7 @@ def main(tmp_path: Path) -> Path:
 
 
 def test_shipped_settings_keep_todays_directory(main: Path) -> None:
-    shipped = PROJECT_ROOT / ".qs" / "settings.json"
+    shipped = PROJECT_ROOT / ".sph" / "settings.json"
     data = json.loads(shipped.read_text(encoding="utf-8"))
     assert {key: value for key, value in data.items() if key not in ("project_terms", "verify")} == {
         "worktrees_dir": "../{project}-worktrees",

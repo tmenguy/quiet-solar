@@ -1,7 +1,7 @@
 """Shared utilities for the pipeline's scripts.
 
 Git, gh, story-file discovery and commit/PR plumbing. What is specific to
-Claude Code lives in :mod:`scripts.qs.launchers.claude`.
+Claude Code lives in :mod:`SPHarness.scripts.launchers.claude`.
 
 Exit codes of the scripts: 0 = success; 1 = the check failed, or the
 answer is "no"; 2 = usage or environment error (bad arguments, ``gh`` or

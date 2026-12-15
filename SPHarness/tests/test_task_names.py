@@ -1,4 +1,4 @@
-"""Tests for ``scripts/qs/task_names.py`` (QS-519): the one module that builds every task name.
+"""Tests for ``SPHarness/scripts/task_names.py`` (QS-519): the one module that builds every task name.
 
 AC-3: ``TaskNames`` built with another prefix gives every name with that
 prefix, and reads back only names of its own prefix. AC-4 and AC-5: no other
@@ -16,15 +16,15 @@ from typing import Any
 
 import pytest
 
-from tests.qs._paths import HARNESS_SCRIPTS
-from tests.qs._sample import SAMPLE_NAMES, SAMPLE_PREFIX
-from tests.qs.conftest import git_commit_all, write_settings
-from tests.qs.test_project_settings import BAD_PREFIXES, GOOD_PREFIXES
+from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._sample import SAMPLE_NAMES, SAMPLE_PREFIX
+from SPHarness.tests.conftest import git_commit_all, write_settings
+from SPHarness.tests.test_project_settings import BAD_PREFIXES, GOOD_PREFIXES
 
 # The guard's patterns come from task_names.py, the one module that may write the prefix (<prefix>-545 D5), fed the
 # setting ``project_prefix`` of the tree they check (<prefix>-548 D2); the scans of this installation's tree are in
 # test_task_names_project.py (QS-547). This module builds them at collection, before the autouse fixture of
-# conftest.py puts scripts/qs on sys.path: it puts the path there itself, as test_render_agents.py does (idempotent
+# conftest.py puts SPHarness/scripts on sys.path: it puts the path there itself, as test_render_agents.py does (idempotent
 # with the fixture).
 sys.path.insert(0, str(HARNESS_SCRIPTS))
 
@@ -40,7 +40,7 @@ DEFAULT_NAMES = _task_names_at_collection.TaskNames(_task_names_at_collection.PR
 
 def guard_names(root: Path) -> Any:
     """The names of the prefix that the setting ``project_prefix`` of the tree ``root`` gives, else of the default
-    prefix — the fallback of ``task_names.names``. Reads ``.qs/settings.json`` through ``project_settings``, runs
+    prefix — the fallback of ``task_names.names``. Reads ``.sph/settings.json`` through ``project_settings``, runs
     no git command and sets no state of ``task_names``; raises ``project_settings.SettingsError``, naming the file,
     on settings that cannot give the prefix."""
     prefix = _project_settings_at_collection.project_prefix(root)
@@ -98,7 +98,7 @@ def test_the_project_names_are_todays() -> None:
     assert names.story_path(519) == "docs/stories/SMP-519.story.md"
     assert names.ledger_path(519) == "docs/stories/SMP-519.review_ledger.json"
     assert names.plan_review_path(519) == "docs/stories/SMP-519.plan-review.md"
-    assert names.review_dir(519) == ".qs/review/SMP-519"
+    assert names.review_dir(519) == ".sph/review/SMP-519"
     assert names.subject(519, "a title") == "SMP-519: a title"
     assert names.session_name(519, "plan", "split names") == "SMP_519 plan split names"
     assert names.sessions_record(519) == "SMP_519.json"
@@ -445,11 +445,11 @@ def script_offences(path: Path, names: Any) -> list[str]:
         ('x = "docs/stories/SMP-17.story.md"', True),
         ('"""Writes SMP-17.review_ledger.json."""', True),
         ('"""Ends with SMP-466. Then more."""', False),
-        ('"""Writes .qs/review/SMP-123/round.json."""', True),
+        ('"""Writes .sph/review/SMP-123/round.json."""', True),
         ('x = "docs/stories/SMP-17_notes.md"', True),
         ("# see SMP-17-plan.md\nx = 1", True),
         ('"""(SMP-466 C2, C3; SMP-519: D4)."""', False),
-        ('x = ".qs/review/SMP-17"', True),
+        ('x = ".sph/review/SMP-17"', True),
         ("# git worktree add ../SMP-17\nx = 1", True),
         ('x = "docs/stories/SMP-17*"', True),
         ('"""SMP-17~ and SMP-17#x."""', True),
@@ -488,11 +488,11 @@ def test_the_script_guard_sees_what_it_must(tmp_path: Path, source: str, offends
 @pytest.mark.parametrize(
     ("source", "offends"),
     [
-        ("# reads QS_SESSIONS_DIR\nx = 1", False),
-        ('x = "QS_SESSIONS_DIR"', False),
-        ('x = "QS_SESSIONS_DIRECTORY"', True),
+        ("# reads SPH_SESSIONS_DIR\nx = 1", False),
+        ('x = "SPH_SESSIONS_DIR"', False),
+        ('x = "SPH_SESSIONS_DIRECTORY"', True),
         ("MY_QS_SESSIONS_DIR = 1", True),
-        ('x = os.environ["QS_SESSIONS_DIR"]', False),
+        ('x = os.environ["SPH_SESSIONS_DIR"]', False),
     ],
 )
 def test_the_script_guard_exempts_the_session_variable(tmp_path: Path, source: str, offends: bool) -> None:
@@ -538,8 +538,8 @@ def shell_offences(text: str, names: Any) -> list[str]:
         ("{#\n SMP_<N>\n#}", True),
         ("see SMP-466", False),
         ("{# docs/stories/SMP-17.story.md #}", True),
-        ("{# .qs/review/SMP-17/ #}", True),
-        ("{# see .qs/review/SMP-17 #}", True),
+        ("{# .sph/review/SMP-17/ #}", True),
+        ("{# see .sph/review/SMP-17 #}", True),
         ("{# review_SMP-17 #}", True),
         ("{# worktree-SMP-17 #}", True),
         ("{# branch=SMP-17 #}", True),
@@ -564,7 +564,7 @@ def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
 @pytest.mark.parametrize(
     ("text", "offends"),
     [
-        ("{# reads QS_SESSIONS_DIR #}", False),
+        ("{# reads SPH_SESSIONS_DIR #}", False),
         ("{# review_QS_SESSIONS_DIR #}", True),
     ],
 )
@@ -605,9 +605,9 @@ def test_the_shell_guard_sees_what_it_must(text: str, offends: bool) -> None:
 @pytest.mark.parametrize(
     ("text", "offends"),
     [
-        ("# $QS_SESSIONS_DIR", False),
-        ("export QS_SESSIONS_DIR_OLD=x", True),
-        ('dir="${QS_SESSIONS_DIR}/x"', False),
+        ("# $SPH_SESSIONS_DIR", False),
+        ("export SPH_SESSIONS_DIR_OLD=x", True),
+        ('dir="${SPH_SESSIONS_DIR}/x"', False),
     ],
 )
 def test_the_shell_guard_exempts_the_session_variable(text: str, offends: bool) -> None:
@@ -941,17 +941,17 @@ def test_stop_prints_the_stop_and_exits(capsys: pytest.CaptureFixture[str], tmp_
 
     import project_settings  # type: ignore[import-not-found]
 
-    assert _tn().stop(project_settings.SettingsError("/x/.qs/settings.json: broken")).code == 2
+    assert _tn().stop(project_settings.SettingsError("/x/.sph/settings.json: broken")).code == 2
     out, err = capsys.readouterr()
-    assert json.loads(out) == {"error": "bad project settings", "detail": "/x/.qs/settings.json: broken"}
-    assert err == "error: bad project settings: /x/.qs/settings.json: broken\n"
+    assert json.loads(out) == {"error": "bad project settings", "detail": "/x/.sph/settings.json: broken"}
+    assert err == "error: bad project settings: /x/.sph/settings.json: broken\n"
 
 
 def test_stop_with_prints_any_stop(capsys: pytest.CaptureFixture[str]) -> None:
     """Review F-015 of <prefix>-545: the one stop shape, for a script's own errors too."""
     import json
 
-    assert _tn().stop_with("bad baseline", "/x/.qs/traces-baseline.json: not a JSON object").code == 2
+    assert _tn().stop_with("bad baseline", "/x/.sph/traces-baseline.json: not a JSON object").code == 2
     out, err = capsys.readouterr()
-    assert json.loads(out) == {"error": "bad baseline", "detail": "/x/.qs/traces-baseline.json: not a JSON object"}
-    assert err == "error: bad baseline: /x/.qs/traces-baseline.json: not a JSON object\n"
+    assert json.loads(out) == {"error": "bad baseline", "detail": "/x/.sph/traces-baseline.json: not a JSON object"}
+    assert err == "error: bad baseline: /x/.sph/traces-baseline.json: not a JSON object\n"

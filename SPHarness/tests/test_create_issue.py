@@ -1,4 +1,4 @@
-"""Tests for ``scripts/qs/create_issue.py`` — the ``--labels`` passthrough.
+"""Tests for ``SPHarness/scripts/create_issue.py`` — the ``--labels`` passthrough.
 
 QS-332 (review R2-06): the passthrough existed untested; the setup
 agent's declare-at-birth path (D3 path 3) now depends on it, so it gets
@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from tests.qs._fake_github import FakeGitHub
+from SPHarness.tests._fake_github import FakeGitHub
 
 _URL = "https://github.com/tmenguy/quiet-solar/issues/42\n"
 

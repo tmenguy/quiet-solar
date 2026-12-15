@@ -1,4 +1,4 @@
-"""In-process unit tests for ``scripts/qs/next_step.py``.
+"""In-process unit tests for ``SPHarness/scripts/next_step.py``.
 
 Subprocess tests in ``test_next_step_cli.py`` cover the happy path and
 JSON error contract. These tests verify behaviour that's awkward to
@@ -6,7 +6,7 @@ exercise via subprocess — specifically, the narrowing of the
 ``except`` clause to ``UnknownPhaseError`` only.
 
 Importing ``next_step`` in-process is safe under the launcher conftest
-which adds ``scripts/qs/`` to ``sys.path`` and tears it down per-test.
+which adds ``SPHarness/scripts/`` to ``sys.path`` and tears it down per-test.
 """
 
 from __future__ import annotations
@@ -109,8 +109,8 @@ def test_next_step_catches_model_policy_error(
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["error"] == "no model policy row"
-    assert payload["value"] == "qs-create-plan"
-    assert "qs-create-plan" in payload["detail"]
+    assert payload["value"] == "sph-create-plan"
+    assert "sph-create-plan" in payload["detail"]
 
 
 def test_next_step_exits_zero_on_happy_path(

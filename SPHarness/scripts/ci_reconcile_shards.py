@@ -22,7 +22,7 @@ Stdlib only by design: the aggregation job installs nothing but
 
 Usage::
 
-    python3 scripts/qs/ci_reconcile_shards.py <dir> --splits N
+    python3 SPHarness/scripts/ci_reconcile_shards.py <dir> --splits N
 
 Success prints ``executed=<n> collected=<n>`` and exits 0. Every
 failure mode prints exactly one ``::error::`` line (a GitHub Actions

@@ -2,13 +2,13 @@
 
 Both ``launchers/claude.py`` (used by ``setup_task.py`` and friends) and
 ``next_step.py`` import this module to validate ``--next-cmd`` values and
-resolve them to the ``qs-<phase>`` agent that lives under
+resolve them to the ``sph-<phase>`` agent that lives under
 ``.claude/agents/``.
 
 Keeping the mapping in one module makes the canonical name set
-grep-able. The ``qs-<phase>`` convention (every value is
-``f"qs-{key}"``) is enforced by
-``tests/qs/launchers/test_phase_mapping.py::test_phase_to_agent_values_match_qs_prefix``;
+grep-able. The ``sph-<phase>`` convention (every value is
+``f"sph-{key}"``) is enforced by
+``SPHarness/tests/launchers/test_phase_mapping.py::test_phase_to_agent_values_match_sph_prefix``;
 the mapping stays as an explicit dict so that adding a new phase
 remains a single-line, reviewable change.
 
@@ -85,24 +85,24 @@ class UnknownPhaseError(ValueError):
 
 
 # Static — phase name → agent file stem (without ``.md``). Every entry is
-# ``"<phase>": f"qs-<phase>"`` by convention (pinned by a regression test
-# in tests/qs/launchers/test_phase_mapping.py).
+# ``"<phase>": f"sph-<phase>"`` by convention (pinned by a regression test
+# in SPHarness/tests/launchers/test_phase_mapping.py).
 PHASE_TO_AGENT: dict[str, str] = {
-    "setup-task": "qs-setup-task",
-    "create-plan": "qs-create-plan",
+    "setup-task": "sph-setup-task",
+    "create-plan": "sph-create-plan",
     # QS-335: bug × product lane replaces create-plan with diagnose-task.
-    "diagnose-task": "qs-diagnose-task",
-    "implement-task": "qs-implement-task",
+    "diagnose-task": "sph-diagnose-task",
+    "implement-task": "sph-implement-task",
     # QS-455: the implement phases run the review loop on their own PR —
     # there is no separate review or verify phase.
-    "implement-setup-task": "qs-implement-setup-task",
-    "finish-task": "qs-finish-task",
-    "release": "qs-release",
+    "implement-setup-task": "sph-implement-setup-task",
+    "finish-task": "sph-finish-task",
+    "release": "sph-release",
 }
 
 
 def resolve_agent_for_next_cmd(next_cmd: str) -> str:
-    """Return the ``qs-<phase>`` agent name for a ``--next-cmd`` value.
+    """Return the ``sph-<phase>`` agent name for a ``--next-cmd`` value.
 
     Accepts either the slash form (``"/create-plan"`` — what older
     callers pass) or the bare phase name (``"create-plan"``). Raises
@@ -113,7 +113,7 @@ def resolve_agent_for_next_cmd(next_cmd: str) -> str:
         next_cmd: ``"/create-plan"`` or ``"create-plan"`` etc.
 
     Returns:
-        The matching agent file stem (e.g. ``"qs-create-plan"``).
+        The matching agent file stem (e.g. ``"sph-create-plan"``).
 
     Raises:
         UnknownPhaseError: if ``next_cmd`` is not in ``PHASE_TO_AGENT``.

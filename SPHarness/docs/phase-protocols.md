@@ -10,7 +10,7 @@ what it hands to the next phase. Every lane follows this file except
 A task runs in two sessions the pipeline starts: the planner's and the
 implement agent's. Setup's hand-off is one question with a button; the
 plan's hand-off is the finalize itself, with no question. Either way
-`scripts/qs/next_step.py --launch` starts the next phase's session in
+`SPHarness/scripts/next_step.py --launch` starts the next phase's session in
 the background, and it starts working at once. A user who says not to
 start it yet gets the command without `--launch`, which starts nothing,
 and the `message` that says how to start it by hand. The finish is not a session: the implement
@@ -18,19 +18,19 @@ session runs it as a sub-agent ([harness.md](harness.md)).
 
 ---
 
-## `setup-task` (`qs-setup-task`)
+## `setup-task` (`sph-setup-task`)
 
 **Runs on**: the main checkout.
 **Input**: free text, a plan file (`--plan <path>`), an existing issue
 (`--issue N`), or `--auto` (the issue `what_next.py` picks).
-**Does**: `/setup-task` runs in the session that receives it, not as a
+**Does**: `/sph-setup-task` runs in the session that receives it, not as a
 sub-agent, so that setup can ask. Before anything is created the agent
 proposes the lane (from the request, or from the issue's labels) and a
 short name of two or three words, in one question: "Set up as `<kind>` ·
 `<target>`, sessions named "`<short name>`", and start the `<phase
 word>` session?". The yes covers the setup and the launch; "Change
 something" asks what to change, then goes on. Then
-`python scripts/qs/setup_task.py --short-name …` does the rest: files
+`python SPHarness/scripts/setup_task.py --short-name …` does the rest: files
 the issue (`--new`, with the lane labels), checks its blockers, creates
 and pushes the task's branch `<prefix>_<N>`, creates the worktree
 `<prefix>_<N>/` in the worktrees directory of the project settings
@@ -62,7 +62,7 @@ commits nothing and never switches the main checkout's branch.
 
 ---
 
-## `create-plan` (`qs-create-plan`)
+## `create-plan` (`sph-create-plan`)
 
 **Runs on**: the worktree.
 **Input**: the issue (from the task facts).
@@ -71,7 +71,7 @@ as soon as the first discussion converges, rewritten on every change,
 committed at FINALIZE; the review record,
 `docs/stories/<prefix>-<N>.plan-review.md`, when a review or the
 alignment check ran (findings, their state, the alignment answers). May
-write explanation pages under `.qs/explain/` (gitignored). On the user's
+write explanation pages under `.sph/explain/` (gitignored). On the user's
 yes: follow-up issues, and a split ([split.md](split.md)).
 **Output**: a story with `Problem`, `Goal`, `Decisions`, `Contracts`,
 `Design`, `Acceptance criteria` (each `AC-<n>` with a `Verified by:`;
@@ -118,19 +118,19 @@ The planner drives a loop the user steers:
   without asking.
 
 The planner writes no code. Its edit scope is the story, its review
-record and `.qs/explain/`.
+record and `.sph/explain/`.
 
 ---
 
-## `implement-task` / `implement-setup-task` (`qs-implement-task`, `qs-implement-setup-task`)
+## `implement-task` / `implement-setup-task` (`sph-implement-task`, `sph-implement-setup-task`)
 
 **Runs on**: the worktree.
 **Input**: the story.
 **Edit scope**: `implement-task` — the product's paths
-([project-rules.md](project-rules.md) "Lanes"), the story and
-explanation pages under `.qs/explain/`;
+([project-rules.md](../../docs/workflow/project-rules.md) "Lanes"), the story and
+explanation pages under `.sph/explain/`;
 `implement-setup-task` — `scripts/`, `.claude/`,
-`.qs/`, `docs/`, `.github/`, the harness tests (`tests/qs/`,
+`.sph/`, `docs/`, `.github/`, the harness tests (`SPHarness/tests/`,
 `tests/test_quality_gate.py`), top-level config and the story. The
 review ledger is written only by `review_ledger.py`.
 **Output**: a PR (summary, the `Fixes #` line and the story link — no
@@ -148,10 +148,10 @@ its follow-ups offered, and one PR comment summarising the review.
    turns out to hold several releases may still be split before the PR
    opens, on the user's yes ([split.md](split.md), "During
    implementation"); after that, what is left becomes discoveries.
-3. `python scripts/qs/verify.py --commit` until green (see
+3. `python SPHarness/scripts/verify.py --commit` until green (see
    [rules.md](rules.md) "The quality gate"; the commands in
-   [project-rules.md](project-rules.md) "The quality gate").
-4. Commit, push, open the PR with `scripts/qs/create_pr.py`, without
+   [project-rules.md](../../docs/workflow/project-rules.md) "The quality gate").
+4. Commit, push, open the PR with `SPHarness/scripts/create_pr.py`, without
    asking.
 5. The review loop: repeat `review_ledger.py next-round` and do its
    action, as [adversarial-review.md](adversarial-review.md) "The
@@ -163,7 +163,7 @@ its follow-ups offered, and one PR comment summarising the review.
    is the user's decision. The loop ends with the follow-up offer and
    `review_ledger.py finish`.
 6. Ask "Finish the task? It merges the PR as soon as CI is green." On
-   yes, spawn the `qs-finish-task` sub-agent; it returns the JSON of
+   yes, spawn the `sph-finish-task` sub-agent; it returns the JSON of
    `finish_task.py`'s last run. On `done` print the report and, when
    `close_session` is set, ask "Close this session?"; on `blocked` fix
    what blocks here and ask again; on `question` ask it and spawn the
@@ -171,11 +171,11 @@ its follow-ups offered, and one PR comment summarising the review.
 
 ---
 
-## `finish-task` (`qs-finish-task`)
+## `finish-task` (`sph-finish-task`)
 
 **Runs on**: the worktree, which it removes — as a sub-agent of the
 implement session (or of a diagnosis that leaves the bug without a fix),
-or by hand with `/finish-task`.
+or by hand with `/sph-finish-task`.
 **Input**: the task's PR, if any.
 **Does**: a script owns the sequence. With an open PR it waits for CI,
 checks that the PR is ready (every check green or skipped, not a draft,
@@ -209,12 +209,12 @@ it merges past a check only on the user's explicit words.
 
 ---
 
-## `release` (`qs-release`)
+## `release` (`sph-release`)
 
 **Runs on**: the main checkout, independent of any task.
-**Does**: `python scripts/qs/release.py --dry-run` prints the tag
+**Does**: `python SPHarness/scripts/release.py --dry-run` prints the tag
 (`vYYYY.MM.DD.N`) and the `HEAD` it would release; after the user
-approves, `python scripts/qs/release.py --tag <tag> --head <sha>` runs
+approves, `python SPHarness/scripts/release.py --tag <tag> --head <sha>` runs
 the project's release step (`release_step`), which bumps the project's
 version, commits what it changed, tags and pushes, and refuses if the
 pull moved `HEAD`. The script refuses a branch other than the project's
@@ -225,6 +225,6 @@ project with no release step (exit 1) stop it before the pull. See
 **Output**: the tag; GitHub Actions builds the release.
 **Next phase**: none.
 
-Always dry-run first, and release only what the user approved. `/release`
+Always dry-run first, and release only what the user approved. `/sph-release`
 runs in the main session (not a sub-agent), because the push needs the
 user's approval in the session that does it.

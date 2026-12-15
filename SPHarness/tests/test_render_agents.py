@@ -1,11 +1,11 @@
-"""Tests for ``scripts/qs/render_agents.py``.
+"""Tests for ``SPHarness/scripts/render_agents.py``.
 
 Two layers:
 
 - **Synthetic templates** in ``tmp_path`` exercise the renderer's
   mechanics in isolation (custom delimiters, macro import, atomic write,
   every context state, the CLI).
-- **Real templates** under ``scripts/qs/agent_templates/`` are rendered
+- **Real templates** under ``SPHarness/scripts/agent_templates/`` are rendered
   in both modes and checked against the registry, the frontmatter
   contract and the inlining partition.
 
@@ -24,12 +24,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.qs._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
+from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
 
 TEMPLATES_DIR = AGENT_TEMPLATES
 
-# ``scripts/qs`` is put on ``sys.path`` at test setup by the autouse
-# ``_add_scripts_qs_to_syspath`` fixture in ``tests/qs/conftest.py`` — but
+# ``SPHarness/scripts`` is put on ``sys.path`` at test setup by the autouse
+# ``_add_harness_scripts_to_syspath`` fixture in ``SPHarness/tests/conftest.py`` — but
 # that fires per-test, after collection. This module imports the renderer
 # at module scope, so it inserts the path here too (idempotent with the
 # fixture, which sees it already present and leaves it).
@@ -40,10 +40,10 @@ import render_agents as r  # type: ignore[import-not-found]  # noqa: E402
 import targets  # type: ignore[import-not-found]  # noqa: E402
 import task_names  # type: ignore[import-not-found]  # noqa: E402
 
-from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PREFIX, SAMPLE_PRODUCT  # noqa: E402
-from tests.qs.agents._rendered import section  # noqa: E402
-from tests.qs.agents.test_prompts_match_code import _STAGING_RE  # noqa: E402
-from tests.qs.test_task_names import leaked_prefixes  # noqa: E402
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PREFIX, SAMPLE_PRODUCT  # noqa: E402
+from SPHarness.tests.agents._rendered import section  # noqa: E402
+from SPHarness.tests.agents.test_prompts_match_code import _STAGING_RE  # noqa: E402
+from SPHarness.tests.test_task_names import leaked_prefixes  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Synthetic-template helpers
@@ -70,7 +70,7 @@ def _synthetic_templates(tmp_path: Path) -> Path:
         "[%- macro greet(who) -%]hello [[ who ]] from [[ stem ]][%- endmacro -%]\n",
     )
     _write(
-        tdir / "qs-synthetic.md.j2",
+        tdir / "sph-synthetic.md.j2",
         '[% extends "_base.md.j2" %]\n'
         '[% import "_macros.md.j2" as m with context %]\n'
         "[% block body %]literal {{issue}} and {% raw %} stay inert\n"
@@ -349,17 +349,17 @@ def test_render_custom_delimiters_and_macro(tmp_path: Path) -> None:
         out_root=out,
         templates_dir=tdir,
     )
-    assert written == [out / ".claude" / "agents" / "qs-synthetic.md"]
+    assert written == [out / ".claude" / "agents" / "sph-synthetic.md"]
     text = written[0].read_text()
     assert "literal {{issue}} and {% raw %} stay inert" in text
-    assert "hello world from qs-synthetic" in text
+    assert "hello world from sph-synthetic" in text
 
 
 def test_render_strict_undefined(tmp_path: Path) -> None:
     tdir = tmp_path / "t"
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]\n")
-    _write(tdir / "qs-x.md.j2", '[% extends "_base.md.j2" %][% block body %][[ nope ]][% endblock %]')
+    _write(tdir / "sph-x.md.j2", '[% extends "_base.md.j2" %][% block body %][[ nope ]][% endblock %]')
     with pytest.raises(r.RenderError):
         r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=tmp_path / "o", templates_dir=tdir)
 
@@ -371,8 +371,8 @@ def test_render_deterministic(tmp_path: Path) -> None:
     b = tmp_path / "b"
     r.render_all(tmp_path, context=ctx, out_root=a, templates_dir=tdir)
     r.render_all(tmp_path, context=ctx, out_root=b, templates_dir=tdir)
-    assert (a / ".claude" / "agents" / "qs-synthetic.md").read_bytes() == (
-        b / ".claude" / "agents" / "qs-synthetic.md"
+    assert (a / ".claude" / "agents" / "sph-synthetic.md").read_bytes() == (
+        b / ".claude" / "agents" / "sph-synthetic.md"
     ).read_bytes()
 
 
@@ -380,10 +380,10 @@ def test_render_tail_normalised(tmp_path: Path) -> None:
     tdir = tmp_path / "t"
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]")
-    _write(tdir / "qs-x.md.j2", '[% extends "_base.md.j2" %][% block body %]body\n\n\n[% endblock %]')
+    _write(tdir / "sph-x.md.j2", '[% extends "_base.md.j2" %][% block body %]body\n\n\n[% endblock %]')
     out = tmp_path / "o"
     r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=out, templates_dir=tdir)
-    text = (out / ".claude" / "agents" / "qs-x.md").read_text()
+    text = (out / ".claude" / "agents" / "sph-x.md").read_text()
     assert text.endswith("body\n")
     assert not text.endswith("\n\n")
 
@@ -396,20 +396,20 @@ def test_render_writes_nothing_to_stdout(tmp_path: Path, capsys) -> None:
 
 
 def _stale_agents(out: Path) -> dict[str, list[Path]]:
-    """Plant an orphan ``qs-*.md``, a non-``qs`` file and a non-agent file."""
+    """Plant an orphan ``sph-*.md``, a non-``sph`` file and a non-agent file."""
     agents = out / ".claude" / "agents"
-    _write(agents / "qs-review-task.md", "a phase removed from the templates\n")
-    _write(agents / "my-own-agent.md", "not a qs agent\n")
-    _write(agents / "qs-notes.txt", "not an agent file\n")
-    _write(out / ".claude" / "qs-elsewhere.md", "not in agents/\n")
+    _write(agents / "sph-review-task.md", "a phase removed from the templates\n")
+    _write(agents / "my-own-agent.md", "not an sph agent\n")
+    _write(agents / "sph-notes.txt", "not an agent file\n")
+    _write(out / ".claude" / "sph-elsewhere.md", "not in agents/\n")
     return {
-        "orphan": [agents / "qs-review-task.md"],
-        "kept": [agents / "my-own-agent.md", agents / "qs-notes.txt", out / ".claude" / "qs-elsewhere.md"],
+        "orphan": [agents / "sph-review-task.md"],
+        "kept": [agents / "my-own-agent.md", agents / "sph-notes.txt", out / ".claude" / "sph-elsewhere.md"],
     }
 
 
 def test_render_prunes_orphans(tmp_path: Path) -> None:
-    """A rendered ``qs-*.md`` without a template is removed."""
+    """A rendered ``sph-*.md`` without a template is removed."""
     tdir = _synthetic_templates(tmp_path)
     out = tmp_path / "out"
     planted = _stale_agents(out)
@@ -418,19 +418,19 @@ def test_render_prunes_orphans(tmp_path: Path) -> None:
     assert all(p.is_file() for p in written)
     assert not any(p.exists() for p in planted["orphan"])
     assert all(p.is_file() for p in planted["kept"])
-    assert {p.name for p in (out / ".claude" / "agents").glob("qs-*.md")} == {"qs-synthetic.md"}
+    assert {p.name for p in (out / ".claude" / "agents").glob("sph-*.md")} == {"sph-synthetic.md"}
 
 
 def test_render_error_prunes_nothing(tmp_path: Path) -> None:
     """A render that fails — at any template, before or after others were written — deletes nothing."""
     tdir = _synthetic_templates(tmp_path)
-    # Sorted after ``qs-synthetic``: the first template is already written when this one fails.
-    _write(tdir / "qs-zz-broken.md.j2", '[% extends "_base.md.j2" %][% block body %][[ nope ]][% endblock %]')
+    # Sorted after ``sph-synthetic``: the first template is already written when this one fails.
+    _write(tdir / "sph-zz-broken.md.j2", '[% extends "_base.md.j2" %][% block body %][[ nope ]][% endblock %]')
     out = tmp_path / "out"
     planted = _stale_agents(out)
     with pytest.raises(r.RenderError):
         r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=out, templates_dir=tdir)
-    assert (out / ".claude" / "agents" / "qs-synthetic.md").is_file()
+    assert (out / ".claude" / "agents" / "sph-synthetic.md").is_file()
     assert all(p.is_file() for p in planted["orphan"] + planted["kept"])
 
 
@@ -453,7 +453,7 @@ def test_render_underscore_files_skipped(tmp_path: Path) -> None:
     tdir = _synthetic_templates(tmp_path)
     written = r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=tmp_path / "o", templates_dir=tdir)
     stems = {p.name for p in written}
-    assert stems == {"qs-synthetic.md"}
+    assert stems == {"sph-synthetic.md"}
 
 
 def test_render_atomic_write_failure_leaves_no_temp(tmp_path: Path, monkeypatch) -> None:
@@ -477,20 +477,20 @@ def test_render_context_none_defaults(tmp_path: Path, monkeypatch) -> None:
     # is a RenderError naming the stem and models.py (D8).
     tdir = _synthetic_templates(tmp_path)
     monkeypatch.setattr(r, "_current_branch", lambda wd: None)
-    with pytest.raises(r.RenderError, match=r"qs-synthetic.*models\.py"):
+    with pytest.raises(r.RenderError, match=r"sph-synthetic.*models\.py"):
         r.render_all(tmp_path, out_root=tmp_path / "o", templates_dir=tdir)
 
 
 def test_policy_error_precedes_any_write(tmp_path: Path) -> None:
-    # Two stems: qs-finish-task (has a row) sorts before qs-synthetic (none).
+    # Two stems: sph-finish-task (has a row) sorts before sph-synthetic (none).
     # The pre-pass must raise before ANY agent file is written (AC4).
     tdir = _synthetic_templates(tmp_path)
     _write(
-        tdir / "qs-finish-task.md.j2",
+        tdir / "sph-finish-task.md.j2",
         '[% extends "_base.md.j2" %][% block body %]finish[% endblock %]\n',
     )
     out = tmp_path / "o"
-    with pytest.raises(r.RenderError, match=r"qs-synthetic.*models\.py"):
+    with pytest.raises(r.RenderError, match=r"sph-synthetic.*models\.py"):
         r.render_all(
             tmp_path,
             context=_synthetic_context(tmp_path, model=None),
@@ -505,8 +505,8 @@ def test_render_policy_path_resolves_model_and_effort(tmp_path: Path) -> None:
     tdir = tmp_path / "t"
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "model=[[ model ]] effort=[[ effort ]]\n")
-    _write(tdir / "qs-finish-task.md.j2", '[% extends "_base.md.j2" %]')
-    _write(tdir / "qs-create-plan.md.j2", '[% extends "_base.md.j2" %]')
+    _write(tdir / "sph-finish-task.md.j2", '[% extends "_base.md.j2" %]')
+    _write(tdir / "sph-create-plan.md.j2", '[% extends "_base.md.j2" %]')
     out = tmp_path / "o"
     r.render_all(
         tmp_path,
@@ -515,8 +515,8 @@ def test_render_policy_path_resolves_model_and_effort(tmp_path: Path) -> None:
         templates_dir=tdir,
     )
     agents_c = out / ".claude" / "agents"
-    assert (agents_c / "qs-finish-task.md").read_text() == f"model={models.MODELS['fast']} effort=None\n"
-    assert (agents_c / "qs-create-plan.md").read_text() == f"model={models.MODELS['frontier']} effort=high\n"
+    assert (agents_c / "sph-finish-task.md").read_text() == f"model={models.MODELS['fast']} effort=None\n"
+    assert (agents_c / "sph-create-plan.md").read_text() == f"model={models.MODELS['frontier']} effort=high\n"
 
 
 def test_render_context_missing_model_key_applies_policy(tmp_path: Path) -> None:
@@ -525,15 +525,15 @@ def test_render_context_missing_model_key_applies_policy(tmp_path: Path) -> None
     tdir = tmp_path / "t"
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "model=[[ model ]] effort=[[ effort ]]\n")
-    _write(tdir / "qs-finish-task.md.j2", '[% extends "_base.md.j2" %]')
-    _write(tdir / "qs-implement-task.md.j2", '[% extends "_base.md.j2" %]')
+    _write(tdir / "sph-finish-task.md.j2", '[% extends "_base.md.j2" %]')
+    _write(tdir / "sph-implement-task.md.j2", '[% extends "_base.md.j2" %]')
     ctx = _synthetic_context(tmp_path)
     del ctx["model"]
     out = tmp_path / "o"
     r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=tdir)
     agents_c = out / ".claude" / "agents"
-    assert (agents_c / "qs-finish-task.md").read_text() == f"model={models.MODELS['fast']} effort=None\n"
-    assert (agents_c / "qs-implement-task.md").read_text() == f"model={models.MODELS['deep']} effort=high\n"
+    assert (agents_c / "sph-finish-task.md").read_text() == f"model={models.MODELS['fast']} effort=None\n"
+    assert (agents_c / "sph-implement-task.md").read_text() == f"model={models.MODELS['deep']} effort=high\n"
 
 
 def test_render_model_scalar_and_mapping(tmp_path: Path) -> None:
@@ -542,9 +542,9 @@ def test_render_model_scalar_and_mapping(tmp_path: Path) -> None:
     def rendered(name: str, model: object) -> str:
         out = tmp_path / name
         r.render_all(tmp_path, context=_synthetic_context(tmp_path, model=model), out_root=out, templates_dir=tdir)
-        return (out / ".claude" / "agents" / "qs-synthetic.md").read_text()
+        return (out / ".claude" / "agents" / "sph-synthetic.md").read_text()
 
-    assert "model=some-model-id\n" in rendered("mapping", {"qs-synthetic": "some-model-id"})
+    assert "model=some-model-id\n" in rendered("mapping", {"sph-synthetic": "some-model-id"})
     # An explicit *class* is translated to its model.
     assert f"model={models.MODELS['deep']}\n" in rendered("class", "deep")
     # A bare alias or a full ID is emitted verbatim (the override contract:
@@ -557,22 +557,22 @@ def test_render_mapping_leaves_an_unnamed_stem_on_the_policy(tmp_path: Path) -> 
     tdir = tmp_path / "t"
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "model=[[ model ]] effort=[[ effort ]]\n")
-    _write(tdir / "qs-finish-task.md.j2", '[% extends "_base.md.j2" %]')
+    _write(tdir / "sph-finish-task.md.j2", '[% extends "_base.md.j2" %]')
     out = tmp_path / "o"
     r.render_all(
         tmp_path,
-        context=_synthetic_context(tmp_path, model={"qs-other": "x"}),
+        context=_synthetic_context(tmp_path, model={"sph-other": "x"}),
         out_root=out,
         templates_dir=tdir,
     )
     assert (
-        out / ".claude" / "agents" / "qs-finish-task.md"
+        out / ".claude" / "agents" / "sph-finish-task.md"
     ).read_text() == f"model={models.MODELS['fast']} effort=None\n"
 
 
 def test_default_dirs_work_dir_first(tmp_path: Path) -> None:
-    (tmp_path / "scripts" / "qs" / "agent_templates").mkdir(parents=True)
-    assert r._default_templates_dir(tmp_path) == tmp_path / "scripts" / "qs" / "agent_templates"
+    (tmp_path / "SPHarness" / "scripts" / "agent_templates").mkdir(parents=True)
+    assert r._default_templates_dir(tmp_path) == tmp_path / "SPHarness" / "scripts" / "agent_templates"
     empty = tmp_path / "empty"
     empty.mkdir()
     assert r._default_templates_dir(empty) == Path(r.__file__).parent / "agent_templates"
@@ -617,7 +617,7 @@ def test_main_subprocess(sample_worktree: Path) -> None:
     assert {p.stem for p in agents.glob("*.md")} == r.ORCHESTRATORS | r.SUBAGENTS
     added = {p for p in work_dir.rglob("*") if ".git" not in p.relative_to(work_dir).parts} - before
     assert added == {work_dir / ".claude", agents, *agents.glob("*.md")}
-    assert SAMPLE_NAMES.story_path("<N>") in (agents / "qs-implement-setup-task.md").read_text(encoding="utf-8")
+    assert SAMPLE_NAMES.story_path("<N>") in (agents / "sph-implement-setup-task.md").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -687,7 +687,7 @@ def test_claude_frontmatter_contract(tmp_path: Path) -> None:
         assert data["model"] == models.model_for(cls)
         # Effort present for deep/frontier/light, absent for fast.
         assert data.get("effort") == models.effort_for(cls)
-    for stem in ("qs-finish-task", "qs-release"):
+    for stem in ("sph-finish-task", "sph-release"):
         data = yaml.safe_load(_frontmatter((out / ".claude" / "agents" / f"{stem}.md").read_text()))
         assert "effort" not in data
 
@@ -695,8 +695,8 @@ def test_claude_frontmatter_contract(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("labels", "stem", "expected"),
     [
-        (["kind:feature", "target:factory"], "qs-create-plan", "frontier"),
-        (["kind:bug", "target:product"], "qs-diagnose-task", "deep"),
+        (["kind:feature", "target:factory"], "sph-create-plan", "frontier"),
+        (["kind:bug", "target:product"], "sph-diagnose-task", "deep"),
     ],
 )
 def test_claude_frontmatter_model_by_lane(tmp_path: Path, labels: list[str], stem: str, expected: str) -> None:
@@ -726,7 +726,7 @@ def test_bound_render_prints_the_task_values(tmp_path: Path, labels: list[str]) 
         assert ("A title" in text) is (stem in r.ORCHESTRATORS), stem
         if stem in r.ORCHESTRATORS:
             assert not [p for p in _TASK_PLACEHOLDERS if p in text], stem
-    plan = (out / ".claude" / "agents" / "qs-create-plan.md").read_text()
+    plan = (out / ".claude" / "agents" / "sph-create-plan.md").read_text()
     assert "git add docs/stories/SMP-42.story.md" in plan
     assert '--work-dir "' + str(tmp_path.resolve()) + '"' in plan
     assert "--issue 42" in plan
@@ -734,7 +734,7 @@ def test_bound_render_prints_the_task_values(tmp_path: Path, labels: list[str]) 
 
 _RAW_PYTEST_RULE = (
     "Raw `pytest` runs one test, by its node id, to debug a failure the gate reported "
-    "(`pytest <file>::<test> -v`; under `tests/qs` add `--confcutdir=tests/qs`): never a file or a directory."
+    "(`pytest <file>::<test> -v`; under `SPHarness/tests` add `--confcutdir=SPHarness/tests`): never a file or a directory."
 )
 
 
@@ -754,7 +754,7 @@ def test_implement_prompts_fit_their_line_budget(tmp_path: Path, labels: list[st
     QS-569 AC-6: each one also says raw `pytest` is for one test, by its node id.
     """
     out = _render_real(tmp_path, bound=True, labels=labels)
-    for stem in ("qs-implement-task", "qs-implement-setup-task"):
+    for stem in ("sph-implement-task", "sph-implement-setup-task"):
         text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
         count = len(text.splitlines())
         assert count <= 520, f"{stem}: {count} lines"
@@ -776,9 +776,9 @@ def test_render_with_another_prefix_writes_no_qs(tmp_path: Path, monkeypatch) ->
         texts = {f.name: f.read_text() for f in agents.glob("*.md")}
         assert texts
         assert _leaks(texts) == {}
-        assert "the ZZ pipeline" in texts["qs-create-plan.md"]
-        assert "ZZ_FINDINGS" in texts["qs-implement-setup-task.md"]
-        plans[bound] = texts["qs-create-plan.md"]
+        assert "the ZZ pipeline" in texts["sph-create-plan.md"]
+        assert "ZZ_FINDINGS" in texts["sph-implement-setup-task.md"]
+        plans[bound] = texts["sph-create-plan.md"]
     assert "git add docs/stories/ZZ-7.story.md" in plans[True]
     assert "git add docs/stories/ZZ-<N>.story.md" in plans[False]
 
@@ -824,9 +824,9 @@ def test_leaked_prefixes_bites_through_the_renderer(tmp_path: Path) -> None:
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]\n")
     bodies = {
-        "qs-outside": f"see {reference} in [[ branch_form ]]",
-        "qs-inside": f"{{# see {reference} #}}plain [[ branch_form ]]",
-        "qs-sample": f"the {SAMPLE_PREFIX} pipeline in [[ branch_form ]]",
+        "sph-outside": f"see {reference} in [[ branch_form ]]",
+        "sph-inside": f"{{# see {reference} #}}plain [[ branch_form ]]",
+        "sph-sample": f"the {SAMPLE_PREFIX} pipeline in [[ branch_form ]]",
     }
     for stem, body in bodies.items():
         _write(tdir / f"{stem}.md.j2", f'[% extends "_base.md.j2" %][% block body %]{body}\n[% endblock %]\n')
@@ -836,16 +836,16 @@ def test_leaked_prefixes_bites_through_the_renderer(tmp_path: Path) -> None:
     texts = {f.stem: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
     assert set(texts) == set(bodies)
     assert all("ZZ_<N>" in text for text in texts.values())
-    assert leaked_prefixes(texts["qs-outside"], exempt=False) == [task_names.PROJECT_PREFIX]
-    assert leaked_prefixes(texts["qs-inside"], exempt=False) == []
-    assert leaked_prefixes(texts["qs-sample"], exempt=False) == [SAMPLE_PREFIX]
+    assert leaked_prefixes(texts["sph-outside"], exempt=False) == [task_names.PROJECT_PREFIX]
+    assert leaked_prefixes(texts["sph-inside"], exempt=False) == []
+    assert leaked_prefixes(texts["sph-sample"], exempt=False) == [SAMPLE_PREFIX]
 
 
 @pytest.mark.usefixtures("sample_product")
 def test_the_product_implement_agent_stages_and_edits_the_sample_product(tmp_path: Path) -> None:
     """QS-581 AC-2: rendered for the sample, the product implement agent stages exactly the sample's product paths and
     the story directory, and its edit scope names each product path."""
-    text = (_render_real(tmp_path, bound=False) / ".claude" / "agents" / "qs-implement-task.md").read_text()
+    text = (_render_real(tmp_path, bound=False) / ".claude" / "agents" / "sph-implement-task.md").read_text()
     product = list(targets._PRODUCT_PREFIXES)
     assert product[0] == f"{SAMPLE_PRODUCT}/"
     assert _STAGING_RE.findall(text) == [" ".join([*product, "docs/stories/"])]
@@ -855,7 +855,7 @@ def test_the_product_implement_agent_stages_and_edits_the_sample_product(tmp_pat
 
 def test_unbound_render_prints_placeholders(tmp_path: Path) -> None:
     out = _render_real(tmp_path, bound=False)
-    plan = (out / ".claude" / "agents" / "qs-create-plan.md").read_text()
+    plan = (out / ".claude" / "agents" / "sph-create-plan.md").read_text()
     assert "git add docs/stories/SMP-<N>.story.md" in plan
     assert '--work-dir "<worktree>"' in plan
     assert not [p for p in _TASK_PLACEHOLDERS if p in plan]
@@ -869,7 +869,7 @@ def test_render_load_time_template_error_wrapped(tmp_path: Path) -> None:
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]\n")
     # Unterminated variable → TemplateSyntaxError at get_template (load) time.
     _write(
-        tdir / "qs-bad.md.j2",
+        tdir / "sph-bad.md.j2",
         '[% extends "_base.md.j2" %][% block body %][[ 1 + [% endblock %]',
     )
     with pytest.raises(r.RenderError):
@@ -887,7 +887,7 @@ def test_render_non_utf8_template_wrapped(tmp_path: Path) -> None:
     tdir = tmp_path / "t"
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]\n")
-    (tdir / "qs-bad.md.j2").write_bytes(b'[% extends "_base.md.j2" %][% block body %]\xff\xfe[% endblock %]')
+    (tdir / "sph-bad.md.j2").write_bytes(b'[% extends "_base.md.j2" %][% block body %]\xff\xfe[% endblock %]')
     with pytest.raises(r.RenderError):
         r.render_all(
             tmp_path,
@@ -906,7 +906,7 @@ def test_render_unreadable_template_wrapped(tmp_path: Path) -> None:
     tdir = tmp_path / "t"
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]\n")
-    bad = tdir / "qs-bad.md.j2"
+    bad = tdir / "sph-bad.md.j2"
     bad.write_text('[% extends "_base.md.j2" %][% block body %]x[% endblock %]')
     bad.chmod(0o000)
     try:
@@ -975,7 +975,7 @@ def test_render_parent_load_error_wrapped(tmp_path: Path) -> None:
     tdir = tmp_path / "t"
     tdir.mkdir()
     (tdir / "_base.md.j2").write_bytes(b"[% block body %][% endblock %]\xff\xfe")
-    _write(tdir / "qs-x.md.j2", '[% extends "_base.md.j2" %][% block body %]ok[% endblock %]')
+    _write(tdir / "sph-x.md.j2", '[% extends "_base.md.j2" %][% block body %]ok[% endblock %]')
     with pytest.raises(r.RenderError):
         r.render_all(
             tmp_path,
@@ -1003,7 +1003,7 @@ def test_render_context_carries_the_phase_words(tmp_path) -> None:
 @pytest.mark.real_task_names
 def test_the_render_reads_the_prefix_of_the_work_dirs_project(git_main: Path, tmp_path: Path) -> None:
     """AC-5: ``names=None`` is the project of ``work_dir``, read through its main checkout."""
-    from tests.qs.conftest import git_commit_all, write_settings
+    from SPHarness.tests.conftest import git_commit_all, write_settings
 
     write_settings(git_main, {"project_prefix": "ZZ"})
     git_commit_all(git_main)
@@ -1015,7 +1015,7 @@ def test_the_render_reads_the_prefix_of_the_work_dirs_project(git_main: Path, tm
     r.render_all(work, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
     texts = {f.name: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
     assert _leaks(texts) == {}
-    plan = texts["qs-create-plan.md"]
+    plan = texts["sph-create-plan.md"]
     assert "ZZ_7" in plan
     assert "docs/stories/ZZ-7.story.md" in plan
     assert "docs/stories/ZZ-7.plan-review.md" in plan
@@ -1024,7 +1024,7 @@ def test_the_render_reads_the_prefix_of_the_work_dirs_project(git_main: Path, tm
 @pytest.mark.real_task_names
 def test_bad_settings_are_a_render_error(git_main: Path) -> None:
     """AC-8: the message holds the file's path."""
-    from tests.qs.conftest import write_settings
+    from SPHarness.tests.conftest import write_settings
 
     path = write_settings(git_main, "not json")
     with pytest.raises(r.RenderError) as exc:
@@ -1103,7 +1103,7 @@ def test_bad_base_labels_are_a_render_error(tmp_path: Path, labels: list[str]) -
 
 @pytest.mark.real_task_base
 def test_the_render_reads_the_setting_of_the_main_checkout(git_main: Path) -> None:
-    from tests.qs.conftest import write_settings
+    from SPHarness.tests.conftest import write_settings
 
     write_settings(git_main, {"base_branch": "beta-test"})
     ctx = r.build_render_context(git_main, bound=False, fetch=False)
@@ -1119,7 +1119,7 @@ def test_the_render_outside_a_repository_uses_main(tmp_path: Path) -> None:
 @pytest.mark.real_task_base
 @pytest.mark.parametrize("content", [{"base_branch": "a..b"}, {"base_branch": "SMP_12"}])
 def test_a_bad_setting_is_a_render_error(git_main: Path, content: dict) -> None:
-    from tests.qs.conftest import write_settings
+    from SPHarness.tests.conftest import write_settings
 
     path = write_settings(git_main, content)
     with pytest.raises(r.RenderError) as exc:
@@ -1144,9 +1144,9 @@ def test_the_real_templates_name_the_base(tmp_path: Path) -> None:
     texts = {f.name: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
     for other in ("origin/main", f"origin/{SAMPLE_BASE}"):
         assert [name for name, text in texts.items() if other in text] == [], other
-    assert "git diff origin/beta-test...HEAD" in texts["qs-implement-setup-task.md"]
-    assert "git fetch origin beta-test" in texts["qs-create-plan.md"]
-    assert "git show origin/beta-test:docs/stories/SMP-<parent>.story.md" in texts["qs-create-plan.md"]
+    assert "git diff origin/beta-test...HEAD" in texts["sph-implement-setup-task.md"]
+    assert "git fetch origin beta-test" in texts["sph-create-plan.md"]
+    assert "git show origin/beta-test:docs/stories/SMP-<parent>.story.md" in texts["sph-create-plan.md"]
 
 
 def test_the_real_templates_name_main_by_default(tmp_path: Path) -> None:
@@ -1155,7 +1155,7 @@ def test_the_real_templates_name_main_by_default(tmp_path: Path) -> None:
     )
     out = tmp_path / "out"
     r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
-    text = (out / ".claude" / "agents" / "qs-implement-setup-task.md").read_text()
+    text = (out / ".claude" / "agents" / "sph-implement-setup-task.md").read_text()
     assert "git diff origin/trunk...HEAD" in text
 
 
@@ -1167,7 +1167,7 @@ def test_the_release_agent_names_the_base_and_the_release_step(tmp_path: Path) -
     ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
     out = tmp_path / "out"
     r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
-    text = (out / ".claude" / "agents" / "qs-release.md").read_text()
+    text = (out / ".claude" / "agents" / "sph-release.md").read_text()
     assert f"on `{SAMPLE_BASE}`" in text
     assert "release step" in text
     assert "manifest" not in text
@@ -1178,7 +1178,7 @@ def test_the_release_agent_names_the_base_and_the_release_step(tmp_path: Path) -
 def test_the_cli_stops_on_a_bad_setting(git_main: Path, capsys) -> None:
     import json
 
-    from tests.qs.conftest import write_settings
+    from SPHarness.tests.conftest import write_settings
 
     path = write_settings(git_main, {"base_branch": "a..b"})
     with pytest.raises(SystemExit) as exc:

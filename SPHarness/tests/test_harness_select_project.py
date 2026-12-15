@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from tests.qs._paths import PROJECT_ROOT
+from SPHarness.tests._paths import PROJECT_ROOT
 
 pytestmark = pytest.mark.project_check
 
@@ -19,23 +19,23 @@ def hs() -> Any:
 
 
 def test_a_child_import_of_sessions_is_selected(hs: Any) -> None:
-    selected = hs._closure_tests(["scripts/qs/launchers/sessions.py"], PROJECT_ROOT)
-    assert "tests/qs/test_no_real_sessions_project.py" in selected
+    selected = hs._closure_tests(["SPHarness/scripts/launchers/sessions.py"], PROJECT_ROOT)
+    assert "SPHarness/tests/test_no_real_sessions_project.py" in selected
 
 
 def test_check_doc_drift_selects_the_verify_runners(hs: Any) -> None:
     """The pinned script-to-script edge: verify.py runs the checker."""
-    selected = hs._closure_tests(["scripts/qs/check_doc_drift.py"], PROJECT_ROOT)
-    runners = hs._closure_tests(["scripts/qs/verify.py"], PROJECT_ROOT)
+    selected = hs._closure_tests(["SPHarness/scripts/check_doc_drift.py"], PROJECT_ROOT)
+    runners = hs._closure_tests(["SPHarness/scripts/verify.py"], PROJECT_ROOT)
     assert runners
     assert set(runners) <= set(selected)
 
 
 def test_a_module_imported_in_process_selects_its_tests(hs: Any) -> None:
     """D2: the tests that ``import harness_select`` in their own code, which testmon used to select."""
-    selected = hs._closure_tests(["scripts/qs/harness_select.py"], PROJECT_ROOT)
-    assert "tests/qs/test_harness_select.py" in selected
-    assert "tests/qs/test_harness_select_project.py" in selected
+    selected = hs._closure_tests(["SPHarness/scripts/harness_select.py"], PROJECT_ROOT)
+    assert "SPHarness/tests/test_harness_select.py" in selected
+    assert "SPHarness/tests/test_harness_select_project.py" in selected
 
 
 def test_the_guard_lists_name_the_modules_that_scan_the_files() -> None:
@@ -57,19 +57,19 @@ def test_the_guard_lists_name_the_modules_that_scan_the_files() -> None:
 
 
 def test_a_script_change_selects_every_script_guard(hs: Any) -> None:
-    selection = hs.select(["scripts/qs/release.py"], PROJECT_ROOT)
+    selection = hs.select(["SPHarness/scripts/release.py"], PROJECT_ROOT)
     assert selection.kind == hs.ALL or set(hs.SCRIPT_GUARD_TESTS) <= set(selection.modules)
 
 
 def test_a_test_module_change_selects_it_and_the_guards(hs: Any) -> None:
-    selection = hs.select(["tests/qs/test_targets.py"], PROJECT_ROOT)
+    selection = hs.select(["SPHarness/tests/test_targets.py"], PROJECT_ROOT)
     assert selection.kind == hs.MODULES
-    assert {"tests/qs/test_targets.py", *hs.HARNESS_GUARD_TESTS, hs.TRACES_TESTS} == set(selection.modules)
+    assert {"SPHarness/tests/test_targets.py", *hs.HARNESS_GUARD_TESTS, hs.TRACES_TESTS} == set(selection.modules)
 
 
 def test_a_test_module_imported_by_others_selects_them(hs: Any) -> None:
     """Review F-001: test_models_project.py reaches ``models`` only through test_models.py."""
-    selection = hs.select(["scripts/qs/models.py"], PROJECT_ROOT)
-    assert selection.kind == hs.ALL or "tests/qs/test_models_project.py" in selection.modules
-    selection = hs.select(["tests/qs/test_models.py"], PROJECT_ROOT)
-    assert selection.kind == hs.ALL or "tests/qs/test_models_project.py" in selection.modules
+    selection = hs.select(["SPHarness/scripts/models.py"], PROJECT_ROOT)
+    assert selection.kind == hs.ALL or "SPHarness/tests/test_models_project.py" in selection.modules
+    selection = hs.select(["SPHarness/tests/test_models.py"], PROJECT_ROOT)
+    assert selection.kind == hs.ALL or "SPHarness/tests/test_models_project.py" in selection.modules

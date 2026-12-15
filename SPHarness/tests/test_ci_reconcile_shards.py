@@ -1,4 +1,4 @@
-"""Tests for ``scripts/qs/ci_reconcile_shards.py`` (QS-292, AC-10).
+"""Tests for ``SPHarness/scripts/ci_reconcile_shards.py`` (QS-292, AC-10).
 
 Exercises every branch of the reconcile script by enumeration against
 synthetic ``tmp_path`` fixtures: happy path, wrong JUnit-file count,
@@ -7,8 +7,8 @@ unexpected artifact name, bad shard-index set, missing
 unparseable XML, duplicate test cases across shards, and an
 executed-vs-collected count mismatch.
 
-The module import relies on ``tests/qs/conftest.py``'s autouse
-``_add_scripts_qs_to_syspath`` fixture, so it must happen inside each
+The module import relies on ``SPHarness/tests/conftest.py``'s autouse
+``_add_harness_scripts_to_syspath`` fixture, so it must happen inside each
 test function (the fixture is not active at collection time).
 """
 

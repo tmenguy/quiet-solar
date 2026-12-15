@@ -15,7 +15,7 @@ task branch, the check:
 4. warns, never fails, when the change set touches files of the other
    target: purpose, not path, decides the target.
 
-On a branch that is no task's it does nothing. ``scripts/qs/verify.py``
+On a branch that is no task's it does nothing. ``SPHarness/scripts/verify.py``
 runs it in the pre-commit run and as ``--lane-check`` in CI. Standard
 library only, with its siblings.
 """
@@ -109,7 +109,7 @@ def check(branch_override: str | None = None) -> LaneCheckResult:
             "\npath, is the classifier). If the " + opposite + "-side portion is substantial,"
             "\nthe recommended remedy is to split the issue: file a separate "
             + opposite
-            + "\ntask and move those changes there (see docs/workflow/lane-model.md)."
+            + "\ntask and move those changes there (see SPHarness/docs/lane-model.md)."
             "\nThis warning never fails the gate; a path that KEEPS warning"
             "\nwrongly earns a targets.py carve-out PR.\n" + "=" * 66
         )

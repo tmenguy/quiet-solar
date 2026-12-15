@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import pytest
 
-from tests.qs.agents._rendered import agents_dir, collapsed, section
+from SPHarness.tests.agents._rendered import agents_dir, collapsed, section
 
-ASKING_AGENTS = ("qs-create-plan", "qs-diagnose-task", "qs-implement-task", "qs-implement-setup-task")
-IMPLEMENT_AGENTS = ("qs-implement-task", "qs-implement-setup-task")
+ASKING_AGENTS = ("sph-create-plan", "sph-diagnose-task", "sph-implement-task", "sph-implement-setup-task")
+IMPLEMENT_AGENTS = ("sph-implement-task", "sph-implement-setup-task")
 SHOW_FINDINGS = (
     "In the chat message, before the question, show each finding: its ID linked to its `where`, and its `title`"
 )

@@ -1,4 +1,4 @@
-"""QS-498 AC-17: no test of ``tests/qs`` can reach a real session or the repository's own sessions directory."""
+"""QS-498 AC-17: no test of ``SPHarness/tests`` can reach a real session or the repository's own sessions directory."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tests.qs.conftest import FAKE_CLAUDE_MARK, SESSION_VARIABLES
+from SPHarness.tests.conftest import FAKE_CLAUDE_MARK, SESSION_VARIABLES
 
 
 def _child(code: str) -> str:

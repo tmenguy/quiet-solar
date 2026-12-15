@@ -7,7 +7,7 @@ and worktree path.
 
 Usage::
 
-    python scripts/qs/context.py            # JSON to stdout
+    python SPHarness/scripts/context.py            # JSON to stdout
 
 Source of truth:
 
@@ -208,7 +208,7 @@ def build_context() -> dict:
     # QS-332: the lane axes are APPENDED after the existing keys, in this
     # order — labels, kind, target, lane, then parent, parent_story,
     # open_blockers and links_state (QS-467). That order is the emission
-    # contract `tests/qs/test_context.py`'s byte-identity pin is written
+    # contract `SPHarness/tests/test_context.py`'s byte-identity pin is written
     # against; do not reorder.
     axes = targets.parse_axes(fields["labels"])
     repo_root = get_repo_root()

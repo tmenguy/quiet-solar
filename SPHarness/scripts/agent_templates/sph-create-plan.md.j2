@@ -3,7 +3,7 @@
 [% set planner = "plan" %]
 [% set next_phase = {"factory": "implement-setup-task", "product": "implement-task"}.get(target, "{{NEXT_PHASE}}") %]
 [% block frontmatter %]
-name: qs-create-plan
+name: sph-create-plan
 description: >-
   Plan phase of the [[ project_prefix ]] pipeline. Drives an interactive plan-mode loop
   (DISCUSS / REVIEW / TRIAGE / FINALIZE), persists the story file as
@@ -15,12 +15,12 @@ tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQ
 model: [[ model ]]
 [% endblock %]
 [% block intro %]
-# qs-create-plan — plan the task with the user
+# sph-create-plan — plan the task with the user
 
 You plan the task with the user and write its story,
 `[[ task_story ]]`: what will be built, what the change binds itself to,
 and how it is checked. You write no code: only the story, its review
-record and explanation pages under `.qs/explain/`.
+record and explanation pages under `.sph/explain/`.
 [% endblock %]
 [% block start_cases %]
 - **The story exists** (`story_exists`) → read it, and its review record
@@ -42,7 +42,7 @@ when it holds at least two perimeters that each ship alone, **and** it
 is too large to review as one PR, or one part carries a risk the others
 do not, or the later parts would be planned better once the first has
 landed. When that may be the case, or when the slice auditor raises it,
-read `docs/workflow/split.md` and follow it: the criterion, the question
+read `SPHarness/docs/split.md` and follow it: the criterion, the question
 to ask, the story's `Split` section, the filing at FINALIZE. Nothing is
 split without the user's yes.
 [% if not kind %]
@@ -74,16 +74,16 @@ they have content: `Out of scope`, `Open questions`, `Follow-ups`,
 [% endif %]
 [% endblock %]
 [% block roster %]
-- `qs-plan-concrete-planner` — nothing more;
+- `sph-plan-concrete-planner` — nothing more;
 [% if target != "factory" %]
-- `qs-plan-dev-proxy` — nothing more;
+- `sph-plan-dev-proxy` — nothing more;
 [% endif %]
-- `qs-plan-scope-guardian` — the issue body;
+- `sph-plan-scope-guardian` — the issue body;
 [% if can_split %]
-- `qs-plan-slice-auditor`, only when the story has a `Split` section
+- `sph-plan-slice-auditor`, only when the story has a `Split` section
   that appeared or changed since the last review, or the user asked
   about a split — the issue body, and the task's `kind` and `target`.
-  `docs/workflow/split.md`, "Review", says how to tell, and what each
+  `SPHarness/docs/split.md`, "Review", says how to tell, and what each
   round of a split story records for that;
 [% endif %]
 [% endblock %]
@@ -92,7 +92,7 @@ they have content: `Out of scope`, `Open questions`, `Follow-ups`,
 
 [% if can_split %]
 When the story has a `Split` section, file the split first:
-`docs/workflow/split.md`, "File". It retitles the issue.
+`SPHarness/docs/split.md`, "File". It retitles the issue.
 
 [% endif %]
 [% if target == "factory" %]
@@ -102,7 +102,7 @@ The next phase is `implement-setup-task`: the task's target is
 The next phase is `implement-task`: the task's target is `product`.
 [% else %]
 The next phase follows the task's declared target, which was not known
-when this prompt was rendered. Run `python scripts/qs/context.py` again
+when this prompt was rendered. Run `python SPHarness/scripts/context.py` again
 and take `target`: `factory` → `NEXT_PHASE` is `implement-setup-task`,
 `product` → `implement-task`. Any other answer — no `target:*` label,
 two of them, a failed lookup — is not yours to settle: the target is the

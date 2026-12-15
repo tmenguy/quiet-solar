@@ -1,7 +1,7 @@
-"""Tests for ``scripts/qs/issue_links.py`` — native issue links.
+"""Tests for ``SPHarness/scripts/issue_links.py`` — native issue links.
 
 Every test patches ``utils.run`` and only ``utils.run`` with the stateful
-fake of :mod:`tests.qs._fake_github`, so every ``gh`` call the module
+fake of :mod:`SPHarness.tests._fake_github`, so every ``gh`` call the module
 makes is seen, in order.
 """
 
@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from tests.qs._fake_github import STDERR_422, FakeGitHub, flag_of
+from SPHarness.tests._fake_github import STDERR_422, FakeGitHub, flag_of
 
 START = "<!-- qs-links:start -->"
 END = "<!-- qs-links:end -->"

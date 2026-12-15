@@ -2,7 +2,7 @@
 
 Split from ``test_task_names.py`` (QS-547 D6, D19, D21). The guard reads the
 prefix from the setting ``project_prefix`` of the tree it checks (<prefix>-548
-D2): here, this installation's ``.qs/settings.json``. The nested run starts in
+D2): here, this installation's ``.sph/settings.json``. The nested run starts in
 this installation's root and reads its ``pytest.ini``.
 """
 
@@ -13,8 +13,14 @@ import sys
 
 import pytest
 
-from tests.qs._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS, HARNESS_TESTS, PROJECT_ROOT, WORKTREE_SETUP
-from tests.qs.test_task_names import guard_names, guard_patterns, script_offences, shell_offences, template_offences
+from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS, HARNESS_TESTS, PROJECT_ROOT, WORKTREE_SETUP
+from SPHarness.tests.test_task_names import (
+    guard_names,
+    guard_patterns,
+    script_offences,
+    shell_offences,
+    template_offences,
+)
 
 pytestmark = pytest.mark.project_check
 
@@ -56,7 +62,7 @@ def test_the_guard_module_collects_on_its_own() -> None:
             "-q",
             "-p",
             "no:cacheprovider",
-            "--confcutdir=tests/qs",
+            "--confcutdir=SPHarness/tests",
             str(HARNESS_TESTS / "test_task_names.py"),
         ],
         cwd=PROJECT_ROOT,

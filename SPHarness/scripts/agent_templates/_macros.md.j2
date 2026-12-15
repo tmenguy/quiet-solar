@@ -4,15 +4,15 @@
 [%- macro lane_paragraph(tail) -%]
 [%- if lane == "bug-product" -%]
 **Lane.** `bug-product` diverges from the default flow: read
-`docs/workflow/lanes/bug-product.md`, which says what differs, before
+`SPHarness/docs/lanes/bug-product.md`, which says what differs, before
 you start.
 [%- elif lane -%]
 **Lane.** `[[ lane ]]` follows the default flow, the one this prompt
 describes.
 [%- else -%]
 **Lane.** Not known when this prompt was rendered: read `lane` in the
-JSON of `python scripts/qs/context.py`. For `bug-product`, read
-`docs/workflow/lanes/bug-product.md`, which says what differs; any other
+JSON of `python SPHarness/scripts/context.py`. For `bug-product`, read
+`SPHarness/docs/lanes/bug-product.md`, which says what differs; any other
 lane follows the default flow, the one this prompt describes. An empty
 `lane` means the issue lacks its `kind:*` / `target:*` labels: tell the
 user. [[ "This phase can go on without them." if tail == "readonly" else "The quality gate fails until they are set; its message gives the\ncommands, and the lane is the user's choice." ]]
@@ -42,7 +42,7 @@ FINALIZE — run it without `--launch`: it renders the agents and pins the
 phase, and starts nothing. Give it a timeout of 300000 ms.
 
 ```bash
-python scripts/qs/next_step.py \
+python SPHarness/scripts/next_step.py \
     --next-cmd "[[ next_cmd ]]" \
     --work-dir "[[ task_worktree ]]" \
     --issue [[ task_issue ]] \
@@ -71,11 +71,11 @@ The user's yes — or their later "finish the
 task" — is the authorization to [[ "merge the PR once CI is green" if kind == "merge" else "remove the worktree and the remote branch" ]]:
 never run the finish without it. On `Not now`, stop, and tell the user
 that "finish the task" runs it later. In a session without the question
-tool, print `/finish-task` for the user to run, and stop.
+tool, print `/sph-finish-task` for the user to run, and stop.
 
-**The finish runs as a sub-agent.** On the yes, spawn `qs-finish-task`
+**The finish runs as a sub-agent.** On the yes, spawn `sph-finish-task`
 with the `Agent` tool and this prompt, `<command>` being
-`python scripts/qs/finish_task.py --work-dir "[[ task_worktree ]]"` the
+`python SPHarness/scripts/finish_task.py --work-dir "[[ task_worktree ]]"` the
 first time:
 
 ```text
@@ -147,7 +147,7 @@ the next-step question, "Finish the task?", "Close this session?", "run
 a review before shipping?" and the "apply every recommended option" /
 "decide one by one" opener. A free answer that is a doubt, in any words
 or language, about one question or several — a routine one too — is a
-request to explain: read `docs/workflow/explaining.md` and apply it.
+request to explain: read `SPHarness/docs/explaining.md` and apply it.
 
 **IDs.** A decision `D<n>`, a criterion `AC-<n>`, a plan-review finding
 `R<n>-<k>`, a code-review finding `F-<NNN>`, a discovery `D-<n>` or a
@@ -268,7 +268,7 @@ and write no outcome in the story: the review ledger records it.
 Check a new line with
 
 ```bash
-python scripts/qs/review_ledger.py followups --issue [[ task_issue ]]
+python SPHarness/scripts/review_ledger.py followups --issue [[ task_issue ]]
 ```
 
 It must be listed in `candidates`, not in `malformed`. The end of the
@@ -280,12 +280,12 @@ review loop offers the discoveries to the user as linked issues.
 | Severity | Criterion |
 |---|---|
 | `must-fix` | traced in the code (verdict `CONFIRMED`) **and** it happens in normal use of what the story delivers — wrong result, crash, lost data, blocked pipeline step — or an acceptance criterion or Contract is not met. A situation the story explicitly handles (a resume, a retry) is normal use |
-| `should-fix` | real, but needs a situation the story does not claim to handle (hand-edited file, concurrent runs), or its effect disappears without user action and without data loss — or a finding of `qs-review-fit-auditor` with the verdict `CONFIRMED` |
+| `should-fix` | real, but needs a situation the story does not claim to handle (hand-edited file, concurrent runs), or its effect disappears without user action and without data loss — or a finding of `sph-review-fit-auditor` with the verdict `CONFIRMED` |
 | `nice-to-have` | no concrete scenario and not a confirmed fit-auditor finding — or a harmless one: the user is asked before anything happens and nothing is lost |
 [%- endmacro -%]
 {#- The review loop, run by the implement agent on its own PR; one macro
     for both implement templates. Every deterministic step is a
-    `scripts/qs/review_ledger.py` subcommand whose JSON says what comes
+    `SPHarness/scripts/review_ledger.py` subcommand whose JSON says what comes
     next. The prompt keeps what needs judgment: merging the reviewers'
     findings, fixing, wording the follow-up issues, talking to the user. -#}
 [%- macro review_loop() -%]
@@ -296,7 +296,7 @@ applies the default decisions, and the user decides the rest.
 
 **The ledger.** `[[ task_ledger ]]` records
 every finding and decision of this review. Only
-`python scripts/qs/review_ledger.py` writes it; every subcommand takes
+`python SPHarness/scripts/review_ledger.py` writes it; every subcommand takes
 `--issue [[ task_issue ]]` and prints JSON. A `hint` in an answer is the next
 thing to do. Exit 1 is a refusal (`{"error": …}`): follow its `hint`, and
 when it has none, stop and show the error to the user. Exit 2 is a
@@ -308,7 +308,7 @@ corrupt ledger or bad project settings: stop and show it.
 again, until the action `done` is finished:
 
 ```bash
-python scripts/qs/review_ledger.py next-round --issue [[ task_issue ]]
+python SPHarness/scripts/review_ledger.py next-round --issue [[ task_issue ]]
 ```
 
 #### Action `review`
@@ -317,7 +317,7 @@ python scripts/qs/review_ledger.py next-round --issue [[ task_issue ]]
    when the step that sent you here says so:
 
    ```bash
-   python scripts/qs/review_ledger.py start-round --issue [[ task_issue ]]
+   python SPHarness/scripts/review_ledger.py start-round --issue [[ task_issue ]]
    ```
 
    It brings the branch and origin to the same commit (pushing what is
@@ -336,8 +336,8 @@ python scripts/qs/review_ledger.py next-round --issue [[ task_issue ]]
    entry: you do not drop one because you disagree with it — the
    verifier judges. A merged entry names its other reviewers in its
    `body`. Its `source` is the first of its reviewers, in `roster` order,
-   that is `qs-review-acceptance-auditor`, `qs-review-regression-proof`
-   or `qs-review-fit-auditor` — their findings need no runtime scenario,
+   that is `sph-review-acceptance-auditor`, `sph-review-regression-proof`
+   or `sph-review-fit-auditor` — their findings need no runtime scenario,
    so the verifier can confirm the gap or the rule even when it refutes
    another reviewer's scenario; when none of them is, the first of its
    reviewers in `roster` order. Its `severity` is the highest among the
@@ -349,12 +349,12 @@ python scripts/qs/review_ledger.py next-round --issue [[ task_issue ]]
    list, `[]` when there is none:
 
    ```bash
-   python scripts/qs/review_ledger.py consolidate --issue [[ task_issue ]] <<'[[ project_prefix ]]_FINDINGS'
+   python SPHarness/scripts/review_ledger.py consolidate --issue [[ task_issue ]] <<'[[ project_prefix ]]_FINDINGS'
    [{"source": "<reviewer agent>", "severity": "<the reviewer's>", "where": "<path:line>", "title": "<title>", "body": "<body>"}]
    [[ project_prefix ]]_FINDINGS
    ```
 
-4. **Verify.** Spawn `qs-review-finding-verifier` once. Its prompt is
+4. **Verify.** Spawn `sph-review-finding-verifier` once. Its prompt is
    the `verifier_input` folder that `consolidate` printed, then every
    reviewer's raw output, verbatim and labelled with the reviewer's
    agent name: the verifier checks that your consolidation dropped
@@ -363,7 +363,7 @@ python scripts/qs/review_ledger.py next-round --issue [[ task_issue ]]
    never edit the verifier's answer to make `add` accept it:
 
    ```bash
-   python scripts/qs/review_ledger.py add --issue [[ task_issue ]] <<'[[ project_prefix ]]_LEDGER'
+   python SPHarness/scripts/review_ledger.py add --issue [[ task_issue ]] <<'[[ project_prefix ]]_LEDGER'
    <the JSON object>
    [[ project_prefix ]]_LEDGER
    ```
@@ -377,7 +377,7 @@ Then do the action `triage`.
 #### Action `triage`
 
 ```bash
-python scripts/qs/review_ledger.py triage --issue [[ task_issue ]]
+python SPHarness/scripts/review_ledger.py triage --issue [[ task_issue ]]
 ```
 
 It applies the default decisions (`applied`) and lists in `user` the
@@ -407,15 +407,15 @@ refused, as expected. "Fix" and "fix here" are the first line, "skip"
 the second, "follow-up" the third:
 
 ```bash
-python scripts/qs/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to accepted --note "<the option chosen>"
-python scripts/qs/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user
-python scripts/qs/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user --followup
+python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to accepted --note "<the option chosen>"
+python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user
+python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user --followup
 ```
 
 Then close the round, which commits the ledger:
 
 ```bash
-python scripts/qs/review_ledger.py close-round --issue [[ task_issue ]]
+python SPHarness/scripts/review_ledger.py close-round --issue [[ task_issue ]]
 ```
 
 #### Action `fix-then-review`
@@ -434,7 +434,7 @@ pushes it. A fix that leaves no commit — a finding that turns out to
 need no change — would be asked for again: do the action `review` now,
 opening the round with `--fixed-no-commit`. Action `fix-then-finish` (a
 factory task's last fix): fix, commit — no commit, never `--fixed-no-commit`,
-when nothing changes — then `python scripts/qs/review_ledger.py cap --issue [[ task_issue ]] --decision fixed`.
+when nothing changes — then `python SPHarness/scripts/review_ledger.py cap --issue [[ task_issue ]] --decision fixed`.
 
 #### Action `ask-user`
 
@@ -453,7 +453,7 @@ findings the user left for a follow-up, the discoveries of the story —
 is offered as follow-up issues:
 
 ```bash
-python scripts/qs/review_ledger.py followups --issue [[ task_issue ]]
+python SPHarness/scripts/review_ledger.py followups --issue [[ task_issue ]]
 ```
 
 1. **Sort the `candidates`.** Recommend filing the ones with a concrete
@@ -465,7 +465,7 @@ python scripts/qs/review_ledger.py followups --issue [[ task_issue ]]
    (`gh issue list --state open --search '<keywords>' --json number,title`
    → "tracked by #Y"). A `user-follow-up` candidate is recommended for
    filing: the user already chose it. So is a candidate whose `source`
-   is `qs-review-fit-auditor` and whose `verdict` is `CONFIRMED`, found
+   is `sph-review-fit-auditor` and whose `verdict` is `CONFIRMED`, found
    from round 3 on (a broken rule, a duplicate, a leftover, a simpler
    or cheaper form): it is neither cosmetic nor speculative.
 2. **Show the drafts, then ask once.** For each issue to file: its
@@ -489,10 +489,10 @@ python scripts/qs/review_ledger.py followups --issue [[ task_issue ]]
    discoveries land outside this task's area:
 
    ```bash
-   python scripts/qs/review_ledger.py followup --issue [[ task_issue ]] --keys <K1,K2> --title '<title>' --kind <bug|feature> <<'[[ project_prefix ]]_BODY'
+   python SPHarness/scripts/review_ledger.py followup --issue [[ task_issue ]] --keys <K1,K2> --title '<title>' --kind <bug|feature> <<'[[ project_prefix ]]_BODY'
    <body>
    [[ project_prefix ]]_BODY
-   python scripts/qs/review_ledger.py followup --issue [[ task_issue ]] --keys <K3,K4> --drop '<reason>'
+   python SPHarness/scripts/review_ledger.py followup --issue [[ task_issue ]] --keys <K3,K4> --drop '<reason>'
    ```
 
    A filing that fails records nothing: show the error to the user and
@@ -501,7 +501,7 @@ python scripts/qs/review_ledger.py followups --issue [[ task_issue ]]
    that sums up the review:
 
    ```bash
-   python scripts/qs/review_ledger.py finish --issue [[ task_issue ]]
+   python SPHarness/scripts/review_ledger.py finish --issue [[ task_issue ]]
    ```
 
    Then offer the finish (the section below).

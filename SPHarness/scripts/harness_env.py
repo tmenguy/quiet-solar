@@ -3,26 +3,26 @@
 
 Usage::
 
-    python3 scripts/qs/harness_env.py --setup
+    python3 SPHarness/scripts/harness_env.py --setup
 
 The rule: the harness's interpreter of a tree — a worktree or the main
-checkout — is ``<tree>/.qs/venv/bin/python`` (:func:`interpreter`). One
-environment per repository: the main checkout's ``.qs/venv`` is a directory,
+checkout — is ``<tree>/.sph/venv/bin/python`` (:func:`interpreter`). One
+environment per repository: the main checkout's ``.sph/venv`` is a directory,
 and a worktree's is a link to it. Callers get the interpreter, or the
 missing-environment message, from here (:func:`python`,
 :func:`missing_message`); no other file builds the path, but the hooks of
-``.claude/settings.json`` and ``scripts/worktree-setup.sh``, which cannot
+``.claude/settings.json`` and ``SPHarness/scripts/worktree-setup.sh``, which cannot
 import this module.
 
-``--setup`` builds the main checkout's ``.qs/venv`` with the running
+``--setup`` builds the main checkout's ``.sph/venv`` with the running
 interpreter when it has no interpreter yet (``<python> -m venv``, with
-``--clear`` over a ``.qs/venv`` whose interpreter is gone), then
+``--clear`` over a ``.sph/venv`` whose interpreter is gone), then
 installs the requirements file of the tree it runs in
-(``scripts/qs/requirements.txt``) into it; run in a worktree, it then links
-the worktree's ``.qs/venv`` to it. Rerun, it updates. Exit 0 when the
+(``SPHarness/scripts/requirements.txt``) into it; run in a worktree, it then links
+the worktree's ``.sph/venv`` to it. Rerun, it updates. Exit 0 when the
 environment is ready; exit 1, with one ``error:`` line on stderr, when the
-running interpreter is older than ``scripts/qs/.python-version``, when the
-main checkout cannot be found, when the worktree holds a ``.qs/venv`` that
+running interpreter is older than ``SPHarness/scripts/.python-version``, when the
+main checkout cannot be found, when the worktree holds a ``.sph/venv`` that
 is not that link, or when ``venv`` or ``pip`` fails.
 
 :func:`reach` is the re-run of the scripts that need a third-party package
@@ -48,9 +48,9 @@ from pathlib import Path
 HARNESS_DIR = Path(__file__).resolve().parent
 TREE = HARNESS_DIR.parents[1]
 VERSION_FILE = HARNESS_DIR / ".python-version"
-VENV = Path(".qs") / "venv"
-REQUIREMENTS = Path("scripts") / "qs" / "requirements.txt"
-SETUP = "python3 scripts/qs/harness_env.py --setup"
+VENV = Path(".sph") / "venv"
+REQUIREMENTS = Path("SPHarness") / "scripts" / "requirements.txt"
+SETUP = "python3 SPHarness/scripts/harness_env.py --setup"
 # The process's stderr, by its descriptor: a caller's sys.stderr may be no file (a capture).
 _STDERR_FD = 2
 
@@ -124,7 +124,7 @@ class _Refused(Exception):
 
 
 def minimum() -> tuple[int, ...]:
-    """The harness's minimum Python, ``(major, minor)``, from ``scripts/qs/.python-version``."""
+    """The harness's minimum Python, ``(major, minor)``, from ``SPHarness/scripts/.python-version``."""
     return tuple(int(part) for part in VERSION_FILE.read_text(encoding="utf-8").strip().split("."))
 
 
@@ -146,7 +146,7 @@ def _main_checkout(tree: Path) -> Path:
 
 
 def _check_link(tree: Path, main_venv: Path) -> bool:
-    """True when ``tree``'s ``.qs/venv`` must be made; refused when it is there and is not the link to
+    """True when ``tree``'s ``.sph/venv`` must be made; refused when it is there and is not the link to
     ``main_venv``."""
     venv = tree / VENV
     if not os.path.lexists(str(venv)):
@@ -181,7 +181,7 @@ def build(tree: Path) -> str | None:
         link = in_worktree and _check_link(tree, main_venv)
         if not os.access(str(interpreter(main)), os.X_OK):
             main_venv.parent.mkdir(parents=True, exist_ok=True)
-            # Review F-005: a .qs/venv whose base Python is gone keeps its dangling links unless cleared.
+            # Review F-005: a .sph/venv whose base Python is gone keeps its dangling links unless cleared.
             clear = ["--clear"] if os.path.lexists(str(main_venv)) else []
             _step("venv", [sys.executable, "-m", "venv", *clear, str(main_venv)])
         _step(
@@ -225,12 +225,12 @@ def ensure(tree: str | Path = TREE) -> str | None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="harness_env.py", description="The harness's environment, .qs/venv.")
+    parser = argparse.ArgumentParser(prog="harness_env.py", description="The harness's environment, .sph/venv.")
     parser.add_argument(
         "--setup",
         action="store_true",
         required=True,
-        help="Build or update the main checkout's .qs/venv from this tree's requirements; link a worktree's to it.",
+        help="Build or update the main checkout's .sph/venv from this tree's requirements; link a worktree's to it.",
     )
     parser.parse_args(argv)
     return setup(TREE)

@@ -1,4 +1,4 @@
-"""Tests for ``scripts/qs/setup_task.py``.
+"""Tests for ``SPHarness/scripts/setup_task.py``.
 
 The declaration truth table lives in ``test_targets.py``; these pin the
 wiring: refusals come before any branch or worktree work, the next phase
@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 
-from tests.qs._sample import SAMPLE_BASE
-from tests.qs.conftest import write_settings, write_step
+from SPHarness.tests._sample import SAMPLE_BASE
+from SPHarness.tests.conftest import write_settings, write_step
 
 
 @pytest.fixture(autouse=True)
@@ -24,7 +24,7 @@ def _records(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Monke
     """QS-466: the session record of every setup lands in a temporary directory, never in a real ``.git``."""
     from launchers import sessions
 
-    records = tmp_path_factory.mktemp("qs-sessions")
+    records = tmp_path_factory.mktemp("sph-sessions")
     monkeypatch.setattr(sessions, "record_path", lambda _work_dir, issue: records / f"SMP_{issue}.json")
     return records
 
@@ -515,7 +515,7 @@ def _run_setup(
 
 @pytest.fixture
 def github() -> Any:
-    from tests.qs._fake_github import FakeGitHub
+    from SPHarness.tests._fake_github import FakeGitHub
 
     return FakeGitHub()
 
@@ -581,7 +581,7 @@ def test_abandoned_blocker_stops(
 
     assert exc.value.code == 3
     out = json.loads(capsys.readouterr().out)
-    assert "gh issue reopen 40, then /setup-task --issue 40" in out.pop("message")
+    assert "gh issue reopen 40, then /sph-setup-task --issue 40" in out.pop("message")
     assert out == {
         "stop": "abandoned_blockers",
         "issue": 42,
@@ -701,7 +701,7 @@ def _main(
 
     def build_payload(*args: Any, **kwargs: Any) -> dict:
         seen.update(kwargs, issue=args[1])
-        return {"agent": "qs-x", "launch_error": None, "message": "HANDOFF"}
+        return {"agent": "sph-x", "launch_error": None, "message": "HANDOFF"}
 
     monkeypatch.setattr(utils, "run", run or _fake_world(gh, labels))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
@@ -876,7 +876,7 @@ def test_setup_starts_the_next_session(
     assert out["message"].startswith("Task #42 set up.")
     assert out["message"].endswith("\n\nHANDOFF")
     assert out["launch_error"] is None
-    assert out["agent"] == "qs-x"
+    assert out["agent"] == "sph-x"
 
 
 def test_no_worktree_starts_nothing(
@@ -918,7 +918,7 @@ def test_a_failed_launch_does_not_fail_the_setup(
 def test_setup_prints_no_hand_off_text(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
 ) -> None:
-    """AC-8: the real launcher; none of the old keys, no ``/tmp/qs_launch_<N>.sh``."""
+    """AC-8: the real launcher; none of the old keys, no ``/tmp/sph_launch_<N>.sh``."""
     import tempfile
 
     import render_agents
@@ -931,7 +931,7 @@ def test_setup_prints_no_hand_off_text(
             return subprocess.CompletedProcess(cmd, 0, "backgrounded · abcd1234 · SMP_42 plan a b\n", "")
         return subprocess.CompletedProcess(cmd, 0, "[]", "")
 
-    before = set(Path(tempfile.gettempdir()).glob("qs_launch_*"))
+    before = set(Path(tempfile.gettempdir()).glob("sph_launch_*"))
     github.add(42, labels=_TASK)
     _worktree_setup(monkeypatch, tmp_path, claude=claude).mkdir()
     monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
@@ -944,11 +944,11 @@ def test_setup_prints_no_hand_off_text(
     assert not {"new_context", "same_context", "handoff_text"} & set(out)
     # F-021: C5's five keys, the two of the pin included.
     assert {"agent", "phase_agent_pinned", "phase_model", "launch_error", "message"} <= set(out)
-    assert out["agent"] == "qs-create-plan"
+    assert out["agent"] == "sph-create-plan"
     assert out["phase_agent_pinned"] is False  # no agent file in the fake worktree
     assert out["phase_model"]
     assert 'Started "SMP_42 plan a b" (session abcd1234).' in out["message"]
-    assert set(Path(tempfile.gettempdir()).glob("qs_launch_*")) == before
+    assert set(Path(tempfile.gettempdir()).glob("sph_launch_*")) == before
     assert json.loads((_records / "SMP_42.json").read_text())["sessions"][0]["id"] == "abcd1234"
 
 
@@ -1665,7 +1665,9 @@ def test_setup_uses_the_configured_worktrees_dir(
     _worktree_setup(monkeypatch, tmp_path, calls=calls, settings=True)
     _main(monkeypatch, tmp_path, github, _TASK, ["42"])
     expected = tmp_path.parent / "local" / tmp_path.name
-    assert calls == [["bash", str(tmp_path / "scripts" / "worktree-setup.sh"), "SMP_42", str(expected), SAMPLE_BASE]]
+    assert calls == [
+        ["bash", str(tmp_path / "SPHarness" / "scripts" / "worktree-setup.sh"), "SMP_42", str(expected), SAMPLE_BASE]
+    ]
     out = json.loads(capsys.readouterr().out)
     assert out["worktree_path"] == str(expected / "SMP_42")
     assert f"  Worktree:  {expected / 'SMP_42'}" in out["message"]
@@ -1788,7 +1790,7 @@ def test_another_prefix_names_every_part_of_the_setup(
     from launchers import sessions
 
     import utils
-    from tests.qs.test_task_names import leaked_prefixes
+    from SPHarness.tests.test_task_names import leaked_prefixes
 
     write_settings(git_main, {"project_prefix": "ZZ"})
     monkeypatch.setattr(sessions, "record_path", lambda _w, issue: _records / task_names.names().sessions_record(issue))
@@ -1813,7 +1815,9 @@ def test_another_prefix_names_every_part_of_the_setup(
     setup_task.main()
     raw = capsys.readouterr().out
     out = json.loads(raw)
-    assert calls == [["bash", str(git_main / "scripts" / "worktree-setup.sh"), "ZZ_42", str(worktrees), SAMPLE_BASE]]
+    assert calls == [
+        ["bash", str(git_main / "SPHarness" / "scripts" / "worktree-setup.sh"), "ZZ_42", str(worktrees), SAMPLE_BASE]
+    ]
     assert out["branch"] == "ZZ_42"
     assert out["worktree_path"].endswith("ZZ_42")
     assert any("ZZ_42 plan a b" in arg for arg in launched[0])
@@ -2040,7 +2044,9 @@ def test_the_worktree_script_gets_the_base(
     calls: list[list[str]] = []
     _worktree_setup(monkeypatch, tmp_path, calls=calls)
     _base_main(monkeypatch, tmp_path, github, _TASK, ["42", "--base", "integration"])
-    assert calls == [["bash", str(tmp_path / "scripts" / "worktree-setup.sh"), "SMP_42", str(tmp_path), "integration"]]
+    assert calls == [
+        ["bash", str(tmp_path / "SPHarness" / "scripts" / "worktree-setup.sh"), "SMP_42", str(tmp_path), "integration"]
+    ]
 
 
 def test_the_setting_is_the_default_base(
@@ -2411,7 +2417,14 @@ def test_the_step_is_the_scripts_fourth_argument(
     _worktree_setup(monkeypatch, tmp_path, calls=calls)
     _main(monkeypatch, tmp_path, github, _TASK, ["42"])
     assert calls == [
-        ["bash", str(tmp_path / "scripts" / "worktree-setup.sh"), "SMP_42", str(tmp_path), SAMPLE_BASE, str(step)]
+        [
+            "bash",
+            str(tmp_path / "SPHarness" / "scripts" / "worktree-setup.sh"),
+            "SMP_42",
+            str(tmp_path),
+            SAMPLE_BASE,
+            str(step),
+        ]
     ]
 
 

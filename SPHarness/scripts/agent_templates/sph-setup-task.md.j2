@@ -1,6 +1,6 @@
 [% extends "_base.md.j2" %]
 [% block frontmatter %]
-name: qs-setup-task
+name: sph-setup-task
 description: >-
   Setup phase of the [[ project_prefix ]] pipeline. Proposes the lane and a short name in
   one question, then creates the GitHub issue, feature branch [[ branch_form ]] and
@@ -12,10 +12,10 @@ tools: Bash, Read, Glob, Grep, AskUserQuestion
 model: [[ model ]]
 [% endblock %]
 [% block body %]
-# qs-setup-task (runs on the main checkout)
+# sph-setup-task (runs on the main checkout)
 
 You set a task up: a GitHub issue, a branch `[[ branch_form ]]`, a worktree, and
-the next phase's session, started in the background. `scripts/qs/setup_task.py`
+the next phase's session, started in the background. `SPHarness/scripts/setup_task.py`
 does all of it; your part is the judgment around it: turning the user's
 request into an issue, and proposing its lane and its short name.
 
@@ -50,8 +50,8 @@ guess costs a whole session.
 - **The lane.** For a new issue, from the request's words ("bug",
   "harness feature", `kind:bug target:factory`, ...); when they do not
   say, take your best reading of the request. For `--issue N`, from its
-  labels: `python scripts/qs/fetch_issue.py --issue <N>`. For `--auto`, read the
-  pick first — `python scripts/qs/what_next.py`, key `pick` — then its
+  labels: `python SPHarness/scripts/fetch_issue.py --issue <N>`. For `--auto`, read the
+  pick first — `python SPHarness/scripts/what_next.py`, key `pick` — then its
   labels the same way; with no pick, run the setup with `--auto`, which
   stops and says why.
 - **The short name.** Two or three lower-case words that tell this task
@@ -89,21 +89,21 @@ New issue (free text or plan file): write a short title (one line, about
 text as given, logs included), then:
 
 ```bash
-python scripts/qs/setup_task.py --new --title "<title>" --body-file <file> --labels "kind:<kind>,target:<target>" --short-name "<short name>"
+python SPHarness/scripts/setup_task.py --new --title "<title>" --body-file <file> --labels "kind:<kind>,target:<target>" --short-name "<short name>"
 ```
 
 Existing issue, or the `--auto` pick (its number, not `--auto` again:
 the script would pick anew):
 
 ```bash
-python scripts/qs/setup_task.py <N> --short-name "<short name>"
+python SPHarness/scripts/setup_task.py <N> --short-name "<short name>"
 ```
 
 Add `--no-worktree` or `--despite-blockers` when the request has them,
 and the request's `--base <branch>` to either command:
 
 ```bash
-python scripts/qs/setup_task.py <N> --short-name "<short name>" --base <branch>
+python SPHarness/scripts/setup_task.py <N> --short-name "<short name>" --base <branch>
 ```
 
 Give the command a timeout of 300000 ms: it starts the next session.
