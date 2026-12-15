@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "a26b29e772c994ad6f21448f945ce7fb6af124ee",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_macros.md.j2:142-150",
+      "title": "[discuss] A batch of 3+ decisions is settled through the routine opener, which never shows the fixed line",
+      "note": "The opener has no line, but that is what the story says: D11 (the user's choice at the alignment check, story line 42) and the Contracts list the opener as routine, so this is not a breach of D11. It is harmless: nothing is applied before the user answers, and a doubt typed on the opener is still explained (_macros.md.j2:148-150). Your decision: keep D11 as chosen (no line on the opener), or put the line on the opener when it settles decisions, which changes the Contracts' routine list and D11.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_macros.md.j2:145-148",
+      "reproduces_when": "the code-review triage (or a planner discuss batch) holds 3 or more decisions and the user picks \"apply every recommended option\" on the opener",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/explaining.md:11-15",
+      "title": "[discuss] A bare \"explain\" to a batch asked in text names no question",
+      "note": "This is a gap in the text, not a wrong result: explaining every question of the message or asking which one are both reasonable readings of explaining.md:14. Your decision: say that a bare doubt covers every question of the message, say that the agent asks which one, or leave it as it is.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/explaining.md:20-37",
+      "title": "[discuss] A planner's call listed in the alignment check has no question or options to explain and re-ask",
+      "note": "Nothing goes wrong when an agent follows the text: the call is in the first alignment question's text, and the user may reopen it in a free answer (_planner.md.j2:284-290). Explaining it and asking the first question again is a sensible reading. Your decision: add a line to explaining.md for a doubt about a listed planner's call (explain the call, its rejected alternative as the options), or leave it as it is.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/workflow/explaining.md:20-37",
+      "title": "A second doubt on an explained question gets nothing different",
+      "note": "This is a gap in the text with no traced wrong result. explaining.md:28-34 already forbids sending the bare options again and offers the HTML page on request, and the planner's 'explain another way' (_planner.md.j2:317) covers a repeated misunderstanding at the alignment check.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
