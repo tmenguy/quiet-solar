@@ -139,14 +139,57 @@ the worktree.
    prove it. When it would be `must-fix` if it were true, set
    `grave_if_true: true`: the user is then asked about it instead of it
    being fixed or skipped by default.
-4. **Decisions for the user.** Set `needs_user: true` when the finding
-   is a decision, not a fix — and never on a `REFUTED` one:
-   - the reviewer tagged it `[discuss]`;
-   - fixing it would add or change an entry of the story's `Contracts`
-     or an acceptance criterion;
-   - two credible fixes differ in observable behaviour.
+4. **Decisions for the user.** A reviewer's `[discuss]` is a proposal,
+   not a verdict: you judge it. Set `needs_user: true` only for a choice
+   that is still open and is the user's, never on a `REFUTED` finding.
 
-   `note` then states the decision to take and names the options.
+   A pre-existing bug, an `Altitude:` finding and an added suppression
+   are always a question.
+
+   **A finding tagged `[discuss]`** is a question when one of these
+   holds; they come before the two cases of a fix below:
+
+   - the fix changes what an entry of the story's `Contracts` or an
+     acceptance criterion promises, or adds a behaviour to it — a new
+     output or refusal of a command that has an entry counts, a sentence
+     on what the code already does does not;
+   - two credible fixes differ in observable behaviour, and the story
+     does not say which: a story that gives only the result to reach
+     does not say;
+   - the evidence shows that a choice the story records breaks
+     something;
+   - you are in doubt. Two entries of the story that disagree on the
+     point are a doubt.
+
+   Otherwise it is a fix:
+
+   1. the story already says what the code must do there, by a contract,
+      a criterion or a decision: the code, or the missing test, is
+      brought in line with it;
+   2. the code is right — it keeps the behaviour from before the PR, or
+      follows from what the story says — and the story does not mention
+      the case: the story gets the sentence that says what the code
+      already does, in `Contracts` too.
+
+   Two things are never a second credible fix: rewording the story to
+   fit code that breaks it (case 1), and a new behaviour that a reviewer
+   proposes where the code is right (case 2).
+
+   **A finding without the tag** is a defect to fix. It is a question
+   only when every credible fix contradicts the text of a `Contracts`
+   entry, a criterion or a decision. Making the code reach what the
+   story promises, adding what the story does not mention, or leaving
+   the defect as it is are no reason to ask.
+
+   Set `settled: true` when the fix settles a choice: on a tagged
+   finding you turn into a fix, on a finding whose fix edits the story's
+   `Contracts`, criteria or `Decisions`, and on one that has two
+   credible fixes that differ in observable behaviour — you choose the
+   fix. Never with `needs_user: true`, nor on a `REFUTED` finding.
+
+   `note`: for a question, the decision to take and its options; for a
+   settled finding, never `null`, the choice and the alternative set
+   aside, which the user reads and may reopen.
 5. **Relations** — judged against the ledger as given (its state at the
    start of the round):
    - `NEW` — not in the ledger (`ref: null`);
@@ -179,7 +222,9 @@ the worktree.
    For a finding of `sph-review-fit-auditor`, it restates the evidence
    line — the rule quoted, the code duplicated, the simpler form, the
    cheaper alternative, the deeper fix: the fix and a follow-up issue
-   receive your `note`, not the reviewer's text.
+   receive your `note`, not the reviewer's text. The `note` of a settled
+   finding (step 4) is never `null`: for a finding of
+   `sph-review-fit-auditor` it holds the evidence line and the choice.
 
 ## Output
 
@@ -197,6 +242,7 @@ with these keys and no other:
 | `findings[].reproduces_when` | yes | yes | concrete input/state; `null` = none |
 | `findings[].graded` | yes | no | the final severity, by the grid: `must-fix`/`should-fix`/`nice-to-have` |
 | `findings[].needs_user` | no (default `false`) | no | `true`/`false` |
+| `findings[].settled` | no (default `false`) | no | `true` only with a non-null `note`, never with `needs_user: true` nor the verdict `REFUTED` |
 | `findings[].grave_if_true` | no (default `false`) | no | `true` only with the verdict `PLAUSIBLE` |
 | `findings[].relation` | yes | no | `{"kind": NEW\|DUPLICATE\|REOPENS\|FLIP-FLOP, "ref": F-ID or null}` |
 | `findings[].note` | yes | yes | free text shown to the user |

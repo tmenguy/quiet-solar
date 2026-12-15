@@ -313,14 +313,10 @@ python SPHarness/scripts/review_ledger.py next-round --issue [[ task_issue ]]
 
 #### Action `review`
 
-1. **Open the round.** Add `--force-full` or `--fixed-no-commit` only
-   when the step that sent you here says so:
-
-   ```bash
-   python SPHarness/scripts/review_ledger.py start-round --issue [[ task_issue ]]
-   ```
-
-   It brings the branch and origin to the same commit (pushing what is
+1. **Open the round.** Run
+   `python SPHarness/scripts/review_ledger.py start-round --issue [[ task_issue ]]`,
+   with `--force-full` or `--fixed-no-commit` only when the step that
+   sent you here says so. It brings the branch and origin to the same commit (pushing what is
    not pushed yet), opens the round and prints its `mode`, its `roster`
    and the `brief` for the reviewers. Tell the user a non-null `reason`,
    and "round N was not finished — redoing it" when `discarded` is true.
@@ -376,20 +372,23 @@ Then do the action `triage`.
 
 #### Action `triage`
 
-```bash
-python SPHarness/scripts/review_ledger.py triage --issue [[ task_issue ]]
-```
+Run `python SPHarness/scripts/review_ledger.py triage --issue [[ task_issue ]]`.
+It applies the default decisions (`applied`), lists in `settled` the
+fixes that settle a choice, and in `user` the findings that are the
+user's to decide. When `settled` is not empty, the round's message lists
+it as settled without asking: for each finding, its ID linked to its
+`where`, its `title` and its `note`. Say that the user may change one
+until the merge, and go on without waiting for an answer.
 
-It applies the default decisions (`applied`) and lists in `user` the
-findings that are the user's to decide. In the chat message, before the
+The findings of `user` are asked. In the chat message, before the
 question, show each finding: its ID linked to its `where`, and its
 `title`, `severity`, `bucket` and `note`. Then ask them in one batch
 (decision format), each named by its ID and title, with the option
-`recommended` first. The options are "fix" and "skip"; when
-`note` names several fixes, each fix is its own option. A `recommended`
-of "follow-up" — a finding re-raised after the user left it for a
-follow-up — adds "follow-up" to the options. Two kinds of finding have
-their own options, told by the start of the `title`, after an optional
+`recommended` first. The options are "fix" and "skip"; when `note` names
+several fixes, each fix is its own option. A `recommended` of
+"follow-up" — a finding re-raised after the user left it for a follow-up
+— adds "follow-up" to the options. Two kinds of finding have their own
+options, told by the start of the `title`, after an optional
 `[discuss] `:
 
 - `Pre-existing:` (a bug the change neither adds nor re-exposes):
@@ -413,16 +412,13 @@ python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x
 ```
 
 Then close the round, which commits the ledger:
-
-```bash
-python SPHarness/scripts/review_ledger.py close-round --issue [[ task_issue ]]
-```
+`python SPHarness/scripts/review_ledger.py close-round --issue [[ task_issue ]]`.
 
 #### Action `fix-then-review`
 
 Fix the findings listed in `findings`, and nothing else. Work as in the
 implementation: a failing test first, the same edit scope, the same
-gates. A decision that adds or changes a story Contract or an acceptance
+gates. A fix that adds or changes a story Contract or an acceptance
 criterion updates the story in the same commit. Work you find on the way
 and do not do now is a discovery, written as in step 2 of this phase. A
 dirty tree outside the ledger when you arrive here is this fix, in
@@ -450,11 +446,8 @@ the recommended one. Then do the `then` of the option chosen.
 The loop is over. What it leaves behind — should-fix findings found too
 late to be fixed, findings left unfixed when the user stopped the loop,
 findings the user left for a follow-up, the discoveries of the story —
-is offered as follow-up issues:
-
-```bash
-python SPHarness/scripts/review_ledger.py followups --issue [[ task_issue ]]
-```
+is offered as follow-up issues, which this lists:
+`python SPHarness/scripts/review_ledger.py followups --issue [[ task_issue ]]`.
 
 1. **Sort the `candidates`.** Recommend filing the ones with a concrete
    effect (wrong behaviour, a risk, a missing check, a broken rule), and
@@ -497,17 +490,17 @@ python SPHarness/scripts/review_ledger.py followups --issue [[ task_issue ]]
 
    A filing that fails records nothing: show the error to the user and
    ask whether to try again or drop it.
-4. **Finish.** This commits the ledger, pushes, and posts the PR comment
-   that sums up the review:
-
-   ```bash
-   python SPHarness/scripts/review_ledger.py finish --issue [[ task_issue ]]
-   ```
-
-   Then offer the finish (the section below).
+4. **Finish.** Run `python SPHarness/scripts/review_ledger.py finish --issue [[ task_issue ]]`:
+   it commits the ledger, pushes, and posts the PR comment that sums up
+   the review. Then offer the finish (the section below).
 
 #### On the user's request
 
-"Review again" → the action `review`, opening the round with
-`--force-full`.
+"Review again" → the action `review`, with `start-round --force-full`.
+
+A change of a finding listed as settled, until the merge, the loop closed
+or not → in this order: `set`, as for an answer of the action `triage`;
+make the change, or undo the fix, and commit it like a review fix, with
+the fixes still to do; `close-round`; `next-round` and its action, down
+to the same offer to finish.
 [%- endmacro -%]

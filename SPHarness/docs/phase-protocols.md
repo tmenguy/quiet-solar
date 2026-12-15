@@ -159,8 +159,10 @@ its follow-ups offered, and one PR comment summarising the review.
    most a check of its must-fix fixes ("The factory loop"). The agent conducts: it never reviews the
    code or judges a finding itself; the reviewers report, the finding
    verifier grades, the script decides, the user settles what is theirs.
-   A fix that would change a `Contracts` entry or an acceptance criterion
-   is the user's decision. The loop ends with the follow-up offer and
+   The user is asked only a choice that is still open and theirs; what the
+   review settles without them is listed, and they may change it until the
+   merge ([adversarial-review.md](adversarial-review.md), "The finding
+   verifier grades"). The loop ends with the follow-up offer and
    `review_ledger.py finish`.
 6. Ask "Finish the task? It merges the PR as soon as CI is green." On
    yes, spawn the `sph-finish-task` sub-agent; it returns the JSON of
