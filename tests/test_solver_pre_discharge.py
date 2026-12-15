@@ -14,9 +14,10 @@ threading) lives in `tests/test_solver_pre_discharge_regression.py`.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+from typing import Any
 from unittest.mock import patch
 
 import numpy as np
@@ -25,6 +26,7 @@ import pytz
 
 from custom_components.quiet_solar.const import (
     CONF_BATTERY_MAX_CHARGE_PERCENT,
+    CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE,
     CONF_BATTERY_MIN_CHARGE_PERCENT,
     CONSTRAINT_TYPE_BEFORE_BATTERY_GREEN,
     CONSTRAINT_TYPE_FILLER,
@@ -68,17 +70,18 @@ def _make_solver(
     battery: Battery | None = None,
     loads: list[TestLoad] | None = None,
     max_inverter: float | None = None,
+    tariffs: float | list[tuple[datetime, float]] = 0.20 / 1000.0,
 ) -> PeriodSolver:
     """Build a PeriodSolver with the given inputs.
 
-    Uses a single tariff and the project's default solver step so the
+    Uses a single tariff by default and the project's default solver step so the
     resulting time slot grid matches what the solver actually produces in
     production.
     """
     return PeriodSolver(
         start_time=start,
         end_time=end,
-        tariffs=0.20 / 1000.0,
+        tariffs=tariffs,
         actionable_loads=loads or [],
         battery=battery,
         pv_forecast=pv,
@@ -680,51 +683,161 @@ def test_surplus_block_probe_window_reaches_slot_zero():
     assert all(seg_start == 0 for seg_start in surplus_seg_starts)
 
 
-def _big_sun_surplus_scenario() -> tuple[PeriodSolver, TestLoad]:
+def _big_sun_surplus_scenario(
+    *,
+    charge_wh: float = 8_000.0,
+    max_discharge_w: float = 1_500.0,
+    max_inverter_w: float | None = None,
+    sun_w: float = 8_000.0,
+    evening_ua_w: float = 500.0,
+    cheap_night: bool = False,
+    car_powers_w: Iterable[float] = tuple(a * 3 * 230 for a in range(7, 17)),
+    car_target_wh: float = 7_000.0,
+    car_deadline_h: int = 4,
+) -> tuple[PeriodSolver, TestLoad]:
     """Build the AC-5 big-sun scenario: a forecast-proven heavy-surplus day
     with an overnight car constraint so the surplus block provably fires with
     probe_window_start = 0.
 
-    The battery starts at 8 500 Wh so that the surplus budget ends on a partly
-    filled slot: that slot is what tells a forward fill from a reverse one."""
+    The sun shines from 6:00 to 18:00. The house takes 500 W, then
+    `evening_ua_w` once the sun is down; `cheap_night` makes the energy three
+    times cheaper until 6:00. The car has 2 000 Wh of its target."""
     start = datetime(2024, 6, 1, 0, 0, tzinfo=pytz.UTC)
     end = start + timedelta(hours=24)
 
-    pv = []
-    for h in range(24):
-        hour = start + timedelta(hours=h)
-        if 6 <= h < 18:
-            pv.append((hour, 8000.0))
-        else:
-            pv.append((hour, 0.0))
-    ua = _flat_forecast(start, 24, 500.0)
+    pv = [(start + timedelta(hours=h), sun_w if 6 <= h < 18 else 0.0) for h in range(24)]
+    ua = [(start + timedelta(hours=h), 500.0 if h < 18 else evening_ua_w) for h in range(24)]
 
-    # lossless (QS-463 D10): the test pins the fill order, not the battery physics
+    # lossless (QS-463 D10): these tests pin the placement, not the battery physics
     bat = Battery(
         name="b",
         device_efficiency=100.0,
-        **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 90.0},
+        **{
+            CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0,
+            CONF_BATTERY_MAX_CHARGE_PERCENT: 90.0,
+            CONF_BATTERY_MAX_DISCHARGE_POWER_VALUE: max_discharge_w,
+        },
     )
     bat.capacity = 10_000
-    bat._current_charge_value = 8_500
+    bat._current_charge_value = charge_wh
 
     car = TestLoad(name="car")
-    car_steps = [copy_command(CMD_AUTO_FROM_CONSIGN, power_consign=a * 3 * 230) for a in range(7, 17)]
     car.push_live_constraint(
         start,
         MultiStepsPowerLoadConstraint(
             time=start,
             load=car,
             type=CONSTRAINT_TYPE_MANDATORY_END_TIME,
-            end_of_constraint=start + timedelta(hours=4),
+            end_of_constraint=start + timedelta(hours=car_deadline_h),
             initial_value=2000.0,
-            target_value=7000.0,
-            power_steps=car_steps,
+            target_value=car_target_wh,
+            power_steps=[copy_command(CMD_AUTO_FROM_CONSIGN, power_consign=p) for p in car_powers_w],
             support_auto=True,
         ),
     )
-    s = _make_solver(start=start, end=end, pv=pv, ua=ua, battery=bat, loads=[car])
+    s = _make_solver(
+        start=start,
+        end=end,
+        pv=pv,
+        ua=ua,
+        battery=bat,
+        loads=[car],
+        max_inverter=max_inverter_w,
+        tariffs=[(start, 0.10 / 1000.0), (start + timedelta(hours=6), 0.30 / 1000.0)]
+        if cheap_night
+        else 0.20 / 1000.0,
+    )
     return s, car
+
+
+def _night_import_and_car_energy(*, with_surplus_step: bool, **scenario: Any) -> tuple[float, float]:
+    """Solve a big-sun scenario on-grid, with or without the surplus
+    pre-discharge; return the grid import before sunrise (6:00) and the energy
+    given to the car, in Wh."""
+    s, car = _big_sun_surplus_scenario(**scenario)
+    if with_surplus_step:
+        s.solve(with_self_test=True)
+    else:
+        with patch.object(s, "_compute_expected_solar_waste", return_value=(0.0, None, None)):
+            s.solve(with_self_test=True)
+
+    grid_w = s._available_power_no_battery + s._battery_power_external_consumption_for_test
+    night = np.array([t < s._time_slots[0] + timedelta(hours=6) for t in s._time_slots[: len(grid_w)]])
+    night_import_wh = float(np.sum(np.maximum(grid_w, 0.0)[night] * s._durations_s[night]) / 3600.0)
+    return night_import_wh, s._loads_energy_and_time_consumption_for_test[car][0]
+
+
+# The car of the scenarios below that can charge slowly, unlike a three-phase one
+_SLOW_CAR: dict[str, Any] = {"car_powers_w": (500.0, 1_000.0, 1_500.0, 2_000.0), "car_target_wh": 3_000.0}
+
+
+@pytest.mark.parametrize("max_discharge_w", [1_500.0, 2_500.0, 3_000.0, 4_000.0])
+def test_surplus_adds_no_night_import_beyond_battery_power(max_discharge_w: float) -> None:
+    """QS-602 AC-1: a car that needs more than the battery can deliver is not
+    charged from the grid by the surplus pre-discharge."""
+    baseline_wh, _ = _night_import_and_car_energy(with_surplus_step=False, max_discharge_w=max_discharge_w)
+    import_wh, _ = _night_import_and_car_energy(with_surplus_step=True, max_discharge_w=max_discharge_w)
+
+    assert import_wh <= baseline_wh + 1.0, f"night import {import_wh:.0f} Wh, without the step {baseline_wh:.0f} Wh"
+
+
+def test_surplus_adds_no_import_when_inverter_limits_battery() -> None:
+    """QS-602 AC-1: an AC-coupled battery delivers no more than the inverter
+    lets through, whatever its own max discharge."""
+    scenario: dict[str, Any] = {
+        "max_discharge_w": 5_000.0,
+        "max_inverter_w": 3_000.0,
+        "sun_w": 5_000.0,
+        "car_powers_w": (4_000.0,),
+        "car_target_wh": 3_000.0,
+    }
+    baseline_wh, _ = _night_import_and_car_energy(with_surplus_step=False, **scenario)
+    import_wh, _ = _night_import_and_car_energy(with_surplus_step=True, **scenario)
+
+    assert import_wh <= baseline_wh + 1.0, f"night import {import_wh:.0f} Wh, without the step {baseline_wh:.0f} Wh"
+
+
+def test_surplus_still_feeds_car_within_battery_power() -> None:
+    """QS-602 AC-2: when the battery can supply the car, the step still gives it
+    more energy, and none from the grid."""
+    scenario: dict[str, Any] = {"max_discharge_w": 8_000.0, "car_target_wh": 3_380.0}
+    baseline_wh, baseline_car_wh = _night_import_and_car_energy(with_surplus_step=False, **scenario)
+    import_wh, car_wh = _night_import_and_car_energy(with_surplus_step=True, **scenario)
+
+    assert car_wh > baseline_car_wh
+    assert import_wh <= baseline_wh + 1.0, f"night import {import_wh:.0f} Wh, without the step {baseline_wh:.0f} Wh"
+
+
+@pytest.mark.parametrize("max_inverter_w", [None, 10_000.0])
+def test_surplus_adds_no_import_when_battery_is_held(max_inverter_w: float | None) -> None:
+    """QS-602 AC-3: while the battery is held for an expensive evening, it
+    delivers nothing at night, so the step gives nothing to the car there."""
+    scenario: dict[str, Any] = {
+        **_SLOW_CAR,
+        "max_discharge_w": 5_000.0,
+        "max_inverter_w": max_inverter_w,
+        "evening_ua_w": 2_500.0,
+        "cheap_night": True,
+    }
+    baseline_wh, _ = _night_import_and_car_energy(with_surplus_step=False, **scenario)
+    import_wh, _ = _night_import_and_car_energy(with_surplus_step=True, **scenario)
+
+    assert import_wh <= baseline_wh + 1.0, f"night import {import_wh:.0f} Wh, without the step {baseline_wh:.0f} Wh"
+
+
+def test_surplus_keeps_charge_until_sunrise_after_early_deadline() -> None:
+    """QS-602 AC-4: a car that must finish at 2:00 leaves the battery enough
+    charge to feed the house until the sun is back."""
+    scenario: dict[str, Any] = {
+        **_SLOW_CAR,
+        "max_discharge_w": 3_000.0,
+        "charge_wh": 5_000.0,
+        "car_deadline_h": 2,
+    }
+    baseline_wh, _ = _night_import_and_car_energy(with_surplus_step=False, **scenario)
+    import_wh, _ = _night_import_and_car_energy(with_surplus_step=True, **scenario)
+
+    assert import_wh <= baseline_wh + 1.0, f"night import {import_wh:.0f} Wh, without the step {baseline_wh:.0f} Wh"
 
 
 def _run_surplus_and_capture(
@@ -735,12 +848,9 @@ def _run_surplus_and_capture(
     FINAL per-slot deliberate-consumption power the surplus block leaves in
     `actions[car]`.
 
-    Off-grid is required for a fill-order-observable differential: with a
-    grid available the surplus consumption is grid-fed and the whole probe
-    window saturates identically in both directions.  Off-grid, the drain
-    budget is genuinely limited by the battery, so exactly one boundary
-    slot is left below max power — and that partial slot sits at the HIGH
-    end under forward fill vs the LOW end under reverse fill.
+    The car charges slowly, so that the battery can supply it: the drain
+    budget then leaves one boundary slot below the others, at the HIGH end
+    under forward fill and at the LOW end under reverse fill.
 
     If `force_reverse` is not None, override the flag for the surplus call
     (so we can compare the SAME scenario under forward vs reverse fill).
@@ -749,7 +859,7 @@ def _run_surplus_and_capture(
         MultiStepsPowerLoadConstraint as _C,
     )
 
-    s, car = _big_sun_surplus_scenario()
+    s, car = _big_sun_surplus_scenario(**_SLOW_CAR)
     real_adapt = _C.adapt_repartition
     real_constraints_delta = s._constraints_delta
 
@@ -1138,6 +1248,8 @@ def test_constraints_delta_refreshes_bat_charge_traj_per_placement():
     )
     bat.capacity = 10_000
     bat._current_charge_value = 8_000
+    # enough power to supply the car, or the surplus block places nothing (QS-602)
+    bat.max_discharging_power = 12_000
 
     car = TestLoad(name="car")
     car_steps = [copy_command(CMD_AUTO_FROM_CONSIGN, power_consign=a * 3 * 230) for a in range(7, 17)]
@@ -1149,7 +1261,7 @@ def test_constraints_delta_refreshes_bat_charge_traj_per_placement():
             type=CONSTRAINT_TYPE_MANDATORY_END_TIME,
             end_of_constraint=start + timedelta(hours=4),
             initial_value=2000.0,
-            target_value=7000.0,
+            target_value=3380.0,
             power_steps=car_steps,
             support_auto=True,
         ),
@@ -1844,6 +1956,8 @@ def test_constraints_delta_raises_on_nan_in_post_placement_refresh():
     )
     bat.capacity = 10_000
     bat._current_charge_value = 8_000
+    # enough power to supply the car, or the surplus block places nothing (QS-602)
+    bat.max_discharging_power = 12_000
 
     car = TestLoad(name="car")
     car_steps = [copy_command(CMD_AUTO_FROM_CONSIGN, power_consign=a * 3 * 230) for a in range(7, 17)]
@@ -1855,7 +1969,7 @@ def test_constraints_delta_raises_on_nan_in_post_placement_refresh():
             type=CONSTRAINT_TYPE_MANDATORY_END_TIME,
             end_of_constraint=start + timedelta(hours=4),
             initial_value=2000.0,
-            target_value=7000.0,
+            target_value=3380.0,
             power_steps=car_steps,
             support_auto=True,
         ),

@@ -182,6 +182,18 @@ for tomorrow's surplus. That placement fills latest-first
 depletion hugs the solar-surplus onset — keeping the battery full as a
 buffer through the early night instead of draining it at "now".
 
+This step adds no grid import before the end of its window (QS-602).
+`_constraints_delta` bounds each placement (`_pre_discharge_limits`,
+recomputed after every placement):
+
+- per slot, by what the battery delivers there on top of the sun: its
+  possible discharge, capped by the inverter limit, or only the outage
+  floor when the battery is held (`CMD_GREEN_CHARGE_ONLY`). A load whose
+  lowest power is above that gets nothing from the step in that slot;
+- by the lowest charge from the slot to the end of the window, not to the
+  load's own last slot: a load that ends early leaves the house enough
+  charge until the sun is back.
+
 ## Key types / structures
 
 - `PeriodSolver.solve()` — the entry point. Inputs: constraints,

@@ -1179,6 +1179,30 @@ class PeriodSolver:
 
         return to_shave_segment, energy_delta
 
+    def _pre_discharge_limits(
+        self, sim: BatteryChargingPower, seg_end: int
+    ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """Return what keeps a surplus pre-discharge free of grid import (QS-602).
+
+        First, the deliverable charge trajectory, lowered up to `seg_end` to its
+        minimum from each slot to `seg_end`: the floor guard then sees the low
+        point that follows a load's last slot, before the sun is back.
+        Second, the power each slot can still take from the battery and the sun,
+        given the slot's battery command and the inverter limit.
+        """
+        bat_charge_traj = self._battery.one_way_efficiency * sim.battery_charge
+        bat_charge_traj[: seg_end + 1] = np.minimum.accumulate(bat_charge_traj[seg_end::-1])[::-1]
+
+        deliverable = sim.battery_possible_discharge
+        if self._max_inverter_dc_to_ac_power is not None:
+            deliverable = np.minimum(deliverable, float(self._max_inverter_dc_to_ac_power))
+        # a held battery delivers its outage floor only
+        is_held = np.array([cmd is not None and cmd.is_like(CMD_GREEN_CHARGE_ONLY) for cmd in sim.battery_commands])
+        deliverable = np.where(
+            is_held, np.minimum(deliverable, float(self._battery.min_discharging_power)), deliverable
+        )
+        return bat_charge_traj, np.maximum(0.0, deliverable - self._available_power_no_battery)
+
     def _constraints_delta(
         self,
         energy_delta,
@@ -1239,13 +1263,18 @@ class PeriodSolver:
         # floor too), so an extra load of x Wh placed in a slot counts as a
         # drain of x / e stored Wh — an upper bound of the real drain, so the
         # guard stays safe whatever the slot's battery state.
+        #
+        # QS-602: the floor guard takes every placement as a battery drain, so
+        # each slot is also limited to what the battery and the sun can deliver
+        # (`slot_room_w`): the excess would come from the grid.
         bat_charge_traj: npt.NDArray[np.float64] | None = None
+        slot_room_w: npt.NDArray[np.float64] | None = None
         guard_min_wh = battery_min_wh
         if battery_min_wh > 0 and energy_delta > 0 and self._battery is not None:
             e = self._battery.one_way_efficiency
             guard_min_wh = e * battery_min_wh
-            bat_charge_traj = (
-                e * self._battery_get_charging_power(existing_battery_commands=battery_commands).battery_charge
+            bat_charge_traj, slot_room_w = self._pre_discharge_limits(
+                self._battery_get_charging_power(existing_battery_commands=battery_commands), seg_end
             )
             # Load-bearing safety guard (NOT an `assert`, so it survives
             # `python -O`): NaN in the battery-charge trajectory would
@@ -1312,6 +1341,12 @@ class PeriodSolver:
 
                 # energy_delta can be negative or positive, negative means reduce the consumed energy by the constraint
                 init_energy_delta = energy_delta
+                power_headroom = self._max_possible_production - self._total_consumed_power
+                if slot_room_w is not None:
+                    # the headroom is compared with the total power of a command,
+                    # so what the load already takes in the slot is added back
+                    load_power_w = np.array([cmd.power_consign if cmd is not None else 0.0 for cmd in out_commands])
+                    power_headroom = np.minimum(power_headroom, slot_room_w + load_power_w)
                 out_c_adapted, solved, has_changes, energy_delta, out_commands_adapted, out_delta_power = (
                     out_c.adapt_repartition(
                         first_slot=st,
@@ -1323,7 +1358,7 @@ class PeriodSolver:
                         time=self._start_time,
                         allow_no_reclaim=allow_no_reclaim if energy_delta > 0 else False,
                         time_slots=self._time_slots,
-                        power_headroom=self._max_possible_production - self._total_consumed_power,
+                        power_headroom=power_headroom,
                         bat_charge_traj=bat_charge_traj,
                         battery_min_wh=guard_min_wh,
                         fill_order_reverse=fill_order_reverse,
@@ -1355,7 +1390,7 @@ class PeriodSolver:
                         bat_possible_discharge = refreshed.battery_possible_discharge
                         # re-seed the trajectory for the next constraint's guard
                         if bat_charge_traj is not None:
-                            bat_charge_traj = e * refreshed.battery_charge
+                            bat_charge_traj, slot_room_w = self._pre_discharge_limits(refreshed, seg_end)
                             if np.any(np.isnan(bat_charge_traj)):
                                 raise ValueError(
                                     "_battery_get_charging_power returned NaN values during "
