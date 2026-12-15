@@ -1159,6 +1159,21 @@ def test_the_real_templates_name_main_by_default(tmp_path: Path) -> None:
     assert "git diff origin/trunk...HEAD" in text
 
 
+def test_the_release_agent_names_the_base_and_the_release_step(tmp_path: Path) -> None:
+    """QS-579 AC-12 (R1-8): rendered with the sample's base, the release agent releases from ``trunk`` through the
+    project's release step; it names no manifest and no ``main`` but "the main checkout"."""
+    import re
+
+    ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
+    out = tmp_path / "out"
+    r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
+    text = (out / ".claude" / "agents" / "qs-release.md").read_text()
+    assert f"on `{SAMPLE_BASE}`" in text
+    assert "release step" in text
+    assert "manifest" not in text
+    assert re.findall(r"\bmain\b(?! checkout)", text) == []
+
+
 @pytest.mark.real_task_base
 def test_the_cli_stops_on_a_bad_setting(git_main: Path, capsys) -> None:
     import json

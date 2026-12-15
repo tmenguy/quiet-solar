@@ -1,8 +1,9 @@
 """Real-git tests for ``scripts/worktree-setup.sh``.
 
 The ``<prefix>_<N>`` task path: a branch cut from ``origin/<base>``, published
-with an upstream, the worktree seeded from the main checkout; a re-run is a
-no-op.
+with an upstream; a re-run is a no-op. The script links and copies nothing
+of the main checkout: a project's own worktree step, given as its fourth
+argument, does (QS-579).
 
 The fixture is the sample project (``tests/qs/_sample.py``: a bare ``origin``
 on the base ``trunk`` plus its clone, with an isolated git config) holding a
@@ -22,6 +23,7 @@ import pytest
 
 from tests.qs._gitrepo import Repo, make_repo
 from tests.qs._sample import SAMPLE_BASE, SAMPLE_IDENTITY, SAMPLE_NAMES, SAMPLE_PREFIX, SAMPLE_PRODUCT
+from tests.qs.conftest import write_step
 
 BRANCH = SAMPLE_NAMES.branch(42)
 OTHER_BRANCH = SAMPLE_NAMES.branch(43)
@@ -56,12 +58,31 @@ def test_the_repository_is_the_sample(repo: Repo) -> None:
     assert repo.git("rev-parse", "HEAD").stdout.strip() == repo.git("rev-parse", f"origin/{SAMPLE_BASE}").stdout.strip()
 
 
-def assert_seeded(wt: Path) -> None:
-    assert (wt / "venv").is_symlink()
-    assert (wt / "config" / "secrets.yaml").is_symlink()
-    for cache in (".mypy_cache", ".testmondata"):
-        assert (wt / cache).exists()
-        assert not (wt / cache).is_symlink()
+def assert_not_seeded(repo: Repo, wt: Path) -> None:
+    """QS-579 AC-3: with no step, the worktree holds none of the main checkout's untracked items, though the main
+    checkout holds them."""
+    for item in ("venv", "config/secrets.yaml", ".mypy_cache", ".testmondata"):
+        assert (repo.clone / item).exists()
+        assert not (wt / item).exists()
+        assert not (wt / item).is_symlink()
+    assert not (wt / "config").exists()
+
+
+def test_no_step_links_no_untracked_package(repo: Repo) -> None:
+    """QS-579 AC-3 (review F-004): an untracked package of the main checkout's package directory is not linked
+    into the worktree without a step. The directory's name is read from ``check_doc_drift.py``, which hard-codes
+    this installation's (``sample_product`` not requested), never written here."""
+    import check_doc_drift  # type: ignore[import-not-found]  # scripts/qs is on sys.path through the autouse fixture
+
+    packages = Path(check_doc_drift.TRACKED_PREFIX.split("/", 1)[0])
+    (repo.clone / packages / "other").mkdir(parents=True)
+    (repo.clone / packages / "other" / "__init__.py").write_text("")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = repo.worktrees / BRANCH
+    assert not (wt / packages).exists()
+    assert not (wt / packages / "other").is_symlink()
+    assert_not_seeded(repo, wt)
 
 
 def upstream(repo: Repo, cwd: Path) -> str:
@@ -81,7 +102,7 @@ def test_task_mode(repo: Repo) -> None:
     assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == BRANCH
     assert upstream(repo, wt) == f"origin/{BRANCH}"
     assert BRANCH in origin_heads(repo)
-    assert_seeded(wt)
+    assert_not_seeded(repo, wt)
 
     again = repo.setup(BRANCH)
     assert again.returncode == 0
@@ -169,49 +190,6 @@ def test_usage_errors(repo: Repo, args: list[str]) -> None:
     assert repo.git("worktree", "list", "--porcelain").stdout.count("worktree ") == 1
 
 
-_SEEDED_LINKS = (
-    ("venv", "venv"),
-    ("config/secrets.yaml", "config/secrets.yaml"),
-)
-
-
-def _links_to_main(repo: Repo, wt: Path, pairs: tuple[tuple[str, str], ...] = _SEEDED_LINKS) -> None:
-    """Each ``(link, source)``: the worktree's ``link`` is a symlink, with an absolute target, to the main
-    checkout's ``source``."""
-    for link, source in pairs:
-        assert (wt / link).is_symlink()
-        assert Path((wt / link).readlink()).is_absolute()
-        assert (wt / link).resolve() == (repo.clone / source).resolve()
-
-
-@pytest.mark.default_prefix_values
-@pytest.mark.parametrize("tracked_package", [False, True], ids=["no-tracked-package", "a-tracked-package"])
-def test_an_untracked_package_is_linked_into_the_worktree(repo: Repo, tracked_package: bool) -> None:
-    """QS-573 D1, D3: the script links each untracked package of the main checkout's package directory into the
-    worktree, creating the directory when no tracked package puts it there; a tracked package stays a real
-    directory, checked out."""
-    packages = Path("custom_components")
-    tracked = packages / "quiet_solar"
-    if tracked_package:
-        (repo.clone / tracked).mkdir(parents=True)
-        (repo.clone / tracked / "__init__.py").write_text('"""The tracked package."""\n')
-        repo.git("add", str(tracked))
-        repo.git("commit", "-q", "-m", "a tracked package")
-        repo.git("push", "-q", "origin", SAMPLE_BASE)
-    (repo.clone / packages / "other").mkdir(parents=True)
-    (repo.clone / packages / "other" / "__init__.py").write_text("")
-
-    res = repo.setup(BRANCH)
-    assert res.returncode == 0, res.stdout + res.stderr
-    wt = repo.worktrees / BRANCH
-    other = str(packages / "other")
-    _links_to_main(repo, wt, ((other, other),))
-    if tracked_package:
-        assert (wt / tracked).is_dir()
-        assert not (wt / tracked).is_symlink()
-        assert (wt / tracked / "__init__.py").is_file()
-
-
 def test_worktree_in_a_given_directory(repo: Repo) -> None:
     """QS-514 AC-6: a directory outside the repository at another depth, and an ignored one inside it."""
     outside = repo.root / "a" / "b" / "c"
@@ -220,8 +198,7 @@ def test_worktree_in_a_given_directory(repo: Repo) -> None:
     wt = outside / BRANCH
     assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == BRANCH
     assert upstream(repo, wt) == f"origin/{BRANCH}"
-    assert_seeded(wt)
-    _links_to_main(repo, wt)
+    assert_not_seeded(repo, wt)
     assert not repo.worktrees.exists()
 
     again = repo.setup(BRANCH, f"{outside}//")
@@ -233,7 +210,7 @@ def test_worktree_in_a_given_directory(repo: Repo) -> None:
     inside = repo.clone / ".worktrees"
     res = repo.setup(OTHER_BRANCH, inside)
     assert res.returncode == 0, res.stdout + res.stderr
-    _links_to_main(repo, inside / OTHER_BRANCH)
+    assert_not_seeded(repo, inside / OTHER_BRANCH)
     assert repo.git("status", "--porcelain").stdout == ""
 
 
@@ -270,7 +247,7 @@ def test_a_deleted_worktree_is_rebuilt(repo: Repo, branch: str) -> None:
     assert "is listed by git but its directory is gone." in res.stdout
     assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == branch
     assert upstream(repo, wt) == f"origin/{branch}"
-    assert_seeded(wt)
+    assert_not_seeded(repo, wt)
     assert len(_listed(repo, branch)) == 1
 
 
@@ -414,6 +391,7 @@ def test_a_moved_worktree_is_repaired_not_rebuilt(repo: Repo) -> None:
     its ignored files survive."""
     a, b = repo.root / "A", repo.root / "B"
     assert repo.setup(BRANCH, a).returncode == 0
+    (a / BRANCH / "config").mkdir()
     (a / BRANCH / "config" / "local.yaml").write_text("mine\n")  # ignored: config/
     b.mkdir()
     (a / BRANCH).rename(b / BRANCH)
@@ -454,6 +432,7 @@ def test_a_moved_worktree_with_relative_paths_is_repaired(repo: Repo, deeper: bo
     gitfile = (a / BRANCH / ".git").read_text()
     if "gitdir: /" in gitfile:
         pytest.skip("git older than 2.48 writes absolute paths")
+    (a / BRANCH / "config").mkdir()
     (a / BRANCH / "config" / "local.yaml").write_text("mine\n")
     b.mkdir(parents=True)
     (a / BRANCH).rename(b / BRANCH)
@@ -543,3 +522,120 @@ def test_no_warning_on_a_branch_with_work_on_an_up_to_date_base(repo: Repo) -> N
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
     assert "diverged" not in res.stdout
+
+
+# --------------------------------------------------------------------------- #
+# QS-579 — the project's worktree step
+# --------------------------------------------------------------------------- #
+
+
+def _recording_step(repo: Repo, status: int = 0, extra: str = "") -> tuple[Path, Path]:
+    """An executable step outside the clone: it appends to its log its directory, its arguments and the task
+    branches origin holds when it runs, runs ``extra``, prints a line on each stream, and exits ``status``."""
+    log = repo.root / "step.log"
+    body = (
+        "#!/bin/sh\n"
+        f'printf "%s|%s|%s|%s\\n" "$PWD" "$1" "$2" "$(git ls-remote --heads origin | wc -l | tr -d " ")" >> "{log}"\n'
+        f"{extra}\n"
+        "echo 'the step says out'\n"
+        "echo 'the step says err' >&2\n"
+        f"exit {status}\n"
+    )
+    return write_step(repo.root, f"steps/step-{status}.sh", body), log
+
+
+def _runs(log: Path) -> list[list[str]]:
+    return [line.split("|") for line in log.read_text().splitlines()] if log.exists() else []
+
+
+def test_the_step_runs_once_in_the_worktree_before_the_push(repo: Repo) -> None:
+    """AC-4: once, with the main checkout and the worktree, in the worktree, before the push; its output on the
+    script's stderr."""
+    step, log = _recording_step(repo)
+    res = repo.setup(BRANCH, step=step)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = repo.worktrees / BRANCH
+    main_dir = repo.git("worktree", "list", "--porcelain").stdout.splitlines()[0].removeprefix("worktree ")
+    ((cwd, given_main, given_wt, heads),) = _runs(log)
+    assert Path(cwd).resolve() == wt.resolve()
+    assert given_main == main_dir
+    assert given_wt == str(wt)
+    assert heads == "1"  # the base alone: the task branch is pushed after the step
+    assert BRANCH in origin_heads(repo)
+    for line in ("the step says out", "the step says err"):
+        assert line in res.stderr.splitlines()
+        assert line not in res.stdout
+    assert res.stdout.splitlines()[-1] == f"To start working: cd {wt}"
+
+
+def test_the_step_does_not_run_on_a_worktree_already_set_up(repo: Repo) -> None:
+    step, log = _recording_step(repo)
+    assert repo.setup(BRANCH, step=step).returncode == 0
+    again = repo.setup(BRANCH, step=step)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert "already set up" in again.stdout
+    assert len(_runs(log)) == 1
+
+
+@pytest.mark.parametrize("case", ["new-branch", "tracked-branch", "unignored-file"])
+def test_a_failing_step_fails_the_setup_and_the_next_one_runs_it_again(repo: Repo, case: str) -> None:
+    """AC-4, D4: exit 1, the error line on stderr, nothing pushed, the worktree removed and its branch kept; the
+    next setup creates the worktree again and runs the step. Review F-001: on a branch that already tracks
+    ``origin/<branch>``, which the early return would otherwise keep; F-002: after a step that wrote a file git
+    does not ignore, which the cleanliness check would otherwise refuse."""
+    wt = repo.worktrees / BRANCH
+    passing, log = _recording_step(repo)
+    if case == "tracked-branch":
+        assert repo.setup(BRANCH, step=passing).returncode == 0
+        shutil.rmtree(wt)
+    extra = 'touch "$2/generated.txt"' if case == "unignored-file" else ""
+    failing, _ = _recording_step(repo, status=3, extra=extra)
+    tip = repo.git("rev-parse", BRANCH, check=False).stdout.strip()
+    res = repo.setup(BRANCH, step=failing)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert f"Error: the project's worktree step failed (exit 3): {failing}" in res.stderr.splitlines()
+    assert "the step says out" in res.stderr.splitlines()
+    assert (BRANCH in origin_heads(repo)) is (case == "tracked-branch")
+    assert not wt.exists()
+    assert _listed(repo, BRANCH) == []
+    if case == "tracked-branch":
+        assert repo.git("rev-parse", BRANCH).stdout.strip() == tip
+
+    runs = len(_runs(log))
+    again = repo.setup(BRANCH, step=passing)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert "already set up" not in again.stdout
+    assert len(_runs(log)) == runs + 1
+    assert not (wt / "generated.txt").exists()
+    assert BRANCH in origin_heads(repo)
+    assert upstream(repo, wt) == f"origin/{BRANCH}"
+
+
+def test_a_worktree_the_failed_step_cannot_remove_is_said(repo: Repo) -> None:
+    """D4: when the worktree a failed step leaves cannot be removed (here a step that locks it), the script says so
+    on stderr and still exits 1."""
+    failing, _ = _recording_step(repo, status=3, extra='git -C "$2" worktree lock "$2"')
+    res = repo.setup(BRANCH, step=failing)
+    assert res.returncode == 1, res.stdout + res.stderr
+    wt = repo.worktrees / BRANCH
+    assert f"Warning: could not remove the worktree {wt}; remove it before the next setup:" in res.stderr
+    assert f"Error: the project's worktree step failed (exit 3): {failing}" in res.stderr.splitlines()
+
+
+@pytest.mark.parametrize("case", ["relative", "missing", "not-executable", "a-directory", "empty"])
+def test_a_bad_step_is_a_usage_error(repo: Repo, case: str) -> None:
+    """AC-4: the fourth argument is an absolute path to an executable file; nothing is created otherwise."""
+    plain = write_step(repo.root, "plain.sh", mode=0o644)
+    step = {
+        "relative": "steps/step.sh",
+        "missing": str(repo.root / "missing.sh"),
+        "not-executable": str(plain),
+        "a-directory": str(repo.root),
+        "empty": "",
+    }[case]
+    res = repo.run(BRANCH, str(repo.worktrees), SAMPLE_BASE, step)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert res.stdout.startswith("Usage: "), res.stdout
+    assert "[<step>]" in res.stdout
+    assert not repo.worktrees.exists()
+    assert repo.git("worktree", "list", "--porcelain").stdout.count("worktree ") == 1

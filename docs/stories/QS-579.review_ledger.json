@@ -1,0 +1,434 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "6e98fa7112727b3aa589822fb3d3981300f0716a",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "2e8e80cc6ffaeee89d0019c5fa8a8b4d1e29050a",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/worktree-setup.sh:459-471",
+      "title": "A failed step on a branch already tracking origin/<branch> is never rerun",
+      "note": "Traced. `git worktree add` at l.453 reuses a branch that keeps its upstream. The step fails at l.471-473 and nothing else changes, so the next run takes the early return at l.331-334, and setup_task reports success with no step run. This breaks D4 and AC-4 ('the next setup rebuilds the worktree and runs the step again'). How to fix it depends on the C-2 decision: option (a), removing the worktree when the step fails, fixes both; option (b) needs its own fix here, for example dropping the upstream when the step fails.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:331",
+      "reproduces_when": "the local branch QS_<N> already tracks origin/QS_<N> (its worktree was deleted by hand, or removed, and /setup-task <N> is run again), and the worktree step exits non-zero on that setup. The next setup finds a tracked worktree on QS_<N> with @{u}=origin/QS_<N>, prints 'already set up' and exits 0 without running the step",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/worktree-setup.sh:474-482"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/worktree-setup.sh:459-471",
+      "title": "[discuss] A failed step that wrote an unignored file blocks the next setup",
+      "note": "Decision: (a) remove the worktree when the step fails, which also fixes C-1 but leaves nothing to inspect; or (b) keep the half-set-up worktree for inspection, and state in project-settings.md that a step leaves only gitignored files, with C-1 then fixed separately. Graded should-fix because quiet-solar's own step writes only gitignored files; the case needs another project's step.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/worktree-setup.sh:393",
+      "reproduces_when": "a worktree step that writes a file git does not ignore into the worktree (e.g. a .env or generated code), then exits non-zero; the next setup's `git status --porcelain` is not empty and the script refuses with 'has uncommitted changes ... Refusing to destructively recover'",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (a): remove the worktree when the step fails (also fixes F-001)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/worktree-setup.sh:475"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/release.py:110",
+      "title": "Steps run with no timeout and inherit stdin; a signal death reads exit -9",
+      "note": "Hypothetical: needs a step that prompts, hangs or is killed by a signal; quiet-solar's steps do none of these.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_worktree_setup.py",
+      "title": "[discuss] AC-3's 'no package link' clause has no test",
+      "note": "assert_not_seeded checks only venv, config/secrets.yaml, .mypy_cache and .testmondata, and the sample in tests/qs/_gitrepo.py:68-71 holds no untracked package. The behaviour is in place, since the script no longer links packages, but AC-3's package clause has no test. Decision: (1) add a test with a package path not written as a literal (derived from targets or the sample), so AC-10's trace rule holds; or (2) accept that the clause is covered by the code being gone.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_worktree_setup.py:63",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: add a test of AC-3's package clause with a package path not written as a literal"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_worktree_setup.py:71"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/release.py:98",
+      "title": "release.py reads base_branch without the task-branch-shape check every other reader applies",
+      "note": "Duplicates: scripts/qs/task_base.py:61-84. task_base.setting(main, names) and require_setting read base_branch with the check that refuses a base shaped like a task branch (_task_branch_problem). release.py calls project_settings.base_branch directly and skips that check. Read the base through task_base.setting(main_dir, task_names.require_names(main=main_dir)) and stop with task_names.stop(exc), which also prints the stderr line.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/release.py:98",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/release.py:103"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:248",
+      "title": "check_worktree_step hand-writes the settings stop the shared helper prints",
+      "note": "Duplicates: scripts/qs/task_names.py:244 stop(exc). It prints {error, detail} on stdout and 'error: bad project settings: <detail>' on stderr, and returns SystemExit(2). check_worktree_step (and release.main l.231-233) print the JSON and exit 2 by hand, without the stderr line. Use `raise task_names.stop(exc) from None` (`return task_names.stop(exc).code` in release.main); the main-only guard covers only require_names/require_setting, so it allows this. The neighbouring check_worktrees_dir (l.238-240) already had the same hand-written stop before this PR.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:253-255",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/setup_task.py:255"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/release.py:229",
+      "title": "release.main has two consecutive try blocks with the same ReleaseError handler",
+      "note": "Simpler: one try around read_project and prepare, with one `except SettingsError` (exit 2) and one `except ReleaseError` (exit 1). The exit codes stay the same because prepare raises no SettingsError: render_agents turns it into RenderError (render_agents.py:215-216), which render_agents_after_pull catches.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/release.py:229-241",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/release.py:234-241"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_release.py:102",
+      "title": "Leftover: _run's project parameter is never set by any caller",
+      "note": "Leftover: no test passes project=, so the keyword parameter `project: bool = True` and the `project and` half of the l.107 condition can go.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_release.py:102-108",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_release.py:104"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_setup_task.py:2402",
+      "title": "The executable-step test helper is written four times",
+      "note": "Duplicates: tests/qs/test_project_settings.py:860 _step(main, relative, mode) is identical to the new _write_step: mkdir parents, '#!/bin/sh\\nexit 0\\n', chmod 0o755. Variants of it are in test_release.py:79 _project and test_worktree_setup.py:514 _recording_step. Put one shared write_step(main, relative, body, mode) next to write_settings in tests/qs/conftest.py.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_setup_task.py:2402-2407",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/conftest.py:284"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/setup_task.py:666",
+      "title": "[discuss] Pre-existing: a failed setup's detail drops the script's stdout reason",
+      "note": "Pre-existing, made worse by D14's step output on stderr. Decision: fix it here or in a follow-up, and how: (a) setup_task gives both streams on a failure (D14 rejected this for every failure); or (b) the script writes its own error lines (divergence, HEAD check, push) to stderr.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/setup_task.py:666",
+      "reproduces_when": "a local branch QS_<N> left after its worktree was removed, another machine pushes to origin/QS_<N>, and /setup-task <N> is run again. The script refuses on stdout (worktree-setup.sh:598-605) after `git worktree add` has written to stderr, so the detail holds only git's 'Preparing worktree' line and the step's output",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
