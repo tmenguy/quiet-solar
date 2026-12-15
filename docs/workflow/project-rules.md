@@ -35,27 +35,30 @@ The method's rule: [rules.md](rules.md) "Tests".
 
 The method's rule: [rules.md](rules.md) "The quality gate".
 
-`scripts/qs/quality_gate.py` is the gate. Use the project interpreter
+`scripts/quality_gate.py` is the gate, behind the contract: the setting
+`verify` of `.qs/settings.json` names its runs, and the agents run them
+through `scripts/qs/verify.py`. Use the project interpreter
 (`venv/bin/python`, or `source venv/bin/activate`).
 
 ```bash
-python scripts/qs/quality_gate.py --quick tests/test_solver.py   # iterate on known tests
-python scripts/qs/quality_gate.py --impacted                     # before every commit
-python scripts/qs/quality_gate.py                                # only when the user asks
-pytest tests/test_solver.py::test_name -v                        # one test, to debug it
+python scripts/qs/verify.py --quick tests/test_solver.py   # iterate on known tests (the gate's --quick)
+python scripts/qs/verify.py --commit                       # before every commit (the lane check, doc drift, then --impacted)
+python scripts/qs/verify.py --full                         # only when the user asks (the gate's no-argument run)
+pytest tests/test_solver.py::test_name -v                  # one test, to debug it
 ```
 
 - `--quick <paths>` runs the named test files, directories or node ids,
   without coverage or lint. It is the TDD loop. A `tests/qs` path goes to
   the harness run on its own.
-- `--impacted` is the pre-commit gate. It runs the tests the change set
-  can affect, requires 100% coverage of the changed lines, and runs every
-  side check the change set calls for (ruff, mypy, translations, doc
-  drift, the harness tests, the lane check). A failed ruff, mypy,
-  translations or doc-drift check stops the run before any test.
-- The no-argument run is everything CI checks, on the whole tree; it
-  takes 10 to 15 minutes. CI runs it on every PR and is the authority on
-  whole-repo coverage.
+- `--commit` is the pre-commit run: the harness's lane check and doc
+  drift, then the gate's `--impacted`. `--impacted` runs the tests the
+  change set can affect, requires 100% coverage of the changed lines,
+  and runs every side check the change set calls for (ruff, mypy,
+  translations, the harness tests). A failed lane check, doc-drift,
+  ruff, mypy or translations check stops the run before any test.
+- `--full` is everything CI checks, on the whole tree; it takes 10 to 15
+  minutes. CI runs it on every PR and is the authority on whole-repo
+  coverage.
 - Raw `pytest` only with one `::` node id, to debug that test: it shows
   the whole traceback. A `tests/qs` node id needs `--confcutdir=tests/qs`,
   or the product conftest loads. No exception: a file or a directory,
@@ -63,7 +66,7 @@ pytest tests/test_solver.py::test_name -v                        # one test, to 
   test; raw `pytest` on them repeats the gate's work without its
   parallelism and settings.
 
-When `--impacted` fails, its output names the failing check and the
+When `--commit` fails, its output names the failing check and the
 command that reproduces it. Exit 3 means the test tooling is missing:
 `pip install -r requirements_test.txt`. Details: [quality-gate.md](quality-gate.md).
 
@@ -71,7 +74,10 @@ command that reproduces it. Exit 3 means the test tooling is missing:
 
 The method's rule: [rules.md](rules.md) "Doc maintenance".
 
-Quiet Solar's code docs are `docs/agents/`.
+Quiet Solar's code docs are `docs/agents/`. Their `covers:` entries on
+the product's tests (`tests/conftest.py`, `tests/factories.py`, …) are
+tracked like those on its code: a change to such a file updates its doc
+or adds a `Doc-OK` line.
 
 ## Product rules
 

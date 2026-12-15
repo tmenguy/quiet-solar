@@ -650,7 +650,8 @@ quiet-solar/
 │   ├── qs/                            # tests for dev-tooling (scripts/qs/, agents)
 │   └── utils/                         # test helpers (energy_validation, scenario_builders)
 │
-├── scripts/qs/                        # dev-pipeline scripts (quality_gate, context, ...)
+├── scripts/quality_gate.py            # the quality gate, run through scripts/qs/verify.py
+├── scripts/qs/                        # dev-pipeline scripts (verify, context, ...)
 └── .claude/                           # agent definitions + slash commands
 ```
 

@@ -28,8 +28,8 @@ What a run does, by the state it finds:
   default branch, the issue closed (QS-540 D13: GitHub's ``Fixes #N``
   closes it only on a merge into the default branch); what the merge
   unblocked (``what_next.py``); the main checkout fast-forwarded to
-  ``origin/<base>`` when it is on the PR's base, its agents rendered, its
-  testmon baseline refreshed; the remote branch deleted, the worktree
+  ``origin/<base>`` when it is on the PR's base, its agents rendered, the
+  project's after-merge step run there; the remote branch deleted, the worktree
   removed. A failed label or close is a warning that names the command to
   run by hand.
 - **no PR, or a PR closed unmerged** — the task is abandoned: the remote
@@ -40,13 +40,11 @@ The protected branches — ``main``, ``master``, the project's setting
 ``base_branch`` and, once a PR exists, its base — are never taken for a
 task branch nor deleted on origin.
 
-The baseline of main after a merge: when main's tree is identical to the
-worktree's, the worktree's ``.testmondata`` describes main and is copied
-there (``quality_gate.py --adopt-testmon``, which checks that it is usable
-and that no seed is running). Otherwise, or when the copy is refused, a
-seed is started on main, detached (``--seed-testmon --detached``): it
-builds beside the current baseline and replaces it at the end, so nobody
-waits for it.
+The project's after-merge step: the main checkout's own
+``verify.py --after-merge <worktree>``, run there with its interpreter,
+runs the command ``after_merge`` of the project's setting ``verify`` (a
+project's baseline refresh, for one); its last non-empty line is reported,
+nothing when it prints nothing, and a failure is a warning.
 
 The flags are the user's decisions, passed back on the next run:
 
@@ -481,49 +479,21 @@ def _render_main(task: Task, done: list[str]) -> None:
         )
 
 
-def _launch_detached(cmd: list[str], cwd: Path, log: Path) -> None:
-    """Start ``cmd`` in its own session, its output in ``log``; it outlives this process."""
-    with open(log, "w", encoding="utf-8") as out:
-        subprocess.Popen(
-            cmd, cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True
-        )
-
-
-def _tree(cwd: Path) -> str | None:
-    result = _git(cwd, "rev-parse", "HEAD^{tree}")
-    return result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else None
-
-
-def _refresh_baseline(task: Task, done: list[str]) -> None:
-    """Give main a testmon baseline for its new head: the worktree's when it fits, else a seed."""
-    gate = task.main_dir / "scripts" / "qs" / "quality_gate.py"
-    if not gate.is_file():
+def _after_merge(task: Task, done: list[str]) -> None:
+    """Run the project's after-merge step in the main checkout, with the worktree's path (QS-580 D3)."""
+    script = task.main_dir / "scripts" / "qs" / "verify.py"
+    if not script.is_file():
         return
-    python = _main_python(task)
-    source = task.work_dir / ".testmondata"
-    main_tree = _tree(task.main_dir)
-    if main_tree is None or main_tree != _tree(task.work_dir):
-        why = "the main checkout's tree is not the worktree's (something else was merged, or the worktree is not at the PR head)"
-    elif not source.is_file():
-        why = "the worktree has no testmon baseline"
-    else:
-        adopt = run([python, str(gate), "--adopt-testmon", str(source)], check=False, cwd=str(task.main_dir))
-        if adopt.returncode == 0:
-            done.append("Testmon baseline of main: copied from the worktree (main's tree is the worktree's).")
-            return
-        why = f"the worktree's baseline was not copied ({_last_line(adopt)})"
-    log = task.main_dir / ".testmondata.seed.log"
-    try:
-        _launch_detached([python, str(gate), "--seed-testmon", "--detached"], task.main_dir, log)
-    except OSError as exc:
-        done.append(
-            f"Warning: the testmon baseline of main was not refreshed: {why}, and the seed did not start ({exc})."
-        )
-        return
-    done.append(
-        f"Testmon baseline of main: {why}; a seed rebuilds it in the background (log: {log}). "
-        "The current baseline serves until it ends."
+    result = run(
+        [_main_python(task), str(script), "--after-merge", str(task.work_dir)], check=False, cwd=str(task.main_dir)
     )
+    if result.returncode != 0:
+        command = f"python scripts/qs/verify.py --after-merge {task.work_dir}"
+        done.append(f"Warning: the after-merge step failed ({_last_line(result)}): {command}, in the main checkout.")
+        return
+    lines = [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
+    if lines:
+        done.append(lines[-1])
 
 
 def _touches_product(task: Task, pr: dict[str, Any]) -> bool:
@@ -670,7 +640,7 @@ def after_merge(
     unblocked = _unblocked(task)
     if _update_main(task, base, done):
         _render_main(task, done)
-        _refresh_baseline(task, done)
+        _after_merge(task, done)
     # release.py ships the default base only.
     release = base == project_settings.DEFAULT_BASE_BRANCH and _touches_product(task, pr)
     try:

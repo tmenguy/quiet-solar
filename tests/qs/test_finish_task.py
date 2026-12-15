@@ -14,7 +14,6 @@ import json
 import os
 import subprocess
 import sys
-import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,15 +31,23 @@ PR = 7
 PR_URL = "https://github.com/tmenguy/quiet-solar/pull/7"
 KEYS = {"status", "message", "done", "run", "question", "answers", "failed", "pr", "pr_url", "close_session"}
 
-# What the main checkout's own scripts are replaced by: they record their call.
-GATE_STUB = """\
+# What the main checkout's own scripts are replaced by: they record their call. The verify stub stands for the
+# project's after-merge step (QS-580): two lines and a blank one, nothing (`.gate-silent`), or a failure
+# (`.gate-fails`).
+AFTER_MERGE_LINE = "Testmon baseline of main: copied from the worktree (main's tree is the worktree's)."
+FAILED_LINE = "Warning: the testmon baseline of main was not refreshed: the seed did not start (no such interpreter)."
+GATE_STUB = f"""\
 import json, pathlib, sys
 root = pathlib.Path(__file__).resolve().parents[2]
 with open(root / ".gate-calls", "a") as fh:
     fh.write(json.dumps(sys.argv[1:]) + "\\n")
-if (root / ".gate-refuses").exists():
-    print("[adopt-testmon] .testmondata left as it was: a seed is running here", file=sys.stderr)
+if (root / ".gate-fails").exists():
+    print({FAILED_LINE!r})
     sys.exit(1)
+if not (root / ".gate-silent").exists():
+    print("a first line")
+    print({AFTER_MERGE_LINE!r})
+    print()
 """
 RENDER_STUB = """\
 import json, pathlib, sys
@@ -132,7 +139,7 @@ def make_world(
     root = tmp_path.resolve()
     files = {
         ".gitignore": ".testmondata*\n*.log\n.gate-*\n.rendered\n",
-        "scripts/qs/quality_gate.py": GATE_STUB,
+        "scripts/qs/verify.py": GATE_STUB,
         "scripts/qs/render_agents.py": RENDER_STUB,
     }
     if settings is not None or settings_text is not None:
@@ -201,7 +208,6 @@ class FakeGh:
         self.retarget: str | None = None  # the base the PR is moved to on GitHub while the finish waits
         self.merged_head: str | None = None
         self.gh: list[list[str]] = []
-        self.launched: list[tuple[list[str], Path, Path]] = []
 
     # -- what the tests read ---------------------------------------------------
 
@@ -334,7 +340,6 @@ class Env:
     clock: Clock
     wall: dict[str, float]
     module: Any
-    launch: Callable[..., None]
     # QS-466: ``claude rm`` is faked: the ids it was given, and its answer per id (``None`` = removed).
     removed: list[str] = field(default_factory=list)
     rm_errors: dict[str, str] = field(default_factory=dict)
@@ -357,20 +362,17 @@ def make_env(world: World, monkeypatch: pytest.MonkeyPatch) -> Env:
     fake = FakeGh(world, utils.run)
     clock = Clock()
     wall = {"t": 1_000_000.0}
-    launch = finish_task._launch_detached
     monkeypatch.setattr(utils, "run", fake)
     monkeypatch.setattr(finish_task, "run", fake)
     monkeypatch.setattr(pr_ready, "_now", clock.now)
     monkeypatch.setattr(pr_ready, "_sleep", clock.sleep)
     monkeypatch.setattr(finish_task, "_now", lambda: wall["t"])
-    monkeypatch.setattr(finish_task, "_launch_detached", lambda cmd, cwd, log: fake.launched.append((cmd, cwd, log)))
     env = Env(
         world=world,
         gh=fake,
         clock=clock,
         wall=wall,
         module=finish_task,
-        launch=launch,
         real_remove_session=finish_task.claude_launcher.remove_session,
     )
     # QS-466: no test removes a real session, and none runs as the session that runs the tests.
@@ -401,7 +403,7 @@ def assert_untouched(env: Env) -> None:
     assert env.gh.state != "MERGED"
     assert env.world.work.is_dir()
     assert BRANCH in env.world.origin_heads()
-    assert env.world.gate_calls() == [] and env.gh.launched == []
+    assert env.world.gate_calls() == []
 
 
 def assert_cleaned(env: Env) -> None:
@@ -410,15 +412,6 @@ def assert_cleaned(env: Env) -> None:
     assert BRANCH not in env.world.origin_heads()
     assert BRANCH in env.world.git("branch", "--format=%(refname:short)").split()
     assert str(env.world.work) not in env.world.git("worktree", "list", "--porcelain")
-
-
-def seed_command(env: Env) -> tuple[list[str], Path, Path]:
-    gate = str(env.world.main / "scripts" / "qs" / "quality_gate.py")
-    return (
-        [sys.executable, gate, "--seed-testmon", "--detached"],
-        env.world.main,
-        env.world.main / ".testmondata.seed.log",
-    )
 
 
 # --------------------------------------------------------------------------- #
@@ -440,9 +433,9 @@ def test_green_pr_is_merged_and_everything_follows(env: Env, capsys) -> None:
     )
     assert (env.world.main / "feature.txt").is_file()
     assert json.loads((env.world.main / ".rendered").read_text()) == ["--work-dir", str(env.world.main)]
-    # Main's tree is the worktree's: the worktree's baseline is copied, no seed runs.
-    assert env.world.gate_calls() == [["--adopt-testmon", str(env.world.work / ".testmondata")]]
-    assert env.gh.launched == []
+    # Main's own after-merge step ran in it, with the worktree; its last line is reported.
+    assert env.world.gate_calls() == [["--after-merge", str(env.world.work)]]
+    assert AFTER_MERGE_LINE in out["done"]
     assert_cleaned(env)
     assert "What this merge unblocked" in out["message"]
     assert out["question"] is None and out["answers"] == [] and out["run"] is None
@@ -489,50 +482,43 @@ def test_the_work_dir_may_be_a_subdirectory_or_the_current_directory(env: Env, c
 # --------------------------------------------------------------------------- #
 
 
-def test_another_merge_in_between_means_a_seed(env: Env, capsys) -> None:
-    env.world.push_from_elsewhere(SAMPLE_BASE, "merged-by-someone-else.txt")
+def test_the_after_merge_step_runs_in_main_with_the_worktree(env: Env, capsys) -> None:
+    """QS-580 AC-10: main's own ``verify.py --after-merge <worktree>``, run in main; its last non-empty line only."""
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert env.world.gate_calls() == [["--after-merge", str(env.world.work)]]
+    assert AFTER_MERGE_LINE in out["done"]
+    assert "a first line" not in out["message"]
+
+
+def test_a_step_that_prints_nothing_adds_no_line(env: Env, capsys) -> None:
+    """A project with no ``after_merge``: ``verify.py`` prints nothing, and the finish reports nothing."""
+    (env.world.main / ".gate-silent").touch()
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert env.world.gate_calls() == [["--after-merge", str(env.world.work)]]
+    assert not [line for line in out["done"] if "after-merge" in line or "baseline" in line]
+
+
+def test_a_failed_step_is_a_warning_that_names_the_command(env: Env, capsys) -> None:
+    (env.world.main / ".gate-fails").touch()
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    [warning] = [line for line in out["done"] if "after-merge" in line]
+    assert warning.startswith("Warning: ")
+    assert f"python scripts/qs/verify.py --after-merge {env.world.work}" in warning
+    assert FAILED_LINE in warning
+    assert_cleaned(env)
+
+
+def test_a_main_checkout_without_verify_runs_no_step(env: Env, capsys) -> None:
+    script = env.world.work / "scripts" / "qs" / "verify.py"
+    env.world.git("rm", "-q", str(script), cwd=env.world.work)
+    env.world.git("commit", "-q", "-m", "no verify.py", cwd=env.world.work)
+    env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
     out = finish(env, capsys)
     assert out["status"] == "done"
     assert env.world.gate_calls() == []
-    assert env.gh.launched == [seed_command(env)]
-    assert "a seed rebuilds it in the background" in out["message"]
-
-
-def test_a_refused_copy_falls_back_to_a_seed(env: Env, capsys) -> None:
-    (env.world.main / ".gate-refuses").touch()
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    assert env.world.gate_calls() == [["--adopt-testmon", str(env.world.work / ".testmondata")]]
-    assert env.gh.launched == [seed_command(env)]
-    assert "a seed is running here" in out["message"]
-
-
-def test_a_worktree_without_baseline_means_a_seed(env: Env, capsys) -> None:
-    (env.world.work / ".testmondata").unlink()
-    finish(env, capsys)
-    assert env.world.gate_calls() == []
-    assert env.gh.launched == [seed_command(env)]
-
-
-def test_a_worktree_behind_the_pr_head_means_a_seed(env: Env, capsys) -> None:
-    """Its baseline describes an older tree than the one that was merged."""
-    env.world.push_from_elsewhere(BRANCH, "pushed-by-the-implement-session.txt")
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    assert env.world.gate_calls() == []
-    assert env.gh.launched == [seed_command(env)]
-
-
-def test_a_seed_that_cannot_start_is_a_warning(env: Env, capsys, monkeypatch) -> None:
-    (env.world.work / ".testmondata").unlink()
-
-    def no_start(*_a: object) -> None:
-        raise OSError("no such interpreter")
-
-    monkeypatch.setattr(env.module, "_launch_detached", no_start)
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    assert "the seed did not start (no such interpreter)" in out["message"]
     assert_cleaned(env)
 
 
@@ -543,7 +529,7 @@ def test_a_main_checkout_on_another_branch_is_left_alone(env: Env, capsys) -> No
     assert "the main checkout is on 'side'" in out["message"]
     assert env.world.git("branch", "--show-current") == "side"
     assert not (env.world.main / ".rendered").exists()
-    assert env.world.gate_calls() == [] and env.gh.launched == []
+    assert env.world.gate_calls() == []
     assert_cleaned(env)
 
 
@@ -556,15 +542,6 @@ def test_a_failed_render_is_a_warning(env: Env, capsys) -> None:
     assert out["status"] == "done"
     assert "the agents could not be rendered on main (error: no model policy row)" in out["message"]
     assert_cleaned(env)
-
-
-def test_launch_detached_starts_a_process_that_writes_its_log(env: Env, tmp_path: Path) -> None:
-    log = tmp_path / "seed.log"
-    env.launch([sys.executable, "-c", "import os; print('sid', os.getsid(0) == os.getpid())"], tmp_path, log)
-    deadline = time.monotonic() + 20
-    while "sid" not in log.read_text() and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert log.read_text().strip() == "sid True"
 
 
 # --------------------------------------------------------------------------- #
@@ -721,7 +698,7 @@ def test_a_refused_merge_blocks_and_removes_nothing(env: Env, capsys) -> None:
     assert "GitHub refused to merge PR #7: GraphQL: Pull request is not mergeable" in out["message"]
     assert len(env.gh.calls("pr", "merge")) == 1
     assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
-    assert env.world.gate_calls() == [] and env.gh.launched == []
+    assert env.world.gate_calls() == []
 
 
 def test_a_merge_refused_because_already_merged_is_cleaned_up(env: Env, capsys) -> None:
@@ -753,7 +730,7 @@ def test_an_already_merged_pr_is_cleaned_up_without_a_merge(env: Env, capsys) ->
     out = finish(env, capsys)
     assert out["status"] == "done"
     assert env.gh.calls("pr", "merge") == [] and env.gh.calls("pr", "checks") == []
-    assert env.world.gate_calls() == [["--adopt-testmon", str(env.world.work / ".testmondata")]]
+    assert env.world.gate_calls() == [["--after-merge", str(env.world.work)]]
     assert_cleaned(env)
 
 
@@ -804,7 +781,7 @@ def test_no_pr_and_a_clean_worktree_is_removed_at_once(env: Env, capsys) -> None
     assert out["status"] == "done"
     assert out["pr"] is None
     assert [cmd[1:3] for cmd in env.gh.gh] == [["pr", "list"]]
-    assert env.world.gate_calls() == [] and env.gh.launched == []
+    assert env.world.gate_calls() == []
     assert not (env.world.main / ".rendered").exists()
     assert_cleaned(env)
 
@@ -836,7 +813,7 @@ def test_a_pr_closed_unmerged_is_a_question(env: Env, capsys) -> None:
     out = finish(env, capsys, "--cleanup-closed-pr")
     assert out["status"] == "done"
     assert env.gh.calls("pr", "merge") == []
-    assert env.world.gate_calls() == [] and env.gh.launched == []
+    assert env.world.gate_calls() == []
     assert_cleaned(env)
 
 

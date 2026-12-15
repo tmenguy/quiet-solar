@@ -1,4 +1,8 @@
-"""The workflow YAML: the issue-triage keyword table, and that CI's checks are jobs of the quality gate."""
+"""The workflow YAML: the issue-triage keyword table, and the harness's checks in CI.
+
+The tests of the project's gate jobs (``--ci <job>``, the shard matrix) are
+the project's: ``tests/test_quality_gate.py`` (QS-580).
+"""
 
 from __future__ import annotations
 
@@ -12,6 +16,8 @@ from tests.qs._paths import PROJECT_ROOT
 pytestmark = pytest.mark.project_check
 
 WORKFLOWS = PROJECT_ROOT / ".github" / "workflows"
+# The harness's entry point: the Lane Check job's two checks, and the release's full run (QS-580).
+_VERIFY = "python scripts/qs/verify.py"
 
 
 def _load(name: str) -> dict:
@@ -78,8 +84,8 @@ def test_lane_check_job_spec() -> None:
     assert checkout["with"]["fetch-depth"] == 0
 
     # Review-fix #01 must-fix: the job must pin the SAME interpreter as
-    # every other job — ubuntu-latest's system Python is 3.12 and
-    # quality_gate.py uses 3.14-only syntax, so without this step the
+    # every other job — ubuntu-latest's system Python is 3.12 and the
+    # harness's scripts use 3.14-only syntax, so without this step the
     # fail-closed job blocks every PR with a SyntaxError.
     setup_python = next(s for s in job["steps"] if "setup-python" in s.get("uses", ""))
     assert setup_python["with"]["python-version"] == "3.14"
@@ -87,7 +93,7 @@ def test_lane_check_job_spec() -> None:
     run_step = next(s for s in job["steps"] if "run" in s)
     # `gh` reads GH_TOKEN; preinstalled on ubuntu-latest, no install step.
     assert run_step["env"]["GH_TOKEN"] == "${{ github.token }}"
-    assert "quality_gate.py --lane-check" in run_step["run"]
+    assert run_step["run"].startswith(f"{_VERIFY} --lane-check")
     # Detached-HEAD fallback (review N-1): a pull_request checkout has an
     # empty `git branch --show-current`; GITHUB_HEAD_REF is the PR's
     # source branch on every pull_request event. Review-fix #01 must-fix:
@@ -111,7 +117,8 @@ def test_other_pr_quality_jobs_keep_read_only_tokens() -> None:
 
 def test_doc_drift_runs_in_the_job_that_has_the_full_history() -> None:
     job = _load("pr-quality.yml")["jobs"]["lane-check"]
-    step = next(s for s in job["steps"] if "--ci doc-drift" in s.get("run", ""))
+    step = next(s for s in job["steps"] if "--doc-drift" in s.get("run", ""))
+    assert step["run"].startswith(f"{_VERIFY} --doc-drift")
     # The task branch reaches the shell through an env var, like the lane check's.
     assert step["env"]["HEAD_REF"] == "${{ github.head_ref }}"
     assert '--branch "$HEAD_REF"' in step["run"]
@@ -125,75 +132,17 @@ def test_doc_drift_runs_in_the_job_that_has_the_full_history() -> None:
 
 
 # ---------------------------------------------------------------------------
-# CI's checks are jobs of the quality gate
+# The release runs the project's full run through the contract
 # ---------------------------------------------------------------------------
-
-_GATE = "python scripts/qs/quality_gate.py"
-_GATE_CALL_RE = re.compile(r"python scripts/qs/quality_gate\.py(?: --ci ([a-z-]+))?")
 
 
 def _runs(job: dict) -> list[str]:
     return [step["run"] for step in job["steps"] if "run" in step]
 
 
-def _gate_jobs(job: dict) -> list[str]:
-    """The `--ci <job>` names a workflow job passes to the gate."""
-    return [m.group(1) for run in _runs(job) for m in _GATE_CALL_RE.finditer(run) if m.group(1)]
-
-
-@pytest.mark.parametrize(
-    ("workflow_job", "gate_jobs"),
-    [
-        ("lint", ["lint"]),
-        ("typecheck", ["typecheck"]),
-        ("test-shard", ["shard"]),
-        ("harness", ["harness"]),
-        ("test", ["aggregate"]),
-        ("lane-check", ["doc-drift"]),
-    ],
-)
-def test_each_pr_check_is_a_job_of_the_gate(workflow_job: str, gate_jobs: list[str]) -> None:
-    import quality_gate  # type: ignore[import-not-found]
-
-    assert _gate_jobs(_load("pr-quality.yml")["jobs"][workflow_job]) == gate_jobs
-    assert set(gate_jobs) <= set(quality_gate.CI_JOBS)
-
-
-def test_every_gate_job_is_run_by_the_pr_workflow() -> None:
-    import quality_gate  # type: ignore[import-not-found]
-
-    doc = _load("pr-quality.yml")
-    called = {name for job in doc["jobs"].values() for name in _gate_jobs(job)}
-    assert called == set(quality_gate.CI_JOBS)
-
-
-@pytest.mark.parametrize("workflow", ["pr-quality.yml", "release.yml"])
-def test_workflows_run_no_test_or_lint_command_of_their_own(workflow: str) -> None:
-    """The commands live in the gate: a tool called from YAML is a second implementation."""
-    tools = re.compile(r"(?<![\w./-])(pytest|ruff|mypy|coverage (?:combine|report))\b")
-    direct = [
-        f"{name}: {run.strip()}"
-        for name, job in _load(workflow)["jobs"].items()
-        for run in _runs(job)
-        if tools.search(run) and _GATE not in run
-    ]
-    assert not direct, "\n".join(direct)
-
-
-def test_release_runs_the_gate_with_no_argument() -> None:
+def test_the_release_runs_the_full_run_of_the_contract() -> None:
     job = _load("release.yml")["jobs"]["quality-gate"]
-    assert _GATE in [run.strip() for run in _runs(job)]
-
-
-def test_shard_matrix_matches_the_gate() -> None:
-    """The matrix, the job's display name and the gate agree on the number of shards."""
-    import quality_gate  # type: ignore[import-not-found]
-
-    job = _load("pr-quality.yml")["jobs"]["test-shard"]
-    assert job["strategy"]["matrix"]["shard"] == list(range(1, quality_gate.CI_SPLITS + 1))
-    assert job["name"].endswith(f"/{quality_gate.CI_SPLITS}")
-    run = next(run for run in _runs(job) if "--ci shard" in run)
-    assert "--shard ${{ matrix.shard }}" in run
+    assert f"{_VERIFY} --full" in [run.strip() for run in _runs(job)]
 
 
 def test_shard_artifacts_reach_the_aggregate_job() -> None:
@@ -235,7 +184,6 @@ def test_the_harness_job_always_runs() -> None:
     trigger = workflow.get("on", workflow.get(True))
     assert not {"paths", "paths-ignore"} & set(trigger["pull_request"])
     assert job["timeout-minutes"] == workflow["jobs"]["test-shard"]["timeout-minutes"]
-    assert [run.strip() for run in _runs(job)][-1] == f"{_GATE} --ci harness"
     install = [run for run in _runs(job) if "pip install" in run]
     assert install == [run for run in _runs(workflow["jobs"]["test-shard"]) if "pip install" in run]
 
@@ -262,7 +210,7 @@ def test_jobs_that_install_packages_drop_their_credentials(job_name: str) -> Non
         assert step["with"]["persist-credentials"] is False
 
 
-def test_the_quality_gate_runs_on_prs_to_every_branch() -> None:
+def test_the_pr_checks_run_on_prs_to_every_branch() -> None:
     """QS-540 AC-9: no ``branches`` filter, the event types kept."""
     trigger = _load("pr-quality.yml")[True]["pull_request"]  # YAML 1.1 reads the key `on` as true
     assert trigger == {"types": ["opened", "synchronize", "reopened"]}

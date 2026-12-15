@@ -22,16 +22,39 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from tests.qs.conftest import write_settings
-
-# Add scripts/qs to path so we can import quality_gate
-SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts" / "qs"
+# The gate is scripts/quality_gate.py; the harness's modules it imports are under scripts/qs (QS-580).
+SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
+HARNESS_DIR = SCRIPTS_DIR / "qs"
+sys.path.insert(0, str(HARNESS_DIR))
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+import change_set
 import quality_gate
 import targets
 
 QG_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "quality_gate"
+
+# The harness's modules the gate imports, directly or through one another: a copied gate needs them beside it.
+_GATE_HARNESS_MODULES = (
+    "change_set.py",
+    "gate_helpers.py",
+    "targets.py",
+    "project_settings.py",
+    "task_base.py",
+    "task_names.py",
+    "utils.py",
+)
+
+
+def _copy_gate(root: Path) -> Path:
+    """Copy the gate to `<root>/scripts/` and the harness's modules it imports to `<root>/scripts/qs/`; return the
+    copied gate."""
+    (root / "scripts" / "qs").mkdir(parents=True, exist_ok=True)
+    gate = root / "scripts" / "quality_gate.py"
+    shutil.copy2(SCRIPTS_DIR / "quality_gate.py", gate)
+    for name in _GATE_HARNESS_MODULES:
+        shutil.copy2(HARNESS_DIR / name, root / "scripts" / "qs" / name)
+    return gate
 
 
 # --- Helpers ---
@@ -39,28 +62,14 @@ QG_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "quality_gate"
 
 _DEFAULT_EARLY_EXIT_PATHS = ["custom_components/quiet_solar/home_model/load.py"]
 
-# QS-332: the REAL issue resolver, captured at import time — the autouse
-# `_lane_check_isolated` fixture below patches the module attribute for
-# every test, so `TestResolveLaneIssue` calls this reference instead.
-_REAL_RESOLVE_LANE_ISSUE = quality_gate._resolve_lane_issue
-
 
 @pytest.fixture(autouse=True)
-def _lane_check_isolated(tmp_path_factory: pytest.TempPathFactory):
-    """QS-332 existing-test audit: keep every test in this module
-    network-free. The lane check `check_impacted()` and `main()` now run
-    would otherwise resolve THIS repo's real `QS_<N>` branch and issue a
-    real `gh issue view` (or write the real label cache). Stub the issue
-    resolution to "not a task branch" (silent skip) by default; lane
-    tests re-patch `_resolve_lane_issue` inside their own bodies (a
-    nested `patch.object` cleanly overrides this one). The cache file is
-    pointed at a tmp dir so no test touches the repo's real
-    `.lane_check_cache`.
-    """
+def _labels_isolated(tmp_path_factory: pytest.TempPathFactory):
+    """No test reads a real issue's labels nor writes the checkout's label cache (`change_set`, QS-580)."""
     root = tmp_path_factory.mktemp("lane")
     with (
-        patch.object(quality_gate, "_resolve_lane_issue", return_value=None),
-        patch.object(quality_gate, "LANE_CACHE_FILE", root / ".lane_check_cache"),
+        patch.object(change_set, "task_issue", return_value=None),
+        patch.object(change_set, "LABEL_CACHE_FILE", root / ".lane_check_cache"),
     ):
         yield
 
@@ -69,7 +78,6 @@ def _lane_check_isolated(tmp_path_factory: pytest.TempPathFactory):
 # `_cheap_checks_isolated` fixture below stubs the module attribute for every
 # test, so `TestImpactedCheapChecks` calls (or re-patches with) this reference.
 _REAL_IMPACTED_CHEAP_CHECKS = quality_gate._impacted_cheap_checks
-_REAL_IMPACTED_DOC_DRIFT = quality_gate._impacted_doc_drift
 _REAL_IMPACTED_EXTRA_TESTS = quality_gate._impacted_extra_tests
 # QS-547 R4-22: no `check_impacted` test starts a real harness run, nor reads the developer's real seed marker.
 _REAL_IMPACTED_HARNESS = quality_gate._impacted_harness
@@ -85,7 +93,6 @@ def _cheap_checks_isolated():
     """
     with (
         patch.object(quality_gate, "_impacted_cheap_checks", return_value=[]),
-        patch.object(quality_gate, "_impacted_doc_drift", return_value=[]),
         patch.object(quality_gate, "_impacted_extra_tests", return_value=[]),
         patch.object(quality_gate, "_impacted_harness", return_value=[]),
     ):
@@ -94,19 +101,18 @@ def _cheap_checks_isolated():
 
 _REAL_GATE_JOURNAL = quality_gate._gate_journal
 
-# QS-540: the REAL base resolution, captured at import time — the autouse `_gate_base_isolated` fixture below pins
-# the module attribute to `main`, so `TestGateBase` calls this reference instead.
-_REAL_GATE_BASE = quality_gate._gate_base
-
 
 @pytest.fixture(autouse=True)
 def _gate_base_isolated(monkeypatch: pytest.MonkeyPatch):
     """QS-540 D15: every test runs on the base `main`, whatever the environment (`GITHUB_BASE_REF` set by CI or by
-    hand) and the checkout's branch say; the memos of the base and of the issue's labels start empty."""
+    hand) and the checkout's branch say; the memos of the base and of the issue's labels start empty. The base and
+    the change set are the harness's (`change_set`, QS-580): its git calls go through the gate's `_run`, so that a
+    test that patches `_run` answers them too."""
     monkeypatch.delenv("GITHUB_BASE_REF", raising=False)
-    monkeypatch.setattr(quality_gate, "_GATE_BASE", None)
-    monkeypatch.setattr(quality_gate, "_LANE_LABELS", {})
-    monkeypatch.setattr(quality_gate, "_gate_base", lambda: "main")
+    monkeypatch.setattr(change_set, "_GATE_BASE", None)
+    monkeypatch.setattr(change_set, "_LABELS", {})
+    monkeypatch.setattr(change_set, "gate_base", lambda: "main")
+    monkeypatch.setattr(change_set, "run", lambda *a, **k: quality_gate._run(*a, **k))
 
 
 @pytest.fixture(autouse=True)
@@ -149,7 +155,7 @@ def _patch_early_exit(paths: list[str] | None | object = _KEEP_PY):
     does NOT fire.
     """
     resolved = _DEFAULT_EARLY_EXIT_PATHS if paths is _KEEP_PY else paths
-    return patch.object(quality_gate, "_change_set", return_value=resolved)
+    return patch.object(change_set, "paths", return_value=resolved)
 
 
 # --- result output ---
@@ -1349,46 +1355,6 @@ class TestImpactedToolingAvailable:
         assert "diff_cover" in cmd[-1] and "testmon" in cmd[-1]
 
 
-class TestIsCi:
-    """`_is_ci` recognizes the `CI` env var and the GitHub Actions provider var."""
-
-    @pytest.mark.parametrize(
-        ("value", "expected"),
-        [
-            ("true", True),
-            ("1", True),
-            ("TRUE", True),
-            ("  true ", True),
-            # review-fix N3: broaden the truthy set beyond {1, true}.
-            ("yes", True),
-            ("on", True),
-            # review-fix NH4: single-letter spellings some providers emit.
-            ("y", True),
-            ("t", True),
-            ("T", True),
-            ("false", False),
-            ("0", False),
-            ("n", False),
-            ("", False),
-        ],
-    )
-    def test_ci_env(self, value: str, expected: bool, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-        monkeypatch.setenv("CI", value)
-        assert quality_gate._is_ci() is expected
-
-    def test_ci_unset_is_false(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("CI", raising=False)
-        monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-        assert quality_gate._is_ci() is False
-
-    def test_github_actions_provider_var_honored(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """review-fix N3: GitHub Actions sets GITHUB_ACTIONS=true even if CI is unset."""
-        monkeypatch.delenv("CI", raising=False)
-        monkeypatch.setenv("GITHUB_ACTIONS", "true")
-        assert quality_gate._is_ci() is True
-
-
 class TestResolveDiffBase:
     """`_resolve_diff_base` walks origin/main → main → upstream merge-base."""
 
@@ -2353,392 +2319,6 @@ class TestCheckImpacted:
         mock_reset.assert_not_called()
 
 
-class TestChangeSet:
-    """`_change_set` against REAL git.
-
-    With `untracked=True` it must return a genuine SUPERSET of the paths
-    diff-cover would consider, or the non-`.py` early exit becomes a false
-    PASS. It is exercised against throwaway repos rather than mocks because
-    the claim under test is about git's diff semantics, not about our
-    control flow. It resolves the base itself, so one patch of `_change_set`
-    silences every git call of a `check_impacted` test.
-    """
-
-    @staticmethod
-    def _git(repo: Path, *args: str) -> str:
-        return subprocess.run(["git", *args], cwd=str(repo), check=True, capture_output=True, text=True).stdout
-
-    @pytest.fixture
-    def repo(self, tmp_path: Path) -> Path:
-        """A repo on branch `feature`, forked from `main`, with one doc edit."""
-        repo = tmp_path / "repo"
-        (repo / "docs").mkdir(parents=True)
-        (repo / "docs" / "a.md").write_text("base\n")
-        (repo / "mod.py").write_text("A = 1\n")
-        self._git(repo, "init", "-q", "-b", "main")
-        self._git(repo, "config", "user.email", "t@t.co")
-        self._git(repo, "config", "user.name", "t")
-        self._git(repo, "add", "-A")
-        self._git(repo, "commit", "-qm", "base")
-        self._git(repo, "checkout", "-qb", "feature")
-        (repo / "docs" / "a.md").write_text("edited\n")
-        return repo
-
-    def _paths(self, repo: Path) -> list[str] | None:
-        with patch.object(quality_gate, "REPO_ROOT", repo):
-            return quality_gate._change_set(untracked=True)
-
-    @staticmethod
-    def _has_py(paths: list[str] | None) -> bool:
-        assert paths is not None
-        return any(p.endswith(".py") for p in paths)
-
-    def test_doc_only_change_has_no_python(self, repo: Path) -> None:
-        paths = self._paths(repo)
-        assert paths == ["docs/a.md"], paths
-
-    def test_untracked_py_defeats_the_exit(self, repo: Path) -> None:
-        (repo / "brand_new.py").write_text("def f():\n    return 1\n")
-        assert self._has_py(self._paths(repo))
-
-    def test_staged_only_py_defeats_the_exit(self, repo: Path) -> None:
-        (repo / "mod.py").write_text("A = 2\n")
-        self._git(repo, "add", "mod.py")
-        assert self._has_py(self._paths(repo))
-
-    def test_unstaged_only_py_defeats_the_exit(self, repo: Path) -> None:
-        (repo / "mod.py").write_text("A = 2\n")
-        assert self._has_py(self._paths(repo))
-
-    def test_committed_only_py_defeats_the_exit(self, repo: Path) -> None:
-        (repo / "mod.py").write_text("A = 2\n")
-        self._git(repo, "add", "-A")
-        self._git(repo, "commit", "-qm", "code")
-        assert self._has_py(self._paths(repo))
-
-    def test_deleted_py_defeats_the_exit(self, repo: Path) -> None:
-        self._git(repo, "rm", "-q", "mod.py")
-        assert self._has_py(self._paths(repo))
-
-    def test_py_matching_mains_content_defeats_the_exit(self, repo: Path) -> None:
-        """The merge-base case — the false-PASS hole a two-dot diff would open.
-
-        The branch changes `mod.py`, and main independently lands the SAME
-        content (cherry-pick / squash-merge already merged). `git diff
-        <main-tip>` sees identical content and lists nothing, while diff-cover's
-        three-dot `main...HEAD` range DOES score those lines.
-        """
-        (repo / "mod.py").write_text("A = 2\n")
-        self._git(repo, "add", "-A")
-        self._git(repo, "commit", "-qm", "feature change")
-        self._git(repo, "checkout", "-q", "main")
-        (repo / "mod.py").write_text("A = 2\n")
-        self._git(repo, "add", "-A")
-        self._git(repo, "commit", "-qm", "same content on main")
-        self._git(repo, "checkout", "-q", "feature")
-
-        # Contrast: the rejected two-dot form is blind to the .py here.
-        assert "mod.py" not in self._git(repo, "diff", "--name-only", "main")
-        # The three-dot range diff-cover uses is NOT blind.
-        assert "mod.py" in self._git(repo, "diff", "--name-only", "main...HEAD")
-        # So neither is our merge-base-based helper.
-        assert self._has_py(self._paths(repo))
-
-    def test_branch_behind_main_still_early_exits(self, repo: Path) -> None:
-        """The other hole a two-dot diff would open: main's OWN `.py` commits
-        would appear in `git diff main`, so a branch even slightly behind main
-        could never early-exit — the feature would be dead on arrival."""
-        self._git(repo, "add", "-A")
-        self._git(repo, "commit", "-qm", "doc edit")
-        self._git(repo, "checkout", "-q", "main")
-        (repo / "other.py").write_text("B = 1\n")
-        self._git(repo, "add", "-A")
-        self._git(repo, "commit", "-qm", "main advances")
-        self._git(repo, "checkout", "-q", "feature")
-
-        # Contrast: two-dot drags in main's own new .py.
-        assert "other.py" in self._git(repo, "diff", "--name-only", "main")
-        # Merge-base scoping keeps the change set ours alone.
-        assert self._paths(repo) == ["docs/a.md"]
-
-    # --- Core.quotePath must not fail the exit OPEN ---
-
-    NON_ASCII_PY = "tests/test_données.py"
-
-    def test_non_ascii_tracked_py_defeats_the_exit(self, repo: Path) -> None:
-        """`core.quotePath` defaults to TRUE, so `git diff --name-only` emits
-        `"tests/test_donn\\303\\251es.py"` — C-quoted, WITH surrounding double
-        quotes. That string does not end in `.py`, so the only Python file in
-        the change set became invisible and the gate returned 0 having run
-        NOTHING: a silent fail-OPEN in the one function whose contract is
-        fail-closed. NUL-delimited output removes the whole quoting class.
-        """
-        (repo / "tests").mkdir()
-        (repo / self.NON_ASCII_PY).write_text("def f():\n    return 1\n")
-        self._git(repo, "add", "-A")
-        self._git(repo, "commit", "-qm", "non-ascii py")
-        paths = self._paths(repo)
-        assert paths is not None
-        assert self.NON_ASCII_PY in paths, paths
-        assert not any(p.startswith('"') for p in paths), f"C-quoted path leaked: {paths!r}"
-        assert self._has_py(paths)
-
-    def test_non_ascii_untracked_py_defeats_the_exit(self, repo: Path) -> None:
-        """`git ls-files --others` quotes too, so the untracked half needs `-z`
-        just as much as the diff half."""
-        (repo / "tests").mkdir()
-        (repo / self.NON_ASCII_PY).write_text("def f():\n    return 1\n")
-        paths = self._paths(repo)
-        assert paths is not None
-        assert self.NON_ASCII_PY in paths, paths
-        assert self._has_py(paths)
-
-    def test_quote_path_is_actually_on_in_this_repo(self, repo: Path) -> None:
-        """Pin the premise: if git ever changed its default, or the repo set
-        `core.quotePath=false`, the two tests above would pass vacuously and
-        stop guarding anything."""
-        (repo / "tests").mkdir()
-        (repo / self.NON_ASCII_PY).write_text("x = 1\n")
-        quoted = self._git(repo, "ls-files", "--others", "--exclude-standard")
-        assert "\\303\\251" in quoted, (
-            f"expected C-quoted output from plain git (proving -z is load-bearing); got {quoted!r}"
-        )
-
-    def test_path_with_a_literal_newline_defeats_the_exit(self, repo: Path) -> None:
-        """Why `-z` rather than `-c core.quotePath=false`: the latter still
-        breaks on a path containing a literal newline, which splits into two
-        bogus fields."""
-        weird = "tests/we\nird.py"
-        (repo / "tests").mkdir()
-        (repo / weird).write_text("y = 1\n")
-        paths = self._paths(repo)
-        assert paths is not None
-        assert weird in paths, paths
-        assert self._has_py(paths)
-
-    # --- Union the committed range ---
-
-    def test_py_reverted_in_the_worktree_defeats_the_exit(self, repo: Path) -> None:
-        """`git diff <mb>` compares the merge-base tree to the WORKING tree, so
-        a `.py` changed in a branch COMMIT but restored to merge-base content in
-        the worktree vanished from it — while diff-cover's three-dot
-        `base...HEAD` still scores that commit's added lines. The exit fired and
-        returned 0 on a change set diff-cover would very likely have FAILed.
-        """
-        (repo / "mod.py").write_text("A = 1\n\n\ndef added():\n    return 2\n")
-        self._git(repo, "add", "-A")
-        self._git(repo, "commit", "-qm", "add a function")
-        # Restore merge-base content in the worktree only (commit still has it).
-        (repo / "mod.py").write_text("A = 1\n")
-
-        # Premise: the working-tree diff alone is blind here...
-        assert "mod.py" not in self._git(repo, "diff", "--name-only", "main")
-        # ...while the range diff-cover actually uses is not.
-        assert "mod.py" in self._git(repo, "diff", "--name-only", "main...HEAD")
-        # So the union must see it.
-        assert self._has_py(self._paths(repo))
-
-    def test_staged_py_reverted_in_the_worktree_defeats_the_exit(self, repo: Path) -> None:
-        """The INDEX is invisible to the other three rungs.
-
-        `git diff <mb>` bypasses the index, `git diff <mb> HEAD` sees only
-        commits, and `ls-files --others` only untracked files. So a `.py` whose
-        STAGED content differs from the merge-base while its WORKTREE content
-        equals it appears in none of them — yet diff-cover scores it
-        (`GitDiffReporter` is built with `ignore_staged=False`, so
-        `git diff --cached -U0` is in its range) and, worse, it is exactly what
-        the `git commit` immediately after this pre-commit gate will land.
-
-        Same trigger class via `git apply --cached`, or `git add -p` followed by
-        `git restore --source=HEAD --worktree <file>`.
-        """
-        mb = self._git(repo, "merge-base", "main", "HEAD").strip()
-        (repo / "mod.py").write_text("A = 2\n")
-        self._git(repo, "add", "mod.py")
-        # Revert the WORKTREE to merge-base content, leaving the index changed —
-        # one of the real trigger sequences (`git add -p` then restore).
-        self._git(repo, "restore", "--source", mb, "--worktree", "mod.py")
-        assert (repo / "mod.py").read_text() == "A = 1\n"
-
-        # Premise: none of the other three rungs can see it.
-        assert "mod.py" not in self._git(repo, "diff", "--name-only", mb)
-        assert "mod.py" not in self._git(repo, "diff", "--name-only", mb, "HEAD")
-        assert "mod.py" not in self._git(repo, "ls-files", "--others", "--exclude-standard")
-        # ...while what `git commit` would land plainly contains it.
-        assert "mod.py" in self._git(repo, "diff", "--cached", "--name-only", mb)
-
-        paths = self._paths(repo)
-        assert paths is not None
-        assert "mod.py" in paths, paths
-        assert self._has_py(paths)
-
-    def test_untracked_files_are_listed_only_on_request(self, repo: Path) -> None:
-        """The lane check and CI's doc-drift job judge what CI can see."""
-        (repo / "scratch.py").write_text("X = 1\n")
-        (repo / "mod.py").write_text("A = 2\n")
-        with patch.object(quality_gate, "REPO_ROOT", repo):
-            tracked = quality_gate._change_set(untracked=False)
-        assert tracked == ["docs/a.md", "mod.py"]
-        assert self._paths(repo) == ["docs/a.md", "mod.py", "scratch.py"]
-
-    def test_committed_range_is_unioned_not_substituted(self, repo: Path) -> None:
-        """The committed range is an ADDITION: a worktree-only edit that was
-        never committed must still be reported."""
-        (repo / "unstaged.py").write_text("Z = 1\n")
-        self._git(repo, "add", "unstaged.py")
-        paths = self._paths(repo)
-        assert paths is not None
-        assert "unstaged.py" in paths, paths
-
-    def test_prefers_origin_main_over_local_main(self, repo: Path) -> None:
-        """Base ladder rung 1. `origin/main` is created as a real remote-tracking
-        ref pointing at the fork point, so a resolvable `origin/main` is used."""
-        head = self._git(repo, "rev-parse", "main").strip()
-        self._git(repo, "update-ref", "refs/remotes/origin/main", head)
-        with patch.object(quality_gate, "_run", wraps=quality_gate._run) as spy:
-            self._paths(repo)
-        verified = [c.args[0][3] for c in spy.call_args_list if c.args[0][:3] == ["git", "rev-parse", "--verify"]]
-        assert verified == ["origin/main"], verified
-
-    @pytest.mark.parametrize(
-        "failing",
-        [
-            ("git", "rev-parse", "--verify"),
-            ("git", "merge-base"),
-            ("git", "diff", "--name-only", "-z"),
-            ("git", "ls-files"),
-        ],
-        ids=["base", "merge-base", "diff", "ls-files"],
-    )
-    def test_fail_closed_on_any_git_failure(self, failing: tuple[str, ...]) -> None:
-        """AC2: a non-zero return from ANY git call → None → no exit.
-
-        `_get_changed_files` silently drops failed calls; copying that here
-        would convert a git failure into a false PASS.
-
-        The two `git diff` rungs are both covered by the `diff` id, which
-        matches either invocation; the index rung has its own case below.
-        """
-        prefix = list(failing)
-
-        def _side_effect(cmd: list[str], *_a, **_k) -> subprocess.CompletedProcess[str]:
-            if cmd[: len(prefix)] == prefix:
-                return _cp(128, stderr="fatal: git said no")
-            if cmd[:2] == ["git", "merge-base"]:
-                return _cp(0, stdout="deadbeef\n")
-            return _cp(0, stdout="")
-
-        with patch.object(quality_gate, "_run", side_effect=_side_effect):
-            assert quality_gate._change_set(untracked=True) is None
-
-    def test_fail_closed_when_only_the_committed_range_fails(self) -> None:
-        """The NEW call must fail closed on its own,
-        not merely be covered by a prefix that also matches the older one."""
-
-        def _side_effect(cmd: list[str], *_a, **_k) -> subprocess.CompletedProcess[str]:
-            if cmd[:2] == ["git", "merge-base"]:
-                return _cp(0, stdout="deadbeef\n")
-            # The committed range is the only diff with a trailing "HEAD".
-            if cmd[:2] == ["git", "diff"] and cmd[-1] == "HEAD":
-                return _cp(128, stderr="fatal")
-            return _cp(0, stdout="")
-
-        with patch.object(quality_gate, "_run", side_effect=_side_effect):
-            assert quality_gate._change_set(untracked=True) is None
-
-    def test_fail_closed_when_only_the_index_rung_fails(self) -> None:
-        """The index rung must fail closed on its own."""
-
-        def _side_effect(cmd: list[str], *_a, **_k) -> subprocess.CompletedProcess[str]:
-            if cmd[:2] == ["git", "merge-base"]:
-                return _cp(0, stdout="deadbeef\n")
-            if cmd[:2] == ["git", "diff"] and "--cached" in cmd:
-                return _cp(128, stderr="fatal")
-            return _cp(0, stdout="")
-
-        with patch.object(quality_gate, "_run", side_effect=_side_effect):
-            assert quality_gate._change_set(untracked=True) is None
-
-    def test_all_git_output_is_nul_delimited(self) -> None:
-        """Every path-listing call must pass `-z`, or
-        the C-quoting fail-open returns through whichever one was missed."""
-        seen: list[list[str]] = []
-
-        def _side_effect(cmd: list[str], *_a, **_k) -> subprocess.CompletedProcess[str]:
-            seen.append(cmd)
-            if cmd[:2] == ["git", "merge-base"]:
-                return _cp(0, stdout="deadbeef\n")
-            return _cp(0, stdout="")
-
-        with patch.object(quality_gate, "_run", side_effect=_side_effect):
-            quality_gate._change_set(untracked=True)
-        listing = [c for c in seen if c[:2] == ["git", "diff"] or c[:2] == ["git", "ls-files"]]
-        assert len(listing) == 4, listing
-        for cmd in listing:
-            assert "-z" in cmd, f"path-listing call without -z: {cmd!r}"
-
-    # --- QS-371 (D3b): renames list BOTH sides ---
-
-    def test_all_diff_rungs_disable_rename_detection(self) -> None:
-        """Every `git diff` rung passes `--no-renames` right after `-z`, or a
-        `git mv` out of the package hides the source path from the union (and
-        from the cheap-check trigger that consumes it)."""
-        seen: list[list[str]] = []
-
-        def _side_effect(cmd: list[str], *_a, **_k) -> subprocess.CompletedProcess[str]:
-            seen.append(cmd)
-            if cmd[:2] == ["git", "merge-base"]:
-                return _cp(0, stdout="deadbeef\n")
-            return _cp(0, stdout="")
-
-        with patch.object(quality_gate, "_run", side_effect=_side_effect):
-            quality_gate._change_set(untracked=True)
-        diffs = [c for c in seen if c[:2] == ["git", "diff"]]
-        assert len(diffs) == 3, diffs
-        for cmd in diffs:
-            assert cmd[:5] == ["git", "diff", "--name-only", "-z", "--no-renames"], cmd
-
-    def test_staged_rename_lists_the_source_path(self, repo: Path) -> None:
-        (repo / "moved").mkdir()
-        self._git(repo, "mv", "mod.py", "moved/mod.py")
-        # Premise: rename-detecting git lists only the destination. Force
-        # `diff.renames=true` so the premise holds under a global
-        # `diff.renames=false` (QS-371 S4).
-        assert (
-            "mod.py"
-            not in self._git(repo, "-c", "diff.renames=true", "diff", "--name-only", "--cached", "main").splitlines()
-        )
-        assert "mod.py" not in self._git(repo, "-c", "diff.renames=true", "diff", "--name-only", "main").splitlines()
-        paths = self._paths(repo)
-        assert paths is not None
-        assert "mod.py" in paths, paths
-        assert "moved/mod.py" in paths, paths
-
-    def test_committed_rename_lists_the_source_path(self, repo: Path) -> None:
-        (repo / "moved").mkdir()
-        self._git(repo, "mv", "mod.py", "moved/mod.py")
-        self._git(repo, "commit", "-qm", "move")
-        # Premise: rename-detecting git lists only the destination. Force
-        # `diff.renames=true` so the premise holds under a global
-        # `diff.renames=false` (QS-371 S4).
-        assert (
-            "mod.py"
-            not in self._git(repo, "-c", "diff.renames=true", "diff", "--name-only", "main...HEAD").splitlines()
-        )
-        paths = self._paths(repo)
-        assert paths is not None
-        assert "mod.py" in paths, paths
-
-    def test_empty_merge_base_stdout_fails_closed(self) -> None:
-        """A zero-rc `merge-base` with no sha is unusable — do NOT early-exit."""
-
-        def _side_effect(cmd: list[str], *_a, **_k) -> subprocess.CompletedProcess[str]:
-            return _cp(0, stdout="")
-
-        with patch.object(quality_gate, "_run", side_effect=_side_effect):
-            assert quality_gate._change_set(untracked=True) is None
-
-
 class TestImpactedNonPyEarlyExit:
     """QS-290 (S-4, AC1/AC3/AC4): a non-`.py` `--impacted` run does no work.
 
@@ -3008,7 +2588,7 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate, "TESTMON_DATA", warm),
             patch.object(quality_gate, "_clean_orphan_cov_shards") as mock_clean,
             patch.object(quality_gate, "_ensure_testmon_db_safe") as mock_safe,
-            patch.object(quality_gate, "_change_set", return_value=["docs/a.md"]) as mock_seam,
+            patch.object(change_set, "paths", return_value=["docs/a.md"]) as mock_seam,
         ):
             manager.attach_mock(mock_clean, "clean")
             manager.attach_mock(mock_safe, "safe")
@@ -3061,7 +2641,7 @@ class TestImpactedCheapChecks:
     `--impacted` short-circuited before the full gate's cheap-gate block — a
     green pre-commit gate did not predict a green CI (QS-349 round 9). The
     step now runs on change sets that can move those verdicts. QS-569: a
-    failed cheap check (or doc drift) stops the run before any test.
+    failed cheap check stops the run before any test.
     """
 
     TOOLS = ["ruff_format", "ruff_lint", "mypy"]
@@ -3113,7 +2693,11 @@ class TestImpactedCheapChecks:
         stack.enter_context(patch.object(quality_gate, "_clean_orphan_cov_shards"))
         stack.enter_context(patch.object(quality_gate, "_ensure_testmon_db_safe"))
         for name, value in overrides.items():
-            stack.enter_context(patch.object(quality_gate, name, value))
+            # The change set is the harness's (QS-580): `_change_set` names `change_set.paths`.
+            if name == "_change_set":
+                stack.enter_context(patch.object(change_set, "paths", value))
+            else:
+                stack.enter_context(patch.object(quality_gate, name, value))
         return stack
 
     # --- D3: the trigger ---
@@ -3442,11 +3026,9 @@ class TestImpactedCheapChecks:
             (["ruff_lint"], "ruff_lint", ["rerun: venv/bin/ruff check"]),
             (["mypy"], "mypy", ["rerun: venv/bin/python -m mypy"]),
             (["translations"], "translations", []),
-            (["doc_drift"], "doc_drift", []),
             (["mypy", "ruff_format"], "ruff_format, mypy", ["fix: venv/bin/ruff format", "-m mypy"]),
-            (["doc_drift", "translations"], "translations, doc_drift", []),
         ],
-        ids=["format", "lint", "mypy", "translations", "doc-drift", "two-ordered", "cheap-and-drift"],
+        ids=["format", "lint", "mypy", "translations", "two-ordered"],
     )
     def test_a_cheap_failure_stops_before_any_test(
         self,
@@ -3456,18 +3038,12 @@ class TestImpactedCheapChecks:
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         """QS-569 AC-1: exit 1, no extra test, no tail, no harness run (nor its selection, review
-        F-002); doc drift runs even when a cheap check failed; the verdict is the LAST line of the output."""
-        bad = {
-            name: self._res(name, False, detail=f"{name} line 1\n{name} line 2")
-            for name in failing
-            if name != "doc_drift"
-        }
-        drift = MagicMock(return_value=["doc_drift"] if "doc_drift" in failing else [])
+        F-002); the verdict is the LAST line of the output."""
+        bad = {name: self._res(name, False, detail=f"{name} line 1\n{name} line 2") for name in failing}
         never = MagicMock(side_effect=AssertionError("no test may run after a failed cheap check"))
         with (
             self._seams(
                 _impacted_cheap_checks=_REAL_IMPACTED_CHEAP_CHECKS,
-                _impacted_doc_drift=drift,
                 _impacted_extra_tests=never,
                 _check_impacted_tail=never,
                 _impacted_harness=never,
@@ -3477,7 +3053,6 @@ class TestImpactedCheapChecks:
             self._checks(**bad),
         ):
             assert quality_gate.check_impacted() == 1
-        drift.assert_called_once_with(self._STOP_PATHS)
         never.assert_not_called()
         err = capsys.readouterr().err
         for name in bad:
@@ -3497,13 +3072,19 @@ class TestImpactedCheapChecks:
         quality_gate._impacted_cheap_checks.assert_called_once_with(["pyproject.toml"])
         tail.assert_called_once_with(early_exit_paths=["pyproject.toml"], was_incremental=True)
 
-    def test_lane_failure_short_circuits_before_the_cheap_checks(self) -> None:
-        with self._seams(
-            _check_lane_targets=MagicMock(return_value=quality_gate.LaneCheckResult(declaration_missing="x")),
-            _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
+    def test_the_lane_check_and_doc_drift_are_not_the_gates(self) -> None:
+        """QS-580 D1: `verify.py --commit` runs them before this run; `--impacted` reads no label."""
+        with (
+            self._seams(
+                _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
+                _check_impacted_tail=MagicMock(return_value=0),
+            ),
+            patch.object(change_set, "task_issue", side_effect=AssertionError("no issue resolved")),
+            patch.object(change_set, "issue_labels", side_effect=AssertionError("no label read")),
         ):
-            assert quality_gate.check_impacted() == 1
-        quality_gate._impacted_cheap_checks.assert_not_called()
+            assert quality_gate.check_impacted() == 0
+        assert not hasattr(quality_gate, "_impacted_doc_drift")
+        assert not hasattr(quality_gate, "lane_check")
 
     @pytest.mark.parametrize("tail_rc", [0, 1, 4])
     @pytest.mark.parametrize("extra", [["extra_tests"], []], ids=["extra-fail", "extra-pass"])
@@ -5113,9 +4694,7 @@ class TestSeedIntegrationRealTestmon:
         if not quality_gate._testmon_available() or not quality_gate._has_xdist():
             pytest.skip("pytest-testmon / pytest-xdist not importable")
         repo = tmp_path / "repo"
-        (repo / "scripts" / "qs").mkdir(parents=True)
-        for name in ("quality_gate.py", "targets.py"):
-            shutil.copy2(SCRIPTS_DIR / name, repo / "scripts" / "qs" / name)
+        gate = _copy_gate(repo)
         (repo / "pkg").mkdir()
         (repo / "tests").mkdir()
         (repo / "pkg" / "__init__.py").write_text("")
@@ -5147,7 +4726,7 @@ class TestSeedIntegrationRealTestmon:
         }
         env.pop("TESTMON_DATAFILE", None)
         seed = subprocess.run(
-            [sys.executable, str(repo / "scripts" / "qs" / "quality_gate.py"), "--seed-testmon"],
+            [sys.executable, str(gate), "--seed-testmon"],
             cwd=str(tmp_path),
             env=env,
             capture_output=True,
@@ -5357,679 +4936,6 @@ class TestTestmonRelocationInvariant:
             "relocated .testmondata under-selected a changed-content test "
             f"(got {selected}); the 'never fewer' invariant is violated"
         )
-
-
-# --- QS-332 (B1): the lane check ---
-
-
-_LANE_FACTORY_TASK = ["kind:feature", "target:factory"]
-_LANE_PRODUCT_TASK = ["kind:bug", "target:product"]
-
-
-def _patch_lane_issue(issue: int = 332, branch: str = "QS_332"):
-    return patch.object(quality_gate, "_resolve_lane_issue", return_value=(issue, branch))
-
-
-def _patch_lane_labels(labels: list[str] | None):
-    return patch.object(quality_gate, "_fetch_lane_labels", return_value=labels)
-
-
-def _patch_lane_files(paths: list[str] | None):
-    """Patch the fail-closed lane change-set seam (review-fix #01: the
-    lane check computes its own tracked-only, NUL-delimited change set —
-    `None` means a git failure and must reach the fail-closed arm)."""
-    return patch.object(quality_gate, "_change_set", return_value=paths)
-
-
-class TestLaneCheckHelper:
-    """`_check_lane_targets` — never exits, never prints (review R2-12);
-    the result object carries `declaration_missing` / `warning` / `fyi`
-    and each call site maps it."""
-
-    def test_skips_silently_when_no_issue_resolvable(self) -> None:
-        with (
-            patch.object(quality_gate, "_resolve_lane_issue", return_value=None),
-            patch.object(quality_gate, "_change_set") as files_mock,
-        ):
-            res = quality_gate._check_lane_targets()
-        assert res == quality_gate.LaneCheckResult(None, None, None)
-        # Review-fix #01: the change-set git calls only run once an issue
-        # resolves — a non-task branch pays nothing.
-        files_mock.assert_not_called()
-
-    def test_missing_declaration_fails_with_backfill(self) -> None:
-        with (
-            _patch_lane_issue(),
-            _patch_lane_labels(["bug"]),
-            _patch_lane_files(["docs/workflow/x.md"]),
-        ):
-            res = quality_gate._check_lane_targets()
-        assert res.declaration_missing is not None
-        assert "gh issue edit 332 --add-label" in res.declaration_missing
-        assert "<N>" not in res.declaration_missing
-        assert res.warning is None
-
-    def test_cross_target_diff_warns_and_lists_all_crossing_files(self) -> None:
-        files = [
-            "scripts/qs/x.py",
-            "custom_components/quiet_solar/a.py",
-            "tests/test_a.py",
-            "docs/stories/QS-332.story.md",  # neutral — never listed
-        ]
-        with (
-            _patch_lane_issue(),
-            _patch_lane_labels(_LANE_FACTORY_TASK),
-            _patch_lane_files(files),
-        ):
-            res = quality_gate._check_lane_targets()
-        assert res.declaration_missing is None
-        assert res.warning is not None
-        assert "custom_components/quiet_solar/a.py" in res.warning
-        assert "tests/test_a.py" in res.warning
-        assert "docs/stories/QS-332.story.md" not in res.warning
-        # The split recommendation ALWAYS prints — "substantial" is human
-        # judgment, not a computed threshold (review R2-09).
-        assert "split" in res.warning.lower()
-        assert "verify these serve the declared factory purpose" in res.warning.lower()
-
-    def test_no_crossing_means_no_warning(self) -> None:
-        files = ["scripts/qs/x.py", "docs/workflow/lanes/bug-product.md", "README.md"]
-        with (
-            _patch_lane_issue(),
-            _patch_lane_labels(_LANE_FACTORY_TASK),
-            _patch_lane_files(files),
-        ):
-            res = quality_gate._check_lane_targets()
-        assert res == quality_gate.LaneCheckResult(None, None, None)
-
-    def test_unknown_paths_are_fyi_and_neutral_stays_silent(self) -> None:
-        files = ["mystery.bin", "docs/stories/QS-332.story.md", "scripts/x.sh"]
-        with (
-            _patch_lane_issue(),
-            _patch_lane_labels(_LANE_FACTORY_TASK),
-            _patch_lane_files(files),
-        ):
-            res = quality_gate._check_lane_targets()
-        assert res.fyi is not None
-        assert "mystery.bin" in res.fyi
-        assert "docs/stories/QS-332.story.md" not in res.fyi
-        assert res.warning is None
-        assert res.declaration_missing is None
-
-    def test_lane_check_two_label_declaration(self) -> None:
-        """QS-473 (AC-17): `kind:*` + `target:*` alone is a complete
-        declaration — no `scale:*` label asked for — and the crossing check
-        runs against its target."""
-        with (
-            _patch_lane_issue(),
-            _patch_lane_labels(["kind:feature", "target:factory"]),
-            _patch_lane_files(["custom_components/quiet_solar/a.py"]),
-        ):
-            res = quality_gate._check_lane_targets()
-        assert res.declaration_missing is None
-        assert res.warning is not None
-
-    def test_lane_warning_points_to_the_lane_model(self) -> None:
-        """QS-473 (AC-17, C15): the split recommendation names
-        `docs/workflow/lane-model.md`."""
-        with (
-            _patch_lane_issue(),
-            _patch_lane_labels(_LANE_PRODUCT_TASK),
-            _patch_lane_files(["scripts/qs/x.py"]),
-        ):
-            res = quality_gate._check_lane_targets()
-        assert res.warning is not None
-        assert "docs/workflow/lane-model.md" in res.warning
-
-    def test_gh_failure_local_warns_and_skips(self) -> None:
-        with (
-            _patch_lane_issue(),
-            _patch_lane_labels(None),
-            _patch_lane_files(["scripts/qs/x.py"]),
-            patch.object(quality_gate, "_is_ci", return_value=False),
-        ):
-            res = quality_gate._check_lane_targets()
-        assert res.declaration_missing is None
-        assert res.warning is not None  # the skip notice rides the warning channel
-
-    def test_gh_failure_in_ci_fails_closed(self) -> None:
-        with (
-            _patch_lane_issue(),
-            _patch_lane_labels(None),
-            _patch_lane_files(["scripts/qs/x.py"]),
-            patch.object(quality_gate, "_is_ci", return_value=True),
-        ):
-            res = quality_gate._check_lane_targets()
-        assert res.declaration_missing is not None
-
-    @pytest.mark.parametrize("is_ci", [False, True], ids=["local", "ci"])
-    def test_unknown_change_set_has_gh_failure_semantics(self, is_ci: bool) -> None:
-        """`_impacted_early_exit_paths() is None` (git failure) is treated
-        exactly like a `gh` failure: local warn+skip, CI fail closed."""
-        with (
-            _patch_lane_issue(),
-            _patch_lane_labels(_LANE_FACTORY_TASK),
-            _patch_lane_files(None),
-            patch.object(quality_gate, "_is_ci", return_value=is_ci),
-        ):
-            res = quality_gate._check_lane_targets()
-        if is_ci:
-            assert res.declaration_missing is not None
-        else:
-            assert res.declaration_missing is None
-            assert res.warning is not None
-
-
-class TestEmitLaneCheck:
-    """The call-site mapping: fyi/warning → stderr (never stdout);
-    declaration_missing → rc 1."""
-
-    def test_warning_and_fyi_go_to_stderr_only(self, capsys: pytest.CaptureFixture[str]) -> None:
-        res = quality_gate.LaneCheckResult(None, "WARN-TEXT", "FYI-TEXT")
-        assert quality_gate._emit_lane_check(res) == 0
-        captured = capsys.readouterr()
-        assert captured.out == ""
-        assert "WARN-TEXT" in captured.err
-        assert "FYI-TEXT" in captured.err
-
-    def test_declaration_missing_maps_to_failure(self, capsys: pytest.CaptureFixture[str]) -> None:
-        res = quality_gate.LaneCheckResult("MISSING-TEXT", None, None)
-        assert quality_gate._emit_lane_check(res) == 1
-        captured = capsys.readouterr()
-        assert captured.out == ""
-        assert "MISSING-TEXT" in captured.err
-
-    def test_skip_result_is_silent(self, capsys: pytest.CaptureFixture[str]) -> None:
-        assert quality_gate._emit_lane_check(quality_gate.LaneCheckResult(None, None, None)) == 0
-        captured = capsys.readouterr()
-        assert captured.out == "" and captured.err == ""
-
-
-@pytest.fixture
-def _lane_repo(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """QS-521: the gate's repository is a throwaway one with no settings (the `QS` names), and the process's
-    project is forgotten before and after the test: the real resolver reads the project settings."""
-    import task_names  # type: ignore[import-not-found]
-
-    repo = tmp_path_factory.mktemp("lane-repo")
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    monkeypatch.setattr(quality_gate, "REPO_ROOT", repo)
-    monkeypatch.setattr(task_names, "_project", None)
-    return repo
-
-
-@pytest.mark.usefixtures("_lane_repo")
-class TestResolveLaneIssue:
-    """Branch → issue resolution, incl. the CI detached-HEAD fallback
-    (review N-1: `git branch --show-current` is empty on a pull_request
-    merge-ref checkout; `--branch "${{ github.head_ref }}"` fills in)."""
-
-    def _patch_branch(self, branch: str):
-        def fake_run(cmd, **kwargs):
-            assert cmd == ["git", "branch", "--show-current"]
-            return subprocess.CompletedProcess(cmd, 0, stdout=f"{branch}\n", stderr="")
-
-        return patch.object(quality_gate, "_run", side_effect=fake_run)
-
-    def test_qs_branch_resolves(self) -> None:
-        with self._patch_branch("QS_45"):
-            assert _REAL_RESOLVE_LANE_ISSUE(None) == (45, "QS_45")
-
-    def test_non_task_branch_resolves_to_none(self) -> None:
-        with self._patch_branch("main"):
-            assert _REAL_RESOLVE_LANE_ISSUE(None) is None
-
-    def test_detached_head_in_ci_falls_back_to_branch_override(self) -> None:
-        with self._patch_branch(""), patch.object(quality_gate, "_is_ci", return_value=True):
-            assert _REAL_RESOLVE_LANE_ISSUE("QS_45") == (45, "QS_45")
-
-    def test_detached_head_locally_ignores_override(self) -> None:
-        with self._patch_branch(""), patch.object(quality_gate, "_is_ci", return_value=False):
-            assert _REAL_RESOLVE_LANE_ISSUE("QS_45") is None
-
-    def test_detached_head_in_ci_without_override_is_none(self) -> None:
-        with self._patch_branch(""), patch.object(quality_gate, "_is_ci", return_value=True):
-            assert _REAL_RESOLVE_LANE_ISSUE(None) is None
-
-
-class TestLaneLabelCache:
-    """The label marker-file cache: keyed on (issue, branch), 10-minute
-    TTL, `_is_ci()` bypass, and ONLY complete declarations are cached (a
-    backfill-then-re-run can never be re-failed by a stale cache)."""
-
-    def _gh_run(self, labels: list[str], calls: list[list[str]]):
-        def fake_run(cmd, **kwargs):
-            calls.append(list(cmd))
-            payload = json.dumps({"labels": [{"name": n} for n in labels]})
-            return subprocess.CompletedProcess(cmd, 0, stdout=payload, stderr="")
-
-        return patch.object(quality_gate, "_run", side_effect=fake_run)
-
-    def test_complete_declaration_is_cached_and_reused(self, tmp_path: Path) -> None:
-        calls: list[list[str]] = []
-        cache = tmp_path / ".lane_check_cache"
-        with (
-            patch.object(quality_gate, "LANE_CACHE_FILE", cache),
-            patch.object(quality_gate, "_is_ci", return_value=False),
-            self._gh_run(_LANE_FACTORY_TASK, calls),
-        ):
-            assert quality_gate._fetch_lane_labels(332, "QS_332") == _LANE_FACTORY_TASK
-            assert quality_gate._fetch_lane_labels(332, "QS_332") == _LANE_FACTORY_TASK
-        assert len(calls) == 1  # second hit served from the cache
-        assert cache.exists()
-
-    def test_incomplete_declaration_is_never_cached(self, tmp_path: Path) -> None:
-        calls: list[list[str]] = []
-        cache = tmp_path / ".lane_check_cache"
-        with (
-            patch.object(quality_gate, "LANE_CACHE_FILE", cache),
-            patch.object(quality_gate, "_is_ci", return_value=False),
-            self._gh_run(["bug"], calls),
-        ):
-            # The file cache, without the process's memo (QS-540), which keeps any answer.
-            assert quality_gate._read_lane_labels(332, "QS_332") == ["bug"]
-            assert quality_gate._read_lane_labels(332, "QS_332") == ["bug"]
-        assert len(calls) == 2  # no cache write, no cache hit
-        assert not cache.exists()
-
-    def test_cache_is_keyed_on_issue_and_branch(self, tmp_path: Path) -> None:
-        calls: list[list[str]] = []
-        cache = tmp_path / ".lane_check_cache"
-        with (
-            patch.object(quality_gate, "LANE_CACHE_FILE", cache),
-            patch.object(quality_gate, "_is_ci", return_value=False),
-            self._gh_run(_LANE_FACTORY_TASK, calls),
-        ):
-            quality_gate._fetch_lane_labels(332, "QS_332")
-            quality_gate._fetch_lane_labels(45, "QS_45")
-        assert len(calls) == 2
-
-    def test_expired_cache_refetches(self, tmp_path: Path) -> None:
-        calls: list[list[str]] = []
-        cache = tmp_path / ".lane_check_cache"
-        cache.write_text(
-            json.dumps(
-                {
-                    "issue": 332,
-                    "branch": "QS_332",
-                    "labels": _LANE_FACTORY_TASK,
-                    "time": time.time() - quality_gate._LANE_CACHE_TTL_S - 1,
-                }
-            )
-        )
-        with (
-            patch.object(quality_gate, "LANE_CACHE_FILE", cache),
-            patch.object(quality_gate, "_is_ci", return_value=False),
-            self._gh_run(_LANE_FACTORY_TASK, calls),
-        ):
-            quality_gate._fetch_lane_labels(332, "QS_332")
-        assert len(calls) == 1
-
-    def test_ci_bypasses_the_cache(self, tmp_path: Path) -> None:
-        calls: list[list[str]] = []
-        cache = tmp_path / ".lane_check_cache"
-        cache.write_text(
-            json.dumps(
-                {
-                    "issue": 332,
-                    "branch": "QS_332",
-                    "labels": _LANE_PRODUCT_TASK,
-                    "time": time.time(),
-                }
-            )
-        )
-        with (
-            patch.object(quality_gate, "LANE_CACHE_FILE", cache),
-            patch.object(quality_gate, "_is_ci", return_value=True),
-            self._gh_run(_LANE_FACTORY_TASK, calls),
-        ):
-            assert quality_gate._fetch_lane_labels(332, "QS_332") == _LANE_FACTORY_TASK
-        assert len(calls) == 1
-
-    def test_gh_failure_returns_none(self, tmp_path: Path) -> None:
-        def failing_run(cmd, **kwargs):
-            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="boom")
-
-        with (
-            patch.object(quality_gate, "LANE_CACHE_FILE", tmp_path / "c"),
-            patch.object(quality_gate, "_is_ci", return_value=False),
-            patch.object(quality_gate, "_run", side_effect=failing_run),
-        ):
-            assert quality_gate._fetch_lane_labels(332, "QS_332") is None
-
-
-class TestLaneCheckImpactedCallSite:
-    """Call site 1 (review CR-2 / planner N-3): inside `check_impacted()`,
-    after `_ensure_testmon_db_safe()` and BEFORE the warm-baseline
-    early-exit block — the hook must run on a pure-docs change set."""
-
-    @pytest.fixture(autouse=True)
-    def _testmon_db_present(self, tmp_path_factory: pytest.TempPathFactory):
-        root = tmp_path_factory.mktemp("tmdb-lane")
-        db = root / ".testmondata"
-        _testmon_db(db)
-        with (
-            patch.object(quality_gate, "TESTMON_DATA", db),
-            patch.object(quality_gate, "COVERAGE_DATA", root / ".coverage"),
-        ):
-            yield
-
-    def _base_patches(self) -> contextlib.ExitStack:
-        stack = contextlib.ExitStack()
-        stack.enter_context(patch.object(quality_gate, "_impacted_tooling_available", return_value=True))
-        stack.enter_context(patch.object(quality_gate, "_clean_orphan_cov_shards"))
-        stack.enter_context(patch.object(quality_gate, "_ensure_testmon_db_safe"))
-        return stack
-
-    def test_pure_docs_crossing_warns_but_early_exit_still_passes(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """A cross-target pure-docs diff WARNS (exit code unaffected) even
-        though the non-`.py` early exit then fires — the lane check runs
-        before the warm-baseline block."""
-        with (
-            self._base_patches(),
-            _patch_early_exit(["docs/agents/concepts/solver.md"]),
-            _patch_lane_files(["docs/agents/concepts/solver.md"]),  # product-classified
-            _patch_lane_issue(),
-            _patch_lane_labels(_LANE_FACTORY_TASK),
-        ):
-            assert quality_gate.check_impacted() == 0
-        err = capsys.readouterr().err
-        assert "docs/agents/concepts/solver.md" in err
-        assert "no Python files changed" in err  # the early exit still fired
-
-    def test_untracked_scratch_file_never_warns(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """Review-fix #01: the lane classification runs on the TRACKED
-        change set only — an untracked local scratch file under a product
-        prefix (present in `_impacted_early_exit_paths`'s union, which
-        keeps it for the early-exit decision) must not earn the loud
-        cross-target banner that CI would not print for the same tree."""
-        with (
-            self._base_patches(),
-            _patch_early_exit(["docs/workflow/x.md", "custom_components/quiet_solar/scratch.py"]),
-            _patch_lane_files(["docs/workflow/x.md"]),  # tracked only
-            _patch_lane_issue(),
-            _patch_lane_labels(_LANE_FACTORY_TASK),
-            patch.object(quality_gate, "_resolve_diff_base", return_value=None),
-        ):
-            assert quality_gate.check_impacted() == 0
-        err = capsys.readouterr().err
-        assert "LANE WARNING" not in err
-
-    def test_pure_docs_missing_declaration_fails(self) -> None:
-        """A missing declaration FAILS even on a pure-docs change set."""
-        with (
-            self._base_patches(),
-            _patch_early_exit(["docs/workflow/x.md"]),
-            _patch_lane_files(["docs/workflow/x.md"]),
-            _patch_lane_issue(),
-            _patch_lane_labels([]),
-        ):
-            assert quality_gate.check_impacted() == 1
-
-    def test_git_failure_locally_warns_and_pipeline_continues(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with (
-            self._base_patches(),
-            _patch_early_exit(None),
-            _patch_lane_files(None),
-            _patch_lane_issue(),
-            _patch_lane_labels(_LANE_FACTORY_TASK),
-            patch.object(quality_gate, "_resolve_diff_base", return_value=None),
-            patch.object(quality_gate, "_is_ci", return_value=False),
-        ):
-            assert quality_gate.check_impacted() == 0
-        assert "lane check" in capsys.readouterr().err
-
-    def test_git_failure_in_ci_fails_closed(self) -> None:
-        with (
-            self._base_patches(),
-            _patch_early_exit(None),
-            _patch_lane_files(None),
-            _patch_lane_issue(),
-            _patch_lane_labels(_LANE_FACTORY_TASK),
-            patch.object(quality_gate, "_is_ci", return_value=True),
-        ):
-            assert quality_gate.check_impacted() == 1
-
-    def test_no_issue_resolvable_skips_and_pipeline_runs(self) -> None:
-        """Not a task branch → the check silently skips (most fixtures)."""
-        with (
-            self._base_patches(),
-            _patch_early_exit(["docs/x.md"]),
-        ):
-            # autouse fixture already stubs _resolve_lane_issue → None
-            assert quality_gate.check_impacted() == 0
-
-
-class TestLaneCheckSubcommand:
-    """`--lane-check` (reviews CR-3 + N-1): a cheap subcommand running the
-    lane steps only — no pytest, no coverage — in the execution-mode
-    mutex ladder, short-circuiting before scope detection."""
-
-    @pytest.mark.parametrize(
-        "conflict",
-        ["--impacted", "--quick", "--seed-testmon", "--adopt-testmon"],
-    )
-    def test_mutex_ladder_membership(self, conflict: str) -> None:
-        argv = ["quality_gate.py", "--lane-check", conflict]
-        if conflict in ("--quick", "--adopt-testmon"):
-            argv.append("tests/qs")
-        with patch("sys.argv", argv), pytest.raises(SystemExit) as exc_info:
-            quality_gate.main()
-        assert exc_info.value.code == 2
-
-    def test_branch_flag_requires_lane_check(self) -> None:
-        with (
-            patch("sys.argv", ["quality_gate.py", "--branch", "QS_45"]),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            quality_gate.main()
-        assert exc_info.value.code == 2
-
-    def test_forwards_branch_override_and_runs_no_gates(self) -> None:
-        with (
-            patch("sys.argv", ["quality_gate.py", "--lane-check", "--branch", "QS_45"]),
-            patch.object(
-                quality_gate,
-                "_check_lane_targets",
-                return_value=quality_gate.LaneCheckResult(None, None, None),
-            ) as lane_mock,
-            patch.object(quality_gate, "full_run") as full_run,
-            patch.object(quality_gate, "check_impacted") as impacted,
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            quality_gate.main()
-        assert exc_info.value.code == 0
-        lane_mock.assert_called_once_with("QS_45")
-        full_run.assert_not_called()
-        impacted.assert_not_called()
-
-    def test_git_failure_in_ci_fails_closed_end_to_end(self) -> None:
-        """The change set is fail-closed: a git failure (`None`) in CI exits
-        non-zero from the subcommand."""
-        with (
-            patch("sys.argv", ["quality_gate.py", "--lane-check"]),
-            _patch_lane_files(None),
-            _patch_lane_issue(),
-            _patch_lane_labels(_LANE_FACTORY_TASK),
-            patch.object(quality_gate, "_is_ci", return_value=True),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            quality_gate.main()
-        assert exc_info.value.code == 1
-
-    def test_warning_lands_in_github_step_summary(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        summary = tmp_path / "summary.md"
-        monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-        with (
-            patch("sys.argv", ["quality_gate.py", "--lane-check"]),
-            _patch_lane_files(["custom_components/quiet_solar/a.py"]),
-            _patch_lane_issue(),
-            _patch_lane_labels(_LANE_FACTORY_TASK),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            quality_gate.main()
-        assert exc_info.value.code == 0  # a crossing never fails
-        assert "custom_components/quiet_solar/a.py" in summary.read_text(encoding="utf-8")
-
-    def test_missing_declaration_exits_nonzero(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
-        with (
-            patch("sys.argv", ["quality_gate.py", "--lane-check"]),
-            _patch_lane_files(["scripts/x.sh"]),
-            _patch_lane_issue(),
-            _patch_lane_labels([]),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            quality_gate.main()
-        assert exc_info.value.code == 1
-
-
-@pytest.mark.usefixtures("_lane_repo")
-class TestResolveLaneIssueUnderscore:
-    """Review-fix #01: `int()` accepts underscore digit-grouping, so a
-    branch `QS_332_2` parsed as issue #3322 and the gate enforced the
-    wrong issue's declaration."""
-
-    def _patch_branch(self, branch: str):
-        def fake_run(cmd, **kwargs):
-            assert cmd == ["git", "branch", "--show-current"]
-            return subprocess.CompletedProcess(cmd, 0, stdout=f"{branch}\n", stderr="")
-
-        return patch.object(quality_gate, "_run", side_effect=fake_run)
-
-    @pytest.mark.parametrize("branch", ["QS_332_2", "QS_1_000", "QS_", "QS_x2"])
-    def test_non_pure_digit_suffix_resolves_to_none(self, branch: str) -> None:
-        with self._patch_branch(branch):
-            assert _REAL_RESOLVE_LANE_ISSUE(None) is None
-
-    def test_ci_override_with_underscore_grouping_is_rejected_too(self) -> None:
-        with self._patch_branch(""), patch.object(quality_gate, "_is_ci", return_value=True):
-            assert _REAL_RESOLVE_LANE_ISSUE("QS_332_2") is None
-
-
-class TestFetchLaneLabelsTimeout:
-    """Review-fix #01: the `gh issue view` call sits on the `--impacted`
-    pre-commit hot path — it must carry a bounded timeout (a half-dead
-    network with a cold cache must not hang the sub-15s gate). rc 124
-    maps to the existing `!= 0 → None → local warn+skip` path."""
-
-    def test_gh_call_carries_a_bounded_timeout(self, tmp_path: Path) -> None:
-        seen_timeouts: list[float | None] = []
-
-        def fake_run(cmd, timeout=None, **kwargs):
-            seen_timeouts.append(timeout)
-            payload = json.dumps({"labels": [{"name": n} for n in _LANE_FACTORY_TASK]})
-            return subprocess.CompletedProcess(cmd, 0, stdout=payload, stderr="")
-
-        with (
-            patch.object(quality_gate, "LANE_CACHE_FILE", tmp_path / "c"),
-            patch.object(quality_gate, "_is_ci", return_value=False),
-            patch.object(quality_gate, "_run", side_effect=fake_run),
-        ):
-            quality_gate._fetch_lane_labels(332, "QS_332")
-        assert len(seen_timeouts) == 1
-        assert seen_timeouts[0] is not None and seen_timeouts[0] > 0
-
-    def test_timeout_rc_124_degrades_to_none(self, tmp_path: Path) -> None:
-        def fake_run(cmd, **kwargs):
-            return subprocess.CompletedProcess(cmd, 124, stdout="", stderr="timed out")
-
-        with (
-            patch.object(quality_gate, "LANE_CACHE_FILE", tmp_path / "c"),
-            patch.object(quality_gate, "_is_ci", return_value=False),
-            patch.object(quality_gate, "_run", side_effect=fake_run),
-        ):
-            assert quality_gate._fetch_lane_labels(332, "QS_332") is None
-
-
-class TestSeedModeSkipsLaneCheck:
-    """Review-fix #01: AC-5's "never runs in --seed-testmon" clause was
-    unpinned (only the `--quick` half had a dedicated skip test)."""
-
-    def test_seed_testmon_never_runs_the_lane_check(self) -> None:
-        with (
-            patch("sys.argv", ["quality_gate.py", "--seed-testmon"]),
-            patch.object(quality_gate, "_check_lane_targets") as lane_mock,
-            patch.object(quality_gate, "seed_testmon", return_value=0),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            quality_gate.main()
-        assert exc_info.value.code == 0
-        lane_mock.assert_not_called()
-
-
-class TestFetchLaneLabelsNullLabels:
-    """Review-fix #03: `"labels": null` is a valid-JSON response the API
-    can return. With a bare `.get("labels", [])` the comprehension raised
-    `TypeError`, was swallowed by the broad `except`, and degraded to
-    `None` — i.e. the gh-FAILURE path (local warn+skip / CI fail closed)
-    for a response that was perfectly readable. The honest answer is an
-    empty label list, which then fails the declaration check on its own
-    merits."""
-
-    def test_null_labels_resolve_to_an_empty_list(self, tmp_path: Path) -> None:
-        def fake_run(cmd, **kwargs):
-            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"labels": None}), stderr="")
-
-        with (
-            patch.object(quality_gate, "LANE_CACHE_FILE", tmp_path / "c"),
-            patch.object(quality_gate, "_is_ci", return_value=False),
-            patch.object(quality_gate, "_run", side_effect=fake_run),
-        ):
-            assert quality_gate._fetch_lane_labels(332, "QS_332") == []
-
-    def test_null_labels_fail_the_declaration_rather_than_the_fetch(self, tmp_path: Path) -> None:
-        """End-to-end: the result is a declaration FAILURE (actionable),
-        not a `gh`-unavailable warn+skip (silent locally)."""
-
-        def fake_run(cmd, **kwargs):
-            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"labels": None}), stderr="")
-
-        with (
-            patch.object(quality_gate, "LANE_CACHE_FILE", tmp_path / "c"),
-            patch.object(quality_gate, "_is_ci", return_value=False),
-            patch.object(quality_gate, "_run", side_effect=fake_run),
-            _patch_lane_issue(),
-            _patch_lane_files(["scripts/qs/x.py"]),
-        ):
-            res = quality_gate._check_lane_targets()
-        assert res.declaration_missing is not None
-        assert "gh issue edit 332" in res.declaration_missing
-
-    def test_malformed_label_entries_degrade_to_none(self, tmp_path: Path) -> None:
-        """A malformed ENTRY (null / no `name`) is genuinely unreadable —
-        it keeps the existing unavailable semantics, unlike a null field."""
-
-        def fake_run(cmd, **kwargs):
-            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"labels": [{"id": 1}]}), stderr="")
-
-        with (
-            patch.object(quality_gate, "LANE_CACHE_FILE", tmp_path / "c"),
-            patch.object(quality_gate, "_is_ci", return_value=False),
-            patch.object(quality_gate, "_run", side_effect=fake_run),
-        ):
-            assert quality_gate._fetch_lane_labels(332, "QS_332") is None
-
-
-class TestFetchLaneLabelsNonDictJson:
-    """Review-fix #04: a non-dict top-level JSON value (`null`, `[]`, `42`)
-    made `data.get(...)` raise `AttributeError`, which was not in the
-    except tuple — it escaped as a raw traceback instead of the `None`
-    (gh-unavailable) degrade path."""
-
-    @pytest.mark.parametrize("raw", ["null", "[]", "42"])
-    def test_non_dict_json_degrades_to_none(self, tmp_path: Path, raw: str) -> None:
-        def fake_run(cmd, **kwargs):
-            return subprocess.CompletedProcess(cmd, 0, stdout=raw, stderr="")
-
-        with (
-            patch.object(quality_gate, "LANE_CACHE_FILE", tmp_path / "c"),
-            patch.object(quality_gate, "_is_ci", return_value=False),
-            patch.object(quality_gate, "_run", side_effect=fake_run),
-        ):
-            assert quality_gate._fetch_lane_labels(332, "QS_332") is None
 
 
 # --- The dumb path: `--ci <job>` and the no-argument full run ---
@@ -6255,7 +5161,7 @@ class TestCiJobs:
             assert quality_gate.ci_aggregate(tmp_path) == 0
         assert steps.names == ["reconcile", "coverage combine", "coverage report"]
         reconcile = steps.cmd("reconcile")
-        assert reconcile[1] == str(quality_gate.SCRIPT_DIR / "ci_reconcile_shards.py")
+        assert reconcile[1] == str(quality_gate.HARNESS_DIR / "ci_reconcile_shards.py")
         assert reconcile[2:] == [str(tmp_path), "--splits", str(quality_gate.CI_SPLITS)]
         assert steps.cmd("coverage combine")[1:] == ["-m", "coverage", "combine", str(tmp_path)]
         assert steps.cmd("coverage report")[1:] == ["-m", "coverage", "report", "--show-missing", "--fail-under=100"]
@@ -6292,33 +5198,6 @@ class TestCiJobs:
         assert steps.names == expected_steps
         assert ("en.json was outdated" in capsys.readouterr().out) is (not translations_pass)
 
-    def test_doc_drift_checks_the_tracked_change_set(self) -> None:
-        steps = _Steps({"doc-drift": 1})
-        with (
-            patch.object(quality_gate, "_step", steps),
-            patch.object(quality_gate, "_change_set", return_value=["a.py", "docs/b.md"]) as change_set,
-        ):
-            assert quality_gate.ci_doc_drift("QS_12") == 1
-        change_set.assert_called_once_with(untracked=False)
-        cmd = steps.cmd("doc-drift")
-        assert cmd[1] == str(quality_gate.SCRIPT_DIR / "check_doc_drift.py")
-        assert cmd[2:] == ["--branch", "QS_12", "--paths", "a.py", "docs/b.md"]
-
-    def test_doc_drift_fails_closed_when_git_cannot_give_the_change_set(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        steps = _Steps()
-        with patch.object(quality_gate, "_step", steps), patch.object(quality_gate, "_change_set", return_value=None):
-            assert quality_gate.ci_doc_drift(None) == 1
-        assert steps.calls == []
-        assert "FAIL" in capsys.readouterr().out
-
-    def test_doc_drift_passes_on_a_branch_with_no_task(self, capfd: pytest.CaptureFixture[str]) -> None:
-        """A PR from a branch that is not `QS_<N>` has no story: the real checker still runs, and passes clean."""
-        with patch.object(quality_gate, "_change_set", return_value=["scripts/qs/quality_gate.py", "README.md"]):
-            assert quality_gate.ci_doc_drift("harness-simplification") == 0
-        capfd.readouterr()
-
 
 class TestFullRun:
     def _run(self, **codes: int) -> tuple[int, list[str]]:
@@ -6337,7 +5216,7 @@ class TestFullRun:
             patch.object(quality_gate, "ci_translations", check("translations")),
             patch.object(quality_gate, "full_suite", check("tests")),
             patch.object(quality_gate, "ci_harness", check("harness")),
-            patch.object(quality_gate, "_change_set", side_effect=AssertionError("the full run reads no change set")),
+            patch.object(change_set, "paths", side_effect=AssertionError("the full run reads no change set")),
             patch.object(quality_gate, "_run", side_effect=AssertionError("the full run captures nothing")),
         ):
             return quality_gate.full_run(), ran
@@ -6416,11 +5295,6 @@ class TestCiCli:
             assert self._main("--ci", "shard", "--shard", "1") == 0
         shard.assert_called_once_with(1, quality_gate.REPO_ROOT)
 
-    def test_doc_drift_takes_the_branch(self) -> None:
-        with patch.object(quality_gate, "ci_doc_drift", return_value=0) as drift:
-            assert self._main("--ci", "doc-drift", "--branch", "QS_12") == 0
-        drift.assert_called_once_with("QS_12")
-
     @pytest.mark.parametrize(
         "argv",
         [
@@ -6429,12 +5303,18 @@ class TestCiCli:
             ["--ci", "shard", "--shard", "5"],
             ["--ci", "lint", "--shard", "1"],
             ["--ci", "lint", "--artifacts", "x"],
-            ["--ci", "lint", "--branch", "QS_1"],
             ["--ci", "nope"],
+            ["--ci", "doc-drift"],
             ["--ci", "lint", "--impacted"],
             ["--ci", "lint", "--quick", "tests/qs"],
-            ["--ci", "lint", "--lane-check"],
             ["--ci", "lint", "--seed-testmon"],
+            ["--ci", "lint", "--after-merge", "x"],
+            ["--after-merge", "x", "--impacted"],
+            ["--after-merge", "x", "--quick", "tests/qs"],
+            ["--after-merge", "x", "--seed-testmon"],
+            ["--after-merge", "x", "--adopt-testmon", "y"],
+            ["--lane-check"],
+            ["--ci", "lint", "--branch", "x"],
             ["--shard", "1"],
             ["--artifacts", "x"],
         ],
@@ -6449,10 +5329,7 @@ class TestCiCli:
 
     def test_tools_run_under_the_launching_interpreter_where_there_is_no_venv(self, tmp_path: Path) -> None:
         """A CI runner has no `venv/`: the tools are the ones installed for the interpreter running the gate."""
-        scripts = tmp_path / "scripts" / "qs"
-        scripts.mkdir(parents=True)
-        for name in ("quality_gate.py", "targets.py"):
-            shutil.copy2(SCRIPTS_DIR / name, scripts / name)
+        scripts = _copy_gate(tmp_path).parent
         probe = (
             f"import sys; sys.path.insert(0, {str(scripts)!r}); import quality_gate; print(quality_gate.VENV_PYTHON)"
         )
@@ -6489,10 +5366,14 @@ class TestImpactedExtraTests:
             ([".claude/commands/implement-task.md"], "all", []),
             (["docs/agents/concepts/charger-budgeting.md"], "all", []),
             ([".qs/traces-baseline.json"], "all", []),
-            (["scripts/qs/quality_gate.py"], [], [TRACES, "tests/test_quality_gate.py"]),
+            # QS-580: the gate is outside the harness's scripts, which the ratchet reads.
+            (["scripts/quality_gate.py"], None, ["tests/test_quality_gate.py"]),
             (["tests/test_quality_gate.py"], None, ["tests/test_quality_gate.py"]),
             (["scripts/qs/targets.py"], [], [TRACES, "tests/test_quality_gate.py"]),
-            (["scripts/qs/check_doc_drift.py"], [], [TRACES, "tests/test_quality_gate.py"]),
+            (["scripts/qs/change_set.py"], [], [TRACES, "tests/test_quality_gate.py"]),
+            (["scripts/qs/gate_helpers.py"], [], [TRACES, "tests/test_quality_gate.py"]),
+            # The gate no longer runs the doc-drift checker (QS-580).
+            (["scripts/qs/check_doc_drift.py"], [], [TRACES]),
             (["scripts/qs/task_base.py"], [], [TRACES, "tests/test_quality_gate.py"]),
             # A harness script's or test's lines are read as text by the ratchet (<prefix>-545 D10, QS-547 D19).
             (["scripts/qs/review_ledger.py"], [], [TRACES]),
@@ -6505,7 +5386,7 @@ class TestImpactedExtraTests:
             ),
             # The whole of tests/qs runs: the ratchet test with it.
             (["scripts/qs/what_next.py", "scripts/worktree-setup.sh"], "all", []),
-            (["scripts/qs/quality_gate.py"], "all", ["tests/test_quality_gate.py"]),
+            (["scripts/qs/what_next.py", "scripts/quality_gate.py"], "all", ["tests/test_quality_gate.py"]),
             (["custom_components/quiet_solar/ui/quiet_solar_dashboard_template.yaml.j2"], None, [UI]),
             (["custom_components/quiet_solar/ui/resources/qs-car-card.js"], None, [UI]),
             # What testmon follows on its own, or what no test reads.
@@ -6515,8 +5396,8 @@ class TestImpactedExtraTests:
             (["docs/stories/QS-12.story.md"], None, []),
             ([], None, []),
             (
-                ["scripts/qs/quality_gate.py", "docs/workflow/overview.md", "custom_components/quiet_solar/ui/a.j2"],
-                "all",
+                ["scripts/quality_gate.py", "docs/workflow/overview.md", "custom_components/quiet_solar/ui/a.j2"],
+                None,
                 ["tests/test_quality_gate.py", UI],
             ),
             (None, "all", ["tests/test_quality_gate.py", UI]),
@@ -6535,8 +5416,8 @@ class TestImpactedExtraTests:
 
     def test_a_selection_passed_in_is_not_computed_again(self) -> None:
         with patch.object(quality_gate, "_harness_selection", side_effect=AssertionError("computed again")):
-            assert quality_gate._impacted_extra_test_paths(["scripts/qs/utils.py"], []) == [self.TRACES]
-            assert quality_gate._impacted_extra_test_paths(["scripts/qs/utils.py"], "all") == []
+            assert quality_gate._impacted_extra_test_paths(["scripts/qs/review_ledger.py"], []) == [self.TRACES]
+            assert quality_gate._impacted_extra_test_paths(["scripts/qs/review_ledger.py"], "all") == []
 
     def test_nothing_runs_when_nothing_is_called_for(self) -> None:
         with patch.object(quality_gate, "check_pytest_files") as run:
@@ -6545,7 +5426,7 @@ class TestImpactedExtraTests:
 
     def test_the_paths_run_without_coverage_and_pass(self, capsys: pytest.CaptureFixture[str]) -> None:
         with patch.object(quality_gate, "check_pytest_files", return_value={"name": "pytest", "passed": True}) as run:
-            assert _REAL_IMPACTED_EXTRA_TESTS(["docs/workflow/overview.md", "scripts/qs/quality_gate.py"]) == []
+            assert _REAL_IMPACTED_EXTRA_TESTS(["docs/workflow/overview.md", "scripts/quality_gate.py"]) == []
         run.assert_called_once_with(["tests/test_quality_gate.py"])
         assert "[extra-tests] PASS" in capsys.readouterr().err
 
@@ -6555,7 +5436,7 @@ class TestImpactedExtraTests:
             assert _REAL_IMPACTED_EXTRA_TESTS(["scripts/qs/review_ledger.py"], []) == ["extra_tests"]
         err = capsys.readouterr().err
         assert "[extra-tests] FAILED tests/qs/test_x.py::test_y" in err
-        assert f"quality_gate.py --quick {self.TRACES}" in err
+        assert f"verify.py --quick {self.TRACES}" in err
 
     def test_the_ratchet_test_runs_in_a_harness_invocation(self) -> None:
         """AC-5 (j): `check_pytest_files` routes it to the harness side, with `--confcutdir=tests/qs`, no testmon."""
@@ -6576,40 +5457,8 @@ class TestImpactedExtraTests:
         assert not [arg for arg in cmd if "testmon" in arg]
 
 
-class TestImpactedDocDrift:
-    def test_clean_change_set_passes(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with patch.object(quality_gate, "_run", return_value=_cp(0)) as run:
-            assert _REAL_IMPACTED_DOC_DRIFT(["a.py"]) == []
-        cmd = run.call_args.args[0]
-        assert cmd[0] == quality_gate.VENV_PYTHON
-        assert cmd[1:] == [str(quality_gate.SCRIPT_DIR / "check_doc_drift.py"), "--paths", "a.py"]
-        assert "[doc-drift] PASS" in capsys.readouterr().err
-
-    def test_a_stale_doc_fails_and_its_ways_out_are_printed(self, capsys: pytest.CaptureFixture[str]) -> None:
-        checker = _cp(1, stdout="stale: docs/agents/x.md\n  either update docs/agents/x.md\n", stderr="")
-        with patch.object(quality_gate, "_run", return_value=checker):
-            assert _REAL_IMPACTED_DOC_DRIFT(["a.py"]) == ["doc_drift"]
-        err = capsys.readouterr().err
-        assert "[doc-drift] stale: docs/agents/x.md" in err
-        assert "[doc-drift]   either update docs/agents/x.md" in err
-
-    def test_unknown_change_set_skips(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with patch.object(quality_gate, "_run") as run:
-            assert _REAL_IMPACTED_DOC_DRIFT(None) == []
-        run.assert_not_called()
-        assert "[doc-drift] SKIP" in capsys.readouterr().err
-
-    def test_the_real_checker_judges_a_real_change_set(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """End to end against this repository's docs: a covered source alone is stale, with its doc it is not."""
-        source = "custom_components/quiet_solar/ha_model/charger.py"
-        doc = "docs/agents/concepts/charger-budgeting.md"
-        assert _REAL_IMPACTED_DOC_DRIFT([source]) == ["doc_drift"]
-        assert f"Doc-OK: {doc}" in capsys.readouterr().err
-        assert _REAL_IMPACTED_DOC_DRIFT([source, doc]) == []
-
-
 class TestImpactedSideChecksWiring:
-    """The extra tests and the harness run fail the gate after the tail; doc drift stops it before (QS-569)."""
+    """The extra tests and the harness run fail the gate after the tail (QS-569)."""
 
     @pytest.fixture(autouse=True)
     def _warm_baseline(self, tmp_path: Path):
@@ -6654,13 +5503,11 @@ class TestImpactedSideChecksWiring:
 
         with (
             _patch_early_exit(paths),
-            patch.object(quality_gate, "_impacted_doc_drift", return_value=[]) as drift,
             patch.object(quality_gate, "_impacted_extra_tests", return_value=extra) as extra_tests,
             patch.object(quality_gate, "_check_impacted_tail", side_effect=tail_step) as tail,
             patch.object(quality_gate, "_impacted_harness", side_effect=harness_step) as harness_mock,
         ):
             assert quality_gate.check_impacted() == expected_rc
-        drift.assert_called_once_with(paths)
         # R11-18: the selection is computed once, and handed to both.
         extra_tests.assert_called_once_with(paths, "all")
         harness_mock.assert_called_once_with(paths, "all")
@@ -6724,84 +5571,32 @@ class TestImpactedSideChecksWiring:
         assert _HINT in err
 
 
-# --------------------------------------------------------------------------- #
-# QS-521 AC-9 / AC-12 — the lane check reads the project's prefix
-# --------------------------------------------------------------------------- #
-
-_SHIPPED_SETTINGS = Path(__file__).resolve().parent.parent / ".qs" / "settings.json"
-
-
-def _ci_branch(branch: str):
-    """A detached CI checkout: `git branch --show-current` is empty and `--branch` names the PR's branch."""
-
-    def fake_run(cmd, **kwargs):
-        assert cmd == ["git", "branch", "--show-current"]
-        return subprocess.CompletedProcess(cmd, 0, stdout="\n", stderr="")
-
-    return (
-        patch.object(quality_gate, "_run", side_effect=fake_run),
-        patch.object(quality_gate, "_is_ci", return_value=True),
-    )
-
-
-class TestLaneCheckPrefix:
-    def _resolve(self, branch: str):
-        run, ci = _ci_branch(branch)
-        with run, ci:
-            return _REAL_RESOLVE_LANE_ISSUE(branch)
-
-    def test_shipped_settings_resolve_a_qs_branch(self, _lane_repo: Path) -> None:
-        write_settings(_lane_repo, _SHIPPED_SETTINGS.read_text(encoding="utf-8"))
-        assert self._resolve("QS_7") == (7, "QS_7")
-
-    def test_another_prefix_resolves_its_own_branches_only(self, _lane_repo: Path) -> None:
-        write_settings(_lane_repo, json.dumps({"project_prefix": "ZZ"}))
-        assert self._resolve("ZZ_7") == (7, "ZZ_7")
-        assert self._resolve("QS_7") is None
-
-    def test_bad_settings_fail_the_lane_check_on_a_task_branch(self, _lane_repo: Path) -> None:
-        path = write_settings(_lane_repo, "not json")
-        run, ci = _ci_branch("ZZ_7")
-        with run, ci, patch.object(quality_gate, "_resolve_lane_issue", _REAL_RESOLVE_LANE_ISSUE):
-            res = quality_gate._check_lane_targets("ZZ_7")
-        assert res.declaration_missing is not None
-        assert res.declaration_missing.startswith("lane check FAILED: bad project settings")
-        assert str(path) in res.declaration_missing
-        assert res.warning is None
-
-    def test_bad_settings_fail_locally_too(self, _lane_repo: Path) -> None:
-        path = write_settings(_lane_repo, '{"project_prefix": "7x"}')
-
-        def fake_run(cmd, **kwargs):
-            return subprocess.CompletedProcess(cmd, 0, stdout="ZZ_7\n", stderr="")
-
-        with (
-            patch.object(quality_gate, "_run", side_effect=fake_run),
-            patch.object(quality_gate, "_is_ci", return_value=False),
-            patch.object(quality_gate, "_resolve_lane_issue", _REAL_RESOLVE_LANE_ISSUE),
-        ):
-            res = quality_gate._check_lane_targets()
-        assert res.declaration_missing is not None and str(path) in res.declaration_missing
-
-    def test_another_branch_reads_no_settings(self, _lane_repo: Path) -> None:
-        import project_settings  # type: ignore[import-not-found]
-
-        write_settings(_lane_repo, "not json")
-        run, ci = _ci_branch("main")
-        with (
-            run,
-            ci,
-            patch.object(quality_gate, "_resolve_lane_issue", _REAL_RESOLVE_LANE_ISSUE),
-            patch.object(project_settings, "project_prefix", side_effect=AssertionError("read")),
-            patch.object(quality_gate, "_change_set") as files_mock,
-        ):
-            res = quality_gate._check_lane_targets("main")
-        assert res == quality_gate.LaneCheckResult(None, None, None)
-        files_mock.assert_not_called()
-
-
 def test_the_gate_sources_hold_the_settings_reader() -> None:
     assert "scripts/qs/project_settings.py" in quality_gate._GATE_SOURCES
+
+
+def test_the_gate_sources_hold_the_harness_modules_the_gate_imports() -> None:
+    """QS-580 AC-8: every harness module the gate imports, directly or through another, at load time or in a
+    function; and the gate itself, without the doc-drift checker it no longer runs."""
+    import ast
+
+    def harness_imports(path: Path) -> set[str]:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        names = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+        names |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
+        return {name for name in names if (quality_gate.HARNESS_DIR / f"{name}.py").is_file()}
+
+    reached: set[str] = set()
+    todo = list(harness_imports(Path(quality_gate.__file__)))
+    while todo:
+        name = todo.pop()
+        if name not in reached:
+            reached.add(name)
+            todo.extend(harness_imports(quality_gate.HARNESS_DIR / f"{name}.py"))
+    assert {"change_set", "gate_helpers", "targets", "project_settings", "task_base", "task_names"} <= reached
+    assert {f"scripts/qs/{name}.py" for name in reached} <= quality_gate._GATE_SOURCES
+    assert "scripts/quality_gate.py" in quality_gate._GATE_SOURCES
+    assert "scripts/qs/check_doc_drift.py" not in quality_gate._GATE_SOURCES
 
 
 # ---------------------------------------------------------------------------
@@ -6809,121 +5604,12 @@ def test_the_gate_sources_hold_the_settings_reader() -> None:
 # ---------------------------------------------------------------------------
 
 
-class TestGateBase:
-    """`_gate_base`: `GITHUB_BASE_REF`, else the task's `base:` label, else the setting, else `main`."""
-
-    @pytest.fixture(autouse=True)
-    def _setting(self, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-        """The project's setting is `beta-test`; a case may make it raise."""
-        import project_settings  # type: ignore[import-not-found]
-        import task_base  # type: ignore[import-not-found]
-
-        state: dict[str, Any] = {"value": "beta-test", "error": None}
-
-        def setting(main: Any, names: Any) -> str:
-            if state["error"] is not None:
-                raise project_settings.SettingsError(state["error"])
-            return state["value"]
-
-        monkeypatch.setattr(task_base, "setting", setting)
-        monkeypatch.setattr(project_settings, "base_branch", lambda main: setting(main, None))
-        return state
-
-    @staticmethod
-    def _task(labels: list[str] | None):  # type: ignore[no-untyped-def]
-        return (
-            patch.object(quality_gate, "_resolve_lane_issue", return_value=(7, "QS_7")),
-            patch.object(quality_gate, "_fetch_lane_labels", return_value=labels),
-        )
-
-    def test_the_pr_base_in_ci_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("GITHUB_BASE_REF", "integration")
-        with patch.object(quality_gate, "_resolve_lane_issue", side_effect=AssertionError("no label read in CI")):
-            assert _REAL_GATE_BASE() == "integration"
-
-    def test_an_empty_pr_base_is_ignored(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("GITHUB_BASE_REF", "")
-        assert _REAL_GATE_BASE() == "beta-test"
-
-    def test_the_label_of_a_task_branch(self) -> None:
-        resolve, fetch = self._task(["kind:feature", "target:factory", "base:integration"])
-        with resolve, fetch:
-            assert _REAL_GATE_BASE() == "integration"
-
-    @pytest.mark.parametrize("labels", [["kind:feature", "target:factory"], []])
-    def test_no_label_gives_the_setting(self, labels: list[str], capsys: pytest.CaptureFixture[str]) -> None:
-        resolve, fetch = self._task(labels)
-        with resolve, fetch:
-            assert _REAL_GATE_BASE() == "beta-test"
-        assert "warning" not in capsys.readouterr().err
-
-    def test_a_branch_that_is_no_task_gives_the_setting(self) -> None:
-        with patch.object(quality_gate, "_fetch_lane_labels", side_effect=AssertionError("no label read")):
-            assert _REAL_GATE_BASE() == "beta-test"
-
-    @pytest.mark.parametrize(
-        ("labels", "why"),
-        [(None, "could not be read"), (["base:a", "base:b"], "base:a"), (["base:a..b"], "base:a..b")],
-    )
-    def test_unusable_labels_give_the_setting_with_a_warning(
-        self, labels: list[str] | None, why: str, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        resolve, fetch = self._task(labels)
-        with resolve, fetch:
-            assert _REAL_GATE_BASE() == "beta-test"
-        err = capsys.readouterr().err
-        assert "warning" in err and why in err and "origin/beta-test" in err
-
-    def test_names_that_cannot_be_read_give_the_setting_with_a_warning(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        import project_settings  # type: ignore[import-not-found]
-
-        with patch.object(quality_gate, "_resolve_lane_issue", side_effect=project_settings.SettingsError("bad")):
-            assert _REAL_GATE_BASE() == "beta-test"
-        assert "warning" in capsys.readouterr().err
-
-    def test_an_unreadable_setting_gives_main_with_a_warning(
-        self, _setting: dict[str, Any], capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        _setting["error"] = "/x/.qs/settings.json: not valid JSON"
-        assert _REAL_GATE_BASE() == "main"
-        err = capsys.readouterr().err
-        assert "warning" in err and "not valid JSON" in err and "origin/main" in err
-
-    def test_a_label_wins_over_an_unreadable_setting(self, _setting: dict[str, Any]) -> None:
-        _setting["error"] = "broken"
-        resolve, fetch = self._task(["base:integration"])
-        with resolve, fetch:
-            assert _REAL_GATE_BASE() == "integration"
-
-    def test_the_base_is_resolved_once(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        calls: list[int] = []
-
-        def resolve() -> str:
-            calls.append(1)
-            return "integration"
-
-        monkeypatch.setattr(quality_gate, "_resolve_gate_base", resolve)
-        assert (_REAL_GATE_BASE(), _REAL_GATE_BASE()) == ("integration", "integration")
-        assert calls == [1]
-
-    def test_the_labels_are_read_once_per_process(self) -> None:
-        """AC-11: the base and the lane check share one `gh issue view`, even uncached."""
-        answer = _cp(0, stdout=json.dumps({"labels": [{"name": "base:integration"}]}))
-        with patch.object(quality_gate, "_run", return_value=answer) as run:
-            first = quality_gate._fetch_lane_labels(7, "QS_7")
-            second = quality_gate._fetch_lane_labels(7, "QS_7")
-        assert first == second == ["base:integration"]
-        assert run.call_count == 1
-
-
 class TestGateBaseConsumers:
-    """Every consumer reads `_gate_base`: the ladder, the fetch, the TTL record, the messages."""
+    """Every consumer reads the harness's `change_set.gate_base`: the ladder, the fetch, the TTL record, the messages."""
 
     @pytest.fixture(autouse=True)
     def _integration(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(quality_gate, "_gate_base", lambda: "integration")
+        monkeypatch.setattr(change_set, "gate_base", lambda: "integration")
 
     def test_the_ladder_walks_the_base(self, capsys: pytest.CaptureFixture[str]) -> None:
         router = TestResolveDiffBase._router({"origin/integration": 0, "origin/main": 0})
@@ -6931,11 +5617,6 @@ class TestGateBaseConsumers:
             assert quality_gate._resolve_diff_base() == "origin/integration"
         assert ["git", "fetch", "origin", "integration"] in [c.args[0] for c in run.call_args_list]
         assert "diff base: origin/integration" in capsys.readouterr().err
-
-    def test_the_ladder_falls_back_to_the_local_base(self) -> None:
-        router = TestResolveDiffBase._router({"origin/integration": 1, "integration": 0, "main": 0})
-        with patch.object(quality_gate, "_run", side_effect=router):
-            assert quality_gate._resolve_base_ladder() == "integration"
 
     def test_the_fetch_warning_names_the_base(self, capsys: pytest.CaptureFixture[str]) -> None:
         with patch.object(quality_gate, "_run", return_value=_cp(1)):
@@ -6963,21 +5644,6 @@ class TestGateBaseConsumers:
         if skips:
             assert "origin/integration fetched" in capsys.readouterr().err
 
-    def test_the_change_set_is_scoped_to_the_base(self) -> None:
-        seen: list[list[str]] = []
-
-        def run(cmd: list[str], *_a: Any, **_k: Any) -> subprocess.CompletedProcess[str]:
-            seen.append(cmd)
-            if cmd[:3] == ["git", "rev-parse", "--verify"]:
-                return _cp(0 if cmd[3] == "origin/integration" else 1)
-            if cmd[:2] == ["git", "merge-base"]:
-                return _cp(0, stdout="abc123\n")
-            return _cp(0, stdout="a.py\0")
-
-        with patch.object(quality_gate, "_run", side_effect=run):
-            assert quality_gate._change_set(untracked=False) == ["a.py"]
-        assert ["git", "merge-base", "origin/integration", "HEAD"] in seen
-
 
 # --- QS-547: the harness tests run on their own ---
 
@@ -6987,7 +5653,7 @@ _CONFCUT_HARNESS = "--confcutdir=tests/qs"
 # QS-569 D7: the harness hint names `--quick` on the failing node ids, and the `::` form for one test.
 _HINT = (
     "the harness tests run without the product conftest; rerun the failing ones: "
-    "python scripts/qs/quality_gate.py --quick <their node ids>; "
+    "python scripts/qs/verify.py --quick <their node ids>; "
     "debug one: pytest <node id> --confcutdir=tests/qs"
 )
 
@@ -7234,11 +5900,11 @@ class TestHarnessCiJob:
         assert "harness" in quality_gate.CI_JOBS
         with (
             patch.object(quality_gate, "ci_harness", return_value=3) as harness,
-            patch.object(quality_gate, "ci_doc_drift") as drift,
+            patch.object(quality_gate, "ci_aggregate") as aggregate,
         ):
-            assert quality_gate.run_ci_job("harness", shard=None, artifacts=Path("."), branch=None) == 3
+            assert quality_gate.run_ci_job("harness", shard=None, artifacts=Path(".")) == 3
         harness.assert_called_once_with()
-        drift.assert_not_called()
+        aggregate.assert_not_called()
 
     def test_the_ci_flag_reaches_the_job(self) -> None:
         with (
@@ -7489,10 +6155,10 @@ class TestSubprocessClosure:
     def test_only_scripts_qs_python_modules_count(self, closure_tree: Path) -> None:
         assert self._sel(closure_tree, "tests/qs/test_gate.py", "docs/x.md", "scripts/qs/agent_templates/a.j2") == []
 
-    def test_on_the_real_tree_check_doc_drift_selects_the_gate_runners(self) -> None:
-        """AC-5 (d), the pinned script-to-script edge, on this repository's own scripts."""
+    def test_on_the_real_tree_check_doc_drift_selects_the_verify_runners(self) -> None:
+        """AC-5 (d), the pinned script-to-script edge, on this repository's own scripts: verify.py runs the checker."""
         selected = quality_gate._subprocess_closure_tests(["scripts/qs/check_doc_drift.py"], quality_gate.REPO_ROOT)
-        runners = quality_gate._subprocess_closure_tests(["scripts/qs/quality_gate.py"], quality_gate.REPO_ROOT)
+        runners = quality_gate._subprocess_closure_tests(["scripts/qs/verify.py"], quality_gate.REPO_ROOT)
         assert runners
         assert set(runners) <= set(selected)
 
@@ -8217,7 +6883,7 @@ class TestFailingTestIds:
         ids = [f"[extra-tests] {label}{line}" for label in labels for line in _SUMMARY_IDS]
         assert err.splitlines()[-len(ids) - 2 :] == [
             *ids,
-            f"[extra-tests] rerun: python scripts/qs/quality_gate.py --quick {' '.join(extra)}",
+            f"[extra-tests] rerun: python scripts/qs/verify.py --quick {' '.join(extra)}",
             "[extra-tests] FAIL",
         ]
 
@@ -8275,3 +6941,208 @@ def test_the_harness_hint_is_the_contract() -> None:
     """QS-569 AC-5: the hint reruns the failing ids through `--quick`, and never offers the whole directory."""
     assert quality_gate._HARNESS_HINT == _HINT
     assert "pytest tests/qs --confcutdir=tests/qs" not in quality_gate._HARNESS_HINT
+
+
+# ---------------------------------------------------------------------------
+# QS-580 AC-9 — `--after-merge`: main's baseline after the finish's merge
+# ---------------------------------------------------------------------------
+
+
+class TestAfterMerge:
+    """The finish's former cases (`finish_task.py` before QS-580), on a main checkout and its task worktree."""
+
+    @pytest.fixture
+    def world(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+        """A main checkout and a worktree on the same tree, the worktree holding a baseline; the seed recorded."""
+        gitconfig = tmp_path / "gitconfig"
+        gitconfig.write_text("[user]\n\tname = t\n\temail = t@example.invalid\n", encoding="utf-8")
+        monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gitconfig))
+        monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+        main = tmp_path / "main"
+        main.mkdir()
+        (main / "a.txt").write_text("a\n")
+        for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "a"]):
+            subprocess.run(["git", "-C", str(main), *args], check=True, capture_output=True)
+        work = tmp_path / "wt"
+        subprocess.run(["git", "-C", str(main), "worktree", "add", "-q", "-b", "task", str(work)], check=True)
+        (work / ".testmondata").write_text("the worktree's baseline")
+        launched: list[tuple[list[str], Path, Path]] = []
+        monkeypatch.setattr(quality_gate, "REPO_ROOT", main)
+        monkeypatch.setattr(quality_gate, "SEED_LOG", main / ".testmondata.seed.log")
+        monkeypatch.setattr(quality_gate, "_launch_detached", lambda cmd, cwd, log: launched.append((cmd, cwd, log)))
+        return {"main": main, "work": work, "launched": launched}
+
+    @staticmethod
+    def _seed(world: dict[str, Any]) -> tuple[list[str], Path, Path]:
+        gate = str(Path(quality_gate.__file__).resolve())
+        return (
+            [sys.executable, gate, "--seed-testmon", "--detached"],
+            world["main"],
+            world["main"] / ".testmondata.seed.log",
+        )
+
+    def test_the_same_tree_and_a_baseline_adopt_it(
+        self, world: dict[str, Any], capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with patch.object(quality_gate, "_adopt", return_value=None) as adopt:
+            assert quality_gate.after_merge(world["work"]) == 0
+        adopt.assert_called_once_with(world["work"] / ".testmondata")
+        assert world["launched"] == []
+        out = capsys.readouterr().out
+        assert out == "Testmon baseline of main: copied from the worktree (main's tree is the worktree's).\n"
+
+    def test_another_tree_means_a_seed(self, world: dict[str, Any], capsys: pytest.CaptureFixture[str]) -> None:
+        (world["main"] / "b.txt").write_text("b\n")
+        subprocess.run(["git", "-C", str(world["main"]), "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(world["main"]), "commit", "-qm", "b"], check=True)
+        with patch.object(quality_gate, "_adopt", side_effect=AssertionError("no copy")):
+            assert quality_gate.after_merge(world["work"]) == 0
+        assert world["launched"] == [self._seed(world)]
+        out = capsys.readouterr().out.splitlines()
+        assert len(out) == 1
+        assert "the main checkout's tree is not the worktree's" in out[0]
+        assert "a seed rebuilds it in the background" in out[0]
+
+    def test_a_worktree_that_is_no_checkout_means_a_seed(self, world: dict[str, Any], tmp_path: Path) -> None:
+        assert quality_gate.after_merge(tmp_path / "gone") == 0
+        assert world["launched"] == [self._seed(world)]
+
+    def test_a_worktree_without_baseline_means_a_seed(
+        self, world: dict[str, Any], capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (world["work"] / ".testmondata").unlink()
+        assert quality_gate.after_merge(world["work"]) == 0
+        assert world["launched"] == [self._seed(world)]
+        assert "the worktree has no testmon baseline" in capsys.readouterr().out
+
+    def test_a_refused_copy_falls_back_to_a_seed(
+        self, world: dict[str, Any], capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with patch.object(quality_gate, "_adopt", return_value="a seed is running here"):
+            assert quality_gate.after_merge(world["work"]) == 0
+        assert world["launched"] == [self._seed(world)]
+        out = capsys.readouterr().out
+        assert "the worktree's baseline was not copied (.testmondata left as it was: a seed is running here)" in out
+
+    def test_a_seed_that_cannot_start_is_a_warning_and_exit_1(
+        self, world: dict[str, Any], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (world["work"] / ".testmondata").unlink()
+
+        def no_start(*_a: object) -> None:
+            raise OSError("no such interpreter")
+
+        monkeypatch.setattr(quality_gate, "_launch_detached", no_start)
+        assert quality_gate.after_merge(world["work"]) == 1
+        out = capsys.readouterr().out.splitlines()
+        assert out == [
+            "Warning: the testmon baseline of main was not refreshed: the worktree has no testmon baseline, "
+            "and the seed did not start (no such interpreter)."
+        ]
+
+    def test_launch_detached_starts_a_process_that_writes_its_log(self, tmp_path: Path) -> None:
+        log = tmp_path / "seed.log"
+        quality_gate._launch_detached(
+            [sys.executable, "-c", "import os; print('sid', os.getsid(0) == os.getpid())"], tmp_path, log
+        )
+        deadline = time.monotonic() + 20
+        while "sid" not in log.read_text() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert log.read_text().strip() == "sid True"
+
+    def test_the_cli_runs_it(self) -> None:
+        with (
+            patch("sys.argv", ["quality_gate.py", "--after-merge", "/wt"]),
+            patch.object(quality_gate, "after_merge", return_value=1) as step,
+            pytest.raises(SystemExit) as exc,
+        ):
+            quality_gate.main()
+        assert exc.value.code == 1
+        step.assert_called_once_with(Path("/wt"))
+
+
+def test_adopt_testmon_keeps_its_lines(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """`--adopt-testmon` prints what it did, as before `_adopt` was split out (QS-580)."""
+    with patch.object(quality_gate, "_adopt", return_value=None):
+        assert quality_gate.adopt_testmon(tmp_path / "db") == 0
+    with patch.object(quality_gate, "_adopt", return_value="the seed lock is held"):
+        assert quality_gate.adopt_testmon(tmp_path / "db") == 1
+    err = capsys.readouterr().err
+    assert f"[adopt-testmon] .testmondata replaced by a copy of {tmp_path / 'db'}" in err
+    assert "[adopt-testmon] .testmondata left as it was: the seed lock is held" in err
+
+
+# ---------------------------------------------------------------------------
+# QS-580 — CI's project checks are jobs of this gate (from tests/qs/test_github_workflows.py)
+# ---------------------------------------------------------------------------
+
+_WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+_GATE_CMD = "python scripts/quality_gate.py"
+_GATE_CALL_RE = re.compile(r"python scripts/quality_gate\.py(?: --ci ([a-z-]+))?")
+# The harness's entry point, which runs the project's full run through the contract.
+_VERIFY_CMD = "python scripts/qs/verify.py"
+
+
+def _workflow(name: str) -> dict:
+    import yaml
+
+    return yaml.safe_load((_WORKFLOWS / name).read_text(encoding="utf-8"))
+
+
+def _workflow_runs(job: dict) -> list[str]:
+    return [step["run"] for step in job["steps"] if "run" in step]
+
+
+def _gate_jobs(job: dict) -> list[str]:
+    """The `--ci <job>` names a workflow job passes to the gate."""
+    return [m.group(1) for run in _workflow_runs(job) for m in _GATE_CALL_RE.finditer(run) if m.group(1)]
+
+
+@pytest.mark.parametrize(
+    ("workflow_job", "gate_jobs"),
+    [
+        ("lint", ["lint"]),
+        ("typecheck", ["typecheck"]),
+        ("test-shard", ["shard"]),
+        ("harness", ["harness"]),
+        ("test", ["aggregate"]),
+        ("lane-check", []),
+    ],
+)
+def test_each_pr_check_is_a_job_of_the_gate(workflow_job: str, gate_jobs: list[str]) -> None:
+    assert _gate_jobs(_workflow("pr-quality.yml")["jobs"][workflow_job]) == gate_jobs
+    assert set(gate_jobs) <= set(quality_gate.CI_JOBS)
+
+
+def test_every_gate_job_is_run_by_the_pr_workflow() -> None:
+    doc = _workflow("pr-quality.yml")
+    called = {name for job in doc["jobs"].values() for name in _gate_jobs(job)}
+    assert called == set(quality_gate.CI_JOBS)
+
+
+def test_the_harness_job_runs_the_gates_harness_job() -> None:
+    job = _workflow("pr-quality.yml")["jobs"]["harness"]
+    assert [run.strip() for run in _workflow_runs(job)][-1] == f"{_GATE_CMD} --ci harness"
+
+
+@pytest.mark.parametrize("workflow", ["pr-quality.yml", "release.yml"])
+def test_workflows_run_no_test_or_lint_command_of_their_own(workflow: str) -> None:
+    """The commands live in the gate, or behind the harness's contract: a tool called from YAML is a second
+    implementation."""
+    tools = re.compile(r"(?<![\w./-])(pytest|ruff|mypy|coverage (?:combine|report))\b")
+    direct = [
+        f"{name}: {run.strip()}"
+        for name, job in _workflow(workflow)["jobs"].items()
+        for run in _workflow_runs(job)
+        if tools.search(run) and _GATE_CMD not in run and _VERIFY_CMD not in run
+    ]
+    assert not direct, "\n".join(direct)
+
+
+def test_shard_matrix_matches_the_gate() -> None:
+    """The matrix, the job's display name and the gate agree on the number of shards."""
+    job = _workflow("pr-quality.yml")["jobs"]["test-shard"]
+    assert job["strategy"]["matrix"]["shard"] == list(range(1, quality_gate.CI_SPLITS + 1))
+    assert job["name"].endswith(f"/{quality_gate.CI_SPLITS}")
+    run = next(run for run in _workflow_runs(job) if "--ci shard" in run)
+    assert "--shard ${{ matrix.shard }}" in run

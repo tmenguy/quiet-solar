@@ -17,5 +17,11 @@
     "battery",
     "translations",
     "strings.json"
-  ]
+  ],
+  "verify": {
+    "quick": ["python", "scripts/quality_gate.py", "--quick"],
+    "commit": ["python", "scripts/quality_gate.py", "--impacted"],
+    "full": ["python", "scripts/quality_gate.py"],
+    "after_merge": ["python", "scripts/quality_gate.py", "--after-merge"]
+  }
 }

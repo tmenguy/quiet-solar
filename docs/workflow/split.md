@@ -216,7 +216,7 @@ An implement agent may split only before its PR opens, at a green point
 `Iceberg:` discovery.
 
 1. **Reach a green point.** Run the pre-commit gate
-   (`python scripts/qs/quality_gate.py --impacted`), then commit
+   (`python scripts/qs/verify.py --commit`), then commit
    everything locally with the message
    `<prefix>-<N>: green point before split`. No push. After it,
    `git status --porcelain` must print nothing: this commit, S, holds

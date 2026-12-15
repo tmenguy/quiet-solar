@@ -29,7 +29,7 @@ def main(tmp_path: Path) -> Path:
 def test_shipped_settings_keep_todays_directory(main: Path) -> None:
     shipped = PROJECT_ROOT / ".qs" / "settings.json"
     data = json.loads(shipped.read_text(encoding="utf-8"))
-    assert {key: value for key, value in data.items() if key != "project_terms"} == {
+    assert {key: value for key, value in data.items() if key not in ("project_terms", "verify")} == {
         "worktrees_dir": "../{project}-worktrees",
         "project_prefix": "QS",
         "base_branch": "main",
@@ -41,3 +41,15 @@ def test_shipped_settings_keep_todays_directory(main: Path) -> None:
     assert _ps().worktrees_dir(main) == main.parent / "repo-worktrees"
     assert _ps().project_prefix(main) == "QS"
     assert _ps().base_branch(main) == "main"
+
+
+def test_the_shipped_verify_commands_are_the_gates() -> None:
+    """QS-580 Contracts: the four runs of the contract are the project's gate at ``scripts/quality_gate.py``."""
+    gate = ["python", "scripts/quality_gate.py"]
+    assert {key: _ps().verify_command(PROJECT_ROOT, key) for key in _ps().VERIFY_KEYS} == {
+        "quick": [*gate, "--quick"],
+        "commit": [*gate, "--impacted"],
+        "full": gate,
+        "after_merge": [*gate, "--after-merge"],
+    }
+    assert (PROJECT_ROOT / "scripts" / "quality_gate.py").is_file()

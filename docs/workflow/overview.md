@@ -27,7 +27,7 @@ flowchart TB
         diag["diagnose-task<br/>root cause · red-test spec<br/>✋ evidence · decisions · next step · alignment check"]
     end
 
-    impl["implement-task / implement-setup-task<br/>tests · --impacted gate · PR · review loop<br/>✋ review decisions · round cap · follow-up offer"]
+    impl["implement-task / implement-setup-task<br/>tests · pre-commit run · PR · review loop<br/>✋ review decisions · round cap · follow-up offer"]
     fin["finish-task · sub-agent of the implement session<br/>waits for CI · merges when green (if a PR is open) · worktree and sessions cleanup<br/>what this merge unblocked<br/>✋ the yes to Finish the task? authorizes the merge"]
     rel["release · main checkout<br/>✋ confirm the dry run"]
 

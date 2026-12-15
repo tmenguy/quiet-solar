@@ -12,12 +12,12 @@ it is and its code rules:
 ## Quality gate
 
 The three runs are the method's ([docs/workflow/rules.md](docs/workflow/rules.md)
-"The quality gate"); the command lines are quiet-solar's, until step B3
-turns them into the contract in the settings.
+"The quality gate"), run through the contract: `scripts/qs/verify.py`
+runs the project's commands of the setting `verify` of `.qs/settings.json`.
 
-- `python scripts/qs/quality_gate.py --quick <test paths>` while iterating.
-- `python scripts/qs/quality_gate.py --impacted` before every commit: the
-  affected tests, 100% coverage of the changed lines, and the checks the
-  change set needs.
-- `python scripts/qs/quality_gate.py` (everything CI runs) only when the
+- `python scripts/qs/verify.py --quick <test paths>` while iterating.
+- `python scripts/qs/verify.py --commit` before every commit: the lane
+  check and doc drift, then the affected tests, 100% coverage of the
+  changed lines, and the checks the change set needs.
+- `python scripts/qs/verify.py --full` (everything CI runs) only when the
   user asks; CI runs it on every PR.

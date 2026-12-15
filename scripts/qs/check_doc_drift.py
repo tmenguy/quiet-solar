@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Check that ``docs/agents/`` docs stay in sync with their ``covers:`` source.
+"""Check that the product's code docs stay in sync with their ``covers:`` source.
 
-A documentation entry under ``docs/agents/`` declares a ``covers:``
-list in its YAML frontmatter — the source files it summarizes. This
-script:
+A code doc, under the code-docs root ``targets.CODE_DOCS_ROOT``
+(``docs/agents/``), declares a ``covers:`` list in its YAML frontmatter —
+the source files it summarizes. This script:
 
-1. Walks every ``docs/agents/**/*.md``, parses the frontmatter, and
-   builds the inverse index ``source -> [docs]``.
+1. Walks every ``*.md`` under the code-docs root, parses the frontmatter,
+   and builds the inverse index ``source -> [docs]`` of the tracked
+   entries: those ``targets.classify`` gives ``product`` (the product's
+   code, and the tests that guarantee it), outside the code-docs root.
 2. Validates that every ``covers:`` path actually exists on disk
    (a renamed / deleted source produces exit 2 because the doc still
    claims to describe it).
@@ -27,8 +29,9 @@ modified doc satisfies.
 
 This is a correspondence table, not a reading: it says which docs
 describe the touched files, not whether a doc must really change. That
-judgment is the planner's and the implementer's; the quality gate
-(``--impacted`` and CI's ``doc-drift`` job) verifies it was made.
+judgment is the planner's and the implementer's; the pre-commit run
+(``verify.py --commit``) and CI (``verify.py --doc-drift``) verify it was
+made.
 
 Exit codes:
     0 — clean
@@ -52,22 +55,22 @@ machine-readable schema:
     {
       "stale_docs": [
         {"doc": "docs/agents/concepts/X.md",
-         "stale_sources": ["custom_components/.../X.py"],
+         "stale_sources": ["src/pkg/X.py"],
          "last_verified": "YYYY-MM-DD"}
       ],
       "doc_ok": [
         {"doc": "docs/agents/concepts/V.md", "reason": "..."}
       ],
       "story": "docs/stories/<prefix>-123.story.md",
-      "missing_covers": ["docs/agents/concepts/Y.md::custom_components/.../Z.py"],
+      "missing_covers": ["docs/agents/concepts/Y.md::src/pkg/Z.py"],
       "malformed_frontmatter": ["docs/agents/concepts/W.md"]
     }
 
 ``story`` is the story that was read: empty when none was found, and when
 no doc drifted (the story is then not looked up).
 
-``covers:`` entries outside ``custom_components/quiet_solar/`` are
-ignored (warning on stderr only).
+A ``covers:`` entry that is not tracked is ignored (a warning on stderr
+only).
 """
 
 from __future__ import annotations
@@ -81,18 +84,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import targets  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 import yaml
 
 # Resolve paths relative to repo root (parent of scripts/qs/).
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_REPO_ROOT = SCRIPT_DIR.parent.parent
-
-# Drift is only tracked for source files under this prefix. Off-tree
-# ``covers:`` entries get a warning, not an error, so a doc can
-# legitimately reference an out-of-scope path (e.g., a workflow doc)
-# without tripping exit 2.
-TRACKED_PREFIX = "custom_components/quiet_solar/"
 
 # Subprocess hard timeout. Long enough that a healthy ``git diff
 # --cached`` returns; short enough that an index-lock-contention hang
@@ -194,8 +192,7 @@ def _normalize_path(raw: str, repo_root: Path) -> str:
             s = Path(s).resolve().relative_to(repo_root).as_posix()
         except ValueError, OSError:
             # Outside ``repo_root`` (or unresolvable): leave the
-            # absolute string alone. No source under
-            # ``custom_components/quiet_solar/`` could ever match.
+            # absolute string alone. No tracked source could ever match.
             pass
 
     while s.endswith("/") and len(s) > 1:
@@ -207,6 +204,11 @@ def _normalize_path(raw: str, repo_root: Path) -> str:
 # Doc-tree scan
 
 
+def _tracked(entry: str) -> bool:
+    """A ``covers:`` entry is drift-tracked when ``targets.classify`` gives it ``product``, outside the code docs."""
+    return targets.classify(entry) == "product" and not entry.startswith(targets.CODE_DOCS_ROOT)
+
+
 def _scan_docs(
     repo_root: Path,
 ) -> tuple[
@@ -215,8 +217,8 @@ def _scan_docs(
     list[tuple[Path, str]],  # missing covers: (doc, source_path)
     dict[Path, str],  # doc -> last_verified
 ]:
-    """Walk ``docs/agents/`` and return the index + malformed/missing buckets."""
-    docs_root = repo_root / "docs" / "agents"
+    """Walk the code-docs root and return the index + malformed/missing buckets."""
+    docs_root = repo_root / targets.CODE_DOCS_ROOT
     source_to_docs: dict[str, list[Path]] = {}
     malformed: list[Path] = []
     missing: list[tuple[Path, str]] = []
@@ -243,7 +245,7 @@ def _scan_docs(
         if "covers" not in fm:
             # Index / glossary / persona docs that don't anchor to a
             # specific source file. They live happily inside the
-            # ``docs/agents/`` tree without being drift-tracked.
+            # code-docs tree without being drift-tracked.
             continue
 
         covers = fm["covers"]
@@ -283,12 +285,13 @@ def _scan_docs(
             # ``covers:`` entry to "off-tree".
             entry = entry.strip()
 
-            if not entry.startswith(TRACKED_PREFIX):
-                # Off-tree entry — warn but don't flag as error or
-                # add to the drift index.
+            if not _tracked(entry):
+                # An entry outside the product, or another code doc: warn,
+                # don't flag as an error nor add it to the drift index, so a
+                # doc may name an out-of-scope path (a workflow doc).
                 print(
-                    f"warning: {doc_path}: covers entry {entry!r} is outside "
-                    f"'{TRACKED_PREFIX}'; ignored (not drift-tracked)",
+                    f"warning: {doc_path}: covers entry {entry!r} is not a product file outside "
+                    f"'{targets.CODE_DOCS_ROOT}'; ignored (not drift-tracked)",
                     file=sys.stderr,
                 )
                 continue
@@ -458,7 +461,7 @@ def _detect_drift(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="check_doc_drift.py",
-        description="Verify docs/agents/ docs are in sync with their covers: source files.",
+        description="Verify the code docs are in sync with their covers: source files.",
     )
     parser.add_argument(
         "--repo-root",
@@ -526,7 +529,7 @@ def main(argv: list[str] | None = None) -> int:
         modified = {_normalize_path(p, repo_root) for p in _git_staged_paths(repo_root)}
 
     def _rel(p: Path) -> str:
-        # ``_scan_docs`` walks ``repo_root/docs/agents/``, so every
+        # ``_scan_docs`` walks the code-docs root, so every
         # path in the report is guaranteed to be a descendant of
         # ``repo_root``. No fallback branch needed.
         return str(p.relative_to(repo_root))

@@ -65,7 +65,7 @@ cover.
 ## Test-impact inner loop — `--impacted` (QS-276)
 
 Orthogonal to the two *layers* above is a third *execution mode* for
-the dev loop: `python scripts/qs/quality_gate.py --impacted`. It uses
+the dev loop: `python scripts/qs/verify.py --commit`, the gate's `--impacted`. It uses
 `pytest-testmon` to run **only the tests impacted by your change set**
 (across both layers), under `--cov=custom_components/quiet_solar`, then
 `diff-cover --fail-under=100` asserts the **lines you changed** are

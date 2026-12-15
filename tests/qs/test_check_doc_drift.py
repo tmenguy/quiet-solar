@@ -296,6 +296,46 @@ def test_ignores_paths_outside_the_tracked_product(tmp_path: Path, capsys: pytes
     assert "docs/workflow/foo.md" in captured.err
 
 
+def test_a_covered_test_file_of_the_product_is_tracked(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """QS-580 D8: an entry ``targets.classify`` gives ``product`` is tracked, a test file of the product included:
+    changed alone it fails, changed with its doc it passes, and no warning says it is ignored."""
+    repo = _setup_repo(tmp_path)
+    _make_source(repo, "tests/factories.py")
+    _write_doc(repo, "testing", covers=["tests/factories.py"])
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--paths", "tests/factories.py"]) == 1
+    assert "stale: docs/agents/concepts/testing.md" in capsys.readouterr().out
+    assert mod.main(["--repo-root", str(repo), "--paths", "tests/factories.py", "docs/agents/concepts/testing.md"]) == 0
+    assert "ignored" not in capsys.readouterr().err
+
+
+def test_an_entry_under_the_code_docs_root_is_not_tracked(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """QS-580 D8: the code docs are product, but a doc covering another doc is not drift-tracked."""
+    repo = _setup_repo(tmp_path)
+    _write_doc(repo, "index", covers=["docs/agents/concepts/other.md"])
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--paths", "docs/agents/concepts/other.md"]) == 0
+    assert "docs/agents/concepts/other.md" in capsys.readouterr().err
+
+
+def test_the_code_docs_root_is_read_from_targets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """QS-580 D9: the checker scans ``targets.CODE_DOCS_ROOT``, not a path of its own."""
+    import targets  # type: ignore[import-not-found]
+
+    assert targets.CODE_DOCS_ROOT == "docs/agents/"
+    monkeypatch.setattr(targets, "CODE_DOCS_ROOT", "handbook/")
+    repo = _setup_repo(tmp_path)
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    doc = repo / "handbook" / "foo.md"
+    doc.parent.mkdir(parents=True)
+    doc.write_text(f"---\ncovers:\n  - {SAMPLE_PRODUCT}/foo.py\n---\n", encoding="utf-8")
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--paths", f"{SAMPLE_PRODUCT}/foo.py"]) == 1
+
+
 def test_works_in_arbitrary_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The script is cwd-independent — only ``--repo-root`` matters."""
     repo = _setup_repo(tmp_path)
@@ -908,8 +948,8 @@ def test_covers_entry_with_stray_whitespace_is_normalized(tmp_path: Path) -> Non
 
     Review-fix #01 N7: a YAML quoted-string indent can produce
     ``"  src/sample/foo.py"``, which previously
-    failed the ``startswith(TRACKED_PREFIX)`` check and was treated
-    as off-tree (warning only).
+    failed the tracked-prefix check and was treated as off-tree
+    (warning only).
     """
     repo = _setup_repo(tmp_path)
     _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")

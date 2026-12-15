@@ -76,11 +76,12 @@ class Repo:
 
 
 def _source() -> str:
-    """A source the drift checker tracks, whatever its tracked prefix: read from the script, not written (QS-573
-    D5)."""
-    import check_doc_drift  # type: ignore[import-not-found]
+    """A source the drift checker tracks, a product path of ``targets.py`` outside the code docs: read from the
+    script, not written (QS-573 D5, QS-580 D8)."""
+    import targets  # type: ignore[import-not-found]
 
-    return f"{check_doc_drift.TRACKED_PREFIX}foo.py"
+    prefix = next(entry for entry in targets._PRODUCT_PREFIXES if entry != targets.CODE_DOCS_ROOT)
+    return f"{prefix}foo.py"
 
 
 @pytest.fixture

@@ -339,8 +339,8 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
     ``sys.stderr``; ``stdout`` carries the JSON payload that
     ``next_step.py`` callers parse.
 
-    **No ``fsync``** before the replace, matching
-    ``quality_gate.py::_write_seed_status`` — the in-repo atomic-write
+    **No ``fsync``** before the replace, matching the project's gate, which
+    writes its seed status the same way — the in-repo atomic-write
     precedent. A crash between the write and the replace can therefore
     publish a short file; re-running the handoff repairs it, and diverging
     from the precedent for that is not worth it.

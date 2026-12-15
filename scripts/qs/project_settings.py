@@ -12,7 +12,7 @@ worktree's copy (which may be at an older commit):
   may not hold, nor ``base_branch``, nor ``project_terms``.
 
 Each is a JSON object, read as UTF-8 (a byte order mark is accepted). A
-key the pipeline does not know is ignored. Four keys are read:
+key the pipeline does not know is ignored. Five keys are read:
 
 - ``worktrees_dir``: the directory in which the worktree of issue
   ``<N>`` is the task's branch name. Every ``{project}`` in it is
@@ -32,6 +32,12 @@ key the pipeline does not know is ignored. Four keys are read:
 - ``project_terms``: the words that name the project, whose traces the
   ratchet ``project_traces.py`` counts in the pipeline's files; read by
   :func:`project_terms` from the tracked file only, ``[]`` when absent.
+- ``verify``: the project's verification commands, which
+  ``scripts/qs/verify.py`` runs: an object whose keys ``quick``,
+  ``commit``, ``full`` and ``after_merge`` each hold a command, a
+  non-empty list of non-empty strings; read by :func:`verify_command`
+  from the tracked file only, of the tree that ``verify.py`` checks (its
+  own checkout), like the ratchet.
 
 The lookup of a directory's main checkout (:func:`main_checkout_of`)
 lives here too; ``utils.py`` re-exports it. The user's doc is
@@ -127,6 +133,37 @@ def project_terms(main: str | Path, prefix_in: Callable[[str], str | None] | Non
     """
     terms = _tracked_only(main, "project_terms", lambda value: _terms_problem(value, prefix_in))
     return [] if terms is None else list(terms)
+
+
+VERIFY_KEYS = ("quick", "commit", "full", "after_merge")
+
+
+def verify_command(root: str | Path, key: str) -> list[str] | None:
+    """The command of the run ``key`` (one of :data:`VERIFY_KEYS`) in the setting ``verify`` of the tracked file
+    of the tree ``root``; ``None`` when the setting or the key is absent. Runs no git command.
+
+    Raises :class:`SettingsError` as :func:`project_prefix` does: starting
+    with the tracked file's path then the key (``verify`` or
+    ``verify.<key>``) when ``verify`` is not a JSON object or one of its
+    known keys is not a non-empty list of non-empty strings — the other keys
+    are ignored; with the local file's path when it holds ``verify``.
+    """
+    value = _tracked_only(root, "verify", _verify_problem)
+    if value is None or value.get(key) is None:
+        return None
+    return list(value[key])
+
+
+def _verify_problem(value: object) -> str | None:
+    if not isinstance(value, dict):
+        return f"verify must be a JSON object, not {json.dumps(value)}"
+    for key in VERIFY_KEYS:
+        if key not in value:
+            continue
+        command = value[key]
+        if not (isinstance(command, list) and command and all(isinstance(a, str) and a for a in command)):
+            return f"verify.{key} must be a command, a non-empty list of non-empty strings, not {json.dumps(command)}"
+    return None
 
 
 def _terms_problem(value: object, prefix_in: Callable[[str], str | None] | None) -> str | None:

@@ -4,7 +4,7 @@
 
 ## Checklist
 
-- [ ] `python scripts/qs/quality_gate.py --impacted` passes
+- [ ] `python scripts/qs/verify.py --commit` passes
 - [ ] No new `# type: ignore` or `noqa` without a reason
 - [ ] `manifest.json` updated if the version changed
 
