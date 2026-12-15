@@ -159,7 +159,7 @@ class Battery(AbstractDevice):
         if current_charge is None:
             current_charge = self.current_charge if self.current_charge is not None else 0.0
 
-        e = self.efficiency / 100.0
+        e = self.one_way_efficiency
         e_pv = self.solar_charge_efficiency
         inv = float(max_inverter_dc_to_ac_power) if max_inverter_dc_to_ac_power is not None else float("inf")
         room = max(0.0, (self.get_value_full() - current_charge) * 3600.0 / duration_s)
@@ -189,11 +189,16 @@ class Battery(AbstractDevice):
         return stored, ext, 0.0
 
     @property
+    def one_way_efficiency(self) -> float:
+        """One-way charge / discharge efficiency e, as a fraction (QS-457 D5b, QS-463 D1)."""
+        return self.efficiency / 100.0
+
+    @property
     def solar_charge_efficiency(self) -> float:
         """Efficiency of a solar charge: 1 on a DC-coupled battery, e on an AC-coupled one (QS-463 D1)."""
         if self.is_dc_coupled:
             return 1.0
-        return self.efficiency / 100.0
+        return self.one_way_efficiency
 
     def get_charger_power(
         self,
@@ -221,7 +226,7 @@ class Battery(AbstractDevice):
         if current_charge is None:
             current_charge = self.current_charge if self.current_charge is not None else 0.0
 
-        e = self.efficiency / 100.0
+        e = self.one_way_efficiency
         e_c = self.solar_charge_efficiency
 
         inverter_ac_limit = (

@@ -278,7 +278,7 @@ def test_compute_expected_solar_waste_ac_only():
     pv = _flat_forecast(start, 6, 3000.0)  # 3 kW solar
     ua = _flat_forecast(start, 6, 500.0)  # 0.5 kW UA → 2.5 kW excess
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 8_500  # near full (85% > 90% threshold? max=90 → 9000)
     bat.max_charge_SOC_percent = 90.0
@@ -305,7 +305,7 @@ def test_compute_expected_solar_waste_dc_clamp_only():
     pv = _flat_forecast(start, 6, 8000.0)  # 8 kW solar, above inverter limit
     ua = _flat_forecast(start, 6, 9000.0)  # 9 kW UA — pv-ua = -1000W (excess solar is 1000W)
     # With inverter limit at 5000W: clamping = max(0, pv - 5000) = 3000W per slot.
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 9_000  # full
     bat.max_charge_SOC_percent = 90.0
@@ -331,7 +331,7 @@ def test_compute_expected_solar_waste_both_ac_and_dc():
     end = start + timedelta(hours=6)
     pv = _flat_forecast(start, 6, 8000.0)
     ua = _flat_forecast(start, 6, 500.0)  # big AC excess
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 9_000
     bat.max_charge_SOC_percent = 90.0
@@ -354,7 +354,7 @@ def test_compute_expected_solar_waste_battery_never_full_returns_zero():
     end = start + timedelta(hours=6)
     pv = _flat_forecast(start, 6, 3000.0)
     ua = _flat_forecast(start, 6, 500.0)
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 2_000
     bat.max_charge_SOC_percent = 90.0
@@ -406,7 +406,7 @@ def test_compute_expected_solar_waste_horizon_uses_dusk_when_available():
         pv.append((hour, 5000.0 if 6 <= utc_hour < 19 else 0.0))
     ua = _flat_forecast(start, 18, 300.0)
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 9_000
     bat.max_charge_SOC_percent = 90.0
@@ -508,7 +508,7 @@ def test_surplus_block_skipped_when_waste_below_trigger_threshold():
         ),
     )
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 9_000  # already full
     bat.max_charge_SOC_percent = 90.0
@@ -551,7 +551,7 @@ def test_surplus_block_envelope_uses_confidence_factor():
     pv = _flat_forecast(start, 6, 8000.0)
     ua = _flat_forecast(start, 6, 500.0)
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 9_000
     bat.max_charge_SOC_percent = 90.0
@@ -597,7 +597,7 @@ def test_surplus_block_probe_window_reaches_slot_zero():
             pv.append((hour, 0.0))
     ua = _flat_forecast(start, 24, 500.0)
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 8_000
     bat.max_charge_SOC_percent = 90.0
@@ -809,7 +809,7 @@ def test_surplus_block_probe_window_end_is_bounded_by_last_surplus_idx():
             pv.append((hour, 0.0))
     ua = _flat_forecast(start, 24, 500.0)
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 8_000
     bat.max_charge_SOC_percent = 90.0
@@ -875,7 +875,7 @@ def test_surplus_envelope_matches_min_of_confidence_and_solar_plus_drain():
             pv.append((hour, 0.0))
     ua = _flat_forecast(start, 24, 500.0)
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 8_000
     bat.max_charge_SOC_percent = 90.0
@@ -1094,7 +1094,7 @@ def test_constraints_delta_refreshes_bat_charge_traj_per_placement():
             pv.append((hour, 0.0))
     ua = _flat_forecast(start, 24, 500.0)
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 8_000
     bat.max_charge_SOC_percent = 90.0
@@ -1218,7 +1218,7 @@ def test_probe_window_end_reaches_last_surplus_idx_with_plentiful_refill():
             pv.append((hour, 0.0))
     ua = _flat_forecast(start, 24, 300.0)
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 9_000  # near full — small drain budget
     bat.max_charge_SOC_percent = 90.0
@@ -1294,7 +1294,7 @@ def test_drain_budget_recomputed_over_shrunk_window():
             pv.append((hour, 0.0))
     ua = _flat_forecast(start, 24, 500.0)
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 6_000
     bat.max_charge_SOC_percent = 90.0
@@ -1348,7 +1348,7 @@ def test_surplus_block_skips_when_constraints_empty():
     pv = _flat_forecast(start, 2, 8000.0)
     ua = _flat_forecast(start, 2, 100.0)
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 9_000
     bat.max_charge_SOC_percent = 90.0
@@ -1395,7 +1395,7 @@ def test_surplus_block_skips_single_slot_break_satisfy():
     pv = [(start, 8000.0), (start + timedelta(hours=1), 0.0)]
     ua = _flat_forecast(start, 2, 100.0)
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 9_000  # near full so surplus appears immediately
     bat.max_charge_SOC_percent = 90.0
@@ -1461,7 +1461,7 @@ def test_surplus_envelope_full_ac3_identity():
             pv.append((hour, 0.0))
     ua = _flat_forecast(start, 24, 500.0)
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 8_000
     bat.max_charge_SOC_percent = 90.0
@@ -1580,7 +1580,7 @@ def test_constraints_delta_uses_battery_commands_for_floor_guard():
             pv.append((hour, 0.0))
     ua = _flat_forecast(start, 24, 500.0)
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 8_000
     bat.max_charge_SOC_percent = 90.0
@@ -1715,7 +1715,7 @@ def test_constraints_delta_raises_on_nan_in_battery_sim():
         pv.append((hour, 5000.0 if 6 <= h < 18 else 0.0))
     ua = _flat_forecast(start, 24, 500.0)
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 5_000
     bat.max_charge_SOC_percent = 90.0
@@ -1789,7 +1789,7 @@ def test_constraints_delta_raises_on_nan_in_post_placement_refresh():
         pv.append((hour, 5000.0 if 6 <= h < 18 else 0.0))
     ua = _flat_forecast(start, 24, 500.0)
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 8_000
     bat.max_charge_SOC_percent = 90.0
@@ -1866,7 +1866,7 @@ def test_constraints_delta_does_not_inject_trajectory_for_legacy_callers():
             pv.append((hour, 0.0))
     ua = _flat_forecast(start, 24, 500.0)
 
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 4_000
     bat.max_charge_SOC_percent = 90.0
@@ -1943,7 +1943,7 @@ def test_surplus_envelope_pinned_by_additive_bound_when_drain_tight():
 
     # Battery near empty: small drain budget so additive_bound is the
     # binding constraint on `energy_to_be_spent`.
-    bat = Battery(name="b")
+    bat = Battery(name="b", device_efficiency=100.0)
     bat.capacity = 10_000
     bat._current_charge_value = 1_500  # just above empty (min=10% → 1000)
     bat.max_charge_SOC_percent = 90.0
@@ -2055,3 +2055,28 @@ def test_drain_budget_is_delivered_energy():
     assert s._battery_drain_budget_wh(charge, 0, 3, 1000.0) == pytest.approx(0.95 * 2000.0)
     assert s._battery_drain_budget_wh(charge, 2, 3, 1000.0) == pytest.approx(0.95 * 1000.0)
     assert s._battery_drain_budget_wh(charge, 3, 3, 2000.0) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("dc", "efficiency", "expected"),
+    [
+        (False, 95.0, 1000.0 + 4000.0 / (0.95 * 0.95)),
+        (True, 95.0, 1000.0 + 4000.0 / 0.95),
+        (False, 100.0, 5000.0),
+    ],
+)
+def test_refill_demand_repays_drain_over_efficiency(dc, efficiency, expected):
+    """QS-463 D13: the battery-drained part of the spent energy is repaid with x / (e x e_c) of surplus.
+
+    5000 Wh spent with 1000 Wh of in-window solar: the 4000 Wh the battery
+    delivers cost 4000 / e stored, which later surplus refills at e_c; the
+    solar part is repaid 1:1.
+    """
+    start = datetime(2024, 6, 1, 0, 0, tzinfo=pytz.UTC)
+    end = start + timedelta(hours=1)
+    bat = Battery(name="b", battery_capacity=10000, device_efficiency=efficiency, battery_is_dc_coupled=dc)
+    s = _make_solver(start=start, end=end, pv=[(start, 0.0), (end, 0.0)], ua=[(start, 0.0), (end, 0.0)], battery=bat)
+
+    assert s._refill_demand_wh(5000.0, 1000.0) == pytest.approx(expected)
+    # nothing drained from the battery: the solar part alone, 1:1
+    assert s._refill_demand_wh(800.0, 1000.0) == pytest.approx(800.0)

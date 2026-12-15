@@ -460,7 +460,7 @@ class PeriodSolver:
             # outage safety floor: minimum discharge power the battery keeps
             # available even under a discharge-limiting command (default 0)
             floor_discharge_power = float(self._battery.min_discharging_power)
-            e = self._battery.efficiency / 100.0
+            e = self._battery.one_way_efficiency
 
             init_battery_charge = self._battery.current_charge
             if init_battery_charge is None:
@@ -655,7 +655,7 @@ class PeriodSolver:
         new command list; a window with nothing forced keeps its commands.
         """
         battery = self._battery
-        e = battery.efficiency / 100.0
+        e = battery.one_way_efficiency
         p_low = self._prices_ordered_values[0]
         if p_low >= e * self._prices_ordered_values[-1]:
             # not even displaced PV is profitable after the efficiency loss (D5)
@@ -1035,7 +1035,18 @@ class PeriodSolver:
         converted to delivered energy (x e): it is spent by loads.
         """
         max_future_charge_wh = float(np.max(battery_charge[start_idx : end_idx + 1]))
-        return (self._battery.efficiency / 100.0) * max(0.0, max_future_charge_wh - floor_wh)
+        return self._battery.one_way_efficiency * max(0.0, max_future_charge_wh - floor_wh)
+
+    def _refill_demand_wh(self, energy_to_be_spent_wh: float, solar_in_probe_wh: float) -> float:
+        """Later surplus needed to refill what the surplus pre-discharge spends (QS-463 D13).
+
+        The part of the spent energy the in-window solar covers is repaid 1:1;
+        the part the battery delivers costs ``x / e`` stored, which later
+        surplus refills at ``e_c``: it needs ``x / (e x e_c)`` of surplus.
+        """
+        drained_wh = max(0.0, energy_to_be_spent_wh - solar_in_probe_wh)
+        loss_factor = 1.0 / (self._battery.one_way_efficiency * self._battery.solar_charge_efficiency) - 1.0
+        return energy_to_be_spent_wh + drained_wh * loss_factor
 
     def _prepare_battery_segmentation(self, over_budget=0.2):
 
@@ -1078,7 +1089,7 @@ class PeriodSolver:
             # QS-463 D8: the empty segments' grid energy is energy to deliver.
             # Holding back y Wh of AC load stores e_c x y, which delivers
             # e x e_c x y; the shave segment's own import is saved 1:1.
-            e = self._battery.efficiency / 100.0
+            e = self._battery.one_way_efficiency
             e_c = self._battery.solar_charge_efficiency
             energy_to_get_back = [0.0] * len(empty_segments)
             segments_to_shave = [None] * len(empty_segments)
@@ -1231,7 +1242,7 @@ class PeriodSolver:
         bat_charge_traj: npt.NDArray[np.float64] | None = None
         guard_min_wh = battery_min_wh
         if battery_min_wh > 0 and energy_delta > 0 and self._battery is not None:
-            e = self._battery.efficiency / 100.0
+            e = self._battery.one_way_efficiency
             guard_min_wh = e * battery_min_wh
             bat_charge_traj = (
                 e * self._battery_get_charging_power(existing_battery_commands=battery_commands).battery_charge
@@ -1344,7 +1355,7 @@ class PeriodSolver:
                         bat_possible_discharge = refreshed.battery_possible_discharge
                         # re-seed the trajectory for the next constraint's guard
                         if bat_charge_traj is not None:
-                            bat_charge_traj = (self._battery.efficiency / 100.0) * refreshed.battery_charge
+                            bat_charge_traj = e * refreshed.battery_charge
                             if np.any(np.isnan(bat_charge_traj)):
                                 raise ValueError(
                                     "_battery_get_charging_power returned NaN values during "
@@ -1604,7 +1615,7 @@ class PeriodSolver:
                 else:
                     # in Wh delivered to the loads (QS-463 D9), negative value to
                     # consume it, 80% of battery usage
-                    additional_energy_to_deplete = 0.0 - (self._battery.efficiency / 100.0) * (
+                    additional_energy_to_deplete = 0.0 - self._battery.one_way_efficiency * (
                         0.8 * battery_min - self._battery.get_value_empty()
                     )
                     max_power_to_deplete = self._battery.get_max_discharging_power()
@@ -1748,8 +1759,9 @@ class PeriodSolver:
                                     _LOGGER.info(
                                         f"solve: Battery: complete price cover {energy_to_cover} > {energy_can_still_be_discharged}"
                                     )
-                                    energy_can_still_be_discharged = 0
+                                    # the whole bucket is given up: it covers that much of the need
                                     energy_to_cover -= energy_can_still_be_discharged
+                                    energy_can_still_be_discharged = 0
 
                                 limited_discharge_per_price[sub_price] = energy_can_still_be_discharged
                                 have_an_optim = True
@@ -1899,7 +1911,9 @@ class PeriodSolver:
                 # last probe slots to high power without any refill source.
                 #
                 # `remaining_refill_demand_wh` semantics: starts at the
-                # positive refill demand (= energy_to_be_spent) and
+                # positive refill demand (energy_to_be_spent, its
+                # battery-drained part grossed up by 1 / (e x e_c) — QS-463
+                # D13, `_refill_demand_wh`) and
                 # DECREASES as we add each slot's *available_power* value
                 # (which is NEGATIVE for surplus slots — surplus has
                 # `available_power < 0`).  When the cumulative surplus
@@ -1913,7 +1927,7 @@ class PeriodSolver:
                 # break-slot's surplus is then both subtracted into the
                 # refill accounting AND remains in the placement window —
                 # bounded slack of one slot's surplus, accepted.
-                remaining_refill_demand_wh = energy_to_be_spent
+                remaining_refill_demand_wh = self._refill_demand_wh(energy_to_be_spent, solar_in_probe_wh)
                 for i in range(last_surplus_idx, probe_window_start - 1, -1):
                     if self._available_power[i] < 0.0:
                         remaining_refill_demand_wh += (

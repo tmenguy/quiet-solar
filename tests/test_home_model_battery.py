@@ -542,6 +542,14 @@ def test_get_charger_power_one_way_efficiency(dc, available, clamp, inv, pv, max
         assert possible_discharge == pytest.approx(expected_possible)
 
 
+@pytest.mark.parametrize(("dc", "expected_solar"), [(False, 0.9), (True, 1.0)])
+def test_one_way_and_solar_charge_efficiency(dc, expected_solar):
+    """QS-463: e is the one-way efficiency as a fraction; e_c is 1 on a DC battery, e on an AC one."""
+    battery = _make_battery(**{CONF_BATTERY_IS_DC_COUPLED: dc, CONF_DEVICE_EFFICIENCY: 90})
+    assert battery.one_way_efficiency == pytest.approx(0.9)
+    assert battery.solar_charge_efficiency == pytest.approx(expected_solar)
+
+
 def test_get_charger_power_room_back_solve_with_dc_clamp():
     """A clamp beyond the room fills it alone: no external intake, stored = room."""
     battery = _make_battery(

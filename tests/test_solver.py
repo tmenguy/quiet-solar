@@ -436,7 +436,7 @@ class TestSolver(TestCase):
         car = TestLoad(name="car")
 
         # Create battery with moderate charge
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 8000  # 8kWh
         battery.max_charging_power = 3000  # 3kW
         battery.max_discharging_power = 3000  # 3kW
@@ -550,7 +550,7 @@ class TestSolver(TestCase):
         car = TestLoad(name="car")
 
         # Battery nearly full
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 8000  # 8kWh
         battery.max_charging_power = 3000  # 3kW
         battery.max_discharging_power = 3000  # 3kW
@@ -653,7 +653,7 @@ class TestSolver(TestCase):
         car = TestLoad(name="car")
 
         # Battery starts low
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 6000  # 6kWh
         battery.max_charging_power = 2500  # 2.5kW
         battery.max_discharging_power = 2500  # 2.5kW
@@ -771,7 +771,7 @@ class TestSolver(TestCase):
         car = TestLoad(name="car")
 
         # Battery moderately charged
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 6000  # 6kWh
         battery.max_charging_power = 2500  # 2.5kW
         battery.max_discharging_power = 2500  # 2.5kW
@@ -946,7 +946,7 @@ class TestSolver(TestCase):
         tariffs = 0.25 / 1000.0
 
         # Full battery case
-        full_battery = Battery(name="full_battery")
+        full_battery = Battery(name="full_battery", device_efficiency=100.0)
         full_battery.capacity = 5000  # 5kWh
         full_battery.max_charging_power = 2000  # 2kW
         full_battery.max_discharging_power = 2000  # 2kW
@@ -1022,7 +1022,7 @@ class TestSolver(TestCase):
         heating = TestLoad(name="heating")
 
         # Battery mid-level
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 8000  # 8kWh
         battery.max_charging_power = 3000  # 3kW
         battery.max_discharging_power = 3000  # 3kW
@@ -1140,7 +1140,7 @@ class TestSolver(TestCase):
         water_heater = TestLoad(name="water_heater")
 
         # Battery starts low
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 6000  # 6kWh
         battery.max_charging_power = 2500  # 2.5kW
         battery.max_discharging_power = 2500  # 2.5kW
@@ -2090,7 +2090,7 @@ class TestSolver(TestCase):
 
         tariffs = 0.20 / 1000.0
 
-        battery = Battery(name="test_battery")
+        battery = Battery(name="test_battery", device_efficiency=100.0)
         battery.capacity = 8000  # 8kWh
         battery.max_charging_power = 3000  # 3kW
         battery.max_discharging_power = 3000  # 3kW
@@ -2167,7 +2167,7 @@ def test_prepare_battery_segmentation_single_empty_middle():
     dt = datetime(year=2024, month=6, day=1, hour=0, minute=0, second=0, microsecond=0, tzinfo=pytz.UTC)
     start_time = dt
     end_time = dt + timedelta(hours=6)
-    battery = Battery(name="test_battery")
+    battery = Battery(name="test_battery", device_efficiency=100.0)
     battery.capacity = 7000
     battery.max_charging_power = 1500
     battery.max_discharging_power = 1500
@@ -2214,7 +2214,7 @@ def test_prepare_battery_segmentation_no_empty():
     dt = datetime(year=2024, month=6, day=1, hour=0, minute=0, second=0, microsecond=0, tzinfo=pytz.UTC)
     start_time = dt
     end_time = dt + timedelta(hours=6)
-    battery = Battery(name="test_battery")
+    battery = Battery(name="test_battery", device_efficiency=100.0)
     battery.capacity = 7000
     battery.max_charging_power = 1500
     battery.max_discharging_power = 1500
@@ -2254,7 +2254,7 @@ def test_prepare_battery_segmentation_over_budget():
     dt = datetime(year=2024, month=6, day=1, hour=0, minute=0, second=0, microsecond=0, tzinfo=pytz.UTC)
     start_time = dt
     end_time = dt + timedelta(hours=6)
-    battery = Battery(name="test_battery")
+    battery = Battery(name="test_battery", device_efficiency=100.0)
     battery.capacity = 7000
     battery.max_charging_power = 1500
     battery.max_discharging_power = 1500
@@ -2426,7 +2426,7 @@ def test_battery_get_charging_power_returns_nine_tuple():
     dt = datetime(year=2024, month=6, day=1, hour=0, minute=0, second=0, microsecond=0, tzinfo=pytz.UTC)
     start_time = dt
     end_time = dt + timedelta(hours=4)
-    battery = Battery(name="test_battery")
+    battery = Battery(name="test_battery", device_efficiency=100.0)
     battery.capacity = 7000
     battery.max_charging_power = 1500
     battery.max_discharging_power = 1500
@@ -2771,7 +2771,7 @@ def _qs390_constraint(
 
 
 def _qs390_battery() -> Battery:
-    battery = Battery(name="bat")
+    battery = Battery(name="bat", device_efficiency=100.0)
     battery.capacity = 10000
     battery.max_charging_power = 3000
     battery.max_discharging_power = 3000

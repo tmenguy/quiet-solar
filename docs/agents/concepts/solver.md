@@ -90,6 +90,9 @@ apply `e` in that conversion (D2):
 - off-grid depletion and the surplus pre-discharge drain budget
   (`_battery_drain_budget_wh`, D9): `e ×` their stored amount, since
   loads spend them.
+- surplus pre-discharge refill shrink (`_refill_demand_wh`, D13): the
+  battery-drained part of the spent energy needs `1 / (e · e_c)` times as
+  much later surplus to refill; the in-window solar part is repaid 1:1.
 
 At `efficiency = 100` every result is the lossless one (D11).
 
