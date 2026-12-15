@@ -5,8 +5,8 @@
   to the files it can load; the project-check guard of the harness tests
   reads imports with them.
 - :func:`failed_id_lines` reads the failing tests from pytest's output.
-- :data:`HARNESS_TESTS` and :data:`HARNESS_CONFCUTDIR`: where the harness's
-  tests live, and the flag that keeps a project's conftest out of their
+- :data:`HARNESS_CODE`, :data:`HARNESS_TESTS` and :data:`HARNESS_CONFCUTDIR`:
+  where the harness's code and its tests live, and the flag that keeps a project's conftest out of their
   pytest run; :data:`HARNESS_RERUN_HINT`: how to rerun and debug the failing
   ones. ``verify.py --harness-tests`` and a project's gate use them.
 
@@ -19,6 +19,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+# The harness's code.
+HARNESS_CODE = "scripts/qs"
 # The harness's tests, and their pytest run's cut-off: pytest loads a conftest only from `--confcutdir` down.
 HARNESS_TESTS = "tests/qs"
 HARNESS_CONFCUTDIR = f"--confcutdir={HARNESS_TESTS}"

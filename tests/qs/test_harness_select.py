@@ -290,6 +290,47 @@ def test_a_changed_helper_selects_its_importers_through_the_helpers(hs: Any, tmp
     assert hs.select(["tests/qs/_base.py"], root).modules == ["tests/qs/test_direct.py", "tests/qs/test_through.py"]
 
 
+def test_a_changed_test_module_selects_the_test_modules_that_import_it(hs: Any, tmp_path: Path) -> None:
+    """Review F-001: a test module imported by another passes the selection on, as a helper does."""
+    root = _tree(tmp_path, 12)
+    _put(root, "tests/qs/test_base.py", "X = 1\n")
+    _put(root, "tests/qs/test_user.py", "from tests.qs.test_base import X\n")
+    _put(root, "tests/qs/_mid.py", "from tests.qs import test_user\n")
+    _put(root, "tests/qs/test_far.py", "from tests.qs._mid import test_user\n")
+    assert hs.select(["tests/qs/test_base.py"], root).modules == [
+        "tests/qs/test_base.py",
+        "tests/qs/test_far.py",
+        "tests/qs/test_user.py",
+    ]
+
+
+def test_a_script_reaches_the_test_modules_that_import_its_test_module(hs: Any, tmp_path: Path) -> None:
+    """Review F-001: ``test_models_project.py`` reaches ``models`` only through ``test_models.py``."""
+    root = _tree(tmp_path, 12)
+    _put(root, "scripts/qs/lanes.py", "L = 1\n")
+    _put(root, "tests/qs/test_lanes.py", "import lanes\n")
+    _put(root, "tests/qs/test_lanes_project.py", "from tests.qs.test_lanes import lanes\n")
+    assert hs.select(["scripts/qs/lanes.py"], root).modules == sorted(
+        [*GUARDS, "tests/qs/test_lanes.py", "tests/qs/test_lanes_project.py"]
+    )
+
+
+def test_a_deleted_script_still_imported_selects_its_importers(hs: Any, tmp_path: Path) -> None:
+    """Review F-009: the import of a module the change set deletes is matched by the change set's path."""
+    root = _tree(tmp_path, 12)
+    _put(root, "tests/qs/test_stale.py", "def test_x():\n    import gone_script\n")
+    _put(root, "scripts/qs/user.py", "from launchers import gone_module\n")
+    _put(root, "tests/qs/test_user_script.py", "import user\n")
+    assert hs.select(["scripts/qs/gone_script.py"], root).modules == sorted([*GUARDS, "tests/qs/test_stale.py"])
+    assert "tests/qs/test_user_script.py" in hs.select(["scripts/qs/launchers/gone_module.py"], root).modules
+
+
+def test_a_deleted_helper_still_imported_selects_its_importers(hs: Any, tmp_path: Path) -> None:
+    root = _tree(tmp_path, 12)
+    _put(root, "tests/qs/test_stale.py", "from tests.qs._gone import X\n")
+    assert hs.select(["tests/qs/_gone.py"], root).modules == ["tests/qs/test_stale.py"]
+
+
 def test_a_changed_conftest_selects_the_modules_below_it(hs: Any, tmp_path: Path) -> None:
     root = _tree(tmp_path, 12)
     _put(root, "tests/qs/sub/conftest.py", "X = 1\n")

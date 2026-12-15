@@ -180,8 +180,8 @@ the harness's environment, so those are the harness's own plugins.
   testmon (QS-590 D2): it reads `scripts/qs` and `tests/qs` with `ast`.
   - nothing — a known change set with no factory or `unknown` path, no
     code doc and no `tests/__init__.py`, or whose selection is empty (a
-    factory Python file outside `scripts/qs` and `tests/qs` selects no
-    module);
+    factory Python file outside `scripts/qs` and `tests/qs`, or an
+    `unknown` non-Python path, selects no module);
   - all of `tests/qs` — an unknown change set; a non-Python factory path
     or a code doc (the tests read them as text); a changed
     `tests/__init__.py`, which every harness run imports; a selection
@@ -190,14 +190,15 @@ the harness's environment, so those are the harness's own plugins.
     read every script as text and the closure — the scripts the module
     reaches (the ones that import it or run it, directly or not), then
     each test module that names one in a string, imports one in code a
-    child process runs, or imports one in its own code (a helper, a
-    `conftest.py` or a package `__init__.py` that does passes it on);
-    for a changed `tests/qs` module, itself when it is a test module,
-    the test modules that import it through the helpers when it is a
-    helper, the test modules below its directory when it is a
-    `conftest.py` or a package `__init__.py`, and the guards that read
-    every test module as text; for any changed `.py` of either, the
-    ratchet (below).
+    child process runs, or imports one in its own code; for a changed
+    `tests/qs` module, itself when it is a test module, and the guards
+    that read every test module as text; for any changed `.py` of
+    either, the ratchet (below). Each module so reached passes the
+    selection on: a `conftest.py` or a package `__init__.py` to the test
+    modules below its directory, any other module — a helper or a test
+    module — to the test modules that import it, and on through them. A
+    module the change set deletes counts as imported by the modules that
+    still import it.
 
   A script loaded by a name built at run time, or by `python -m`, is not
   seen: CI runs every harness test on every PR, and the finish merges
@@ -229,6 +230,149 @@ the harness's environment, so those are the harness's own plugins.
   conftest loads and
   `test_project_check_guard.py::test_the_product_conftest_is_not_loaded`
   fails. `--ignore` does not apply to a path named on the command line.
+
+**`project_check`.** A test that reads this installation of the harness
+— a file of the real repository outside `scripts/qs/`,
+`scripts/worktree-setup.sh` and `tests/qs/` (`.claude/`, `docs/`,
+`.github/`, `CLAUDE.md`, `pytest.ini`, the shipped `.qs/settings.json`,
+the real checkout's git directory) — carries the marker `project_check`,
+as a module-level `pytestmark`. A test that reads the harness's code, or
+renders the templates itself, is a harness test and stays unmarked. A
+module that mixes both is split: its installation tests live in a
+`<module>_project.py` sibling, which may import from its unmarked twin,
+never the reverse. The marker selects the tests that read this
+installation; they run with the rest of the harness tests.
+
+`tests/qs/_paths.py` is the one module under `tests/qs` that computes
+the repository root: `HARNESS_SCRIPTS`, `AGENT_TEMPLATES`,
+`WORKTREE_SETUP` and `HARNESS_TESTS` (the harness's code and tests),
+`harness_relative()`, and `PROJECT_ROOT` (this installation). The guard
+`tests/qs/test_project_check_guard.py` reads every other module with
+`ast` and fails on a bare `__file__`; an import of `_paths` in another
+form than `from tests.qs._paths import <names>` (a `*` included);
+`PROJECT_ROOT` in a
+helper or in an unmarked module, or `project_check` set anywhere but as a
+module-level `pytestmark`; in an unmarked module, a `_paths` name under a
+`cwd=` or after `"-C"`, a `.parent`/`.parents`, a `/ ".."`, a
+`dirname()` or a `Path(…).parent` on a `_paths` name, and a read of
+`rootpath`, `rootdir`, `invocation_params`, `inipath`, `invocation_dir`,
+or the test's own file (`.path` or `.fspath` on `request`, `node` or
+`item`); a `_paths` name taken from
+another `tests/qs` module; and an unmarked module importing from a marked
+one.
+
+**The working directory.** The guard sees paths, not the working
+directory: an autouse fixture of `tests/qs/conftest.py` closes that
+route. Every test that is not marked `project_check` runs with its
+working directory set to a fresh empty directory from
+`tmp_path_factory` (not `tmp_path`), in no git repository, restored
+after the test; a test marked `project_check` keeps the invocation's.
+So a test with no explicit `cwd` (a subprocess, `git` without `-C`)
+reads no checkout: a test whose code finds its repository from the
+process's working directory moves into a sample first. The fixture has
+function scope: module code, collection, and fixtures of session,
+package, module or class scope run before it, in the invocation's
+working directory, which is the real repository in every gate run.
+
+Its limits:
+
+- A script run as a subprocess may find the repository from its own
+  location: that is the harness's own behaviour.
+- A longer expression built from a `_paths` name
+  (`HARNESS_SCRIPTS.resolve().parent`, `HARNESS_SCRIPTS / "a" / ".."`,
+  `(HARNESS_SCRIPTS / "x").parent.parent`), a reassignment
+  (`root = HARNESS_SCRIPTS`), `joinpath("..")`, `os.path.join(X, "..")`
+  or `Path(X, "..")`, a relative path read through the working
+  directory in module code or in a fixture wider than a function (in a
+  test it reads the fixture's empty directory), a `"-C"` passed as plain arguments to a wrapper, a root taken
+  from a harness module's `__file__` (`Path(task_names.__file__)`) or a
+  root a script exports (`verify.REPO_ROOT`).
+
+**The sample project.** What the harness code run in the pytest process
+sees by default is a sample project, `tests/qs/_sample.py`: prefix
+`SMP`, base `trunk`, product `src/sample/`. The conftest makes the
+in-process `task_names.names` answer the sample's names and
+`task_base.setting` answer `trunk`, with no file read and no git
+command; a test marked `real_task_names` or `real_task_base` reads the
+settings of the repository it is given instead. A test whose code needs
+a real repository builds one with `make_sample` or the `sample` fixture:
+a bare origin on `trunk`, its clone (the main checkout), the sample's
+settings tracked, and git isolated from the developer's configuration
+in the process environment too. `make_repo` (`tests/qs/_gitrepo.py`),
+the repository of the worktree-script tests, builds on it. A harness
+script a test runs as a subprocess reads the settings of the repository
+it runs in, so it runs in a sample (or a worktree of one), unless its
+subject is the settings themselves or it reads no project. Expected names come from `SAMPLE_NAMES`,
+so a script that writes the harness's default prefix or `main` where it
+should read the settings fails a test (the proof, below, shows it for
+the default prefix). The leak checks look for the
+sample's prefix and for the default prefix (`task_names.PROJECT_PREFIX`),
+through `leaked_prefixes` of `tests/qs/test_task_names.py`.
+
+One script hard-codes this installation's product: the product list
+of `targets.py`, which `check_doc_drift.py` reads. The rest of this
+installation's own work is its steps, named in its settings
+(`scripts/worktree-step.sh`, `scripts/release-step.py`;
+[settings.md](settings.md) "The project's steps"),
+outside the harness. A test of a script's logic over that list
+requests the `sample_product` fixture (`tests/qs/conftest.py`, not autouse), which
+gives the script the sample's product, `src/sample/`, until the test
+ends, and does nothing in a test marked `default_prefix_values`. A
+test that runs a script as a subprocess, which no patch reaches, reads
+the value from the script when it needs a product path. Outside the
+marked tests, no module of `tests/qs/` writes a product path or name.
+
+**`default_prefix_values`.** A test, a parametrize case or a module
+whose subject is a value the harness hard-codes for this installation,
+and that writes it as a literal, carries this marker: the harness's
+default prefix, a name that holds it (the session variable's
+exemption), or the product value above; and the tests of
+this installation's own steps (`tests/qs/test_project_steps_project.py`,
+which also carries `project_check`: it runs the real files). It goes on
+the function, on the case (`pytest.param(…, marks=…)`) or as a
+module-level `pytestmark`. Each product value keeps one marked test
+that runs the script's logic on the real value, unpatched. A test that only
+reads `task_names.PROJECT_PREFIX`, or a script's value, to compare
+with it or to look for its leak, stays unmarked.
+
+**The literal guard.** `tests/qs/test_literal_guard.py` keeps it so:
+it reads every `*.py` module under `tests/qs` line by line and fails,
+naming each `<path>:<line>`, on a line outside an exempt region that
+writes the default prefix (`task_names.PROJECT_PREFIX`, case-sensitive,
+where no ASCII letter or digit touches it) or one of the three product
+terms of its `_TERMS` (in any ASCII case, as the ratchet matches a
+term). A past-task reference `<prefix>-<digits>` that stands alone is
+history, and a harness environment variable — the prefix, `_`, an
+uppercase letter, then uppercase letters, digits or `_`, as a whole
+identifier (`<prefix>_SESSIONS_DIR` and the tests' fakes) — is no task
+name: both are taken out of the line first. The exempt regions are
+found with `ast`, in a test module (`test_*.py`) only: the whole module
+when its module-level `pytestmark` holds `default_prefix_values` or
+`project_check`; a function marked `default_prefix_values`, from its
+first decorator to its last line; a `pytest.param(…)` whose `marks=`
+holds it. A helper (`_*.py`, `conftest.py`, `__init__.py`) serves
+marked and unmarked tests alike, so nothing it declares exempts it:
+only the past-task references and the variables are allowed there. The
+ratchet cannot do this work: it counts the variables as traces and
+does not see the markers, so `tests/qs` never reaches 0 there and a
+marked test looks like an unmarked one. The guard module itself is
+marked `default_prefix_values` and writes each term once.
+
+**The proof.** `tests/qs/test_default_prefix_proof_project.py` shows
+that the tests catch the defect they exist for. For each of six parts —
+task names, setup, the worktree script, finish, the review ledger,
+sessions — it copies the harness (`scripts/qs/`,
+`scripts/worktree-setup.sh`, `tests/qs/`, this installation's
+`pytest.ini`, an empty `tests/__init__.py`) into a temporary directory,
+changes one script of the copy to write `task_names.PROJECT_PREFIX`
+where it reads the settings, and runs the part's test modules in a
+nested pytest that stops at the first failure (`-x`): at least one test
+must fail. That test then runs on an unchanged copy, where it must
+pass, so the failure comes from the change. A change whose anchor is no
+longer in the script fails the case, naming the anchor. The module is
+marked `project_check` (it copies `pytest.ini`), and the nested runs
+drop the gate's pytest options and coverage hooks from their
+environment. CI's `Harness tests` job runs it on every PR.
 
 ## CI
 

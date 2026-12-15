@@ -386,11 +386,9 @@ _COLLECT_TIMEOUT_SECONDS = 60.0
 _COLLECT_REAP_TIMEOUT_SECONDS = 5.0
 
 
-def _collect_test_count(targets: list[str], *extra: str) -> int | None:
-    """Return the number of tests `pytest --collect-only -q` finds under `targets`.
-
-    `extra` are the flags of the invocation the count is for: a product run
-    passes `--ignore=tests/qs` (QS-547).
+def _collect_test_count(targets: list[str]) -> int | None:
+    """Return the number of product tests `pytest --collect-only -q` finds under `targets` (`tests/qs` ignored,
+    QS-547).
 
     QS-290 (S-1): extracted from `_stream_pytest` so ONE probe can serve
     two consumers — the progress denominator AND the xdist-or-serial worker
@@ -420,7 +418,7 @@ def _collect_test_count(targets: list[str], *extra: str) -> int | None:
     NOT inherit `COVERAGE_CORE` — coverage is inactive during collection,
     and the count must never pay the sysmon tracer's cost.
     """
-    count_cmd = [VENV_PYTHON, "-m", "pytest", "--collect-only", "-q", *targets, *extra]
+    count_cmd = [VENV_PYTHON, "-m", "pytest", "--collect-only", "-q", *targets, _HARNESS_IGNORE]
     count_proc = subprocess.Popen(
         count_cmd,
         stdout=subprocess.PIPE,
@@ -498,7 +496,7 @@ def _stream_pytest(
     if learn_from_stream:
         total_tests = 0
     elif total_tests is None:
-        total_tests = _collect_test_count([str(TESTS_DIR)], _HARNESS_IGNORE) or 0
+        total_tests = _collect_test_count([str(TESTS_DIR)]) or 0
 
     milestone_every = max(1, total_tests // 10) if total_tests > 0 else 50
 
@@ -714,8 +712,8 @@ def _run_product_side(paths: list[str]) -> dict:
     abs_files = [str(REPO_ROOT / f) for f in paths]
     # Narrow the collect-only probe to the cited paths so we don't walk the
     # whole `tests/` tree just to count one file's tests (review-fix #01
-    # finding 2). It takes the invocation's own flags.
-    count = _collect_test_count(abs_files, _HARNESS_IGNORE)
+    # finding 2).
+    count = _collect_test_count(abs_files)
     workers = _resolve_files_workers(count)
     # `-o console_output_style=count` matches the impacted pass. It is what makes
     # the unknown-count path (`_LEARN_FROM_STREAM` below) able to learn a
@@ -1615,15 +1613,6 @@ def _rebuild_testmon_baseline() -> None:
     _reset_coverage_data()
 
 
-def _testmon_cmd_tail() -> list[str]:
-    """The testmon pass's progress style (count, so `_stream_pytest` learns the selection's size) and its workers."""
-    tail = ["-q", "-o", "console_output_style=count"]
-    workers = _pytest_workers()
-    if workers is not None:
-        tail.extend(["-n", workers])
-    return tail
-
-
 def _build_testmon_cmd() -> list[str]:
     """Build the single-process testmon selection + coverage pytest argv.
 
@@ -1668,13 +1657,18 @@ def _build_testmon_cmd() -> list[str]:
         "--cov-append",
         "--cov-report=",
         f"--cov-report=xml:{COVERAGE_XML}",
-        # QS-290 (S-5): `_testmon_cmd_tail` prints `[current/total]` instead of
+        # QS-290 (S-5): `console_output_style=count` prints `[current/total]` instead of
         # `[NN%]` so `_stream_pytest` can read the SELECTED-test denominator off
         # the run itself. This replaced a whole-tree `--collect-only` subprocess
         # that cost ~30% of the whole zero-work gate AND produced the wrong
         # number for this path (`done (0/6912)` — the tree, not the selection).
-        *_testmon_cmd_tail(),
+        "-q",
+        "-o",
+        "console_output_style=count",
     ]
+    workers = _pytest_workers()
+    if workers is not None:
+        cmd.extend(["-n", workers])
     return cmd
 
 

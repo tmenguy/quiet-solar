@@ -65,3 +65,11 @@ def test_a_test_module_change_selects_it_and_the_guards(hs: Any) -> None:
     selection = hs.select(["tests/qs/test_targets.py"], PROJECT_ROOT)
     assert selection.kind == hs.MODULES
     assert {"tests/qs/test_targets.py", *hs.HARNESS_GUARD_TESTS, hs.TRACES_TESTS} == set(selection.modules)
+
+
+def test_a_test_module_imported_by_others_selects_them(hs: Any) -> None:
+    """Review F-001: test_models_project.py reaches ``models`` only through test_models.py."""
+    selection = hs.select(["scripts/qs/models.py"], PROJECT_ROOT)
+    assert selection.kind == hs.ALL or "tests/qs/test_models_project.py" in selection.modules
+    selection = hs.select(["tests/qs/test_models.py"], PROJECT_ROOT)
+    assert selection.kind == hs.ALL or "tests/qs/test_models_project.py" in selection.modules

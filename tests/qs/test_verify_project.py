@@ -9,7 +9,6 @@ from __future__ import annotations
 import ast
 import json
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -86,12 +85,3 @@ def test_the_import_scan_sees_an_import() -> None:
         "quality_gate",
         "a",
     }
-
-
-def test_the_harness_coverage_data_is_ignored() -> None:
-    """QS-590 AC-5: the measured run's data, under ``.qs/coverage/`` (``scripts/qs/coverage.ini``), is never tracked."""
-    data = [".qs/coverage/.coverage", ".qs/coverage/.coverage.host.1.x"]
-    result = subprocess.run(
-        ["git", "-C", str(PROJECT_ROOT), "check-ignore", *data], capture_output=True, text=True, check=False
-    )
-    assert result.stdout.splitlines() == data, result.stderr

@@ -106,7 +106,7 @@ HARNESS_TESTS = gate_helpers.HARNESS_TESTS
 HARNESS_CONFCUTDIR = gate_helpers.HARNESS_CONFCUTDIR
 HARNESS_RERUN = f"[harness] {gate_helpers.HARNESS_RERUN_HINT}"
 # What the measured run measures, its settings and its floor (QS-590 D7), relative to the checked tree.
-HARNESS_CODE = "scripts/qs"
+HARNESS_CODE = gate_helpers.HARNESS_CODE
 COVERAGE_SETTINGS = f"{HARNESS_CODE}/coverage.ini"
 # How far above the floor the figure may go before the floor must be raised (QS-590 D4).
 FLOOR_BAND = Decimal("0.5")

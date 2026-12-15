@@ -2053,12 +2053,11 @@ class TestBuildImpactedCmds:
         assert ignores == [f"--ignore={quality_gate.TESTS_DIR / 'test_quality_gate.py'}", "--ignore=tests/qs"]
         assert not [arg for arg in cmd if not arg.startswith("-") and "tests/qs" in arg]
 
-    def test_testmon_cmd_ends_with_the_shared_tail(self) -> None:
-        """Review F-010: the testmon pass takes its progress and worker flags from one place."""
-        with patch.object(quality_gate, "_pytest_workers", return_value="auto"):
+    def test_testmon_cmd_prints_counted_progress(self) -> None:
+        """QS-290 (S-5): `[current/total]`, from which `_stream_pytest` learns the selection's size."""
+        with patch.object(quality_gate, "_pytest_workers", return_value=None):
             cmd = quality_gate._build_testmon_cmd()
-            tail = quality_gate._testmon_cmd_tail()
-        assert cmd[-len(tail) :] == tail
+        assert cmd[-3:] == ["-q", "-o", "console_output_style=count"]
 
     def test_testmon_cmd_adds_workers_with_xdist(self) -> None:
         with patch.object(quality_gate, "_pytest_workers", return_value="auto"):
@@ -5582,7 +5581,6 @@ class TestGateBaseConsumers:
 
 
 _IGNORE_HARNESS = "--ignore=tests/qs"
-_CONFCUT_HARNESS = "--confcutdir=tests/qs"
 # QS-569 D7: the harness hint names `--quick` on the failing node ids, and the `::` form for one test.
 _HINT = (
     "the harness tests run without the product conftest; rerun the failing ones: "
@@ -5696,17 +5694,17 @@ class TestHarnessSplit:
             )
         ]
 
-    def test_the_collect_probe_takes_the_invocations_flags(self) -> None:
+    def test_the_collect_probe_ignores_the_harness(self) -> None:
         fake = _fake_popen(collect_stdout="3 tests collected\n")
         with patch.object(quality_gate.subprocess, "Popen", fake):
-            assert quality_gate._collect_test_count(["/x/tests"], _IGNORE_HARNESS) == 3
+            assert quality_gate._collect_test_count(["/x/tests"]) == 3
         assert fake.calls[0][-2:] == ["/x/tests", _IGNORE_HARNESS]
 
     def test_the_stream_probe_counts_the_product_only(self) -> None:
-        seen: list[tuple[list[str], tuple[str, ...]]] = []
+        seen: list[list[str]] = []
 
-        def count(targets: list[str], *extra: str) -> int:
-            seen.append((targets, extra))
+        def count(targets: list[str]) -> int:
+            seen.append(targets)
             return 3
 
         fake = _fake_popen(run_stdout="3 passed in 0.1s\n")
@@ -5715,7 +5713,7 @@ class TestHarnessSplit:
             patch.object(quality_gate.subprocess, "Popen", fake),
         ):
             quality_gate._stream_pytest(["pytest"], total_tests=None)
-        assert seen == [([str(quality_gate.TESTS_DIR)], (_IGNORE_HARNESS,))]
+        assert seen == [[str(quality_gate.TESTS_DIR)]]
 
 
 class TestCheckPytestFilesSides:
@@ -5726,8 +5724,8 @@ class TestCheckPytestFilesSides:
         cmds: list[list[str]] = []
         counts: list[tuple] = []
 
-        def count(targets: list[str], *extra: str) -> int:
-            counts.append((tuple(targets), extra))
+        def count(targets: list[str]) -> int:
+            counts.append(tuple(targets))
             return 3
 
         def stream(cmd: list[str], total_tests: int | None = None) -> dict:
@@ -5756,7 +5754,7 @@ class TestCheckPytestFilesSides:
         [cmd] = cmds
         assert _IGNORE_HARNESS in cmd
         assert "--harness-tests" not in cmd
-        assert counts == [((str(quality_gate.REPO_ROOT / "tests/test_x.py"),), (_IGNORE_HARNESS,))]
+        assert counts == [(str(quality_gate.REPO_ROOT / "tests/test_x.py"),)]
 
     def test_a_harness_path_runs_once_through_the_harness_entry_point(self) -> None:
         result, cmds, counts = self._run(["tests/qs/test_a.py"])
@@ -5771,7 +5769,7 @@ class TestCheckPytestFilesSides:
         assert result["passed"]
         assert [_IGNORE_HARNESS in cmd for cmd in cmds] == [True, False]
         assert ["--harness-tests" in cmd for cmd in cmds] == [False, True]
-        assert [extra for _, extra in counts] == [(_IGNORE_HARNESS,)]
+        assert counts == [(str(quality_gate.REPO_ROOT / "tests/test_x.py"),)]
 
     def test_tests_runs_the_product_and_the_harness(self) -> None:
         _, cmds, _ = self._run(["tests"])

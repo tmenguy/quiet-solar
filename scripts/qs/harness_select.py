@@ -9,8 +9,8 @@ runs nothing.
 - **Nothing** — a known change set that holds no factory or ``unknown``
   path (``targets.classify``), no code doc (``targets.CODE_DOCS_ROOT``) and
   no ``tests/__init__.py``; and a change set whose selection is empty (a
-  factory Python file outside ``scripts/qs`` and ``tests/qs`` selects no
-  module).
+  factory Python file outside ``scripts/qs`` and ``tests/qs``, or an
+  ``unknown`` non-Python path, selects no module).
 - **All of ``tests/qs``** — an unknown change set; a non-Python factory path
   or a code doc (the tests read them as text); a changed
   ``tests/__init__.py``, which every harness run imports; a selection that
@@ -21,14 +21,18 @@ runs nothing.
     as text (:data:`SCRIPT_GUARD_TESTS`) and the closure
     (:func:`_closure_tests`): the scripts the module reaches, then the
     test modules that run one, or import one;
-  - for a changed ``tests/qs`` module: itself when it is a test module; the
-    test modules that import it, through the helpers that do, when it is a
-    helper; the test modules below its directory when it is a
-    ``conftest.py`` or a package's ``__init__.py``; and the guards that read
-    every test module as text (:data:`HARNESS_GUARD_TESTS`);
+  - for a changed ``tests/qs`` module: itself when it is a test module,
+    and the guards that read every test module as text
+    (:data:`HARNESS_GUARD_TESTS`);
   - for any changed ``.py`` of ``scripts/qs`` or ``tests/qs``: the ratchet
     (:data:`TRACES_TESTS`), which counts the project's traces in them as
     text.
+
+  Each ``tests/qs`` module so reached passes the selection on
+  (:func:`_carry`): a ``conftest.py`` or a package's ``__init__.py`` to the
+  test modules below its directory, any other module to the test modules
+  that import it, and on through them. A module the change set deletes
+  counts as imported by the modules that still import it.
 
 A script loaded by a name built at run time, or by ``python -m``, is not
 seen: CI runs every harness test on every PR.
@@ -48,7 +52,7 @@ import gate_helpers  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 
 HARNESS_TESTS = gate_helpers.HARNESS_TESTS
-_SCRIPTS = "scripts/qs"
+_SCRIPTS = gate_helpers.HARNESS_CODE
 
 # The guard that no script names the project's gate and no harness test imports it (QS-580 AC-5, AC-6): it reads
 # the scripts and the harness tests as text.
@@ -208,14 +212,28 @@ def _names_script(texts: _Texts, rel: str, unique: bool) -> bool:
     return any(piece == directory or piece.endswith("/" + directory) for piece in texts.pieces)
 
 
-def _import_targets(root: Path, module: Path, tree: ast.Module, package: str = "") -> set[Path]:
+def _module_files(base: Path, parts: list[str], gone: frozenset[Path]) -> list[Path]:
+    """``gate_helpers.module_files``, the files of ``gone`` (deleted by the change set) counted as present."""
+    found = gate_helpers.module_files(base, parts)
+    if gone:
+        target = base.joinpath(*parts)
+        candidates = [target / "__init__.py"] if not parts else [target.with_suffix(".py"), target / "__init__.py"]
+        found += [candidate for candidate in candidates if candidate in gone]
+    return found
+
+
+def _import_targets(
+    root: Path, module: Path, tree: ast.Module, package: str = "", gone: frozenset[Path] = frozenset()
+) -> set[Path]:
     """The files under ``root`` that ``module`` imports, at top level and in functions.
 
     ``package`` is the dotted name of ``root`` (``""`` for ``scripts/qs``, whose
     modules are imported by bare name; ``tests.qs`` for the tests). ``from a
     import x`` also names ``a/x.py`` when it exists, and ``a.b`` names the
     package ``a/__init__.py`` as well, which Python runs first. A relative
-    import counts from ``module``'s directory, wherever that is.
+    import counts from ``module``'s directory, wherever that is. A file of
+    ``gone``, which the change set deletes, counts as present: a module
+    that still imports it is broken by the change (review F-009).
     """
     found: set[Path] = set()
     prefix = package.split(".") if package else []
@@ -227,18 +245,18 @@ def _import_targets(root: Path, module: Path, tree: ast.Module, package: str = "
                     parts = names[len(prefix) :]
                     # `import a.b` runs `a/__init__.py` too (review F-021).
                     for depth in range(1, len(parts) + 1):
-                        found.update(gate_helpers.module_files(root, parts[:depth]))
+                        found.update(_module_files(root, parts[:depth], gone))
         elif isinstance(node, ast.ImportFrom):
             where = gate_helpers.import_base(node, module, root, package)
             if where is None:
                 continue
             base, parts = where
             for depth in range(1, len(parts) + 1):
-                found.update(gate_helpers.module_files(base, parts[:depth]))
+                found.update(_module_files(base, parts[:depth], gone))
             if not parts:
-                found.update(gate_helpers.module_files(base, parts))
+                found.update(_module_files(base, parts, gone))
             for alias in node.names:
-                found.update(gate_helpers.module_files(base, [*parts, alias.name]))
+                found.update(_module_files(base, [*parts, alias.name], gone))
     return found
 
 
@@ -265,32 +283,34 @@ def _is_test(path: Path) -> bool:
     return path.name.startswith("test_")
 
 
-def _carry(tests: _Tests, reached: set[Path]) -> set[Path]:
-    """The test modules that ``reached`` (files of ``tests``) select.
+def _gone(root: Path, changed: list[str]) -> frozenset[Path]:
+    """The Python files of the change set that no longer exist: the change deletes them."""
+    return frozenset(root / p for p in changed if p.endswith(".py") and not (root / p).exists())
 
-    A test module selects itself. A ``conftest.py`` or a package's
-    ``__init__.py`` selects the test modules below its directory. Any other
-    helper selects the modules that import it, and passes the selection on
-    through the helpers that do.
+
+def _carry(tests: _Tests, reached: set[Path], gone: frozenset[Path] = frozenset()) -> set[Path]:
+    """The test modules that ``reached`` (files of ``tests``, or of ``gone``) select.
+
+    A test module selects itself. Each reached file passes the selection on:
+    a ``conftest.py`` or a package's ``__init__.py`` to every module below
+    its directory; any other file, test modules included (review F-001), to
+    the modules that import it, and so on through them.
     """
-    selected = {f for f in reached if _is_test(f)}
-    carriers = [f for f in reached if not _is_test(f)]
+    selected: set[Path] = set()
+    carriers = list(reached)
     seen = set(carriers)
-    imports: dict[Path, set[Path]] = {}
-    if carriers:
-        imports = {f: _import_targets(tests.directory, f, tree, "tests.qs") for f, tree in tests.trees.items()}
+    imports = {f: _import_targets(tests.directory, f, tree, "tests.qs", gone) for f, tree in tests.trees.items()}
     while carriers:
-        helper = carriers.pop()
-        if helper.name in ("conftest.py", "__init__.py"):
-            users = {f for f in tests.files if f.is_relative_to(helper.parent) and f != helper}
+        carrier = carriers.pop()
+        if _is_test(carrier):
+            selected.add(carrier)
+        if carrier.name in ("conftest.py", "__init__.py"):
+            users = {f for f in tests.files if f.is_relative_to(carrier.parent) and f != carrier}
         else:
-            users = {f for f, targets_of in imports.items() if helper in targets_of}
-        for user in users:
-            if _is_test(user):
-                selected.add(user)
-            elif user not in seen:
-                seen.add(user)
-                carriers.append(user)
+            users = {f for f, targets_of in imports.items() if carrier in targets_of}
+        for user in users - seen:
+            seen.add(user)
+            carriers.append(user)
     return selected
 
 
@@ -301,7 +321,7 @@ def _relative(root: Path, files: set[Path]) -> list[str]:
 def _changed_tests(changed: list[str], root: Path) -> list[str]:
     """The test modules that the changed ``tests/qs`` files ``changed`` select (:func:`_carry`)."""
     tests = _read_tests(root)
-    return _relative(root, _carry(tests, {root / p for p in changed}))
+    return _relative(root, _carry(tests, {root / p for p in changed}, _gone(root, changed)))
 
 
 def _closure_tests(changed: list[str], root: Path) -> list[str]:
@@ -324,6 +344,7 @@ def _closure_tests(changed: list[str], root: Path) -> list[str]:
         return []
     files = sorted(scripts.rglob("*.py"))
     rels = {f: f.relative_to(scripts).as_posix() for f in files}
+    gone = _gone(root, changed)
     every_rel = {*rels.values(), *changed_rels}
     basenames: dict[str, int] = {}
     for rel in every_rel:
@@ -339,8 +360,8 @@ def _closure_tests(changed: list[str], root: Path) -> list[str]:
         tree = _parse(module)
         if tree is None:
             continue
-        for target in _import_targets(scripts, module, tree):
-            affected_by.setdefault(rels[target], set()).add(rel)
+        for target in _import_targets(scripts, module, tree, gone=gone):
+            affected_by.setdefault(target.relative_to(scripts).as_posix(), set()).add(rel)
         texts = _texts(tree)
         for other in every_rel:
             if other != rel and _names_script(texts, other, unique(other)):
@@ -358,9 +379,9 @@ def _closure_tests(changed: list[str], root: Path) -> list[str]:
         texts = _texts(tree)
         imported = {
             target.relative_to(scripts).as_posix()
-            for target in _import_targets(scripts, f, tree)
+            for target in _import_targets(scripts, f, tree, gone=gone)
             if target.is_relative_to(scripts)
         }
         if imported & reached or any(_names_script(texts, r, unique(r)) for r in reached):
             naming.add(f)
-    return _relative(root, _carry(tests, naming))
+    return _relative(root, _carry(tests, naming, gone))
