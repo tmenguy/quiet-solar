@@ -351,6 +351,10 @@ def test_the_pipeline_files_are_the_six_parts(tree: Path, capsys: pytest.Capture
         "tests/qs/sub/c.py",
         "docs/workflow/d.md",
         "docs/workflow/lanes/e.md",
+        # QS-582 D6, D8: the project's pages are the `project-*.md` directly in docs/workflow, no deeper.
+        "docs/workflow/lanes/project-e.md",
+        "docs/workflow/project.md",
+        "docs/workflow/settings.md",
         ".claude/commands/x.md",
     ]
     skipped = [
@@ -367,6 +371,8 @@ def test_the_pipeline_files_are_the_six_parts(tree: Path, capsys: pytest.Capture
         "docs/workflow/a.txt",
         "docs/workflow/project-rules.md",
         "docs/workflow/project-context.md",
+        "docs/workflow/project-quality-gate.md",
+        "docs/workflow/project-anything.md",
         "docs/other.md",
         ".claude/commands/.x.md",
         ".claude/commands/sub/x.md",
@@ -381,7 +387,7 @@ def test_the_pipeline_files_are_the_six_parts(tree: Path, capsys: pytest.Capture
         "scripts/qs/agent_templates/*.j2": 1,
         "scripts/worktree-setup.sh": 1,
         "tests/qs/**/*.py": 1,
-        "docs/workflow/**/*.md": 2,
+        "docs/workflow/**/*.md": 5,
         ".claude/commands/*.md": 1,
     }
     put_baseline(tree, {path: 1 for path in read})
@@ -599,6 +605,7 @@ def test_the_baseline_gets_the_mode_of_a_plain_file(tree: Path, capsys: pytest.C
         '{"scripts/qs/agent_templates/sub/t.j2": 1}',
         '{"docs/workflow/project-rules.md": 1}',
         '{"docs/workflow/project-context.md": 1}',
+        '{"docs/workflow/project-quality-gate.md": 1}',
         '{"scripts/worktree-setup.sh/x": 1}',
         '{"": 1}',
         "[" * 100_000 + "]" * 100_000,

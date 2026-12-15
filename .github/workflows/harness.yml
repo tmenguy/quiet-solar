@@ -1,0 +1,113 @@
+name: Harness checks
+
+# The harness's checks, on every PR whatever its base: the lane check, doc
+# drift and the harness's tests. Every check is a command of the harness's
+# entry point, `scripts/qs/verify.py`: this file calls no script of the
+# project's, and the project's checks are its own workflow's. No `branches`
+# or path filter and no `if:` on a job: a skipped check would read as
+# passing. These checks are not required by branch protection: they block
+# through the finish, which merges a PR only once every check passed
+# (QS-582 D3).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  # The two checks that read the PR's change set, in the one job that
+  # fetches the full history. Its own job, not a step of the others,
+  # whose tokens are `contents: read`-only: the lane check needs
+  # `issues: read` to fetch the task issue's lane labels.
+  # `--branch "$HEAD_REF"` is load-bearing: a pull_request checkout is a
+  # detached merge ref where `git branch --show-current` is empty, so
+  # without it neither check could tell which task the PR belongs to.
+  # A PR from a branch that is not a task branch (`<prefix>_<N>`) skips the
+  # lane check and runs the doc-drift check without a story.
+  lane-check:
+    name: Lane Check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The change set is the PR's base (origin/$GITHUB_BASE_REF)...HEAD
+          # — the fetch must reach the merge base.
+          fetch-depth: 0
+          # A third-party package is installed below: don't leave the
+          # token in the git credential store. The lane check reads
+          # GH_TOKEN from its own step's env.
+          persist-credentials: false
+
+      # Same interpreter as every other job: the system Python is 3.12
+      # and the harness's scripts use 3.14-only syntax.
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+
+      # HEAD_REF goes through an env var, never direct `${{ }}`
+      # interpolation into `run:`: branch names may contain
+      # `"`/`$`/backtick and `head_ref` is attacker-controlled on fork
+      # PRs — direct expansion is script injection with GH_TOKEN in env.
+      # Declaration-missing or a `gh` failure exits non-zero (CI fails
+      # closed); a cross-target diff warns into GITHUB_STEP_SUMMARY and
+      # never fails.
+      - name: Lane check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: >-
+          python scripts/qs/verify.py --lane-check
+          --branch "$HEAD_REF"
+
+      # The doc-drift checker parses YAML frontmatter. Installed after
+      # the lane check so no token is in reach of the package.
+      - name: Install PyYAML
+        if: ${{ !cancelled() }}
+        run: pip install pyyaml
+
+      # A changed product file (product tests included) whose doc under
+      # docs/agents/ was neither updated nor declared `Doc-OK` in the
+      # task's story fails here.
+      - name: Doc drift
+        if: ${{ !cancelled() }}
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: >-
+          python scripts/qs/verify.py --doc-drift
+          --branch "$HEAD_REF"
+
+  # The harness's tests, `tests/qs`, in their own pytest run, which never
+  # loads the project's conftest (QS-547), through the harness's own command
+  # (QS-582 D4). The harness has no environment of its own yet: the job
+  # installs the project's requirements, which bring pytest-xdist.
+  harness:
+    name: Harness tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Least privilege: this job `pip install`s third-party packages, so
+    # it must not hold a writable token.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: |
+            requirements.txt
+            requirements_test.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements_test.txt
+
+      - name: Run the harness tests
+        run: python scripts/qs/verify.py --harness-tests

@@ -86,7 +86,7 @@ guarantee is split: `--impacted` proves *changed lines* locally; the
 **Non-Python change sets (QS-290).** testmon sees only `.py` files, so
 on a warm testmon baseline (the usual case), for a non-Python file
 `--impacted` runs only the tests that step 4 of
-[quality-gate.md](../../workflow/quality-gate.md) "`--impacted`" lists
+[project-quality-gate.md](../../workflow/project-quality-gate.md) "`--impacted`" lists
 for that kind of file. Any other non-Python change, such as
 `config/configuration.jinja` (read by
 `tests/test_config_jinja_rendering.py`), runs no test: run `--quick` on

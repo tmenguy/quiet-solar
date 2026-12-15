@@ -1,18 +1,24 @@
 # The quality gate in detail
 
 Read this when a gate run fails in a way its output does not explain, or
-before changing the gate or CI. The rules every phase follows are in
-[rules.md](rules.md) and [project-rules.md](project-rules.md) "The
-quality gate"; `python scripts/qs/verify.py --help`, the project's gate's
-`--help` and their module docstrings are the reference.
+before changing the gate or CI. This page describes the contract between
+the harness and the project's gate, and the harness's own checks: the
+lane check, doc drift, the harness tests, the harness's CI workflow and
+the ratchet. The project's gate — its runs, its own CI workflow — is
+described in the project's pages, which
+[project-rules.md](project-rules.md) "The quality gate" links. The rules
+every phase follows are in [rules.md](rules.md) and
+[project-rules.md](project-rules.md) "The quality gate";
+`python scripts/qs/verify.py --help`, the project's gate's `--help` and
+their module docstrings are the reference.
 
 ## The contract
 
 The agents, the harness's scripts and CI call one entry point,
 `scripts/qs/verify.py`, never the project's gate by name. It runs the
 project's commands, named in the setting `verify` of the tracked
-`.qs/settings.json` ([project-settings.md](project-settings.md)), read
-from the tree it checks:
+`.qs/settings.json` ([settings.md](settings.md)), read
+from the tree it checks, and the harness's own checks:
 
 | `verify.py` | Runs | Who runs it |
 |---|---|---|
@@ -21,12 +27,13 @@ from the tree it checks:
 | `--full` | the command `full` | the user, or an agent on the user's request; the release workflow |
 | `--after-merge <worktree>` | the command `after_merge`, the worktree appended; nothing when the project has none | `finish_task.py`, in the main checkout after a merge |
 | `--lane-check`, `--doc-drift` | one harness check alone, on the committed change set | CI's `Lane Check` job |
+| `--harness-tests` | the harness's tests, all of `tests/qs`, in their own pytest run; the harness's own command, no setting | CI's `Harness tests` job; a project's full run may call it |
 
 Where each check lives:
 
 | The harness's (`scripts/qs/`) | The project's (its gate, behind the contract) |
 |---|---|
-| the lane check (`lane_check.py`) and doc drift (`check_doc_drift.py`), run by `verify.py`; the gate's base, the base ladder and the change set (`change_set.py`); the ratchet and the guards, which are harness tests | lint, types, the suites at 100 % coverage, testmon, diff-cover, the CI shards, the testmon baseline after a merge, and, for now, the local runs of the harness tests (`tests/qs`) |
+| the lane check (`lane_check.py`) and doc drift (`check_doc_drift.py`), run by `verify.py`; CI's run of the harness tests (`verify.py --harness-tests`); the gate's base, the base ladder and the change set (`change_set.py`); the ratchet and the guards, which are harness tests | lint, types, the suites at 100 % coverage, testmon, diff-cover, the CI shards, the testmon baseline after a merge, and, for now, the local runs of the harness tests (`tests/qs`) |
 
 The dependency goes one way: the project's gate may import the
 harness's modules (`change_set.py` gives it its change set and its diff
@@ -34,24 +41,6 @@ base, so one function answers "what does this branch change" for every
 check), and the harness never imports the project's gate. The helpers
 that the harness tests share with the gate live in
 `scripts/qs/gate_helpers.py`.
-
-The rest of this page is this installation's gate, `scripts/quality_gate.py`.
-
-## Modes
-
-| Command | What it runs | Who runs it |
-|---|---|---|
-| `--quick <paths>` | the named test files, directories or node ids; no coverage, lint or types; parallel only above 50 tests; a `tests/qs` path runs in the harness's own invocation | `verify.py --quick` |
-| `--impacted` | the tests the change set can affect, 100% coverage of the changed lines, and the side checks below | `verify.py --commit`, after the lane check and doc drift |
-| no argument | everything CI checks, on the whole tree, in one process, the harness tests last | `verify.py --full` |
-| `--ci <job>` | one CI job: `lint`, `typecheck`, `shard --shard N`, `harness`, `aggregate` | `.github/workflows/pr-quality.yml` |
-| `--after-merge <worktree>` | in the main checkout after a merge: `--adopt-testmon` on the worktree's baseline when main's tree is the worktree's, else a detached `--seed-testmon`; one line | `verify.py --after-merge` |
-| `--seed-testmon` | rebuilds `.testmondata` beside the current one, the product's tests then the harness's, and swaps it in on success; no coverage, no verdict | `--after-merge`, after a merge that brought other changes |
-| `--adopt-testmon <path>` | copies a healthy baseline over the checkout's | `--after-merge`, after a merge that brought nothing else |
-
-The no-argument run and `--ci` are a plain path: fixed commands in a
-fixed order, no change-set detection, no cache, no testmon. A shortcut
-that goes wrong locally therefore cannot turn CI green.
 
 ## The pre-commit run
 
@@ -65,97 +54,31 @@ was not started)`, exit 1:
 2. **Doc drift** — `check_doc_drift.py` on the change set, untracked
    files included (see [rules.md](rules.md) "Doc maintenance"); skipped,
    with a `SKIP` line, when the change set cannot be computed.
-3. **The project's `commit` command** — here `--impacted`, below.
+3. **The project's `commit` command.**
 
 Both checks take seconds, and so does their fix: running the tests
 first would only delay the verdict of a run that has to start over
 anyway. The cost: a doc-drift failure hides a lint failure until the
 next run.
 
-## `--impacted`
-
-One run does all of this, in this order. When a cheap check (step 1)
-fails, the run stops there, before any test, and its last line is
-`[impacted] FAIL (checks failed: <names>; tests not run)`, exit 1. From
-step 2 on, no check stops the others, so the run shows every test
-problem. The extra tests of step 2 are not part of that stop: they are
-pytest runs, and `tests/test_quality_gate.py` alone takes minutes.
-
-1. **Cheap checks**, chosen by the change set: ruff (lint and format)
-   and mypy, always together, when a Python file or a notebook of the
-   product or of the factory (`LINT_TARGETS`: `scripts/`, `tests/qs/`,
-   `tests/test_quality_gate.py`) changed, a Python file at the repo root
-   did (it can shadow a script module), or a tool config did; the
-   translations check when `strings.json` or a generator input changed.
-   Ruff's first-party names are pinned in `pyproject.toml` (`src = []`),
-   so a new directory cannot re-sort imports.
-2. **Tests testmon cannot select** — testmon only fingerprints `.py`
-   files, so these run outright:
-   `tests/qs/test_project_traces_project.py` (the ratchet below) when a
-   Python file under `scripts/qs/` or `tests/qs/` changed and the harness
-   run (step 4) does not take all of `tests/qs`, in a harness invocation;
-   `tests/test_quality_gate.py` when the gate's own sources (the gate and
-   the harness modules it imports) changed;
-   `tests/test_dashboard_rendering.py` when a UI asset changed.
-3. **Impacted tests** — testmon selects the product's tests whose code
-   changed (`tests/qs` ignored), runs them under coverage, and
-   `diff-cover` requires 100% of the lines changed against
-   `origin/<base>`, the gate's base (below).
-4. **The harness tests** — after the product tests, whatever they gave
-   (an early exit, a failure, a self-heal, no diff base): their own run,
-   described in "The harness tests" below. A failure is reported as
-   `harness_tests`. Before it, the gate prints what the main checkout's
-   last seed said about them.
+## The gate's base and the change set
 
 **The gate's base** (QS-540) is the harness's (`scripts/qs/change_set.py`),
-which the lane check, doc drift and the gate share; it is resolved once
-per process: `$GITHUB_BASE_REF`
+which the lane check, doc drift and the project's gate share; it is
+resolved once per process: `$GITHUB_BASE_REF`
 when it is set and not empty (CI, on a PR: the PR's base); else the base
 `verify.py --commit` resolved and hands to the project's command
 (`HARNESS_GATE_BASE`), so a run reads the issue's labels, and warns
 when it cannot, once; else, on a
 task branch, the `base:<branch>` label of its issue (read once per
 process, shared with the lane check); else the project's setting
-`base_branch` ([project-settings.md](project-settings.md)) — on a branch
+`base_branch` ([settings.md](settings.md)) — on a branch
 that is no task's, for an issue with no `base:` label, or, with a
 warning line, when the issue's labels cannot be read or hold two or an
 invalid `base:` label; else, with a warning line, when the setting
-cannot be read, `main`. The change set and the diff-coverage base walk
-`origin/<base>`, then `<base>`, then the upstream merge-base;
-`--impacted` fetches `origin <base>` first (the fetch and its TTL are the
-gate's), and names the base it uses (`diff base: origin/<base>`).
-
-Behaviour worth knowing:
-
-- A failed pytest run — the extra tests, the impacted tests, the harness
-  tests, and `--quick` — lists every failing test: each `FAILED` and
-  `ERROR` line of pytest's short test summary, whole, under its step's
-  tag (`[impacted]`, `[extra-tests]`, `[harness]`) and, when the run has a
-  harness side, its side (`[product]`, `[harness]`). The list comes after
-  the end of pytest's output and its stderr, which the gate cuts (its
-  last 500 characters; their first 5 lines under `--quick`): a run that
-  writes no summary, such as a conftest that cannot be imported, says
-  why there. Rerun the ones you work on with `--quick <their node ids>`.
-  `--seed-testmon` lists the failing harness tests too.
-- Coverage accumulates across runs, so a re-run that selects no test
-  still sees the changed lines covered. It is reset when the testmon
-  baseline is rebuilt.
-- **Self-healing.** When an incremental run reports an uncovered changed
-  line, the gate rebuilds the baseline and re-runs once with every test.
-  A miss that survives is real. Never delete `.testmondata` or coverage
-  files by hand.
-- The `origin/<base>` fetch is skipped for 10 minutes after a successful
-  one (a `FETCH_HEAD` record of that branch from `origin`). An older base only adds changed lines, so it can turn a pass into a
-  fail, never the reverse.
-- With no reachable diff base, the changed-line check warns and is
-  skipped.
-- Run one `--impacted` at a time per worktree: runs share one
-  `coverage.xml`.
-
-Exit codes: 0 pass; 1 a test failed, a changed line is uncovered, or a
-side check failed (the harness tests included; a cheap check before any
-test); 3 testmon or diff-cover is
-not installed (`pip install -r requirements_test.txt`).
+cannot be read, `main`. The change set, and the diff base a project's
+gate takes from it, walk `origin/<base>`, then `<base>`, then the
+upstream merge-base.
 
 ## The harness tests
 
@@ -173,55 +96,23 @@ root only (`cd tests && pytest` still collects them). The plugins the
 project's environment installs (their entry points) still load in the
 harness run: `--confcutdir` removes the conftest only.
 
-- **Through `--quick`** — `--quick tests/qs`, a module or a node id
-  under it runs in the harness invocation. Raw `pytest` takes one node id
-  only, to debug that test, and under `tests/qs` it needs
-  `--confcutdir=tests/qs`, or the product conftest loads and
+- **Their own run** — `verify.py --harness-tests` runs
+  `<python> -m pytest tests/qs --confcutdir=tests/qs -n auto` from the
+  root of the tree, `<python>` being its own interpreter, in the
+  environment it received; its exit code is pytest's, and a failure ends
+  on the line that says how to rerun the failing ones
+  (`verify.py --quick <their node ids>`) and debug one
+  (`pytest <node id> --confcutdir=tests/qs`). It reads no setting: the
+  harness owns its tests' run (QS-582 D4). CI's `Harness tests` job runs
+  it on every PR ("CI" below); a project's full run may call it too.
+- **One test, to debug it** — raw `pytest` takes one node id only, and
+  under `tests/qs` it needs `--confcutdir=tests/qs`, or the product
+  conftest loads and
   `test_project_check_guard.py::test_the_product_conftest_is_not_loaded`
   fails. `--ignore` does not apply to a path named on the command line.
-  Every failing harness run of the gate prints the hint: rerun the
-  failing ones with `--quick <their node ids>`, debug one with
-  `pytest <node id> --confcutdir=tests/qs`.
-- **In CI** — the job `harness`, named `Harness tests`
-  (`--ci harness`), runs all of `tests/qs`, with no path filter and no
-  condition. It is not required by name: the required job
-  `Tests (100% Coverage)` needs it and fails unless its result is
-  exactly `success` (skipped, cancelled and failure all fail).
-- **In `--impacted`** — a separate testmon pass, in the testmon
-  environment `harness` of the same `.testmondata` (the product keeps
-  `default`), with no coverage. It runs when a factory file, a
-  `docs/agents/` doc or `tests/__init__.py` (which every harness run
-  imports) changed, or when the change set is unknown. Beyond
-  what testmon follows in-process, the change set selects:
-  - all of `tests/qs` — one run with `--testmon-noselect`, every test, the
-    data refreshed — for a non-Python factory file (a template, a doc,
-    `.claude/`, `.github/`, `scripts/worktree-setup.sh`), a `docs/agents/`
-    doc, an unknown change set, or a selection that holds at least half of
-    the `test_*.py` modules under `tests/qs`;
-  - for a changed `scripts/qs` module: the prefix and base guards
-    (`test_task_names_project.py`, `test_task_names.py`, `test_base_branch_guard.py`, which read every
-    script as text), and the modules of the subprocess closure: the
-    module reaches every script that imports it (its package's
-    `__init__.py` reaches those that import a module of the package) or
-    runs it (a string
-    constant, not a docstring or a comment, that names `<script>.py` at a
-    word boundary), directly or not, and a `tests/qs` module is selected
-    when one of its string constants names one of those scripts — by its
-    path under `scripts/qs`, by its basename when it is unique there, or
-    by its basename and its directory's name — or imports it by name in
-    code a child process runs (`import <module>`, `from <module> import`,
-    `from <package> import <name>`). A helper (`_*.py`,
-    `conftest.py`) that names one passes the selection to the modules
-    that import it, or that its directory holds. A script started by
-    `python -m` or by a name built at run time is not seen;
-  - for a changed `tests/qs` module: `test_project_check_guard.py` and
-    `test_literal_guard.py`, which read the modules as text.
-
-  The selected modules run after the testmon pass, in a plain harness
-  run (a module selected by both runs twice). A `.testmondata` with no
-  `harness` rows — a baseline older than this run, a purge, a self-heal
-  — makes the next harness pass run all of `tests/qs` once (about 3
-  minutes in parallel).
+- **Their local runs** — on a `tests/qs` path given to the quick run, and
+  in the pre-commit run, are the project's gate's for now: the project's
+  page describes them.
 
 **`project_check`.** A test that reads this installation of the harness
 — a file of the real repository outside `scripts/qs/`,
@@ -305,7 +196,7 @@ One script hard-codes this installation's product: the product list
 of `targets.py`, which `check_doc_drift.py` reads. The rest of this
 installation's own work is its steps, named in its settings
 (`scripts/worktree-step.sh`, `scripts/release-step.py`;
-[project-settings.md](project-settings.md) "The project's steps"),
+[settings.md](settings.md) "The project's steps"),
 outside the harness. A test of a script's logic over that list
 requests the `sample_product` fixture (`tests/qs/conftest.py`, not autouse), which
 gives the script the sample's product, `src/sample/`, until the test
@@ -364,34 +255,32 @@ pass, so the failure comes from the change. A change whose anchor is no
 longer in the script fails the case, naming the anchor. The module is
 marked `project_check` (it copies `pytest.ini`), and the nested runs
 drop the gate's pytest options and coverage hooks from their
-environment. `--impacted` selects it when one of the five Python
-scripts changes (the subprocess closure), not when a part's test module
-does: CI's `Harness tests` job runs it on every PR.
+environment. CI's `Harness tests` job runs it on every PR.
 
 ## CI
 
-`.github/workflows/pr-quality.yml` runs on every PR, whatever its base
-(QS-540: a task may be based on another branch than `main`, and its PR is
-merged on a green run); every step is a job of the project's gate,
-`scripts/quality_gate.py --ci <job>`, but the `Lane Check` job's, which
-are the harness's:
+`.github/workflows/harness.yml` is the harness's workflow. It runs on
+every PR, whatever its base (QS-540: a task may be based on another
+branch than `main`), with no `branches` or path filter and no `if:` on a
+job, since a skipped check would read as passing. Every line of its
+`run:` steps is a `pip install` or a call of `verify.py`: it calls no
+script of the project's (QS-582 D4).
 
-- `lint` (ruff lint and format) and `typecheck` (mypy), on the product
-  and on every factory Python file — the commands `--impacted` runs;
-- four test shards of the product's tests (`tests/qs` ignored), then
-  `aggregate`: translations freshness, the shards' test counts against
-  the product's collected total, and combined coverage at 100%. Its job
-  name, `Tests (100% Coverage)`, is the required status check on `main`:
-  renaming it blocks every PR. It also needs the job `Harness tests`
-  (`--ci harness`, all of `tests/qs` in their own run) and fails unless
-  that one succeeded;
 - `Lane Check`: `verify.py --lane-check`, then `verify.py --doc-drift`,
-  each with `--branch` (CI's checkout is detached);
-- HACS validation.
+  each with `--branch` (CI's checkout is detached); its own job, the one
+  that fetches the full history and holds `issues: read`;
+- `Harness tests`: `verify.py --harness-tests`. The job installs the
+  project's requirements for now (the harness has no environment of its
+  own yet), which bring `pytest-xdist`.
 
-Only CI checks whole-repo coverage, so only CI catches coverage lost in
-code the PR did not change. The release workflow runs
-`verify.py --full`.
+Its checks are not required by branch protection: they block through
+the finish, which merges a PR only once every check of the PR passed
+(QS-582 D3). A merge by hand on GitHub can merge a PR whose harness
+checks fail.
+
+The project's checks are its own workflow's, here
+`.github/workflows/pr-quality.yml`, described with the required status
+check in [project-quality-gate.md](project-quality-gate.md).
 
 ## The ratchet on the project's traces
 
@@ -399,14 +288,17 @@ The pipeline is being separated from the project it was built in.
 `scripts/qs/project_traces.py` counts, file by file, the project's
 traces in the pipeline's files: the terms of the setting
 `project_terms` and the prefix of the task names
-([project-settings.md](project-settings.md)), a past-task reference
+([settings.md](settings.md)), a past-task reference
 `<prefix>-<digits>` set apart (counted, not a trace). The pipeline's
 files are six parts, found on disk, untracked files included:
 `scripts/qs/**/*.py`, `scripts/qs/agent_templates/*.j2`,
 `scripts/worktree-setup.sh`, `tests/qs/**/*.py`,
-`docs/workflow/**/*.md` (but `project-rules.md` and
-`project-context.md`) and `.claude/commands/*.md`; below a part's
-directory, a name that starts with `.` is skipped.
+`docs/workflow/**/*.md` (but the project's pages: the files directly
+in `docs/workflow/` whose name matches `project-*.md`, such as
+`project-rules.md` and `project-context.md`; a `project-*.md` in a
+subdirectory is read) and `.claude/commands/*.md`; below a part's
+directory, a name that starts with `.` is skipped. The project's pages
+are found by that convention, never by name: a project may add its own.
 
 The baseline `.qs/traces-baseline.json` maps each traced file to its
 count. A file's count may go down, never up, and no other file may hold
@@ -424,8 +316,8 @@ a trace:
   settings and the baseline from the tree it checks (`--root`, by
   default its own repository). It runs as the test
   `tests/qs/test_project_traces_project.py::test_the_pipeline_is_within_its_baseline`:
-  in CI's `harness` job, inside the required status, and in `--impacted`
-  by the harness run or by the trigger of step 4.
+  in CI's `Harness tests` job, which blocks through the finish, and in
+  the project's local runs of the harness tests.
 - **Lowering** — `python scripts/qs/project_traces.py --lower` rewrites
   the baseline with today's counts (files at 0 drop out). It refuses,
   writing nothing and naming the cause, when a count would rise or a new
@@ -438,65 +330,11 @@ a trace:
   today's counts (creating `.qs/`). To reset one (after a change to
   `project_terms`, say), delete it and run `--lower`.
 
-## The testmon baseline
-
-`.testmondata` (gitignored) records which tests cover which code.
-This installation's worktree step (`scripts/worktree-step.sh`, run by
-`scripts/worktree-setup.sh`) copies the main checkout's baseline into
-each new worktree. After a merge, `finish_task.py` runs
-`verify.py --after-merge <worktree>` in the main checkout, and the
-gate's `--after-merge` refreshes its baseline: it copies the worktree's
-baseline when the merge left main's tree identical to the branch's, and
-otherwise starts a detached `--seed-testmon`, its output in
-`.testmondata.seed.log`. The finish reports the step's line. A seed builds the new baseline in a side file
-and replaces the old one only on success, so the checkout always has a
-baseline. A stale or copied baseline is safe: testmon keys on content,
-so it selects more tests, never fewer.
-
-The file holds two testmon environments: `default`, the product's
-tests, and `harness`, the harness's (`tests/qs`). A baseline needs
-`default` rows only: the seed and `--adopt-testmon` accept a file without
-`harness` rows, and the next harness pass then runs all of `tests/qs`.
-A file without `default` rows is no baseline: the product pass selects
-everything and resets the coverage. A seed runs the product's tests into
-the side file, then copies it and runs the harness's into the copy; the
-two pytest runs happen outside the seed lock, under the marker's token.
-It installs the copy when the harness run gave usable data, else the
-product file. Its exit codes: 0 replaced; 1 left as it was (a crash or a
-collection error of the product run, an unusable file, another seed took
-over); 3 testmon is not installed; 4 replaced, but the harness run was
-red — failing tests (exit 1), a crash (exit 2 or more, or a kill by a
-signal: a negative code) or unusable data — which is not a failure of
-the seed: the product's baseline is in. Its
-marker (`.testmondata.seed-status`) records `returncode`,
-`harness_returncode` and, for unusable data, `harness_problem`, and
-`finished` once the harness run and the swap are done.
-
-`--impacted`, in any worktree, reads the main checkout's marker before
-its harness run, and its exit code never depends on it: a marker that is
-missing or unreadable, a `running` one whose pid is dead, `incomplete`,
-`skipped`, and `ok` with no or a zero `harness_returncode` print
-nothing; a `running` one whose pid is alive prints that the seed still
-runs; an `ok` one with a non-zero `harness_returncode` (a kill by a signal included), or a
-`harness_problem`, prints `[harness] FAIL (…)`, with the date the seed
-finished (or "at an unknown time") and the command that clears it: a
-seed on the main checkout,
-`python scripts/quality_gate.py --seed-testmon`. The line stays
-until the next seed (`--adopt-testmon` does not rewrite the marker).
-
-When `--impacted` finds uncovered changed lines on a warm baseline, it
-rebuilds the baseline and runs the whole suite once before giving its
-verdict. Each such run is recorded as one JSON line in
-`qs-gate-journal.jsonl` under the common git directory (date, branch,
-duration, verdict of the second pass).
 
 ## Raw `pytest`
 
-Allowed only as `pytest <file>::<test> [-v]`, one node id, to debug one
-test: it shows the whole traceback. A node id under `tests/qs` takes
-`--confcutdir=tests/qs`. No exception: anything wider — a file, a
-directory, `tests/qs` included, `pytest --testmon` — goes through
-`verify.py --quick`, the gate's `--quick`, which names every failing test and owns parallelism
-(`pytest-xdist`), the fast coverage tracer (`COVERAGE_CORE=sysmon`) and
-the baseline. A bare `pytest` is kept off `tests/qs` from the repository
-root only.
+A harness test is debugged with raw `pytest` on one node id,
+`pytest <file>::<test> --confcutdir=tests/qs`: it shows the whole
+traceback. Anything wider goes through `verify.py` (`--quick`, or
+`--harness-tests` for all of `tests/qs`). The project's rule for its own
+tests is in its page.

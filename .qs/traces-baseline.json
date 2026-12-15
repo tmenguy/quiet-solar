@@ -1,5 +1,4 @@
 {
-  "docs/workflow/quality-gate.md": 4,
   "scripts/qs/__init__.py": 1,
   "scripts/qs/launchers/sessions.py": 3,
   "scripts/qs/targets.py": 4,

@@ -396,3 +396,80 @@ def test_the_checks_read_no_settings(vf: Any, tree: Tree, monkeypatch: pytest.Mo
     monkeypatch.setattr(vf.change_set, "paths", lambda **_k: [])
     assert vf.main(["--lane-check"]) == 0
     assert vf.main(["--doc-drift"]) == 0
+
+
+# --------------------------------------------------------------------------- #
+# QS-582 AC-1 — the harness tests, the harness's own command (CI's Harness tests job)
+# --------------------------------------------------------------------------- #
+
+
+class _Pytest:
+    """``subprocess.run`` for ``--harness-tests``: records each call, exits with ``code``."""
+
+    def __init__(self, code: int) -> None:
+        self.code = code
+        self.calls: list[tuple[list[str], dict[str, Any]]] = []
+
+    def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        self.calls.append((cmd, kwargs))
+        return subprocess.CompletedProcess(cmd, self.code)
+
+
+@pytest.mark.parametrize("code", [0, 1, 5])
+def test_harness_tests_run_tests_qs_on_their_own(
+    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], code: int
+) -> None:
+    tree.settings("not a command")  # it reads no setting
+    run = _Pytest(code)
+    monkeypatch.setattr(vf.subprocess, "run", run)
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    assert vf.main(["--harness-tests"]) == code
+    [(cmd, kwargs)] = run.calls
+    assert cmd == [sys.executable, "-m", "pytest", "tests/qs", "--confcutdir=tests/qs", "-n", "auto"]
+    assert Path(kwargs["cwd"]) == tree.root
+    # The environment this process received, nothing of the project's added.
+    assert kwargs.get("env") is None
+    out = capsys.readouterr().out
+    rerun = (
+        "[harness] rerun the failing ones: python scripts/qs/verify.py --quick <their node ids>; "
+        "debug one: pytest <node id> --confcutdir=tests/qs"
+    )
+    assert (out.splitlines()[-1:] == [rerun]) is (code != 0)
+    assert (rerun in out) is (code != 0)
+
+
+@pytest.mark.parametrize("argv", [["--harness-tests", "--branch", "x"], ["--harness-tests", "--full"]])
+def test_harness_tests_take_no_branch_and_no_other_mode(
+    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    run = _Pytest(0)
+    monkeypatch.setattr(vf.subprocess, "run", run)
+    with pytest.raises(SystemExit) as exc:
+        vf.main(argv)
+    assert exc.value.code == 2
+    assert run.calls == []
+    capsys.readouterr()
+
+
+def test_harness_tests_are_in_the_manual() -> None:
+    result = subprocess.run(
+        [sys.executable, "-S", str(HARNESS_SCRIPTS / "verify.py"), "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert "--harness-tests" in result.stdout
+    import verify  # type: ignore[import-not-found]
+
+    assert "--harness-tests" in (verify.__doc__ or "")
+
+
+def test_the_harness_tests_path_and_flag_have_one_definition() -> None:
+    """QS-582 review F-001: verify.py takes them from gate_helpers, which the project's gate imports too."""
+    import gate_helpers  # type: ignore[import-not-found]
+    import verify  # type: ignore[import-not-found]
+
+    assert (verify.HARNESS_TESTS, verify.HARNESS_CONFCUTDIR) == ("tests/qs", "--confcutdir=tests/qs")
+    assert verify.HARNESS_TESTS is gate_helpers.HARNESS_TESTS
+    assert verify.HARNESS_CONFCUTDIR is gate_helpers.HARNESS_CONFCUTDIR
+    assert '"tests/qs"' not in (HARNESS_SCRIPTS / "verify.py").read_text(encoding="utf-8")

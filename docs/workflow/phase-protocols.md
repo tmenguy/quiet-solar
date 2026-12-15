@@ -35,7 +35,7 @@ the issue (`--new`, with the lane labels), checks its blockers, creates
 and pushes the task's branch `<prefix>_<N>`, creates the worktree
 `<prefix>_<N>/` in the worktrees directory of the project settings
 (`<repo>-worktrees/` as shipped, see
-[project-settings.md](project-settings.md)) and runs the project's
+[settings.md](settings.md)) and runs the project's
 worktree step (`worktree_step`) in it, renders the agents, pins the next
 phase and starts its session (not with `--no-worktree`).
 **Refuses** (exit 2, nothing created) project settings that cannot be
@@ -220,7 +220,7 @@ pull moved `HEAD`. The script refuses a branch other than the project's
 base (`base_branch`), a dirty tree, and local commits `origin` does not
 have; settings that cannot give the base or the step (exit 2) and a
 project with no release step (exit 1) stop it before the pull. See
-[project-settings.md](project-settings.md) "The project's steps".
+[settings.md](settings.md) "The project's steps".
 **Output**: the tag; GitHub Actions builds the release.
 **Next phase**: none.
 

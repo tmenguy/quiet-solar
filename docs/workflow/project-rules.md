@@ -9,7 +9,7 @@ never relaxes it.
 The method's rule: [rules.md](rules.md) "Sources of truth".
 
 - Quiet Solar's prefix, the setting `project_prefix`, is `QS`
-  ([project-settings.md](project-settings.md)): a task is branch
+  ([settings.md](settings.md)): a task is branch
   `QS_<N>`, story `docs/stories/QS-<N>.story.md`.
 
 ## Lanes
@@ -68,7 +68,9 @@ pytest tests/test_solver.py::test_name -v                  # one test, to debug 
 
 When `--commit` fails, its output names the failing check and the
 command that reproduces it. Exit 3 means the test tooling is missing:
-`pip install -r requirements_test.txt`. Details: [quality-gate.md](quality-gate.md).
+`pip install -r requirements_test.txt`. Details:
+[project-quality-gate.md](project-quality-gate.md), the gate's page; the
+contract and the harness's checks: [quality-gate.md](quality-gate.md).
 
 ## Doc maintenance
 

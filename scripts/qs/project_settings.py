@@ -47,7 +47,7 @@ key the pipeline does not know is ignored. Seven keys are read:
 
 The lookup of a directory's main checkout (:func:`main_checkout_of`)
 lives here too; ``utils.py`` re-exports it. The user's doc is
-``docs/workflow/project-settings.md``.
+``docs/workflow/settings.md``.
 
 Standard library only, and no sibling import: ``task_names.py`` imports
 this module.
