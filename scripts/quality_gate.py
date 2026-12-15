@@ -632,11 +632,12 @@ def _stream_pytest(
 
 class _Suite(NamedTuple):
     """A harness's test suite: its name in the gate's output, the directory of its tests and its `verify.py`,
-    both relative to the repo root."""
+    both relative to the repo root, and the pytest that debugs one of its tests."""
 
     name: str
     tests: str
     entry: str
+    pytest: str
 
     @property
     def command(self) -> list[str]:
@@ -645,11 +646,12 @@ class _Suite(NamedTuple):
 
     @property
     def hint(self) -> str:
-        """What to do about a failing run. QS-569 D7: the failing ids are printed above it; it names no command for
-        the whole directory."""
+        """What to do about a failing run: the harness's own rerun hint, `HARNESS_RERUN_HINT` of its `gate_helpers`,
+        which the gate imports from one harness only (a test compares the two). QS-569 D7: the failing ids are
+        printed above it; it names no command for the whole directory."""
         return (
             f"the harness tests run without the product conftest; rerun the failing ones: "
-            f"python {self.entry} --quick <their node ids>; debug one: pytest <node id> --confcutdir={self.tests}"
+            f"python {self.entry} --quick <their node ids>; debug one: {self.pytest} <node id> --confcutdir={self.tests}"
         )
 
 
@@ -658,8 +660,8 @@ class _Suite(NamedTuple):
 # (QS-597): which suites there are is the project's knowledge, so the list is the same whichever harness called
 # the gate, and both suites run, in this order.
 _SUITES = (
-    _Suite("harness", "tests/qs", "scripts/qs/verify.py"),
-    _Suite("sph_harness", "SPHarness/tests", "SPHarness/scripts/verify.py"),
+    _Suite("harness", "tests/qs", "scripts/qs/verify.py", "pytest"),
+    _Suite("sph_harness", "SPHarness/tests", "SPHarness/scripts/verify.py", ".sph/venv/bin/python -m pytest"),
 )
 _HARNESS_IGNORES = tuple(f"--ignore={suite.tests}" for suite in _SUITES)
 

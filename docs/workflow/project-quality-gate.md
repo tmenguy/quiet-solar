@@ -144,9 +144,9 @@ hands them over:
   labelled `[product]`, `[harness]` and `[sph_harness]`. A failing harness
   side's first line holds the hint, with that suite's own `verify.py` and
   directory: rerun the failing ones with `--quick <their node ids>`, debug
-  one with `pytest <node id> --confcutdir=<its tests>`. Raw `pytest` takes
-  one node id only, to debug that test, and under a harness's tests it
-  needs that `--confcutdir`, or the product conftest loads and
+  one with the form of "Raw `pytest`" below. Raw `pytest` takes one node
+  id only, to debug that test, and under `tests/qs` it needs
+  `--confcutdir=tests/qs`, or the product conftest loads and
   `test_project_check_guard.py::test_the_product_conftest_is_not_loaded`
   fails. `--ignore` does not apply to a path named on the command line.
 - **In `--impacted`** — step 4: `verify.py --harness-tests --changed`,
@@ -227,8 +227,10 @@ duration, verdict of the second pass).
 
 Allowed only as `pytest <file>::<test> [-v]`, one node id, to debug one
 test: it shows the whole traceback. A node id under `tests/qs` takes
-`--confcutdir=tests/qs`, one under `SPHarness/tests`
-`--confcutdir=SPHarness/tests`. No exception: anything wider — a file, a
+`--confcutdir=tests/qs`; one under `SPHarness/tests` runs on the new
+harness's environment, whose plugins its own `pytest.ini` serves:
+`.sph/venv/bin/python -m pytest <node id> --confcutdir=SPHarness/tests`.
+No exception: anything wider — a file, a
 directory, those two included, `pytest --testmon` — goes through
 `verify.py --quick`, the gate's `--quick`, which names every failing test and owns parallelism
 (`pytest-xdist`), the fast coverage tracer (`COVERAGE_CORE=sysmon`) and

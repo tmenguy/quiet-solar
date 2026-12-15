@@ -60,6 +60,16 @@ def test_the_harness_run_collects_its_tests_from_the_root(scratch: Path) -> None
     assert _collect(scratch, *_HARNESS_RUN) == ["SPHarness/tests/test_a.py::test_a"]
 
 
+def test_the_debug_command_reads_the_harness_settings(scratch: Path) -> None:
+    """``<.sph/venv's python> -m pytest <node id> --confcutdir=…``, the form the hint gives: with no ``-c``, pytest
+    takes ``SPHarness/pytest.ini``, the closest one — so on the project's environment, whose plugins need the
+    project's options, the harness's tests do not run."""
+    (scratch / "pytest.ini").write_text("[pytest]\naddopts = --no-such-option\n", encoding="utf-8")
+    assert ".sph/venv/bin/python -m pytest <node id>" in gate_helpers.HARNESS_RERUN_HINT
+    node = "SPHarness/tests/test_a.py::test_a"
+    assert _collect(scratch, node, gate_helpers.HARNESS_CONFCUTDIR) == ["tests/test_a.py::test_a"]
+
+
 def test_the_harness_run_reads_no_option_of_the_projects(scratch: Path) -> None:
     """The project's ``pytest.ini`` may name options the harness's environment does not know."""
     (scratch / "pytest.ini").write_text("[pytest]\naddopts = --no-such-option\n", encoding="utf-8")

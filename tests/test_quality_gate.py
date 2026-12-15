@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import runpy
 import shlex
 import shutil
 import signal
@@ -5608,16 +5609,16 @@ _IGNORE_HARNESSES = ["--ignore=tests/qs", "--ignore=SPHarness/tests"]
 _ENTRIES = [quality_gate.REPO_ROOT / "scripts/qs/verify.py", quality_gate.REPO_ROOT / "SPHarness/scripts/verify.py"]
 
 
-def _hint(entry: str, tests: str) -> str:
+def _hint(entry: str, tests: str, pytest_command: str) -> str:
     """QS-569 D7: a suite's hint names `--quick` on the failing node ids, and the `::` form for one test."""
     return (
         "the harness tests run without the product conftest; rerun the failing ones: "
-        f"python {entry} --quick <their node ids>; debug one: pytest <node id> --confcutdir={tests}"
+        f"python {entry} --quick <their node ids>; debug one: {pytest_command} <node id> --confcutdir={tests}"
     )
 
 
-_HINT = _hint("scripts/qs/verify.py", "tests/qs")
-_SPH_HINT = _hint("SPHarness/scripts/verify.py", "SPHarness/tests")
+_HINT = _hint("scripts/qs/verify.py", "tests/qs", "pytest")
+_SPH_HINT = _hint("SPHarness/scripts/verify.py", "SPHarness/tests", ".sph/venv/bin/python -m pytest")
 
 
 def _harness_paths(cmd: list[str]) -> list[str]:
@@ -5894,13 +5895,14 @@ class TestHarnessCiJob:
         ]
 
     def test_the_suites_are_those_of_the_two_harnesses(self) -> None:
-        """QS-597: the gate's own list names each harness's tests and entry point as the harness does."""
+        """QS-597: the gate's own list gives each harness's tests and rerun hint as the harness does, which it cannot
+        import (AC-5): the whole hint is the one `verify.py` prints."""
         for suite in quality_gate._SUITES:
             entry = quality_gate.REPO_ROOT / suite.entry
             assert entry.is_file()
-            helpers = (entry.parent / "gate_helpers.py").read_text(encoding="utf-8")
-            assert f'HARNESS_TESTS = "{suite.tests}"' in helpers
-            assert f"python {suite.entry} --quick" in helpers
+            helpers = runpy.run_path(str(entry.parent / "gate_helpers.py"))
+            assert suite.tests == helpers["HARNESS_TESTS"]
+            assert suite.hint.endswith(f"; {helpers['HARNESS_RERUN_HINT']}")
 
     def test_the_gate_builds_no_harness_pytest_command(self) -> None:
         """QS-590 AC-7: the harness's runs are the harness's: the conftest cut-off is in the hint alone, and there is

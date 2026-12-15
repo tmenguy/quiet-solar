@@ -27,10 +27,11 @@ HARNESS_CONFCUTDIR = f"--confcutdir={HARNESS_TESTS}"
 # The harness's own pytest settings, read in place of the project's; the root directory stays the tree's root, where
 # the run starts, so that a node id reads `SPHarness/tests/…`.
 HARNESS_SETTINGS = ("-c", "SPHarness/pytest.ini", "--rootdir=.")
-# The failing ids are printed above it; it names no command for the whole directory.
+# The failing ids are printed above it; it names no command for the whole directory. On the harness's interpreter: with
+# no `-c`, pytest takes `SPHarness/pytest.ini`, which does not serve the plugins of a project's environment.
 HARNESS_RERUN_HINT = (
     "rerun the failing ones: python SPHarness/scripts/verify.py --quick <their node ids>; "
-    f"debug one: pytest <node id> {HARNESS_CONFCUTDIR}"
+    f"debug one: .sph/venv/bin/python -m pytest <node id> {HARNESS_CONFCUTDIR}"
 )
 
 

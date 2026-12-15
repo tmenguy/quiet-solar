@@ -49,8 +49,9 @@ python SPHarness/scripts/verify.py --quick <test files, directories or node ids>
 ```
 
 Raw `pytest` runs one test, by its node id, to debug a failure the
-gate reported (`pytest <file>::<test> -v`; under `SPHarness/tests` add
-`--confcutdir=SPHarness/tests`): never a file or a directory.
+gate reported (`pytest <file>::<test> -v`; under `SPHarness/tests`,
+`.sph/venv/bin/python -m pytest <file>::<test> --confcutdir=SPHarness/tests`):
+never a file or a directory.
 
 [% if product %]
 **Edit scope.** The product's paths ([[ "`" ~ product_paths | join("`, `") ~ "`" ]]),

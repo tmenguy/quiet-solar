@@ -154,9 +154,10 @@ upstream merge-base.
 The harness's tests, the package `SPHarness.tests`, test the pipeline's
 code (`SPHarness/scripts/`), which leaves for other projects. They run in
 their own pytest invocation, which names `SPHarness/tests` with
-`--confcutdir=SPHarness/tests` and so never loads the product conftest
-(`tests/conftest.py`, which imports the product and its framework):
-pytest loads a conftest only from `--confcutdir` down. It names the
+`--confcutdir=SPHarness/tests`: pytest loads a conftest only from there
+down, so never the project's (`tests/conftest.py`, which imports the
+product and its framework, is in another tree; one at the repository's
+root would be above this one). It names the
 harness's own settings too, `-c SPHarness/pytest.ini` (its markers, and
 only options its environment knows), and keeps the root of the tree as
 pytest's root directory (`--rootdir=.`), so that no option of the
@@ -175,7 +176,8 @@ the harness's environment, so those are the harness's own plugins.
   -n auto`. Its exit code is pytest's, and a failed run ends on the line
   that says how to rerun the failing ones
   (`verify.py --quick <their node ids>`) and debug one
-  (`pytest <node id> --confcutdir=SPHarness/tests`). It reads no setting
+  (`.sph/venv/bin/python -m pytest <node id>
+  --confcutdir=SPHarness/tests`). It reads no setting
   of the project's: the harness owns its tests' runs (QS-582 D4, QS-590). Three selections:
   - no path — all of `SPHarness/tests`, measured ("The measured run" below):
     CI's `SPH Harness tests` job ("CI" below), and a project's full run;
@@ -237,12 +239,13 @@ the harness's environment, so those are the harness's own plugins.
   drop the figure below a floor set at the measurement: lower the floor
   by hand, its reason in the commit message. The floor follows the
   figure: 100 % is not a goal of its own (QS-590 D3).
-- **One test, to debug it** — raw `pytest` takes one node id only, and
-  under `SPHarness/tests` it needs `--confcutdir=SPHarness/tests`, or the product
-  conftest loads and
-  `test_project_check_guard.py::test_the_product_conftest_is_not_loaded`
-  fails. Without `-c`, pytest finds `SPHarness/pytest.ini` by itself, the
-  closest one above the test.
+- **One test, to debug it** — raw `pytest` takes one node id only, on the
+  harness's interpreter:
+  `.sph/venv/bin/python -m pytest <node id> --confcutdir=SPHarness/tests`.
+  Without `-c`, pytest finds `SPHarness/pytest.ini` by itself, the closest
+  one above the test. On the project's environment the test would fail at
+  its setup: that environment's plugins need options of the project's
+  `pytest.ini`, which is not read.
 
 **`project_check`.** A test that reads this installation of the harness
 — a file of the real repository outside `SPHarness/scripts/` and
@@ -478,7 +481,8 @@ a trace:
 ## Raw `pytest`
 
 A harness test is debugged with raw `pytest` on one node id,
-`pytest <file>::<test> --confcutdir=SPHarness/tests`: it shows the whole
-traceback. Anything wider goes through `verify.py` (`--quick`,
-`--harness-tests <paths>`, or `--harness-tests` for all of
-`SPHarness/tests`). The project's rule for its own tests is in its page.
+`.sph/venv/bin/python -m pytest <file>::<test>
+--confcutdir=SPHarness/tests`: it shows the whole traceback. Anything
+wider goes through `verify.py` (`--quick`, `--harness-tests <paths>`, or
+`--harness-tests` for all of `SPHarness/tests`). The project's rule for
+its own tests is in its page.

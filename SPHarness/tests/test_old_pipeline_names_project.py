@@ -63,11 +63,15 @@ def names_found(text: str) -> list[tuple[int, str]]:
 
 
 def guarded(root: Path) -> list[Path]:
-    """Every file of this pipeline under ``root``, on disk; the caches Python and pytest write are skipped."""
+    """Every file of this pipeline under ``root``, on disk. What Python writes is skipped, and every name that starts
+    with a dot (``.DS_Store``, pytest's cache) but the one the harness tracks, ``.python-version``."""
+    home = root / "SPHarness"
     tree = [
         path
-        for path in sorted((root / "SPHarness").rglob("*"))
-        if path.is_file() and not {"__pycache__", ".pytest_cache"} & set(path.parts)
+        for path in sorted(home.rglob("*"))
+        if path.is_file()
+        and "__pycache__" not in path.parts
+        and not any(part.startswith(".") and part != ".python-version" for part in path.relative_to(home).parts)
     ]
     commands = sorted((root / ".claude" / "commands").glob("sph-*.md"))
     return [*tree, *commands, root / ".github" / "workflows" / "sph-harness.yml"]
@@ -85,6 +89,17 @@ def test_no_file_names_the_old_pipeline() -> None:
     assert found == []
 
 
+def test_the_guard_skips_what_the_system_and_the_tools_write(tmp_path: Path) -> None:
+    """Review F-002: macOS's ``.DS_Store``, ignored by git, is no text file."""
+    for rel in (".DS_Store", "docs/.DS_Store", ".pytest_cache/README.md", "scripts/__pycache__/x.pyc", "scripts/a.py"):
+        path = tmp_path / "SPHarness" / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"\x00\x87")
+    (tmp_path / "SPHarness" / "scripts" / ".python-version").write_text("3.14\n", encoding="utf-8")
+    tree = [path.relative_to(tmp_path).as_posix() for path in guarded(tmp_path) if "SPHarness" in path.parts]
+    assert tree == ["SPHarness/scripts/.python-version", "SPHarness/scripts/a.py"]
+
+
 def test_the_guard_reads_every_kind_of_file() -> None:
     rels = {path.relative_to(PROJECT_ROOT).as_posix() for path in guarded(PROJECT_ROOT)}
     assert rels >= {
@@ -92,6 +107,7 @@ def test_the_guard_reads_every_kind_of_file() -> None:
         "SPHarness/pytest.ini",
         "SPHarness/docs/rules.md",
         "SPHarness/docs/lanes/bug-product.md",
+        "SPHarness/scripts/.python-version",
         "SPHarness/scripts/coverage.ini",
         "SPHarness/scripts/worktree-setup.sh",
         "SPHarness/scripts/agent_templates/_macros.md.j2",

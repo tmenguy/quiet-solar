@@ -77,7 +77,7 @@ after `claude agents`, since a launch that failed late may still have
 started the session. When
 the session of that phase is already running, no second one starts: two
 implement sessions on one worktree would both commit. The two implement
-phases count as one (`implem`), and when the record holds such a session
+phases count as one (`sph-implem`), and when the record holds such a session
 but `claude agents` cannot be read, nothing starts either.
 
 **Permissions.** The launch passes no permission flag: the session takes

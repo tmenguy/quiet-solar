@@ -734,7 +734,8 @@ def test_bound_render_prints_the_task_values(tmp_path: Path, labels: list[str]) 
 
 _RAW_PYTEST_RULE = (
     "Raw `pytest` runs one test, by its node id, to debug a failure the gate reported "
-    "(`pytest <file>::<test> -v`; under `SPHarness/tests` add `--confcutdir=SPHarness/tests`): never a file or a directory."
+    "(`pytest <file>::<test> -v`; under `SPHarness/tests`, "
+    "`.sph/venv/bin/python -m pytest <file>::<test> --confcutdir=SPHarness/tests`): never a file or a directory."
 )
 
 

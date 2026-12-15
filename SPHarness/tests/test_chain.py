@@ -5,7 +5,8 @@ pipeline's file: every script runs from the sample's own copy, as a
 subprocess, the way the agents run it — setup, context, render, hand-off, the
 pre-commit run, the PR, one review round, the readiness verdict, the finish.
 A script that read a file of another pipeline would not find it. GitHub and
-``claude`` are executables first on ``PATH``; git is real.
+``claude`` (the conftest's fake) are executables first on ``PATH``; git is
+real.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS, Sample, make_sample
-from SPHarness.tests.conftest import write_harness_python
+from SPHarness.tests.conftest import FakeClaude, write_harness_python
 
 ISSUE = 7
 PR = 8
@@ -107,18 +108,6 @@ else:
 path.write_text(json.dumps(state), encoding="utf-8")
 """
 
-_FAKE_CLAUDE = f"""#!{sys.executable}
-import json, os, sys
-
-args = sys.argv[1:]
-with open(os.environ["SPH_FAKE_CLAUDE_LOG"], "a", encoding="utf-8") as log:
-    log.write(json.dumps(args) + "\\n")
-if args[:1] == ["--bg"]:
-    print("backgrounded · {SESSION} · " + args[args.index("-n") + 1])
-elif args[:1] == ["agents"]:
-    print("[]")
-"""
-
 # The project's gate: it says which run it is, and which copy of the harness called it.
 _GATE = """\
 import json, os, sys
@@ -133,13 +122,11 @@ class Chain:
     def __init__(self, sample: Sample, directory: Path) -> None:
         self.sample = sample
         self.state_file = directory / "github.json"
-        self.claude_log = directory / "claude.jsonl"
         self.gate_log = directory / "gate.jsonl"
         fakes = directory / "bin"
         fakes.mkdir()
-        for name, text in (("gh", _FAKE_GH), ("claude", _FAKE_CLAUDE)):
-            (fakes / name).write_text(text, encoding="utf-8")
-            (fakes / name).chmod(0o755)
+        (fakes / "gh").write_text(_FAKE_GH, encoding="utf-8")
+        (fakes / "gh").chmod(0o755)
         labels = [{"name": name} for name in ("kind:feature", "target:factory")]
         issue = {
             "number": ISSUE,
@@ -153,10 +140,9 @@ class Chain:
             encoding="utf-8",
         )
         self.env = {
-            **sample.env,
+            **os.environ,  # make_sample isolated git there too
             "PATH": f"{fakes}{os.pathsep}{os.environ['PATH']}",
             "SPH_FAKE_GH_STATE": str(self.state_file),
-            "SPH_FAKE_CLAUDE_LOG": str(self.claude_log),
             "SAMPLE_GATE_LOG": str(self.gate_log),
         }
         # The real directory, under the sample's git directory.
@@ -188,7 +174,7 @@ class Chain:
 
 
 @pytest.fixture
-def chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Chain:
+def chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude) -> Chain:
     commands = {"quick": "quick", "commit": "commit", "full": "full", "after_merge": "after-merge"}
     settings = {"verify": {key: ["python", "gate.py", name] for key, name in commands.items()}}
     ignored = ".claude/agents/*.md\n.claude/settings.local.json*\n.sph/venv\n.lane_check_cache\n__pycache__/\n"
@@ -201,10 +187,11 @@ def chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Chain:
     sample.git("commit", "-q", "-m", "the harness")
     sample.git("push", "-q")
     write_harness_python(sample.main)
+    fake_claude.background(SESSION)
     return Chain(sample, tmp_path)
 
 
-def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain) -> None:
+def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain, fake_claude: FakeClaude) -> None:
     main = chain.sample.main
     tops = {path.split("/", 1)[0] for path in chain.sample.git("ls-files").stdout.splitlines()}
     assert tops == {".gitignore", ".sph", "README.md", "SPHarness", "gate.py", "src"}
@@ -232,7 +219,7 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain)
     handoff = ("--next-cmd", "implement-setup-task", "--work-dir", str(work), "--issue", str(ISSUE))
     launched = chain.json(main, "next_step.py", *handoff, "--title", "A greeting for all", "--launch")
     assert (launched["agent"], launched["launch_error"]) == ("sph-implement-setup-task", None)
-    starts = [json.loads(line) for line in chain.claude_log.read_text(encoding="utf-8").splitlines() if "--bg" in line]
+    starts = [call for call in fake_claude.calls() if call[0] == "--bg"]
     assert [start[start.index("-n") + 1] for start in starts] == [
         SAMPLE_NAMES.session_name(ISSUE, word, "say hello") for word in ("sph-plan", "sph-implem")
     ]

@@ -112,8 +112,10 @@ pytest tests/test_solver.py::test_name -v                  # one test, to debug 
   coverage.
 - Raw `pytest` only with one `::` node id, to debug that test: it shows
   the whole traceback. A `tests/qs` node id needs `--confcutdir=tests/qs`,
-  a `SPHarness/tests` one `--confcutdir=SPHarness/tests`, or the product
-  conftest loads. No exception: a file or a directory, those two
+  or the product conftest loads. A `SPHarness/tests` one runs on its own
+  environment, or it fails at its setup:
+  `.sph/venv/bin/python -m pytest <node id> --confcutdir=SPHarness/tests`.
+  No exception: a file or a directory, those two
   included, goes through `--quick`, which names every failing
   test; raw `pytest` on them repeats the gate's work without its
   parallelism and settings.

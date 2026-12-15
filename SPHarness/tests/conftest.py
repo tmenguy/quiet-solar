@@ -214,7 +214,7 @@ SESSION_VARIABLES = (
     "CLAUDE_PID",
 )
 _FAKE_CLAUDE = f'''#!{sys.executable}
-"""{FAKE_CLAUDE_MARK}: logs its call, answers ``agents`` and ``rm``, does nothing else."""
+"""{FAKE_CLAUDE_MARK}: logs its call, answers ``agents``, ``rm`` and ``--bg``, does nothing else."""
 import json, os, sys
 
 log = os.environ.get("SPH_FAKE_CLAUDE_LOG")
@@ -225,6 +225,8 @@ args = sys.argv[1:]
 if args[:1] == ["agents"]:
     answer = os.environ.get("SPH_FAKE_CLAUDE_AGENTS")
     print(open(answer, encoding="utf-8").read() if answer else "[]")
+elif args[:1] == ["--bg"] and os.environ.get("SPH_FAKE_CLAUDE_BG"):
+    print("backgrounded · " + os.environ["SPH_FAKE_CLAUDE_BG"] + " · " + args[args.index("-n") + 1])
 elif args[:1] == ["rm"] and args[1:2] and args[1] in os.environ.get("SPH_FAKE_CLAUDE_RM_FAIL", "").split(","):
     print("error: the removal failed", file=sys.stderr)
     sys.exit(1)
@@ -252,7 +254,7 @@ def _no_real_sessions(
     monkeypatch.setenv("SPH_SESSIONS_DIR", str(tmp_path_factory.mktemp("sph-sessions-dir")))
     for name in SESSION_VARIABLES:
         monkeypatch.delenv(name, raising=False)
-    for name in ("SPH_FAKE_CLAUDE_LOG", "SPH_FAKE_CLAUDE_AGENTS", "SPH_FAKE_CLAUDE_RM_FAIL"):
+    for name in ("SPH_FAKE_CLAUDE_LOG", "SPH_FAKE_CLAUDE_AGENTS", "SPH_FAKE_CLAUDE_RM_FAIL", "SPH_FAKE_CLAUDE_BG"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -269,6 +271,10 @@ class FakeClaude:
         """``claude agents`` prints ``answer``: JSON for anything but a string, printed as it is."""
         self._agents.write_text(answer if isinstance(answer, str) else json.dumps(answer), encoding="utf-8")
         self._monkeypatch.setenv("SPH_FAKE_CLAUDE_AGENTS", str(self._agents))
+
+    def background(self, session: str) -> None:
+        """``claude --bg`` answers that it started the session ``session``; without it, it prints nothing."""
+        self._monkeypatch.setenv("SPH_FAKE_CLAUDE_BG", session)
 
     def fail_rm(self, *ids: str) -> None:
         self._monkeypatch.setenv("SPH_FAKE_CLAUDE_RM_FAIL", ",".join(ids))

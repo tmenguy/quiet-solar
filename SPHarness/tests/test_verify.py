@@ -472,7 +472,7 @@ FLOOR_FILE = "SPHarness/scripts/coverage.ini"
 SETTINGS = ["-c", "SPHarness/pytest.ini", "--rootdir=."]
 PYTEST_RERUN = (
     "[harness] rerun the failing ones: python SPHarness/scripts/verify.py --quick <their node ids>; "
-    "debug one: pytest <node id> --confcutdir=SPHarness/tests"
+    "debug one: .sph/venv/bin/python -m pytest <node id> --confcutdir=SPHarness/tests"
 )
 
 
