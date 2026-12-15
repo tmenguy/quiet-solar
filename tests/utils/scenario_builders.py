@@ -6,7 +6,11 @@ These builders create common test scenarios with realistic data patterns.
 
 from datetime import datetime, timedelta
 
-from custom_components.quiet_solar.const import CONF_DEVICE_EFFICIENCY
+from custom_components.quiet_solar.const import (
+    CONF_BATTERY_MAX_CHARGE_PERCENT,
+    CONF_BATTERY_MIN_CHARGE_PERCENT,
+    CONF_DEVICE_EFFICIENCY,
+)
 from custom_components.quiet_solar.home_model.battery import Battery
 from custom_components.quiet_solar.home_model.commands import CMD_CST_AUTO_CONSIGN, LoadCommand
 from custom_components.quiet_solar.home_model.load import TestLoad
@@ -161,13 +165,18 @@ def create_test_battery(
     Returns:
         Configured Battery instance
     """
-    battery = Battery(name=name, **{CONF_DEVICE_EFFICIENCY: efficiency})
+    battery = Battery(
+        name=name,
+        **{
+            CONF_DEVICE_EFFICIENCY: efficiency,
+            CONF_BATTERY_MIN_CHARGE_PERCENT: min_soc_percent,
+            CONF_BATTERY_MAX_CHARGE_PERCENT: max_soc_percent,
+        },
+    )
     battery.capacity = capacity_wh
     battery.max_charging_power = max_charge_power
     battery.max_discharging_power = max_discharge_power
     battery._current_charge_value = capacity_wh * initial_soc_percent / 100.0
-    battery.min_charge_SOC_percent = min_soc_percent
-    battery.max_charge_SOC_percent = max_soc_percent
     battery.is_dc_coupled = is_dc_coupled
     return battery
 

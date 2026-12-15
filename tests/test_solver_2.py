@@ -7,6 +7,8 @@ import pytest
 import pytz
 
 from custom_components.quiet_solar.const import (
+    CONF_BATTERY_MAX_CHARGE_PERCENT,
+    CONF_BATTERY_MIN_CHARGE_PERCENT,
     CONSTRAINT_TYPE_BEFORE_BATTERY_GREEN,
     CONSTRAINT_TYPE_FILLER_AUTO,
     CONSTRAINT_TYPE_MANDATORY_END_TIME,
@@ -59,13 +61,15 @@ class TestSolver2(TestCase):
         water_boiler = TestLoad(name="water_boiler")
 
         # Create battery with moderate charge
-        battery = Battery(name="test_battery", device_efficiency=100.0)
+        battery = Battery(
+            name="test_battery",
+            device_efficiency=100.0,
+            **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+        )
         battery.capacity = 10000  # 10kWh
         battery.max_charging_power = 3000  # 3kW
         battery.max_discharging_power = 3000  # 3kW
         battery._current_charge_value = 5000  # 50% charged
-        battery.min_charge_SOC_percent = 10.0
-        battery.max_charge_SOC_percent = 95.0
 
         # Car 1 charging - big demand
         car1_steps = []
@@ -227,13 +231,18 @@ class TestSolver2(TestCase):
         water_heater = TestLoad(name="water_heater")
 
         # Create test battery - nearly full, limited remaining capacity
-        battery = Battery(name="test_battery", device_efficiency=100.0)
+        battery = Battery(
+            name="test_battery",
+            device_efficiency=100.0,
+            **{
+                CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0,
+                CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0,  # Can only go to 95% = 9500Wh, so only 500Wh room left!
+            },
+        )
         battery.capacity = 10000  # 10kWh
         battery.max_charging_power = 4000  # 4kW
         battery.max_discharging_power = 4000  # 4kW
         battery._current_charge_value = 9000  # 90% charged - nearly full!
-        battery.min_charge_SOC_percent = 10.0
-        battery.max_charge_SOC_percent = 95.0  # Can only go to 95% = 9500Wh, so only 500Wh room left!
 
         # Car charging - best effort (should consume early to make room for solar)
         car_steps = []
@@ -410,13 +419,15 @@ class TestSolver2(TestCase):
         heating = TestLoad(name="heating")  # Evening necessity
 
         # Create test battery - mid-level charge
-        battery = Battery(name="test_battery", device_efficiency=100.0)
+        battery = Battery(
+            name="test_battery",
+            device_efficiency=100.0,
+            **{CONF_BATTERY_MIN_CHARGE_PERCENT: 15.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+        )
         battery.capacity = 15000  # 15kWh
         battery.max_charging_power = 5000  # 5kW
         battery.max_discharging_power = 5000  # 5kW
         battery._current_charge_value = 7500  # 50% charged
-        battery.min_charge_SOC_percent = 15.0
-        battery.max_charge_SOC_percent = 95.0
 
         # Car 1 - mandatory charging (work car, needs charge by 8 AM)
         car1_steps = []
@@ -570,13 +581,15 @@ class TestSolver2(TestCase):
         tariffs = 0.25 / 1000.0
 
         # Test with completely full battery
-        full_battery = Battery(name="full_battery", device_efficiency=100.0)
+        full_battery = Battery(
+            name="full_battery",
+            device_efficiency=100.0,
+            **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+        )
         full_battery.capacity = 8000
         full_battery.max_charging_power = 3000
         full_battery.max_discharging_power = 3000
         full_battery._current_charge_value = 7600  # 95% (max charge)
-        full_battery.min_charge_SOC_percent = 10.0
-        full_battery.max_charge_SOC_percent = 95.0
 
         # Simple load
         test_load = TestLoad(name="test_load")
@@ -643,13 +656,18 @@ class TestSolver2(TestCase):
         car = TestLoad(name="car")
 
         # Create test battery - starts nearly EMPTY
-        battery = Battery(name="test_battery", device_efficiency=100.0)
+        battery = Battery(
+            name="test_battery",
+            device_efficiency=100.0,
+            **{
+                CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0,  # Reserve 10%
+                CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0,  # Max 95%
+            },
+        )
         battery.capacity = 8000  # 8kWh
         battery.max_charging_power = 3500  # 3.5kW max charge rate
         battery.max_discharging_power = 3500  # 3.5kW max discharge rate
         battery._current_charge_value = 1200  # 15% charged - nearly empty!
-        battery.min_charge_SOC_percent = 10.0  # Reserve 10%
-        battery.max_charge_SOC_percent = 95.0  # Max 95%
 
         # Car charging - GREEDY best effort that would take ALL solar if unrestricted
         car_steps = []
@@ -864,13 +882,15 @@ class TestSolver2(TestCase):
         water_heater = TestLoad(name="water_heater")
 
         # Create test battery - starts nearly empty, needs charge for night
-        battery = Battery(name="test_battery", device_efficiency=100.0)
+        battery = Battery(
+            name="test_battery",
+            device_efficiency=100.0,
+            **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+        )
         battery.capacity = 10000  # 10kWh
         battery.max_charging_power = 4000  # 4kW max charge rate
         battery.max_discharging_power = 4000  # 4kW max discharge rate
         battery._current_charge_value = 1500  # 15% charged - nearly empty!
-        battery.min_charge_SOC_percent = 10.0
-        battery.max_charge_SOC_percent = 95.0
 
         # Car charging - flexible but wants significant energy
         car_steps = []
@@ -1082,13 +1102,18 @@ class TestSolver2(TestCase):
         car = TestLoad(name="car")
 
         # Create test battery - starts moderately charged (will become full during peak solar)
-        battery = Battery(name="test_battery", device_efficiency=100.0)
+        battery = Battery(
+            name="test_battery",
+            device_efficiency=100.0,
+            **{
+                CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0,
+                CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0,  # Will reach 95% = 7600Wh during peak
+            },
+        )
         battery.capacity = 8000  # 8kWh
         battery.max_charging_power = 3000  # 3kW max charge rate
         battery.max_discharging_power = 3000  # 3kW max discharge rate
         battery._current_charge_value = 6000  # 75% charged - room to charge during peak solar
-        battery.min_charge_SOC_percent = 10.0
-        battery.max_charge_SOC_percent = 95.0  # Will reach 95% = 7600Wh during peak
 
         # Car charging - FILLER_AUTO with minimum 8A constraint
         car_steps = []
@@ -1503,13 +1528,15 @@ def test_merge_commands_slots_none_new_commands():
 def test_battery_force_charge_positive_charging():
     """CMD_FORCE_CHARGE with room to charge: forced slots charge and keep their consign (QS-457 D7)."""
     dt = datetime(2024, 6, 1, 8, 0, 0, tzinfo=pytz.UTC)
-    battery = Battery(name="bat", device_efficiency=100.0)
+    battery = Battery(
+        name="bat",
+        device_efficiency=100.0,
+        **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+    )
     battery.capacity = 10000
     battery.max_charging_power = 3000
     battery.max_discharging_power = 3000
     battery._current_charge_value = 2000
-    battery.min_charge_SOC_percent = 10.0
-    battery.max_charge_SOC_percent = 95.0
 
     pv = [(dt + timedelta(hours=h), 5000.0) for h in range(5)]
     ua = [(dt + timedelta(hours=h), 300.0) for h in range(5)]
@@ -1537,13 +1564,15 @@ def test_battery_force_charge_positive_charging():
 def test_battery_force_charge_zero_when_full():
     """CMD_FORCE_CHARGE on a full battery: nothing stored, consign kept (QS-457 D7)."""
     dt = datetime(2024, 6, 1, 8, 0, 0, tzinfo=pytz.UTC)
-    battery = Battery(name="bat", device_efficiency=100.0)
+    battery = Battery(
+        name="bat",
+        device_efficiency=100.0,
+        **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+    )
     battery.capacity = 5000
     battery.max_charging_power = 2000
     battery.max_discharging_power = 2000
     battery._current_charge_value = 4750
-    battery.min_charge_SOC_percent = 10.0
-    battery.max_charge_SOC_percent = 95.0
 
     pv = [(dt + timedelta(hours=h), 100.0) for h in range(4)]
     ua = [(dt + timedelta(hours=h), 300.0) for h in range(4)]
@@ -1568,13 +1597,15 @@ def test_battery_force_charge_zero_when_full():
 def test_battery_force_charge_limited_discharge_update():
     """CMD_FORCE_CHARGE keeps its consign even when PV could charge more (QS-457 D7: no rewrite)."""
     dt = datetime(2024, 6, 1, 8, 0, 0, tzinfo=pytz.UTC)
-    battery = Battery(name="bat", device_efficiency=100.0)
+    battery = Battery(
+        name="bat",
+        device_efficiency=100.0,
+        **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+    )
     battery.capacity = 10000
     battery.max_charging_power = 5000
     battery.max_discharging_power = 5000
     battery._current_charge_value = 3000
-    battery.min_charge_SOC_percent = 10.0
-    battery.max_charge_SOC_percent = 95.0
 
     pv = [(dt + timedelta(hours=h), 8000.0) for h in range(5)]
     ua = [(dt + timedelta(hours=h), 200.0) for h in range(5)]
@@ -1788,13 +1819,15 @@ def test_solve_loads_with_piloted_device_no_home():
 def test_solve_off_grid_empty_battery():
     """solve(is_off_grid=True) with empty battery sets depletion to 0 (lines 789-790)."""
     dt = datetime(2024, 6, 1, 8, 0, 0, tzinfo=pytz.UTC)
-    battery = Battery(name="bat", device_efficiency=100.0)
+    battery = Battery(
+        name="bat",
+        device_efficiency=100.0,
+        **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+    )
     battery.capacity = 5000
     battery.max_charging_power = 2000
     battery.max_discharging_power = 2000
     battery._current_charge_value = 600
-    battery.min_charge_SOC_percent = 10.0
-    battery.max_charge_SOC_percent = 95.0
 
     load1 = TestLoad(name="l1")
     c1 = TimeBasedSimplePowerLoadConstraint(
@@ -1891,13 +1924,15 @@ def test_output_none_command_slots_replaced_with_idle():
 def test_output_none_battery_command_replaced():
     """Solve output loop replaces None battery commands with CMD_GREEN_CHARGE_AND_DISCHARGE (line 1112)."""
     dt = datetime(2024, 6, 1, 8, 0, 0, tzinfo=pytz.UTC)
-    battery = Battery(name="bat", device_efficiency=100.0)
+    battery = Battery(
+        name="bat",
+        device_efficiency=100.0,
+        **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+    )
     battery.capacity = 7000
     battery.max_charging_power = 1500
     battery.max_discharging_power = 1500
     battery._current_charge_value = 3500
-    battery.min_charge_SOC_percent = 10.0
-    battery.max_charge_SOC_percent = 95.0
 
     load1 = TestLoad(name="l1")
     c1 = TimeBasedSimplePowerLoadConstraint(
@@ -2048,13 +2083,15 @@ class TestSolverBatterySegmentation(TestCase):
         dt = datetime(year=2024, month=6, day=1, hour=0, minute=0, second=0, tzinfo=pytz.UTC)
         end_time = dt + timedelta(hours=10)
 
-        battery = Battery(name="test_bat", device_efficiency=100.0)
+        battery = Battery(
+            name="test_bat",
+            device_efficiency=100.0,
+            **{CONF_BATTERY_MIN_CHARGE_PERCENT: 5.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+        )
         battery.capacity = 10000
         battery.max_charging_power = 3000
         battery.max_discharging_power = 3000
         battery._current_charge_value = 50
-        battery.min_charge_SOC_percent = 5.0
-        battery.max_charge_SOC_percent = 95.0
 
         pv = []
         ua = []
@@ -2097,13 +2134,15 @@ class TestSolverBatteryCommandOutput(TestCase):
 
         load = TestLoad(name="load1")
 
-        battery = Battery(name="bat", device_efficiency=100.0)
+        battery = Battery(
+            name="bat",
+            device_efficiency=100.0,
+            **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 90.0},
+        )
         battery.capacity = 10000
         battery.max_charging_power = 3000
         battery.max_discharging_power = 3000
         battery._current_charge_value = 5000
-        battery.min_charge_SOC_percent = 10.0
-        battery.max_charge_SOC_percent = 90.0
 
         c1 = MultiStepsPowerLoadConstraint(
             time=dt,
@@ -2200,13 +2239,15 @@ def test_prepare_battery_segmentation_null_charge_line516():
     None before calling _prepare_battery_segmentation.
     """
     dt = datetime(2024, 6, 1, 0, 0, 0, tzinfo=pytz.UTC)
-    battery = Battery(name="bat_null", device_efficiency=100.0)
+    battery = Battery(
+        name="bat_null",
+        device_efficiency=100.0,
+        **{CONF_BATTERY_MIN_CHARGE_PERCENT: 5.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+    )
     battery.capacity = 10000
     battery.max_charging_power = 3000
     battery.max_discharging_power = 3000
     battery._current_charge_value = 5000
-    battery.min_charge_SOC_percent = 5.0
-    battery.max_charge_SOC_percent = 95.0
 
     pv = []
     ua = []
@@ -2238,13 +2279,15 @@ def test_prepare_battery_segmentation_null_charge_line516():
 def test_solve_off_grid_truly_empty_battery_lines789_790():
     """Lines 789-790: off-grid solve with battery so empty that is_value_empty(min*0.8) is True."""
     dt = datetime(2024, 6, 1, 8, 0, 0, tzinfo=pytz.UTC)
-    battery = Battery(name="bat_empty", device_efficiency=100.0)
+    battery = Battery(
+        name="bat_empty",
+        device_efficiency=100.0,
+        **{CONF_BATTERY_MIN_CHARGE_PERCENT: 5.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+    )
     battery.capacity = 5000
     battery.max_charging_power = 2000
     battery.max_discharging_power = 2000
     battery._current_charge_value = 100
-    battery.min_charge_SOC_percent = 5.0
-    battery.max_charge_SOC_percent = 95.0
 
     load1 = TestLoad(name="l1")
     c1 = TimeBasedSimplePowerLoadConstraint(
@@ -2285,13 +2328,15 @@ def test_surplus_off_grid_best_effort_skip():
 
     normal_load = TestLoad(name="normal_heater")
 
-    battery = Battery(name="test_battery", device_efficiency=100.0)
+    battery = Battery(
+        name="test_battery",
+        device_efficiency=100.0,
+        **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 100.0},
+    )
     battery.capacity = 10000
     battery.max_charging_power = 4000
     battery.max_discharging_power = 4000
     battery._current_charge_value = 9500
-    battery.min_charge_SOC_percent = 10.0
-    battery.max_charge_SOC_percent = 100.0
 
     be_steps = [copy_command(CMD_AUTO_FROM_CONSIGN, power_consign=a * 3 * 230) for a in range(7, 15)]
     be_constraint = MultiStepsPowerLoadConstraint(

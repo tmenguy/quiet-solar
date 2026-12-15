@@ -21,6 +21,8 @@ import pytest
 import pytz
 
 from custom_components.quiet_solar.const import (
+    CONF_BATTERY_MAX_CHARGE_PERCENT,
+    CONF_BATTERY_MIN_CHARGE_PERCENT,
     CONF_DEVICE_TO_PILOT_NAME,
     CONF_POWER,
     CONSTRAINT_TYPE_BEFORE_BATTERY_GREEN,
@@ -755,13 +757,14 @@ class TestSolverWithBatteryAndPilotedDevice(TestCase):
         home.setup_topology()
 
         # Battery
-        battery = Battery(name="test_battery")
+        battery = Battery(
+            name="test_battery",
+            **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+        )
         battery.capacity = 10000
         battery.max_charging_power = 5000
         battery.max_discharging_power = 5000
         battery._current_charge_value = 5000  # 50% charged
-        battery.min_charge_SOC_percent = 10.0
-        battery.max_charge_SOC_percent = 95.0
 
         # Constraints
         climate1_constraint = TimeBasedSimplePowerLoadConstraint(
