@@ -145,9 +145,8 @@ def sample_product(
     """The scripts that hard-code this installation's product see the sample's, ``src/sample/`` (QS-573).
 
     ``targets.py``'s product list (the package directory gives way to the
-    sample's product, the other entries stay in order), the tracked prefix
-    of ``check_doc_drift.py``, the product prefix of ``finish_task.py`` and
-    the manifest path of ``release.py``, until the test ends. Not autouse:
+    sample's product, the other entries stay in order) and the tracked
+    prefix of ``check_doc_drift.py``, until the test ends. Not autouse:
     a test of a script's logic over one of these values requests it. In a
     test marked ``default_prefix_values``, which runs the logic on the real
     value, it changes nothing.
@@ -155,8 +154,6 @@ def sample_product(
     if request.node.get_closest_marker("default_prefix_values") is not None:
         return
     import check_doc_drift  # type: ignore[import-not-found]
-    import finish_task  # type: ignore[import-not-found]
-    import release  # type: ignore[import-not-found]
     import targets  # type: ignore[import-not-found]
 
     product = f"{SAMPLE_PRODUCT}/"
@@ -166,8 +163,6 @@ def sample_product(
     prefixes = tuple(product if entry == package_dir else entry for entry in targets._PRODUCT_PREFIXES)
     monkeypatch.setattr(targets, "_PRODUCT_PREFIXES", prefixes)
     monkeypatch.setattr(check_doc_drift, "TRACKED_PREFIX", product)
-    monkeypatch.setattr(finish_task, "PRODUCT_PREFIX", product)
-    monkeypatch.setattr(release, "MANIFEST", Path(SAMPLE_PRODUCT) / "manifest.json")
 
 
 @pytest.fixture

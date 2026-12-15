@@ -2,6 +2,8 @@
   "worktrees_dir": "../{project}-worktrees",
   "project_prefix": "QS",
   "base_branch": "main",
+  "worktree_step": "scripts/worktree-step.sh",
+  "release_step": "scripts/release-step.py",
   "project_terms": [
     "quiet_solar",
     "quiet-solar",

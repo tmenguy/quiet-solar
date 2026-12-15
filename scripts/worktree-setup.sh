@@ -1,8 +1,7 @@
 #!/bin/bash
 # Creates a git worktree for parallel story/bugfix development.
-# Symlinks venv, config, and non-git custom_components from the main worktree.
 #
-# Usage: bash scripts/worktree-setup.sh <branch> <worktrees_dir> <base>
+# Usage: bash scripts/worktree-setup.sh <branch> <worktrees_dir> <base> [<step>]
 # Result: <worktrees_dir>/<branch>/ on the branch <branch>, ready for development
 #
 # <branch> is the task branch, built by the caller (setup_task.py, from
@@ -16,6 +15,12 @@
 # <base> is the task's base branch (QS-540): a new branch starts from
 # origin/<base>. The caller (setup_task.py) has checked that it exists on
 # origin; the script only checks that it is a branch name.
+#
+# <step>, optional, is the project's worktree step (QS-579): the absolute path
+# of an executable file, which the caller resolves from the setting
+# worktree_step. The script runs `<step> <main checkout> <worktree>` in a new
+# or rebuilt worktree; without it, nothing of the main checkout is linked or
+# copied into the worktree.
 
 set -euo pipefail
 
@@ -63,26 +68,46 @@ _qs_visible_content() {
     { find "$1" -mindepth 1 -maxdepth 1 "${args[@]}" -print 2>/dev/null || [ $? -eq 141 ]; } | head -5
 }
 
-if [ $# -ne 3 ]; then
-    echo "Usage: $0 <branch> <worktrees_dir> <base>"
+USAGE="Usage: $0 <branch> <worktrees_dir> <base> [<step>]"
+if [ $# -ne 3 ] && [ $# -ne 4 ]; then
+    echo "$USAGE"
     exit 1
 fi
 
 # P4: the branch is a task branch: a prefix (a letter, then letters and
 # digits), an underscore and the issue number. Anything else is refused.
 if ! [[ "$1" =~ ^[A-Za-z][A-Za-z0-9]*_[0-9]+$ ]]; then
-    echo "Usage: $0 <branch> <worktrees_dir> <base>"
+    echo "$USAGE"
     exit 1
 fi
 BRANCH="$1"
 
 # QS-540: the base is a branch name, printed back by git as it is given.
 if [ -z "$3" ] || [ "$(git check-ref-format --branch "$3" 2>/dev/null || true)" != "$3" ]; then
-    echo "Usage: $0 <branch> <worktrees_dir> <base>"
+    echo "$USAGE"
     echo "Error: '$3' is not a valid base branch name"
     exit 1
 fi
 BASE="$3"
+
+# QS-579: the step, when given, is an absolute path to an executable file.
+STEP=""
+if [ $# -eq 4 ]; then
+    case "$4" in
+        /*) ;;
+        *)
+            echo "$USAGE"
+            echo "Error: the worktree step must be an absolute path, got '$4'"
+            exit 1
+            ;;
+    esac
+    if [ ! -f "$4" ] || [ ! -x "$4" ]; then
+        echo "$USAGE"
+        echo "Error: the worktree step '$4' is not an executable file"
+        exit 1
+    fi
+    STEP="$4"
+fi
 
 # QS-514: the directory is resolved by the caller; trailing slashes removed.
 case "$2" in
@@ -431,96 +456,23 @@ else
     git -C "$MAIN_DIR" worktree add "$WORKTREE_DIR" -b "$BRANCH" "origin/${BASE}"
 fi
 
-# The links are absolute (QS-514): the worktree may be at any depth.
-if [ -d "${MAIN_DIR}/venv" ]; then
-    ln -s "${MAIN_DIR}/venv" "${WORKTREE_DIR}/venv"
-    echo "Symlinked venv"
-fi
-
-# Symlink config contents
-# config/ may already exist as a directory (git creates it for tracked files like configuration.yaml).
-# Symlink each non-git item inside config/ individually, same pattern as custom_components/.
-if [ -d "${MAIN_DIR}/config" ]; then
-    mkdir -p "${WORKTREE_DIR}/config"
-    TRACKED_CONFIG="$(git -C "$MAIN_DIR" ls-files -- config/)"
-    # F4: Enable dotglob so hidden files (.storage, .HA_VERSION, etc.) are included
-    shopt -s dotglob
-    for item in "${MAIN_DIR}/config"/*; do
-        [ -e "$item" ] || continue
-        name="$(basename "$item")"
-        target="${WORKTREE_DIR}/config/${name}"
-        # F15: Use fixed-string match instead of regex to avoid . metacharacter issues
-        if echo "$TRACKED_CONFIG" | grep -qF "config/${name}"; then
-            continue
-        fi
-        if [ ! -e "$target" ]; then
-            ln -s "${MAIN_DIR}/config/${name}" "$target"
-            echo "Symlinked config/${name}"
-        fi
-    done
-    shopt -u dotglob
-fi
-
-# Symlink non-git custom_components
-# quiet_solar is in git and already present in the worktree — skip it
-if [ -d "${MAIN_DIR}/custom_components" ]; then
-    for dir in "${MAIN_DIR}/custom_components"/*/; do
-        [ -d "$dir" ] || continue
-        name="$(basename "$dir")"
-        target="${WORKTREE_DIR}/custom_components/${name}"
-        if [ "$name" != "quiet_solar" ] && [ "$name" != "__pycache__" ] && [ ! -e "$target" ]; then
-            # With no tracked package, the checkout has no such directory yet.
-            mkdir -p "$(dirname "$target")"
-            ln -s "${MAIN_DIR}/custom_components/${name}" "$target"
-            echo "Symlinked custom_components/${name}"
-        fi
-    done
-fi
-
-# Copy the caches that make a fresh worktree's first gate fast. A copy, never
-# a symlink: both are written during runs, and concurrent worktrees would
-# corrupt a shared one.
-#   - .mypy_cache spares the first mypy run its cold start (about 16 s);
-#   - .testmondata gives `--impacted` a baseline to select tests against.
-# A copied baseline can select too many tests, never too few: testmon keys on
-# paths relative to the checkout and on content checksums, so a file whose
-# content differs from the baseline has its tests selected again
-# (tests/test_quality_gate.py::TestTestmonRelocationInvariant proves it with
-# real testmon). The same property lets finish-task copy a worktree's
-# baseline back to main after a merge. A seed on main never empties the
-# baseline: it builds the next one aside and replaces it at the end, so a
-# worktree created meanwhile gets the previous one.
-# A missing cache only makes the first run slower. `cp -R` serves both the
-# directory and the single file.
-for cache in .mypy_cache .testmondata; do
-    src="${MAIN_DIR}/${cache}"
-    dst="${WORKTREE_DIR}/${cache}"
-    case "$cache" in
-        .testmondata) populate="python scripts/qs/quality_gate.py --seed-testmon" ;;
-        *)            populate="python scripts/qs/quality_gate.py" ;;
-    esac
-    if [ -e "$src" ]; then
-        # A destination left by an interrupted setup may be truncated: start
-        # from a clean copy. For the baseline that includes its SQLite
-        # sidecars, which would otherwise be replayed over the new file.
-        if [ -e "$dst" ]; then
-            echo "Note: ${cache} already present in worktree — refreshing from main"
-        fi
-        rm -rf "$dst" "${dst}-wal" "${dst}-shm"
-        # A partial copy (disk full, permissions) is removed: a broken cache
-        # is worse than none.
-        if cp -R "$src" "$dst"; then
-            echo "Seeded ${cache} from main worktree"
-        else
-            rm -rf "$dst"
-            echo "Warning: failed to copy ${cache} from main worktree — first inner-loop run will be slower"
-            echo "  (run '${populate}' in ${MAIN_DIR}, then re-run setup, to populate it)"
-        fi
-    else
-        echo "Warning: ${cache} absent in main worktree — first inner-loop run will be slower"
-        echo "  (run '${populate}' in ${MAIN_DIR} to populate it)"
+# QS-579: the project's own worktree step, when the caller gives one. It runs
+# once, in the worktree, on a new or rebuilt worktree only (the early return
+# above keeps one already set up), before the HEAD check and the push: a
+# failure leaves the worktree without its own upstream, so the next setup rebuilds it
+# and runs the step again. Its output goes to stderr, which setup_task.py
+# shows on a failure, and keeps the lines it parses on stdout.
+if [ -n "$STEP" ]; then
+    echo "Running the project's worktree step: ${STEP}"
+    set +e
+    (cd "$WORKTREE_DIR" && "$STEP" "$MAIN_DIR" "$WORKTREE_DIR") 1>&2
+    STEP_RC=$?
+    set -e
+    if [ "$STEP_RC" -ne 0 ]; then
+        echo "Error: the project's worktree step failed (exit ${STEP_RC}): ${STEP}" >&2
+        exit 1
     fi
-done
+fi
 
 # Verify the worktree's HEAD landed on the expected branch. A downstream
 # session (e.g. Claude Desktop auto-isolation) that creates its own
@@ -697,4 +649,4 @@ fi
 echo ""
 echo "Worktree ready: ${WORKTREE_DIR}"
 echo "Branch: ${BRANCH} (HEAD verified)"
-echo "To start working: cd ${WORKTREE_DIR} && source venv/bin/activate"
+echo "To start working: cd ${WORKTREE_DIR}"

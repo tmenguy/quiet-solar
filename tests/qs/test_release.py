@@ -1,4 +1,9 @@
-"""Tests for ``scripts/qs/release.py``: the checks around the release."""
+"""Tests for ``scripts/qs/release.py``: the checks around the release.
+
+The release runs on the sample: its base ``trunk`` (the setting
+``base_branch``) and a sample release step (QS-579) that records its
+directory and its version, and changes a file of the main checkout.
+"""
 
 from __future__ import annotations
 
@@ -10,11 +15,16 @@ from typing import Any
 
 import pytest
 
-from tests.qs._sample import SAMPLE_PRODUCT
-
-pytestmark = pytest.mark.usefixtures("sample_product")
+from tests.qs._sample import SAMPLE_BASE
+from tests.qs.conftest import write_settings
 
 _SHA = "a" * 40
+_STEP = """#!/bin/sh
+printf '%s|%s\\n' "$PWD" "$*" >> step.log
+echo "the step says out"
+echo "the step says err" >&2
+exit {status}
+"""
 
 
 class FakeRepo:
@@ -33,7 +43,7 @@ class FakeRepo:
         key = tuple(args)
         self.calls.append(key)
         if args[:2] == ["push", "origin"]:
-            ref = "refs/heads/main" if args[2] == "main" else f"refs/tags/{args[2]}"
+            ref = f"refs/heads/{SAMPLE_BASE}" if args[2] == SAMPLE_BASE else f"refs/tags/{args[2]}"
             self.remote[ref] = _SHA
         if args[:2] == ["ls-remote", "origin"]:
             sha = self.remote.get(args[2])
@@ -66,16 +76,39 @@ def _next_tag(monkeypatch: pytest.MonkeyPatch, repo: FakeRepo) -> str:
     return release.determine_next_tag()
 
 
-def _run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, repo: FakeRepo, argv: list[str], render: Any = None) -> int:
+def _project(main: Path, settings: dict[str, Any] | None = None, status: int = 0) -> Path:
+    """The sample's settings under ``main`` (base ``trunk``, the release step ``step.sh``, updated with
+    ``settings``) and the step, which exits ``status``."""
+    step = main / "step.sh"
+    step.write_text(_STEP.format(status=status), encoding="utf-8")
+    step.chmod(0o755)
+    write_settings(main, {"base_branch": SAMPLE_BASE, "release_step": "step.sh", **(settings or {})})
+    return step
+
+
+def _step_runs(main: Path) -> list[list[str]]:
+    log = main / "step.log"
+    return [line.split("|") for line in log.read_text().splitlines()] if log.exists() else []
+
+
+def _run(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo: FakeRepo,
+    argv: list[str],
+    render: Any = None,
+    *,
+    branch: str = SAMPLE_BASE,
+    project: bool = True,
+) -> int:
     import release
     import render_agents
 
-    manifest = tmp_path / release.MANIFEST
-    manifest.parent.mkdir(parents=True, exist_ok=True)
-    manifest.write_text('{"version": "old"}')
+    if project and not (tmp_path / ".qs" / "settings.json").exists():
+        _project(tmp_path)
     monkeypatch.setattr(release, "run_git", repo.git)
     monkeypatch.setattr(release, "run_gh", repo.gh)
-    monkeypatch.setattr(release, "get_current_branch", lambda: "main")
+    monkeypatch.setattr(release, "get_current_branch", lambda: branch)
     monkeypatch.setattr(release, "get_main_worktree", lambda: tmp_path)
 
     def record_render(wd: Any) -> list[Any]:
@@ -122,7 +155,10 @@ def test_a_failed_render_warns_and_the_release_goes_on(
     ("key", "error"),
     [
         (("status", "--porcelain"), "the working tree is not clean"),
-        (("log", "--oneline", "origin/main..main"), "main has commits that origin does not have"),
+        (
+            ("log", "--oneline", f"origin/{SAMPLE_BASE}..{SAMPLE_BASE}"),
+            f"{SAMPLE_BASE} has commits that origin does not",
+        ),
     ],
 )
 def test_unsafe_tree_is_refused(
@@ -167,9 +203,11 @@ def test_release_publishes_and_checks_the_remote(
     assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 0
     out = _out(capsys)
     assert out["status"] == "released"
-    assert out["checks"] == {"tag_on_origin": True, "main_on_origin": "same", "workflow": "passed"}
-    assert repo.calls.index(("push", "origin", "main")) < repo.calls.index(("push", "origin", tag))
-    assert tag.lstrip("v") in (tmp_path / SAMPLE_PRODUCT / "manifest.json").read_text()
+    assert out["checks"] == {"tag_on_origin": True, "base_on_origin": "same", "workflow": "passed"}
+    assert repo.calls.index(("push", "origin", SAMPLE_BASE)) < repo.calls.index(("push", "origin", tag))
+    assert _step_runs(tmp_path) == [[str(tmp_path), tag.lstrip("v")]]
+    commit = ("commit", "-m", f"bump version to {tag.lstrip('v')}")
+    assert repo.calls.index(("add", "--all")) < repo.calls.index(commit) < repo.calls.index(("tag", tag))
 
 
 def test_a_second_release_of_the_day_gets_the_next_index(
@@ -199,19 +237,6 @@ def test_a_failed_push_reports_the_state(
     assert set(out["state"]) == {"status", "unpushed", "local_tag", "remote_tag"}
 
 
-@pytest.mark.default_prefix_values
-def test_the_manifest_bumped_is_the_installations(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """QS-573 D3: unpatched, the release bumps this installation's manifest under the main checkout."""
-    import release
-
-    manifest = tmp_path / "custom_components" / "quiet_solar" / "manifest.json"
-    manifest.parent.mkdir(parents=True)
-    manifest.write_text('{"domain": "x", "version": "old"}')
-    monkeypatch.setattr(release, "get_main_worktree", lambda: tmp_path)
-    assert release.bump_manifest("2026.12.14.0") == manifest
-    assert json.loads(manifest.read_text()) == {"domain": "x", "version": "2026.12.14.0"}
-
-
 @pytest.mark.parametrize(
     ("runs", "expected"),
     [
@@ -231,10 +256,11 @@ def test_workflow_state(monkeypatch: pytest.MonkeyPatch, runs: str, expected: st
 
 
 @pytest.mark.real_task_names
-def test_bad_project_settings_warn_and_the_release_goes_on(
+def test_bad_project_settings_make_the_render_warn(
     monkeypatch: pytest.MonkeyPatch, git_main: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """QS-521 AC-8 (D7): the render fails with its warning, which names the file, and returns."""
+    """QS-521 AC-8 (D7): the render after the pull fails with its warning, which names the file, and returns
+    (QS-579 D10: the release itself stops on settings it cannot read, before the pull)."""
     import release
 
     from tests.qs.conftest import write_settings
@@ -245,3 +271,125 @@ def test_bad_project_settings_warn_and_the_release_goes_on(
     err = capsys.readouterr().err
     assert err.startswith("warning: agent render failed (")
     assert str(path) in err
+
+
+# --------------------------------------------------------------------------- #
+# QS-579 — the project's base and release step
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("argv", [["--dry-run"], ["--tag", "v1", "--head", _SHA]])
+def test_the_release_is_refused_off_the_base(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str], argv: list[str]
+) -> None:
+    """AC-6: the branch checked is the setting ``base_branch``; ``main`` is refused when the base is ``trunk``."""
+    repo = FakeRepo()
+    assert _run(monkeypatch, tmp_path, repo, argv, branch="main") == 1
+    assert _out(capsys)["error"] == f"Must be on {SAMPLE_BASE} branch, currently on main"
+    assert ("pull",) not in repo.calls
+
+
+def test_the_step_changing_nothing_commits_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """AC-7: nothing staged, no commit and no push of the base; the tag is still made and pushed."""
+    repo = FakeRepo()
+    repo.answers[("diff", "--cached", "--quiet")] = (0, "")
+    tag = _next_tag(monkeypatch, repo)
+    assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 0
+    assert _out(capsys)["status"] == "released"
+    assert ("add", "--all") in repo.calls
+    assert not any(call[0] == "commit" for call in repo.calls)
+    assert ("push", "origin", SAMPLE_BASE) not in repo.calls
+    assert ("push", "origin", tag) in repo.calls
+
+
+def test_the_dry_run_does_not_run_the_step(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run(monkeypatch, tmp_path, FakeRepo(), ["--dry-run"]) == 0
+    assert _step_runs(tmp_path) == []
+
+
+@pytest.mark.parametrize("argv", [["--dry-run"], ["--tag", "v1", "--head", _SHA]])
+def test_no_release_step_is_refused_before_the_pull(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str], argv: list[str]
+) -> None:
+    """AC-7, D2: exit 1, the detail naming the key and the file; nothing pulled."""
+    write_settings(tmp_path, {"base_branch": SAMPLE_BASE})
+    repo = FakeRepo()
+    assert _run(monkeypatch, tmp_path, repo, argv) == 1
+    out = _out(capsys)
+    assert out["error"] == "no release step"
+    assert "release_step" in out["detail"]
+    assert ".qs/settings.json" in out["detail"]
+    assert repo.calls == []
+
+
+def test_a_failed_step_commits_and_tags_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """AC-7: the step's error, its exit code and output in the detail, the state; no add, no commit, no tag."""
+    _project(tmp_path, status=4)
+    repo = FakeRepo()
+    tag = _next_tag(monkeypatch, repo)
+    assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 1
+    out = _out(capsys)
+    assert out["error"] == "the release step failed"
+    assert "exit 4" in out["detail"]
+    assert "the step says out" in out["detail"]
+    assert "the step says err" in out["detail"]
+    assert out["tag"] == tag
+    assert set(out["state"]) == {"status", "unpushed", "local_tag", "remote_tag"}
+    assert ("log", "--oneline", f"origin/{SAMPLE_BASE}..{SAMPLE_BASE}") in repo.calls
+    assert not any(call[0] in ("add", "commit", "push") or call == ("tag", tag) for call in repo.calls)
+
+
+def test_a_step_that_cannot_start_is_a_failed_step(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    step = _project(tmp_path)
+    repo = FakeRepo()
+    tag = _next_tag(monkeypatch, repo)
+    step.write_text("#!/nonexistent/interpreter\n")
+    assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 1
+    assert _out(capsys)["error"] == "the release step failed"
+    assert not any(call[0] == "commit" or call == ("tag", tag) for call in repo.calls)
+
+
+def test_the_output_is_one_json_object_whatever_the_step_prints(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    repo = FakeRepo()
+    tag = _next_tag(monkeypatch, repo)
+    assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 0
+    assert json.loads(capfd.readouterr().out)["status"] == "released"
+
+
+@pytest.mark.parametrize("argv", [["--dry-run"], ["--tag", "v1", "--head", _SHA]])
+@pytest.mark.parametrize(
+    ("content", "name"),
+    [
+        ("not json", "settings.json"),
+        ({"base_branch": "a..b", "release_step": "step.sh"}, "settings.json"),
+        ({"base_branch": SAMPLE_BASE, "release_step": "../step.sh"}, "settings.json"),
+        ({"release_step": "step.sh"}, "settings.local.json"),
+    ],
+)
+def test_bad_settings_stop_the_release_with_exit_2(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    content: Any,
+    name: str,
+) -> None:
+    """AC-7, D10: ``bad project settings`` naming the file, before the pull."""
+    _project(tmp_path)
+    path = write_settings(tmp_path, content, name)
+    repo = FakeRepo()
+    assert _run(monkeypatch, tmp_path, repo, argv) == 2
+    out = _out(capsys)
+    assert out["error"] == "bad project settings"
+    assert out["detail"].startswith(str(path))
+    assert repo.calls == []

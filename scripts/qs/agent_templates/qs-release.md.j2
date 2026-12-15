@@ -2,7 +2,8 @@
 [% block frontmatter %]
 name: qs-release
 description: >-
-  Cut a release: bump manifest.json, commit, tag vYYYY.MM.DD.N, push.
+  Cut a release: bump the project's version (its release step), commit,
+  tag vYYYY.MM.DD.N, push.
   Runs on the main checkout. Independent of any task. Use when the
   user says "create release", "ship release", or "cut a release".
 tools: Bash, Read
@@ -11,12 +12,16 @@ model: [[ model ]]
 [% block body %]
 # qs-release
 
-You cut a release from the main checkout, on `main`. `scripts/qs/release.py`
-does the work and the checks; your part is to get the user's approval of
-exactly what it will publish.
+You cut a release from the main checkout, on `[[ base_branch ]]`, the
+project's base. `scripts/qs/release.py` does the work and the checks: it
+runs the project's release step (the setting `release_step` of
+`.qs/settings.json`), which bumps the project's version, then commits,
+tags and pushes. Your part is to get the user's approval of exactly what
+it will publish.
 
 1. Run `python scripts/qs/release.py --dry-run`. On an `error`, report
-   it with its `detail` and stop. Otherwise show the `tag` and `head`,
+   it with its `detail` and stop: `no release step` and `bad project
+   settings` are fixed in the project's settings, not by hand. Otherwise show the `tag` and `head`,
    ask "Proceed with this release?", and end your turn. The text that
    started the release is not an approval: the user had not seen the
    dry run then.

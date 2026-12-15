@@ -2392,3 +2392,95 @@ def test_new_drops_a_base_label_of_any_case(
         ["--new", "--title", "T", "--body-file", str(body), "--labels", ",".join([*_TASK, given]), "--no-worktree"],
     )
     assert github.issue(seen["issue"]).labels == [*_TASK, f"base:{SAMPLE_BASE}"]
+
+
+# ---------------------------------------------------------------------------
+# QS-579 AC-2 — the project's worktree step
+# ---------------------------------------------------------------------------
+
+
+def _write_step(main: Path, relative: str = "scripts/step.sh") -> Path:
+    step = main / relative
+    step.parent.mkdir(parents=True, exist_ok=True)
+    step.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    step.chmod(0o755)
+    return step
+
+
+def test_the_step_is_the_scripts_fourth_argument(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any
+) -> None:
+    """With the setting, the script gets the step's absolute path; without it, three arguments
+    (``test_setup_uses_the_configured_worktrees_dir``)."""
+    github.add(42, labels=_TASK)
+    step = _write_step(tmp_path)
+    write_settings(tmp_path, {"worktree_step": "scripts/step.sh"})
+    calls: list[list[str]] = []
+    _worktree_setup(monkeypatch, tmp_path, calls=calls)
+    _main(monkeypatch, tmp_path, github, _TASK, ["42"])
+    assert calls == [
+        ["bash", str(tmp_path / "scripts" / "worktree-setup.sh"), "SMP_42", str(tmp_path), SAMPLE_BASE, str(step)]
+    ]
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [["42"], ["--auto"], ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory"]],
+)
+@pytest.mark.parametrize(
+    ("name", "value"), [("settings.json", "../step.sh"), ("settings.json", 3), ("settings.local.json", "step.sh")]
+)
+def test_a_bad_step_stops_before_anything_is_created(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    argv: list[str],
+    name: str,
+    value: Any,
+) -> None:
+    """Exit 2 ``bad project settings`` naming the file, before any issue, branch or worktree."""
+    import setup_task
+
+    _write_step(tmp_path, "step.sh")
+    path = write_settings(tmp_path, {"worktree_step": value}, name)
+    _nothing_runs(monkeypatch, tmp_path)
+    monkeypatch.setattr("sys.argv", ["setup_task.py", *argv])
+    with pytest.raises(SystemExit) as exc:
+        setup_task.main()
+    assert exc.value.code == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "bad project settings"
+    assert out["detail"].startswith(str(path))
+    assert "worktree_step" in out["detail"]
+
+
+def test_a_bad_step_does_not_stop_a_branch_only_setup(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any
+) -> None:
+    github.add(42, labels=_TASK)
+    write_settings(tmp_path, {"project_prefix": "SMP", "worktree_step": "missing.sh"})
+    _main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
+    out = json.loads(capsys.readouterr().out)
+    assert out["worktree_path"] == str(tmp_path)
+
+
+def test_a_failed_step_is_in_the_detail(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any
+) -> None:
+    """D14: the script writes git's lines and the step-failure line on stderr; the detail holds both."""
+    github.add(42, labels=_TASK)
+    failure = "Error: the project's worktree step failed (exit 3): /m/scripts/step.sh"
+    _worktree_setup(
+        monkeypatch,
+        tmp_path,
+        stdout="Creating worktree...\nRunning the project's worktree step: /m/scripts/step.sh\n",
+        stderr=f"Preparing worktree (new branch 'SMP_42')\nthe step says why\n{failure}\n",
+        returncode=1,
+    )
+    with pytest.raises(SystemExit) as exc:
+        _main(monkeypatch, tmp_path, github, _TASK, ["42"])
+    assert exc.value.code == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "Worktree setup failed"
+    assert failure in out["detail"]
+    assert "the step says why" in out["detail"]

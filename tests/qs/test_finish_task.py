@@ -449,7 +449,7 @@ def test_green_pr_is_merged_and_everything_follows(env: Env, capsys) -> None:
 
 
 def test_github_is_asked_each_fact_once(env: Env, capsys) -> None:
-    """The sample's base is not the branch release.py ships: the diff the release hint reads is not asked."""
+    """The merge is into the setting base: the diff the release hint reads is asked once (QS-579 D3)."""
     finish(env, capsys)
     assert [cmd[1:3] for cmd in env.gh.gh] == [
         ["pr", "list"],
@@ -463,6 +463,7 @@ def test_github_is_asked_each_fact_once(env: Env, capsys) -> None:
         ["issue", "edit"],
         ["repo", "view"],
         ["api", "graphql"],
+        ["pr", "diff"],
     ]
 
 
@@ -590,27 +591,23 @@ def test_unreadable_issues_do_not_stop_the_clean_up(env: Env, capsys) -> None:
 
 @pytest.fixture
 def release_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
-    """A task whose PR goes to ``main``, the branch release.py ships (hard-coded, not the setting)."""
-    return make_env(make_world(tmp_path, monkeypatch, base="main"), monkeypatch)
+    """A task whose PR goes to the sample's base, the setting ``base_branch`` (QS-579 D3)."""
+    return make_env(make_world(tmp_path, monkeypatch, base=SAMPLE_BASE), monkeypatch)
 
 
 @pytest.mark.parametrize(
     ("files", "hint"),
     [
-        ([f"{SAMPLE_PRODUCT}/home_model/load.py", "tests/test_load.py"], True),
-        # this installation's product prefix, unpatched (QS-573 D3)
-        pytest.param(
-            ["custom_components/quiet_solar/home_model/load.py", "tests/test_load.py"],
-            True,
-            marks=pytest.mark.default_prefix_values,
-        ),
-        (["scripts/qs/x.py"], False),
+        ([f"{SAMPLE_PRODUCT}/home_model/load.py", "scripts/qs/x.py"], True),
+        (["scripts/qs/x.py", "docs/workflow/rules.md"], False),
+        ([], False),
     ],
 )
 @pytest.mark.usefixtures("sample_product")
 def test_release_is_suggested_when_product_code_was_merged(
     release_env: Env, capsys, files: list[str], hint: bool
 ) -> None:
+    """AC-9: a merge into the setting base whose diff holds a path ``targets.classify`` calls ``product``."""
     release_env.gh.diff = files
     out = finish(release_env, capsys)
     assert ("/release" in out["message"]) is hint
@@ -1561,7 +1558,8 @@ def test_an_unreadable_merged_base_keeps_the_listed_one(integration_env: Env, ca
 
 
 @pytest.mark.usefixtures("sample_product")
-def test_the_release_is_suggested_only_for_the_default_base(integration_env: Env, capsys) -> None:
+def test_the_release_is_suggested_only_for_the_setting_base(integration_env: Env, capsys) -> None:
+    """AC-9: no hint, and no diff asked, for a merge into another base."""
     integration_env.gh.diff = [f"{SAMPLE_PRODUCT}/home_model/load.py"]
     out = finish(integration_env, capsys)
     assert "/release" not in out["message"]

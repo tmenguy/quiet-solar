@@ -35,9 +35,9 @@ the issue (`--new`, with the lane labels), checks its blockers, creates
 and pushes the task's branch `<prefix>_<N>`, creates the worktree
 `<prefix>_<N>/` in the worktrees directory of the project settings
 (`<repo>-worktrees/` as shipped, see
-[project-settings.md](project-settings.md)) with copies of the main
-checkout's caches, renders the agents, pins the next phase and starts
-its session (not with `--no-worktree`).
+[project-settings.md](project-settings.md)) and runs the project's
+worktree step (`worktree_step`) in it, renders the agents, pins the next
+phase and starts its session (not with `--no-worktree`).
 **Refuses** (exit 2, nothing created) project settings that cannot be
 used, a worktrees directory inside the repository that git does not
 ignore, or a directory the task's worktree cannot be created in: the
@@ -45,8 +45,11 @@ settings directory, or the parent of a worktree git already lists for
 the task, which a re-run keeps (the settings directory is then not
 checked). A tracked settings file that cannot give the prefix
 (`project_prefix`) stops every setup, a branch-only one
-(`--no-worktree`) included; a bad `worktrees_dir` or a broken local file
-never stops a branch-only setup.
+(`--no-worktree`) included; a bad `worktrees_dir`, a bad `worktree_step`
+or a broken local file never stops a branch-only setup.
+**Fails** (exit 1) when the project's worktree step exits non-zero:
+nothing is pushed, and the next setup rebuilds the worktree and runs the
+step again.
 **Stops** (exit 3, nothing created) on an open blocker or one closed as
 "not planned", unless `--despite-blockers`; or when `--auto` finds
 nothing to start. See [issue-links.md](issue-links.md).
@@ -210,10 +213,14 @@ it merges past a check only on the user's explicit words.
 **Runs on**: the main checkout, independent of any task.
 **Does**: `python scripts/qs/release.py --dry-run` prints the tag
 (`vYYYY.MM.DD.N`) and the `HEAD` it would release; after the user
-approves, `python scripts/qs/release.py --tag <tag> --head <sha>` bumps
-`manifest.json`, commits, tags and pushes, and refuses if the pull moved
-`HEAD`. The script refuses a branch other than `main`, a dirty tree, and
-local commits `origin` does not have.
+approves, `python scripts/qs/release.py --tag <tag> --head <sha>` runs
+the project's release step (`release_step`), which bumps the project's
+version, commits what it changed, tags and pushes, and refuses if the
+pull moved `HEAD`. The script refuses a branch other than the project's
+base (`base_branch`), a dirty tree, and local commits `origin` does not
+have; settings that cannot give the base or the step (exit 2) and a
+project with no release step (exit 1) stop it before the pull. See
+[project-settings.md](project-settings.md) "The project's steps".
 **Output**: the tag; GitHub Actions builds the release.
 **Next phase**: none.
 
