@@ -137,7 +137,9 @@ Once the action `done` is finished, print:
 
 When the `settled` of `finish` is not empty, list it in short: for each
 finding, its ID, what was done and the other option, in plain words. Say
-that the user may change one until the merge.
+that the user may change one until the merge. One left unfixed when the
+user stopped the loop is not fixed: say so, with the outcome of its
+follow-up, and offer no change of it.
 
 [[ m.finish_offer("merge") ]]
 [% endblock %]

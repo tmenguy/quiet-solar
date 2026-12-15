@@ -482,10 +482,14 @@ to `Late should-fix` whatever else it is.
 default accepts is fixed like any other, and is listed for the user, in
 the `settled` of `triage` for its round, in that of `finish` for the
 whole loop. It is information: the loop does not wait. The user may
-change one of them until the merge, on a closed loop too: `set` takes it
-as it takes an open finding, the agent makes the change or undoes the
-fix and commits it, then runs `close-round`, and `next-round` says what
-follows. A finding the user decided leaves the list. One that the default
+change one of them until the merge, as often as they want, on a closed
+loop too: `set` takes it as it takes an open finding, the agent makes the
+change or undoes the fix and commits it, then runs `close-round`, and
+`next-round` says what follows. While a round is being reviewed, `set`
+waits for its `add`. A finding the user decided leaves the list:
+a later default does not bring it back.
+One left unfixed when the user stopped the loop is in the list of
+`finish`; the agent says that it is not fixed. One that the default
 skips (a `nice-to-have`, a `should-fix` from round 3 on) is never in it:
 nothing was chosen for the user.
 
@@ -504,7 +508,8 @@ user had left the finding for a follow-up, "skip" otherwise.
 state history: `open` → `accepted` / `rejected` (by `user`,
 `default-skip` or `verifier`); `accepted` → `resolved` (check) or back
 to `open` (still present / reopened); `accepted` / `resolved` by default
-back to `open` when the user changes a choice settled without asking;
+back to `open` when the user changes a choice settled without asking,
+then from any of the three states when they change it again;
 `rejected` by the user → `open`
 when a reviewer challenges it in changed code; `accepted` / `resolved`
 (or `open`, when reopened in the same round) → `superseded` when a
@@ -521,7 +526,8 @@ sends back through `triage`.
 `followups` lists what the loop leaves behind: the late should-fix
 findings, the findings accepted and left unfixed when the user stopped
 the loop (in a factory task, every finding still accepted; none after
-`cap --decision fixed`), the findings the user left for a follow-up (`set --followup`,
+`cap --decision fixed`; a finding the user changed after the stop is not
+one), the findings the user left for a follow-up (`set --followup`,
 `why: "user-follow-up"`), and the story's discovery lines (`D-<n>` under
 `### Found during implementation`; a line that does not parse is listed
 in `malformed`). A finding left for a follow-up stays a candidate when a

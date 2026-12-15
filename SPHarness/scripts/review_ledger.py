@@ -1143,8 +1143,7 @@ def _decide(
 def _settled_without_asking(f: dict[str, Any]) -> bool:
     """Whether ``f`` is in the settled list: the verifier settled a choice, and the triage default fixed it.
 
-    The user's own decision, taken before or since, takes it out: the list
-    is what the user may still change.
+    The user's own decision takes it out: ``set`` clears the flag, which only a new choice of the verifier sets again.
     """
     if not f.get("settled") or f["state"] not in _LIVE:
         return False
@@ -1157,17 +1156,27 @@ def _settled_list(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{key: f[key] for key in ("id", "title", "where", "note")} for f in findings if _settled_without_asking(f)]
 
 
+_REOPENED = "reopened by the user"
+
+
+def _changed_by_the_user(f: dict[str, Any]) -> bool:
+    """Whether the user already changed this finding after it was settled without asking."""
+    return any(entry["note"].startswith(_REOPENED) for entry in f["history"])
+
+
 def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     """Record the user's decision on an open finding, or their change of one settled without asking.
 
-    A settled finding can be changed until the merge — on a committed
-    ledger and a closed loop too: it goes back to ``open`` in its history,
-    then takes the decision.
+    A settled finding can be changed until the merge, as often as the user
+    wants — on a committed ledger and a closed loop too: it goes back to
+    ``open`` in its history, then takes the decision.
     """
     data = load(ctx.path)
     live = {f["id"]: f for f in data["findings"]}
     f = live.get(args.id)
-    reopen = f is not None and _settled_without_asking(f)
+    reopen = (
+        f is not None and f["state"] in (*_LIVE, "rejected") and (_settled_without_asking(f) or _changed_by_the_user(f))
+    )
     rnd = _require_started(ctx, data, added=True, recover=True, reopen=reopen)
     if f is None:
         _fail("unknown ID", id=args.id)
@@ -1188,11 +1197,12 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             _fail("--followup writes its own note: drop --note", id=args.id)
         note = _FOLLOWUP_NOTE
     if reopen:
-        text = "reopened by the user"
+        text = _REOPENED
         if args.note:
             text += f"; previous note: {f['note']}"
             f["note"] = args.note
         f["history"].append(_note(rnd["n"], f["state"], "open", text))
+    f["settled"] = False  # the user decided it: a later default never lists it as settled without asking
     superseded = _decide(live, f, args.to, args.by, note, rnd["n"])
     save(ctx.path, data)
     return {"id": args.id, "state": args.to, "superseded": superseded}
@@ -1621,6 +1631,13 @@ def _decision(f: dict[str, Any]) -> dict[str, Any] | None:
     return next(_decisions(f), None)
 
 
+def _decided_by_a_change(f: dict[str, Any]) -> bool:
+    """Whether the finding's latest decision is the user's change of a settled finding (``set`` reopened it)."""
+    decision = _decision(f)
+    at = next((i for i, entry in enumerate(f["history"]) if entry is decision), 0)
+    return at > 0 and f["history"][at - 1]["note"].startswith(_REOPENED)
+
+
 def _decision_by_someone(f: dict[str, Any]) -> dict[str, Any] | None:
     """The finding's latest decision that is not a ``default-skip``.
 
@@ -1679,7 +1696,8 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
     user stopped the loop (``unfixed-at-stop``), a finding the user
     rejected for a follow-up (``user-follow-up``, ``set --followup``; a
     later triage default that rejects a re-raise of it keeps it), and the
-    story's discovery entries (``discovery``).
+    story's discovery entries (``discovery``). A settled finding the user
+    changed is not ``unfixed-at-stop``: the change is committed with it.
     """
     rounds = data["rounds"]
     closed = data.get("closed")
@@ -1702,7 +1720,13 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
             items[f["id"]] = _finding_item(f, "late-should-fix")
         elif f["state"] == "rejected" and _left_for_a_follow_up(f):
             items[f["id"]] = _finding_item(f, "user-follow-up")
-        elif stopped and not fixed and f["state"] == "accepted" and (every or f["decided_round"] == closed["round"]):
+        elif (
+            stopped
+            and not fixed
+            and f["state"] == "accepted"
+            and (every or f["decided_round"] == closed["round"])
+            and not _decided_by_a_change(f)
+        ):
             items[f["id"]] = _finding_item(f, "unfixed-at-stop")
     entries, malformed = _discoveries(ctx.root, ctx.issue)
     for n, entry in entries.items():

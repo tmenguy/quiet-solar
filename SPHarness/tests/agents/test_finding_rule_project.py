@@ -67,7 +67,8 @@ def test_the_review_doc_asks_the_user_only_real_decisions() -> None:
         "A finding without the tag is a defect to fix",
         "`settled` marks a fix that settles a choice",
         "lists in `settled` what they settled without asking",
-        "The user may change one of them until the merge",
+        "The user may change one of them until the merge, as often as they want",
+        "a finding the user changed after the stop is not one",
         "back to `open` when the user changes a choice settled without asking",
     ):
         assert fragment in review, fragment

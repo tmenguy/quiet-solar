@@ -4191,11 +4191,95 @@ def test_set_changes_a_settled_finding(led: Ledger, moment: str, answer: str) ->
     assert led.ok("triage")["settled"] == []
 
 
-def test_set_a_second_time_on_a_changed_finding_is_refused(led: Ledger) -> None:
-    """Once the user decided it, the finding is theirs: it left the settled list."""
-    _triaged(led, _obj([_settled()]))
+def test_set_changes_a_settled_finding_as_often_as_the_user_wants(led: Ledger) -> None:
+    """Review F-004 — until the merge, on a closed loop too: skip, then the fix back, then the other option."""
+    _pushes(led)
+    _closed_factory_loop(led)
     led.set("F-001", "rejected", "user")
-    assert led.fail("set", "--id", "F-001", "--to", "accepted")["id"] == "F-001"
+    led.ok("close-round")
+    led.set("F-001", "accepted", note="(a) after all")
+    led.ok("close-round")
+    led.set("F-001", "accepted", note="(b) in the end")
+    f = led.finding("F-001")
+    assert (f["state"], f["note"]) == ("accepted", "(b) in the end")
+    steps = [h["note"].partition(";")[0] for h in f["history"][2:]]
+    reopened = "reopened by the user"
+    assert steps == [reopened, "user: skip", reopened, "user: (a) after all", reopened, "user: (b) in the end"]
+    led.ok("close-round")
+    assert led.next()["action"] == "done"
+    assert led.ok("finish")["settled"] == []
+
+
+def test_a_finding_the_user_changed_never_comes_back_in_the_list(led: Ledger) -> None:
+    """Review F-002 — its new fix did not land: accepted again by default, it is still the user's choice."""
+    _triaged(led, _obj([_settled()]))
+    led.set("F-001", "accepted", note="(b) reword the contract")
+    _commit(led.repo, "a.py", "half of it\n")
+    led.ok("close-round")
+    out = _triaged(led, _obj([], [_check("F-001", "STILL-PRESENT")]))
+    assert (out["applied"][0]["by"], out["settled"]) == ("auto", [])
+    led.set("F-001", "rejected", "user")  # still the user's to change
+    assert led.finding("F-001")["state"] == "rejected"
+
+
+def test_a_user_decision_on_an_open_settled_finding_keeps_it_out_of_the_list(led: Ledger) -> None:
+    """Review F-002 — the same when the user decided it before any default did."""
+    led.start()
+    led.add(_obj([_settled(needs_user=True)]))
+    led.set("F-001", "accepted")
+    led.ok("close-round")
+    _commit(led.repo, "a.py", "half of it\n")
+    led.start()
+    led.add(_obj([], [_check("F-001", "STILL-PRESENT")]))
+    data = led.data()
+    data["findings"][0]["needs_user"] = False
+    led.write(data)
+    assert led.ok("triage")["settled"] == []
+
+
+@pytest.mark.parametrize("factory", [True, False])
+def test_a_change_after_the_user_stopped_the_loop_is_no_follow_up(led: Ledger, factory: bool) -> None:
+    """Review F-001 — the change is committed, so only what the stop left unfixed is a candidate."""
+    _pushes(led)
+    if factory:
+        _factory(led)
+    _triaged(led, _obj([_settled(), _finding("C-2")]))
+    _commit(led.repo, "a.py", "two\n")
+    _triaged(led, _obj([], [_check("F-001"), _check("F-002", "STILL-PRESENT")]))
+    if not factory:
+        for text in ("three\n", "four\n"):
+            _commit(led.repo, "a.py", text)
+            _triaged(led, _obj([], [_check("F-002", "STILL-PRESENT")]))
+    led.ok("cap", "--decision", "finish")
+    _drop(led, "F-002")
+    led.ok("finish")
+    led.set("F-001", "accepted", note="(b) reword the contract")
+    _commit(led.repo, "a.py", "the other way\n")
+    led.ok("close-round")
+    assert led.next()["action"] == "done"
+    assert _fu(led)["candidates"] == []
+    assert led.ok("finish")["comment"] == "already there"
+
+
+def test_a_change_whose_fix_did_not_land_is_left_behind_by_a_stop(led: Ledger) -> None:
+    """Review F-001 — the check reopened it after the user's change: at the stop it is unfixed like any other."""
+    _factory(led)
+    _triaged(led, _obj([_settled(severity="must-fix")]))
+    led.set("F-001", "accepted", note="(b) reword the contract")
+    _commit(led.repo, "a.py", "half of it\n")
+    led.ok("close-round")
+    _triaged(led, _obj([], [_check("F-001", "STILL-PRESENT")]))
+    led.ok("cap", "--decision", "finish")
+    assert [(c["key"], c["why"]) for c in _fu(led)["candidates"]] == [("F-001", "unfixed-at-stop")]
+
+
+def test_finish_does_not_list_a_settled_finding_skipped_by_default(led: Ledger) -> None:
+    """AC-5, review F-007 — a nice-to-have, and a should-fix of round 3: nothing was fixed."""
+    _empty_rounds(led, 2)
+    _triaged(led, _obj([_settled(), _settled("C-2", "nice-to-have")]))
+    _drop(led, "F-001")
+    _pushes(led)
+    assert led.ok("finish")["settled"] == []
 
 
 @pytest.mark.parametrize("committed", [True, False])

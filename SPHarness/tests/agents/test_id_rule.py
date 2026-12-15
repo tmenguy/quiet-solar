@@ -65,6 +65,9 @@ def test_the_settled_findings_are_shown_and_can_be_changed(stem: str) -> None:
         "When the `settled` of `finish` is not empty",
         "its ID, what was done and the other option, in plain words",
         "may change one until the merge",
+        # Review F-003: a finding the user left unfixed is never reported as fixed.
+        "One left unfixed when the user stopped the loop is not fixed: say so, with the outcome of its follow-up, "
+        "and offer no change of it",
     ):
         assert fragment in offer, fragment
     assert offer.index("When the `settled` of `finish`") < offer.index("Finish the task?")
@@ -73,3 +76,5 @@ def test_the_settled_findings_are_shown_and_can_be_changed(stem: str) -> None:
     steps = ("`set`", "make the change, or undo the fix, and commit it", "`close-round`", "`next-round`", "same offer")
     positions = [change.index(step) for step in steps]
     assert positions == sorted(positions)
+    # Review F-005: `set` is refused while the reviewers run, and the list is shown without waiting.
+    assert "While a round is being reviewed, first finish recording it (`add`)" in change
