@@ -22,14 +22,11 @@ import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS
 from tests.qs._sample import Sample
+from tests.qs.conftest import harness_missing, write_harness_python
 
 REQUIREMENTS = HARNESS_SCRIPTS / "requirements.txt"
 VERSION_FILE = HARNESS_SCRIPTS / ".python-version"
 SETUP = "python3 scripts/qs/harness_env.py --setup"
-
-
-def _message(python: Path) -> str:
-    return f"the harness's environment is missing: {python} — run: {SETUP}"
 
 
 @pytest.fixture
@@ -94,12 +91,12 @@ def test_the_rule_is_the_trees_qs_venv(he: Any, tmp_path: Path) -> None:
 def test_a_missing_interpreter_raises_the_message(he: Any, tmp_path: Path) -> None:
     with pytest.raises(he.Missing) as caught:
         he.python(tmp_path)
-    assert str(caught.value) == _message(tmp_path / ".qs" / "venv" / "bin" / "python")
+    assert str(caught.value) == harness_missing(tmp_path)
     assert he.missing_message(tmp_path) == str(caught.value)
 
 
 def test_a_present_interpreter_is_returned(he: Any, tmp_path: Path) -> None:
-    python = _fake_python(tmp_path)
+    python = write_harness_python(tmp_path, "#!/bin/sh\nexit 0\n")
     assert he.python(tmp_path) == str(python)
 
 
@@ -109,14 +106,6 @@ def test_a_dangling_link_is_missing(he: Any, tmp_path: Path) -> None:
     venv.symlink_to(tmp_path / "gone")
     with pytest.raises(he.Missing):
         he.python(tmp_path)
-
-
-def _fake_python(tree: Path, body: str = "#!/bin/sh\nexit 0\n") -> Path:
-    python = tree / ".qs" / "venv" / "bin" / "python"
-    python.parent.mkdir(parents=True, exist_ok=True)
-    python.write_text(body, encoding="utf-8")
-    python.chmod(0o755)
-    return python
 
 
 # --------------------------------------------------------------------------- #
@@ -141,7 +130,7 @@ class Fakes:
             if kind == self.fail:
                 return subprocess.CompletedProcess(cmd, 1)
             if kind == "venv":
-                _fake_python(Path(cmd[3]).parents[1])
+                write_harness_python(Path(cmd[-1]).parents[1], "#!/bin/sh\nexit 0\n")
             return subprocess.CompletedProcess(cmd, 0)
 
         monkeypatch.setattr(he.subprocess, "run", run)
@@ -219,6 +208,46 @@ def test_a_foreign_environment_in_the_worktree_is_refused(
     assert fakes.calls == []
     [line] = capsys.readouterr().err.splitlines()
     assert str(venv) in line and str(sample.main / ".qs" / "venv") in line
+
+
+def test_an_environment_without_its_interpreter_is_built_again(he: Any, fakes: Fakes, sample: Sample) -> None:
+    """Review F-005: its base Python gone, ``bin/python`` dangles; ``venv`` over it would keep the dangling link."""
+    _requirements_file(sample.main)
+    venv = sample.main / ".qs" / "venv"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "bin" / "python").symlink_to(sample.root / "gone-python")
+    assert he.setup(sample.main) == 0
+    assert fakes.calls[0] == [sys.executable, "-m", "venv", "--clear", str(venv)]
+
+
+def test_the_build_says_its_steps_on_stderr_only(
+    he: Any, fakes: Fakes, sample: Sample, sample_worktree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``build`` is the setup without its last line: a caller that prints JSON on stdout can run it."""
+    _requirements_file(sample_worktree)
+    assert he.build(sample_worktree) is None
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert f"linked: {sample_worktree / '.qs' / 'venv'} -> {sample.main / '.qs' / 'venv'}" in err.splitlines()
+
+
+@pytest.mark.real_harness_build
+def test_ensure_builds_only_a_missing_environment(he: Any, fakes: Fakes, sample: Sample, sample_worktree: Path) -> None:
+    """Review F-009: the setup builds the environment it needs, once."""
+    _requirements_file(sample_worktree)
+    assert he.ensure(sample_worktree) is None
+    assert [call[1:3] for call in fakes.calls] == [["-m", "venv"], ["-m", "pip"]]
+    fakes.calls.clear()
+    assert he.ensure(sample_worktree) is None
+    assert fakes.calls == []
+
+
+@pytest.mark.real_harness_build
+def test_ensure_returns_the_cause_of_a_failed_build(he: Any, fakes: Fakes, sample: Sample) -> None:
+    _requirements_file(sample.main)
+    fakes.fail = "pip"
+    problem = he.ensure(sample.main)
+    assert problem is not None and problem.startswith("pip failed (exit 1)")
 
 
 def test_an_older_interpreter_is_refused(
@@ -316,20 +345,20 @@ def execs(he: Any, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
 
 
 def test_a_package_that_imports_needs_no_rerun(he: Any, execs: list[list[str]], tmp_path: Path) -> None:
-    _fake_python(tmp_path)
+    write_harness_python(tmp_path, "#!/bin/sh\nexit 0\n")
     assert he.reach("json", tmp_path) is None
     assert execs == []
 
 
 def test_a_missing_package_reruns_on_the_trees_interpreter(he: Any, execs: list[list[str]], tmp_path: Path) -> None:
-    python = _fake_python(tmp_path)
+    python = write_harness_python(tmp_path, "#!/bin/sh\nexit 0\n")
     with pytest.raises(Exec):
         he.reach("no_such_package_anywhere", tmp_path)
     assert execs == [[str(python), str(python), "scripts/qs/tool.py", "--a", "b"]]
 
 
 def test_with_no_interpreter_the_message_is_returned(he: Any, execs: list[list[str]], tmp_path: Path) -> None:
-    assert he.reach("no_such_package_anywhere", tmp_path) == _message(he.interpreter(tmp_path))
+    assert he.reach("no_such_package_anywhere", tmp_path) == harness_missing(tmp_path)
     assert execs == []
 
 
@@ -337,10 +366,35 @@ def test_on_the_trees_interpreter_already_the_message_is_returned(
     he: Any, execs: list[list[str]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """No loop: the environment that lacks the package is the running one."""
-    _fake_python(tmp_path)
+    write_harness_python(tmp_path, "#!/bin/sh\nexit 0\n")
     monkeypatch.setattr(sys, "prefix", str(tmp_path / ".qs" / "venv"))
-    assert he.reach("no_such_package_anywhere", tmp_path) == _message(he.interpreter(tmp_path))
+    assert he.reach("no_such_package_anywhere", tmp_path) == harness_missing(tmp_path)
     assert execs == []
+
+
+def test_require_returns_when_the_package_imports(he: Any, execs: list[list[str]], tmp_path: Path) -> None:
+    he.require("json", tmp_path)
+    assert execs == []
+
+
+def test_require_without_the_environment_says_it_and_exits_2(
+    he: Any, execs: list[list[str]], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as caught:
+        he.require("no_such_package_anywhere", tmp_path)
+    assert caught.value.code == 2
+    assert capsys.readouterr() == ("", harness_missing(tmp_path) + "\n")
+
+
+@pytest.mark.parametrize(
+    ("name", "explained"), [("jinja2", True), ("render_agents", False), (None, False)], ids=["package", "other", "none"]
+)
+def test_explain_names_the_environment_for_the_package_only(
+    he: Any, tmp_path: Path, name: str | None, explained: bool
+) -> None:
+    """Review F-004: an ImportError of the package the re-run could not reach is the missing environment."""
+    exc = ImportError("No module named x", name=name)
+    assert he.explain(exc, "jinja2", tmp_path) == (harness_missing(tmp_path) if explained else str(exc))
 
 
 @pytest.mark.parametrize("linked", [False, True])
@@ -372,7 +426,7 @@ def test_a_real_rerun_lands_on_the_environment_and_stops_there(tmp_path: Path, l
     assert len(lines) == 3, lines
     assert Path(lines[1].split()[2]).resolve() == built.resolve()
     assert lines[1].endswith("['x']")
-    assert lines[2] == _message(tree / ".qs" / "venv" / "bin" / "python")
+    assert lines[2] == harness_missing(tree)
 
 
 # --------------------------------------------------------------------------- #
@@ -407,7 +461,7 @@ def test_run_without_the_package_or_the_environment_the_script_says_it(
         check=False,
     )
     assert (result.returncode, result.stdout) == (2, "")
-    assert result.stderr == _message(tree / ".qs" / "venv" / "bin" / "python") + "\n"
+    assert result.stderr == harness_missing(tree) + "\n"
 
 
 @pytest.mark.parametrize("script", ["render_agents.py", "check_doc_drift.py"])
@@ -416,7 +470,7 @@ def test_run_without_the_package_the_script_reruns_on_the_environment(
 ) -> None:
     tree = _harness_copy(tmp_path / "tree")
     log = tmp_path / "argv"
-    _fake_python(tree, f'#!/bin/sh\nprintf "%s\\n" "$@" > "{log}"\nexit 0\n')
+    write_harness_python(tree, f'#!/bin/sh\nprintf "%s\\n" "$@" > "{log}"\nexit 0\n')
     path = str(tree / "scripts" / "qs" / script)
     result = subprocess.run([str(bare_python), path, "--a", "b"], capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
@@ -456,6 +510,12 @@ def _reach(monkeypatch: pytest.MonkeyPatch, answer: str | None | type[Exception]
 MISSING = "the harness's environment is missing: /x/.qs/venv/bin/python — run: " + SETUP
 
 
+def _without_jinja2(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``import render_agents`` raises jinja2's ImportError, as when the re-run could not reach the environment."""
+    monkeypatch.setitem(sys.modules, "jinja2", None)
+    monkeypatch.delitem(sys.modules, "render_agents", raising=False)
+
+
 def _next_step_argv(work_dir: Path) -> list[str]:
     return ["next_step.py", "--next-cmd", "create-plan", "--work-dir", str(work_dir), "--issue", "42", "--title", "T"]
 
@@ -476,17 +536,18 @@ def test_next_step_without_the_environment_warns_with_the_message_and_hands_off(
 ) -> None:
     import json
 
+    import harness_env  # type: ignore[import-not-found]
     import next_step  # type: ignore[import-not-found]
 
     _reach(monkeypatch, MISSING)
-    monkeypatch.setitem(sys.modules, "render_agents", None)
+    _without_jinja2(monkeypatch)
     monkeypatch.setattr(sys, "argv", _next_step_argv(sample_worktree))
     with pytest.raises(SystemExit) as caught:
         next_step.main()
     assert caught.value.code == 0
     out, err = capsys.readouterr()
     [warning] = [line for line in err.splitlines() if "agent render failed" in line]
-    assert warning.endswith(f"({MISSING})")
+    assert warning.endswith(f"({harness_env.missing_message(harness_env.TREE)})")
     assert json.loads(out)["agent"] == "qs-create-plan"
 
 
@@ -504,14 +565,62 @@ def test_release_reruns_before_anything(monkeypatch: pytest.MonkeyPatch) -> None
 def test_release_without_the_environment_warns_with_the_message(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    import harness_env  # type: ignore[import-not-found]
     import release  # type: ignore[import-not-found]
 
-    monkeypatch.setitem(sys.modules, "render_agents", None)
+    _without_jinja2(monkeypatch)
     monkeypatch.setattr(release, "get_main_worktree", lambda: Path("/x"))
-    release.render_agents_after_pull(MISSING)
+    release.render_agents_after_pull()
+    missing = harness_env.missing_message(harness_env.TREE)
     assert capsys.readouterr().err == (
-        f"warning: agent render failed ({MISSING}); run python scripts/qs/render_agents.py\n"
+        f"warning: agent render failed ({missing}); run python scripts/qs/render_agents.py\n"
     )
+
+
+def test_setup_task_builds_a_missing_environment_before_anything(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Review F-009: the build comes before the re-run and before anything is created; a failed one stops the
+    setup with its JSON error, exit 1."""
+    import json
+
+    import harness_env  # type: ignore[import-not-found]
+    import setup_task  # type: ignore[import-not-found]
+
+    import utils  # type: ignore[import-not-found]
+
+    order: list[str] = []
+    asked = _reach(monkeypatch, Exec)
+
+    def ensure(tree: Any = None) -> str | None:
+        order.append("ensure")
+        assert asked == [], "the build comes before the re-run"
+        return "pip failed (exit 1): pip install"
+
+    monkeypatch.setattr(harness_env, "ensure", ensure)
+    monkeypatch.setattr(utils, "run", lambda *_a, **_k: pytest.fail("nothing is created"))
+    monkeypatch.setattr(sys, "argv", ["setup_task.py", "42", "--no-worktree", "--title", "T"])
+    with pytest.raises(SystemExit) as caught:
+        setup_task.main()
+    assert caught.value.code == 1
+    assert order == ["ensure"] and asked == []
+    out = json.loads(capsys.readouterr().out)
+    assert out == {
+        "error": "the harness's environment could not be built",
+        "detail": "pip failed (exit 1): pip install",
+    }
+
+
+def test_setup_task_help_builds_nothing(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    import harness_env  # type: ignore[import-not-found]
+    import setup_task  # type: ignore[import-not-found]
+
+    monkeypatch.setattr(harness_env, "ensure", lambda tree=None: pytest.fail("no build for --help"))
+    monkeypatch.setattr(sys, "argv", ["setup_task.py", "--help"])
+    with pytest.raises(SystemExit) as caught:
+        setup_task.main()
+    assert caught.value.code == 0
+    assert capsys.readouterr().out.startswith("usage:")
 
 
 def test_setup_task_reruns_before_anything(monkeypatch: pytest.MonkeyPatch) -> None:

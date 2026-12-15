@@ -116,11 +116,11 @@ def _run(command: list[str], *extra: str, env: dict[str, str] | None = None) -> 
         return 127
 
 
-def _doc_drift_cmd(paths: list[str], branch: str | None) -> list[str]:
-    """The doc-drift checker over ``paths``, on the checked tree and its harness interpreter (the checker needs
-    PyYAML); ``branch`` names the task branch whose story may hold ``Doc-OK`` lines (default: the current branch).
-    Raises ``harness_env.Missing`` when the tree has no harness interpreter."""
-    cmd = [harness_env.python(REPO_ROOT), str(CHECKER), "--repo-root", str(REPO_ROOT)]
+def _doc_drift_cmd(python: str, paths: list[str], branch: str | None) -> list[str]:
+    """The doc-drift checker over ``paths``, on the checked tree, run by ``python``, the tree's harness interpreter
+    (the checker needs PyYAML); ``branch`` names the task branch whose story may hold ``Doc-OK`` lines (default:
+    the current branch)."""
+    cmd = [python, str(CHECKER), "--repo-root", str(REPO_ROOT)]
     if branch:
         cmd.extend(["--branch", branch])
     return [*cmd, "--paths", *paths]
@@ -129,7 +129,7 @@ def _doc_drift_cmd(paths: list[str], branch: str | None) -> list[str]:
 def _commit_doc_drift() -> bool:
     """The pre-commit run's doc drift, on the change set with the untracked files; True when it passes or skips."""
     try:
-        harness_env.python(REPO_ROOT)
+        python = harness_env.python(REPO_ROOT)
     except harness_env.Missing as exc:
         change_set.emit("doc-drift", str(exc))
         change_set.emit("doc-drift", "FAIL")
@@ -139,7 +139,7 @@ def _commit_doc_drift() -> bool:
         change_set.emit("doc-drift", "SKIP (the change set could not be computed)")
         return True
     result = subprocess.run(
-        _doc_drift_cmd(paths, None),
+        _doc_drift_cmd(python, paths, None),
         cwd=str(REPO_ROOT),
         capture_output=True,
         encoding="utf-8",
@@ -174,7 +174,7 @@ def commit() -> int:
 def doc_drift(branch: str | None) -> int:
     """``--doc-drift``: the checker on the committed change set; it fails when git cannot give the change set."""
     try:
-        harness_env.python(REPO_ROOT)
+        python = harness_env.python(REPO_ROOT)
     except harness_env.Missing as exc:
         print(exc, file=sys.stderr)
         return 2
@@ -182,7 +182,7 @@ def doc_drift(branch: str | None) -> int:
     if paths is None:
         print("[doc-drift] FAIL (the change set could not be computed: git failure)", flush=True)
         return 1
-    cmd = _doc_drift_cmd(paths, branch)
+    cmd = _doc_drift_cmd(python, paths, branch)
     print(f"[doc-drift] $ {shlex.join(cmd)}", flush=True)
     rc = subprocess.run(cmd, cwd=str(REPO_ROOT), check=False).returncode
     print(f"[doc-drift] {'PASS' if rc == 0 else f'FAIL (exit {rc})'}", flush=True)

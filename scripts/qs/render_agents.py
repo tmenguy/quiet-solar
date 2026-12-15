@@ -63,10 +63,9 @@ from launchers.phases import PHASE_TO_AGENT, PHASE_WORD  # type: ignore[import-n
 from utils import atomic_write, run_git  # type: ignore[import-not-found]
 
 # QS-589 D5: run as a script on an interpreter without jinja2, re-run on the tree's harness interpreter, before the
-# import; with none, the missing-environment message. Imported as a module, the caller handles the ImportError.
-if __name__ == "__main__" and (_missing := harness_env.reach("jinja2")) is not None:
-    print(_missing, file=sys.stderr)
-    sys.exit(2)
+# import. Imported as a module, the caller handles the ImportError.
+if __name__ == "__main__":
+    harness_env.require("jinja2")
 
 import jinja2  # noqa: E402 - after the re-run above, which must come first
 

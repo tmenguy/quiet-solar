@@ -15,7 +15,8 @@ missing-environment message, from here (:func:`python`,
 import this module.
 
 ``--setup`` builds the main checkout's ``.qs/venv`` with the running
-interpreter when it has no interpreter yet (``<python> -m venv``), then
+interpreter when it has no interpreter yet (``<python> -m venv``, with
+``--clear`` over a ``.qs/venv`` whose interpreter is gone), then
 installs the requirements file of the tree it runs in
 (``scripts/qs/requirements.txt``) into it; run in a worktree, it then links
 the worktree's ``.qs/venv`` to it. Rerun, it updates. Exit 0 when the
@@ -26,7 +27,10 @@ is not that link, or when ``venv`` or ``pip`` fails.
 
 :func:`reach` is the re-run of the scripts that need a third-party package
 (QS-589 D5): it puts them on their tree's harness interpreter before they do
-anything else.
+anything else; :func:`require` is it for a script that says the missing
+environment and exits 2, and :func:`explain` names the missing environment in
+a caller's own warning. :func:`ensure` builds a missing environment for a
+caller (``setup_task.py``) whose stdout is its JSON.
 
 Standard library only, and written so that any ``python3`` parses it: an
 older interpreter reaches the version check and prints its refusal.
@@ -47,6 +51,8 @@ VERSION_FILE = HARNESS_DIR / ".python-version"
 VENV = Path(".qs") / "venv"
 REQUIREMENTS = Path("scripts") / "qs" / "requirements.txt"
 SETUP = "python3 scripts/qs/harness_env.py --setup"
+# The process's stderr, by its descriptor: a caller's sys.stderr may be no file (a capture).
+_STDERR_FD = 2
 
 
 class Missing(Exception):
@@ -93,6 +99,21 @@ def reach(package: str, tree: str | Path = TREE) -> str | None:
     return missing_message(tree)
 
 
+def require(package: str, tree: str | Path = TREE) -> None:
+    """:func:`reach`, for a script run as such: when the package stays out of reach, the missing-environment
+    message on stderr and exit 2."""
+    missing = reach(package, tree)
+    if missing is not None:
+        print(missing, file=sys.stderr)
+        sys.exit(2)
+
+
+def explain(exc: ImportError, package: str, tree: str | Path = TREE) -> str:
+    """What to say for ``exc``, raised after :func:`reach` for ``package``: the missing-environment message when
+    it is that package's ImportError (the re-run could not reach it), else the error itself."""
+    return missing_message(tree) if exc.name == package else str(exc)
+
+
 # --------------------------------------------------------------------------- #
 # --setup
 # --------------------------------------------------------------------------- #
@@ -136,16 +157,18 @@ def _check_link(tree: Path, main_venv: Path) -> bool:
 
 
 def _step(name: str, cmd: list[str]) -> None:
+    """Run ``cmd``, its output on stderr (stdout stays the caller's); refused when it fails."""
     try:
-        rc = subprocess.run(cmd, check=False).returncode
+        rc = subprocess.run(cmd, stdout=_STDERR_FD, check=False).returncode
     except OSError as exc:
         raise _Refused(f"{name} could not start: {exc}") from None
     if rc != 0:
         raise _Refused(f"{name} failed (exit {rc}): {' '.join(cmd)}")
 
 
-def setup(tree: Path) -> int:
-    """``--setup`` run in ``tree``: exit 0 when the environment is ready, else 1 and the ``error:`` line."""
+def build(tree: Path) -> str | None:
+    """The setup run in ``tree``, its steps said on stderr: ``None`` when the environment is ready, else the
+    cause."""
     try:
         wanted, running = minimum(), _running()
         if running < wanted:
@@ -158,7 +181,9 @@ def setup(tree: Path) -> int:
         link = in_worktree and _check_link(tree, main_venv)
         if not os.access(str(interpreter(main)), os.X_OK):
             main_venv.parent.mkdir(parents=True, exist_ok=True)
-            _step("venv", [sys.executable, "-m", "venv", str(main_venv)])
+            # Review F-005: a .qs/venv whose base Python is gone keeps its dangling links unless cleared.
+            clear = ["--clear"] if os.path.lexists(str(main_venv)) else []
+            _step("venv", [sys.executable, "-m", "venv", *clear, str(main_venv)])
         _step(
             "pip",
             [
@@ -174,12 +199,29 @@ def setup(tree: Path) -> int:
         if link:
             (tree / VENV).parent.mkdir(parents=True, exist_ok=True)
             os.symlink(str(main_venv), str(tree / VENV))
-            print(f"linked: {tree / VENV} -> {main_venv}")
+            print(f"linked: {tree / VENV} -> {main_venv}", file=sys.stderr)
     except _Refused as refused:
-        print(f"error: {refused}", file=sys.stderr)
+        return str(refused)
+    return None
+
+
+def setup(tree: Path) -> int:
+    """``--setup`` run in ``tree``: exit 0 when the environment is ready, else 1 and the ``error:`` line."""
+    problem = build(tree)
+    if problem is not None:
+        print(f"error: {problem}", file=sys.stderr)
         return 1
     print(f"the harness's environment is ready: {interpreter(tree)}")
     return 0
+
+
+def ensure(tree: str | Path = TREE) -> str | None:
+    """Build the harness's environment of ``tree`` when it is missing (:func:`build`): ``None`` when it is ready,
+    else the cause."""
+    if os.access(str(interpreter(tree)), os.X_OK):
+        return None
+    print(f"Building the harness's environment: {SETUP}", file=sys.stderr)
+    return build(Path(tree))
 
 
 def main(argv: list[str] | None = None) -> int:

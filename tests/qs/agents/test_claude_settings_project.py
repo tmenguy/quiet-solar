@@ -15,6 +15,7 @@ import pytest
 
 from tests.qs._paths import HARNESS_SCRIPTS, PROJECT_ROOT
 from tests.qs.agents.test_claude_settings import TRACES, _allows
+from tests.qs.conftest import write_harness_python
 
 pytestmark = pytest.mark.project_check
 
@@ -67,7 +68,8 @@ MISSING = (
 )
 GUARD = (
     'if [ -x "$CLAUDE_PROJECT_DIR/.qs/venv/bin/python" ]; then exec "$CLAUDE_PROJECT_DIR/.qs/venv/bin/python" '
-    f'"$CLAUDE_PROJECT_DIR/scripts/qs/session_guard.py"; fi; echo "{MISSING}" >&2; exit 1'
+    '"$CLAUDE_PROJECT_DIR/scripts/qs/session_guard.py"; fi; [ -d "$CLAUDE_PROJECT_DIR" ] || exit 0; '
+    f'echo "{MISSING}" >&2; exit 1'
 )
 
 
@@ -122,10 +124,7 @@ def test_each_hook_runs_the_guard_on_the_harness_environment_or_says_it_is_missi
     (project / "venv" / "bin" / "python").chmod(0o755)
     log = tmp_path / "calls"
     if built:
-        python = project / ".qs" / "venv" / "bin" / "python"
-        python.parent.mkdir(parents=True)
-        python.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\nexit 0\n')
-        python.chmod(0o755)
+        write_harness_python(project, f'#!/bin/sh\necho "$@" >> "{log}"\nexit 0\n')
     env = {"PATH": os.environ["PATH"], "CLAUDE_PROJECT_DIR": str(project)}
     commands = _hook_commands()
     assert len(commands) == 3
@@ -138,3 +137,12 @@ def test_each_hook_runs_the_guard_on_the_harness_environment_or_says_it_is_missi
             assert result.stderr == MISSING.replace("$CLAUDE_PROJECT_DIR", str(project)) + "\n"
     calls = log.read_text().splitlines() if built else []
     assert calls == ([str(project / "scripts" / "qs" / "session_guard.py")] * 3 if built else [])
+
+
+def test_a_hook_in_a_removed_project_says_nothing(tmp_path: Path) -> None:
+    """QS-589 review F-010: after the finish removed the worktree, its session's hooks have nothing to guard and
+    no environment to ask for."""
+    env = {"PATH": os.environ["PATH"], "CLAUDE_PROJECT_DIR": str(tmp_path / "removed")}
+    for command in _hook_commands():
+        result = subprocess.run(["sh", "-c", command], env=env, capture_output=True, text=True, check=False)
+        assert (result.returncode, result.stdout, result.stderr) == (0, "", "")

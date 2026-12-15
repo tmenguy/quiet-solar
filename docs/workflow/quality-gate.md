@@ -63,7 +63,8 @@ the project's environment is the project's.
   project's step ([settings.md](settings.md)). Git ignores `.qs/venv`.
 - **The setup** — `python3 scripts/qs/harness_env.py --setup` builds the
   main checkout's `.qs/venv` with the running interpreter when it has
-  none, then installs the requirements of the tree it runs in into it;
+  none (with `--clear` over one whose interpreter is gone: its base
+  Python was removed), then installs the requirements of the tree it runs in into it;
   run in a worktree, it then links the worktree's `.qs/venv` to it.
   Rerun, it updates: after a change of the requirements, run it again (it
   does not tell a stale environment from a fresh one). It refuses, exit 1
@@ -85,13 +86,16 @@ the project's environment is the project's.
 - **A missing environment is said**, never skipped in silence: one line,
   the same from every caller,
   `the harness's environment is missing: <path> — run: python3 scripts/qs/harness_env.py --setup`.
-  The hooks print it on stderr and exit 1, an error that blocks nothing;
+  The hooks print it on stderr and exit 1, an error that blocks nothing
+  (in a session whose worktree is gone, they say nothing);
   `verify.py --doc-drift` and `--harness-tests` print it and exit 2, and
   the pre-commit run's doc drift fails with it; the finish skips its two
   steps, a `Warning:` line each; `render_agents.py` and
   `check_doc_drift.py` print it and exit 2, `next_step.py` and
-  `release.py` put it in their render warning and go on, and
-  `setup_task.py` stops with it before it creates anything.
+  `release.py` put it in their render warning and go on. `setup_task.py`
+  builds the environment when its tree has none, after its argument
+  checks and before it creates anything, and stops with its JSON error
+  when the build fails.
   `verify.py --lane-check` needs no package and runs on any interpreter.
 
 ## The pre-commit run

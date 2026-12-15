@@ -185,7 +185,9 @@ that starts its phase again while the phase is not over. Limits:
 - Without the harness's environment (`.qs/venv`,
   [quality-gate.md](quality-gate.md), "The harness's environment") the
   guard does not run: each hook says the environment is missing, with
-  the setup command, an error that blocks nothing.
+  the setup command, an error that blocks nothing. A session whose
+  worktree the finish removed has nothing left to guard: its hooks say
+  nothing.
 - A session archived while idle runs no hook: it stays listed, idle,
   until it works again, its task is finished, or its worktree is gone.
   A new launch of its phase then answers "already running", with the

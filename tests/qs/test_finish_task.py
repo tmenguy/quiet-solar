@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,7 +22,7 @@ import pytest
 
 from tests.qs._fake_github import FakeGitHub
 from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PRODUCT, SAMPLE_SETTINGS, make_sample
-from tests.qs.conftest import FakeClaude
+from tests.qs.conftest import FakeClaude, harness_missing, write_harness_python
 
 ISSUE = 42
 BRANCH = SAMPLE_NAMES.branch(ISSUE)
@@ -158,11 +157,7 @@ def make_world(
     if base != SAMPLE_BASE:
         world.git("push", "-q", "origin", f"{SAMPLE_BASE}:{base}")
         world.git("fetch", "-q", "origin")
-    # QS-589: the main checkout's harness environment, a wrapper of this interpreter.
-    python = world.main / ".qs" / "venv" / "bin" / "python"
-    python.parent.mkdir(parents=True)
-    python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
-    python.chmod(0o755)
+    write_harness_python(world.main)  # QS-589: the main checkout's harness environment
     world.git("worktree", "add", "-q", "-b", branch, str(world.work), f"origin/{base}")
     world.commit("feature.txt")
     world.git("push", "-q", "-u", "origin", branch, cwd=world.work)
@@ -549,11 +544,10 @@ def test_the_render_and_the_step_run_on_the_main_checkouts_harness_interpreter(e
 
 def test_without_the_harness_environment_each_step_is_a_warning(env: Env, capsys) -> None:
     """QS-589 AC-7: the render and the after-merge step are skipped, each with the message; the finish goes on."""
-    python = env.world.main / ".qs" / "venv" / "bin" / "python"
-    python.unlink()
+    (env.world.main / ".qs" / "venv" / "bin" / "python").unlink()
     out = finish(env, capsys)
     assert out["status"] == "done"
-    message = f"the harness's environment is missing: {python} — run: python3 scripts/qs/harness_env.py --setup"
+    message = harness_missing(env.world.main)
     warnings = [line for line in out["done"] if message in line]
     assert len(warnings) == 2 and all(line.startswith("Warning: ") for line in warnings)
     assert not (env.world.main / ".rendered").exists()

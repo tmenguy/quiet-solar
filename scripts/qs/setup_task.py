@@ -517,12 +517,6 @@ def _usage_error(args: argparse.Namespace) -> str | None:
 
 
 def main() -> None:
-    # QS-589 D5: on an interpreter without jinja2, re-run on the harness's; with none, stop before creating anything:
-    # the render below is fatal once the worktree exists.
-    missing = harness_env.reach("jinja2")
-    if missing is not None:
-        output_json({"error": "the harness's environment is missing", "detail": missing})
-        sys.exit(1)
     parser = argparse.ArgumentParser(description="Set a task up: issue, branch, worktree, next phase's session")
     parser.add_argument("issue_number", type=int, nargs="?", default=None, help="An existing GitHub issue")
     parser.add_argument("--new", action="store_true", help="File a new issue first")
@@ -553,6 +547,18 @@ def main() -> None:
     if problem:
         output_json({"error": "bad arguments", "detail": problem})
         sys.exit(2)
+
+    # QS-589 D5, D12: the task's sessions run on the harness's environment: build it when the main checkout has
+    # none (once per machine), then, on an interpreter without jinja2, re-run on it — before anything is created,
+    # since the render below is fatal once the worktree exists.
+    problem = harness_env.ensure()
+    if problem is not None:
+        output_json({"error": "the harness's environment could not be built", "detail": problem})
+        sys.exit(1)
+    missing = harness_env.reach("jinja2")
+    if missing is not None:
+        output_json({"error": "the harness's environment is missing", "detail": missing})
+        sys.exit(1)
 
     # An unknown phase would cut a worktree for a launcher that cannot be built.
     if args.next_cmd is not None:
