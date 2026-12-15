@@ -247,12 +247,12 @@ def check_worktrees_dir(main_dir: Path) -> Path:
 
 def check_worktree_step(main_dir: Path) -> Path | None:
     """The project's worktree step the settings of ``main_dir`` name (QS-579), ``None`` when none; called before
-    anything is created. Stops with exit 2 (``bad project settings``) when the setting cannot be used."""
+    anything is created. Stops with exit 2 (``bad project settings``, the stop ``task_names.stop`` prints) when
+    the setting cannot be used."""
     try:
         return project_settings.worktree_step(main_dir)
     except project_settings.SettingsError as exc:
-        output_json({"error": "bad project settings", "detail": str(exc)})
-        sys.exit(2)
+        raise task_names.stop(exc) from None
 
 
 def check_creatable(directory: Path) -> None:

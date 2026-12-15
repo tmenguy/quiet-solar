@@ -243,8 +243,9 @@ def require_names(
 
 def stop(exc: Exception) -> SystemExit:
     """Print the stop of the ``project_settings.SettingsError`` ``exc``; return the exit 2 for the caller to
-    raise. Only a script's ``main`` path reaches it (``require_names``, ``task_base.require_setting``, and
-    ``project_traces.main``, which returns its ``.code``).
+    raise. Only a script's ``main`` path reaches it (``require_names``, ``task_base.require_setting``,
+    ``setup_task.check_worktree_step``, and ``project_traces.main`` and ``release.main``, which return its
+    ``.code``).
 
     ``{"error", "detail"}`` (:func:`stop_fields`) on stdout, as
     ``utils.output_json`` prints it, and ``error: <error>: <detail>`` on

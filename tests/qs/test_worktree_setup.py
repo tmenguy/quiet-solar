@@ -23,6 +23,7 @@ import pytest
 
 from tests.qs._gitrepo import Repo, make_repo
 from tests.qs._sample import SAMPLE_BASE, SAMPLE_IDENTITY, SAMPLE_NAMES, SAMPLE_PREFIX, SAMPLE_PRODUCT
+from tests.qs.conftest import write_step
 
 BRANCH = SAMPLE_NAMES.branch(42)
 OTHER_BRANCH = SAMPLE_NAMES.branch(43)
@@ -65,6 +66,23 @@ def assert_not_seeded(repo: Repo, wt: Path) -> None:
         assert not (wt / item).exists()
         assert not (wt / item).is_symlink()
     assert not (wt / "config").exists()
+
+
+def test_no_step_links_no_untracked_package(repo: Repo) -> None:
+    """QS-579 AC-3 (review F-004): an untracked package of the main checkout's package directory is not linked
+    into the worktree without a step. The directory's name is read from ``check_doc_drift.py``, which hard-codes
+    this installation's (``sample_product`` not requested), never written here."""
+    import check_doc_drift  # type: ignore[import-not-found]  # scripts/qs is on sys.path through the autouse fixture
+
+    packages = Path(check_doc_drift.TRACKED_PREFIX.split("/", 1)[0])
+    (repo.clone / packages / "other").mkdir(parents=True)
+    (repo.clone / packages / "other" / "__init__.py").write_text("")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = repo.worktrees / BRANCH
+    assert not (wt / packages).exists()
+    assert not (wt / packages / "other").is_symlink()
+    assert_not_seeded(repo, wt)
 
 
 def upstream(repo: Repo, cwd: Path) -> str:
@@ -511,22 +529,19 @@ def test_no_warning_on_a_branch_with_work_on_an_up_to_date_base(repo: Repo) -> N
 # --------------------------------------------------------------------------- #
 
 
-def _recording_step(repo: Repo, status: int = 0) -> tuple[Path, Path]:
+def _recording_step(repo: Repo, status: int = 0, extra: str = "") -> tuple[Path, Path]:
     """An executable step outside the clone: it appends to its log its directory, its arguments and the task
-    branches origin holds when it runs, prints a line on each stream, and exits ``status``."""
+    branches origin holds when it runs, runs ``extra``, prints a line on each stream, and exits ``status``."""
     log = repo.root / "step.log"
-    step = repo.root / "steps" / f"step-{status}.sh"
-    step.parent.mkdir(exist_ok=True)
-    step.write_text(
+    body = (
         "#!/bin/sh\n"
         f'printf "%s|%s|%s|%s\\n" "$PWD" "$1" "$2" "$(git ls-remote --heads origin | wc -l | tr -d " ")" >> "{log}"\n'
+        f"{extra}\n"
         "echo 'the step says out'\n"
         "echo 'the step says err' >&2\n"
-        f"exit {status}\n",
-        encoding="utf-8",
+        f"exit {status}\n"
     )
-    step.chmod(0o755)
-    return step, log
+    return write_step(repo.root, f"steps/step-{status}.sh", body), log
 
 
 def _runs(log: Path) -> list[list[str]]:
@@ -562,33 +577,55 @@ def test_the_step_does_not_run_on_a_worktree_already_set_up(repo: Repo) -> None:
     assert len(_runs(log)) == 1
 
 
-def test_a_failing_step_fails_the_setup_and_the_next_one_runs_it_again(repo: Repo) -> None:
-    """AC-4, D4: exit 1, the error line on stderr, nothing pushed; the next setup rebuilds the worktree."""
-    failing, log = _recording_step(repo, status=3)
+@pytest.mark.parametrize("case", ["new-branch", "tracked-branch", "unignored-file"])
+def test_a_failing_step_fails_the_setup_and_the_next_one_runs_it_again(repo: Repo, case: str) -> None:
+    """AC-4, D4: exit 1, the error line on stderr, nothing pushed, the worktree removed and its branch kept; the
+    next setup creates the worktree again and runs the step. Review F-001: on a branch that already tracks
+    ``origin/<branch>``, which the early return would otherwise keep; F-002: after a step that wrote a file git
+    does not ignore, which the cleanliness check would otherwise refuse."""
+    wt = repo.worktrees / BRANCH
+    passing, log = _recording_step(repo)
+    if case == "tracked-branch":
+        assert repo.setup(BRANCH, step=passing).returncode == 0
+        shutil.rmtree(wt)
+    extra = 'touch "$2/generated.txt"' if case == "unignored-file" else ""
+    failing, _ = _recording_step(repo, status=3, extra=extra)
+    tip = repo.git("rev-parse", BRANCH, check=False).stdout.strip()
     res = repo.setup(BRANCH, step=failing)
     assert res.returncode == 1, res.stdout + res.stderr
     assert f"Error: the project's worktree step failed (exit 3): {failing}" in res.stderr.splitlines()
     assert "the step says out" in res.stderr.splitlines()
-    assert BRANCH not in origin_heads(repo)
-    assert upstream(repo, repo.worktrees / BRANCH) != f"origin/{BRANCH}"  # the partial state the next setup sees
+    assert (BRANCH in origin_heads(repo)) is (case == "tracked-branch")
+    assert not wt.exists()
+    assert _listed(repo, BRANCH) == []
+    if case == "tracked-branch":
+        assert repo.git("rev-parse", BRANCH).stdout.strip() == tip
 
-    passing, _ = _recording_step(repo)
+    runs = len(_runs(log))
     again = repo.setup(BRANCH, step=passing)
     assert again.returncode == 0, again.stdout + again.stderr
-    import setup_task  # scripts/qs is on sys.path only through the autouse fixture
-
-    assert setup_task._worktree_rebuilt(again.stdout)
-    assert len(_runs(log)) == 2
+    assert "already set up" not in again.stdout
+    assert len(_runs(log)) == runs + 1
+    assert not (wt / "generated.txt").exists()
     assert BRANCH in origin_heads(repo)
-    assert upstream(repo, repo.worktrees / BRANCH) == f"origin/{BRANCH}"
+    assert upstream(repo, wt) == f"origin/{BRANCH}"
+
+
+def test_a_worktree_the_failed_step_cannot_remove_is_said(repo: Repo) -> None:
+    """D4: when the worktree a failed step leaves cannot be removed (here a step that locks it), the script says so
+    on stderr and still exits 1."""
+    failing, _ = _recording_step(repo, status=3, extra='git -C "$2" worktree lock "$2"')
+    res = repo.setup(BRANCH, step=failing)
+    assert res.returncode == 1, res.stdout + res.stderr
+    wt = repo.worktrees / BRANCH
+    assert f"Warning: could not remove the worktree {wt}; remove it before the next setup:" in res.stderr
+    assert f"Error: the project's worktree step failed (exit 3): {failing}" in res.stderr.splitlines()
 
 
 @pytest.mark.parametrize("case", ["relative", "missing", "not-executable", "a-directory", "empty"])
 def test_a_bad_step_is_a_usage_error(repo: Repo, case: str) -> None:
     """AC-4: the fourth argument is an absolute path to an executable file; nothing is created otherwise."""
-    plain = repo.root / "plain.sh"
-    plain.write_text("#!/bin/sh\nexit 0\n")
-    plain.chmod(0o644)
+    plain = write_step(repo.root, "plain.sh", mode=0o644)
     step = {
         "relative": "steps/step.sh",
         "missing": str(repo.root / "missing.sh"),

@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from tests.qs._sample import SAMPLE_BASE
-from tests.qs.conftest import write_settings
+from tests.qs.conftest import write_settings, write_step
 
 
 @pytest.fixture(autouse=True)
@@ -2399,21 +2399,13 @@ def test_new_drops_a_base_label_of_any_case(
 # ---------------------------------------------------------------------------
 
 
-def _write_step(main: Path, relative: str = "scripts/step.sh") -> Path:
-    step = main / relative
-    step.parent.mkdir(parents=True, exist_ok=True)
-    step.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-    step.chmod(0o755)
-    return step
-
-
 def test_the_step_is_the_scripts_fourth_argument(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any
 ) -> None:
     """With the setting, the script gets the step's absolute path; without it, three arguments
     (``test_setup_uses_the_configured_worktrees_dir``)."""
     github.add(42, labels=_TASK)
-    step = _write_step(tmp_path)
+    step = write_step(tmp_path, "scripts/step.sh")
     write_settings(tmp_path, {"worktree_step": "scripts/step.sh"})
     calls: list[list[str]] = []
     _worktree_setup(monkeypatch, tmp_path, calls=calls)
@@ -2441,17 +2433,20 @@ def test_a_bad_step_stops_before_anything_is_created(
     """Exit 2 ``bad project settings`` naming the file, before any issue, branch or worktree."""
     import setup_task
 
-    _write_step(tmp_path, "step.sh")
+    write_step(tmp_path, "step.sh")
     path = write_settings(tmp_path, {"worktree_step": value}, name)
     _nothing_runs(monkeypatch, tmp_path)
     monkeypatch.setattr("sys.argv", ["setup_task.py", *argv])
     with pytest.raises(SystemExit) as exc:
         setup_task.main()
     assert exc.value.code == 2
-    out = json.loads(capsys.readouterr().out)
+    captured = capsys.readouterr()
+    out = json.loads(captured.out)
     assert out["error"] == "bad project settings"
     assert out["detail"].startswith(str(path))
     assert "worktree_step" in out["detail"]
+    # Review F-006: the stop every settings error of the setup prints, its line on stderr too.
+    assert captured.err.startswith(f"error: bad project settings: {path}")
 
 
 def test_a_bad_step_does_not_stop_a_branch_only_setup(

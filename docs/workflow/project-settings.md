@@ -98,11 +98,6 @@ are built by `scripts/qs/task_names.py` from this value.
     give the prefix does nothing (exit 0): a session stays able to
     repair the file, and an archived session is not removed until it is
     fixed;
-  - the release (`release.py`) stops only when the tracked file cannot
-    give its base or its release step (exit 2, `bad project settings`,
-    before the pull; [The project's steps](#the-projects-steps)); with
-    the prefix alone wrong it goes on, and its agent render fails with
-    its usual warning, which names the file;
   - the quality gate fails its lane check (exit 1), with a text that
     starts `lane check FAILED: bad project settings` and names the file,
     only on a branch shaped like a task branch; on another branch it
@@ -454,8 +449,10 @@ own part as an executable file, its *step*, named in its settings
   The step's output goes to the script's stderr. A step that exits
   non-zero fails the setup (`Worktree setup failed`, the detail holding
   `Error: the project's worktree step failed (exit <code>): <step>`):
-  nothing is pushed, and the next setup rebuilds the worktree and runs
-  the step again. Without a step, nothing of the main checkout is linked
+  nothing is pushed, the worktree is removed with whatever the step left
+  in it, its branch kept, and the next setup creates the worktree again
+  and runs the step again. A worktree that cannot be removed is said on
+  stderr, with the command to remove it. Without a step, nothing of the main checkout is linked
   or copied into the worktree.
 - **The release step** runs as `<step> <version>` (`YYYY.MM.DD.N`, the
   tag without its `v`) from the main checkout, in the real run only, on
@@ -467,7 +464,9 @@ own part as an executable file, its *step*, named in its settings
   exit 1, with no commit and no tag. A project with no `release_step`
   cannot release: both runs stop before the pull with
   `{"error": "no release step", "detail"}`, exit 1, the detail naming
-  the key and the file.
+  the key and the file. Settings that cannot give the prefix, the base
+  or the step stop both runs there too, as every script stops (exit 2,
+  `bad project settings`).
 
 ## Adding a setting
 

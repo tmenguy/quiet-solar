@@ -281,6 +281,16 @@ def write_settings(main: Path, content: str | bytes | dict, name: str = "setting
     return path
 
 
+def write_step(directory: Path, relative: str, body: str = "#!/bin/sh\nexit 0\n", mode: int = 0o755) -> Path:
+    """Write the sample step ``<directory>/<relative>`` (QS-579), its parents created, with ``body`` and ``mode``
+    (executable by default); return its path."""
+    path = directory / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body, encoding="utf-8")
+    path.chmod(mode)
+    return path
+
+
 @pytest.fixture
 def git_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A real git main checkout ``<tmp>/real/repo``, under an isolated git configuration.

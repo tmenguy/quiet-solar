@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from tests.qs._sample import SAMPLE_NAMES
-from tests.qs.conftest import write_settings
+from tests.qs.conftest import write_settings, write_step
 
 
 def _ps() -> Any:
@@ -858,11 +858,7 @@ STEP_KEYS = ("worktree_step", "release_step")
 
 
 def _step(main: Path, relative: str = "scripts/step.sh", mode: int = 0o755) -> Path:
-    path = main / relative
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-    path.chmod(mode)
-    return path
+    return write_step(main, relative, mode=mode)
 
 
 @pytest.mark.parametrize("key", STEP_KEYS)

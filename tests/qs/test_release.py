@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from tests.qs._sample import SAMPLE_BASE
-from tests.qs.conftest import write_settings
+from tests.qs.conftest import write_settings, write_step
 
 _SHA = "a" * 40
 _STEP = """#!/bin/sh
@@ -79,9 +79,7 @@ def _next_tag(monkeypatch: pytest.MonkeyPatch, repo: FakeRepo) -> str:
 def _project(main: Path, settings: dict[str, Any] | None = None, status: int = 0) -> Path:
     """The sample's settings under ``main`` (base ``trunk``, the release step ``step.sh``, updated with
     ``settings``) and the step, which exits ``status``."""
-    step = main / "step.sh"
-    step.write_text(_STEP.format(status=status), encoding="utf-8")
-    step.chmod(0o755)
+    step = write_step(main, "step.sh", _STEP.format(status=status))
     write_settings(main, {"base_branch": SAMPLE_BASE, "release_step": "step.sh", **(settings or {})})
     return step
 
@@ -99,12 +97,11 @@ def _run(
     render: Any = None,
     *,
     branch: str = SAMPLE_BASE,
-    project: bool = True,
 ) -> int:
     import release
     import render_agents
 
-    if project and not (tmp_path / ".qs" / "settings.json").exists():
+    if not (tmp_path / ".qs" / "settings.json").exists():
         _project(tmp_path)
     monkeypatch.setattr(release, "run_git", repo.git)
     monkeypatch.setattr(release, "run_gh", repo.gh)
@@ -366,14 +363,23 @@ def test_the_output_is_one_json_object_whatever_the_step_prints(
     assert json.loads(capfd.readouterr().out)["status"] == "released"
 
 
+@pytest.mark.real_task_base
+@pytest.mark.real_task_names
 @pytest.mark.parametrize("argv", [["--dry-run"], ["--tag", "v1", "--head", _SHA]])
 @pytest.mark.parametrize(
-    ("content", "name"),
+    ("content", "name", "what"),
     [
-        ("not json", "settings.json"),
-        ({"base_branch": "a..b", "release_step": "step.sh"}, "settings.json"),
-        ({"base_branch": SAMPLE_BASE, "release_step": "../step.sh"}, "settings.json"),
-        ({"release_step": "step.sh"}, "settings.local.json"),
+        ("not json", "settings.json", "not valid JSON"),
+        ({"base_branch": "a..b", "release_step": "step.sh"}, "settings.json", "base_branch"),
+        # Review F-005: the check every other reader of the base applies (task_base.setting).
+        (
+            {"project_prefix": "SMP", "base_branch": "SMP_12", "release_step": "step.sh"},
+            "settings.json",
+            "shaped like a task branch",
+        ),
+        ({"project_prefix": "1x", "release_step": "step.sh"}, "settings.json", "project_prefix"),
+        ({"base_branch": SAMPLE_BASE, "release_step": "../step.sh"}, "settings.json", "release_step"),
+        ({"release_step": "step.sh"}, "settings.local.json", "release_step"),
     ],
 )
 def test_bad_settings_stop_the_release_with_exit_2(
@@ -383,13 +389,18 @@ def test_bad_settings_stop_the_release_with_exit_2(
     argv: list[str],
     content: Any,
     name: str,
+    what: str,
 ) -> None:
-    """AC-7, D10: ``bad project settings`` naming the file, before the pull."""
+    """AC-7, D10: ``bad project settings`` naming the file, before the pull; the stop every script prints, its
+    line on stderr too (review F-006)."""
     _project(tmp_path)
     path = write_settings(tmp_path, content, name)
     repo = FakeRepo()
     assert _run(monkeypatch, tmp_path, repo, argv) == 2
-    out = _out(capsys)
+    captured = capsys.readouterr()
+    out = json.loads(captured.out)
     assert out["error"] == "bad project settings"
     assert out["detail"].startswith(str(path))
+    assert what in out["detail"]
+    assert captured.err.startswith(f"error: bad project settings: {path}")
     assert repo.calls == []

@@ -48,6 +48,8 @@ from datetime import datetime
 from pathlib import Path
 
 import project_settings  # type: ignore[import-not-found]
+import task_base  # type: ignore[import-not-found]
+import task_names  # type: ignore[import-not-found]
 
 from utils import get_current_branch, get_main_worktree, output_json, run_gh, run_git
 
@@ -92,10 +94,13 @@ def determine_next_tag() -> str:
 def read_project(main_dir: Path) -> tuple[str, Path]:
     """The base and the release step the settings of the main checkout ``main_dir`` give.
 
-    Raises :class:`project_settings.SettingsError` when the tracked file
-    cannot give them, :class:`ReleaseError` when it names no release step.
+    The base is read as every script reads it (``task_base.setting``: not
+    shaped like one of the project's task branches, so the prefix is read
+    too). Raises :class:`project_settings.SettingsError` when the tracked
+    file cannot give them, :class:`ReleaseError` when it names no release
+    step.
     """
-    base = project_settings.base_branch(main_dir)
+    base = task_base.setting(main_dir, task_names.names(main=main_dir))
     step = project_settings.release_step(main_dir)
     if step is None:
         raise ReleaseError(
@@ -228,14 +233,9 @@ def main() -> int:
 
     try:
         base, step = read_project(get_main_worktree())
-    except project_settings.SettingsError as exc:
-        output_json({"error": "bad project settings", "detail": str(exc)})
-        return 2
-    except ReleaseError as exc:
-        output_json({"error": exc.error, "detail": exc.detail})
-        return 1
-    try:
         tag, head = prepare(base)
+    except project_settings.SettingsError as exc:
+        return task_names.stop(exc).code
     except ReleaseError as exc:
         output_json({"error": exc.error, "detail": exc.detail})
         return 1

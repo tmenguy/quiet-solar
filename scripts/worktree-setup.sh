@@ -458,10 +458,13 @@ fi
 
 # QS-579: the project's own worktree step, when the caller gives one. It runs
 # once, in the worktree, on a new or rebuilt worktree only (the early return
-# above keeps one already set up), before the HEAD check and the push: a
-# failure leaves the worktree without its own upstream, so the next setup rebuilds it
-# and runs the step again. Its output goes to stderr, which setup_task.py
-# shows on a failure, and keeps the lines it parses on stdout.
+# above keeps one already set up), before the HEAD check and the push. Its
+# output goes to stderr, which setup_task.py shows on a failure, and keeps the
+# lines it parses on stdout. A failure removes the worktree this run created,
+# whatever the step left in it, and keeps its branch (review F-001, F-002): the
+# early return would keep a worktree whose branch already tracks
+# origin/<branch>, and the cleanliness check would refuse one holding a file
+# the step wrote; the next setup creates it again and runs the step again.
 if [ -n "$STEP" ]; then
     echo "Running the project's worktree step: ${STEP}"
     set +e
@@ -469,6 +472,12 @@ if [ -n "$STEP" ]; then
     STEP_RC=$?
     set -e
     if [ "$STEP_RC" -ne 0 ]; then
+        if ! git -C "$MAIN_DIR" worktree remove --force "$WORKTREE_DIR" >&2; then
+            {
+                echo "Warning: could not remove the worktree ${WORKTREE_DIR}; remove it before the next setup:"
+                echo "  git worktree remove --force --force ${WORKTREE_DIR}"
+            } >&2
+        fi
         echo "Error: the project's worktree step failed (exit ${STEP_RC}): ${STEP}" >&2
         exit 1
     fi
