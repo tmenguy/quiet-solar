@@ -63,14 +63,15 @@ out) and the acceptance (how the user will tell that it works).
 [% else %]
 diagnoses or fixes. For a bug, the usual gaps are the symptom (what
 exactly goes wrong), expected against actual, and the evidence at hand
-(logs, entity history, a config).
+(logs, a config, the diagnostics that `docs/workflow/project-context.md`
+lists).
 [% endif %]
 
 [% block work %][% endblock %]
 [% if target != "factory" %]
 
 **Docs to maintain.** When the [[ "plan" if plan else "fix plan" ]] touches files under
-`custom_components/quiet_solar/`, run
+the product's paths ([[ "`" ~ product_paths | join("`, `") ~ "`" ]]), run
 `python scripts/qs/check_doc_drift.py --paths <those files>`. Each
 `stale:` line (with exit 1) names a doc under `docs/agents/` that
 describes one of them. Decide for each doc, in the story — the quality
@@ -255,7 +256,7 @@ writes into another's data or files included); a change in how the
 product or the pipeline runs; a departure from a written rule or
 convention; a known limitation kept rather than reworked; a scope or
 rollout choice (lanes, in-flight worktrees, existing installations); a
-policy that changes behaviour for the Home Assistant user or the
+policy that changes behaviour for the product's user or the
 developer, whatever its size (a cap, a retry count, a timeout, a
 default, a notification).
 [[ "Pick the situations where a different reading would change the code." if plan else "Cover the root cause, the fix plan and the red test." ]]

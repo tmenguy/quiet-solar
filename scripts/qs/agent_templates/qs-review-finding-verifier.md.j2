@@ -31,6 +31,9 @@ Your prompt names a folder and carries every reviewer's raw output,
 verbatim, labelled with the reviewer's agent name. Read every file of
 the folder:
 
+Read `docs/workflow/project-context.md` too: what the product is, and
+the hooks its framework calls (the `Leftover:` row below).
+
 - `round.json` — the round: its `mode` (`full`, `delta` or `check`), its
   `head` and the path of the `story`. Read the story: its `Contracts`,
   acceptance criteria and `Decisions` say what the PR must deliver.
@@ -78,7 +81,7 @@ the worktree.
      |---|---|---|
      | `Rule:` | the doc states the rule and the changed code breaks it | the doc does not say that, or the code does not do it — or the line is a routine suppression: a `# type: ignore[<code>]` or `# noqa: <code>` the repo already carries, with the same code, on the same kind of statement |
      | `Duplicates:` | the cited code does the job the new code re-implements, and could be called, extended or imported in its place | the new code needs a behaviour the cited one lacks |
-     | `Leftover:` | no user is left in the repo, its own tests aside | a user is left — code that the framework or a convention calls counts: Home Assistant platform and entity hooks, dunder methods, callbacks registered by name, pytest fixtures, script entry points |
+     | `Leftover:` | no user is left in the repo, its own tests aside | a user is left — code that the framework or a convention calls counts: the hooks the framework calls, as `docs/workflow/project-context.md` lists them, dunder methods, callbacks registered by name, pytest fixtures, script entry points |
      | `Simpler:` | the named form does the same job, and what the finding calls needless is | it changes a behaviour, or the complexity is needed |
      | `Cheaper:` | the work is repeated or run in series as the finding says, and the alternative gives the same result; heavy work sits on the named start-up or hot path and the alternative moves it off without changing the result; a closure holds the named object for the lifetime of the long-lived one | the work is not repeated, or the alternative changes the result — or operations to run in parallel share state, an order or their error handling, or reach the same device or API |
      | `Deeper fix:` | the cause, or the shared mechanism, is where the finding says | it is not there, or the story states the cause or the fix plan |
@@ -203,11 +206,11 @@ Example:
 
 ```json
 {"mode": "verified",
- "checks": [{"ref": "F-001", "status": "RESOLVED", "evidence": "charger.py:2480"}],
+ "checks": [{"ref": "F-001", "status": "RESOLVED", "evidence": "parser.py:120"}],
  "findings": [{"key": "C-1", "source": "qs-review-edge-case-hunter",
-               "severity": "must-fix", "where": "charger.py:2471", "title": "...",
-               "verdict": "CONFIRMED", "evidence": "charger.py:2471",
-               "reproduces_when": "stopped car, phases 1 and 3, reset pass",
+               "severity": "must-fix", "where": "parser.py:111", "title": "...",
+               "verdict": "CONFIRMED", "evidence": "parser.py:111",
+               "reproduces_when": "an empty input file, read twice",
                "graded": "must-fix", "needs_user": false,
                "relation": {"kind": "NEW", "ref": null}, "note": null}],
  "dropped": []}

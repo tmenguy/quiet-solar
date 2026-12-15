@@ -31,7 +31,8 @@ Every task name comes from ``task_names.py``; a template never writes the
 prefix: it uses ``[[ project_prefix ]]`` and the ``*_form`` placeholders.
 Nor does it write the base branch (QS-540): ``[[ base_branch ]]`` is the
 task's base — its issue's ``base:`` label, else the project's setting —
-and ``[[ base_ref ]]`` its ``origin/<base>``.
+and ``[[ base_ref ]]`` its ``origin/<base>``. Nor does it write a product
+path (QS-581): ``[[ product_paths ]]`` is ``targets.py``'s product list.
 The variables are listed in ``docs/workflow/agent-templates.md``.
 
 The CLI exits 0 on success, 1 on a render error (``error: …`` on
@@ -272,6 +273,8 @@ def build_render_context(
         # QS-540: the task's base branch, and its remote-tracking ref.
         "base_branch": base,
         "base_ref": f"origin/{base}",
+        # QS-581: the product's path prefixes, read at the render (a test that patches the list renders its own).
+        "product_paths": list(targets._PRODUCT_PREFIXES),
         "model": model,
         "facts_state": facts_state,
         # QS-466: the word of a phase in session titles and setup's question.

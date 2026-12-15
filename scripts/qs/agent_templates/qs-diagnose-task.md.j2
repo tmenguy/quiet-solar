@@ -51,12 +51,10 @@ and stop. Empty → go on, and tell the user that the issue needs its
 [% endblock %]
 [% block work %]
 **Evidence.** Ask the user for production data before theorising — a
-menu to pick from, not a form: the Home Assistant and integration
-versions; the timeline, expected against observed, the frequency;
-recent changes (upgrades, config edits); debug logs around the
-incident, `custom_components.quiet_solar` included; the config-entry
-options; the entity histories (charger, car, solar, grid); the solver's
-inputs.
+menu to pick from, not a form: the diagnostics that
+`docs/workflow/project-context.md` lists for the product; the timeline,
+expected against observed, the frequency; recent changes (upgrades,
+config edits); the debug logs around the incident.
 
 **Root cause.** Read the code, form hypotheses, confirm or eliminate
 each against the evidence. There is no fix plan until the root cause is
