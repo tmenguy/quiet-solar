@@ -1,0 +1,438 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "763666907777c4e0c5d1417ee781ad1d198e158a",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/quality_gate.py",
+      "title": "[discuss] --after-merge's refused-copy line drops the [adopt-testmon] tag the finish wrote today (Contract C-3: the same texts)",
+      "note": "The old finish took why from the last line of the --adopt-testmon subprocess, '[adopt-testmon] .testmondata left as it was: ...' (diff.patch:1963, emitted at quality_gate.py:3015). The in-process _adopt() now gives the text without the tag, so the Contract's 'the same texts the finish writes today' is not met. The user picks one: put the '[adopt-testmon] ' tag back in the why at :3088 and update TestAfterMerge, or amend Contract C-3 / AC-9 to accept the new text. No program reads this line.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/quality_gate.py:3088",
+      "reproduces_when": "finish after a merge where main's tree equals the worktree's and the copy is refused (a seed running on main, or the seed lock held)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix (recommended)"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/change_set.py:61",
+      "title": "change_set.run/_decode/emit duplicate the gate's _run/_decode_maybe/_emit",
+      "note": "Duplicates: change_set.run (:61), _decode (:82) and emit (:88) copy the gate's _run (quality_gate.py:153: timeout gives 124 and keeps the partial output, a missing executable gives 127, UTF-8 with replacement), _decode_maybe (:208) and _emit (:217). The gate already imports change_set (:110), and D10 allows that direction. Give change_set.run an optional cwd, make the gate's _run/_emit delegate to change_set.run/emit, and drop the bridge at tests/test_quality_gate.py:115.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/quality_gate.py:153",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_quality_gate.py:38",
+      "title": "_GATE_HARNESS_MODULES restates the harness modules _GATE_SOURCES already lists",
+      "note": "Duplicates: _GATE_HARNESS_MODULES (tests/test_quality_gate.py:38-46) lists the same seven harness modules again. They are the scripts/qs entries of quality_gate._GATE_SOURCES (:1418-1431), which test_the_gate_sources_hold_the_harness_modules_the_gate_imports (:5578) already keeps in step with the gate's imports. _copy_gate can copy the scripts/qs/ entries of _GATE_SOURCES; the extra ci_reconcile_shards.py is harmless to copy.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/quality_gate.py:1418",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_quality_gate.py:67",
+      "title": "Leftover: _labels_isolated and the change_set memo resets guard code no remaining gate test reaches",
+      "note": "Leftover: the autouse fixture runs, but what it patches cannot be reached. _gate_base_isolated pins change_set.gate_base to 'main' (:114), and TestGateBaseConsumers pins it to 'integration' (:5612). The gate calls only gate_base, base_ladder and paths (quality_gate.py:1161-1278, 2388), so no test in the file reaches task_issue, issue_labels, LABEL_CACHE_FILE, _GATE_BASE or _LABELS. The one test that cares, at :3082, patches task_issue and issue_labels itself. The tests that did reach them moved to tests/qs (D13). Remove _labels_isolated (:66-74) and the two memo resets (:112-113).",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_quality_gate.py:114",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_change_set.py:118",
+      "title": "The repo fixture adds a third git-isolation scheme beside git_main and make_sample, without clearing GIT_DIR and friends",
+      "note": "Duplicates: tests/qs/conftest.py:289 git_main, with git_commit_all (:310), already builds a real repository under isolated git config: HOME/XDG set, no system config, GIT_CONFIG_GLOBAL/GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE/GIT_COMMON_DIR cleared. The new repo fixture (:117-136) writes its own GIT_CONFIG_GLOBAL file and leaves the GIT_* variables in place; the code it replaced only ran git config. Build repo on git_main: create the SAMPLE_BASE branch, commit with git_commit_all, then check out feature.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/conftest.py:289",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/finish_task.py:482",
+      "title": "A task branched before this merge runs its old finish, which finds no scripts/qs/quality_gate.py on main and skips the baseline refresh silently",
+      "note": "Raised to should-fix by the grid: real, but only for in-flight branches, a situation the story does not claim to handle. The effect fades without user action and loses no data: main's .testmondata stays at an old head, testmon over-selects, and the next finish with the new code refreshes it. The old _refresh_baseline returns early when that file is missing (diff.patch:1948-1950). The fix is a note in the PR body or the story for in-flight tasks: merge main before the finish.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/finish_task.py:482",
+      "reproduces_when": "a task branched from main before this PR merges, never merged with main since, is finished after it: its own old finish_task.py (run from the worktree, qs-finish-task.md.j2:53) looks for <main>/scripts/qs/quality_gate.py, which no longer exists, and returns",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/verify.py:88",
+      "title": "verify._run catches only FileNotFoundError: a non-executable command or a directory ends in a traceback",
+      "note": "Hypothetical: all four of quiet-solar's verify commands start with python and become sys.executable, so no real run hits a PermissionError or IsADirectoryError.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/verify.py:187",
+      "title": "--quick containment resolves the whole node id: a parametrize id with many .. segments is refused",
+      "note": "Hypothetical: no test id in the repository holds '..' segments in its parametrize part. The reviewer's own example, tests/x.py::t[../../../a], even resolves inside the tree.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "tests/test_quality_gate.py:7079",
+      "title": "The workflow tests moved into tests/test_quality_gate.py no longer run in the pre-commit run when a workflow changes",
+      "note": "Raised to must-fix because AC-8 ('quiet-solar's runs check what they check today') and the Contract ('every other mode ... unchanged') are not met. Before the PR, a .github/ path is factory and non-Python, so _harness_selection (:1739-1740) returned 'all' and test_github_workflows.py ran with these tests. Now they live in tests/test_quality_gate.py. The testmon pass ignores that file (:2081), and _impacted_extra_test_paths adds it only for a _GATE_SOURCES path (:1487-1488), which .github/workflows/*.yml is not. The next slice edits exactly these workflows. Fix: also run _GATE_TESTS when a .github/workflows/ path changes.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/quality_gate.py:1487",
+      "reproduces_when": "a factory task (e.g. slice 2, #582) edits .github/workflows/pr-quality.yml in a way that breaks a CI_JOBS/CI_SPLITS/harness-call assertion, then runs python scripts/qs/verify.py --commit",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/quality_gate.py:1437",
+      "title": "The new text-reading guard tests/qs/test_verify_project.py is never selected by --impacted's harness run on a .py change",
+      "note": "test_verify_project reads files as text and imports only tests.qs._paths, so testmon never links it to a scripts/qs or tests/qs .py change. It is in neither _SCRIPT_GUARD_TESTS (:1437) nor _HARNESS_GUARD_TESTS (:1446). A .j2/.md change still selects 'all', and CI catches the rest. Add it to both lists.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_verify_project.py:50",
+      "reproduces_when": "a later task writes 'quality_gate' into a scripts/qs/*.py file (e.g. a docstring or hint), or 'import quality_gate' into a tests/qs module, and runs verify.py --commit: the harness selection is not 'all' and the guard does not run",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/verify.py:136",
+      "title": "The task's labels are read in two processes per pre-commit run (QS-540 D15: once per process, shared)",
+      "note": "Locally, a failed label read only skips the lane check (lane_check.py:50-52), so commit() still starts the gate as a subprocess (verify.py:140). That process's change_set.gate_base() calls issue_labels again with a fresh memo, and no cache was written because only a valid declaration is cached (change_set.py:177). The result is a second gh call of up to 10 s and a second [base] warning. Nothing is lost and the effect ends when the network does; one fix is to pass the resolved base to the child process.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/change_set.py:177",
+      "reproduces_when": "verify.py --commit on a task branch with gh failing or timing out (half-dead network) and .lane_check_cache cold or past its 10-minute TTL",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "qs-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/quality_gate.py:2125",
+      "title": "[discuss] The gate's reseed hints name `python scripts/quality_gate.py --seed-testmon`, a command the agents are no longer allowed to run",
+      "note": "Lowered to nice-to-have as harmless: .claude/settings.json no longer allows the gate (:39-40 allow only verify.py), so an agent running the hint gets a permission prompt; the user is asked first and nothing is lost. The story's Design also chose that _SEED_TESTMON_CMD names the gate's new path. The user decides: keep the hint as it is, reword it as a step for the user only, or route the reseed through the contract (a verify entry or verify.py mode), which would add to Contracts.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/quality_gate.py:2125",
+      "reproduces_when": "verify.py --commit fails on uncovered changed lines (hint at :2144) or the main seed's harness run was red (:1832), and the agent runs the printed command",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
