@@ -105,7 +105,10 @@ import form, a test's internals (`rejected — implementation detail`). A
 behaviour, scope or a contract (a `Contracts` entry; in a diagnosis,
 the `Root cause`, the `Fix plan` or an `Acceptance` entry), in one
 batch; the planner settles any other fork itself, as a `Decisions` row
-marked `(planner's call)`, named among its debatable calls. After a
+marked `(planner's call)`, named among its debatable calls. The rule
+holds outside reviews too: at intake, while drafting and at FINALIZE, a
+choice that changes neither behaviour, scope nor a contract is the
+planner's call, named with its alternative, never asked. After a
 review its message holds the `discuss` questions, the debatable
 decisions it took with their alternative, one line of counts, and the
 rejected list, which the user may reopen. Once the `discuss` answers are
@@ -161,8 +164,11 @@ The planner asks the user at four moments, always as closed questions:
 at intake (only when the request is too vague to draft), the `discuss`
 batch after a review, the next-step question that ends a review (or
 offers one on a stable story), and the alignment check that opens
-FINALIZE, whose every question ends with `Don't care, follow the plan`. The
-procedure of each is in the planner prompts.
+FINALIZE, whose every question ends with `Don't care, follow the plan`. A
+choice that changes neither behaviour, scope nor a contract is asked at
+none of them: the alignment check lists the story's planner's calls
+without asking them, a durable one excepted. The procedure of each is in
+the planner prompts.
 
 ## Code reviewers (spawned by the implement agents' review loop)
 

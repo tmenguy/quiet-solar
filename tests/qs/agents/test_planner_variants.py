@@ -313,3 +313,40 @@ def test_the_check_needs_a_round(tmp_path: Path, labels: list[str]) -> None:
         assert "once a round has run" in check, stem
         advisory = collapsed(section(text, "### Advisory questions", "### Commit and hand off"))
         _in_order(advisory, ["changed at the alignment check after a round, run the check"])
+
+
+_MODE = {"qs-create-plan": "## DISCUSS", "qs-diagnose-task": "## DIAGNOSE"}
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_the_planner_settles_its_own_calls_at_every_moment(tmp_path: Path, labels: list[str]) -> None:
+    """QS-586 AC-1, AC-2, AC-3: a choice that changes neither behaviour, scope nor a contract is the planner's own
+    call at every moment, never asked; TRIAGE points to that rule; the alignment check lists the calls, asks none
+    of them but a durable one."""
+    for stem, text in _render(tmp_path, labels).items():
+        _in_order(text, ["**Asking the user.**", "**Your own calls.**", _MODE[stem]])
+        own = collapsed(section(text, "**Your own calls.**", _MODE[stem]))
+        for fragment in (
+            f"changes neither behaviour, scope nor {_CONTRACT[stem]}",
+            "at intake, while drafting, after a review and at FINALIZE",
+            "without asking",
+            "`(planner's call)`",
+            "the alternative you rejected",
+            "A durable decision is still asked at the alignment check",
+        ):
+            assert fragment in own, (stem, fragment)
+        triage = collapsed(section(text, "## TRIAGE", "## FINALIZE"))
+        for fragment in (
+            f"changes behaviour, scope or {_CONTRACT[stem]}",
+            "`(planner's call)`",
+            "**Your own calls.**",
+        ):
+            assert fragment in triage, (stem, fragment)
+        ask = collapsed(section(text, "**What to ask.**", "**The question.**"))
+        for fragment in (
+            "The text of the first question lists each `(planner's call)` row",
+            "with no question of its own",
+            "No question asks a planner's call, except a durable one",
+            "A reopened call has its row rewritten in place, marked as the user's choice",
+        ):
+            assert fragment in ask, (stem, fragment)

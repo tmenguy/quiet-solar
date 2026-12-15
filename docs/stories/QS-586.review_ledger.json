@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "4811438c2b3d0a2660ec1d4917af8109d4fa9f45",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:271-275",
+      "title": "A reopened planner's call has no rule for its existing row",
+      "note": "The gap in the text is real. Lines 271-275 let the user reopen a planner's call (story D4), and lines 315-316 only say 'update the story, add its Decisions row'. Nothing tells the planner to rewrite the reopened row in place or drop its `(planner's call)` marker, and qs-plan-scope-guardian.md.j2:45-48 treats a row with that marker as not the user's. Whether a planner would really add a second row cannot be proven by reading: 'update the story' points to an in-place edit, and this PR's own D1 was rewritten in place as 'User's choice'. So the verdict is PLAUSIBLE, at should-fix. It is not grave: the user's answer is recorded either way. The fix is one clause: a reopened call has its row rewritten in place, marked as the user's choice.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:315-316",
+      "reproduces_when": "at the alignment check the first question lists 'D2 — ...' as a planner's call, the user reopens it in a free answer ('no, use the public accessor'), and the planner follows 'update the story, add its `Decisions` row with the reason' literally: it adds a new row and leaves D2 as it is, still marked `(planner's call)`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:271-275",
+      "title": "A durable planner's call is both listed without a question and asked",
+      "note": "The wording is ambiguous: 'lists each (planner's call) row ... with no question of its own' against 'except a durable one, asked like every durable decision'. It is harmless: on either reading the user is asked the durable decision before the story ships, and nothing is lost. A word such as 'listed, and asked too when durable' would settle it.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:271-275",
+      "reproduces_when": "a `Decisions` row is marked both `(planner's call)` and `(durable → <doc>)`, which story D3 expects to happen",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:271-275",
+      "title": "Hypothetical: a call settled during the alignment check misses the list",
+      "note": "Hypothetical: during the alignment check, a decision comes from the user's answer (lines 315-316), so it is the user's choice and not a planner's call. No real run settles a new planner's call after the first question.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory",
+  "closed": {
+    "round": 1,
+    "note": null,
+    "decision": "fixed"
+  }
+}
