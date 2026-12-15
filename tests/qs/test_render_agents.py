@@ -749,7 +749,7 @@ _RAW_PYTEST_RULE = (
     ],
 )
 def test_implement_prompts_fit_their_line_budget(tmp_path: Path, labels: list[str]) -> None:
-    """An implement prompt is read whole at every session: 500 lines at most, whatever the lane.
+    """An implement prompt is read whole at every session: 520 lines at most, whatever the lane (QS-596 AC-7).
 
     QS-569 AC-6: each one also says raw `pytest` is for one test, by its node id.
     """
@@ -757,7 +757,7 @@ def test_implement_prompts_fit_their_line_budget(tmp_path: Path, labels: list[st
     for stem in ("qs-implement-task", "qs-implement-setup-task"):
         text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
         count = len(text.splitlines())
-        assert count <= 500, f"{stem}: {count} lines"
+        assert count <= 520, f"{stem}: {count} lines"
         assert _RAW_PYTEST_RULE in " ".join(text.split()), stem
 
 

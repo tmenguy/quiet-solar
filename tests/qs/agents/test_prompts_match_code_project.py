@@ -91,6 +91,7 @@ def test_the_session_resets_its_shell_before_the_close() -> None:
     reset = " ".join(finish_task.SHELL_RESET.split())
     for name, text in _close_askers().items():
         assert reset in text, name
-        assert text.index(reset) < text.index("Close this session?"), name
+        # The ask is the last mention: QS-596's routine-question list names it earlier.
+        assert text.index(reset) < text.rindex("Close this session?"), name
         for retry in ("run `close_session` again", "run it again, unchanged", "twice if the first Bash command"):
             assert retry not in text, (name, retry)

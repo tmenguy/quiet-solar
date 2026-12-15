@@ -127,7 +127,8 @@ record and `.qs/explain/`.
 **Runs on**: the worktree.
 **Input**: the story.
 **Edit scope**: `implement-task` — the product's paths
-([project-rules.md](project-rules.md) "Lanes") and the story;
+([project-rules.md](project-rules.md) "Lanes"), the story and
+explanation pages under `.qs/explain/`;
 `implement-setup-task` — `scripts/`, `.claude/`,
 `.qs/`, `docs/`, `.github/`, the harness tests (`tests/qs/`,
 `tests/test_quality_gate.py`), top-level config and the story. The

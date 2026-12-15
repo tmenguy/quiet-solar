@@ -176,8 +176,9 @@ offers one on a stable story), and the alignment check that opens
 FINALIZE, whose every question ends with `Don't care, follow the plan`. A
 choice that changes neither behaviour, scope nor a contract is asked at
 none of them: the alignment check lists the story's planner's calls
-without asking them, a durable one excepted. The procedure of each is in
-the planner prompts.
+without asking them, a durable one excepted. Any question, at any of
+these moments, can be explained on request ([explaining.md](explaining.md)).
+The procedure of each is in the planner prompts.
 
 ## Code reviewers (spawned by the implement agents' review loop)
 
