@@ -13,9 +13,9 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
+import project_settings  # type: ignore[import-not-found]
 import project_traces  # type: ignore[import-not-found]
 import pytest
 
@@ -41,8 +41,7 @@ _IDENTIFIERS = ("home_model", "ha_model", "QSDataHandler", "const.py", "async_se
 
 
 def _installation_words() -> list[str]:
-    settings = json.loads((PROJECT_ROOT / ".qs" / "settings.json").read_text(encoding="utf-8"))
-    return [*settings["project_terms"], *_IDENTIFIERS]
+    return [*project_settings.project_terms(PROJECT_ROOT), *_IDENTIFIERS]
 
 
 def _words_in(out: Path) -> dict[str, list[str]]:

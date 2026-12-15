@@ -17,7 +17,6 @@ passes an explicit ``templates_dir``.
 
 from __future__ import annotations
 
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -42,6 +41,8 @@ import targets  # type: ignore[import-not-found]  # noqa: E402
 import task_names  # type: ignore[import-not-found]  # noqa: E402
 
 from tests.qs._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PREFIX, SAMPLE_PRODUCT  # noqa: E402
+from tests.qs.agents._rendered import section  # noqa: E402
+from tests.qs.agents.test_prompts_match_code import _STAGING_RE  # noqa: E402
 from tests.qs.test_task_names import leaked_prefixes  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -198,7 +199,8 @@ def test_every_context_carries_the_product_paths(tmp_path: Path, monkeypatch) ->
 def test_the_product_paths_are_read_at_the_render(tmp_path: Path) -> None:
     """QS-581 D3: read at call time, so a render under ``sample_product`` gives the sample's product first."""
     ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
-    assert ctx["product_paths"] == [f"{SAMPLE_PRODUCT}/", "docs/agents/", "docs/product/", "tests/"]
+    assert ctx["product_paths"][0] == f"{SAMPLE_PRODUCT}/"
+    assert ctx["product_paths"] == list(targets._PRODUCT_PREFIXES)
 
 
 _NAME_KEYS = (
@@ -844,10 +846,10 @@ def test_the_product_implement_agent_stages_and_edits_the_sample_product(tmp_pat
     """QS-581 AC-2: rendered for the sample, the product implement agent stages exactly the sample's product paths and
     the story directory, and its edit scope names each product path."""
     text = (_render_real(tmp_path, bound=False) / ".claude" / "agents" / "qs-implement-task.md").read_text()
-    staged = re.findall(r"^git add (.*?) ':\(exclude\)", text, re.MULTILINE)
-    product = [f"{SAMPLE_PRODUCT}/", "docs/agents/", "docs/product/", "tests/"]
-    assert staged == [" ".join([*product, "docs/stories/"])]
-    scope = text[text.index("**Edit scope.**") : text.index("**Docs.**")]
+    product = list(targets._PRODUCT_PREFIXES)
+    assert product[0] == f"{SAMPLE_PRODUCT}/"
+    assert _STAGING_RE.findall(text) == [" ".join([*product, "docs/stories/"])]
+    scope = section(text, "**Edit scope.**", "**Docs.**")
     assert [path for path in product if f"`{path}`" not in scope] == []
 
 
