@@ -627,9 +627,9 @@ def _stream_pytest(
 # QS-547: the harness's tests, `tests/qs`, run in their own pytest invocation,
 # which never loads the product conftest (`tests/conftest.py`): pytest loads a
 # conftest only from `--confcutdir` down. Every product invocation ignores them.
-_HARNESS_TESTS = "tests/qs"
+_HARNESS_TESTS = gate_helpers.HARNESS_TESTS
 _HARNESS_IGNORE = f"--ignore={_HARNESS_TESTS}"
-_HARNESS_CONFCUTDIR = f"--confcutdir={_HARNESS_TESTS}"
+_HARNESS_CONFCUTDIR = gate_helpers.HARNESS_CONFCUTDIR
 # QS-569 D7: the failing ids are printed above the hint; it names no command for the whole directory.
 _HARNESS_HINT = (
     "the harness tests run without the product conftest; rerun the failing ones: "

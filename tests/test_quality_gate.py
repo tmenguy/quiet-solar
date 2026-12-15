@@ -5880,6 +5880,12 @@ class TestHarnessCiJob:
         # D5: the environment the gate received — not the suite's `TZ` and `COVERAGE_CORE`.
         assert [env for name, _, env in steps.calls if name == "harness"] == [None]
 
+    def test_the_harness_path_and_flag_are_the_harness_modules(self) -> None:
+        """QS-582 review F-001: one definition, in `gate_helpers`, shared with `verify.py`."""
+        assert quality_gate._HARNESS_TESTS is quality_gate.gate_helpers.HARNESS_TESTS
+        assert quality_gate._HARNESS_CONFCUTDIR is quality_gate.gate_helpers.HARNESS_CONFCUTDIR
+        assert '"tests/qs"' not in Path(quality_gate.__file__).read_text(encoding="utf-8")
+
     def test_harness_is_not_a_ci_job(self) -> None:
         assert quality_gate.CI_JOBS == ("lint", "typecheck", "shard", "aggregate")
         assert not hasattr(quality_gate, "ci_harness")

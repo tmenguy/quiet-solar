@@ -64,6 +64,7 @@ import sys
 from pathlib import Path
 
 import change_set  # type: ignore[import-not-found]
+import gate_helpers  # type: ignore[import-not-found]
 import lane_check  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 
@@ -73,8 +74,8 @@ CHECKER = HARNESS_DIR / "check_doc_drift.py"
 
 
 # The harness's tests run without the project's conftest: pytest loads one only from `--confcutdir` down.
-HARNESS_TESTS = "tests/qs"
-HARNESS_CONFCUTDIR = f"--confcutdir={HARNESS_TESTS}"
+HARNESS_TESTS = gate_helpers.HARNESS_TESTS
+HARNESS_CONFCUTDIR = gate_helpers.HARNESS_CONFCUTDIR
 HARNESS_RERUN = (
     "[harness] rerun the failing ones: python scripts/qs/verify.py --quick <their node ids>; "
     f"debug one: pytest <node id> {HARNESS_CONFCUTDIR}"

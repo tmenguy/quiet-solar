@@ -462,3 +462,14 @@ def test_harness_tests_are_in_the_manual() -> None:
     import verify  # type: ignore[import-not-found]
 
     assert "--harness-tests" in (verify.__doc__ or "")
+
+
+def test_the_harness_tests_path_and_flag_have_one_definition() -> None:
+    """QS-582 review F-001: verify.py takes them from gate_helpers, which the project's gate imports too."""
+    import gate_helpers  # type: ignore[import-not-found]
+    import verify  # type: ignore[import-not-found]
+
+    assert (verify.HARNESS_TESTS, verify.HARNESS_CONFCUTDIR) == ("tests/qs", "--confcutdir=tests/qs")
+    assert verify.HARNESS_TESTS is gate_helpers.HARNESS_TESTS
+    assert verify.HARNESS_CONFCUTDIR is gate_helpers.HARNESS_CONFCUTDIR
+    assert '"tests/qs"' not in (HARNESS_SCRIPTS / "verify.py").read_text(encoding="utf-8")
