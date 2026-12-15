@@ -347,5 +347,6 @@ def test_the_planner_settles_its_own_calls_at_every_moment(tmp_path: Path, label
             "The text of the first question lists each `(planner's call)` row",
             "with no question of its own",
             "No question asks a planner's call, except a durable one",
+            "A reopened call has its row rewritten in place, marked as the user's choice",
         ):
             assert fragment in ask, (stem, fragment)

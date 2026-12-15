@@ -271,7 +271,9 @@ default, a notification).
 The text of the first question lists each `(planner's call)` row of the
 story's `Decisions` in one line, its ID with its phrase, with no
 question of its own (the question tool hides the message above it); the
-user may reopen one in a free answer. No question asks a planner's call,
+user may reopen one in a free answer. A reopened call has its row
+rewritten in place, marked as the user's choice: no second row, no
+`(planner's call)` left on it. No question asks a planner's call,
 except a durable one, asked like every durable decision.
 Group related points into one question. A question never turns on code
 details (file names, symbols, wording) nor on the order of the story's
