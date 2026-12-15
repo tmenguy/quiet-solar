@@ -161,10 +161,13 @@ workflow of the harness names the project's gate:
   (`verify.py --full`). It passes before a merge. Locally, run it only
   when the user asks.
 
-The lane check, doc drift and CI's run of the harness tests
-(`verify.py --harness-tests`, in the harness's workflow) are the
-harness's; everything else — lint, types, tests, coverage — is the
-project's
+The lane check, doc drift and every run of the harness tests
+(`verify.py --harness-tests`: all of them, measured, in the harness's
+workflow and the project's full run; the paths of a quick run; the
+change set's tests in the pre-commit run) are the harness's: the
+project's gate hands its harness test paths and its change-set run to
+`verify.py`. Everything else — lint, types, the project's tests and
+their coverage — is the project's
 ([quality-gate.md](quality-gate.md), "The contract").
 
 When a run fails, fix the code or the tests; do not run the full gate

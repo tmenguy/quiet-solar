@@ -216,6 +216,8 @@ custom_components/*
 # QS-589: the harness's environment (a directory in the main checkout, a link in a
 # worktree), built by scripts/qs/harness_env.py --setup.
 .qs/venv
+# QS-590: the coverage data of the harness tests' full run (scripts/qs/coverage.ini).
+.qs/coverage/
 
 # pytest-homeassistant (HA 2026.12+): the HA config dir of the test runs —
 # test outputs only (.npy histories, www/, blueprints/).

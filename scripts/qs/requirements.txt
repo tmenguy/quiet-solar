@@ -9,6 +9,10 @@ pyyaml==6.0.3
 
 # Tests: tests/qs, in their own pytest run (verify.py --harness-tests). The
 # root pytest.ini passes --cov-report, which pytest refuses without pytest-cov.
+# The full run measures scripts/qs with coverage's own settings
+# (scripts/qs/coverage.ini): its child processes through `patch = subprocess`,
+# which needs coverage 7.10 or later.
 pytest==9.2.0
 pytest-xdist==3.8.0
 pytest-cov==7.1.0
+coverage==7.18.0

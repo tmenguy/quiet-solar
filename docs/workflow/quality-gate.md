@@ -27,13 +27,15 @@ from the tree it checks, and the harness's own checks:
 | `--full` | the command `full` | the user, or an agent on the user's request; the release workflow |
 | `--after-merge <worktree>` | the command `after_merge`, the worktree appended; nothing when the project has none | `finish_task.py`, in the main checkout after a merge |
 | `--lane-check`, `--doc-drift` | one harness check alone, on the committed change set | CI's `Lane Check` job |
-| `--harness-tests` | the harness's tests, all of `tests/qs`, in their own pytest run, on the harness's environment; the harness's own command, no setting | CI's `Harness tests` job; a project's full run may call it |
+| `--harness-tests` | the harness's tests, all of `tests/qs`, measured and held to their coverage floor, in their own pytest run, on the harness's environment; the harness's own command, no setting | CI's `Harness tests` job; a project's full run may call it |
+| `--harness-tests <paths>` | the named test paths, each inside `tests/qs`, in that run, not measured | a project's quick run, for its `tests/qs` paths |
+| `--harness-tests --changed` | the harness tests the change set calls for, in that run, not measured | a project's pre-commit run |
 
 Where each check lives:
 
 | The harness's (`scripts/qs/`) | The project's (its gate, behind the contract) |
 |---|---|
-| the lane check (`lane_check.py`) and doc drift (`check_doc_drift.py`), run by `verify.py`; CI's run of the harness tests (`verify.py --harness-tests`); the gate's base, the base ladder and the change set (`change_set.py`); the ratchet and the guards, which are harness tests | lint, types, the suites at 100 % coverage, testmon, diff-cover, the CI shards, the testmon baseline after a merge, and, for now, the local runs of the harness tests (`tests/qs`) |
+| the lane check (`lane_check.py`) and doc drift (`check_doc_drift.py`), run by `verify.py`; every run of the harness tests, their selection (`harness_select.py`) and their coverage (`verify.py --harness-tests`); the gate's base, the base ladder and the change set (`change_set.py`); the ratchet and the guards, which are harness tests | lint, types, the suites at 100 % coverage, testmon, diff-cover, the CI shards, the testmon baseline after a merge; the gate hands its `tests/qs` paths and its change-set run to `verify.py --harness-tests` |
 
 The dependency goes one way: the project's gate may import the
 harness's modules (`change_set.py` gives it its change set and its diff
@@ -74,7 +76,7 @@ the project's environment is the project's.
   machine, and in a worktree made before the environment existed.
 - **What runs on it** — the hooks of `.claude/settings.json` (the archive
   guard, [harness.md](harness.md)); the doc-drift checker and the
-  harness tests' run that `verify.py` starts; the finish's render of
+  harness tests' runs that `verify.py` starts; the finish's render of
   main's agents and its `verify.py --after-merge`, on the main checkout's
   environment. Every other script of `scripts/qs/` uses the standard
   library only and runs on the `python` the agent calls.
@@ -150,172 +152,83 @@ product invocation of the gate and CI passes `--ignore=tests/qs`, and so
 does `pytest.ini`'s `addopts`, so a bare `pytest` or `pytest tests/`
 never collects them under the product conftest. A relative `--ignore`
 resolves against the working directory: it holds from the repository
-root only (`cd tests && pytest` still collects them). The plugins the
-project's environment installs (their entry points) still load in the
-harness run: `--confcutdir` removes the conftest only. Locally they are
-the project's, until the harness owns its local runs; in the harness's
-own run, those of the harness's environment.
+root only (`cd tests && pytest` still collects them). The plugins of the
+interpreter's environment (their entry points) still load in the harness
+run: `--confcutdir` removes the conftest only. Every harness run is on
+the harness's environment, so those are the harness's own plugins.
 
-- **Their own run** — `verify.py --harness-tests` runs
-  `<python> -m pytest tests/qs --confcutdir=tests/qs -n auto` from the
-  root of the tree, `<python>` being the tree's harness interpreter, with
-  the environment variables it received; its exit code is pytest's, and a failure ends
-  on the line that says how to rerun the failing ones
+- **Their runs** — `verify.py --harness-tests` is every run of them, from
+  the root of the tree, on the tree's harness interpreter, with the
+  environment variables it received: `<python> -m pytest <paths>
+  --confcutdir=tests/qs -n auto`. Its exit code is pytest's, and a failed
+  run ends on the line that says how to rerun the failing ones
   (`verify.py --quick <their node ids>`) and debug one
   (`pytest <node id> --confcutdir=tests/qs`). It reads no setting: the
-  harness owns its tests' run (QS-582 D4). CI's `Harness tests` job runs
-  it on every PR ("CI" below); a project's full run may call it too.
+  harness owns its tests' runs (QS-582 D4, QS-590). Three selections:
+  - no path — all of `tests/qs`, measured ("The measured run" below):
+    CI's `Harness tests` job ("CI" below), and a project's full run;
+  - `<paths>` — the named test files, directories or node ids, each
+    inside `tests/qs` by its resolved location (anything else: usage
+    error, exit 2), not measured: a project's quick run hands its
+    `tests/qs` paths over;
+  - `--changed` — the tests the change set calls for (below), not
+    measured: a project's pre-commit run hands it over. Its first line
+    says what it runs and why: `[harness] SKIP (…)`, exit 0, on a change
+    set the tests do not read; `[harness] running all of tests/qs (…)`;
+    or `[harness] running <modules> (…)`.
+- **The selection** — `scripts/qs/harness_select.py`, static, with no
+  testmon (QS-590 D2): it reads `scripts/qs` and `tests/qs` with `ast`.
+  - nothing — a known change set with no factory or `unknown` path, no
+    code doc and no `tests/__init__.py`, or whose selection is empty (a
+    factory Python file outside `scripts/qs` and `tests/qs` selects no
+    module);
+  - all of `tests/qs` — an unknown change set; a non-Python factory path
+    or a code doc (the tests read them as text); a changed
+    `tests/__init__.py`, which every harness run imports; a selection
+    that holds at least half of the `test_*.py` modules;
+  - else the modules: for a changed `scripts/qs` module, the guards that
+    read every script as text and the closure — the scripts the module
+    reaches (the ones that import it or run it, directly or not), then
+    each test module that names one in a string, imports one in code a
+    child process runs, or imports one in its own code (a helper, a
+    `conftest.py` or a package `__init__.py` that does passes it on);
+    for a changed `tests/qs` module, itself when it is a test module,
+    the test modules that import it through the helpers when it is a
+    helper, the test modules below its directory when it is a
+    `conftest.py` or a package `__init__.py`, and the guards that read
+    every test module as text; for any changed `.py` of either, the
+    ratchet (below).
+
+  A script loaded by a name built at run time, or by `python -m`, is not
+  seen: CI runs every harness test on every PR, and the finish merges
+  only on a green run.
+- **The measured run** — with no path, the run measures `scripts/qs`,
+  child processes included (coverage's `[run] patch = subprocess`), with
+  the settings of `scripts/qs/coverage.ini`; its data goes under
+  `.qs/coverage/`, which git ignores, apart from a project's own
+  coverage data. After a green run, `verify.py` reads the total at four
+  decimals, rounds it down to two, and holds it to the floor
+  `[harness] floor` of that file, which neither coverage nor pytest-cov
+  reads (no `fail_under` is set): below the floor, the run fails,
+  `[harness] FAIL (coverage of scripts/qs <figure> % is below the floor <floor> %)`;
+  more than 0.5 point above it, the run fails too and names the floor to
+  set; in between, one line
+  `[harness] coverage of scripts/qs: <figure> % (floor <floor> %)`. A
+  red pytest run keeps its code and checks no floor. A floor that cannot
+  be read is a usage error, exit 2, before any run.
+- **Raising the floor** — when the run names a value, set
+  `floor = <value>` in `scripts/qs/coverage.ini`, in the PR that raised
+  the figure. The floor is the lower of the figures the local run and
+  CI's job print, since both must pass: the 0.5 point band holds the
+  difference between platforms. A line covered only on some runs can
+  drop the figure below a floor set at the measurement: lower the floor
+  by hand, its reason in the commit message. The floor follows the
+  figure: 100 % is not a goal of its own (QS-590 D3).
 - **One test, to debug it** — raw `pytest` takes one node id only, and
   under `tests/qs` it needs `--confcutdir=tests/qs`, or the product
   conftest loads and
   `test_project_check_guard.py::test_the_product_conftest_is_not_loaded`
   fails. `--ignore` does not apply to a path named on the command line.
-- **Their local runs** — on a `tests/qs` path given to the quick run, and
-  in the pre-commit run, are the project's gate's for now: the project's
-  page describes them.
-
-**`project_check`.** A test that reads this installation of the harness
-— a file of the real repository outside `scripts/qs/`,
-`scripts/worktree-setup.sh` and `tests/qs/` (`.claude/`, `docs/`,
-`.github/`, `CLAUDE.md`, `pytest.ini`, the shipped `.qs/settings.json`,
-the real checkout's git directory) — carries the marker `project_check`,
-as a module-level `pytestmark`. A test that reads the harness's code, or
-renders the templates itself, is a harness test and stays unmarked. A
-module that mixes both is split: its installation tests live in a
-`<module>_project.py` sibling, which may import from its unmarked twin,
-never the reverse. The marker selects the tests that read this
-installation; they run with the rest of the harness tests.
-
-`tests/qs/_paths.py` is the one module under `tests/qs` that computes
-the repository root: `HARNESS_SCRIPTS`, `AGENT_TEMPLATES`,
-`WORKTREE_SETUP` and `HARNESS_TESTS` (the harness's code and tests),
-`harness_relative()`, and `PROJECT_ROOT` (this installation). The guard
-`tests/qs/test_project_check_guard.py` reads every other module with
-`ast` and fails on a bare `__file__`; an import of `_paths` in another
-form than `from tests.qs._paths import <names>` (a `*` included);
-`PROJECT_ROOT` in a
-helper or in an unmarked module, or `project_check` set anywhere but as a
-module-level `pytestmark`; in an unmarked module, a `_paths` name under a
-`cwd=` or after `"-C"`, a `.parent`/`.parents`, a `/ ".."`, a
-`dirname()` or a `Path(…).parent` on a `_paths` name, and a read of
-`rootpath`, `rootdir`, `invocation_params`, `inipath`, `invocation_dir`,
-or the test's own file (`.path` or `.fspath` on `request`, `node` or
-`item`); a `_paths` name taken from
-another `tests/qs` module; and an unmarked module importing from a marked
-one.
-
-**The working directory.** The guard sees paths, not the working
-directory: an autouse fixture of `tests/qs/conftest.py` closes that
-route. Every test that is not marked `project_check` runs with its
-working directory set to a fresh empty directory from
-`tmp_path_factory` (not `tmp_path`), in no git repository, restored
-after the test; a test marked `project_check` keeps the invocation's.
-So a test with no explicit `cwd` (a subprocess, `git` without `-C`)
-reads no checkout: a test whose code finds its repository from the
-process's working directory moves into a sample first. The fixture has
-function scope: module code, collection, and fixtures of session,
-package, module or class scope run before it, in the invocation's
-working directory, which is the real repository in every gate run.
-
-Its limits:
-
-- A script run as a subprocess may find the repository from its own
-  location: that is the harness's own behaviour.
-- A longer expression built from a `_paths` name
-  (`HARNESS_SCRIPTS.resolve().parent`, `HARNESS_SCRIPTS / "a" / ".."`,
-  `(HARNESS_SCRIPTS / "x").parent.parent`), a reassignment
-  (`root = HARNESS_SCRIPTS`), `joinpath("..")`, `os.path.join(X, "..")`
-  or `Path(X, "..")`, a relative path read through the working
-  directory in module code or in a fixture wider than a function (in a
-  test it reads the fixture's empty directory), a `"-C"` passed as plain arguments to a wrapper, a root taken
-  from a harness module's `__file__` (`Path(task_names.__file__)`) or a
-  root a script exports (`verify.REPO_ROOT`).
-
-**The sample project.** What the harness code run in the pytest process
-sees by default is a sample project, `tests/qs/_sample.py`: prefix
-`SMP`, base `trunk`, product `src/sample/`. The conftest makes the
-in-process `task_names.names` answer the sample's names and
-`task_base.setting` answer `trunk`, with no file read and no git
-command; a test marked `real_task_names` or `real_task_base` reads the
-settings of the repository it is given instead. A test whose code needs
-a real repository builds one with `make_sample` or the `sample` fixture:
-a bare origin on `trunk`, its clone (the main checkout), the sample's
-settings tracked, and git isolated from the developer's configuration
-in the process environment too. `make_repo` (`tests/qs/_gitrepo.py`),
-the repository of the worktree-script tests, builds on it. A harness
-script a test runs as a subprocess reads the settings of the repository
-it runs in, so it runs in a sample (or a worktree of one), unless its
-subject is the settings themselves or it reads no project. Expected names come from `SAMPLE_NAMES`,
-so a script that writes the harness's default prefix or `main` where it
-should read the settings fails a test (the proof, below, shows it for
-the default prefix). The leak checks look for the
-sample's prefix and for the default prefix (`task_names.PROJECT_PREFIX`),
-through `leaked_prefixes` of `tests/qs/test_task_names.py`.
-
-One script hard-codes this installation's product: the product list
-of `targets.py`, which `check_doc_drift.py` reads. The rest of this
-installation's own work is its steps, named in its settings
-(`scripts/worktree-step.sh`, `scripts/release-step.py`;
-[settings.md](settings.md) "The project's steps"),
-outside the harness. A test of a script's logic over that list
-requests the `sample_product` fixture (`tests/qs/conftest.py`, not autouse), which
-gives the script the sample's product, `src/sample/`, until the test
-ends, and does nothing in a test marked `default_prefix_values`. A
-test that runs a script as a subprocess, which no patch reaches, reads
-the value from the script when it needs a product path. Outside the
-marked tests, no module of `tests/qs/` writes a product path or name.
-
-**`default_prefix_values`.** A test, a parametrize case or a module
-whose subject is a value the harness hard-codes for this installation,
-and that writes it as a literal, carries this marker: the harness's
-default prefix, a name that holds it (the session variable's
-exemption), or the product value above; and the tests of
-this installation's own steps (`tests/qs/test_project_steps_project.py`,
-which also carries `project_check`: it runs the real files). It goes on
-the function, on the case (`pytest.param(…, marks=…)`) or as a
-module-level `pytestmark`. Each product value keeps one marked test
-that runs the script's logic on the real value, unpatched. A test that only
-reads `task_names.PROJECT_PREFIX`, or a script's value, to compare
-with it or to look for its leak, stays unmarked.
-
-**The literal guard.** `tests/qs/test_literal_guard.py` keeps it so:
-it reads every `*.py` module under `tests/qs` line by line and fails,
-naming each `<path>:<line>`, on a line outside an exempt region that
-writes the default prefix (`task_names.PROJECT_PREFIX`, case-sensitive,
-where no ASCII letter or digit touches it) or one of the three product
-terms of its `_TERMS` (in any ASCII case, as the ratchet matches a
-term). A past-task reference `<prefix>-<digits>` that stands alone is
-history, and a harness environment variable — the prefix, `_`, an
-uppercase letter, then uppercase letters, digits or `_`, as a whole
-identifier (`<prefix>_SESSIONS_DIR` and the tests' fakes) — is no task
-name: both are taken out of the line first. The exempt regions are
-found with `ast`, in a test module (`test_*.py`) only: the whole module
-when its module-level `pytestmark` holds `default_prefix_values` or
-`project_check`; a function marked `default_prefix_values`, from its
-first decorator to its last line; a `pytest.param(…)` whose `marks=`
-holds it. A helper (`_*.py`, `conftest.py`, `__init__.py`) serves
-marked and unmarked tests alike, so nothing it declares exempts it:
-only the past-task references and the variables are allowed there. The
-ratchet cannot do this work: it counts the variables as traces and
-does not see the markers, so `tests/qs` never reaches 0 there and a
-marked test looks like an unmarked one. The guard module itself is
-marked `default_prefix_values` and writes each term once.
-
-**The proof.** `tests/qs/test_default_prefix_proof_project.py` shows
-that the tests catch the defect they exist for. For each of six parts —
-task names, setup, the worktree script, finish, the review ledger,
-sessions — it copies the harness (`scripts/qs/`,
-`scripts/worktree-setup.sh`, `tests/qs/`, this installation's
-`pytest.ini`, an empty `tests/__init__.py`) into a temporary directory,
-changes one script of the copy to write `task_names.PROJECT_PREFIX`
-where it reads the settings, and runs the part's test modules in a
-nested pytest that stops at the first failure (`-x`): at least one test
-must fail. That test then runs on an unchanged copy, where it must
-pass, so the failure comes from the change. A change whose anchor is no
-longer in the script fails the case, naming the anchor. The module is
-marked `project_check` (it copies `pytest.ini`), and the nested runs
-drop the gate's pytest options and coverage hooks from their
-environment. CI's `Harness tests` job runs it on every PR.
 
 ## CI
 
@@ -334,8 +247,9 @@ with the same command as a developer (QS-589).
   in reach — then `verify.py --doc-drift`, each check with `--branch`
   (CI's checkout is detached); its own job, the one that fetches the
   full history and holds `issues: read`;
-- `Harness tests`: the setup, then `verify.py --harness-tests`; its pip
-  cache is keyed on `scripts/qs/requirements.txt`.
+- `Harness tests`: the setup, then `verify.py --harness-tests`, the
+  measured run: it fails when the figure leaves its floor's band; its
+  pip cache is keyed on `scripts/qs/requirements.txt`.
 
 Its checks are not required by branch protection: they block through
 the finish, which merges a PR only once every check of the PR passed
@@ -381,7 +295,9 @@ a trace:
   default its own repository). It runs as the test
   `tests/qs/test_project_traces_project.py::test_the_pipeline_is_within_its_baseline`:
   in CI's `Harness tests` job, which blocks through the finish, and in
-  the project's local runs of the harness tests.
+  the harness's change-set run whenever a Python file of `scripts/qs`
+  or `tests/qs` changes (a non-Python file of the harness runs all of
+  `tests/qs`).
 - **Lowering** — `python scripts/qs/project_traces.py --lower` rewrites
   the baseline with today's counts (files at 0 drop out). It refuses,
   writing nothing and naming the cause, when a count would rise or a new
@@ -399,6 +315,6 @@ a trace:
 
 A harness test is debugged with raw `pytest` on one node id,
 `pytest <file>::<test> --confcutdir=tests/qs`: it shows the whole
-traceback. Anything wider goes through `verify.py` (`--quick`, or
-`--harness-tests` for all of `tests/qs`). The project's rule for its own
+traceback. Anything wider goes through `verify.py` (`--quick`,
+`--harness-tests <paths>`, or `--harness-tests` for all of `tests/qs`). The project's rule for its own
 tests is in its page.

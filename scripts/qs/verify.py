@@ -16,7 +16,8 @@ Usage::
     python scripts/qs/verify.py --after-merge WORKTREE
     python scripts/qs/verify.py --lane-check [--branch B]
     python scripts/qs/verify.py --doc-drift [--branch B]
-    python scripts/qs/verify.py --harness-tests
+    python scripts/qs/verify.py --harness-tests [PATH ...]
+    python scripts/qs/verify.py --harness-tests --changed
 
 Modes, exactly one per call:
 
@@ -36,12 +37,27 @@ Modes, exactly one per call:
 - ``--lane-check`` and ``--doc-drift`` — one harness check alone, on the
   committed change set, for CI; ``--branch`` names the task branch on CI's
   detached checkout.
-- ``--harness-tests`` — the harness's tests, all of ``tests/qs``, in their own
-  pytest run (``--confcutdir=tests/qs``: the project's conftest never loads),
-  with ``-n auto``, for CI's ``Harness tests`` job and the project's full run.
-  The harness's own command, not a setting of the project's, run with the
-  environment variables this script received; its exit code is pytest's, and a
-  failure ends on the line that says how to rerun the failing tests.
+- ``--harness-tests`` — the harness's tests in their own pytest run
+  (``--confcutdir=tests/qs``: the project's conftest never loads), with
+  ``-n auto``: every run of them, the harness's own command, not a setting of
+  the project's, run with the environment variables this script received.
+  Its exit code is pytest's, and a failed run ends on the line that says how
+  to rerun the failing tests. Three selections:
+
+  - no path: all of ``tests/qs``, measured — for CI's ``Harness tests`` job
+    and the project's full run. It measures ``scripts/qs``, child processes
+    included, with the settings of ``scripts/qs/coverage.ini``; after a green
+    run it reads the total, rounded down to two decimals, and holds it
+    between the floor ``[harness] floor`` of that file and 0.5 point above:
+    below, or further above (the floor is then raised by hand to the figure
+    the line names), exit 1. A floor that cannot be read: exit 2, before any
+    run;
+  - ``PATH…``: the named test files, directories or node ids, each inside
+    ``tests/qs``, not measured — the project's quick run hands them over;
+  - ``--changed``: the tests the change set calls for (``harness_select``),
+    not measured — the project's pre-commit run hands it over. Its first line
+    says what it runs and why; a change set the tests do not read runs
+    nothing (``SKIP``, exit 0).
 
 The doc-drift checker and the harness tests run on the tree's harness
 interpreter, ``<tree>/.qs/venv/bin/python`` (``harness_env.py``): with none,
@@ -64,15 +80,19 @@ bare interpreter.
 from __future__ import annotations
 
 import argparse
+import configparser
 import os
+import re
 import shlex
 import subprocess
 import sys
+from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from pathlib import Path
 
 import change_set  # type: ignore[import-not-found]
 import gate_helpers  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
+import harness_select  # type: ignore[import-not-found]
 import lane_check  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 
@@ -84,10 +104,14 @@ CHECKER = HARNESS_DIR / "check_doc_drift.py"
 # The harness's tests run without the project's conftest: pytest loads one only from `--confcutdir` down.
 HARNESS_TESTS = gate_helpers.HARNESS_TESTS
 HARNESS_CONFCUTDIR = gate_helpers.HARNESS_CONFCUTDIR
-HARNESS_RERUN = (
-    "[harness] rerun the failing ones: python scripts/qs/verify.py --quick <their node ids>; "
-    f"debug one: pytest <node id> {HARNESS_CONFCUTDIR}"
-)
+HARNESS_RERUN = f"[harness] {gate_helpers.HARNESS_RERUN_HINT}"
+# What the measured run measures, its settings and its floor (QS-590 D7), relative to the checked tree.
+HARNESS_CODE = "scripts/qs"
+COVERAGE_SETTINGS = f"{HARNESS_CODE}/coverage.ini"
+# How far above the floor the figure may go before the floor must be raised (QS-590 D4).
+FLOOR_BAND = Decimal("0.5")
+_CENTS = Decimal("0.01")
+_FLOOR_SHAPE = re.compile(r"\d{1,3}\.\d{2}")
 
 
 class _Stop(Exception):
@@ -189,20 +213,98 @@ def doc_drift(branch: str | None) -> int:
     return rc
 
 
-def harness_tests() -> int:
-    """``--harness-tests``: all of ``tests/qs`` in their own pytest run, on the tree's harness interpreter; pytest's
-    exit code, the rerun line on a failure."""
-    try:
-        python = harness_env.python(REPO_ROOT)
-    except harness_env.Missing as exc:
-        print(exc, file=sys.stderr)
-        return 2
-    cmd = [python, "-m", "pytest", HARNESS_TESTS, HARNESS_CONFCUTDIR, "-n", "auto"]
+def _harness_run(python: str, paths: list[str], *extra: str) -> int:
+    """One pytest run of the harness's tests on ``paths``: pytest's exit code, the rerun line on a failure."""
+    cmd = [python, "-m", "pytest", *paths, HARNESS_CONFCUTDIR, "-n", "auto", *extra]
     print(f"[harness] $ {shlex.join(cmd)}", flush=True)
     rc = subprocess.run(cmd, cwd=str(REPO_ROOT), check=False).returncode
     if rc:
         print(HARNESS_RERUN, flush=True)
     return rc
+
+
+def _floor() -> Decimal:
+    """The floor ``[harness] floor`` of the checked tree's coverage settings; :class:`_Stop` when it is not usable."""
+    path = REPO_ROOT / COVERAGE_SETTINGS
+    settings = configparser.ConfigParser()
+    try:
+        settings.read_string(path.read_text(encoding="utf-8"))
+    except (OSError, configparser.Error) as exc:
+        raise _Stop(f"{path}: the harness's coverage settings cannot be read ({exc})") from None
+    raw = settings.get("harness", "floor", fallback=None)
+    if raw is None:
+        raise _Stop(f"{path}: [harness] floor is not set: the coverage of {HARNESS_CODE} the full run holds")
+    if not _FLOOR_SHAPE.fullmatch(raw) or Decimal(raw) > 100:
+        raise _Stop(f"{path}: [harness] floor is not a percentage with two decimals: {raw!r}")
+    return Decimal(raw)
+
+
+def _figure(python: str) -> Decimal | str:
+    """The measured run's total, read at four decimals and rounded down to two; why not, when it cannot be read."""
+    cmd = [python, "-m", "coverage", "report", f"--rcfile={COVERAGE_SETTINGS}", "--format=total", "--precision=4"]
+    result = subprocess.run(
+        cmd, cwd=str(REPO_ROOT), capture_output=True, encoding="utf-8", errors="replace", check=False
+    )
+    text = result.stdout.strip()
+    if result.returncode:
+        return f"{shlex.join(cmd)} exited {result.returncode}: {result.stderr.strip() or text}"
+    try:
+        return Decimal(text).quantize(_CENTS, rounding=ROUND_DOWN)
+    except InvalidOperation:
+        return f"{shlex.join(cmd)} printed {text!r}"
+
+
+def _measured(python: str) -> int:
+    """All of ``tests/qs``, measured; after a green run, the figure held to its floor."""
+    floor = _floor()
+    rc = _harness_run(python, [HARNESS_TESTS], f"--cov={HARNESS_CODE}", f"--cov-config={COVERAGE_SETTINGS}")
+    if rc:
+        return rc
+    figure = _figure(python)
+    if isinstance(figure, str):
+        print(f"[harness] FAIL (the coverage total of {HARNESS_CODE} could not be read: {figure})", flush=True)
+        return 1
+    if figure < floor:
+        print(f"[harness] FAIL (coverage of {HARNESS_CODE} {figure} % is below the floor {floor} %)", flush=True)
+        return 1
+    if figure - floor > FLOOR_BAND:
+        print(
+            f"[harness] FAIL (coverage of {HARNESS_CODE} {figure} % is more than {FLOOR_BAND} point above the floor "
+            f"{floor} %: set floor = {figure} in {COVERAGE_SETTINGS})",
+            flush=True,
+        )
+        return 1
+    print(f"[harness] coverage of {HARNESS_CODE}: {figure} % (floor {floor} %)", flush=True)
+    return 0
+
+
+def _changed() -> list[str] | None:
+    """What the change set's run runs: the paths for pytest, or None when nothing; it prints why."""
+    selection = harness_select.select(change_set.paths(untracked=True), REPO_ROOT)
+    if selection.kind == harness_select.NONE:
+        print(f"[harness] SKIP ({selection.reason})", flush=True)
+        return None
+    if selection.kind == harness_select.ALL:
+        print(f"[harness] running all of {HARNESS_TESTS} ({selection.reason})", flush=True)
+        return [HARNESS_TESTS]
+    print(f"[harness] running {' '.join(selection.modules)} ({selection.reason})", flush=True)
+    return selection.modules
+
+
+def harness_tests(paths: list[str], changed: bool) -> int:
+    """``--harness-tests``: the harness's tests on the tree's harness interpreter — all of them measured, the named
+    ``paths``, or the change set's (``changed``); pytest's exit code, the rerun line on a failure."""
+    if changed:
+        selected = _changed()
+        if selected is None:
+            return 0
+        paths = selected
+    try:
+        python = harness_env.python(REPO_ROOT)
+    except harness_env.Missing as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    return _harness_run(python, paths) if paths else _measured(python)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -221,7 +323,16 @@ def _parser() -> argparse.ArgumentParser:
     modes.add_argument("--lane-check", action="store_true", help="The lane check alone (CI).")
     modes.add_argument("--doc-drift", action="store_true", help="The doc-drift check on the committed change set (CI).")
     modes.add_argument(
-        "--harness-tests", action="store_true", help="The harness's tests, all of tests/qs, in their own run (CI)."
+        "--harness-tests",
+        nargs="*",
+        metavar="PATH",
+        help=(
+            "The harness's tests in their own run: all of tests/qs, measured (CI, the full run); the named paths "
+            "inside tests/qs; or, with --changed, the tests the change set calls for."
+        ),
+    )
+    parser.add_argument(
+        "--changed", action="store_true", help="With --harness-tests and no path: the tests the change set calls for."
     )
     parser.add_argument(
         "--branch",
@@ -236,18 +347,25 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.branch is not None and not (args.lane_check or args.doc_drift):
         parser.error("--branch is only valid with --lane-check or --doc-drift")
+    if args.changed and (args.harness_tests is None or args.harness_tests):
+        parser.error("--changed is only valid with --harness-tests and no path")
     if args.quick:
         for raw in args.quick:
             # An empty path, an absolute one or one with `..` would make the project's runner test outside the tree.
             if not raw or not (REPO_ROOT / raw).resolve().is_relative_to(REPO_ROOT.resolve()):
                 parser.error(f"--quick paths must be inside the tree: {raw!r}")
+    for raw in args.harness_tests or []:
+        # Judged by the file a node id names, where it resolves: the harness's run loads no other conftest.
+        where = (REPO_ROOT / raw.partition("::")[0]).resolve()
+        if not raw or not where.is_relative_to((REPO_ROOT / HARNESS_TESTS).resolve()):
+            parser.error(f"--harness-tests paths must be inside {HARNESS_TESTS}: {raw!r}")
     if args.lane_check:
         return lane_check.run(args.branch)
     if args.doc_drift:
         return doc_drift(args.branch)
-    if args.harness_tests:
-        return harness_tests()
     try:
+        if args.harness_tests is not None:
+            return harness_tests(args.harness_tests, args.changed)
         if args.commit:
             return commit()
         if args.after_merge is not None:

@@ -7,7 +7,8 @@
 - :func:`failed_id_lines` reads the failing tests from pytest's output.
 - :data:`HARNESS_TESTS` and :data:`HARNESS_CONFCUTDIR`: where the harness's
   tests live, and the flag that keeps a project's conftest out of their
-  pytest run; ``verify.py --harness-tests`` and a project's gate use them.
+  pytest run; :data:`HARNESS_RERUN_HINT`: how to rerun and debug the failing
+  ones. ``verify.py --harness-tests`` and a project's gate use them.
 
 The harness's tests import them from here, never from a project's gate.
 Standard library only.
@@ -21,6 +22,11 @@ from pathlib import Path
 # The harness's tests, and their pytest run's cut-off: pytest loads a conftest only from `--confcutdir` down.
 HARNESS_TESTS = "tests/qs"
 HARNESS_CONFCUTDIR = f"--confcutdir={HARNESS_TESTS}"
+# The failing ids are printed above it; it names no command for the whole directory.
+HARNESS_RERUN_HINT = (
+    "rerun the failing ones: python scripts/qs/verify.py --quick <their node ids>; "
+    f"debug one: pytest <node id> {HARNESS_CONFCUTDIR}"
+)
 
 
 def import_base(node: ast.ImportFrom, module: Path, root: Path, package: str) -> tuple[Path, list[str]] | None:
