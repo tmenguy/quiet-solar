@@ -70,11 +70,11 @@ def assert_not_seeded(repo: Repo, wt: Path) -> None:
 
 def test_no_step_links_no_untracked_package(repo: Repo) -> None:
     """QS-579 AC-3 (review F-004): an untracked package of the main checkout's package directory is not linked
-    into the worktree without a step. The directory's name is read from ``check_doc_drift.py``, which hard-codes
-    this installation's (``sample_product`` not requested), never written here."""
-    import check_doc_drift  # type: ignore[import-not-found]  # scripts/qs is on sys.path through the autouse fixture
+    into the worktree without a step. The directory's name is read from ``targets.py``'s product list, the first
+    entry, which hard-codes this installation's (``sample_product`` not requested), never written here."""
+    import targets  # type: ignore[import-not-found]  # scripts/qs is on sys.path through the autouse fixture
 
-    packages = Path(check_doc_drift.TRACKED_PREFIX.split("/", 1)[0])
+    packages = Path(targets._PRODUCT_PREFIXES[0].rstrip("/"))
     (repo.clone / packages / "other").mkdir(parents=True)
     (repo.clone / packages / "other" / "__init__.py").write_text("")
     res = repo.setup(BRANCH)

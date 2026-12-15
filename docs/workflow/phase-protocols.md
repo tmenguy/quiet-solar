@@ -147,7 +147,7 @@ its follow-ups offered, and one PR comment summarising the review.
    turns out to hold several releases may still be split before the PR
    opens, on the user's yes ([split.md](split.md), "During
    implementation"); after that, what is left becomes discoveries.
-3. `python scripts/qs/quality_gate.py --impacted` until green (see
+3. `python scripts/qs/verify.py --commit` until green (see
    [rules.md](rules.md) "The quality gate"; the commands in
    [project-rules.md](project-rules.md) "The quality gate").
 4. Commit, push, open the PR with `scripts/qs/create_pr.py`, without

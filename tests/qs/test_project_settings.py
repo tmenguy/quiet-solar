@@ -851,6 +851,64 @@ def test_names_that_only_hold_head_stay_valid(value: str) -> None:
 
 
 # --------------------------------------------------------------------------- #
+# The setting verify: the project's verification commands, read by verify.py
+# --------------------------------------------------------------------------- #
+
+_VERIFY = {
+    "quick": ["python", "run.py", "--quick"],
+    "commit": ["python", "run.py", "--commit"],
+    "full": ["make", "check"],
+}
+
+
+def test_a_verify_command_is_read_from_the_tracked_file(main: Path) -> None:
+    write_settings(main, {"verify": _VERIFY})
+    assert _ps().verify_command(main, "quick") == ["python", "run.py", "--quick"]
+    assert _ps().verify_command(main, "full") == ["make", "check"]
+
+
+@pytest.mark.parametrize("settings", [None, {}, {"verify": {}}, {"verify": {"quick": ["x"]}}])
+def test_an_absent_verify_command_is_none(main: Path, settings: dict[str, Any] | None) -> None:
+    if settings is not None:
+        write_settings(main, settings)
+    assert _ps().verify_command(main, "after_merge") is None
+
+
+def test_an_unknown_verify_key_is_ignored(main: Path) -> None:
+    write_settings(main, {"verify": {**_VERIFY, "lint": 3}})
+    assert _ps().verify_command(main, "commit") == ["python", "run.py", "--commit"]
+
+
+@pytest.mark.parametrize(
+    ("value", "key"),
+    [
+        ([], "verify"),
+        ("python x", "verify"),
+        ({"quick": "python x"}, "verify.quick"),
+        ({"quick": []}, "verify.quick"),
+        ({"commit": [""]}, "verify.commit"),
+        ({"full": ["python", 3]}, "verify.full"),
+        ({"after_merge": None}, "verify.after_merge"),
+    ],
+)
+def test_a_bad_verify_value_names_the_file_and_the_key(main: Path, value: Any, key: str) -> None:
+    ps = _ps()
+    path = write_settings(main, {"verify": value})
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.verify_command(main, "quick")
+    assert str(exc.value).startswith(f"{path}: {key} ")
+
+
+def test_verify_in_the_local_file_is_refused(main: Path) -> None:
+    ps = _ps()
+    write_settings(main, {"verify": _VERIFY})
+    local = write_settings(main, {"verify": _VERIFY}, name="settings.local.json")
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.verify_command(main, "quick")
+    assert str(exc.value).startswith(f"{local}: verify cannot be set here")
+
+
+# --------------------------------------------------------------------------- #
 # QS-579 AC-1 — the project's steps: worktree_step and release_step
 # --------------------------------------------------------------------------- #
 

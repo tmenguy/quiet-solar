@@ -142,12 +142,24 @@ The project's gate is the only way to run tests, lint, type checks and
 coverage. The project may name one direct way to run a single test, to
 debug it.
 
-The gate has three runs:
+The gate has three runs, the project's commands of the setting
+`verify` ([project-settings.md](project-settings.md)), run through the
+harness's one entry point, `scripts/qs/verify.py`; no agent, script or
+workflow of the harness names the project's gate:
 
-- the quick run, on named tests, while iterating on them;
-- the pre-commit run, before every commit. Never commit on a red run;
-- the full run, everything the gate checks, on the whole tree. It
-  passes before a merge. Locally, run it only when the user asks.
+- the quick run, on named tests, while iterating on them
+  (`verify.py --quick <paths>`);
+- the pre-commit run, before every commit (`verify.py --commit`). Never
+  commit on a red run. It starts with the harness's own checks — the
+  lane check, then doc drift — and runs the project's command only when
+  both pass;
+- the full run, everything the gate checks, on the whole tree
+  (`verify.py --full`). It passes before a merge. Locally, run it only
+  when the user asks.
+
+The lane check and doc drift are the harness's; everything else —
+lint, types, tests, coverage — is the project's
+([quality-gate.md](quality-gate.md), "The contract").
 
 When a run fails, fix the code or the tests; do not run the full gate
 to investigate. After two or three failed attempts on the same failure,
@@ -159,8 +171,12 @@ The project's code docs are short docs tied to the source they describe
 by a `covers:` frontmatter list. The planner decides, for each doc the
 plan makes stale: an acceptance criterion to update it, or a story line
 `Doc-OK: <doc path> — <why the doc stays true>`. The implementer does
-the same for a stale doc the plan did not foresee. The gate's doc-drift
-check, locally and in CI, fails a change that leaves one unsettled.
+the same for a stale doc the plan did not foresee. The doc-drift check,
+in the pre-commit run and in CI, fails a change that leaves one
+unsettled. A doc is checked against its `covers:` entries that
+`targets.py` classifies as product (the product's code and the tests
+that guarantee it), outside the code-docs root (`CODE_DOCS_ROOT` of
+`targets.py`); any other entry only warns.
 
 A doc belongs to the target that `python scripts/qs/targets.py <path>`
 prints in its first column for its repo-relative path: `product` is the

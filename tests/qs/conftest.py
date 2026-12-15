@@ -64,6 +64,12 @@ def _working_directory_is_temporary(
 
 
 @pytest.fixture(autouse=True)
+def _no_handed_base(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A gate run under ``verify.py --commit`` hands its base down (``change_set.BASE_ENV``, QS-580): no test reads it."""
+    monkeypatch.delenv("HARNESS_GATE_BASE", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _add_scripts_qs_to_syspath() -> Iterator[None]:
     """Make the ``scripts/qs`` modules importable as top-level."""
     added = False
@@ -145,24 +151,24 @@ def sample_product(
     """The scripts that hard-code this installation's product see the sample's, ``src/sample/`` (QS-573).
 
     ``targets.py``'s product list (the package directory gives way to the
-    sample's product, the other entries stay in order) and the tracked
-    prefix of ``check_doc_drift.py``, until the test ends. Not autouse:
+    sample's product, the other entries stay in order), until the test
+    ends; ``check_doc_drift.py`` tracks what it classifies as product
+    (QS-580). Not autouse:
     a test of a script's logic over one of these values requests it. In a
     test marked ``default_prefix_values``, which runs the logic on the real
     value, it changes nothing.
     """
     if request.node.get_closest_marker("default_prefix_values") is not None:
         return
-    import check_doc_drift  # type: ignore[import-not-found]
     import targets  # type: ignore[import-not-found]
 
     product = f"{SAMPLE_PRODUCT}/"
-    # The package directory is the first part of the tracked prefix: read, not written.
-    package_dir = check_doc_drift.TRACKED_PREFIX.split("/", 1)[0] + "/"
-    assert package_dir in targets._PRODUCT_PREFIXES, "targets.py's product list lost the package directory"
+    # The package directory is the first entry of the product list, the one outside the docs and the tests: read,
+    # not written.
+    package_dir = targets._PRODUCT_PREFIXES[0]
+    assert not package_dir.startswith(("docs/", "tests/")), "targets.py's product list lost the package directory"
     prefixes = tuple(product if entry == package_dir else entry for entry in targets._PRODUCT_PREFIXES)
     monkeypatch.setattr(targets, "_PRODUCT_PREFIXES", prefixes)
-    monkeypatch.setattr(check_doc_drift, "TRACKED_PREFIX", product)
 
 
 @pytest.fixture

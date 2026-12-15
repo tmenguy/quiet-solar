@@ -32,7 +32,8 @@ def targets_fixture():
     ("path", "expected"),
     [
         # --- factory prefixes ---
-        ("scripts/qs/quality_gate.py", "factory"),
+        ("scripts/quality_gate.py", "factory"),
+        ("scripts/qs/verify.py", "factory"),
         ("scripts/worktree-setup.sh", "factory"),
         ("tests/qs/test_context.py", "factory"),
         ("tests/qs/agents/test_lane_steps_parity.py", "factory"),

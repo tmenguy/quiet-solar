@@ -45,7 +45,7 @@ the least code that makes it pass, then refactor with the tests green.
 Run the tests you are working on with
 
 ```bash
-python scripts/qs/quality_gate.py --quick <test files, directories or node ids>
+python scripts/qs/verify.py --quick <test files, directories or node ids>
 ```
 
 Raw `pytest` runs one test, by its node id, to debug a failure the
@@ -86,11 +86,11 @@ Tell the user in a few lines what you changed, the design decisions you
 took and the risks you see. Do not wait for an answer: run the gate.
 
 ```bash
-python scripts/qs/quality_gate.py --impacted
+python scripts/qs/verify.py --commit
 ```
 
-It is the only check to run before a commit: it selects the tests and
-the other checks that your change set calls for. When it fails, its
+It is the only check to run before a commit: the lane check, doc drift,
+then the tests and the other checks that your change set calls for. When it fails, its
 output says what is wrong and what to do: fix the code or the tests and
 run it again; after two or three failed attempts, show the output to the
 user and ask. The whole suite runs in CI on every PR, where it is the

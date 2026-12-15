@@ -82,8 +82,10 @@ for cache in .mypy_cache .testmondata; do
     src="${MAIN_DIR}/${cache}"
     dst="${WORKTREE_DIR}/${cache}"
     case "$cache" in
-        .testmondata) populate="python scripts/qs/quality_gate.py --seed-testmon" ;;
-        *)            populate="python scripts/qs/quality_gate.py" ;;
+        # The pre-commit run on a main checkout with no baseline selects every
+        # test and builds one.
+        .testmondata) populate="python scripts/qs/verify.py --commit" ;;
+        *)            populate="python scripts/qs/verify.py --full" ;;
     esac
     if [ -e "$src" ]; then
         # A destination left by an interrupted setup may be truncated: start

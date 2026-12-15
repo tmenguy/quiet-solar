@@ -113,9 +113,8 @@ def _settle(future: Future | None, default: Any) -> tuple[Any, BaseException | N
     Draining *both* futures before anything propagates is the point:
     ``concurrent.futures`` does not log an unretrieved future exception, so
     a sibling failure would otherwise be discarded without a trace
-    (review fix #01 S1). Prior art:
-    ``quality_gate.py::_run_cheap_gates_parallel`` — which catches
-    ``Exception``; this catches ``BaseException`` deliberately, because a
+    (review fix #01 S1). Prior art: the project's gate runs its cheap checks
+    in parallel the same way, catching ``Exception``; this catches ``BaseException`` deliberately, because a
     worker's ``BaseException`` would otherwise skip the drain and reopen
     that exact hole on a narrow path (review fix #02 R1). The caller
     re-raises, so nothing is swallowed.

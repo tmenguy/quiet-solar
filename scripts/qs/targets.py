@@ -60,11 +60,14 @@ _FACTORY_BASENAMES = frozenset(
 # shipped integration to HACS).
 _PRODUCT_BASENAMES = frozenset({"hacs.json"})
 
-# ``docs/agents/`` is product: it describes the product, and the drift
-# checker ties it to product source.
+# The root of the product's code docs: short docs tied by a ``covers:``
+# frontmatter list to the source they describe, which ``check_doc_drift.py``
+# keeps in step with it. Product: they describe the product.
+CODE_DOCS_ROOT = "docs/agents/"
+
 _PRODUCT_PREFIXES = (
     "custom_components/",
-    "docs/agents/",
+    CODE_DOCS_ROOT,
     "docs/product/",
     "tests/",
 )

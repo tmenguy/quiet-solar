@@ -7,9 +7,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
 
-# Every check is a job of `scripts/qs/quality_gate.py --ci <job>`: the
-# commands live there. This file keeps the matrix, the artifact transfers
-# and the permissions.
+# Every check is a command of a script: the project's gate,
+# `scripts/quality_gate.py --ci <job>`, and, in the Lane Check job, the
+# harness's `scripts/qs/verify.py` (`--lane-check`, `--doc-drift`). This
+# file keeps the matrix, the artifact transfers and the permissions.
 jobs:
   lint:
     name: Ruff Lint & Format
@@ -32,7 +33,7 @@ jobs:
           pip install -r requirements.txt -r requirements_test.txt
 
       - name: Ruff lint and format check
-        run: python scripts/qs/quality_gate.py --ci lint
+        run: python scripts/quality_gate.py --ci lint
 
   typecheck:
     name: MyPy Type Check
@@ -55,7 +56,7 @@ jobs:
           pip install -r requirements.txt -r requirements_test.txt
 
       - name: MyPy type check
-        run: python scripts/qs/quality_gate.py --ci typecheck
+        run: python scripts/quality_gate.py --ci typecheck
 
   test-shard:
     name: Tests shard ${{ matrix.shard }}/4
@@ -95,7 +96,7 @@ jobs:
       # roughly 58-70% of the package, which is expected. Only the
       # aggregation job's combined report is a verdict.
       - name: Run shard ${{ matrix.shard }}
-        run: python scripts/qs/quality_gate.py --ci shard --shard ${{ matrix.shard }}
+        run: python scripts/quality_gate.py --ci shard --shard ${{ matrix.shard }}
 
       - name: Upload shard data
         if: always()
@@ -149,7 +150,7 @@ jobs:
           pip install -r requirements.txt -r requirements_test.txt
 
       - name: Run the harness tests
-        run: python scripts/qs/quality_gate.py --ci harness
+        run: python scripts/quality_gate.py --ci harness
 
   # The job `name:` below is the LITERAL required status check on `main`
   # (verified: `gh api repos/:owner/:repo/branches/main/protection`
@@ -212,7 +213,7 @@ jobs:
       # Translations freshness, shard-count reconciliation, combined
       # coverage at 100%.
       - name: Aggregate
-        run: python scripts/qs/quality_gate.py --ci aggregate --artifacts shard-data
+        run: python scripts/quality_gate.py --ci aggregate --artifacts shard-data
 
   # The two checks that read the PR's change set, in the one job that
   # fetches the full history. Its own job, not a step of the others,
@@ -241,7 +242,7 @@ jobs:
           persist-credentials: false
 
       # Same interpreter as every other job: the system Python is 3.12
-      # and quality_gate.py uses 3.14-only syntax.
+      # and the harness's scripts use 3.14-only syntax.
       - name: Set up Python 3.14
         uses: actions/setup-python@v6
         with:
@@ -259,7 +260,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_REF: ${{ github.head_ref }}
         run: >-
-          python scripts/qs/quality_gate.py --lane-check
+          python scripts/qs/verify.py --lane-check
           --branch "$HEAD_REF"
 
       # The doc-drift checker parses YAML frontmatter. Installed after
@@ -268,14 +269,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: pip install pyyaml
 
-      # A changed product file whose doc under docs/agents/ was neither
-      # updated nor declared `Doc-OK` in the task's story fails here.
+      # A changed product file (product tests included) whose doc under
+      # docs/agents/ was neither updated nor declared `Doc-OK` in the
+      # task's story fails here.
       - name: Doc drift
         if: ${{ !cancelled() }}
         env:
           HEAD_REF: ${{ github.head_ref }}
         run: >-
-          python scripts/qs/quality_gate.py --ci doc-drift
+          python scripts/qs/verify.py --doc-drift
           --branch "$HEAD_REF"
 
   hacs-validate:

@@ -157,16 +157,22 @@ def test_staging_the_product_tree_takes_no_third_party_integration(tmp_path) -> 
     ``scripts/worktree-setup.sh`` does — so no integration needs its own line.
 
     Run in a scratch repository holding a copy of ``.gitignore``, with the user's and the system's git configuration
-    (global excludes included) shut out. The paths are read from ``check_doc_drift.TRACKED_PREFIX``, as the
-    ``sample_product`` fixture reads them.
+    (global excludes included) shut out. The paths are read, never written: the package directory is the first
+    entry of ``targets.py``'s product list, as the ``sample_product`` fixture reads it, and the integration is the
+    one package of this installation's package directory that git tracks (QS-580: the doc-drift checker no longer
+    names it; the directory also holds third-party integrations, linked in, untracked).
     """
     import os
     import subprocess
 
-    import check_doc_drift  # type: ignore[import-not-found]
+    import targets  # type: ignore[import-not-found]
 
-    package = check_doc_drift.TRACKED_PREFIX.rstrip("/")
-    parent = package.split("/", 1)[0]
+    parent = targets._PRODUCT_PREFIXES[0].rstrip("/")
+    tracked = subprocess.run(
+        ["git", "-C", str(PROJECT_ROOT), "ls-files", "--", f"{parent}/"], check=True, capture_output=True, text=True
+    ).stdout.split()
+    [integration] = sorted({path.split("/")[1] for path in tracked if path.count("/") >= 2})
+    package = f"{parent}/{integration}"
     repo = tmp_path / "repo"
     elsewhere = tmp_path / "elsewhere" / "brand_new_integration"
     elsewhere.mkdir(parents=True)

@@ -24,6 +24,7 @@ SCRIPTS = (
     "review_ledger.py",
     "split_task.py",
     "sweep_sessions.py",
+    "verify.py",
     "what_next.py",
 )
 

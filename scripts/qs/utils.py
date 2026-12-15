@@ -108,7 +108,7 @@ def get_issue_from_branch(branch: str | None = None) -> int | None:
 
     Pure digits only (#398): ``int()`` accepts underscore digit-grouping and
     surrounding spaces, so ``<prefix>_369_1`` would parse as issue 3691 — the same
-    fix ``quality_gate.py`` already carries.
+    fix ``change_set.task_issue`` carries.
     """
     branch = branch or get_current_branch()
     return task_names.names().issue_from_branch(branch)

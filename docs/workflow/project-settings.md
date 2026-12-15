@@ -3,8 +3,8 @@
 What is specific to this project, as opposed to the generic pipeline,
 is read from a settings file (QS-514). Read this when you change where
 the task worktrees go, the prefix of the task names, the base branch of
-the tasks, the project's own steps of the worktree setup and of the
-release, or add a setting.
+the tasks, the project's verification commands, the project's own
+steps of the worktree setup and of the release, or add a setting.
 The one reader is `scripts/qs/project_settings.py`.
 
 ## The two files
@@ -17,15 +17,17 @@ The one reader is `scripts/qs/project_settings.py`.
 Both are optional. Each is a JSON object, read as UTF-8 (a byte order
 mark is accepted). A key of the local file replaces the same key of the
 tracked file — `worktrees_dir`, not `project_prefix`, `base_branch`,
-`project_terms`, `worktree_step` nor `release_step`, which the local file
-may not hold (below); a key the pipeline does not know is ignored.
+`project_terms`, `verify`, `worktree_step` nor `release_step`, which the
+local file may not hold (below); a key the pipeline does not know is
+ignored.
 
-Where a setting is read depends on what the read is for. A check that
-counts or flags the text of a tree's own files against the setting —
-the ratchet on the project's traces (`project_terms`, `project_prefix`,
-the baseline) and the prefix guard (`project_prefix`) — reads the files
-of the tree it checks: a PR that changes the setting is checked with its
-own value, locally as in CI. Every other read — naming a task, finding
+Where a setting is read depends on what the read is for. A check of a
+tree's own files against the setting — the ratchet on the project's
+traces (`project_terms`, `project_prefix`, the baseline), the prefix
+guard (`project_prefix`) and the verification of a tree (`verify`,
+which says how to verify it) — reads the files of the tree it checks: a
+PR that changes the setting is checked with its own value, locally as
+in CI. Every other read — naming a task, finding
 its story, its base, where its worktree goes, the gate's lane check and
 its diff base, the doc-drift check, the setup and the finish — reads
 **the main checkout**, never a worktree's copy: a worktree may be at an
@@ -279,6 +281,44 @@ traces"). The list itself is the project's: read it in
   `python scripts/qs/project_traces.py --lower`), and name in the commit
   message the files whose count rose.
 
+## `verify`
+
+The project's verification commands (QS-580): the contract between the
+harness and the project's own gate. The agents, the harness's scripts
+and CI call one entry point, `scripts/qs/verify.py`, which runs these
+commands ([quality-gate.md](quality-gate.md), "The contract").
+
+- **The value**: a JSON object; its known keys each hold a command, a
+  non-empty JSON array of non-empty strings (an argv, not a shell line);
+  other keys are ignored:
+  - `quick` — the quick run; `verify.py --quick <paths>` appends the
+    test paths;
+  - `commit` — the pre-commit run, which `verify.py --commit` runs after
+    the harness's lane check and doc drift;
+  - `full` — the full run, `verify.py --full`;
+  - `after_merge` — optional: run in the main checkout after a merge,
+    `verify.py --after-merge <worktree>` appending the merged task's
+    worktree; the finish reports its last output line. Absent, the step
+    prints nothing and does nothing.
+- **`python`**: a command whose first element is exactly `python` runs
+  under the interpreter that runs `verify.py`; any other runs as given.
+  Commands run from the root of the tree; their exit code is
+  `verify.py`'s.
+- **Where it is read**: in the tracked `.qs/settings.json` only — the
+  key is **refused in `.qs/settings.local.json`**, with an error that
+  names that file — of **the tree `verify.py` checks**, the repository
+  of its own checkout (a worktree, the main checkout, CI's checkout),
+  not the main checkout: it says how to verify this tree, so a PR that
+  changes its commands is checked with its own.
+- **Errors**: a run whose key is absent, or a value that is not such an
+  array, stops `verify.py` with exit 2 and a message that names the file
+  and the key (`verify.quick`).
+
+This installation's value names its gate, `scripts/quality_gate.py`
+(`--quick`, `--impacted`, no argument, `--after-merge`): read it in
+`.qs/settings.json`, and the gate's part of the rules in
+[project-rules.md](project-rules.md) "The quality gate".
+
 ## `worktrees_dir`
 
 The directory in which the worktree of issue `<N>` is `<prefix>_<N>`: a
@@ -473,10 +513,10 @@ own part as an executable file, its *step*, named in its settings
 Add the key to `project_settings.py` with its own check, so that the
 error names the file — `worktrees_dir` is checked in `load`,
 `project_prefix` in `project_prefix()`, `base_branch` in
-`base_branch()`, `project_terms` in `project_terms()`, `worktree_step`
-and `release_step` in `step()` — and say which file may hold it: both by
-default, the tracked one only for a fact of the project
-(`project_prefix`, `base_branch`, `project_terms`, `worktree_step`,
-`release_step`). Add it to this doc, and to the shipped file when it
+`base_branch()`, `project_terms` in `project_terms()`, `verify` in
+`verify_command()`, `worktree_step` and `release_step` in `step()` — and
+say which file may hold it: both by default, the tracked one only for a
+fact of the project (`project_prefix`, `base_branch`, `project_terms`,
+`verify`, `worktree_step`, `release_step`). Add it to this doc, and to the shipped file when it
 has a value to ship. A key every reader ignores today is ignored, not
 refused: a newer key in a file does not break an older checkout.

@@ -49,7 +49,7 @@ What it does not cover, and is written down in ``docs/workflow/quality-gate.md``
   path read through the working directory in module code or in a fixture wider
   than a function, a ``"-C"`` passed as plain arguments to a wrapper, a root
   taken from a harness module's ``__file__`` (``Path(task_names.__file__).parents[2]``)
-  or a root exported by a script (``quality_gate.REPO_ROOT``).
+  or a root exported by a script (``verify.REPO_ROOT``).
 """
 
 from __future__ import annotations
@@ -63,11 +63,12 @@ import pytest
 
 from tests.qs._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS, HARNESS_TESTS, WORKTREE_SETUP, harness_relative
 
-# The gate's import resolver serves the guard too (review F-011); it is imported at collection, before the
+# The import resolver of gate_helpers serves the guard too (review F-011); it is imported at collection, before the
 # autouse fixture of conftest.py puts scripts/qs on sys.path (idempotent with the fixture).
 sys.path.insert(0, str(HARNESS_SCRIPTS))
 
-from quality_gate import _import_base, _module_files  # type: ignore[import-not-found]  # noqa: E402
+from gate_helpers import import_base as _import_base  # type: ignore[import-not-found]  # noqa: E402
+from gate_helpers import module_files as _module_files  # type: ignore[import-not-found]  # noqa: E402
 
 _PATHS_MODULE = "tests.qs._paths"
 _PACKAGE = "tests.qs"
@@ -327,7 +328,7 @@ def test_the_product_conftest_is_not_loaded(request: pytest.FixtureRequest) -> N
     outside = [str(path) for path in conftests if not path.is_relative_to(HARNESS_TESTS)]
     assert outside == [], (
         "the harness tests run without the product conftest: run them with "
-        "python scripts/qs/quality_gate.py --quick <paths>, or one with pytest <node id> --confcutdir=tests/qs"
+        "python scripts/qs/verify.py --quick <paths>, or one with pytest <node id> --confcutdir=tests/qs"
     )
 
 

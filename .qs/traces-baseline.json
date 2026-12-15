@@ -1,9 +1,7 @@
 {
   "docs/workflow/quality-gate.md": 4,
   "scripts/qs/__init__.py": 1,
-  "scripts/qs/check_doc_drift.py": 8,
   "scripts/qs/launchers/sessions.py": 3,
-  "scripts/qs/quality_gate.py": 101,
   "scripts/qs/targets.py": 4,
   "scripts/qs/task_names.py": 17,
   "tests/qs/_fake_github.py": 2,

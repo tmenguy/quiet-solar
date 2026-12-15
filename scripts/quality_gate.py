@@ -1,22 +1,28 @@
 #!/usr/bin/env python3
-"""The quality gate: the one place tests, lint, type checks and coverage are run.
+"""Quiet Solar's quality gate: the one place tests, lint, type checks and coverage are run.
+
+The harness calls it through its contract, the setting `verify` of
+`.qs/settings.json`, which `scripts/qs/verify.py` runs: `quick` is
+`--quick`, `commit` is `--impacted` (after the harness's lane check and
+doc-drift check), `full` the no-argument run, `after_merge`
+`--after-merge`. CI calls its `--ci` jobs directly.
 
 Usage:
-    python scripts/qs/quality_gate.py --impacted
-    python scripts/qs/quality_gate.py --quick PATH [PATH ...]
-    python scripts/qs/quality_gate.py
-    python scripts/qs/quality_gate.py --ci JOB [--shard N] [--artifacts DIR] [--branch B]
-    python scripts/qs/quality_gate.py --lane-check [--branch B]
-    python scripts/qs/quality_gate.py --seed-testmon [--detached]
-    python scripts/qs/quality_gate.py --adopt-testmon PATH
+    python scripts/quality_gate.py --impacted
+    python scripts/quality_gate.py --quick PATH [PATH ...]
+    python scripts/quality_gate.py
+    python scripts/quality_gate.py --ci JOB [--shard N] [--artifacts DIR]
+    python scripts/quality_gate.py --after-merge WORKTREE
+    python scripts/quality_gate.py --seed-testmon [--detached]
+    python scripts/quality_gate.py --adopt-testmon PATH
 
 Modes:
     --impacted               The local pre-commit gate. Runs the tests testmon
                              selects for the change set, requires 100% coverage
                              of the changed lines (diff-cover), and runs what the
                              change set can break and testmon cannot see: ruff,
-                             mypy and translations, the doc-drift check, and,
-                             after the product tail, the harness tests' run
+                             mypy and translations, and, after the product
+                             tail, the harness tests' run
                              (testmon env `harness`) when the change set calls
                              for it.
     --quick PATH [PATH ...]  The cited test paths (files, directories or node
@@ -28,12 +34,16 @@ Modes:
                              kind.
     --ci JOB                 One job of `.github/workflows/pr-quality.yml`:
                              lint, typecheck, shard (with --shard N), harness,
-                             aggregate, doc-drift. --artifacts DIR is where a shard writes
+                             aggregate. --artifacts DIR is where a shard writes
                              its coverage data, JUnit report and test count, and
                              where aggregate reads them (default: the repo root).
-    --lane-check             The lane declaration of the task's issue against
-                             the change set. --branch names the task branch on a
-                             detached checkout (CI).
+    --after-merge WORKTREE   Run in the main checkout after the merge of the
+                             task whose worktree is WORKTREE: give main a
+                             testmon baseline for its new head — the
+                             worktree's (--adopt-testmon) when main's tree is
+                             the worktree's and it has one, else a detached
+                             seed. Prints one line. finish-task runs it through
+                             `verify.py --after-merge`.
     --seed-testmon           Build a new .testmondata with `pytest --testmon`
                              (no coverage, no verdict) beside the current one,
                              the product's tests (env `default`) then the
@@ -52,7 +62,8 @@ goes wrong locally cannot turn CI green.
 
 Exit codes:
     0 = pass
-    1 = a check failed (the dumb path exits with the failing command's code)
+    1 = a check failed (the dumb path exits with the failing command's code);
+        --after-merge: the seed could not start
     2 = argument error
     3 = --impacted, --seed-testmon: testmon / diff-cover not importable
     4 = --seed-testmon: the baseline was replaced, but the harness tests' run
@@ -84,15 +95,22 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
-# A sibling module, found because the script directory is on `sys.path`. It
-# owns path classification and the lane truth table. Standard library only,
-# like everything this file imports at load time: two CI jobs run the gate on
-# a bare interpreter.
-import targets
-
+# The harness's modules, found because the harness's directory is put on `sys.path`:
+# path classification (`targets`), the gate's base and the change set
+# (`change_set`), shared helpers (`gate_helpers`). Standard library only, like
+# everything this file imports at load time: two CI jobs run the gate on a
+# bare interpreter.
 # Resolve paths relative to repo root
 SCRIPT_DIR = Path(__file__).resolve().parent
-REPO_ROOT = SCRIPT_DIR.parent.parent
+REPO_ROOT = SCRIPT_DIR.parent
+HARNESS_DIR = SCRIPT_DIR / "qs"
+if str(HARNESS_DIR) not in sys.path:
+    sys.path.insert(0, str(HARNESS_DIR))
+
+import change_set  # noqa: E402
+import gate_helpers  # noqa: E402
+import targets  # noqa: E402
+
 SRC_DIR = REPO_ROOT / "custom_components" / "quiet_solar"
 TESTS_DIR = REPO_ROOT / "tests"
 VENV_BIN = REPO_ROOT / "venv" / "bin"
@@ -133,75 +151,21 @@ def _in_lint_targets(p: str) -> bool:
 
 
 def _run(cmd: list[str], cwd: str | None = None, timeout: float | None = None) -> subprocess.CompletedProcess[str]:
-    """Run a subprocess, capturing stdout/stderr.
+    """Run a subprocess from `cwd` (the repo root by default), capturing stdout/stderr: the harness's `change_set.run`.
 
-    `timeout` (QS-276 review-fix S1) bounds calls on the inner-loop hot
-    path (e.g. the `--impacted` `git fetch`): a hung/slow remote (VPN
-    drop, dead SSH host) must not block the sub-15s gate indefinitely. A
-    timeout is surfaced as a non-zero `CompletedProcess` (returncode
-    124, matching the shell convention) rather than a raised
-    `TimeoutExpired`, so callers handle it via the normal returncode
-    path. Callers that omit `timeout` keep the original unbounded
-    behavior.
-
-    QS-276 review-fix SF1: pins `encoding="utf-8", errors="replace"`
-    (matching `_stream_pytest`) so non-ASCII output from git / diff-cover
-    can't raise `UnicodeDecodeError` under `LANG=C` / `LC_ALL=POSIX` and
-    bypass the normal return-code handling.
-
-    QS-276 review-fix MF1 (#04): a missing executable (e.g. the venv
-    interpreter absent on a CI runner) is surfaced as returncode 127
-    (shell "command not found"), NOT a raised `FileNotFoundError`. This
-    lets the tooling probes (`_impacted_tooling_available`,
-    `_testmon_available`, `_has_xdist`) degrade to "unavailable" → the
-    integration tests skip cleanly instead of erroring.
+    A timeout is a non-zero `CompletedProcess` (returncode 124, the
+    partial output kept) rather than a raised `TimeoutExpired`, a missing
+    executable returncode 127 (the tooling probes read it as "unavailable"),
+    and the output is decoded as UTF-8 with replacement: callers handle
+    every failure through the return code. One wrapper for the gate and
+    the harness's change set (QS-580).
     """
-    try:
-        return subprocess.run(
-            cmd,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            cwd=cwd or str(REPO_ROOT),
-            timeout=timeout,
-        )
-    except subprocess.TimeoutExpired as exc:
-        # NH1: preserve any partial output captured before the timeout —
-        # it aids diagnosis. `exc.stdout`/`.stderr` may be bytes (decode),
-        # str (already decoded), or None.
-        out = _decode_maybe(exc.stdout)
-        err = _decode_maybe(exc.stderr)
-        timeout_note = f"timed out after {timeout}s"
-        return subprocess.CompletedProcess(
-            args=cmd,
-            returncode=124,
-            stdout=out,
-            # SF-C (#04): use `err.strip()` so a whitespace-only stderr is
-            # treated as empty and doesn't inject a leading blank line.
-            stderr=f"{err}\n{timeout_note}".strip() if err.strip() else timeout_note,
-        )
-    except FileNotFoundError as exc:
-        # MF1: executable not found — degrade to a non-zero result so
-        # callers handle it via the normal return-code path (probes treat
-        # 127 as "tool unavailable").
-        return subprocess.CompletedProcess(args=cmd, returncode=127, stdout="", stderr=str(exc))
-
-
-def _decode_maybe(value: bytes | str | None) -> str:
-    """Return `value` as text — decode bytes (utf-8/replace), pass through str, "" for None."""
-    if value is None:
-        return ""
-    if isinstance(value, bytes):
-        return value.decode("utf-8", "replace")
-    return value
+    return change_set.run(cmd, timeout=timeout, cwd=cwd or str(REPO_ROOT))
 
 
 def _emit(name: str, line: str) -> None:
-    """Write a gate-prefixed line to stderr.
-
-    Used by every gate so its log output is line-prefixed exactly once.
-    """
-    print(f"[{name}] {line.rstrip()}", file=sys.stderr)
+    """Write a gate-prefixed line to stderr: the harness's `change_set.emit`, once per line."""
+    change_set.emit(name, line)
 
 
 _HAS_XDIST_CACHE: bool | None = None
@@ -655,26 +619,8 @@ def _stream_pytest(
         "missing": missing_lines[:10],
         "detail": stdout_text[-500:] if not passed else "",
         "stderr": stderr_text[-300:] if not passed else "",
-        "failed_ids": _failed_id_lines(stdout_lines) if not passed else [],
+        "failed_ids": gate_helpers.failed_id_lines(stdout_lines) if not passed else [],
     }
-
-
-def _failed_id_lines(stdout_lines: list[str]) -> list[str]:
-    """The `FAILED ` and `ERROR ` lines of pytest's short test summary, whole and in order (QS-569).
-
-    Only the lines after the separator holding `short test summary info`
-    (`-ra` in `pytest.ini` makes pytest write it): a captured log record
-    before it (`ERROR    module:file.py:12 …`) is not a failing test.
-    """
-    ids: list[str] = []
-    in_summary = False
-    for raw in stdout_lines:
-        line = raw.rstrip("\n")
-        if not in_summary:
-            in_summary = line.startswith("=") and "short test summary info" in line
-        elif line.startswith(("FAILED ", "ERROR ")):
-            ids.append(line)
-    return ids
 
 
 # QS-547: the harness's tests, `tests/qs`, run in their own pytest invocation,
@@ -686,7 +632,7 @@ _HARNESS_CONFCUTDIR = f"--confcutdir={_HARNESS_TESTS}"
 # QS-569 D7: the failing ids are printed above the hint; it names no command for the whole directory.
 _HARNESS_HINT = (
     "the harness tests run without the product conftest; rerun the failing ones: "
-    "python scripts/qs/quality_gate.py --quick <their node ids>; "
+    "python scripts/qs/verify.py --quick <their node ids>; "
     f"debug one: pytest <node id> {_HARNESS_CONFCUTDIR}"
 )
 
@@ -1099,26 +1045,6 @@ def _testmon_available() -> bool:
     return _run([VENV_PYTHON, "-c", probe]).returncode == 0
 
 
-# QS-276 review-fix N3/NH4: accept the common truthy spellings CI systems
-# use — `1`, `true`, `yes`, `on`, plus the single-letter `y` / `t` some
-# providers emit — and also honor GitHub Actions' own provider var, which
-# it always sets to `true`.
-_CI_TRUTHY = ("1", "true", "yes", "on", "y", "t")
-
-
-def _is_ci() -> bool:
-    """Return True when running under CI.
-
-    Recognizes a truthy `CI` env var (accepted values:
-    `1`/`true`/`yes`/`on`/`y`/`t`, case-insensitive; GitHub Actions sets
-    `CI=true`) and falls back to GitHub Actions' own `GITHUB_ACTIONS=true`
-    provider variable.
-    """
-    if os.environ.get("CI", "").strip().lower() in _CI_TRUTHY:
-        return True
-    return os.environ.get("GITHUB_ACTIONS", "").strip().lower() in _CI_TRUTHY
-
-
 # QS-290 S-7: `FETCH_HEAD`'s last field for a fetched branch is
 # `branch '<name>' of <remote-url>`, tab-separated after the sha and an optional
 # `not-for-merge` flag. Verified against real git for `git fetch origin <base>`,
@@ -1127,68 +1053,6 @@ def _is_ci() -> bool:
 # sync with the branch `_fetch_base` actually fetches: the gate's base (QS-540).
 def _fetch_head_field(base: str) -> str:
     return f"branch '{base}' of "
-
-
-# QS-540 D15: the gate's base branch, resolved once per run (`_gate_base`), and the
-# labels of the task's issue, read at most once per process and shared by the base
-# and the lane check (`_fetch_lane_labels`).
-_GATE_BASE: str | None = None
-_LANE_LABELS: dict[tuple[int, str], list[str] | None] = {}
-
-
-def _gate_base() -> str:
-    """The branch the gate diffs against, resolved once per process (`_resolve_gate_base`)."""
-    global _GATE_BASE  # noqa: PLW0603 - one base per run
-    if _GATE_BASE is None:
-        _GATE_BASE = _resolve_gate_base()
-    return _GATE_BASE
-
-
-def _resolve_gate_base() -> str:
-    """QS-540 D15: `$GITHUB_BASE_REF` when set and not empty (CI on a PR); else the
-    `base:` label of the issue of a task branch; else the project's setting
-    `base_branch` — on a non-task branch, with no `base:` label, or, with a warning,
-    when the task's names or labels cannot be read or hold two or an invalid `base:`
-    label; else, with a warning, when the setting cannot be read, the default base.
-
-    The siblings are imported here, not at load time: a gate copied without its
-    siblings must still load (tests/test_quality_gate.py).
-    """
-    ci_base = os.environ.get("GITHUB_BASE_REF", "").strip()
-    if ci_base:
-        return ci_base
-    import project_settings  # type: ignore[import-not-found]  # noqa: PLC0415
-    import task_base  # type: ignore[import-not-found]  # noqa: PLC0415
-    import task_names  # type: ignore[import-not-found]  # noqa: PLC0415
-
-    labelled, problem = None, None
-    main = project_settings.main_checkout_of(REPO_ROOT)
-    try:
-        names = task_names.names(REPO_ROOT)
-        resolved = _resolve_lane_issue()
-    except project_settings.SettingsError as exc:
-        names, resolved, problem = None, None, f"the task's names cannot be read ({exc})"
-    if names is not None and resolved is not None:
-        issue, branch = resolved
-        labels = _fetch_lane_labels(issue, branch)
-        if labels is None:
-            problem = f"the labels of issue #{issue} could not be read"
-        else:
-            try:
-                labelled = task_base.from_labels(labels, names)
-            except task_base.TaskBaseError as exc:
-                problem = f"the labels of issue #{issue} give no base ({exc})"
-    if labelled is not None:
-        return labelled
-    try:
-        # Names that cannot be read leave the task-branch check out: the same file gives the setting.
-        base = project_settings.base_branch(main) if names is None else task_base.setting(main, names)
-    except project_settings.SettingsError as exc:
-        base = project_settings.DEFAULT_BASE_BRANCH
-        problem = f"the project's setting base_branch cannot be read ({exc})"
-    if problem is not None:
-        _emit("base", f"warning: {problem} — diffing against origin/{base}")
-    return base
 
 
 def _normalize_remote_url(url: str) -> str:
@@ -1240,7 +1104,7 @@ def _fetch_head_records_origin_base(marker: Path) -> bool:
     origin_url = _normalize_remote_url(remote.stdout)
     if not origin_url:
         return False
-    wanted = _fetch_head_field(_gate_base())
+    wanted = _fetch_head_field(change_set.gate_base())
     try:
         content = marker.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -1321,7 +1185,7 @@ def _fetch_base() -> None:
     `origin/<base>` whose changed-line set may diverge from CI's — is observable
     instead of pretending the base was fetched fresh.
     """
-    base = _gate_base()
+    base = change_set.gate_base()
     fetch = _run(["git", "fetch", "origin", base], timeout=_FETCH_TIMEOUT_SECONDS)
     if fetch.returncode != 0:
         _emit(
@@ -1346,123 +1210,27 @@ def _resolve_diff_base() -> str | None:
     age = _fetch_head_age()
     if age is not None and age < _FETCH_TTL_SECONDS:
         skipped_fetch = True
-        _emit("impacted", f"diff base: fetch skipped (origin/{_gate_base()} fetched {_fmt_fetch_age(age)} ago)")
+        _emit(
+            "impacted", f"diff base: fetch skipped (origin/{change_set.gate_base()} fetched {_fmt_fetch_age(age)} ago)"
+        )
     else:
         skipped_fetch = False
         _fetch_base()
-    base = _resolve_base_ladder()
+    base = change_set.base_ladder()
     if base is None and skipped_fetch:
         _fetch_base()
         # The first walk already emitted any shallow-clone warning;
         # repeating it for the same invocation is noise.
-        base = _resolve_base_ladder(warn=False)
+        base = change_set.base_ladder(warn=False)
     if base is not None:
         # Name the chosen base so an unexpected diff-cover range is debuggable.
         _emit("impacted", f"diff base: {base}")
     return base
 
 
-def _resolve_base_ladder(warn: bool = True) -> str | None:
-    """Walk `origin/<base>` → `<base>` → upstream merge-base, `<base>` the gate's base (QS-540); no fetching.
-
-    The one base ladder: the diff-coverage base (`_resolve_diff_base`) and
-    the change set (`_change_set`) both come from it.
-
-    A candidate ref is only accepted if it shares a merge-base with HEAD: a
-    shallow clone can resolve `origin/<base>` to a commit with no common
-    ancestor, which would diff against unrelated history. `warn=False`
-    silences the warning about such a ref.
-    """
-    base = _gate_base()
-    for ref in (f"origin/{base}", base):
-        if _run(["git", "rev-parse", "--verify", ref]).returncode != 0:
-            continue
-        if _run(["git", "merge-base", ref, "HEAD"]).returncode == 0:
-            return ref
-        if warn:
-            _emit("impacted", f"warning: {ref} has no merge-base with HEAD (shallow clone?) — skipping")
-    upstream = _run(["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
-    tracked = upstream.stdout.strip()
-    if upstream.returncode == 0 and tracked:
-        mb = _run(["git", "merge-base", "HEAD", tracked])
-        sha = mb.stdout.strip()
-        if mb.returncode == 0 and sha:
-            return sha
-    return None
-
-
-def _change_set(*, untracked: bool) -> list[str] | None:
-    """Every path this branch changes against its merge-base with the gate's base, or None when git cannot say.
-
-    The one change-set function. `--impacted` asks with `untracked=True`:
-    diff-cover scores untracked files (`--include-untracked`), so they
-    belong to what the pre-commit gate judges. The lane check and CI's
-    doc-drift job ask with `untracked=False`: a local scratch file must not
-    earn a verdict CI, which sees tracked files only, would not give.
-
-    **A union of listings, all scoped to the merge-base.** No single git
-    diff covers the committed range plus the working state:
-
-    1. `git diff <merge-base>` — merge-base tree vs the WORKING tree: the
-       unstaged edits.
-    2. `git diff <merge-base> HEAD` — the committed range, exactly
-       diff-cover's `base...HEAD`. Without it a `.py` changed in a branch
-       commit but restored in the worktree vanishes from the set while
-       diff-cover still scores that commit's added lines.
-    3. `git diff --cached <merge-base>` — merge-base tree vs the INDEX.
-       Without it a `.py` staged but restored in the worktree appears in no
-       rung, yet it is what the `git commit` after this gate lands.
-    4. `git ls-files --others --exclude-standard` — untracked files, on
-       request.
-
-    Scoping every rung to the merge-base (rather than to the base's tip) keeps
-    the base's own commits since the fork out of the set.
-
-    The merge-base is computed before `_resolve_diff_base`'s fetch, so it
-    can differ from the one diff-cover uses later. An advance of
-    `origin/<base>` only shrinks the post-fetch changed set; a force-push of
-    the base can grow it, which is rare and bounded.
-
-    **NUL-delimited, never line-delimited.** `core.quotePath` C-quotes
-    non-ASCII paths and wraps them in double quotes, so such a path would
-    not end in `.py` and would be classified wrong. `-z` emits the raw path;
-    fields are not stripped, which would corrupt a path with leading or
-    trailing spaces.
-
-    **`--no-renames`.** With rename detection a `git mv` out of the package
-    lists only the destination; without it both sides are listed, so a moved
-    product file still counts as a product change.
-
-    **Fail-closed.** Any non-zero git exit, or no resolvable base, yields
-    None, never a shorter list: every caller reads None as "unknown" and a
-    silently dropped listing would turn a git failure into a pass.
-    """
-    base = _resolve_base_ladder(warn=False)
-    if base is None:
-        return None
-    mb = _run(["git", "merge-base", base, "HEAD"])
-    merge_base = mb.stdout.strip()
-    if mb.returncode != 0 or not merge_base:
-        return None
-    listings = [
-        ["git", "diff", "--name-only", "-z", "--no-renames", merge_base],
-        ["git", "diff", "--name-only", "-z", "--no-renames", merge_base, "HEAD"],
-        ["git", "diff", "--name-only", "-z", "--no-renames", "--cached", merge_base],
-    ]
-    if untracked:
-        listings.append(["git", "ls-files", "--others", "--exclude-standard", "-z"])
-    paths: set[str] = set()
-    for cmd in listings:
-        listing = _run(cmd)
-        if listing.returncode != 0:
-            return None
-        paths.update(field for field in listing.stdout.split("\0") if field)
-    return sorted(paths)
-
-
 # ---------------------------------------------------------------------------
 # What `--impacted` runs beside the testmon pass: the CI-mirrored cheap
-# checks, the doc-drift check and the tests testmon cannot select
+# checks and the tests testmon cannot select
 # ---------------------------------------------------------------------------
 
 # The repo-root dependency pins (and the primary root config) matched by exact
@@ -1589,71 +1357,44 @@ def _impacted_cheap_checks(paths: list[str] | None) -> list[str]:
     return failed
 
 
-def _doc_drift_cmd(paths: list[str], branch: str | None) -> list[str]:
-    """The doc-drift command over a change set.
-
-    A subprocess under `VENV_PYTHON`, not an import: the checker needs
-    PyYAML, which the interpreter running the gate may not have.
-    `--branch` names the task branch whose story may carry `Doc-OK` lines;
-    without it the checker reads the current branch.
-    """
-    cmd = [VENV_PYTHON, str(SCRIPT_DIR / "check_doc_drift.py")]
-    if branch:
-        cmd.extend(["--branch", branch])
-    return [*cmd, "--paths", *paths]
-
-
-def _impacted_doc_drift(paths: list[str] | None) -> list[str]:
-    """Run the doc-drift check on the change set; return `["doc_drift"]` when it fails.
-
-    The checker prints, per stale doc, the two ways out (update the doc, or
-    a `Doc-OK` line in the story). An unknown change set (`None`) skips: CI's
-    doc-drift job is the backstop.
-    """
-    if paths is None:
-        _emit("doc-drift", "SKIP (the change set could not be computed)")
-        return []
-    result = _run(_doc_drift_cmd(paths, None))
-    if result.returncode == 0:
-        _emit("doc-drift", "PASS")
-        return []
-    for text in (result.stdout, result.stderr):
-        for ln in text.splitlines():
-            _emit("doc-drift", ln)
-    _emit("doc-drift", "FAIL")
-    return ["doc_drift"]
-
-
-# The gate's own sources. The testmon pass leaves `tests/test_quality_gate.py`
+# The gate's own sources: this file and the harness's modules it imports, at
+# load time or in a function. The testmon pass leaves `tests/test_quality_gate.py`
 # out (it is slow and covers no product line), so a change to any of these
 # runs that file outright.
 _GATE_SOURCES = frozenset(
     {
-        "scripts/qs/quality_gate.py",
+        "scripts/quality_gate.py",
         "scripts/qs/targets.py",
-        "scripts/qs/check_doc_drift.py",
+        "scripts/qs/change_set.py",
+        "scripts/qs/gate_helpers.py",
         "scripts/qs/ci_reconcile_shards.py",
         "scripts/qs/task_names.py",
         "scripts/qs/project_settings.py",
         "scripts/qs/task_base.py",
+        "scripts/qs/utils.py",
         "tests/test_quality_gate.py",
     }
 )
 # The prefix guard's scan of the real tree, with this installation's prefix (QS-547, after <prefix>-548).
 _PREFIX_GUARD_TESTS = "tests/qs/test_task_names_project.py"
 _BASE_GUARD_TESTS = "tests/qs/test_base_branch_guard.py"
+# The guard that no script names the project's gate and no harness test imports it (QS-580 AC-5, AC-6): it reads
+# the scripts and the harness tests as text.
+_CALLER_GUARD_TESTS = "tests/qs/test_verify_project.py"
 # The modules that read every script as text, which testmon cannot follow: the prefix guard's scans, the main
 # guard (`test_only_a_main_stops`, review F-032) and the base guard.
-_SCRIPT_GUARD_TESTS = (_BASE_GUARD_TESTS, "tests/qs/test_task_names.py", _PREFIX_GUARD_TESTS)
+_SCRIPT_GUARD_TESTS = (_BASE_GUARD_TESTS, "tests/qs/test_task_names.py", _PREFIX_GUARD_TESTS, _CALLER_GUARD_TESTS)
 _TRACES_TESTS = "tests/qs/test_project_traces_project.py"
 _GATE_TESTS = "tests/test_quality_gate.py"
+# The CI workflows: the gate's tests check that they run its jobs (QS-580), and read them as text.
+_WORKFLOWS_PREFIX = ".github/workflows/"
 _UI_ASSETS_PREFIX = "custom_components/quiet_solar/ui/"
 _UI_ASSETS_TESTS = "tests/test_dashboard_rendering.py"
 
 
 # The modules that read every harness test module as text, which testmon cannot follow: the project-check guard
 # and the literal guard (QS-574).
-_HARNESS_GUARD_TESTS = ("tests/qs/test_project_check_guard.py", "tests/qs/test_literal_guard.py")
+_HARNESS_GUARD_TESTS = ("tests/qs/test_project_check_guard.py", "tests/qs/test_literal_guard.py", _CALLER_GUARD_TESTS)
 # Every harness run imports the `tests` package, though `targets` classifies it as product (review F-022).
 _HARNESS_PACKAGE_INIT = "tests/__init__.py"
 _HARNESS_ENV = "harness"
@@ -1680,7 +1421,8 @@ def _impacted_extra_test_paths(paths: list[str] | None, selection: HarnessSelect
       invocation.
 
     And one file the testmon pass ignores by path: a change to the gate's
-    own sources → `tests/test_quality_gate.py`.
+    own sources, or to a CI workflow (which those tests read as text) →
+    `tests/test_quality_gate.py`.
 
     The other harness tests are the harness run's (`_impacted_harness`,
     QS-547). `None` (unknown change set) selects everything: fail-closed.
@@ -1694,7 +1436,7 @@ def _impacted_extra_test_paths(paths: list[str] | None, selection: HarnessSelect
             selection = _harness_selection(paths)
         if selection != "all":
             extra.append(_TRACES_TESTS)
-    if any(p in _GATE_SOURCES for p in paths):
+    if any(p in _GATE_SOURCES or p.startswith(_WORKFLOWS_PREFIX) for p in paths):
         extra.append(_GATE_TESTS)
     if any(p.startswith(_UI_ASSETS_PREFIX) for p in non_py):
         extra.append(_UI_ASSETS_TESTS)
@@ -1722,7 +1464,7 @@ def _impacted_extra_tests(paths: list[str] | None, selection: HarnessSelection |
         _emit("extra-tests", "PASS")
         return []
     _emit_failed_run("extra-tests", result)
-    _emit("extra-tests", f"rerun: python scripts/qs/quality_gate.py --quick {' '.join(extra)}")
+    _emit("extra-tests", f"rerun: python scripts/qs/verify.py --quick {' '.join(extra)}")
     _emit("extra-tests", "FAIL")
     return ["extra_tests"]
 
@@ -1816,37 +1558,6 @@ def _names_script(texts: _Texts, rel: str, unique: bool) -> bool:
     return any(piece == directory or piece.endswith("/" + directory) for piece in texts.pieces)
 
 
-def _import_base(node: ast.ImportFrom, module: Path, root: Path, package: str) -> tuple[Path, list[str]] | None:
-    """Where `from … import …` in `module` looks: `(directory, module parts)`, or None outside `package`.
-
-    A relative import counts from `module`'s directory; an absolute one must
-    start with `package` (dotted, `""` for top-level modules), which maps to
-    `root`.
-    """
-    if node.level:
-        base = module.parent
-        for _ in range(node.level - 1):
-            base = base.parent
-        return base, node.module.split(".") if node.module else []
-    if not node.module:
-        return None
-    names = node.module.split(".")
-    prefix = package.split(".") if package else []
-    if names[: len(prefix)] != prefix:
-        return None
-    return root, names[len(prefix) :]
-
-
-def _module_files(base: Path, parts: list[str]) -> list[Path]:
-    """The files that the module `parts` under `base` can be: `<x>.py` or `<x>/__init__.py`."""
-    if not parts:
-        candidates = [base / "__init__.py"]
-    else:
-        target = base.joinpath(*parts)
-        candidates = [target.with_suffix(".py"), target / "__init__.py"]
-    return [candidate for candidate in candidates if candidate.is_file()]
-
-
 def _import_targets(root: Path, module: Path, tree: ast.Module, package: str = "") -> set[Path]:
     """The files under `root` that `module` imports, at top level and in functions.
 
@@ -1865,18 +1576,18 @@ def _import_targets(root: Path, module: Path, tree: ast.Module, package: str = "
                     parts = names[len(prefix) :]
                     # `import a.b` runs `a/__init__.py` too (review F-021).
                     for depth in range(1, len(parts) + 1):
-                        found.update(_module_files(root, parts[:depth]))
+                        found.update(gate_helpers.module_files(root, parts[:depth]))
         elif isinstance(node, ast.ImportFrom):
-            where = _import_base(node, module, root, package)
+            where = gate_helpers.import_base(node, module, root, package)
             if where is None:
                 continue
             base, parts = where
             for depth in range(1, len(parts) + 1):
-                found.update(_module_files(base, parts[:depth]))
+                found.update(gate_helpers.module_files(base, parts[:depth]))
             if not parts:
-                found.update(_module_files(base, parts))
+                found.update(gate_helpers.module_files(base, parts))
             for alias in node.names:
-                found.update(_module_files(base, [*parts, alias.name]))
+                found.update(gate_helpers.module_files(base, [*parts, alias.name]))
     return found
 
 
@@ -1966,7 +1677,7 @@ def _harness_selection(paths: list[str] | None, root: Path = REPO_ROOT) -> Harne
     """What the harness run selects beyond testmon, for the change set `paths` (D4, D15).
 
     `"all"` for an unknown change set, for a non-Python factory path or a
-    doc under `docs/agents/` (testmon cannot follow them), and when the
+    code doc (under `targets.CODE_DOCS_ROOT`: testmon cannot follow them), and when the
     selection holds at least half of the `test_*.py` modules under
     `tests/qs`. Else the selected modules: the guard modules when a
     `scripts/qs` module changed (they read every script as text), the
@@ -1977,7 +1688,7 @@ def _harness_selection(paths: list[str] | None, root: Path = REPO_ROOT) -> Harne
     if paths is None:
         return "all"
     non_py = [p for p in paths if not p.endswith(".py")]
-    if any(targets.classify(p) == "factory" or p.startswith("docs/agents/") for p in non_py):
+    if any(targets.classify(p) == "factory" or p.startswith(targets.CODE_DOCS_ROOT) for p in non_py):
         return "all"
     tests = root / _HARNESS_TESTS
     candidates: list[str] = []
@@ -1999,7 +1710,9 @@ def _harness_runs(paths: list[str] | None) -> bool:
     if paths is None:
         return True
     return any(
-        targets.classify(p) in ("factory", "unknown") or p.startswith("docs/agents/") or p == _HARNESS_PACKAGE_INIT
+        targets.classify(p) in ("factory", "unknown")
+        or p.startswith(targets.CODE_DOCS_ROOT)
+        or p == _HARNESS_PACKAGE_INIT
         for p in paths
     )
 
@@ -2133,270 +1846,6 @@ def _with_side_checks(rc: int, failed: list[str]) -> int:
         _emit("impacted", f"FAIL (checks failed: {joined})")
         return 1
     _emit("impacted", f"note: checks also failed: {joined}")
-    return rc
-
-
-# ---------------------------------------------------------------------------
-# QS-332 (B1): the lane check
-# ---------------------------------------------------------------------------
-
-# Label marker-file cache: keyed on (issue, branch), 10-minute TTL,
-# `_is_ci()` bypass. Kept over review SG2-02's drop suggestion — a network
-# call in the `--impacted` pre-commit hot loop is exactly the class of
-# cost QS-290 spent a task TTL-caching.
-LANE_CACHE_FILE = REPO_ROOT / ".lane_check_cache"
-_LANE_CACHE_TTL_S = 600.0
-
-# Bound on the `gh issue view` label fetch (review-fix #01): it sits on
-# the `--impacted` pre-commit hot path, and with a half-dead network
-# (VPN drop, dead DNS — the QS-276 S1 scenario) and a cold/expired cache
-# an unbounded call hangs the sub-15s gate indefinitely. A timeout
-# surfaces as rc 124 → the normal `!= 0 → None → local warn+skip` path.
-_LANE_GH_TIMEOUT_S = 10.0
-
-
-class LaneCheckResult(NamedTuple):
-    """`_check_lane_targets`'s verdict. The helper never exits and never
-    prints; its two callers (`--impacted`, `--lane-check`) map the result
-    via `_emit_lane_check`: `declaration_missing` → gate failure,
-    `warning`/`fyi` → printed to stderr.
-
-    `declaration_missing` carries anything that must FAIL the gate: a
-    missing/inconsistent declaration, or the CI fail-closed arm of a
-    `gh`/git failure. `warning` carries the cross-target text — or the
-    local warn-and-skip notice. `fyi` carries the unknown-path lines.
-    """
-
-    declaration_missing: str | None = None
-    warning: str | None = None
-    fyi: str | None = None
-
-
-def _resolve_lane_issue(branch_override: str | None = None) -> tuple[int, str] | None:
-    """Resolve `(issue, branch)` from `<prefix>_<N>`, or None (→ check skipped).
-
-    CI fallback (review N-1, found independently by three reviewers): a
-    `pull_request` checkout is a detached merge ref where
-    `git branch --show-current` is empty, which would silently no-op the
-    check in CI. When it yields nothing AND `_is_ci()`, fall back to the
-    `--branch` value the workflow step passes (`${{ github.head_ref }}` —
-    the PR's source branch on every `pull_request` event). Locally the
-    override is ignored: not a task branch means nothing to enforce.
-
-    QS-521 D9: a branch that has not the shape of a task branch under some
-    prefix gives None before any settings file is read; else the prefix is
-    the one the settings of the gate's repository (`REPO_ROOT`) give, and
-    `project_settings.SettingsError` is raised to the caller.
-    """
-    result = _run(["git", "branch", "--show-current"])
-    branch = result.stdout.strip() if result.returncode == 0 else ""
-    if not branch and _is_ci() and branch_override:
-        branch = branch_override.strip()
-    # ASCII digits only, matched in full (review-fix #01): `int()` accepts
-    # underscore digit-grouping, so `<prefix>_332_2` (a plausible "second attempt"
-    # branch) parsed as issue #3322 and the gate enforced the WRONG issue's
-    # declaration. Imported here, not at load time: a gate copied without its
-    # siblings must still load (tests/test_quality_gate.py).
-    import task_names  # type: ignore[import-not-found]  # noqa: PLC0415
-
-    if not task_names.is_task_dir_shape(branch):
-        return None
-    issue = task_names.names(REPO_ROOT).issue_from_branch(branch)
-    return None if issue is None else (issue, branch)
-
-
-def _read_lane_label_cache(issue: int, branch: str) -> list[str] | None:
-    if _is_ci():
-        return None
-    try:
-        data = json.loads(LANE_CACHE_FILE.read_text(encoding="utf-8"))
-    except OSError, json.JSONDecodeError:
-        return None
-    if not isinstance(data, dict):
-        return None
-    if data.get("issue") != issue or data.get("branch") != branch:
-        return None
-    ts = data.get("time")
-    now = time.time()
-    # A future stored `time` field (clock skew) or an expired TTL both
-    # mean "fetch". (The check reads the JSON field, not the file mtime.)
-    if not isinstance(ts, (int, float)) or ts > now or now - ts > _LANE_CACHE_TTL_S:
-        return None
-    labels = data.get("labels")
-    if not isinstance(labels, list) or not all(isinstance(lb, str) for lb in labels):
-        return None
-    return labels
-
-
-def _fetch_lane_labels(issue: int, branch: str) -> list[str] | None:
-    """The issue's label names, TTL-cached; None = `gh` unavailable/failed.
-
-    ONLY complete declarations are cached, so a backfill-then-re-run can
-    never be re-failed by a stale cache. The answer, a failure included, is
-    kept for the rest of the process (QS-540 D15): the gate's base and the
-    lane check read the labels once.
-    """
-    key = (issue, branch)
-    if key not in _LANE_LABELS:
-        _LANE_LABELS[key] = _read_lane_labels(issue, branch)
-    return _LANE_LABELS[key]
-
-
-def _read_lane_labels(issue: int, branch: str) -> list[str] | None:
-    """`_fetch_lane_labels` without the process's memo."""
-    cached = _read_lane_label_cache(issue, branch)
-    if cached is not None:
-        return cached
-    try:
-        result = _run(
-            ["gh", "issue", "view", str(issue), "--json", "labels"],
-            timeout=_LANE_GH_TIMEOUT_S,
-        )
-    except OSError:
-        return None
-    if result.returncode != 0:
-        return None
-    try:
-        # `or []` (QS-332 review-fix #03): a `"labels": null` response is
-        # readable — it means "no labels", which the declaration check
-        # then fails on its own merits (actionable). Routing it through
-        # the `TypeError` arm to `None` claimed `gh` was UNAVAILABLE and
-        # degraded to warn+skip locally / fail-closed in CI instead.
-        labels = [lb["name"] for lb in json.loads(result.stdout).get("labels") or []]
-    except json.JSONDecodeError, TypeError, KeyError, AttributeError:
-        # `AttributeError` (QS-332 review-fix #04): a non-dict top-level
-        # value (`null`, `[]`, `42`) makes `.get` raise, which used to
-        # escape this guard as a raw traceback.
-        return None
-    ok, _missing, _message = targets.validate_declaration(labels)
-    if ok and not _is_ci():
-        try:
-            LANE_CACHE_FILE.write_text(
-                json.dumps({"issue": issue, "branch": branch, "labels": labels, "time": time.time()}),
-                encoding="utf-8",
-            )
-        except OSError:
-            pass
-    return labels
-
-
-def _lane_unavailable(reason: str, fyi: str | None) -> LaneCheckResult:
-    """Map an unreadable input (gh failure / git failure): local warn +
-    skip (offline must not brick the gate); CI fail closed — CI has a
-    guaranteed token and network, so a failure there is a real error and
-    a silent skip would disable the one enforcement QS-332 adds
-    (review PC-02)."""
-    if _is_ci():
-        return LaneCheckResult(
-            declaration_missing=f"lane check: {reason} — failing closed in CI",
-            fyi=fyi,
-        )
-    return LaneCheckResult(warning=f"lane check: {reason} — skipping (local)", fyi=fyi)
-
-
-def _check_lane_targets(branch_override: str | None = None) -> LaneCheckResult:
-    """Steps 0-4 of the QS-332 lane check. Never exits, never prints.
-
-    Skipped (all-None result) when no `<prefix>_<N>` issue is resolvable —
-    checked FIRST, so a non-task branch pays no git calls. The change
-    set is tracked files only (`_change_set`); a git failure — `None` —
-    gets exactly the `gh`-failure treatment: local warn + skip, CI fail
-    closed.
-    """
-    # Imported here, not at load time: a gate copied without its siblings must still load.
-    import project_settings  # type: ignore[import-not-found]  # noqa: PLC0415
-
-    try:
-        resolved = _resolve_lane_issue(branch_override)
-    except project_settings.SettingsError as exc:
-        return LaneCheckResult(declaration_missing=f"lane check FAILED: bad project settings — {exc}")
-    if resolved is None:
-        return LaneCheckResult()
-    issue, branch = resolved
-
-    changed_files = _change_set(untracked=False)
-    if changed_files is None:
-        return _lane_unavailable("the change set could not be computed (git failure)", None)
-
-    # Step 0 — classify every changed file; `unknown` fallthrough paths
-    # print as an FYI so the fail-open set stays visible (review PC-09).
-    classified = [(path, targets.classify(path)) for path in changed_files]
-    unknown = [path for path, cls in classified if cls == "unknown"]
-    fyi = None
-    if unknown:
-        fyi = (
-            "lane check FYI: unclassified path(s) — fail-open by design; a "
-            "recurring path deserves a one-line targets.py classification PR:\n"
-            + "\n".join(f"  - {path}" for path in unknown)
-        )
-
-    # Step 1 — the declared target: branch → issue → labels.
-    labels = _fetch_lane_labels(issue, branch)
-    if labels is None:
-        # Step 2 — gh unavailable/failing.
-        return _lane_unavailable(f"could not fetch labels for issue #{issue}", fyi)
-
-    # Step 3 — labels readable but declaration missing/incomplete → FAIL
-    # with the exact backfill commands.
-    ok, _missing, message = targets.validate_declaration(labels)
-    if not ok:
-        text = (
-            f"lane check FAILED: issue #{issue} has no complete lane declaration "
-            f"(QS-332: every task is born in exactly one lane).\n" + message.replace("<N>", str(issue))
-        )
-        return LaneCheckResult(declaration_missing=text, fyi=fyi)
-
-    # Step 4 — classify the change set against the declared target.
-    declared = targets.parse_axes(labels)["target"]
-    opposite = "product" if declared == "factory" else "factory"
-    crossing = [path for path, cls in classified if cls == opposite]
-    warning = None
-    if crossing:
-        # LOUD, repeats by design on every run (review R2-05): no waiver,
-        # no acknowledgment state. Never a failure — user ruling: purpose,
-        # not path, is the classifier.
-        warning = (
-            "=" * 66
-            + "\nLANE WARNING: this task declares target:"
-            + declared
-            + f" but the diff\ntouches {opposite}-classified files:\n"
-            + "\n".join(f"  - {path}" for path in crossing)
-            + f"\nVerify these serve the declared {declared} purpose (purpose, not"
-            "\npath, is the classifier). If the " + opposite + "-side portion is substantial,"
-            "\nthe recommended remedy is to split the issue: file a separate "
-            + opposite
-            + "\ntask and move those changes there (see docs/workflow/lane-model.md)."
-            "\nThis warning never fails the gate; a path that KEEPS warning"
-            "\nwrongly earns a targets.py carve-out PR.\n" + "=" * 66
-        )
-    return LaneCheckResult(warning=warning, fyi=fyi)
-
-
-def _emit_lane_check(result: LaneCheckResult) -> int:
-    """Map a `LaneCheckResult` at a call site: `fyi`/`warning` to stderr
-    (never stdout), `declaration_missing` to stderr + rc 1."""
-    for text in (result.fyi, result.warning):
-        if text:
-            print(text, file=sys.stderr)
-    if result.declaration_missing:
-        print(result.declaration_missing, file=sys.stderr)
-        return 1
-    return 0
-
-
-def run_lane_check(branch_override: str | None) -> int:
-    """The `--lane-check` subcommand (reviews CR-3 + N-1): lane steps 0-4
-    only — no pytest, no coverage. In CI the warning is additionally
-    surfaced machine-owned via `GITHUB_STEP_SUMMARY` (review N-4)."""
-    result = _check_lane_targets(branch_override)
-    rc = _emit_lane_check(result)
-    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
-    if result.warning and summary_path:
-        try:
-            with open(summary_path, "a", encoding="utf-8") as fh:
-                fh.write("## Lane note\n\n```\n" + result.warning + "\n```\n")
-        except OSError:
-            pass
     return rc
 
 
@@ -2625,7 +2074,7 @@ def _build_diff_cover_cmd(base: str) -> list[str]:
 
 
 # QS-276 review-fix NH2 (#03): single source of truth for the reseed command.
-_SEED_TESTMON_CMD = "python scripts/qs/quality_gate.py --seed-testmon"
+_SEED_TESTMON_CMD = "python scripts/quality_gate.py --seed-testmon"
 
 
 def _emit_reseed_guidance() -> None:
@@ -2807,7 +2256,7 @@ def check_impacted() -> int:
     """Run the `--impacted` pre-commit gate; return the process exit code.
 
     Pipeline: tooling probe → orphan-shard hygiene → testmon DB hygiene →
-    lane check → cheap checks and doc drift → extra tests → non-`.py` early
+    cheap checks → extra tests → non-`.py` early
     exit → diff-base ladder → one `_run_impacted_pass` → (on an incremental
     changed-line FAIL) exactly one self-heal rebuild + retry → harness run.
     Everything from the early exit on, up to the harness run, lives in
@@ -2816,10 +2265,12 @@ def check_impacted() -> int:
 
     **The side checks** cover what the change set can break and the testmon
     pass cannot see. They run BEFORE the early exit, so a change set with no
-    `.py` file can still fail. The cheap checks and doc drift run no test:
-    both run, and when either fails the run stops there (QS-569), on the last
-    line `[impacted] FAIL (checks failed: <names>; tests not run)`, exit 1. The
-    extra tests, the tail and the harness run do not stop one another.
+    `.py` file can still fail. The cheap checks run no test: when one fails
+    the run stops there (QS-569), on the last line
+    `[impacted] FAIL (checks failed: <names>; tests not run)`, exit 1. The
+    extra tests, the tail and the harness run do not stop one another. The
+    lane check and the doc-drift check are the harness's: `verify.py
+    --commit` runs them before this run (QS-580).
 
     *Cheap checks* — the commands CI's lint and typecheck jobs run, and the
     translations check of its aggregate job, on a change set that can move
@@ -2844,15 +2295,11 @@ def check_impacted() -> int:
       `scripts/generate_translations.py`, `scripts/generate-translations.sh`.
     - A `None` path listing (git failure) selects all four — fail-closed.
 
-    *Doc drift* — `check_doc_drift.py` on the change set
-    (`_impacted_doc_drift`).
-
     *Extra tests* — the test paths testmon cannot select
     (`_impacted_extra_test_paths`).
 
     Exit codes: 0 pass · 1 selected-test failure OR diff-coverage <100% OR a
-    side check failed (a cheap check or doc drift before any test) OR
-    lane-check failure · 3 testmon / diff-cover not
+    side check failed (a cheap check before any test) · 3 testmon / diff-cover not
     importable. No resolvable diff base warns and skips the diff-coverage
     check (exit 0), so an offline dev isn't blocked.
 
@@ -2890,15 +2337,10 @@ def check_impacted() -> int:
     # would keep getting 0 back in milliseconds while the DB stayed broken.
     _ensure_testmon_db_safe()
 
-    # Before the early exit: a missing declaration fails, and a cross-target
-    # diff warns, on a docs-only change set too.
-    if _emit_lane_check(_check_lane_targets()):
-        return 1
-
-    paths = _change_set(untracked=True)
-    # QS-569 D2: the checks that run no test come first, both of them, and a
-    # failure ends the run there: its fix takes seconds, a new run follows anyway.
-    cheap = [*_impacted_cheap_checks(paths), *_impacted_doc_drift(paths)]
+    paths = change_set.paths(untracked=True)
+    # QS-569 D2: the checks that run no test come first, and a failure ends the
+    # run there: its fix takes seconds, a new run follows anyway.
+    cheap = _impacted_cheap_checks(paths)
     if cheap:
         _emit("impacted", f"FAIL (checks failed: {', '.join(cheap)}; tests not run)")
         return 1
@@ -3518,6 +2960,16 @@ def adopt_testmon(source: Path) -> int:
     untouched, when `source` is not a usable baseline, or when a seed is
     running here (its result would replace the copy).
     """
+    problem = _adopt(source)
+    if problem is None:
+        _emit("adopt-testmon", f"{TESTMON_DATA.name} replaced by a copy of {source}")
+        return 0
+    _emit("adopt-testmon", f"{TESTMON_DATA.name} left as it was: {problem}")
+    return 1
+
+
+def _adopt(source: Path) -> str | None:
+    """`adopt_testmon` without its line: `None` when the baseline was replaced, else why it was not."""
     problem = _baseline_problem(source)
     if problem is None:
         with _seed_lock() as locked:
@@ -3536,11 +2988,68 @@ def adopt_testmon(source: Path) -> int:
                     problem = f"the copy failed: {exc}"
                 finally:
                     _remove_db(copy)
-    if problem is None:
-        _emit("adopt-testmon", f"{TESTMON_DATA.name} replaced by a copy of {source}")
-        return 0
-    _emit("adopt-testmon", f"{TESTMON_DATA.name} left as it was: {problem}")
-    return 1
+    return problem
+
+
+# The log of the detached seed `--after-merge` starts, in the main checkout.
+SEED_LOG = REPO_ROOT / ".testmondata.seed.log"
+
+
+def _tree(where: Path) -> str | None:
+    """The tree of `HEAD` in the checkout `where`, or None."""
+    result = _run(["git", "-C", str(where), "rev-parse", "HEAD^{tree}"])
+    tree = result.stdout.strip()
+    return tree if result.returncode == 0 and tree else None
+
+
+def _launch_detached(cmd: list[str], cwd: Path, log: Path) -> None:
+    """Start `cmd` in its own session, its output in `log`; it outlives this process."""
+    with open(log, "w", encoding="utf-8") as out:
+        subprocess.Popen(
+            cmd, cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True
+        )
+
+
+def after_merge(worktree: Path) -> int:
+    """`--after-merge`: give the main checkout (this checkout) a testmon baseline for its new head.
+
+    finish-task runs it in the main checkout after it merged the task whose
+    worktree is `worktree` and fast-forwarded main. When main's tree is the
+    worktree's and the worktree has a `.testmondata`, that baseline describes
+    main: it is copied (`--adopt-testmon`). Otherwise, or when the copy is
+    refused, a seed is started on main, detached (`--seed-testmon
+    --detached`, its output in `.testmondata.seed.log`): it builds beside the
+    current baseline and replaces it at the end, so nobody waits for it.
+
+    Prints one line on stdout. Returns 0, or 1 when the seed could not start.
+    """
+    source = worktree / ".testmondata"
+    main_tree = _tree(REPO_ROOT)
+    if main_tree is None or main_tree != _tree(worktree):
+        why = (
+            "the main checkout's tree is not the worktree's "
+            "(something else was merged, or the worktree is not at the PR head)"
+        )
+    elif not source.is_file():
+        why = "the worktree has no testmon baseline"
+    else:
+        problem = _adopt(source)
+        if problem is None:
+            print("Testmon baseline of main: copied from the worktree (main's tree is the worktree's).")
+            return 0
+        why = f"the worktree's baseline was not copied ([adopt-testmon] {TESTMON_DATA.name} left as it was: {problem})"
+    try:
+        _launch_detached(
+            [sys.executable, str(Path(__file__).resolve()), "--seed-testmon", "--detached"], REPO_ROOT, SEED_LOG
+        )
+    except OSError as exc:
+        print(f"Warning: the testmon baseline of main was not refreshed: {why}, and the seed did not start ({exc}).")
+        return 1
+    print(
+        f"Testmon baseline of main: {why}; a seed rebuilds it in the background (log: {SEED_LOG}). "
+        "The current baseline serves until it ends."
+    )
+    return 0
 
 
 # ---------------------------------------------------------------------------
@@ -3557,7 +3066,7 @@ def adopt_testmon(source: Path) -> int:
 # same shards; a test keeps the two in step.
 CI_SPLITS = 4
 
-CI_JOBS = ("lint", "typecheck", "shard", "harness", "aggregate", "doc-drift")
+CI_JOBS = ("lint", "typecheck", "shard", "harness", "aggregate")
 
 
 def _step(name: str, cmd: list[str], env: dict[str, str] | None = None) -> int:
@@ -3686,7 +3195,7 @@ def ci_aggregate(artifacts: Path) -> int:
     translations = ci_translations()
     reconcile = _step(
         "reconcile",
-        [VENV_PYTHON, str(SCRIPT_DIR / "ci_reconcile_shards.py"), str(artifacts), "--splits", str(CI_SPLITS)],
+        [VENV_PYTHON, str(HARNESS_DIR / "ci_reconcile_shards.py"), str(artifacts), "--splits", str(CI_SPLITS)],
     )
     coverage = _step("coverage combine", [VENV_PYTHON, "-m", "coverage", "combine", str(artifacts)], env)
     if coverage == 0:
@@ -3696,19 +3205,6 @@ def ci_aggregate(artifacts: Path) -> int:
             env,
         )
     return translations or reconcile or coverage
-
-
-def ci_doc_drift(branch: str | None) -> int:
-    """The doc-drift check on the branch's committed change set.
-
-    The change set is this check's input, not a way to skip it; when git
-    cannot give it the job fails.
-    """
-    paths = _change_set(untracked=False)
-    if paths is None:
-        print("[doc-drift] FAIL (the change set could not be computed: git failure)", flush=True)
-        return 1
-    return _step("doc-drift", _doc_drift_cmd(paths, branch))
 
 
 def ci_harness() -> int:
@@ -3760,7 +3256,7 @@ def full_run() -> int:
     return next((rc for _, rc in codes if rc), 0)
 
 
-def run_ci_job(job: str, *, shard: int | None, artifacts: Path, branch: str | None) -> int:
+def run_ci_job(job: str, *, shard: int | None, artifacts: Path) -> int:
     """Dispatch `--ci <job>`."""
     if job == "lint":
         return ci_lint()
@@ -3771,9 +3267,7 @@ def run_ci_job(job: str, *, shard: int | None, artifacts: Path, branch: str | No
         return ci_shard(shard, artifacts)
     if job == "harness":
         return ci_harness()
-    if job == "aggregate":
-        return ci_aggregate(artifacts)
-    return ci_doc_drift(branch)
+    return ci_aggregate(artifacts)
 
 
 def main() -> None:
@@ -3796,7 +3290,7 @@ def main() -> None:
         help=(
             "Pre-commit gate: testmon-selected tests under --cov, diff-cover "
             "--fail-under=100 on the changed lines, and the checks the change "
-            "set calls for (ruff, mypy, translations, doc drift, harness tests)."
+            "set calls for (ruff, mypy, translations, harness tests)."
         ),
     )
     parser.add_argument(
@@ -3823,22 +3317,12 @@ def main() -> None:
         ),
     )
     parser.add_argument(
-        "--lane-check",
-        action="store_true",
-        help=(
-            "Run only the lane check (declaration + cross-target "
-            "classification) — no pytest, no coverage. CI passes --branch "
-            "alongside it."
-        ),
-    )
-    parser.add_argument(
-        "--branch",
+        "--after-merge",
         default=None,
-        metavar="BRANCH",
+        metavar="WORKTREE",
         help=(
-            "The task branch, for --lane-check and --ci doc-drift in CI, where "
-            "a pull_request checkout is a detached merge ref (pass "
-            '"${{ github.head_ref }}").'
+            "In the main checkout, after the merge of the task whose worktree is WORKTREE: adopt the "
+            "worktree's testmon baseline when main's tree is the worktree's, else start a detached seed."
         ),
     )
     parser.add_argument(
@@ -3874,14 +3358,13 @@ def main() -> None:
     if args.impacted and args.quick:
         parser.error("you cannot combine --impacted with --quick")
 
-    # --lane-check is a self-contained read-only subcommand, incompatible
-    # with every other execution mode (including the baseline subcommands).
-    if args.lane_check and (args.impacted or args.quick):
-        parser.error("you cannot combine --lane-check with --impacted or --quick")
-    if args.lane_check and (args.seed_testmon or args.adopt_testmon):
-        parser.error("you cannot combine --lane-check with --seed-testmon or --adopt-testmon")
+    # --after-merge is the finish's step on main, incompatible with every other mode.
+    if args.after_merge is not None and (
+        args.impacted or args.quick or args.ci or args.seed_testmon or args.adopt_testmon
+    ):
+        parser.error("you cannot combine --after-merge with another mode")
     # --ci runs one fixed job; it combines with no other mode.
-    if args.ci and (args.impacted or args.quick or args.lane_check or args.seed_testmon or args.adopt_testmon):
+    if args.ci and (args.impacted or args.quick or args.seed_testmon or args.adopt_testmon):
         parser.error("you cannot combine --ci with another mode")
     if args.ci == "shard":
         if args.shard is None or not 1 <= args.shard <= CI_SPLITS:
@@ -3890,10 +3373,6 @@ def main() -> None:
         parser.error("--shard is only valid with --ci shard")
     if args.artifacts is not None and args.ci not in ("shard", "aggregate"):
         parser.error("--artifacts is only valid with --ci shard or --ci aggregate")
-    # --branch names the task branch on CI's detached checkout; anywhere
-    # else it is a usage error.
-    if args.branch is not None and not (args.lane_check or args.ci == "doc-drift"):
-        parser.error("--branch is only valid with --lane-check or --ci doc-drift")
 
     # The baseline subcommands are not gate modes: combined with one, or with
     # each other, main()'s dispatch order would silently drop one of the two.
@@ -3936,8 +3415,8 @@ def main() -> None:
         _output_results([result], all_passed=result["passed"])
         sys.exit(0 if result["passed"] else 1)
 
-    if args.lane_check:
-        sys.exit(run_lane_check(args.branch))
+    if args.after_merge is not None:
+        sys.exit(after_merge(Path(args.after_merge)))
 
     if args.impacted:
         sys.exit(check_impacted())
@@ -3950,7 +3429,7 @@ def main() -> None:
 
     if args.ci:
         artifacts = Path(args.artifacts).resolve() if args.artifacts else REPO_ROOT
-        sys.exit(run_ci_job(args.ci, shard=args.shard, artifacts=artifacts, branch=args.branch))
+        sys.exit(run_ci_job(args.ci, shard=args.shard, artifacts=artifacts))
 
     sys.exit(full_run())
 

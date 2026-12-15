@@ -28,7 +28,7 @@ from pathlib import Path
 
 import pytest
 import task_names  # type: ignore[import-not-found]
-from quality_gate import _failed_id_lines  # type: ignore[import-not-found]
+from gate_helpers import failed_id_lines  # type: ignore[import-not-found]
 
 from tests.qs._paths import HARNESS_SCRIPTS, HARNESS_TESTS, PROJECT_ROOT, WORKTREE_SETUP
 
@@ -103,7 +103,7 @@ def changed(text: str, part: Part) -> str:
 
 def _failed_ids(stdout: str) -> list[str]:
     """The node ids of the ``FAILED`` lines of pytest's short test summary (the gate's reader), in order."""
-    lines = [line for line in _failed_id_lines(stdout.splitlines()) if line.startswith(_FAILED)]
+    lines = [line for line in failed_id_lines(stdout.splitlines()) if line.startswith(_FAILED)]
     return [line.removeprefix(_FAILED).split(" - ", 1)[0] for line in lines]
 
 

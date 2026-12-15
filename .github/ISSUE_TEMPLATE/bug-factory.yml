@@ -16,7 +16,7 @@ body:
       label: Pipeline Surface
       description: Which part of the factory is affected?
       options:
-        - Quality gate (quality_gate.py)
+        - Quality gate (verify.py, quality_gate.py)
         - Agents / phase protocols
         - Scripts (scripts/qs/)
         - CI workflows (.github/)

@@ -59,7 +59,7 @@ def test_run_without_env_passes_none(monkeypatch: pytest.MonkeyPatch) -> None:
     ],
 )
 def test_get_issue_from_branch_accepts_only_pure_digits(branch: str, expected: int | None) -> None:
-    """Only ``<prefix>_<digits>`` names an issue, as in ``quality_gate.py`` (#398)."""
+    """Only ``<prefix>_<digits>`` names an issue, as in ``change_set.task_issue`` (#398)."""
     import utils
 
     assert utils.get_issue_from_branch(branch) == expected

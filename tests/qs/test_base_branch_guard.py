@@ -70,7 +70,7 @@ def test_the_tree_names_no_base_branch() -> None:
 
 def test_the_guard_reads_what_it_must() -> None:
     files = {harness_relative(path) for path, _ in guarded()}
-    assert "scripts/qs/quality_gate.py" in files
+    assert {"scripts/qs/verify.py", "scripts/qs/change_set.py"} <= files
     assert "scripts/qs/launchers/claude.py" in files
     assert "scripts/qs/agent_templates/_implement.md.j2" in files
     assert "scripts/worktree-setup.sh" in files

@@ -27,9 +27,10 @@ jobs:
           pip install -r requirements.txt -r requirements_test.txt
 
       # Lint, type check, translations and the whole suite at 100%
-      # coverage: the gate's no-argument run, the same checks as a PR.
+      # coverage: the project's full run, through the harness's contract
+      # (the setting `verify`), the same checks as a PR.
       - name: Quality gate
-        run: python scripts/qs/quality_gate.py
+        run: python scripts/qs/verify.py --full
 
   hacs-validate:
     name: HACS Validation
