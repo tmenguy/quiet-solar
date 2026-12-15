@@ -10,6 +10,8 @@ first argument names.
 from __future__ import annotations
 
 import json
+import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -438,40 +440,161 @@ def test_the_checks_read_no_settings(vf: Any, tree: Tree, monkeypatch: pytest.Mo
 # --------------------------------------------------------------------------- #
 
 
-class _Pytest:
-    """``subprocess.run`` for ``--harness-tests``: records each call, exits with ``code``."""
+FLOOR_FILE = "scripts/qs/coverage.ini"
+PYTEST_RERUN = (
+    "[harness] rerun the failing ones: python scripts/qs/verify.py --quick <their node ids>; "
+    "debug one: pytest <node id> --confcutdir=tests/qs"
+)
 
-    def __init__(self, code: int) -> None:
+
+class _Pytest:
+    """``subprocess.run`` for ``--harness-tests``: records each call; pytest exits with ``code``, the coverage
+    report prints ``total`` and exits with ``total_code``."""
+
+    def __init__(self, code: int, total: str = "98.6000", total_code: int = 0) -> None:
         self.code = code
+        self.total = total
+        self.total_code = total_code
         self.calls: list[tuple[list[str], dict[str, Any]]] = []
 
     def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         self.calls.append((cmd, kwargs))
+        if cmd[1:3] == ["-m", "coverage"]:
+            return subprocess.CompletedProcess(cmd, self.total_code, stdout=self.total, stderr="no data")
         return subprocess.CompletedProcess(cmd, self.code)
 
+    def cmds(self) -> list[list[str]]:
+        return [cmd for cmd, _ in self.calls]
 
-@pytest.mark.parametrize("code", [0, 1, 5])
-def test_harness_tests_run_tests_qs_on_their_own(
+
+def _floor(tree: Tree, text: str = "[harness]\nfloor = 98.50\n") -> None:
+    path = tree.root / FLOOR_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _python(tree: Tree) -> str:
+    return str(tree.root / ".qs" / "venv" / "bin" / "python")
+
+
+@pytest.mark.parametrize("code", [1, 2, 5])
+def test_a_red_measured_run_keeps_its_code_and_checks_no_floor(
     vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], code: int
 ) -> None:
     tree.settings("not a command")  # it reads no setting
+    _floor(tree)
     run = _Pytest(code)
     monkeypatch.setattr(vf.subprocess, "run", run)
-    monkeypatch.setenv("TZ", "Asia/Tokyo")
     assert vf.main(["--harness-tests"]) == code
     [(cmd, kwargs)] = run.calls
-    python = str(tree.root / ".qs" / "venv" / "bin" / "python")
-    assert cmd == [python, "-m", "pytest", "tests/qs", "--confcutdir=tests/qs", "-n", "auto"]
+    assert cmd == [
+        _python(tree),
+        "-m",
+        "pytest",
+        "tests/qs",
+        "--confcutdir=tests/qs",
+        "-n",
+        "auto",
+        "--cov=scripts/qs",
+        "--cov-config=scripts/qs/coverage.ini",
+    ]
     assert Path(kwargs["cwd"]) == tree.root
     # The environment this process received, nothing of the project's added.
     assert kwargs.get("env") is None
     out = capsys.readouterr().out
-    rerun = (
-        "[harness] rerun the failing ones: python scripts/qs/verify.py --quick <their node ids>; "
-        "debug one: pytest <node id> --confcutdir=tests/qs"
-    )
-    assert (out.splitlines()[-1:] == [rerun]) is (code != 0)
-    assert (rerun in out) is (code != 0)
+    assert out.splitlines()[-1] == PYTEST_RERUN
+    assert "coverage of scripts/qs" not in out
+
+
+@pytest.mark.parametrize(
+    ("total", "floor", "code", "line"),
+    [
+        ("98.6789", "98.50", 0, "[harness] coverage of scripts/qs: 98.67 % (floor 98.50 %)"),
+        ("98.5000", "98.50", 0, "[harness] coverage of scripts/qs: 98.50 % (floor 98.50 %)"),
+        ("99.0099", "98.50", 0, "[harness] coverage of scripts/qs: 99.00 % (floor 98.50 %)"),
+        ("98.4999", "98.50", 1, "[harness] FAIL (coverage of scripts/qs 98.49 % is below the floor 98.50 %)"),
+        (
+            "99.0100",
+            "98.50",
+            1,
+            "[harness] FAIL (coverage of scripts/qs 99.01 % is more than 0.5 point above the floor 98.50 %: "
+            "set floor = 99.01 in scripts/qs/coverage.ini)",
+        ),
+        ("100.0000", "100.00", 0, "[harness] coverage of scripts/qs: 100.00 % (floor 100.00 %)"),
+    ],
+)
+def test_a_green_measured_run_checks_the_floor(
+    vf: Any,
+    tree: Tree,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    total: str,
+    floor: str,
+    code: int,
+    line: str,
+) -> None:
+    """AC-4: the total read at four decimals, rounded down to two, held in a band of 0.5 point above the floor."""
+    _floor(tree, f"[run]\nsource = scripts/qs\n\n[harness]\nfloor = {floor}\n")
+    run = _Pytest(0, total=f"{total}\n")
+    monkeypatch.setattr(vf.subprocess, "run", run)
+    assert vf.main(["--harness-tests"]) == code
+    assert run.cmds()[1] == [
+        _python(tree),
+        "-m",
+        "coverage",
+        "report",
+        "--rcfile=scripts/qs/coverage.ini",
+        "--format=total",
+        "--precision=4",
+    ]
+    assert run.calls[1][1]["cwd"] == str(tree.root)
+    assert capsys.readouterr().out.splitlines()[-1] == line
+
+
+@pytest.mark.parametrize(("total", "total_code"), [("98.6", 1), ("not a number", 0), ("", 0)])
+def test_an_unreadable_total_fails(
+    vf: Any,
+    tree: Tree,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    total: str,
+    total_code: int,
+) -> None:
+    _floor(tree)
+    monkeypatch.setattr(vf.subprocess, "run", _Pytest(0, total=total, total_code=total_code))
+    assert vf.main(["--harness-tests"]) == 1
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert last.startswith("[harness] FAIL (the coverage total of scripts/qs could not be read: ")
+
+
+@pytest.mark.parametrize(
+    ("text", "why"),
+    [
+        (None, "cannot be read"),
+        ("[run]\nsource = x\n", "[harness] floor is not set"),
+        ("[harness]\nfloor = high\n", "[harness] floor is not a percentage with two decimals: 'high'"),
+        ("[harness]\nfloor = 98.5\n", "[harness] floor is not a percentage with two decimals: '98.5'"),
+        ("[harness]\nfloor = 100.01\n", "[harness] floor is not a percentage with two decimals: '100.01'"),
+        ("not an ini", "cannot be read"),
+    ],
+)
+def test_a_bad_floor_exits_2_before_any_run(
+    vf: Any,
+    tree: Tree,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    text: str | None,
+    why: str,
+) -> None:
+    if text is not None:
+        _floor(tree, text)
+    run = _Pytest(0)
+    monkeypatch.setattr(vf.subprocess, "run", run)
+    assert vf.main(["--harness-tests"]) == 2
+    assert run.calls == []
+    err = capsys.readouterr().err
+    assert err.startswith(f"error: {tree.root / FLOOR_FILE}: ")
+    assert why in err
 
 
 def test_harness_tests_without_the_harness_environment_exit_2(
@@ -479,15 +602,54 @@ def test_harness_tests_without_the_harness_environment_exit_2(
 ) -> None:
     """QS-589 AC-5, D11: no fallback to the running interpreter."""
     (tree.root / ".qs" / "venv" / "bin" / "python").unlink()
+    _floor(tree)
     run = _Pytest(0)
     monkeypatch.setattr(vf.subprocess, "run", run)
     assert vf.main(["--harness-tests"]) == 2
+    assert vf.main(["--harness-tests", "tests/qs/test_a.py"]) == 2
     assert run.calls == []
-    assert capsys.readouterr().err == f"{harness_missing(tree.root)}\n"
+    assert capsys.readouterr().err == f"{harness_missing(tree.root)}\n" * 2
 
 
-@pytest.mark.parametrize("argv", [["--harness-tests", "--branch", "x"], ["--harness-tests", "--full"]])
-def test_harness_tests_take_no_branch_and_no_other_mode(
+# --------------------------------------------------------------------------- #
+# QS-590 AC-1 — the named paths
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_named_paths_run_without_coverage(
+    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], code: int
+) -> None:
+    run = _Pytest(code)
+    monkeypatch.setattr(vf.subprocess, "run", run)
+    paths = ["tests/qs/test_a.py::test_b", "tests/qs/sub", str(tree.root / "tests" / "qs" / "test_c.py"), "tests/qs"]
+    assert vf.main(["--harness-tests", *paths]) == code
+    [(cmd, kwargs)] = run.calls
+    assert cmd == [_python(tree), "-m", "pytest", *paths, "--confcutdir=tests/qs", "-n", "auto"]
+    assert Path(kwargs["cwd"]) == tree.root
+    out = capsys.readouterr().out
+    assert out.splitlines()[0] == f"[harness] $ {shlex.join(cmd)}"
+    assert (out.splitlines()[-1] == PYTEST_RERUN) is (code != 0)
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--harness-tests", "tests/test_a.py"],
+        ["--harness-tests", "tests/qs/../test_a.py"],
+        ["--harness-tests", "/etc/passwd"],
+        ["--harness-tests", ""],
+        ["--harness-tests", "tests/qs/test_a.py", "tests"],
+        ["--harness-tests", "tests/qsx/test_a.py::test_b"],
+        ["--harness-tests", "tests/qs/test_a.py", "--changed"],
+        ["--changed"],
+        ["--full", "--changed"],
+        ["--harness-tests", "--branch", "x"],
+        ["--harness-tests", "--full"],
+    ],
+    ids=lambda argv: " ".join(argv),
+)
+def test_harness_tests_usage_errors_exit_2(
     vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, argv: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
     run = _Pytest(0)
@@ -497,6 +659,129 @@ def test_harness_tests_take_no_branch_and_no_other_mode(
     assert exc.value.code == 2
     assert run.calls == []
     capsys.readouterr()
+
+
+def test_a_symlinked_spelling_of_the_tests_is_inside(
+    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A path is judged by its resolved location: a link to ``tests/qs`` is inside it."""
+    (tree.root / "tests" / "qs").mkdir(parents=True)
+    link = tmp_path / "link"
+    link.symlink_to(tree.root / "tests" / "qs")
+    run = _Pytest(0)
+    monkeypatch.setattr(vf.subprocess, "run", run)
+    assert vf.main(["--harness-tests", str(link / "test_a.py")]) == 0
+    assert run.cmds()[0][3] == str(link / "test_a.py")
+
+
+# --------------------------------------------------------------------------- #
+# QS-590 AC-3 — the change set's run
+# --------------------------------------------------------------------------- #
+
+
+def _change_set(vf: Any, monkeypatch: pytest.MonkeyPatch, paths: list[str] | None) -> list[dict[str, Any]]:
+    asked: list[dict[str, Any]] = []
+
+    def fake(**kwargs: Any) -> list[str] | None:
+        asked.append(kwargs)
+        return paths
+
+    monkeypatch.setattr(vf.change_set, "paths", fake)
+    return asked
+
+
+def test_a_change_set_the_harness_does_not_read_is_skipped(
+    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No run, and no environment needed for it."""
+    (tree.root / ".qs" / "venv" / "bin" / "python").unlink()
+    asked = _change_set(vf, monkeypatch, ["README.md", "tests/test_a.py"])
+    run = _Pytest(1)
+    monkeypatch.setattr(vf.subprocess, "run", run)
+    assert vf.main(["--harness-tests", "--changed"]) == 0
+    assert asked == [{"untracked": True}]
+    assert run.calls == []
+    assert capsys.readouterr().out == "[harness] SKIP (the change set touches nothing the harness tests read)\n"
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_an_unknown_change_set_runs_all_of_the_tests(
+    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], code: int
+) -> None:
+    _change_set(vf, monkeypatch, None)
+    run = _Pytest(code)
+    monkeypatch.setattr(vf.subprocess, "run", run)
+    assert vf.main(["--harness-tests", "--changed"]) == code
+    assert run.cmds() == [[_python(tree), "-m", "pytest", "tests/qs", "--confcutdir=tests/qs", "-n", "auto"]]
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "[harness] running all of tests/qs (the change set could not be computed)"
+    assert (lines[-1] == PYTEST_RERUN) is (code != 0)
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_the_selected_modules_run(
+    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], code: int
+) -> None:
+    import harness_select  # type: ignore[import-not-found]
+
+    _change_set(vf, monkeypatch, ["scripts/qs/a.py"])
+    seen: list[tuple[list[str] | None, Path]] = []
+
+    def select(paths: list[str] | None, root: Path) -> Any:
+        seen.append((paths, root))
+        return harness_select.Selection(harness_select.MODULES, ["tests/qs/test_a.py", "tests/qs/test_b.py"], "why")
+
+    monkeypatch.setattr(vf.harness_select, "select", select)
+    run = _Pytest(code)
+    monkeypatch.setattr(vf.subprocess, "run", run)
+    assert vf.main(["--harness-tests", "--changed"]) == code
+    assert seen == [(["scripts/qs/a.py"], tree.root)]
+    assert run.cmds() == [
+        [
+            _python(tree),
+            "-m",
+            "pytest",
+            "tests/qs/test_a.py",
+            "tests/qs/test_b.py",
+            "--confcutdir=tests/qs",
+            "-n",
+            "auto",
+        ]
+    ]
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "[harness] running tests/qs/test_a.py tests/qs/test_b.py (why)"
+    assert (lines[-1] == PYTEST_RERUN) is (code != 0)
+
+
+def test_the_change_set_run_needs_the_environment_to_run(
+    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tree.root / ".qs" / "venv" / "bin" / "python").unlink()
+    _change_set(vf, monkeypatch, None)
+    run = _Pytest(0)
+    monkeypatch.setattr(vf.subprocess, "run", run)
+    assert vf.main(["--harness-tests", "--changed"]) == 2
+    assert run.calls == []
+    assert capsys.readouterr().err == f"{harness_missing(tree.root)}\n"
+
+
+# --------------------------------------------------------------------------- #
+# QS-590 AC-5 — the harness's coverage settings
+# --------------------------------------------------------------------------- #
+
+
+def test_the_coverage_settings_measure_the_harness_with_its_children() -> None:
+    import configparser
+
+    text = (HARNESS_SCRIPTS / "coverage.ini").read_text(encoding="utf-8")
+    settings = configparser.ConfigParser()
+    settings.read_string(text)
+    assert settings["run"]["source"] == "scripts/qs"
+    assert settings["run"]["patch"] == "subprocess"
+    assert settings["run"]["data_file"].startswith(".qs/coverage/")
+    assert re.fullmatch(r"\d{2,3}\.\d{2}", settings["harness"]["floor"])
+    # The floor is verify.py's alone: neither coverage nor pytest-cov fails the run (D7).
+    assert [section for section in settings.sections() if "fail_under" in settings[section]] == []
 
 
 def test_harness_tests_are_in_the_manual() -> None:

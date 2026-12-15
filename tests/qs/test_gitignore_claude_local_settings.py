@@ -139,6 +139,12 @@ def test_gitignore_ignores_explain_pages() -> None:
     assert ".qs/explain/" in _patterns()
 
 
+def test_gitignore_ignores_the_harness_coverage_data() -> None:
+    """QS-590 AC-5: the measured run's data, under ``.qs/coverage/`` (``scripts/qs/coverage.ini``), is never
+    committed — a directory of its own, whatever names coverage gives its files."""
+    assert ".qs/coverage/" in _patterns()
+
+
 def test_qs_local_settings_are_ignored() -> None:
     """QS-514 AC-11: the per-machine project settings are ignored, the tracked ones are not.
 

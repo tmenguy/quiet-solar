@@ -1,0 +1,441 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "4fccb645f842206405145f7b434a66ea188aabad",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "07bc540660996cd40ccb83eca42bb55d87c92a21",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/qs/harness_select.py:276",
+      "title": "The change-set selection misses test modules that import another test module",
+      "note": "Traced: _carry (harness_select.py:276-277) makes only non-test files carriers, and 18 tests/qs modules import sibling test modules in code (e.g. test_models_project.py:12, test_render_agents_project.py:24, test_task_names.py:22). D2 says the static closure replaces what testmon selected, but the Design's selection text says a changed test module selects 'itself' only, so the fix changes the Selection contract. Decision: (a) make a reached test module a carrier too (it stays selected and passes the selection to its importers) and amend the Design/Contracts text; or (b) keep the contract as written and leave those importers to CI's Harness tests job.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/harness_select.py:276",
+      "reproduces_when": "a branch changes scripts/qs/models.py (e.g. drops bug-product from models.LANES): _closure_tests puts test_models.py in `naming`, _carry keeps it as selecting itself only, so test_models_project.py (tests/qs/test_models_project.py:12 `from tests.qs.test_models import models`; its docstring, the only place it names models.py, is excluded) is not run by --commit and fails only in CI",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: a reached test module also carries the selection to its importers; story's selection text amended"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/harness_select.py:299"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "docs/workflow/quality-gate.md:177",
+      "title": "The docs edit deletes the harness test rules the story does not touch",
+      "note": "The diff (quality-gate.md hunk @@ -150,172 +152,83 @@) deletes about 140 lines of rules outside the story's scope, from '**`project_check`.**' through '**The proof.**'. A grep of docs/workflow finds them nowhere else. That loses written rules, and the guard's docstring now points at nothing. Restore them, dropping only the 'Their local runs ... are the project's gate's for now' bullet.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/workflow/quality-gate.md:233",
+      "reproduces_when": "an agent writing or changing a harness test looks up the project_check, _paths.py, working-directory, sample-project, default_prefix_values, literal-guard or proof rules in quality-gate.md: they are gone, appear in no other docs/workflow page, and tests/qs/test_project_check_guard.py:42 still points there",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/workflow/quality-gate.md:234"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/qs/coverage.ini",
+      "title": "The floor is not yet the lower of the local and CI figures (AC-6)",
+      "note": "AC-6 is not met yet. Task 7 of the story already plans the fix: after the PR's first CI run, set [harness] floor to the lower of the local and CI figures, rounded down to two decimals.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/coverage.ini:14",
+      "reproduces_when": "the PR as it stands: floor = 98.16 is the provisional local figure only. If CI's Linux figure is below it, the Harness tests job fails and the finish does not merge",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/coverage.ini:14"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/harness_select.py:112",
+      "title": "[discuss] A change set with only an unknown path selects nothing, which the story's selection contract does not say",
+      "note": "The story's 'Nothing' case excludes unknown paths, but no case selects anything for them, so the code's empty-selection rule (stated in quality-gate.md, not in the story) decides. The old gate ran its testmon pass here, which selected nothing for a non-.py file either. Decision: (a) record the empty-selection rule in the story's Design and Contracts, as the code does; or (b) select something for an unknown path (all of tests/qs, or the text guards).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/harness_select.py:112",
+      "reproduces_when": "a known change set whose only paths are 'unknown' non-.py files (a root file targets.classify matches nothing): the ALL loop (lines 94-98) skips them, no candidate is added, and select returns NONE, so verify prints SKIP",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Record the rule: unknown paths select nothing (empty selection) in the story's Design and Contracts"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/QS-590.story.md:163"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/qs/test_verify_project.py:91",
+      "title": "The .gitignore check of .qs/coverage/ cannot fail",
+      "note": "Duplicates: tests/qs/test_gitignore_claude_local_settings.py:74 _patterns() reads .gitignore as text, without the global excludes that check-ignore consults (finding F11, module docstring lines 17-21), and already checks .qs/explain/ that way (line 139). Assert '.qs/coverage/' in _patterns() there instead of the check-ignore test.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/qs/test_verify_project.py:94",
+      "reproduces_when": ".gitignore without its .qs/coverage/ line (.gitignore:220): git check-ignore still matches both data paths through .coverage and .coverage.* (.gitignore:43-44), so the test passes",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/qs/test_gitignore_claude_local_settings.py:145"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_quality_gate.py:5585",
+      "title": "Leftover: _CONFCUT_HARNESS is defined but no longer used",
+      "note": "Leftover: _CONFCUT_HARNESS = \"--confcutdir=tests/qs\" has no remaining user. A grep of the repo's .py files finds only its definition, because the diff removed every test that used it. Delete it.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_quality_gate.py:5585",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/test_quality_gate.py:5583"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/quality_gate.py:389",
+      "title": "_collect_test_count's flags and _testmon_cmd_tail outlived the harness callers they served",
+      "note": "Simpler: both callers of _collect_test_count(targets, *extra) (quality_gate.py:501, 718) pass the same _HARNESS_IGNORE, so drop *extra and put _HARNESS_IGNORE in its command. _testmon_cmd_tail (line 1618), split out so the harness passes could share it, now has one caller (_build_testmon_cmd, line 1676), so inline it there and adjust the tests that call it (test_quality_gate.py:2060, 3544).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/quality_gate.py:1618",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/quality_gate.py:389"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "qs-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/harness_select.py:51",
+      "title": "The harness code's directory is defined twice, in harness_select.py and verify.py",
+      "note": "Duplicates: harness_select.py:51 _SCRIPTS = \"scripts/qs\" and verify.py:109 HARNESS_CODE = \"scripts/qs\" are two new copies. The sibling directory constant has one definition, gate_helpers.py:23 HARNESS_TESTS, which both modules already import (QS-582 F-001). Add HARNESS_CODE beside it in gate_helpers and import it in both.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/verify.py:109",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/gate_helpers.py:23"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/qs/harness_select.py:359",
+      "title": "A deleted script or helper still imported by a test is not selected",
+      "note": "Raised from nice-to-have: it has a concrete scenario and breaks the Design's own rule (a test module that imports a reached script in its own code is selected), only for a deleted module. That needs a stale import left behind, a case the story does not claim to handle, and CI catches it. Fix: match imports against the change set's paths as well as the files on disk.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/gate_helpers.py:60",
+      "reproduces_when": "a branch deletes scripts/qs/foo.py (or tests/qs/_gitrepo.py) while an unchanged test module still imports it in code: module_files keeps existing files only, so _import_targets never resolves the import (harness_select.py:359-363, 281-287). --changed does not select that module, and its ImportError shows only in CI",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/qs/harness_select.py:215"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/quality_gate.py:701",
+      "title": "A harness --quick run shows no mid-run progress",
+      "note": "Real but harmless: only the progress display is lost. The verdict, the failing ids and the exit code are unchanged.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/verify.py:218",
+      "reproduces_when": "python scripts/qs/verify.py --quick tests/qs: _run_harness_side streams with total_tests=_LEARN_FROM_STREAM (quality_gate.py:706-708), but verify's harness command has no `-q -o console_output_style=count`, so no [N/M] suffix appears and no mid-run percentage is printed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}

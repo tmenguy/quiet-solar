@@ -45,8 +45,8 @@ machine in the main checkout, and both by `bash setenv.sh`:
   `source venv/bin/activate`); a worktree gets a link to it from the
   worktree step.
 - `.qs/venv`, the harness's (`scripts/qs/requirements.txt`): the hooks,
-  doc drift, the harness tests' full run, the renders and the finish run
-  on it. Build or update it with
+  doc drift, every run of the harness tests (quick, pre-commit and full),
+  the renders and the finish run on it. Build or update it with
   `python3 scripts/qs/harness_env.py --setup`; a worktree gets a link to
   it ([quality-gate.md](quality-gate.md), "The harness's environment").
 
@@ -59,12 +59,13 @@ pytest tests/test_solver.py::test_name -v                  # one test, to debug 
 
 - `--quick <paths>` runs the named test files, directories or node ids,
   without coverage or lint. It is the TDD loop. A `tests/qs` path goes to
-  the harness run on its own.
+  the harness's run, `verify.py --harness-tests <paths>`.
 - `--commit` is the pre-commit run: the harness's lane check and doc
   drift, then the gate's `--impacted`. `--impacted` runs the tests the
   change set can affect, requires 100% coverage of the changed lines,
   and runs every side check the change set calls for (ruff, mypy,
-  translations, the harness tests). A failed lane check, doc-drift,
+  translations), then hands the change set to the harness's run of its
+  tests (`verify.py --harness-tests --changed`). A failed lane check, doc-drift,
   ruff, mypy or translations check stops the run before any test.
 - `--full` is everything CI checks, on the whole tree; it takes 10 to 15
   minutes. CI runs it on every PR and is the authority on whole-repo

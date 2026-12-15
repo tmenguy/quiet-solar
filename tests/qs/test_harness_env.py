@@ -53,7 +53,10 @@ def _requirements() -> dict[str, str]:
 
 
 def test_the_requirements_pin_the_harness_packages() -> None:
-    assert set(_requirements()) == {"jinja2", "pyyaml", "pytest", "pytest-xdist", "pytest-cov"}
+    """QS-590 D2, D12: coverage, for its ``patch = subprocess`` (7.10 or later); no testmon."""
+    requirements = _requirements()
+    assert set(requirements) == {"jinja2", "pyyaml", "pytest", "pytest-xdist", "pytest-cov", "coverage"}
+    assert tuple(int(part) for part in requirements["coverage"].split(".")[:2]) >= (7, 10)
 
 
 def test_the_minimum_python_is_one_line(he: Any) -> None:
