@@ -1,0 +1,193 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "1531cf1fc7a07494e944ac2c356aa61081af73dc",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "qs-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:178-192",
+      "title": "Three contract clauses of the new TRIAGE bullet are untested",
+      "note": "Test-coverage nit with no runtime scenario. The ACs do not require these clauses, and the old bullet's wording for them was not tested either.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:183-186",
+      "title": "A contract changed by settling a discuss under case 1 or 2 is never checked by the delta auditor",
+      "note": "Traced. The check runs only after an accepted critical/redesign finding or a contract change after triage, and 'an edit you made while triaging its findings does not count' (the same exclusion is at docs/workflow/adversarial-review.md:130-135). Before this diff, such a discuss went to the user and the answer triggered the check ('a discuss answer', line 232). Now case 2 rewrites the contract during triage and the delta auditor never reads it. The same breakage filed as critical would be checked. Fix: count a contract change made under case 1/2 as a due condition, in both the template and the doc.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:227-235",
+      "reproduces_when": "In round 1 a reviewer files a discuss finding whose evidence shows that the option chosen in a Contracts entry breaks a test. The planner rewrites that entry under case 2 while triaging, and the next-step question comes with no check.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:179-186",
+      "title": "[discuss] Cases 1 and 2 can both apply to one finding and no order is given",
+      "note": "Traced: the cases are numbered but no precedence is stated, so a planner following the text either keeps the broken choice (case 1) or silently overturns the user's answer (case 2), and never asks. The doc has the same gap (adversarial-review.md:104-108). Decision to take: (a) case 1 does not apply when the reviewer's evidence shows that the user's chosen option breaks something, so the finding goes to the user; or (b) case 2 wins, and the corrected row records that the user's choice was overturned and why, so the user can reopen it.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:179-185",
+      "reproduces_when": "At intake the user picks option A (a Decisions row as their choice). In round 1 a reviewer files a discuss finding with evidence that option A breaks a product test.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (a): case 1 does not apply when the evidence shows the user's own choice breaks something; the finding goes to the user"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:179-181",
+      "title": "[discuss] A case-1 choice inferred from an implied answer never reaches a list the user reviews",
+      "note": "Refuted: the end-of-review message tells the user 'what is new, changed or resolved since the last round', and the review record row of a case-1 finding cites the answer it relies on (see R1-4 of this story's plan review), so the user does see it and may reopen it. Listing implied-answer rows as debatable calls is not required by the story's Contract, which lists only case-3 rows. At the alignment check the user also answered 'follows the plan' to 'does an implied answer count?'.",
+      "verdict": "REFUTED",
+      "evidence": "scripts/qs/agent_templates/_planner.md.j2:215-220",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "qs-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/qs/agent_templates/_planner.md.j2:183-185",
+      "title": "Hypothetical: case 2 when the story holds no sentence choosing an option",
+      "note": "Hypothetical: the reviewer itself says no real use reaches this case. The alignment check already records the user's 'settle without a question' for it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
