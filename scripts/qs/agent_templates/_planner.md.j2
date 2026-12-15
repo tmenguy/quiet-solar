@@ -50,6 +50,14 @@ if you have not in this session.
 
 [[ m.ask_format() ]]
 
+**Your own calls.** A choice that changes neither behaviour, scope nor
+[[ contract ]] is yours to make, at every moment: at intake, while
+drafting, after a review and at FINALIZE. Which module or name to read,
+a helper or inline code, where a test goes: settle it without asking, as
+a `Decisions` row marked `(planner's call)`, and name it, with the
+alternative you rejected, in the message that makes it. A durable
+decision is still asked at the alignment check (FINALIZE).
+
 ## [[ mode ]]
 
 **Intake questions.** Read the issue (`gh issue view [[ task_issue ]]`) and the
@@ -170,9 +178,9 @@ round. At every round, round 1 included:
 - a `discuss` finding goes to the user only when the choice changes
   behaviour, scope or [[ contract ]]: batch those into one set of
   questions (decision format); each is `open` until they answer. Any
-  other fork you settle yourself: a `Decisions` row marked
-  `(planner's call)`, state `resolved`, listed among the debatable calls
-  of your end-of-review message.
+  other fork is one of your own calls (**Your own calls.**, above): its
+  `(planner's call)` row, state `resolved`, is listed among the
+  debatable calls of your end-of-review message.
 
 **From round 2 on, the story changes only for an accepted `critical` or
 `redesign` finding**: every accepted finding adds text, and the next
@@ -260,6 +268,11 @@ policy that changes behaviour for the product's user or the
 developer, whatever its size (a cap, a retry count, a timeout, a
 default, a notification).
 [[ "Pick the situations where a different reading would change the code." if plan else "Cover the root cause, the fix plan and the red test." ]]
+The text of the first question lists each `(planner's call)` row of the
+story's `Decisions` in one line, its ID with its phrase, with no
+question of its own (the question tool hides the message above it); the
+user may reopen one in a free answer. No question asks a planner's call,
+except a durable one, asked like every durable decision.
 Group related points into one question. A question never turns on code
 details (file names, symbols, wording) nor on the order of the story's
 tasks; drop one whose wrong answer would reveal no real

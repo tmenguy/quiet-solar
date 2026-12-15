@@ -23,3 +23,11 @@ def test_the_review_doc_states_the_rules_once() -> None:
     assert "a story changed since its last review" not in review
     protocols = collapsed((WORKFLOW / "phase-protocols.md").read_text(encoding="utf-8"))
     assert "if the plan changed since the last review" not in protocols
+
+
+def test_the_review_doc_extends_the_planners_call_beyond_reviews() -> None:
+    """QS-586 AC-4: the planner's call holds at intake, while drafting and at FINALIZE; the alignment check lists
+    the calls without asking them."""
+    review = collapsed((WORKFLOW / "adversarial-review.md").read_text(encoding="utf-8"))
+    assert "The rule holds outside reviews too: at intake, while drafting and at FINALIZE" in review
+    assert "the alignment check lists the story's planner's calls without asking them" in review
