@@ -1,0 +1,29 @@
+{
+  "worktrees_dir": "../{project}-worktrees",
+  "project_prefix": "QS",
+  "base_branch": "main",
+  "worktree_step": "scripts/worktree-step.sh",
+  "release_step": "scripts/release-step.py",
+  "project_terms": [
+    "quiet_solar",
+    "quiet-solar",
+    "Quiet Solar",
+    "custom_components",
+    "Home Assistant",
+    "homeassistant",
+    "home-assistant",
+    "hass",
+    "HACS",
+    "solver",
+    "charger",
+    "battery",
+    "translations",
+    "strings.json"
+  ],
+  "verify": {
+    "quick": ["python", "scripts/quality_gate.py", "--quick"],
+    "commit": ["python", "scripts/quality_gate.py", "--impacted"],
+    "full": ["python", "scripts/quality_gate.py"],
+    "after_merge": ["python", "scripts/quality_gate.py", "--after-merge"]
+  }
+}

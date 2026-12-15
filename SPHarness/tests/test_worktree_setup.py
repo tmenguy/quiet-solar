@@ -1,0 +1,672 @@
+"""Real-git tests for ``scripts/worktree-setup.sh``.
+
+The ``<prefix>_<N>`` task path: a branch cut from ``origin/<base>``, published
+with an upstream; a re-run is a no-op. The script links and copies nothing
+of the main checkout but the harness's environment (QS-589): a project's own
+worktree step, given as its fourth argument, does (QS-579).
+
+The fixture is the sample project (``tests/qs/_sample.py``: a bare ``origin``
+on the base ``trunk`` plus its clone, with an isolated git config) holding a
+copy of the script; the branches are the sample's names. The script runs
+under ``/bin/bash`` when it exists (macOS bash 3.2), else ``bash``.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from tests.qs._gitrepo import Repo, make_repo
+from tests.qs._sample import SAMPLE_BASE, SAMPLE_IDENTITY, SAMPLE_NAMES, SAMPLE_PREFIX, SAMPLE_PRODUCT
+from tests.qs.conftest import write_step
+
+BRANCH = SAMPLE_NAMES.branch(42)
+OTHER_BRANCH = SAMPLE_NAMES.branch(43)
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Repo]:
+    yield make_repo(tmp_path, monkeypatch)
+
+
+def test_the_repository_is_the_sample(repo: Repo) -> None:
+    """QS-557 AC-4, QS-573 AC-5: origin on the sample's base; the clone tracks the sample's files, the script and
+    ``.gitignore``, and nothing else; the author is the sample's."""
+    assert repo.git("symbolic-ref", "HEAD", cwd=repo.origin).stdout.strip() == f"refs/heads/{SAMPLE_BASE}"
+    assert repo.git("branch", "--show-current").stdout.strip() == SAMPLE_BASE
+    tracked = set(repo.git("ls-files").stdout.splitlines())
+    assert tracked == {
+        ".qs/settings.json",
+        f"{SAMPLE_PRODUCT}/__init__.py",
+        "README.md",
+        "scripts/worktree-setup.sh",
+        ".gitignore",
+    }
+    assert (repo.clone / ".gitignore").read_text(encoding="utf-8") == (
+        "venv\nvenv/\nconfig/\n.mypy_cache/\n.testmondata\n__pycache__/\n"
+    )
+    assert json.loads((repo.clone / ".qs" / "settings.json").read_text(encoding="utf-8"))["project_prefix"] == (
+        SAMPLE_PREFIX
+    )
+    assert repo.git("config", "user.name").stdout.strip() == SAMPLE_IDENTITY[0]
+    assert repo.git("status", "--porcelain").stdout == ""
+    assert repo.git("rev-parse", "HEAD").stdout.strip() == repo.git("rev-parse", f"origin/{SAMPLE_BASE}").stdout.strip()
+
+
+def assert_not_seeded(repo: Repo, wt: Path) -> None:
+    """QS-579 AC-3: with no step, the worktree holds none of the main checkout's untracked items, though the main
+    checkout holds them."""
+    for item in ("venv", "config/secrets.yaml", ".mypy_cache", ".testmondata"):
+        assert (repo.clone / item).exists()
+        assert not (wt / item).exists()
+        assert not (wt / item).is_symlink()
+    assert not (wt / "config").exists()
+
+
+def test_no_step_links_no_untracked_package(repo: Repo) -> None:
+    """QS-579 AC-3 (review F-004): an untracked package of the main checkout's package directory is not linked
+    into the worktree without a step. The directory's name is read from ``targets.py``'s product list, the first
+    entry, which hard-codes this installation's (``sample_product`` not requested), never written here."""
+    import targets  # type: ignore[import-not-found]  # scripts/qs is on sys.path through the autouse fixture
+
+    packages = Path(targets._PRODUCT_PREFIXES[0].rstrip("/"))
+    (repo.clone / packages / "other").mkdir(parents=True)
+    (repo.clone / packages / "other" / "__init__.py").write_text("")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = repo.worktrees / BRANCH
+    assert not (wt / packages).exists()
+    assert not (wt / packages / "other").is_symlink()
+    assert_not_seeded(repo, wt)
+
+
+def upstream(repo: Repo, cwd: Path) -> str:
+    res = repo.git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}", cwd=cwd, check=False)
+    return res.stdout.strip() if res.returncode == 0 else ""
+
+
+def origin_heads(repo: Repo) -> set[str]:
+    out = repo.git("ls-remote", "--heads", str(repo.origin)).stdout
+    return {line.split()[1].removeprefix("refs/heads/") for line in out.splitlines()}
+
+
+def test_task_mode(repo: Repo) -> None:
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = repo.worktrees / BRANCH
+    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == BRANCH
+    assert upstream(repo, wt) == f"origin/{BRANCH}"
+    assert BRANCH in origin_heads(repo)
+    assert_not_seeded(repo, wt)
+
+    again = repo.setup(BRANCH)
+    assert again.returncode == 0
+    assert "already set up" in again.stdout
+    import setup_task  # scripts/qs is on sys.path only through the autouse fixture
+
+    # QS-501: setup_task.py reads this line to keep the recorded sessions.
+    assert setup_task._worktree_kept(again.stdout, BRANCH)
+
+
+def test_a_partial_worktree_is_reported_rebuilt(repo: Repo) -> None:
+    """QS-501 F-003: setup_task.py reads the recovery line of a rebuilt tracked worktree."""
+    import setup_task  # scripts/qs is on sys.path only through the autouse fixture
+
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    repo.git("branch", "--unset-upstream", cwd=wt)
+    again = repo.setup(BRANCH)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert setup_task._worktree_rebuilt(again.stdout)
+    assert not setup_task._worktree_kept(again.stdout, BRANCH)
+
+
+def test_a_locked_partial_worktree_is_not_reported_rebuilt(repo: Repo) -> None:
+    """QS-504: a locked worktree survives the failed `git worktree remove --force`, so it was not rebuilt."""
+    import setup_task  # scripts/qs is on sys.path only through the autouse fixture
+
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    repo.git("branch", "--unset-upstream", cwd=wt)
+    repo.git("worktree", "lock", str(wt))
+    again = repo.setup(BRANCH)
+    assert again.returncode != 0, again.stdout + again.stderr
+    assert setup_task._RECOVERY_LINES[0] in setup_task._lines(again.stdout)
+    assert str(wt) in repo.git("worktree", "list", "--porcelain").stdout
+    assert not setup_task._worktree_rebuilt(again.stdout)
+
+
+def test_a_stale_directory_is_reported_rebuilt(repo: Repo) -> None:
+    """QS-501 F-003: setup_task.py reads the recovery line of a directory that is not a worktree."""
+    import setup_task  # scripts/qs is on sys.path only through the autouse fixture
+
+    (repo.worktrees / BRANCH).mkdir(parents=True)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert setup_task._worktree_rebuilt(res.stdout)
+    assert not setup_task._worktree_kept(res.stdout, BRANCH)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        [],
+        ["x"],
+        [BRANCH],
+        [BRANCH, "<dir>"],
+        [BRANCH, "<dir>", SAMPLE_BASE, "x"],
+        ["x", "<dir>", SAMPLE_BASE],
+        [BRANCH, "relative/dir", SAMPLE_BASE],
+        ["42", "<dir>", SAMPLE_BASE],
+        [f"{SAMPLE_PREFIX}-42", "<dir>", SAMPLE_BASE],
+        [f"{SAMPLE_PREFIX}_", "<dir>", SAMPLE_BASE],
+        ["_42", "<dir>", SAMPLE_BASE],
+        [f"{BRANCH}x", "<dir>", SAMPLE_BASE],
+        [f"4{BRANCH}", "<dir>", SAMPLE_BASE],
+        [f"{SAMPLE_PREFIX}_4 2", "<dir>", SAMPLE_BASE],
+        [BRANCH, "<dir>", "a..b"],
+        [BRANCH, "<dir>", "-x"],
+        [BRANCH, "<dir>", "@{-1}"],
+        [BRANCH, "<dir>", ""],
+    ],
+)
+def test_usage_errors(repo: Repo, args: list[str]) -> None:
+    """QS-514 AC-7, QS-519 AC-6, QS-540: the first argument is a task branch, the directory a required absolute
+    path, the base a branch name; nothing is created on a usage error."""
+    given = repo.root / "given"
+    res = repo.run(*[str(given) if arg == "<dir>" else arg for arg in args])
+    assert res.returncode == 1, res.stdout + res.stderr
+    if "relative/dir" not in args:  # a good directory: the count, the branch or the base is what is refused
+        assert res.stdout.startswith("Usage: "), res.stdout
+        assert "<base>" in res.stdout
+    assert not repo.worktrees.exists()
+    assert not given.exists()
+    assert not (repo.clone / "relative").exists()
+    assert repo.git("worktree", "list", "--porcelain").stdout.count("worktree ") == 1
+
+
+def test_worktree_in_a_given_directory(repo: Repo) -> None:
+    """QS-514 AC-6: a directory outside the repository at another depth, and an ignored one inside it."""
+    outside = repo.root / "a" / "b" / "c"
+    res = repo.setup(BRANCH, outside)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = outside / BRANCH
+    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == BRANCH
+    assert upstream(repo, wt) == f"origin/{BRANCH}"
+    assert_not_seeded(repo, wt)
+    assert not repo.worktrees.exists()
+
+    again = repo.setup(BRANCH, f"{outside}//")
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert "already set up" in again.stdout
+
+    (repo.clone / ".git" / "info").mkdir(exist_ok=True)
+    (repo.clone / ".git" / "info" / "exclude").write_text("/.worktrees/\n")
+    inside = repo.clone / ".worktrees"
+    res = repo.setup(OTHER_BRANCH, inside)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert_not_seeded(repo, inside / OTHER_BRANCH)
+    assert repo.git("status", "--porcelain").stdout == ""
+
+
+# ---------------------------------------------------------------------------
+# QS-517 — a worktree git still lists but whose directory was deleted
+# ---------------------------------------------------------------------------
+
+
+def _listed(repo: Repo, branch: str) -> list[str]:
+    """The paths git lists, in porcelain form, for a worktree on ``branch``."""
+    paths = []
+    for block in repo.git("worktree", "list", "--porcelain").stdout.split("\n\n"):
+        lines = block.splitlines()
+        if f"branch refs/heads/{branch}" in lines:
+            paths.append(lines[0].removeprefix("worktree "))
+    return paths
+
+
+def _commit(repo: Repo, wt: Path, name: str) -> str:
+    (wt / name).write_text(f"{name}\n")
+    repo.git("add", name, cwd=wt)
+    repo.git("commit", "-q", "-m", name, cwd=wt)
+    return repo.git("rev-parse", "HEAD", cwd=wt).stdout.strip()
+
+
+@pytest.mark.parametrize("branch", [BRANCH, "XY_42"])
+def test_a_deleted_worktree_is_rebuilt(repo: Repo, branch: str) -> None:
+    """QS-517 AC-1: the directory removed by hand, no prune: a re-run rebuilds the worktree."""
+    assert repo.setup(branch).returncode == 0
+    wt = repo.worktrees / branch
+    shutil.rmtree(wt)
+    res = repo.setup(branch)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "is listed by git but its directory is gone." in res.stdout
+    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == branch
+    assert upstream(repo, wt) == f"origin/{branch}"
+    assert_not_seeded(repo, wt)
+    assert len(_listed(repo, branch)) == 1
+
+
+def test_a_deleted_worktree_is_rebuilt_elsewhere(repo: Repo) -> None:
+    """QS-517 AC-2: the whole old directory A deleted, the re-run given B: the worktree is in B, A is gone."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup(BRANCH, a).returncode == 0
+    shutil.rmtree(a)
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = b / BRANCH
+    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == BRANCH
+    assert upstream(repo, wt) == f"origin/{BRANCH}"
+    assert _listed(repo, BRANCH) == [str(wt)]
+    assert str(a) not in repo.git("worktree", "list", "--porcelain").stdout
+    assert not a.exists()
+
+
+@pytest.mark.parametrize("reason", [None, "on an external volume"])
+def test_a_deleted_locked_worktree_is_refused(repo: Repo, reason: str | None) -> None:
+    """QS-517 AC-3: a locked registration is never removed: exit 1 with the unlock hint."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    repo.git("worktree", "lock", *(["--reason", reason] if reason else []), str(wt))
+    (listed,) = _listed(repo, BRANCH)
+    shutil.rmtree(wt)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert f"  git worktree unlock {listed}" in res.stderr.splitlines()
+    assert _listed(repo, BRANCH) == [listed]
+
+
+@pytest.mark.parametrize("case", ["ahead", "stale-directory", "diverged"])
+def test_a_deleted_worktree_keeps_local_commits(repo: Repo, case: str) -> None:
+    """QS-517 AC-4: the local branch survives the deleted directory; its commits are never reset away."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup(BRANCH, a).returncode == 0
+    old = a / BRANCH
+    base = repo.git("rev-parse", "HEAD", cwd=old).stdout.strip()
+    if case == "diverged":
+        tree = repo.git("rev-parse", f"{base}^{{tree}}").stdout.strip()
+        other = repo.git("commit-tree", tree, "-p", base, "-m", "elsewhere").stdout.strip()
+        repo.git("push", "-q", "origin", f"{other}:refs/heads/{BRANCH}")
+    tip = _commit(repo, old, "local.txt")
+    shutil.rmtree(old)
+    target = a
+    if case == "stale-directory":
+        target = b
+        (b / BRANCH).mkdir(parents=True)
+    res = repo.setup(BRANCH, target)
+    assert repo.git("rev-parse", f"refs/heads/{BRANCH}").stdout.strip() == tip
+    if case == "diverged":
+        assert res.returncode == 1, res.stdout + res.stderr
+        assert "has commits not in local" in res.stdout
+        return
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = target / BRANCH
+    assert repo.git("rev-parse", "HEAD", cwd=wt).stdout.strip() == tip
+    assert repo.git("ls-remote", "--heads", str(repo.origin), BRANCH).stdout.split()[0] == tip
+    assert "resetting local" not in res.stdout
+
+
+def test_every_deleted_registration_of_the_branch_is_removed(repo: Repo) -> None:
+    """QS-517 F-001: two registrations on the branch (a `git worktree add -f` by hand), both deleted: each one is
+    removed, the worktree rebuilt."""
+    a, c = repo.root / "A", repo.root / "C"
+    assert repo.setup(BRANCH, a).returncode == 0
+    shutil.rmtree(a / BRANCH)
+    repo.git("worktree", "add", "-q", "-f", str(c / BRANCH), BRANCH)
+    assert len(_listed(repo, BRANCH)) == 2
+    shutil.rmtree(c / BRANCH)
+    res = repo.setup(BRANCH, a)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, BRANCH) == [str(a / BRANCH)]
+    assert "git worktree unlock" not in res.stderr
+
+
+@pytest.mark.parametrize("elsewhere", [False, True])
+def test_a_recreated_directory_holding_only_clutter_is_rebuilt(repo: Repo, elsewhere: bool) -> None:
+    """QS-517 F-004: the directory deleted, then recreated without its `.git` holding only tool clutter: the
+    registration is removed and the worktree rebuilt, in the same directory or in another one."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup(BRANCH, a).returncode == 0
+    old = a / BRANCH
+    shutil.rmtree(old)
+    (old / "__pycache__").mkdir(parents=True)
+    (old / ".DS_Store").write_text("")
+    target = b if elsewhere else a
+    res = repo.setup(BRANCH, target)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, BRANCH) == [str(target / BRANCH)]
+    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=target / BRANCH).stdout.strip() == BRANCH
+    if elsewhere:
+        assert not old.exists()
+
+
+@pytest.mark.parametrize("case", ["files", "a-file", "locked", "dotfile", "many"])
+def test_a_recreated_directory_holding_files_is_refused(repo: Repo, case: str) -> None:
+    """QS-517 F-004: the path recreated without its `.git` holds files, is not a directory, or its registration is
+    locked: exit 1 with the reason, nothing touched. F-009: a user dotfile (`.envrc`) is not clutter there.
+    F-010: a directory with many entries is refused with its message, not killed by SIGPIPE."""
+    assert repo.setup(BRANCH).returncode == 0
+    old = repo.worktrees / BRANCH
+    (listed,) = _listed(repo, BRANCH)
+    if case == "locked":
+        repo.git("worktree", "lock", str(old))
+    shutil.rmtree(old)
+    if case == "a-file":
+        old.write_text("keep me\n")
+        kept = old
+    elif case == "dotfile":
+        old.mkdir(parents=True)
+        kept = old / ".envrc"
+        kept.write_text("keep me\n")
+    elif case == "many":
+        old.mkdir(parents=True)
+        for i in range(3000):
+            (old / f"note-{i:04d}-{'x' * 40}.md").write_text("")
+        kept = old / "keep.md"
+        kept.write_text("keep me\n")
+    else:
+        (old / ".claude").mkdir(parents=True)
+        kept = old / ".claude" / "notes.md"
+        kept.write_text("keep me\n")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    expected = {
+        "files": f"  {listed}/.claude",
+        "a-file": "  (not a readable directory)",
+        "locked": f"  git worktree unlock {listed}",
+        "dotfile": f"  {listed}/.envrc",
+        "many": f"Move these files out of {listed}, remove the directory, and re-run the setup.",
+    }[case]
+    assert expected in res.stderr.splitlines(), res.stderr
+    assert kept.read_text() == "keep me\n"
+    assert _listed(repo, BRANCH) == [listed]
+
+
+def test_a_moved_worktree_is_repaired_not_rebuilt(repo: Repo) -> None:
+    """QS-517 F-005: a worktree moved by hand into the directory given is relinked with `git worktree repair`;
+    its ignored files survive."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup(BRANCH, a).returncode == 0
+    (a / BRANCH / "config").mkdir()
+    (a / BRANCH / "config" / "local.yaml").write_text("mine\n")  # ignored: config/
+    b.mkdir()
+    (a / BRANCH).rename(b / BRANCH)
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "already set up" in res.stdout
+    assert (b / BRANCH / "config" / "local.yaml").read_text() == "mine\n"
+    assert _listed(repo, BRANCH) == [str(b / BRANCH)]
+
+
+def test_an_unreadable_worktree_is_not_taken_for_a_deleted_one(repo: Repo) -> None:
+    """QS-517 F-012: a listed worktree that cannot be read stops the setup on its permissions; nothing is removed."""
+    if os.geteuid() == 0:
+        pytest.skip("root reads any directory")
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    (listed,) = _listed(repo, BRANCH)
+    wt.chmod(0)
+    try:
+        res = repo.setup(BRANCH)
+    finally:
+        wt.chmod(0o755)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert f"Error: worktree {listed} is listed by git but cannot be read." in res.stderr.splitlines(), res.stderr
+    assert "Move these files" not in res.stderr
+    assert _listed(repo, BRANCH) == [listed]
+    assert (wt / ".git").exists()
+
+
+@pytest.mark.parametrize("deeper", [False, True])
+def test_a_moved_worktree_with_relative_paths_is_repaired(repo: Repo, deeper: bool) -> None:
+    """QS-517 F-008: with `worktree.useRelativePaths` (git 2.48+) the `.git` file and the registration hold
+    relative paths; the moved worktree is still recognised and repaired. F-016: moved to another depth, its
+    relative `gitdir:` no longer resolves, and its registration is found by name, as `git worktree repair` does."""
+    repo.git("config", "worktree.useRelativePaths", "true")
+    a, b = repo.root / "A", repo.root / ("B/sub" if deeper else "B")
+    assert repo.setup(BRANCH, a).returncode == 0
+    gitfile = (a / BRANCH / ".git").read_text()
+    if "gitdir: /" in gitfile:
+        pytest.skip("git older than 2.48 writes absolute paths")
+    (a / BRANCH / "config").mkdir()
+    (a / BRANCH / "config" / "local.yaml").write_text("mine\n")
+    b.mkdir(parents=True)
+    (a / BRANCH).rename(b / BRANCH)
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "was moved here by hand" in res.stdout
+    assert (b / BRANCH / "config" / "local.yaml").read_text() == "mine\n"
+    assert _listed(repo, BRANCH) == [str(b / BRANCH)]
+
+
+def test_a_failed_content_check_removes_nothing(repo: Repo) -> None:
+    """QS-517 F-019: the content check before `rm -rf` fails closed: a `find` that fails (not a SIGPIPE) stops the
+    setup with a message, and the recreated directory is left as it is."""
+    assert repo.setup(BRANCH).returncode == 0
+    old = repo.worktrees / BRANCH
+    (listed,) = _listed(repo, BRANCH)
+    shutil.rmtree(old)
+    (old / "__pycache__").mkdir(parents=True)
+    shim = repo.root / "shim"
+    shim.mkdir()
+    (shim / "find").write_text("#!/bin/sh\nexit 1\n")
+    (shim / "find").chmod(0o755)
+    repo.env = {**repo.env, "PATH": f"{shim}:{repo.env['PATH']}"}
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert f"Error: could not list the content of {listed}." in res.stderr.splitlines(), res.stderr
+    assert (old / "__pycache__").is_dir()
+    assert _listed(repo, BRANCH) == [listed]
+
+
+# --------------------------------------------------------------------------- #
+# QS-540 — the task's base
+# --------------------------------------------------------------------------- #
+
+
+def test_a_new_branch_starts_from_the_base(repo: Repo) -> None:
+    """AC-2, AC-3: a new branch is cut from ``origin/<base>``, which no local branch needs to hold."""
+    (repo.clone / "INTEGRATION.md").write_text("on integration\n")
+    repo.git("checkout", "-q", "-b", "integration")
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "-m", "integration")
+    repo.git("push", "-q", "origin", "integration")
+    repo.git("checkout", "-q", SAMPLE_BASE)
+    repo.git("branch", "-q", "-D", "integration")
+    res = repo.setup(BRANCH, base="integration")
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = repo.worktrees / BRANCH
+    assert (wt / "INTEGRATION.md").exists()
+    tip = repo.git("rev-parse", "origin/integration").stdout.strip()
+    assert repo.git("merge-base", "HEAD", "origin/integration", cwd=wt).stdout.strip() == tip
+    assert upstream(repo, wt) == f"origin/{BRANCH}"
+
+
+def test_the_divergence_warning_names_the_base(repo: Repo) -> None:
+    """D9: an existing branch is compared with ``origin/<base>``."""
+    repo.git("push", "-q", "origin", f"{SAMPLE_BASE}:integration")
+    repo.git("checkout", "-q", "-b", BRANCH)
+    (repo.clone / "X.md").write_text("x\n")
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "-m", "x")
+    repo.git("checkout", "-q", SAMPLE_BASE)
+    (repo.clone / "Y.md").write_text("y\n")
+    repo.git("checkout", "-q", "-b", "other")
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "-m", "y")
+    repo.git("push", "-q", "origin", "other:integration", "--force")
+    repo.git("checkout", "-q", SAMPLE_BASE)
+    res = repo.setup(BRANCH, base="integration")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert f"Warning: Branch {BRANCH} has diverged from origin/integration." in res.stdout
+
+
+def test_no_warning_on_a_branch_that_holds_its_base(repo: Repo) -> None:
+    repo.git("branch", BRANCH)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "diverged" not in res.stdout
+
+
+def test_no_warning_on_a_branch_with_work_on_an_up_to_date_base(repo: Repo) -> None:
+    """Review F-028: a branch holding its own commits on top of its base has not diverged."""
+    repo.git("checkout", "-q", "-b", BRANCH)
+    (repo.clone / "STORY.md").write_text("story\n")
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "-m", "story")
+    repo.git("checkout", "-q", SAMPLE_BASE)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "diverged" not in res.stdout
+
+
+# --------------------------------------------------------------------------- #
+# QS-579 — the project's worktree step
+# --------------------------------------------------------------------------- #
+
+
+def _recording_step(repo: Repo, status: int = 0, extra: str = "") -> tuple[Path, Path]:
+    """An executable step outside the clone: it appends to its log its directory, its arguments and the task
+    branches origin holds when it runs, runs ``extra``, prints a line on each stream, and exits ``status``."""
+    log = repo.root / "step.log"
+    body = (
+        "#!/bin/sh\n"
+        f'printf "%s|%s|%s|%s\\n" "$PWD" "$1" "$2" "$(git ls-remote --heads origin | wc -l | tr -d " ")" >> "{log}"\n'
+        f"{extra}\n"
+        "echo 'the step says out'\n"
+        "echo 'the step says err' >&2\n"
+        f"exit {status}\n"
+    )
+    return write_step(repo.root, f"steps/step-{status}.sh", body), log
+
+
+def _runs(log: Path) -> list[list[str]]:
+    return [line.split("|") for line in log.read_text().splitlines()] if log.exists() else []
+
+
+def test_the_step_runs_once_in_the_worktree_before_the_push(repo: Repo) -> None:
+    """AC-4: once, with the main checkout and the worktree, in the worktree, before the push; its output on the
+    script's stderr."""
+    step, log = _recording_step(repo)
+    res = repo.setup(BRANCH, step=step)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = repo.worktrees / BRANCH
+    main_dir = repo.git("worktree", "list", "--porcelain").stdout.splitlines()[0].removeprefix("worktree ")
+    ((cwd, given_main, given_wt, heads),) = _runs(log)
+    assert Path(cwd).resolve() == wt.resolve()
+    assert given_main == main_dir
+    assert given_wt == str(wt)
+    assert heads == "1"  # the base alone: the task branch is pushed after the step
+    assert BRANCH in origin_heads(repo)
+    for line in ("the step says out", "the step says err"):
+        assert line in res.stderr.splitlines()
+        assert line not in res.stdout
+    assert res.stdout.splitlines()[-1] == f"To start working: cd {wt}"
+
+
+def test_the_step_does_not_run_on_a_worktree_already_set_up(repo: Repo) -> None:
+    step, log = _recording_step(repo)
+    assert repo.setup(BRANCH, step=step).returncode == 0
+    again = repo.setup(BRANCH, step=step)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert "already set up" in again.stdout
+    assert len(_runs(log)) == 1
+
+
+@pytest.mark.parametrize("case", ["new-branch", "tracked-branch", "unignored-file"])
+def test_a_failing_step_fails_the_setup_and_the_next_one_runs_it_again(repo: Repo, case: str) -> None:
+    """AC-4, D4: exit 1, the error line on stderr, nothing pushed, the worktree removed and its branch kept; the
+    next setup creates the worktree again and runs the step. Review F-001: on a branch that already tracks
+    ``origin/<branch>``, which the early return would otherwise keep; F-002: after a step that wrote a file git
+    does not ignore, which the cleanliness check would otherwise refuse."""
+    wt = repo.worktrees / BRANCH
+    passing, log = _recording_step(repo)
+    if case == "tracked-branch":
+        assert repo.setup(BRANCH, step=passing).returncode == 0
+        shutil.rmtree(wt)
+    extra = 'touch "$2/generated.txt"' if case == "unignored-file" else ""
+    failing, _ = _recording_step(repo, status=3, extra=extra)
+    tip = repo.git("rev-parse", BRANCH, check=False).stdout.strip()
+    res = repo.setup(BRANCH, step=failing)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert f"Error: the project's worktree step failed (exit 3): {failing}" in res.stderr.splitlines()
+    assert "the step says out" in res.stderr.splitlines()
+    assert (BRANCH in origin_heads(repo)) is (case == "tracked-branch")
+    assert not wt.exists()
+    assert _listed(repo, BRANCH) == []
+    if case == "tracked-branch":
+        assert repo.git("rev-parse", BRANCH).stdout.strip() == tip
+
+    runs = len(_runs(log))
+    again = repo.setup(BRANCH, step=passing)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert "already set up" not in again.stdout
+    assert len(_runs(log)) == runs + 1
+    assert not (wt / "generated.txt").exists()
+    assert BRANCH in origin_heads(repo)
+    assert upstream(repo, wt) == f"origin/{BRANCH}"
+
+
+def test_a_worktree_the_failed_step_cannot_remove_is_said(repo: Repo) -> None:
+    """D4: when the worktree a failed step leaves cannot be removed (here a step that locks it), the script says so
+    on stderr and still exits 1."""
+    failing, _ = _recording_step(repo, status=3, extra='git -C "$2" worktree lock "$2"')
+    res = repo.setup(BRANCH, step=failing)
+    assert res.returncode == 1, res.stdout + res.stderr
+    wt = repo.worktrees / BRANCH
+    assert f"Warning: could not remove the worktree {wt}; remove it before the next setup:" in res.stderr
+    assert f"Error: the project's worktree step failed (exit 3): {failing}" in res.stderr.splitlines()
+
+
+@pytest.mark.parametrize("case", ["relative", "missing", "not-executable", "a-directory", "empty"])
+def test_a_bad_step_is_a_usage_error(repo: Repo, case: str) -> None:
+    """AC-4: the fourth argument is an absolute path to an executable file; nothing is created otherwise."""
+    plain = write_step(repo.root, "plain.sh", mode=0o644)
+    step = {
+        "relative": "steps/step.sh",
+        "missing": str(repo.root / "missing.sh"),
+        "not-executable": str(plain),
+        "a-directory": str(repo.root),
+        "empty": "",
+    }[case]
+    res = repo.run(BRANCH, str(repo.worktrees), SAMPLE_BASE, step)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert res.stdout.startswith("Usage: "), res.stdout
+    assert "[<step>]" in res.stdout
+    assert not repo.worktrees.exists()
+    assert repo.git("worktree", "list", "--porcelain").stdout.count("worktree ") == 1
+
+
+# --------------------------------------------------------------------------- #
+# QS-589 AC-3 — the harness's environment is linked, before the project's step
+# --------------------------------------------------------------------------- #
+
+
+def test_the_harness_environment_is_linked_before_the_step(repo: Repo) -> None:
+    """D3: the worktree's ``.qs/venv`` is a link to the main checkout's, made before the step runs; said on
+    stderr."""
+    venv = repo.clone / ".qs" / "venv"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "bin" / "python").write_text("#!/bin/sh\nexit 0\n")
+    step, log = _recording_step(repo, extra='test -L "$2/.qs/venv" || exit 9')
+    res = repo.setup(BRANCH, step=step)
+    assert res.returncode == 0, res.stdout + res.stderr
+    link = repo.worktrees / BRANCH / ".qs" / "venv"
+    assert link.is_symlink() and link.resolve() == venv.resolve()
+    assert len(_runs(log)) == 1
+    assert f"Linked the harness's environment: {link} -> {venv}" in res.stderr.splitlines()
+    assert repo.git("status", "--porcelain", cwd=repo.worktrees / BRANCH).stdout == ""
+
+
+def test_without_the_harness_environment_the_setup_says_so_and_succeeds(repo: Repo) -> None:
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = repo.worktrees / BRANCH
+    assert not os.path.lexists(wt / ".qs" / "venv")
+    python = repo.clone / ".qs" / "venv" / "bin" / "python"
+    message = f"the harness's environment is missing: {python} — run: python3 scripts/qs/harness_env.py --setup"
+    assert message in res.stderr.splitlines()
