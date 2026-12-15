@@ -9,10 +9,11 @@ worktree's copy (which may be at an older commit):
 - ``.qs/settings.json``, tracked;
 - ``.qs/settings.local.json``, ignored by git: a key it holds replaces
   the same key of the tracked file — but ``project_prefix``, which it
-  may not hold, nor ``base_branch``, nor ``project_terms``.
+  may not hold, nor ``base_branch``, nor ``project_terms``, nor
+  ``verify``, nor the steps.
 
 Each is a JSON object, read as UTF-8 (a byte order mark is accepted). A
-key the pipeline does not know is ignored. Five keys are read:
+key the pipeline does not know is ignored. Seven keys are read:
 
 - ``worktrees_dir``: the directory in which the worktree of issue
   ``<N>`` is the task's branch name. Every ``{project}`` in it is
@@ -38,6 +39,11 @@ key the pipeline does not know is ignored. Five keys are read:
   non-empty list of non-empty strings; read by :func:`verify_command`
   from the tracked file only, of the tree that ``verify.py`` checks (its
   own checkout), like the ratchet.
+- ``worktree_step`` and ``release_step``: the project's own steps of the
+  worktree setup and of the release (QS-579), each the path, relative to
+  the repository root, of an executable file of the main checkout; read
+  by :func:`worktree_step` and :func:`release_step` from the tracked file
+  only, ``None`` when absent.
 
 The lookup of a directory's main checkout (:func:`main_checkout_of`)
 lives here too; ``utils.py`` re-exports it. The user's doc is
@@ -281,6 +287,50 @@ def base_branch(main: str | Path, also: Callable[[str], str | None] | None = Non
 
     value = _tracked_only(main, "base_branch", problem)
     return DEFAULT_BASE_BRANCH if value is None else value
+
+
+def worktree_step(main: str | Path) -> Path | None:
+    """The absolute path of the project's worktree step under the main checkout ``main``, ``None`` when the
+    tracked file names none (QS-579); raises :class:`SettingsError` as :func:`step` does."""
+    return step(main, "worktree_step")
+
+
+def release_step(main: str | Path) -> Path | None:
+    """The absolute path of the project's release step under the main checkout ``main``, ``None`` when the
+    tracked file names none (QS-579); raises :class:`SettingsError` as :func:`step` does."""
+    return step(main, "release_step")
+
+
+def step(main: str | Path, key: str) -> Path | None:
+    """The project's step ``key`` of the tracked file of the main checkout ``main``: its absolute path, ``None``
+    when absent. Runs no git command.
+
+    The value is a path relative to ``main`` that stays inside it once
+    normalized, naming a regular file that is executable. Raises
+    :class:`SettingsError` as :func:`project_prefix` does, starting with
+    the tracked file's path on a bad value, with the local file's path
+    when it holds the key.
+    """
+    root = Path(os.path.abspath(main))
+    value = _tracked_only(root, key, lambda found: _step_problem(root, key, found))
+    return None if value is None else Path(os.path.normpath(root / value))
+
+
+def _step_problem(root: Path, key: str, value: object) -> str | None:
+    if not _is_path(value):
+        return f"{key} must be a non-empty string that a path can hold, not {json.dumps(value)}"
+    assert isinstance(value, str)  # _is_path checked it
+    if os.path.isabs(value):
+        return f"{key} must be relative to the repository root, not {value}"
+    normalized = os.path.normpath(value)
+    if normalized == ".." or normalized.startswith(".." + os.sep):
+        return f"{key}: {value} leaves the repository"
+    path = root / normalized
+    if normalized == "." or not path.is_file():
+        return f"{key}: {value} is not a regular file of the main checkout"
+    if not os.access(path, os.X_OK):
+        return f"{key}: {value} is not executable"
+    return None
 
 
 def _read(path: Path) -> dict[str, Any]:

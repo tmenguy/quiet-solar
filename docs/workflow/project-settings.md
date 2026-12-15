@@ -3,7 +3,8 @@
 What is specific to this project, as opposed to the generic pipeline,
 is read from a settings file (QS-514). Read this when you change where
 the task worktrees go, the prefix of the task names, the base branch of
-the tasks, the project's verification commands, or add a setting.
+the tasks, the project's verification commands, the project's own
+steps of the worktree setup and of the release, or add a setting.
 The one reader is `scripts/qs/project_settings.py`.
 
 ## The two files
@@ -16,8 +17,9 @@ The one reader is `scripts/qs/project_settings.py`.
 Both are optional. Each is a JSON object, read as UTF-8 (a byte order
 mark is accepted). A key of the local file replaces the same key of the
 tracked file — `worktrees_dir`, not `project_prefix`, `base_branch`,
-`project_terms` nor `verify`, which the local file may not hold (below);
-a key the pipeline does not know is ignored.
+`project_terms`, `verify`, `worktree_step` nor `release_step`, which the
+local file may not hold (below); a key the pipeline does not know is
+ignored.
 
 Where a setting is read depends on what the read is for. A check of a
 tree's own files against the setting — the ratchet on the project's
@@ -98,8 +100,6 @@ are built by `scripts/qs/task_names.py` from this value.
     give the prefix does nothing (exit 0): a session stays able to
     repair the file, and an archived session is not removed until it is
     fixed;
-  - the release goes on: its agent render fails with its usual warning,
-    which names the file;
   - the quality gate fails its lane check (exit 1), with a text that
     starts `lane check FAILED: bad project settings` and names the file,
     only on a branch shaped like a task branch; on another branch it
@@ -151,7 +151,8 @@ quality gate measures the change set against it.
   settings`, the detail naming the file): the setup (with or without
   `--no-worktree`, before an issue, a branch or a worktree), `create_pr.py`
   (before the push), the finish (`error`, nothing touched), the review
-  ledger and `render_agents.py`. The render called by `next_step.py`
+  ledger, `render_agents.py` and `release.py` (before the pull). The
+  render called by `next_step.py`
   fails with its usual warning. The quality gate warns and uses `main`.
 
 ### A task's base: the `base:<branch>` label
@@ -211,8 +212,11 @@ issue, if it is still open, with the comment `Merged into <base> by
 #<pr>.`: the issue closes before the fix reaches production, and its
 label says where it went. A failure of any of these calls is a
 `Warning:` line that names the command to run by hand. The release
-suggestion is printed only for a merge into `main`, the branch
-`release.py` ships.
+suggestion is printed only for a merge into the setting's base, the
+branch `release.py` ships, whose diff holds a path `targets.py` classifies
+`product` (QS-579 D3). It does not depend on a `release_step` being set:
+a project with none that follows it gets the release's refusal, which
+says what to set.
 
 ### The protected branches
 
@@ -459,14 +463,60 @@ reported from the documentation and the changelog.
 A directory on a volume that is not mounted makes every worktree under
 it look gone to the sweep, which then removes their sessions.
 
+## The project's steps
+
+The pipeline runs the generic part of two jobs; the project gives its
+own part as an executable file, its *step*, named in its settings
+(QS-579). With no step, the pipeline's part runs alone.
+
+- **The keys**: `worktree_step` (the worktree setup) and `release_step`
+  (the release). Each is a path relative to the repository root that
+  stays inside it once normalized, naming a regular, executable file of
+  the main checkout; the harness names no interpreter, so the file may be
+  in any language. A key is a fact of the project: it is read from the
+  tracked `.qs/settings.json` of the main checkout only, and **refused
+  in `.qs/settings.local.json`**. A bad value, or the key in the local
+  file, is `bad project settings`, the detail naming the file and the
+  problem. This installation's steps are `scripts/worktree-step.sh` and
+  `scripts/release-step.py`.
+- **The worktree step** runs as `<step> <main checkout> <worktree>`,
+  both absolute, from the worktree, once, right after `git worktree add`
+  on a new or rebuilt worktree, before the HEAD check and the push;
+  not on a worktree already set up. `setup_task.py` reads the key (a bad
+  value stops a setup that needs a worktree before anything is created,
+  exit 2; a branch-only setup does not read it) and hands the step's
+  absolute path to `scripts/worktree-setup.sh` as its fourth argument.
+  The step's output goes to the script's stderr. A step that exits
+  non-zero fails the setup (`Worktree setup failed`, the detail holding
+  `Error: the project's worktree step failed (exit <code>): <step>`):
+  nothing is pushed, the worktree is removed with whatever the step left
+  in it, its branch kept, and the next setup creates the worktree again
+  and runs the step again. A worktree that cannot be removed is said on
+  stderr, with the command to remove it. Without a step, nothing of the main checkout is linked
+  or copied into the worktree.
+- **The release step** runs as `<step> <version>` (`YYYY.MM.DD.N`, the
+  tag without its `v`) from the main checkout, in the real run only, on
+  a clean tree; it leaves the project's version change in the working
+  tree. `release.py` captures its output, stages everything it changed
+  (`git add --all`) and commits it when there is something, then pushes
+  the base and the tag. A step that exits non-zero, or cannot start, is
+  `{"error": "the release step failed", "detail", "tag", "state"}`,
+  exit 1, with no commit and no tag. A project with no `release_step`
+  cannot release: both runs stop before the pull with
+  `{"error": "no release step", "detail"}`, exit 1, the detail naming
+  the key and the file. Settings that cannot give the prefix, the base
+  or the step stop both runs there too, as every script stops (exit 2,
+  `bad project settings`).
+
 ## Adding a setting
 
 Add the key to `project_settings.py` with its own check, so that the
 error names the file — `worktrees_dir` is checked in `load`,
 `project_prefix` in `project_prefix()`, `base_branch` in
 `base_branch()`, `project_terms` in `project_terms()`, `verify` in
-`verify_command()` — and say which file may hold it: both by default,
-the tracked one only for a fact of the project (`project_prefix`,
-`base_branch`, `project_terms`, `verify`). Add it to this doc, and to the shipped file when it
+`verify_command()`, `worktree_step` and `release_step` in `step()` — and
+say which file may hold it: both by default, the tracked one only for a
+fact of the project (`project_prefix`, `base_branch`, `project_terms`,
+`verify`, `worktree_step`, `release_step`). Add it to this doc, and to the shipped file when it
 has a value to ship. A key every reader ignores today is ignored, not
 refused: a newer key in a file does not break an older checkout.

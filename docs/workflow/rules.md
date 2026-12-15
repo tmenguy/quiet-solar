@@ -16,7 +16,7 @@ each rule, under the same heading, is in
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |
-| [project-settings.md](project-settings.md) | you change where the task worktrees go, the prefix of the task names or the base branch of the tasks, or add a project setting (`.qs/settings.json`) |
+| [project-settings.md](project-settings.md) | you change where the task worktrees go, the prefix of the task names, the base branch of the tasks or the project's steps (worktree, release), or add a project setting (`.qs/settings.json`) |
 
 ## Sources of truth
 
@@ -71,8 +71,8 @@ each rule, under the same heading, is in
   (Lowercase `qs` in paths is no trace: the ratchet's
   prefix match is case-sensitive.)
 - No script under `scripts/qs/` (but `project_settings.py`, its one
-  home, and `release.py`, which ships the default base), no agent
-  template and not `scripts/worktree-setup.sh` names the base branch:
+  home), no agent template and not `scripts/worktree-setup.sh` names the
+  base branch:
   `main` and `master` are the constants `DEFAULT_BASE_BRANCH` and
   `ALWAYS_PROTECTED` of `project_settings.py`. A task's base is its
   issue's `base:<branch>` label, else the setting `base_branch`

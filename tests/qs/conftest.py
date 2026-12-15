@@ -151,28 +151,24 @@ def sample_product(
     """The scripts that hard-code this installation's product see the sample's, ``src/sample/`` (QS-573).
 
     ``targets.py``'s product list (the package directory gives way to the
-    sample's product, the other entries stay in order; ``check_doc_drift.py``
-    tracks what it classifies as product, QS-580), the product prefix of
-    ``finish_task.py`` and the manifest path of ``release.py``, until the
-    test ends. Not autouse:
+    sample's product, the other entries stay in order), until the test
+    ends; ``check_doc_drift.py`` tracks what it classifies as product
+    (QS-580). Not autouse:
     a test of a script's logic over one of these values requests it. In a
     test marked ``default_prefix_values``, which runs the logic on the real
     value, it changes nothing.
     """
     if request.node.get_closest_marker("default_prefix_values") is not None:
         return
-    import finish_task  # type: ignore[import-not-found]
-    import release  # type: ignore[import-not-found]
     import targets  # type: ignore[import-not-found]
 
     product = f"{SAMPLE_PRODUCT}/"
-    # The package directory is the first part of the finish's product prefix: read, not written.
-    package_dir = finish_task.PRODUCT_PREFIX.split("/", 1)[0] + "/"
-    assert package_dir in targets._PRODUCT_PREFIXES, "targets.py's product list lost the package directory"
+    # The package directory is the first entry of the product list, the one outside the docs and the tests: read,
+    # not written.
+    package_dir = targets._PRODUCT_PREFIXES[0]
+    assert not package_dir.startswith(("docs/", "tests/")), "targets.py's product list lost the package directory"
     prefixes = tuple(product if entry == package_dir else entry for entry in targets._PRODUCT_PREFIXES)
     monkeypatch.setattr(targets, "_PRODUCT_PREFIXES", prefixes)
-    monkeypatch.setattr(finish_task, "PRODUCT_PREFIX", product)
-    monkeypatch.setattr(release, "MANIFEST", Path(SAMPLE_PRODUCT) / "manifest.json")
 
 
 @pytest.fixture
@@ -288,6 +284,16 @@ def write_settings(main: Path, content: str | bytes | dict, name: str = "setting
         path.write_bytes(content)
     else:
         path.write_text(content, encoding="utf-8")
+    return path
+
+
+def write_step(directory: Path, relative: str, body: str = "#!/bin/sh\nexit 0\n", mode: int = 0o755) -> Path:
+    """Write the sample step ``<directory>/<relative>`` (QS-579), its parents created, with ``body`` and ``mode``
+    (executable by default); return its path."""
+    path = directory / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body, encoding="utf-8")
+    path.chmod(mode)
     return path
 
 

@@ -1,45 +1,57 @@
 #!/usr/bin/env python3
-"""Create a release: determine tag, bump version, commit, tag, push.
+"""Create a release: determine tag, run the project's release step, commit, tag, push.
 
 Usage::
 
     python scripts/qs/release.py --dry-run
     python scripts/qs/release.py --tag <tag> --head <sha>
 
-Both runs refuse unless the checkout is on ``main``. They pull, re-render
+Both runs first read, from the main checkout's ``.qs/settings.json``, the
+project's base (the setting ``base_branch``) and its release step (the
+setting ``release_step``, QS-579): settings that cannot give them stop the
+release (``bad project settings``, exit 2), and so does a project that
+names no release step (``no release step``, exit 1), before anything else.
+Then both refuse unless the checkout is on the base. They pull, re-render
 the main checkout's agents (the pull may have brought newer templates),
-and refuse a dirty tree or commits on ``main`` that ``origin`` does not
+and refuse a dirty tree or commits on the base that ``origin`` does not
 have (the release would publish them).
 
 The dry run prints the tag and the ``HEAD`` it would release. The real
 run takes both back and releases only when the pull left them unchanged,
-so the user approves exactly what is published. After the push it checks
-that the remote tag points at the released commit, and reads the remote
-``main`` and the release workflow's state.
+so the user approves exactly what is published. It runs the release step,
+``<step> <version>`` from the main checkout, which leaves the project's
+version change in the working tree; stages everything the step changed
+(the tree was clean), commits it when there is something, pushes the base,
+tags and pushes the tag. After the push it checks that the remote tag
+points at the released commit, and reads the remote base and the release
+workflow's state. The step's output is captured: stdout stays one JSON
+object.
 
 Output: JSON. Dry run: ``{"dry_run": true, "tag", "version", "head"}``.
-Real run: ``{"status": "released", "tag", "version", "checks"}``.
+Real run: ``{"status": "released", "tag", "version", "checks"}``,
+``checks`` being ``{"tag_on_origin", "base_on_origin", "workflow"}``.
 A refusal or a failure: ``{"error", "detail"}``; once the real run has
 started changing things, also ``tag`` and ``state`` (what a partial
 release left behind).
 
-Exit codes: 0 = done; 1 = refused or failed; 2 = bad arguments.
+Exit codes: 0 = done; 1 = refused or failed; 2 = bad arguments or bad
+project settings.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import re
 import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 
-from utils import get_current_branch, get_main_worktree, output_json, run_gh, run_git
+import project_settings  # type: ignore[import-not-found]
+import task_base  # type: ignore[import-not-found]
+import task_names  # type: ignore[import-not-found]
 
-# The manifest the release bumps, relative to the main checkout.
-MANIFEST = Path("custom_components") / "quiet_solar" / "manifest.json"
+from utils import get_current_branch, get_main_worktree, output_json, run_gh, run_git
 
 
 class ReleaseError(Exception):
@@ -79,13 +91,36 @@ def determine_next_tag() -> str:
     return f"v{today}.{max(existing) + 1}"
 
 
-def bump_manifest(version: str) -> Path:
-    """Update manifest.json version field."""
-    manifest = get_main_worktree() / MANIFEST
-    content = manifest.read_text()
-    new_content = re.sub(r'"version":\s*"[^"]*"', f'"version": "{version}"', content)
-    manifest.write_text(new_content)
-    return manifest
+def read_project(main_dir: Path) -> tuple[str, Path]:
+    """The base and the release step the settings of the main checkout ``main_dir`` give.
+
+    The base is read as every script reads it (``task_base.setting``: not
+    shaped like one of the project's task branches, so the prefix is read
+    too). Raises :class:`project_settings.SettingsError` when the tracked
+    file cannot give them, :class:`ReleaseError` when it names no release
+    step.
+    """
+    base = task_base.setting(main_dir, task_names.names(main=main_dir))
+    step = project_settings.release_step(main_dir)
+    if step is None:
+        raise ReleaseError(
+            "no release step",
+            f"the project names no release_step in {project_settings.SETTINGS_FILES[0]}: set it to the path of the "
+            "executable file that bumps the project's version (docs/workflow/project-settings.md)",
+        )
+    return base, step
+
+
+def run_step(step: Path, version: str, main_dir: Path) -> None:
+    """Run the release step ``<step> <version>`` from ``main_dir``, its output captured; a failure raises."""
+    try:
+        result = subprocess.run([str(step), version], cwd=str(main_dir), capture_output=True, text=True, check=False)
+    except OSError as exc:
+        raise ReleaseError("the release step failed", f"{step} could not run: {exc}") from None
+    if result.returncode != 0:
+        output = "\n".join(part.strip() for part in (result.stdout, result.stderr) if part.strip())
+        detail = f"{step} failed (exit {result.returncode})" + (f": {output}" if output else "")
+        raise ReleaseError("the release step failed", detail)
 
 
 def render_agents_after_pull() -> None:
@@ -101,19 +136,19 @@ def render_agents_after_pull() -> None:
         print(f"warning: agent render failed ({exc}); run python scripts/qs/render_agents.py", file=sys.stderr)
 
 
-def prepare() -> tuple[str, str]:
-    """Pull, render, refuse an unsafe tree; return the next tag and ``HEAD``."""
+def prepare(base: str) -> tuple[str, str]:
+    """Refuse a checkout off ``base``; pull, render, refuse an unsafe tree; return the next tag and ``HEAD``."""
     branch = get_current_branch()
-    if branch != "main":
-        raise ReleaseError(f"Must be on main branch, currently on {branch}")
+    if branch != base:
+        raise ReleaseError(f"Must be on {base} branch, currently on {branch}")
     _git(["pull"])
     render_agents_after_pull()
     status = _git(["status", "--porcelain"])
     if status:
         raise ReleaseError("the working tree is not clean", status)
-    unpushed = _git(["log", "--oneline", "origin/main..main"])
+    unpushed = _git(["log", "--oneline", f"origin/{base}..{base}"])
     if unpushed:
-        raise ReleaseError("main has commits that origin does not have; the release would publish them", unpushed)
+        raise ReleaseError(f"{base} has commits that origin does not have; the release would publish them", unpushed)
     return determine_next_tag(), _git(["rev-parse", "HEAD"])
 
 
@@ -152,24 +187,25 @@ def workflow_state(tag: str) -> str:
     return "passed" if runs[0].get("conclusion") == "success" else "failed"
 
 
-def state(tag: str) -> dict[str, str]:
+def state(tag: str, base: str) -> dict[str, str]:
     """What a partial release left behind, read without changing anything."""
     return {
         "status": run_git(["status", "--short"], check=False).stdout.strip(),
-        "unpushed": run_git(["log", "--oneline", "origin/main..main"], check=False).stdout.strip(),
+        "unpushed": run_git(["log", "--oneline", f"origin/{base}..{base}"], check=False).stdout.strip(),
         "local_tag": run_git(["tag", "--list", tag], check=False).stdout.strip(),
         "remote_tag": _remote_sha(f"refs/tags/{tag}") or "",
     }
 
 
-def publish(tag: str, version: str) -> dict:
-    """Bump, commit, push, tag; then check the remote. Returns the ``checks``."""
-    manifest_path = bump_manifest(version)
-    _git(["add", str(manifest_path)])
-    # The commit is skipped when the manifest was already at this version.
+def publish(tag: str, version: str, base: str, step: Path) -> dict:
+    """Run the step, commit, push, tag; then check the remote. Returns the ``checks``."""
+    run_step(step, version, get_main_worktree())
+    # The tree was clean: everything changed is the step's work (D7).
+    _git(["add", "--all"])
+    # The commit is skipped when the step changed nothing (the version was already this one).
     if run_git(["diff", "--cached", "--quiet"], check=False).returncode != 0:
         _git(["commit", "-m", f"bump version to {version}"])
-        _git(["push", "origin", "main"])
+        _git(["push", "origin", base])
     _git(["tag", tag])
     _git(["push", "origin", tag])
 
@@ -177,10 +213,10 @@ def publish(tag: str, version: str) -> dict:
     remote_tag = _remote_sha(f"refs/tags/{tag}")
     if remote_tag != head:
         raise ReleaseError("the remote tag does not point at the released commit", f"{tag} → {remote_tag}, HEAD {head}")
-    remote_main = _remote_sha("refs/heads/main")
+    remote_base = _remote_sha(f"refs/heads/{base}")
     return {
         "tag_on_origin": True,
-        "main_on_origin": "same" if remote_main == head else f"moved on to {remote_main}",
+        "base_on_origin": "same" if remote_base == head else f"moved on to {remote_base}",
         "workflow": workflow_state(tag),
     }
 
@@ -196,7 +232,10 @@ def main() -> int:
         return 2
 
     try:
-        tag, head = prepare()
+        base, step = read_project(get_main_worktree())
+        tag, head = prepare(base)
+    except project_settings.SettingsError as exc:
+        return task_names.stop(exc).code
     except ReleaseError as exc:
         output_json({"error": exc.error, "detail": exc.detail})
         return 1
@@ -207,16 +246,16 @@ def main() -> int:
     if (tag, head) != (args.tag, args.head):
         output_json(
             {
-                "error": "main changed since the approved dry run; nothing was released",
+                "error": f"{base} changed since the approved dry run; nothing was released",
                 "detail": f"now {tag} at {head}; approved {args.tag} at {args.head}",
             }
         )
         return 1
 
     try:
-        checks = publish(tag, version)
+        checks = publish(tag, version, base, step)
     except ReleaseError as exc:
-        output_json({"error": exc.error, "detail": exc.detail, "tag": tag, "state": state(tag)})
+        output_json({"error": exc.error, "detail": exc.detail, "tag": tag, "state": state(tag, base)})
         return 1
     output_json({"status": "released", "tag": tag, "version": version, "checks": checks})
     return 0

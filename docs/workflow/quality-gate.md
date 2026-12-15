@@ -301,12 +301,13 @@ the default prefix). The leak checks look for the
 sample's prefix and for the default prefix (`task_names.PROJECT_PREFIX`),
 through `leaked_prefixes` of `tests/qs/test_task_names.py`.
 
-Four scripts hard-code this installation's product: the product list
-of `targets.py` (which `check_doc_drift.py` reads), the product prefix
-of `finish_task.py`, the manifest path of `release.py` (`MANIFEST`) and
-the package link of `scripts/worktree-setup.sh`. A test of a script's
-logic over one of the first three requests the
-`sample_product` fixture (`tests/qs/conftest.py`, not autouse), which
+One script hard-codes this installation's product: the product list
+of `targets.py`, which `check_doc_drift.py` reads. The rest of this
+installation's own work is its steps, named in its settings
+(`scripts/worktree-step.sh`, `scripts/release-step.py`;
+[project-settings.md](project-settings.md) "The project's steps"),
+outside the harness. A test of a script's logic over that list
+requests the `sample_product` fixture (`tests/qs/conftest.py`, not autouse), which
 gives the script the sample's product, `src/sample/`, until the test
 ends, and does nothing in a test marked `default_prefix_values`. A
 test that runs a script as a subprocess, which no patch reaches, reads
@@ -317,10 +318,12 @@ marked tests, no module of `tests/qs/` writes a product path or name.
 whose subject is a value the harness hard-codes for this installation,
 and that writes it as a literal, carries this marker: the harness's
 default prefix, a name that holds it (the session variable's
-exemption), or one of the four product values above. It goes on the
-function, on the case (`pytest.param(…, marks=…)`) or as a module-level
-`pytestmark`. Each product value keeps one marked test that runs the
-script's logic on the real value, unpatched. A test that only
+exemption), or the product value above; and the tests of
+this installation's own steps (`tests/qs/test_project_steps_project.py`,
+which also carries `project_check`: it runs the real files). It goes on
+the function, on the case (`pytest.param(…, marks=…)`) or as a
+module-level `pytestmark`. Each product value keeps one marked test
+that runs the script's logic on the real value, unpatched. A test that only
 reads `task_names.PROJECT_PREFIX`, or a script's value, to compare
 with it or to look for its leak, stays unmarked.
 
@@ -438,8 +441,9 @@ a trace:
 ## The testmon baseline
 
 `.testmondata` (gitignored) records which tests cover which code.
-`scripts/worktree-setup.sh` copies the main checkout's baseline into each
-new worktree. After a merge, `finish_task.py` runs
+This installation's worktree step (`scripts/worktree-step.sh`, run by
+`scripts/worktree-setup.sh`) copies the main checkout's baseline into
+each new worktree. After a merge, `finish_task.py` runs
 `verify.py --after-merge <worktree>` in the main checkout, and the
 gate's `--after-merge` refreshes its baseline: it copies the worktree's
 baseline when the merge left main's tree identical to the branch's, and

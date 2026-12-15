@@ -112,6 +112,7 @@ import cleanup_worktree  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import pr_ready  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
+import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 import what_next  # type: ignore[import-not-found]
@@ -127,7 +128,6 @@ from utils import last_line as _last_line  # type: ignore[import-not-found]
 WAIT_S = 180
 ASK_AFTER_S = 1800
 EXIT_CODES = {"done": 0, "blocked": 1, "error": 2, "question": 3, "waiting": 4}
-PRODUCT_PREFIX = "custom_components/quiet_solar/"
 
 # QS-498 C10: what the session says after the answer "Keep it open" to
 # "Close this session?" — by whether the finish removed the worktree.
@@ -497,8 +497,11 @@ def _after_merge(task: Task, done: list[str]) -> None:
 
 
 def _touches_product(task: Task, pr: dict[str, Any]) -> bool:
+    """The PR's diff holds a path ``targets.classify`` calls ``product`` (QS-579 D3); ``False`` when unreadable."""
     result = run_gh(["pr", "diff", str(pr["number"]), "--name-only"], check=False, cwd=str(task.main_dir))
-    return result.returncode == 0 and any(line.startswith(PRODUCT_PREFIX) for line in result.stdout.splitlines())
+    return result.returncode == 0 and any(
+        targets.classify(line.strip()) == "product" for line in result.stdout.splitlines() if line.strip()
+    )
 
 
 def _remove_sessions(task: Task, done: list[str]) -> tuple[Path | None, str | None]:
@@ -641,8 +644,8 @@ def after_merge(
     if _update_main(task, base, done):
         _render_main(task, done)
         _after_merge(task, done)
-    # release.py ships the default base only.
-    release = base == project_settings.DEFAULT_BASE_BRANCH and _touches_product(task, pr)
+    # release.py ships the project's base, the setting base_branch (QS-579).
+    release = base == task.setting and _touches_product(task, pr)
     try:
         _delete_remote_branch(task, done, base)
         record, own = _remove_sessions(task, done)

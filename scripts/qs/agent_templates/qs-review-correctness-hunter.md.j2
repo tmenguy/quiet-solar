@@ -36,7 +36,8 @@ Run the brief's diff command, then read:
   `Contracts` state is not a finding. Whether the PR meets the
   acceptance criteria and the `Contracts` is another reviewer's job;
 - `docs/workflow/project-context.md`, for what the code is — its layers,
-  its runtime data flow, its cycles — not to check its rules;
+  its runtime data flow, its cycles, the framework it runs on and that
+  framework's pitfalls — not to check its rules;
 - the repo around the change: the files the diff touches, their callers,
   their callees.
 
@@ -65,7 +66,7 @@ Go through these angles one after the other, each on the whole diff.
    anchor (of a regex, of an allowlist), a default value that flipped,
    and a deleted or weakened test that covered a real case.
 3. **API use and pitfalls.** Read the definition of what the changed
-   code calls, Home Assistant or internal: its signature, its return
+   code calls, a framework's or internal: its signature, its return
    value, what it raises, whether it is sync or async, the state it
    expects. Then the classic pitfalls of the language and the framework
    that the diff introduces: a mutable default argument, a late-binding
@@ -74,9 +75,10 @@ Go through these angles one after the other, each on the whole diff.
    `except`, an unescaped regex metacharacter, `hash()` relied on across
    runs, naive against aware datetimes, a missing `await`, a task nobody
    keeps, a blocking call in the event loop, a lock held over a smaller
-   scope than before, a Home Assistant state read without its `unknown`
-   / `unavailable` cases, a predicate with a side effect, a test whose
-   setup and teardown are not symmetric.
+   scope than before, an external state read without its missing or
+   unavailable cases, a predicate with a side effect, a test whose
+   setup and teardown are not symmetric — and the framework pitfalls
+   that `docs/workflow/project-context.md` lists.
 4. **Wrappers.** When the diff adds or changes a type that stands in for
    another — a wrapper, an adapter, a mixin, a test double — check that
    every method reaches the wrapped object and that it forwards

@@ -33,6 +33,8 @@ def test_shipped_settings_keep_todays_directory(main: Path) -> None:
         "worktrees_dir": "../{project}-worktrees",
         "project_prefix": "QS",
         "base_branch": "main",
+        "worktree_step": "scripts/worktree-step.sh",
+        "release_step": "scripts/release-step.py",
     }
     terms = _ps().project_terms(PROJECT_ROOT)  # <prefix>-545 D11: the list itself is the project's, not pinned here
     assert terms
@@ -41,6 +43,9 @@ def test_shipped_settings_keep_todays_directory(main: Path) -> None:
     assert _ps().worktrees_dir(main) == main.parent / "repo-worktrees"
     assert _ps().project_prefix(main) == "QS"
     assert _ps().base_branch(main) == "main"
+    # QS-579 AC-5, AC-8: the one place that checks the real file names both steps, executable files of the tree.
+    assert _ps().worktree_step(PROJECT_ROOT) == PROJECT_ROOT / "scripts" / "worktree-step.sh"
+    assert _ps().release_step(PROJECT_ROOT) == PROJECT_ROOT / "scripts" / "release-step.py"
 
 
 def test_the_shipped_verify_commands_are_the_gates() -> None:

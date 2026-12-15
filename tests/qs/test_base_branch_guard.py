@@ -2,8 +2,7 @@
 
 ``main`` and ``master`` are written in ``scripts/qs/project_settings.py`` only
 (``DEFAULT_BASE_BRANCH``, ``ALWAYS_PROTECTED``): no other script under
-``scripts/qs/`` (``release.py`` excepted, which ships the default base), no
-agent template and not ``scripts/worktree-setup.sh`` hands them to git or ``gh``.
+``scripts/qs/``, no agent template and not ``scripts/worktree-setup.sh`` hands them to git or ``gh``.
 They take the task's base from ``task_base.py`` or the render variables
 ``base_branch`` / ``base_ref``.
 
@@ -24,7 +23,7 @@ import pytest
 from tests.qs._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS, WORKTREE_SETUP, harness_relative
 from tests.qs._sample import SAMPLE_PREFIX
 
-EXEMPT = ("project_settings.py", "release.py")
+EXEMPT = ("project_settings.py",)
 
 _B = r"(?:main|master)"
 _LEFT = r"(?<![\w./-])"
@@ -75,7 +74,8 @@ def test_the_guard_reads_what_it_must() -> None:
     assert "scripts/qs/launchers/claude.py" in files
     assert "scripts/qs/agent_templates/_implement.md.j2" in files
     assert "scripts/worktree-setup.sh" in files
-    assert not {"scripts/qs/project_settings.py", "scripts/qs/release.py"} & files
+    assert "scripts/qs/release.py" in files  # QS-579 AC-11: no longer exempt
+    assert "scripts/qs/project_settings.py" not in files
 
 
 @pytest.mark.parametrize(

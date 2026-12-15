@@ -149,3 +149,49 @@ def test_qs_local_settings_are_ignored() -> None:
     assert ".qs/settings.local.json" in patterns
     assert not [p for p in patterns if fnmatch.fnmatch(".qs/settings.json", p)]
     assert not {".qs", ".qs/", ".qs/*", ".qs/*.json"} & set(patterns)
+
+
+def test_staging_the_product_tree_takes_no_third_party_integration(tmp_path) -> None:
+    """QS-581 F-001: ``git add <package directory>/`` (the product implement agent's staging) stages the integration
+    and the ``__init__.py`` beside it, never another integration — a new one included, symlinked in as
+    ``scripts/worktree-setup.sh`` does — so no integration needs its own line.
+
+    Run in a scratch repository holding a copy of ``.gitignore``, with the user's and the system's git configuration
+    (global excludes included) shut out. The paths are read, never written: the package directory is the first
+    entry of ``targets.py``'s product list, as the ``sample_product`` fixture reads it, and the integration is the
+    one package of this installation's package directory that git tracks (QS-580: the doc-drift checker no longer
+    names it; the directory also holds third-party integrations, linked in, untracked).
+    """
+    import os
+    import subprocess
+
+    import targets  # type: ignore[import-not-found]
+
+    parent = targets._PRODUCT_PREFIXES[0].rstrip("/")
+    tracked = subprocess.run(
+        ["git", "-C", str(PROJECT_ROOT), "ls-files", "--", f"{parent}/"], check=True, capture_output=True, text=True
+    ).stdout.split()
+    [integration] = sorted({path.split("/")[1] for path in tracked if path.count("/") >= 2})
+    package = f"{parent}/{integration}"
+    repo = tmp_path / "repo"
+    elsewhere = tmp_path / "elsewhere" / "brand_new_integration"
+    elsewhere.mkdir(parents=True)
+    (elsewhere / "manifest.json").write_text("{}\n", encoding="utf-8")
+    (repo / package).mkdir(parents=True)
+    (repo / ".gitignore").write_text(GITIGNORE.read_text(encoding="utf-8"), encoding="utf-8")
+    (repo / parent / "__init__.py").write_text("", encoding="utf-8")
+    (repo / package / "module.py").write_text("", encoding="utf-8")
+    (repo / parent / "brand_new_integration").symlink_to(elsewhere, target_is_directory=True)
+    plain = repo / parent / "plain_integration"
+    plain.mkdir()
+    (plain / "manifest.json").write_text("{}\n", encoding="utf-8")
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-c", "core.excludesFile=", *args], cwd=repo, env=env, check=True, capture_output=True, text=True
+        ).stdout
+
+    git("init", "-q")
+    git("add", f"{parent}/")
+    assert sorted(git("diff", "--cached", "--name-only").split()) == [f"{parent}/__init__.py", f"{package}/module.py"]

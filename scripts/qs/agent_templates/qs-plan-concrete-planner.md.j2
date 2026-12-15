@@ -20,8 +20,10 @@ nothing an implementer needs left out.
 
 ## Input
 
-Your prompt names the story file: read it. Verify what it says about
-files against the tree, with `Glob` and `Grep` — do not guess.
+Your prompt names the story file: read it, then `docs/workflow/rules.md`,
+`docs/workflow/project-rules.md` and `docs/workflow/project-context.md`
+for the project's boundaries and layout. Verify what the story says
+about files against the tree, with `Glob` and `Grep` — do not guess.
 
 ## What to look for
 
@@ -32,10 +34,11 @@ For each task:
 - **Change** — the function and what changes in it. "Update the handler"
   is `clarify`: ask for the file and the function.
 - **Order** — could step N break before step N+1 is in place?
-- **Boundaries** — module boundaries respected (`home_model/` never
-  imports `homeassistant.*`), checked in the tree.
+- **Boundaries** — the module boundaries that
+  `docs/workflow/project-rules.md` and `docs/workflow/project-context.md`
+  state, respected, checked in the tree.
 - **Tests** — "write tests" is vague; "add `test_x_handles_empty` to
-  `tests/test_solver.py`, asserting …" is concrete.
+  `tests/test_parser.py`, asserting …" is concrete.
 
 Then walk the plan once from the first task to the last, as an
 implementer who has only this document:

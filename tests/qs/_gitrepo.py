@@ -4,9 +4,10 @@
 ``origin`` on the base ``trunk``, its clone, the sample's settings, product
 and git identity, git isolated in ``Repo.env`` and in the process
 environment) and adds, tracked, a copy of ``scripts/worktree-setup.sh`` and a
-``.gitignore``; then the untracked seed sources ``venv/``, ``config/<x>``,
-``.mypy_cache/`` and ``.testmondata``. A test of the script's link of an
-untracked package builds the package on top of it.
+``.gitignore``; then the untracked items a project's worktree step may
+link or copy: ``venv/``, ``config/<x>``, ``.mypy_cache/`` and
+``.testmondata``. Without a step, the script links and copies none of them
+(QS-579).
 """
 
 from __future__ import annotations
@@ -38,10 +39,12 @@ class Repo(Sample):
         return self.main
 
     def setup(
-        self, branch: str, directory: Path | str | None = None, base: str = SAMPLE_BASE
+        self, branch: str, directory: Path | str | None = None, base: str = SAMPLE_BASE, step: Path | None = None
     ) -> subprocess.CompletedProcess[str]:
-        """The script for the task branch ``branch`` on ``base``, in ``directory`` (by default :attr:`worktrees`)."""
-        return self.run(branch, str(self.worktrees if directory is None else directory), base)
+        """The script for the task branch ``branch`` on ``base``, in ``directory`` (by default :attr:`worktrees`),
+        given the project's worktree ``step`` when not ``None`` (QS-579)."""
+        args = [branch, str(self.worktrees if directory is None else directory), base]
+        return self.run(*args, *([] if step is None else [str(step)]))
 
     def run(self, *args: str) -> subprocess.CompletedProcess[str]:
         """The script with raw arguments."""
