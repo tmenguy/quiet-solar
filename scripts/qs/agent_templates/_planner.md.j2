@@ -188,8 +188,10 @@ round. At every round, round 1 included:
      `(planner's call)` row, state `resolved`, is listed among the
      debatable calls of your end-of-review message.
 
-  Only what is left goes to the user: batch those into one set of
-  questions (decision format); each is `open` until they answer.
+  Evidence that the user's own choice breaks something is neither case 1
+  nor case 2: it goes to the user. Only what is left goes to the user:
+  batch those into one set of questions (decision format); each is
+  `open` until they answer.
 
 **From round 2 on, the story changes only for an accepted `critical` or
 `redesign` finding**: every accepted finding adds text, and the next
@@ -230,9 +232,10 @@ auditor alone — a check, not a round. It is due, once a round has run
 accepted a `critical` or `redesign` finding and no check has run since,
 or when [[ contract ]] changed since the last round or check, whatever
 the cause — a `discuss` answer, an edit in [[ mode ]], an answer of the
-alignment check — after that round's triage: an edit you made while
-triaging its findings does not count, nor a change a new session did
-not see. Run it once, by itself, when the next-step question is due —
+alignment check — after that round's triage, or while triaging it, by
+a `discuss` finding you settled under case 1 or 2: any other edit you
+made while triaging its findings does not count, nor a change a new
+session did not see. Run it once, by itself, when the next-step question is due —
 right after the round's correction, or when the story looks stable
 after an edit in [[ mode ]]; in FINALIZE, [[ contract ]] changed at the
 alignment check runs it before the advisory questions. Spawn

@@ -109,8 +109,9 @@ breaks something (a false sentence of the story, corrected); or when it
 changes neither behaviour, scope nor a contract (a `Contracts` entry;
 in a diagnosis, the `Root cause`, the `Fix plan` or an `Acceptance`
 entry) — a `Decisions` row marked `(planner's call)`, named among its
-debatable calls. Each is `resolved`; only what is left goes to the
-user, in one batch. The rule
+debatable calls. Each is `resolved`. Evidence that the user's own
+choice breaks something is neither the first nor the second case: it
+goes to the user, with what is left, in one batch. The rule
 holds outside reviews too: at intake, while drafting and at FINALIZE, a
 choice that changes neither behaviour, scope nor a contract is the
 planner's call, named with its alternative, never asked. After a
@@ -131,8 +132,10 @@ of three rules that applies:
 correction — a check, not a round — when the round accepted a
 `critical` or `redesign` finding, or when a contract changed since the
 round's triage, whatever the cause (a `discuss` answer, an edit in
-discussion, an answer of the alignment check; not the planner's own
-corrections while triaging). It runs once when the next-step question is
+discussion, an answer of the alignment check), or while triaging, by a
+`discuss` the planner settled because the user had already answered it
+or an option was shown broken (not the planner's other corrections
+while triaging). It runs once when the next-step question is
 due (in FINALIZE, before the advisory questions when the alignment
 check changed a contract). Its prompt holds the diff since the last
 round or check and the findings to verify, or none when only a contract

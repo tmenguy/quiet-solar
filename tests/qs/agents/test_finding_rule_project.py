@@ -35,7 +35,8 @@ def test_the_review_doc_extends_the_planners_call_beyond_reviews() -> None:
 
 def test_the_review_doc_lets_the_planner_judge_a_discuss() -> None:
     """QS-592 AC-4: a reviewer's `discuss` is the planner's to judge, with its three cases; it is no longer called a
-    decision for the user."""
+    decision for the user. Review F-003: evidence against the user's own choice goes to the user; F-002: a contract
+    changed by a `discuss` the planner settled is checked."""
     review = collapsed((WORKFLOW / "adversarial-review.md").read_text(encoding="utf-8"))
     assert "`discuss` is a decision for the user" not in review
     assert "`discuss` is a proposed decision, not a defect, which the planner judges" in review
@@ -44,7 +45,10 @@ def test_the_review_doc_lets_the_planner_judge_a_discuss() -> None:
         "when the user already answered it",
         "when the reviewer's evidence shows that one option breaks something",
         "when it changes neither behaviour, scope nor a contract",
-        "only what is left goes to the user, in one batch",
+        "Evidence that the user's own choice breaks something is neither the first nor the second case: it goes to "
+        "the user, with what is left, in one batch",
+        "or while triaging, by a `discuss` the planner settled because the user had already answered it or an option "
+        "was shown broken (not the planner's other corrections while triaging)",
         "the row of a `discuss` finding the planner settled — a `(planner's call)`, or the user's choice",
     ):
         assert fragment in review, fragment

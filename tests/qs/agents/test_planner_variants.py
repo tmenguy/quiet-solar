@@ -265,7 +265,9 @@ def test_triage_drops_what_does_not_matter(tmp_path: Path, labels: list[str]) ->
 def test_the_planner_judges_a_reviewers_discuss(tmp_path: Path, labels: list[str]) -> None:
     """QS-592 AC-1, AC-2, AC-3: a `discuss` finding is a reviewer's proposal the planner judges; three cases never
     reach the user (already answered, an option shown broken, no behaviour/scope/contract change); only what is left
-    is asked; the old filter and the cheap-revert clause are gone; the in-place list covers case 1's row."""
+    is asked; the old filter and the cheap-revert clause are gone; the in-place list covers case 1's row. Review
+    F-003: evidence against the user's own choice goes to the user. F-002: a contract changed by case 1 or 2 is
+    checked."""
     for stem, text in _render(tmp_path, labels).items():
         triage = collapsed(section(text, "## TRIAGE", "## FINALIZE"))
         _in_order(
@@ -290,6 +292,19 @@ def test_the_planner_judges_a_reviewers_discuss(tmp_path: Path, labels: list[str
         assert "the row of a `discuss` finding you settled — a `(planner's call)`, or the user's choice of case 1" in (
             in_place
         ), stem
+        _in_order(
+            triage,
+            [
+                f"3. it changes neither behaviour, scope nor {_CONTRACT[stem]}",
+                "Evidence that the user's own choice breaks something is neither case 1 nor case 2: it goes to the user.",
+                "Only what is left goes to the user",
+            ],
+        )
+        check = collapsed(section(text, "**The check.**", "## FINALIZE"))
+        assert (
+            "or while triaging it, by a `discuss` finding you settled under case 1 or 2: any other edit you made while "
+            "triaging its findings does not count"
+        ) in check, stem
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
