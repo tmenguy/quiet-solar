@@ -304,5 +304,15 @@
       ]
     }
   ],
-  "lane": "feature-factory"
+  "lane": "feature-factory",
+  "followups": [
+    {
+      "keys": [
+        "D-1",
+        "D-2"
+      ],
+      "outcome": "dropped",
+      "reason": "not yet"
+    }
+  ]
 }
