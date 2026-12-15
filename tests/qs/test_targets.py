@@ -42,6 +42,11 @@ def targets_fixture():
         ("docs/workflow/project-rules.md", "factory"),
         ("docs/workflow/lanes/bug-product.md", "factory"),
         (".qs/settings.json", "factory"),
+        # --- the pipeline built beside this one (QS-597) ---
+        ("SPHarness/scripts/verify.py", "factory"),
+        ("SPHarness/tests/test_context.py", "factory"),
+        ("SPHarness/docs/rules.md", "factory"),
+        (".sph/settings.json", "factory"),
         # --- factory carve-out by the purpose rule (review CR-1) ---
         ("tests/test_quality_gate.py", "factory"),
         # --- factory basenames (top-level only) ---

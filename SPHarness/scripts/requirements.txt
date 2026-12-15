@@ -1,0 +1,18 @@
+# The harness's dependencies: what SPHarness/scripts imports and what SPHarness/tests needs.
+# Built into .sph/venv by: python3 SPHarness/scripts/harness_env.py --setup
+# Its minimum Python is SPHarness/scripts/.python-version.
+
+# Runtime: render_agents.py renders the agents; check_doc_drift.py reads the
+# docs' frontmatter.
+jinja2==3.1.6
+pyyaml==6.0.3
+
+# Tests: SPHarness/tests, in their own pytest run (verify.py --harness-tests). The
+# root pytest.ini passes --cov-report, which pytest refuses without pytest-cov.
+# The full run measures SPHarness/scripts with coverage's own settings
+# (SPHarness/scripts/coverage.ini): its child processes through `patch = subprocess`,
+# which needs coverage 7.10 or later.
+pytest==9.2.0
+pytest-xdist==3.8.0
+pytest-cov==7.1.0
+coverage==7.18.0

@@ -2,7 +2,9 @@
 
 What Quiet Solar is, how its pieces fit, and the code rules its code
 follows. The pipeline's own rules (the tests, the quality gate, issues,
-commits) are in [rules.md](rules.md), and quiet-solar's part of them in
+commits) are in [rules.md](rules.md) — in
+[SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) for an `sph-*`
+session —, and quiet-solar's part of them in
 [project-rules.md](project-rules.md).
 
 Quiet Solar is a Home Assistant custom component, distributed through

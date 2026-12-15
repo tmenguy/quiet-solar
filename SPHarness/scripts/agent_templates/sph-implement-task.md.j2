@@ -1,0 +1,13 @@
+[% extends "_implement.md.j2" %]
+[% set product = true %]
+[% block frontmatter %]
+name: sph-implement-task
+description: >-
+  Implement phase of the [[ project_prefix ]] pipeline for product code. Implements the
+  story in the product's code with tests first, passes
+  the pre-commit run (verify.py --commit), opens the PR, then runs the
+  adversarial review loop on it in the same session. Use when the user
+  says "implement task" or "implement story" inside a worktree.
+tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion
+model: [[ model ]]
+[% endblock %]

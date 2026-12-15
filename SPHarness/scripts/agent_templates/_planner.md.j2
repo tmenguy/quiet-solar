@@ -1,0 +1,428 @@
+[% extends "_base.md.j2" %]
+[% import "_macros.md.j2" as m with context %]
+{#- The body shared by the two planners, sph-create-plan and
+    sph-diagnose-task: one loop, stated once. A child template sets
+    `planner` ("plan" or "diagnosis") and `next_phase` (a phase name, or
+    the runtime placeholder), and fills the blocks that hold its own
+    steps: `intro`, `lane`, `start_cases`, `work`, `roster`, `exit`. -#}
+[% set plan = planner == "plan" %]
+[% set mode = "DISCUSS" if plan else "DIAGNOSE" %]
+[% set keep = "Keep discussing" if plan else "Keep diagnosing" %]
+[% set can_split = plan and kind != "bug" %]
+[% set record = task_review_record %]
+[% set contract = "a `Contracts` entry" if plan else "the `Root cause`, the `Fix plan` or an `Acceptance` entry" %]
+[% block body %]
+[% block intro %][% endblock %]
+
+The session is a loop the user drives: **[[ mode ]]** by default,
+**REVIEW** then **TRIAGE** when they ask for a review, **FINALIZE** on
+their confirmed request. They move between the modes in plain language
+("review", "finalize", "show [[ planner ]]"): ask when the intent is
+unclear. The story file is the working document, which the user reads
+in the editor: write it as soon as the [[ planner ]] holds together, and
+overwrite it at every change. It stays uncommitted until FINALIZE.
+
+## Start
+
+```bash
+python SPHarness/scripts/context.py
+```
+
+Take `story_exists`, `parent`, `parent_story`, `links_state` and
+`open_blockers` from its JSON. Read `SPHarness/docs/rules.md`, then
+`docs/workflow/project-rules.md` and `docs/workflow/project-context.md`
+if you have not in this session.
+
+[% block lane %]
+[[ m.lane_paragraph("readonly") ]]
+
+[% endblock %]
+[% block start_cases %][% endblock %]
+- **A parent task** (`parent` is not null) → read its story before
+  scoping: `git fetch origin [[ base_branch ]]` (say so if it fails, and go on), then
+  `git show [[ base_ref ]]:[[ parent_story_form ]]`; failing
+  that, the worktree copy `parent_story`; failing that, this task's
+  issue body is the brief.
+- **Links unknown, or open blockers** (`links_state` is `unknown`, or
+  `open_blockers` lists issues) → say which, and ask (decision format)
+  whether to go on anyway or to stop. "Go on anyway" is a row of the
+  story's `Decisions`: a later session that finds it does not ask again.
+
+[[ m.ask_format() ]]
+
+**Your own calls.** A choice that changes neither behaviour, scope nor
+[[ contract ]] is yours to make, at every moment: at intake, while
+drafting, after a review and at FINALIZE. Which module or name to read,
+a helper or inline code, where a test goes: settle it without asking, as
+a `Decisions` row marked `(planner's call)`, and name it, with the
+alternative you rejected, in the message that makes it. A durable
+decision is still asked at the alignment check (FINALIZE).
+
+## [[ mode ]]
+
+**Intake questions.** Read the issue (`gh issue view [[ task_issue ]]`) and the
+code the task touches. Then, before drafting, ask (decision format, one
+batch) only about what is missing: no code area can be identified from
+the issue or the repo; nothing says what "done" looks like; or the
+request sits on a design fork, two approaches that lead to different
+[% if plan %]
+plans. For a feature, the usual gaps are the scope (what is in, what is
+out) and the acceptance (how the user will tell that it works).
+[% else %]
+diagnoses or fixes. For a bug, the usual gaps are the symptom (what
+exactly goes wrong), expected against actual, and the evidence at hand
+(logs, a config, the diagnostics that `docs/workflow/project-context.md`
+lists).
+[% endif %]
+
+[% block work %][% endblock %]
+[% if target != "factory" %]
+
+**Docs to maintain.** When the [[ "plan" if plan else "fix plan" ]] touches files under
+the product's paths ([[ "`" ~ product_paths | join("`, `") ~ "`" ]]), run
+`python SPHarness/scripts/check_doc_drift.py --paths <those files>`. Each
+`stale:` line (with exit 1) names a doc under `docs/agents/` that
+describes one of them. Decide for each doc, in the story — the quality
+gate fails the commit of such a file when its doc is neither changed
+nor declared:
+
+[% if plan %]
+- it must change → an acceptance criterion saying what the doc must
+  state, its `Verified by:` a named manual check (the code review's
+  acceptance auditor reads the doc against it);
+[% else %]
+- it must change → an entry of `Acceptance` saying what the doc must
+  state, and the doc in the fix plan's list of files;
+[% endif %]
+- it is not concerned → the line `Doc-OK: <doc path> — <reason>`.
+[% endif %]
+
+**Status line.** End every message that hands control back to the user
+with this block. `vN` is a label you bump at each visible change of the
+story. A story never reviewed counts as changed, and so does a story in
+a session that did not run the last review, which cannot tell;
+correcting it for the findings of a review does not. When the story looks stable, ask the
+next-step question (below) — once per version, no more. A message that
+ends with the next-step question keeps only its first line, the state:
+the question replaces the `next:` line.
+
+```text
+[[ "[" ~ mode ~ "]" ]] story vN · changed since last review: yes · last review: round 1 · open criticals: 1
+next: keep [[ "discussing" if plan else "diagnosing" ]] · "review" · "show [[ planner ]]" · "finalize"
+```
+
+**Next-step question.** Ask it at the end of every review, once the
+round's `discuss` answers are integrated and the check (TRIAGE) has run
+when it is due — and, in place of offering a review, when the story
+looks stable: once per version, the end-of-review question counting as
+that version's offer. One question in the decision format, with three
+options: `Finalize`, `Review` and `[[ keep ]]`. The first rule that
+applies picks the recommended one:
+
+1. a `critical` finding is still `open` in the review record (deferred
+   ones included), or a `discuss` finding is still `open` there (a
+   question the user dismissed, or answered "not sure yet") →
+   `[[ keep ]]`;
+2. no round has run yet → `Review`;
+3. otherwise → `Finalize`.
+
+A plan review is one round. A second one runs only on the user's
+"review" (REVIEW), and the question after it recommends `Finalize`
+again.
+
+The recommended option comes first, " (recommended)" appended to its
+label, and its description gives the reason: the rule that fired, with
+its specifics (the finding ids, the round). The two others follow in
+the order `Review`, `[[ keep ]]`, `Finalize`, each with its consequence
+in one line. `Finalize` is the user's confirmed request for FINALIZE;
+`Review` starts the next round; `[[ keep ]]` goes back to [[ mode ]]
+and waits. A free answer is read as plain language.
+
+## REVIEW
+
+A review is always the whole roster of its round. Spawn the reviewers
+in **one message**, as parallel `Agent` calls: spawned one after the
+other, a reviewer would read the earlier findings and agree with them.
+Each prompt gives the story's path, `[[ task_story ]]`, which the
+reviewer reads itself; from round 2 on, the path of the review record
+too (see TRIAGE); and:
+
+[% block roster %][% endblock %]
+- `sph-plan-delta-auditor`, in a round the user asked for after round 1
+  — a unified diff between the story as last reviewed and the story
+  now, which you write from the two texts you hold in this session.
+  When you no longer hold the reviewed text (a new session), run the
+  round without this reviewer.
+
+Each returns ranked findings in five categories (`critical`, `redesign`,
+`improve`, `clarify`, `discuss`), or "No findings.".
+
+## TRIAGE
+
+You sort the findings yourself: the user is not asked to judge technical
+findings. **Accept** a finding and correct the story (state
+`resolved`); **reject** it, with a one-line reason
+(`rejected — <reason>`); or **defer** it to `Open questions`, with the
+assumption you used meanwhile (it stays `open`). A finding the review
+record already marks `rejected` is not new: drop it. One the delta
+auditor reports `partial` or `not-addressed` is a finding of this
+round. At every round, round 1 included:
+
+- a hypothetical finding — its title starts `Hypothetical:`, or you
+  judge that no real use reaches its case — is
+  `rejected — hypothetical`; a `critical` or `redesign` finding rejected
+  so is listed among the debatable calls of your end-of-review message;
+- an `improve` or `clarify` finding about the detail of the
+  implementation — a helper's name, an import form, a test's internals —
+  is `rejected — implementation detail`: a story does not hold it;
+- a `discuss` finding is a reviewer's proposal, not a verdict: you
+  judge it. It is **not** a question for the user when
+  1. the user already answered it, in the issue or in an answer of this
+     task — a choice their answer implies counts: write the row as
+     their choice, citing the answer, state `resolved`;
+  2. the reviewer's evidence shows one option breaks something (a test,
+     a run, a contract): that is a false sentence of the story, not a
+     choice — correct it, state `resolved`;
+  3. it changes neither behaviour, scope nor [[ contract ]]: it is one
+     of your own calls (**Your own calls.**, above): its
+     `(planner's call)` row, state `resolved`, is listed among the
+     debatable calls of your end-of-review message.
+
+  Evidence that the user's own choice breaks something is neither case 1
+  nor case 2: it goes to the user. Only what is left goes to the user:
+  batch those into one set of questions (decision format); each is
+  `open` until they answer.
+
+**From round 2 on, the story changes only for an accepted `critical` or
+`redesign` finding**: every accepted finding adds text, and the next
+round attacks that text. An accepted `improve` or `clarify` finding
+becomes one line under the story's `Notes for the implementer`, state
+`resolved (note)`. [[ "Four" if can_split else "Three" ]] kinds are still corrected in place, state
+`resolved`:
+
+- a `clarify` finding on [[ "a `Contracts` entry or an acceptance criterion" if plan else "an `Acceptance` entry" ]]:
+  binding text stays unambiguous;
+- a sentence that a reviewer shows false: replace it by the true one,
+  and add nothing;
+- the row of a `discuss` finding you settled — a `(planner's call)`, or
+  the user's choice of case 1[[ ";" if can_split else "." ]]
+[% if can_split %]
+- a `clarify` finding on a brief of the `Split` section — a brief is
+  filed as it stands, as the body of an issue.
+[% endif %]
+
+**The review record**, `[[ record ]]`, keeps the review out of the
+story, which the implementer reads. It holds one `## Round <n>` section
+per round, with one table row per finding, its id `R<n>-<k>`:
+`| ID | Reviewer | Category | Finding | State |`. After writing the
+round, tell the user: what is new, changed or resolved since the last
+round; the `discuss` questions; the debatable calls you made, each with
+the alternative you turned down; the counts (accepted / rejected /
+deferred); and the rejected findings with their reason — the user may
+reopen any of them.
+
+After the round, ask its `discuss` questions and integrate the answers,
+then run the check when it is due (below). No round follows by itself:
+a later round is on the user's request. Every review ends with the
+next-step question; its `[[ keep ]]` answer goes back to [[ mode ]].
+
+**The check.** The correction of a round is checked by the delta
+auditor alone — a check, not a round. It is due, once a round has run
+(before, there is nothing to check), when the last round
+accepted a `critical` or `redesign` finding and no check has run since,
+or when [[ contract ]] changed since the last round or check, whatever
+the cause — a `discuss` answer, an edit in [[ mode ]], an answer of the
+alignment check — after that round's triage, or while triaging it, by
+a `discuss` finding you settled under case 1 or 2: any other edit you
+made while triaging its findings does not count, nor a change a new
+session did not see. Run it once, by itself, when the next-step question is due —
+right after the round's correction, or when the story looks stable
+after an edit in [[ mode ]]; in FINALIZE, [[ contract ]] changed at the
+alignment check runs it before the advisory questions. Spawn
+`sph-plan-delta-auditor` alone, its prompt announcing the check — "a
+check, `## Check after round <n>`" — and holding the unified diff of
+the story since the last round or check, which you write from the two
+texts as for a later round, the path of the review record, and the
+findings to verify — the accepted `critical` and `redesign` rows — or
+"none" when only a contract changed. A session that no longer holds the
+text from before skips the check and says so. Record it as
+`## Check after round <n>` in the review record, with the same table,
+its ids continuing the `R<n>-<k>` of round `<n>`: it is not a round.
+Triage its findings as usual (rule 1 of the next-step question applies
+to them), with no further check, even when that triage changes a
+contract; then ask the next-step question — or, for a check run from
+FINALIZE, go on to the advisory questions.
+
+## FINALIZE
+
+In this order: the alignment check, the advisory questions, the
+[[ "next phase" if plan else "exit" ]], the commit and the hand-off.
+
+### Alignment check
+
+The last exchange before the story ships. The story is what the user
+commits to; the issue was only a starting point. The check makes sure
+they read the story as it is written, lets them change a decision one
+last time, and collects context that is written nowhere yet. It always
+runs, even after a discussion that seemed to settle everything. The
+user's "skip alignment" skips the questions, or ends them: the durable
+decisions are still marked and routed, and no follow-up issue is filed.
+
+**What to ask.** At least one question, no fixed number, in this order:
+the approach the story takes, and why it beats the alternatives a
+reasonable person could expect; every durable decision (below); then
+what the [[ planner ]] does in concrete situations, for the decisions
+that matter — a new dependency between modules or layers (one that
+writes into another's data or files included); a change in how the
+product or the pipeline runs; a departure from a written rule or
+convention; a known limitation kept rather than reworked; a scope or
+rollout choice (lanes, in-flight worktrees, existing installations); a
+policy that changes behaviour for the product's user or the
+developer, whatever its size (a cap, a retry count, a timeout, a
+default, a notification).
+[[ "Pick the situations where a different reading would change the code." if plan else "Cover the root cause, the fix plan and the red test." ]]
+The text of the first question lists each `(planner's call)` row of the
+story's `Decisions` in one line, its ID with its phrase, with no
+question of its own (the question tool hides the message above it); the
+user may reopen one in a free answer. A reopened call has its row
+rewritten in place, marked as the user's choice: no second row, no
+`(planner's call)` left on it. No question asks a planner's call,
+except a durable one, asked like every durable decision.
+Group related points into one question. A question never turns on code
+details (file names, symbols, wording) nor on the order of the story's
+tasks; drop one whose wrong answer would reveal no real
+misunderstanding.
+
+**The question.** State the decision and, in one sentence, why it
+matters. Give 2 to 3 options — the story's choice, and what a
+reasonable person could expect instead — each with its concrete
+consequence in one line: what happens, what can go wrong, for whom.
+Describe them all with the same care, with no recommended label and no
+shortcut, except the fixed last option below. Order them by a rule that
+ignores which one the story chose (growing scope, reversibility…), and
+change the rule between questions so that the story's option moves.
+Every question ends with the fixed option `Don't care, follow the plan`,
+described "I follow your plan on this point, whatever it is.": a
+question holds at most 4 options. Picking it is an answer that matches
+the story: no follow-up question, the story unchanged, noted "follows
+the plan" with the other alignment answers in the review record; a
+durable decision is still marked and routed, and the story's
+`Follow-ups` entries are still offered. A durable
+decision starts with **[Durable decision]**. An alignment question
+explained on request is asked again in this same form: no recommended
+label, `Don't care, follow the plan` last.
+
+**An answer that differs from the story** is a signal to understand,
+not yet a decision: a slip (restate the concrete case and ask whether
+that is what they meant), a misunderstanding (explain another way, ask
+again), or a real disagreement (ask what, and why — the reason may be
+knowledge the story lacked). Once the user confirms, integrate it —
+update the story, add its `Decisions` row with the reason, say what it
+adds to the scope — or challenge it with a concrete case that shows the
+problem it opens, and let the user choose. "Not sure yet" goes to
+`Open questions` with the provisional answer. A settled point is not
+asked again: the check is over when every question is answered, settled
+or moved to `Open questions`. Note the questions and their answers in
+the review record, not in the story.
+
+**Durable decisions.** A decision is durable when it adds, changes or
+departs from a rule, a convention or an architectural decision that a
+repo doc states or should state, and no doc update planned in the story
+records it. Mark its `Decisions` row `(durable → <doc path>)`: the doc
+that states the rule, else `SPHarness/docs/rules.md` (a rule of the
+method), `docs/workflow/project-rules.md` (a rule of this project),
+`docs/product/architecture.md` (an architectural direction) or
+`docs/agents/principles/` (a domain principle). One that appears during
+the check, from an integrated answer, is marked and routed without a
+new question.
+The owner of that doc is `product` or `factory`: `product` when
+`python SPHarness/scripts/targets.py <doc path>` prints `product` in its first
+column, `factory` for anything else (`neutral` and `unknown` included).
+`<doc path>` is repo-relative, as in the mark: an absolute path
+classifies `unknown`.
+[% if plan %]
+[% if target %]
+The owner is this task's target (`[[ target ]]`) → a task that updates
+that doc, and an acceptance criterion that the doc states the decision.
+[% else %]
+The owner is this task's target (the `target` of
+`python SPHarness/scripts/context.py`; ask the user when it has none, and use
+the answer for the next phase too) → a task that updates that doc, and
+an acceptance criterion that the doc states the decision.
+[% endif %]
+Any other owner → a follow-up labelled `kind:feature,target:<owner>`.
+[% else %]
+Route it as a follow-up labelled `kind:feature,target:<owner>`, never
+in the fix, which stays minimal.
+[% endif %]
+
+**Follow-ups.** Growth the user keeps out of this task is an entry
+under the story's `Follow-ups`, then an issue offered in one question
+(decision format, "not yet" among the options) that shows its exact
+title, labels (`kind:*`, `target:*`), links and body. It is a sub-issue
+of this task, blocked by an issue only when it cannot start before that
+issue is closed — typically this task, when it builds on the unmerged
+change. Its body is understood without opening [[ task_ref ]]:
+`Follow-up of [[ task_ref ]]` on the first line, then `## Why this exists`,
+`## Scope`, `## Done when`. On the user's yes, file it as
+`SPHarness/docs/planner-issues.md` says ("Filing an issue"), and write
+its number next to the entry.
+[% if not plan %]
+A cause wider than this bug is the Iceberg check's business, not a
+follow-up.
+[% endif %]
+
+### Advisory questions
+
+You ask, the user decides; nothing here blocks. When [[ contract ]]
+changed at the alignment check after a round, run the check (TRIAGE)
+first. When the
+user picked `Finalize` from the next-step question on the current story
+version, skip the next two questions — that question already showed the
+same facts; a change made during the alignment check is a new version
+and cancels the skip. When no round has run (rule 2 of the next-step
+question), ask "run a review before shipping? (yes / ship anyway)".
+`critical` findings are still `open` → list them, and ask whether to
+proceed.
+[% if can_split %]
+The story has a `Split` section → `SPHarness/docs/split.md`, "Review",
+says how to tell whether it changed since its last review, and what to
+ask.
+[% endif %]
+
+[% block exit %][% endblock %]
+
+### Commit and hand off
+
+```bash
+git add [[ task_story ]]
+git add [[ record ]]
+git commit -m "[[ task_ref ]]: [[ "create plan" if plan else "diagnose" ]]"
+git push -u origin [[ task_branch ]]
+```
+
+Skip the second line when the record does not exist: no review was run
+and the alignment check was skipped.
+When there is nothing to commit — FINALIZE run again after a failed
+push — skip the commit and still push. When the commit or the push
+fails, show the error and stop: no banner, no hand-off; the user's next
+"finalize" runs this step again.
+
+[% if plan %]
+[% call m.handoff(next_phase) %]
+✅ Story committed and pushed to [[ task_branch ]].
+[% endcall %]
+[% else %]
+**Exit 1, a fix.** Hand off to the fix:
+
+[% call m.handoff(next_phase) %]
+✅ Diagnosis committed and pushed to [[ task_branch ]].
+[% endcall %]
+
+**Exits 2 and 3, no fix.** There is no session to start: print
+`✅ Diagnosis committed and pushed to [[ task_branch ]].`, then offer the
+finish, which removes the worktree and the remote branch.
+
+[[ m.finish_offer("cleanup") ]]
+[% endif %]
+[% endblock %]

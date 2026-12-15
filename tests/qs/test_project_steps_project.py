@@ -95,6 +95,32 @@ def test_the_worktree_step_links_and_copies_as_before(repo: Repo, tracked_packag
     assert "To activate the venv: source venv/bin/activate" in res.stderr.splitlines()
 
 
+@pytest.mark.parametrize("present", [(".qs/venv", ".sph/venv"), (".qs/venv",), (".sph/venv",), ()])
+def test_a_new_worktree_has_both_pipelines_environments(repo: Repo, present: tuple[str, ...]) -> None:
+    """QS-597 AC-9: each environment the main checkout has is linked in the worktree, whichever pipeline set it up."""
+    for env in present:
+        (repo.clone / env / "bin").mkdir(parents=True)
+    res = repo.setup(BRANCH, step=WORKTREE_STEP)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = repo.worktrees / BRANCH
+    _links_to_main(repo, wt, *present)
+    for env in {".qs/venv", ".sph/venv"} - set(present):
+        assert not os.path.lexists(wt / env)
+
+
+def test_the_worktree_step_keeps_an_environment_already_there(repo: Repo, tmp_path: Path) -> None:
+    """QS-597: a dangling link included, which ``harness_env.py --setup`` reports and the step leaves alone."""
+    (repo.clone / ".sph" / "venv").mkdir(parents=True)
+    wt = tmp_path / "wt"
+    (wt / ".sph").mkdir(parents=True)
+    (wt / ".sph" / "venv").symlink_to(tmp_path / "gone")
+    res = subprocess.run(
+        [str(WORKTREE_STEP), str(repo.clone), str(wt)], cwd=wt, env=repo.env, capture_output=True, text=True
+    )
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert (wt / ".sph" / "venv").readlink() == tmp_path / "gone"
+
+
 def test_the_worktree_step_prints_the_activation_hint_last(repo: Repo, tmp_path: Path) -> None:
     """AC-5: run alone on a main checkout and a worktree, the hint is its last line; a missing cache warns."""
     (repo.clone / ".mypy_cache" / "cache.json").unlink()
