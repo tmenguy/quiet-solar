@@ -9,6 +9,7 @@ available power.
 from datetime import datetime, timedelta
 
 import numpy as np
+import pytest
 import pytz
 
 from custom_components.quiet_solar.const import (
@@ -303,7 +304,7 @@ class TestConstraintPriorityAllocation:
         - Evening period (no future solar expected)
 
         Expected:
-        - Mandatory: gets 5kWh (4kWh solar + 1kWh battery)
+        - Mandatory: gets 5kWh, with all the battery holds above its minimum (2.1kWh)
         - Optional: gets ~0kWh (no solar left, can't use battery)
 
         Validates:
@@ -398,15 +399,17 @@ class TestConstraintPriorityAllocation:
             "Optional constraint should have non-mandatory type"
         )
 
-        # Battery should discharge (net negative)
+        # The battery should give the mandatory load all it holds above its minimum, and no
+        # more. Only the discharge counts: the sun refills the battery later, so the net is 0.
         battery_power = solver._battery_power_external_consumption_for_test
-        net_battery_energy = np.sum(battery_power * solver._durations_s) / 3600.0
+        discharged_energy = np.sum(np.minimum(battery_power, 0.0) * solver._durations_s) / 3600.0
+        usable_energy = battery.current_charge - battery.get_value_empty()
 
-        # Should discharge to support mandatory
-        assert net_battery_energy < -500, (
-            f"Battery should discharge for mandatory load\n"
-            f"  Net battery energy: {net_battery_energy:.1f}Wh\n"
-            f"  Expected: negative (discharging)"
+        assert usable_energy == pytest.approx(3000.0 - 900.0)
+        assert discharged_energy == pytest.approx(-usable_energy), (
+            f"Battery should discharge down to its minimum for the mandatory load\n"
+            f"  Discharged energy: {discharged_energy:.1f}Wh\n"
+            f"  Expected: {-usable_energy:.1f}Wh"
         )
 
         # Energy conservation validated by with_self_test
@@ -415,7 +418,7 @@ class TestConstraintPriorityAllocation:
         print(f"   - Mandatory score: {mandatory_score}")
         print(f"   - Optional score: {optional_score}")
         print("   - Mandatory has priority: ✓")
-        print(f"   - Battery net: {net_battery_energy:.0f}Wh")
+        print(f"   - Battery discharged: {-discharged_energy:.0f}Wh")
 
     def test_before_battery_vs_after_battery_constraints(self):
         """

@@ -7,6 +7,8 @@ import pytest
 import pytz
 
 from custom_components.quiet_solar.const import (
+    CONF_BATTERY_MAX_CHARGE_PERCENT,
+    CONF_BATTERY_MIN_CHARGE_PERCENT,
     CONF_IS_3P,
     CONSTRAINT_TYPE_BEFORE_BATTERY_GREEN,
     CONSTRAINT_TYPE_FILLER_AUTO,
@@ -436,13 +438,15 @@ class TestSolver(TestCase):
         car = TestLoad(name="car")
 
         # Create battery with moderate charge
-        battery = Battery(name="test_battery", device_efficiency=100.0)
+        battery = Battery(
+            name="test_battery",
+            device_efficiency=100.0,
+            **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+        )
         battery.capacity = 8000  # 8kWh
         battery.max_charging_power = 3000  # 3kW
         battery.max_discharging_power = 3000  # 3kW
         battery._current_charge_value = 4000  # 50% charged
-        battery.min_charge_SOC_percent = 10.0
-        battery.max_charge_SOC_percent = 95.0
 
         # Car charging with minimum 7A (4830W)
         car_steps = []
@@ -550,13 +554,18 @@ class TestSolver(TestCase):
         car = TestLoad(name="car")
 
         # Battery nearly full
-        battery = Battery(name="test_battery", device_efficiency=100.0)
+        battery = Battery(
+            name="test_battery",
+            device_efficiency=100.0,
+            **{
+                CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0,
+                CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0,  # Only 400Wh room left
+            },
+        )
         battery.capacity = 8000  # 8kWh
         battery.max_charging_power = 3000  # 3kW
         battery.max_discharging_power = 3000  # 3kW
         battery._current_charge_value = 7200  # 90% charged
-        battery.min_charge_SOC_percent = 10.0
-        battery.max_charge_SOC_percent = 95.0  # Only 400Wh room left
 
         # Car charging - simplified with support_auto=True
         car_steps = []
@@ -653,13 +662,15 @@ class TestSolver(TestCase):
         car = TestLoad(name="car")
 
         # Battery starts low
-        battery = Battery(name="test_battery", device_efficiency=100.0)
+        battery = Battery(
+            name="test_battery",
+            device_efficiency=100.0,
+            **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+        )
         battery.capacity = 6000  # 6kWh
         battery.max_charging_power = 2500  # 2.5kW
         battery.max_discharging_power = 2500  # 2.5kW
         battery._current_charge_value = 900  # 15% charged - very low!
-        battery.min_charge_SOC_percent = 10.0
-        battery.max_charge_SOC_percent = 95.0
 
         # Car charging - with support_auto=True
         car_steps = []
@@ -771,13 +782,15 @@ class TestSolver(TestCase):
         car = TestLoad(name="car")
 
         # Battery moderately charged
-        battery = Battery(name="test_battery", device_efficiency=100.0)
+        battery = Battery(
+            name="test_battery",
+            device_efficiency=100.0,
+            **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+        )
         battery.capacity = 6000  # 6kWh
         battery.max_charging_power = 2500  # 2.5kW
         battery.max_discharging_power = 2500  # 2.5kW
-        battery._current_charge_value = 4500  # 75% charged
-        battery.min_charge_SOC_percent = 10.0
-        battery.max_charge_SOC_percent = 95.0
+        battery._current_charge_value = 4200  # 70% charged
 
         # Car with 8A minimum (5520W) and support_auto=True
         car_steps = []
@@ -946,13 +959,15 @@ class TestSolver(TestCase):
         tariffs = 0.25 / 1000.0
 
         # Full battery case
-        full_battery = Battery(name="full_battery", device_efficiency=100.0)
+        full_battery = Battery(
+            name="full_battery",
+            device_efficiency=100.0,
+            **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+        )
         full_battery.capacity = 5000  # 5kWh
         full_battery.max_charging_power = 2000  # 2kW
         full_battery.max_discharging_power = 2000  # 2kW
         full_battery._current_charge_value = 4750  # 95% (max charge)
-        full_battery.min_charge_SOC_percent = 10.0
-        full_battery.max_charge_SOC_percent = 95.0
 
         # Simple load - NOT a car/charger, so support_auto can be False for this test
         test_load = TestLoad(name="test_load")
@@ -1022,13 +1037,15 @@ class TestSolver(TestCase):
         heating = TestLoad(name="heating")
 
         # Battery mid-level
-        battery = Battery(name="test_battery", device_efficiency=100.0)
+        battery = Battery(
+            name="test_battery",
+            device_efficiency=100.0,
+            **{CONF_BATTERY_MIN_CHARGE_PERCENT: 15.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+        )
         battery.capacity = 8000  # 8kWh
         battery.max_charging_power = 3000  # 3kW
         battery.max_discharging_power = 3000  # 3kW
         battery._current_charge_value = 4000  # 50% charged
-        battery.min_charge_SOC_percent = 15.0
-        battery.max_charge_SOC_percent = 95.0
 
         # Car - flexible with support_auto=True
         car_steps = []
@@ -1140,13 +1157,15 @@ class TestSolver(TestCase):
         water_heater = TestLoad(name="water_heater")
 
         # Battery starts low
-        battery = Battery(name="test_battery", device_efficiency=100.0)
+        battery = Battery(
+            name="test_battery",
+            device_efficiency=100.0,
+            **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 95.0},
+        )
         battery.capacity = 6000  # 6kWh
         battery.max_charging_power = 2500  # 2.5kW
         battery.max_discharging_power = 2500  # 2.5kW
         battery._current_charge_value = 900  # 15% charged
-        battery.min_charge_SOC_percent = 10.0
-        battery.max_charge_SOC_percent = 95.0
 
         # Car - flexible with support_auto=True
         car_steps = []
@@ -2090,14 +2109,14 @@ class TestSolver(TestCase):
 
         tariffs = 0.20 / 1000.0
 
-        battery = Battery(name="test_battery", device_efficiency=100.0)
+        battery = Battery(
+            name="test_battery",
+            device_efficiency=100.0,
+            **{CONF_BATTERY_MIN_CHARGE_PERCENT: 20.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 100.0},
+        )
         battery.capacity = 8000  # 8kWh
         battery.max_charging_power = 3000  # 3kW
         battery.max_discharging_power = 3000  # 3kW
-        battery.min_charge_SOC_percent = 20.0
-        battery.max_charge_SOC_percent = 100.0
-        battery.min_soc = battery.min_charge_SOC_percent / 100.0
-        battery.max_soc = battery.max_charge_SOC_percent / 100.0
         battery._current_charge_value = battery.get_value_full()
 
         heater = TestLoad(name="heater")

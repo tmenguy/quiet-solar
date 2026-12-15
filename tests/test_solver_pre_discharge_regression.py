@@ -29,6 +29,8 @@ import numpy as np
 import pytz
 
 from custom_components.quiet_solar.const import (
+    CONF_BATTERY_MAX_CHARGE_PERCENT,
+    CONF_BATTERY_MIN_CHARGE_PERCENT,
     CONSTRAINT_TYPE_MANDATORY_END_TIME,
     SOLAR_WASTE_SAFETY_MARGIN_FRACTION,
 )
@@ -68,18 +70,13 @@ def _build_pre_discharge_scenario() -> tuple[PeriodSolver, TestLoad, MultiStepsP
     # (~3 kWh) leaves the trajectory minimum at ~4 kWh — comfortably
     # above the safety floor (1.35 kWh).  This isolates Layer 3's job to
     # preventing PLACEMENT-INDUCED dips below the floor.
-    battery = Battery(name="bat", device_efficiency=100.0)
+    battery = Battery(
+        name="bat",
+        device_efficiency=100.0,
+        **{CONF_BATTERY_MIN_CHARGE_PERCENT: 5.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 90.0},
+    )
     battery.capacity = 10_000.0
     battery._current_charge_value = 7_000.0
-    battery.min_charge_SOC_percent = 5.0
-    battery.max_charge_SOC_percent = 90.0
-    # Test-only: mutate min_soc / max_soc directly to force SOC bounds
-    # without re-initializing the Battery.  The public Battery API does
-    # not expose a setter for these derived attributes; if it ever does,
-    # prefer that.  (min_soc / max_soc are derived in __init__ from the
-    # percent fields and don't auto-refresh.)
-    battery.min_soc = 0.05
-    battery.max_soc = 0.90
     battery.is_dc_coupled = True
     battery.max_charging_power = 5_000.0
     battery.max_discharging_power = 5_000.0

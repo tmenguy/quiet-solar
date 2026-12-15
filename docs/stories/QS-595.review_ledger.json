@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "74dd3a34dd2c2beab15ce782b5ebfe4aeec2bf37",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "9faa78e1739c16b5a77e17e726b47bbf194da364",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-002": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "tests/test_grid_transition_constraints.py:602",
+      "title": "The off-grid minimum test hand-writes a floor check the shared bounds helper already does",
+      "note": "Duplicates: not equivalent. `validate_battery_soc_bounds` reads its minimum from `battery.get_value_empty()`, so it would pass if the builder dropped the limit (the bug fixed here). The test compares with an independent 2 000 Wh, as story step 4 asks, and its progress note records that the test fails on that defect.",
+      "verdict": "REFUTED",
+      "evidence": "tests/utils/energy_validation.py:78",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_solver_pre_discharge.py:1472",
+      "title": "Third copy in the file of the spy on _compute_expected_solar_waste",
+      "note": "Duplicates: the new `_capture_waste` (line 1472) is the same spy on `_compute_expected_solar_waste` as the closures at lines 936 and 1543, which keep only `result[0]` of the tuple. Fix: one module-level helper in tests/test_solver_pre_discharge.py that records the full tuples, used by the three tests.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_solver_pre_discharge.py:936",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/test_solver_pre_discharge.py:91"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}

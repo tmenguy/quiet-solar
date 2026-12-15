@@ -557,6 +557,7 @@ class TestOffGridSolverEdgeCases:
         from custom_components.quiet_solar.home_model.commands import CMD_CST_AUTO_CONSIGN, LoadCommand
         from custom_components.quiet_solar.home_model.constraints import MultiStepsPowerLoadConstraint
         from custom_components.quiet_solar.home_model.load import TestLoad
+        from tests.utils.energy_validation import reconstruct_battery_charge_evolution
         from tests.utils.scenario_builders import create_test_battery
 
         car = TestLoad(name="car")
@@ -591,10 +592,15 @@ class TestOffGridSolverEdgeCases:
 
         assert result is not None
         # with_self_test=True validates energy conservation internally;
-        # additionally verify the solver planned within the battery's SOC floor
+        # additionally verify the solver planned within the battery's SOC floor.
+        # solve() never changes battery.current_charge: rebuild the planned charge.
         min_charge_wh = capacity_wh * min_soc_percent / 100.0
-        assert battery.current_charge >= min_charge_wh - 1.0, (
-            f"Battery SOC {battery.current_charge:.0f}Wh dropped below min "
+        planned_charge = reconstruct_battery_charge_evolution(
+            battery.current_charge, solver._battery_power_external_consumption_for_test, solver._durations_s
+        )
+        lowest_charge = planned_charge.min()
+        assert lowest_charge >= min_charge_wh - 1.0, (
+            f"Planned battery charge {lowest_charge:.0f}Wh dropped below min "
             f"{min_charge_wh:.0f}Wh (min_soc={min_soc_percent}%)"
         )
 
