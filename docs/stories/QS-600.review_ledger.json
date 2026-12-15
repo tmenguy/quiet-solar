@@ -1,0 +1,322 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "a44daa8b8d8b96cd78eb3c8f68ddd807e42b4550",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "61177dc9e634c138d304bad04e93364b163d4935",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-007": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1190",
+      "title": "[discuss] Altitude: a settled finding changed by the user at the round cap or after `cap --decision finish` is read as not fixed",
+      "note": "Raised to must-fix: AC-6 says that after a change on a closed factory loop `finish` passes; on a loop the user stopped it refuses, and offers a follow-up for work already committed. At the round cap, `next-round` also asks about the finding as `still to fix`. Deeper fix: `_left_behind` (review_ledger.py:1705) does not know the `reopened by the user` step. Decision: (a) in `_left_behind`, leave out of `unfixed-at-stop` a finding whose latest decision follows a `reopened by the user` step (recommended: the agent commits the change before it goes on); (b) (a), and the cap question no longer says `still to fix` for such a finding; (c) keep the script, and have the prompt tell the agent to drop that false follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1705",
+      "reproduces_when": "A loop closed with `cap --decision finish` (for example factory round 2 with a must-fix left as a follow-up), where F-001 was settled and is `resolved`: the user picks the other option, the agent runs `set --id F-001 --to accepted`, commits the change, then `close-round`; `next-round` answers `done`, but `finish` exits 1 with keys F-001 (`unfixed-at-stop`)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) in _left_behind, leave out of unfixed-at-stop a finding whose latest decision follows a 'reopened by the user' step; the cap question is unchanged"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1728"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1143",
+      "title": "A settled finding the user changed comes back in the settled list when the next check finds it STILL-PRESENT",
+      "note": "Choice: `set` clears `settled` when the user decides, so a finding the user decided never comes back in the list, as AC-5 and adversarial-review.md say; the `set` contract gets that sentence. Set aside: keep listing it, because the contract's `latest decision is the default` is literally true after the new check. If C-4 is answered with a second change allowed, `set` must recognize such a finding by its history, not by `settled`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1152",
+      "reproduces_when": "Product task: round 1 settles F-001, the user runs `set --id F-001 --to accepted --note \"(b) ...\"`, the fix committed is incomplete, and round 2 checks F-001 as STILL-PRESENT: `triage` accepts it as `auto` and prints it in `settled`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1205"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1868",
+      "title": "`finish` lists as settled a finding accepted but never fixed, because the user stopped the loop",
+      "note": "Choice: step 6 says of such a finding that it was not fixed and what became of its follow-up, and does not offer to change it (a `set --followup` after a dropped follow-up is never filed); the JSON of `finish` stays as the contract defines it. Set aside: leave these findings out of the `settled` of `finish`, which changes the contract's definition of the list.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1868",
+      "reproduces_when": "Factory task: a settled must-fix is STILL-PRESENT in round 2, the user answers `leave as a follow-up`, its follow-up is filed or dropped, and `finish` still returns it in `settled`; step 6 then has the agent say what was done for it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/_implement.md.j2:140"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1171",
+      "title": "[discuss] The user cannot change their mind a second time about a settled finding",
+      "note": "The contract lets `set` take only a finding of the settled list, which a first change leaves; D6 says a choice can be changed until the merge. Decision: (a) `set` also takes a finding the user already changed this way, until the merge (the `set` contract changes); (b) a choice can be changed once: keep the refusal, with an accurate message, and say so in the prompt and the doc.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:305",
+      "reproduces_when": "Closed factory loop: the user skips the settled F-001, the agent undoes the fix and runs `close-round`, then the user wants the fix back: `set --id F-001 --to accepted` exits 1 with `no started round (run start-round first)` and no hint",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) set also takes a finding the user already changed this way, until the merge; the set contract changes"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1178"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/agent_templates/_macros.md.j2:501",
+      "title": "A change asked while a round is being reviewed stops the loop: `set` is refused with no hint",
+      "note": "Raised to must-fix: the list is shown without waiting, so an answer during the next round is normal use, and the text as written stops the loop on it. The refusal itself is in the contract and stays. Fix: the procedure says that while a round is being reviewed, the agent first finishes recording it (`add`), then runs `set`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_macros.md.j2:302",
+      "reproduces_when": "Product task: round 1 lists F-001 as settled and the loop goes on; while the reviewers of round 2 run, the user answers `use the other option for F-001`; the agent runs `set` first, as written, gets exit 1 `findings not added yet for round 2` with no hint, and the prompt tells it to stop",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/_macros.md.j2:505"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/_macros.md.j2:501",
+      "title": "Undoing a fix after the user's skip can bring the same question back in the next round",
+      "note": "Harmless: the user is asked before anything happens, with `skip` (or `follow-up`) recommended, and their decision is kept.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/review_ledger.py:858",
+      "reproduces_when": "Product task: the user skips a resolved settled finding, the agent reverts its fix, and a reviewer of the next round reports the same defect again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1868",
+      "title": "AC-5: no test that `finish` leaves out a settled nice-to-have and a settled should-fix of round 3",
+      "note": "The behavior is right (`finish` uses the same helper as `triage`); only the `finish` half of the criterion's clause has no test. Fix: add the `finish` assertion.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_review_ledger.py:4135",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_review_ledger.py:4276"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}

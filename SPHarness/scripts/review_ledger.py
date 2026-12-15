@@ -17,7 +17,8 @@ The loop, one command per step:
 - ``consolidate`` keys the merged reviewer findings and writes the
   finding verifier's input files;
 - ``add`` records the verifier's answer (``--fallback``: no answer);
-- ``triage`` applies the default decisions, ``set`` records the user's;
+- ``triage`` applies the default decisions, ``set`` records the user's —
+  on an open finding, or on one the verifier settled without asking;
 - ``close-round`` commits the round;
 - ``cap`` records the user's answer to a question, or the end of a
   factory loop's unreviewed fix (``--decision fixed``);
@@ -97,7 +98,7 @@ _TOP_OPTIONAL = frozenset({"dropped"})
 _CHECK_KEYS = frozenset({"ref", "status", "evidence"})
 _CONSOLIDATED_KEYS = ("key", "source", "severity", "where", "title")
 _FINDING_KEYS = frozenset({*_CONSOLIDATED_KEYS, "verdict", "evidence", "reproduces_when", "relation", "note"})
-_FINDING_OPTIONAL = frozenset({"needs_user", "grave_if_true"})
+_FINDING_OPTIONAL = frozenset({"needs_user", "grave_if_true", "settled"})
 _RELATION_KEYS = frozenset({"kind", "ref"})
 _RETARGET = (
     "reported_severity",
@@ -110,6 +111,7 @@ _RETARGET = (
     "note",
     "needs_user",
     "grave_if_true",
+    "settled",
 )
 # The flags a round can be opened with; stored on the round so an interrupted
 # round is redone as it was asked for.
@@ -292,11 +294,14 @@ def _committed_unfinished(data: dict[str, Any]) -> list[str]:
     return [f["id"] for f in data["findings"] if f["state"] == "open"]
 
 
-def _require_started(ctx: _Ctx, data: dict[str, Any], *, added: bool, recover: bool = False) -> dict[str, Any]:
+def _require_started(
+    ctx: _Ctx, data: dict[str, Any], *, added: bool, recover: bool = False, reopen: bool = False
+) -> dict[str, Any]:
     """The started round. ``recover`` (``set`` only) also accepts a *committed
     unfinished* round — a clean ledger whose last round still has ``open``
-    findings — so the CLI itself can decide them."""
-    if not data["rounds"] or not (_dirty(ctx) or (recover and _committed_unfinished(data))):
+    findings — so the CLI itself can decide them. ``reopen`` (``set`` on a
+    settled finding) accepts any recorded round, a committed one included."""
+    if not data["rounds"] or not (reopen or _dirty(ctx) or (recover and _committed_unfinished(data))):
         _fail("no started round (run start-round first)")
     last = data["rounds"][-1]
     if bool(last.get("added")) is not added:
@@ -731,6 +736,8 @@ def _validate(obj: Any, snapshot: dict[str, dict[str, Any]], keys: list[str]) ->
                 _fail(f"{where}: {key} must be a boolean", key=key)
         if f.get("grave_if_true") and f["verdict"] != "PLAUSIBLE":
             _fail(f"{where}: grave_if_true is for a PLAUSIBLE finding only", key="grave_if_true")
+        if f.get("settled") and f["note"] is None:
+            _fail(f"{where}: a settled finding needs a note: the choice and its alternative", key="settled")
         rel = f["relation"]
         _keys(rel, _RELATION_KEYS, f"{where}.relation")
         _enum(rel["kind"], RELATION_KINDS, f"{where}.relation", "kind")
@@ -867,6 +874,7 @@ def _retarget(live: dict[str, Any], el: dict[str, Any]) -> str:
             "note": el["note"],
             "needs_user": el.get("needs_user", False),
             "grave_if_true": el.get("grave_if_true", False),
+            "settled": el.get("settled", False),
         }
     )
     return json.dumps(previous, ensure_ascii=False)
@@ -912,6 +920,7 @@ def _reconcile(
                 "reproduces_when": el["reproduces_when"],
                 "needs_user": el.get("needs_user", False),
                 "grave_if_true": el.get("grave_if_true", False),
+                "settled": el.get("settled", False),
                 "relation": relation,
                 "state": "open",
                 "rejected_by": None,
@@ -1131,15 +1140,51 @@ def _decide(
     return None
 
 
+def _settled_without_asking(f: dict[str, Any]) -> bool:
+    """Whether ``f`` is in the settled list: the verifier settled a choice, and the triage default fixed it.
+
+    The user's own decision takes it out: ``set`` clears the flag, which only a new choice of the verifier sets again.
+    """
+    if not f.get("settled") or f["state"] not in _LIVE:
+        return False
+    decision = _decision(f)
+    return decision is not None and decision["note"].partition(": ")[0] == AUTO
+
+
+def _settled_list(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What was settled without asking among ``findings``, as ``triage`` and ``finish`` print it."""
+    return [{key: f[key] for key in ("id", "title", "where", "note")} for f in findings if _settled_without_asking(f)]
+
+
+_REOPENED = "reopened by the user"
+
+
+def _changed_by_the_user(f: dict[str, Any]) -> bool:
+    """Whether the user already changed this finding after it was settled without asking."""
+    return any(entry["note"].startswith(_REOPENED) for entry in f["history"])
+
+
 def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
+    """Record the user's decision on an open finding, or their change of one settled without asking.
+
+    A settled finding can be changed until the merge, as often as the user
+    wants — on a committed ledger and a closed loop too: it goes back to
+    ``open`` in its history, then takes the decision.
+    """
     data = load(ctx.path)
-    rnd = _require_started(ctx, data, added=True, recover=True)
     live = {f["id"]: f for f in data["findings"]}
     f = live.get(args.id)
+    reopen = (
+        f is not None and f["state"] in (*_LIVE, "rejected") and (_settled_without_asking(f) or _changed_by_the_user(f))
+    )
+    rnd = _require_started(ctx, data, added=True, recover=True, reopen=reopen)
     if f is None:
         _fail("unknown ID", id=args.id)
-    if f["state"] != "open":
-        _fail(f"{args.id} is {f['state']}; only open findings can be decided", id=args.id)
+    if f["state"] != "open" and not reopen:
+        _fail(
+            f"{args.id} is {f['state']}; only an open finding, or one settled without asking, can be decided",
+            id=args.id,
+        )
     if args.to == "rejected" and args.by is None:
         _fail("--by is required for --to rejected", id=args.id)
     if args.to == "accepted" and args.by is not None:
@@ -1151,6 +1196,13 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         if note is not None:
             _fail("--followup writes its own note: drop --note", id=args.id)
         note = _FOLLOWUP_NOTE
+    if reopen:
+        text = _REOPENED
+        if args.note:
+            text += f"; previous note: {f['note']}"
+            f["note"] = args.note
+        f["history"].append(_note(rnd["n"], f["state"], "open", text))
+    f["settled"] = False  # the user decided it: a later default never lists it as settled without asking
     superseded = _decide(live, f, args.to, args.by, note, rnd["n"])
     save(ctx.path, data)
     return {"id": args.id, "state": args.to, "superseded": superseded}
@@ -1227,7 +1279,10 @@ def _recommended(bucket: str, severity: str, effect: str | None, followed_up: bo
 
 
 def cmd_triage(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
-    """Bucket every open finding of the last round and apply the automatic defaults."""
+    """Bucket every open finding of the last round and apply the automatic defaults.
+
+    ``settled``: what those defaults settled in this round without asking the user.
+    """
     data = load(ctx.path)
     if not data["rounds"] or not data["rounds"][-1].get("added"):
         _fail("no recorded round to triage (run start-round and add first)")
@@ -1260,7 +1315,8 @@ def cmd_triage(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         applied.append({"id": f["id"], "bucket": bucket, "to": to, "by": by})
     if applied:
         save(ctx.path, data)
-    return {"round": rnd["n"], "applied": applied, "user": user}
+    settled = _settled_list([f for f in data["findings"] if f["decided_round"] == rnd["n"]])
+    return {"round": rnd["n"], "applied": applied, "user": user, "settled": settled}
 
 
 def cmd_close_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
@@ -1575,6 +1631,13 @@ def _decision(f: dict[str, Any]) -> dict[str, Any] | None:
     return next(_decisions(f), None)
 
 
+def _decided_by_a_change(f: dict[str, Any]) -> bool:
+    """Whether the finding's latest decision is the user's change of a settled finding (``set`` reopened it)."""
+    decision = _decision(f)
+    at = next((i for i, entry in enumerate(f["history"]) if entry is decision), 0)
+    return at > 0 and f["history"][at - 1]["note"].startswith(_REOPENED)
+
+
 def _decision_by_someone(f: dict[str, Any]) -> dict[str, Any] | None:
     """The finding's latest decision that is not a ``default-skip``.
 
@@ -1633,7 +1696,8 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
     user stopped the loop (``unfixed-at-stop``), a finding the user
     rejected for a follow-up (``user-follow-up``, ``set --followup``; a
     later triage default that rejects a re-raise of it keeps it), and the
-    story's discovery entries (``discovery``).
+    story's discovery entries (``discovery``). A settled finding the user
+    changed is not ``unfixed-at-stop``: the change is committed with it.
     """
     rounds = data["rounds"]
     closed = data.get("closed")
@@ -1656,7 +1720,13 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
             items[f["id"]] = _finding_item(f, "late-should-fix")
         elif f["state"] == "rejected" and _left_for_a_follow_up(f):
             items[f["id"]] = _finding_item(f, "user-follow-up")
-        elif stopped and not fixed and f["state"] == "accepted" and (every or f["decided_round"] == closed["round"]):
+        elif (
+            stopped
+            and not fixed
+            and f["state"] == "accepted"
+            and (every or f["decided_round"] == closed["round"])
+            and not _decided_by_a_change(f)
+        ):
             items[f["id"]] = _finding_item(f, "unfixed-at-stop")
     entries, malformed = _discoveries(ctx.root, ctx.issue)
     for n, entry in entries.items():
@@ -1819,6 +1889,7 @@ def cmd_finish(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         "pushed": True,
         "comment": "already there" if posted else "posted",
         "malformed": malformed,
+        "settled": _settled_list(data["findings"]),
     }
 
 

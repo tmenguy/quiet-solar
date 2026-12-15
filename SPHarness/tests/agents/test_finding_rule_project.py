@@ -53,3 +53,33 @@ def test_the_review_doc_lets_the_planner_judge_a_discuss() -> None:
     ):
         assert fragment in review, fragment
     assert "goes to the user only when the choice changes behaviour" not in review
+
+
+def test_the_review_doc_asks_the_user_only_real_decisions() -> None:
+    """QS-600 AC-3: the verifier judges a reviewer's `[discuss]`; what it settles is listed and can be changed until
+    the merge. No doc says any more that the tag, or a changed contract, is always a question."""
+    review = collapsed((WORKFLOW / "adversarial-review.md").read_text(encoding="utf-8"))
+    for fragment in (
+        "a proposal that the finding verifier judges",
+        "`needs_user` marks a choice that is still open and is the user's",
+        "A pre-existing bug, an `Altitude:` finding and an added suppression are always a question",
+        "A finding tagged `[discuss]` is a question when",
+        "A finding without the tag is a defect to fix",
+        "`settled` marks a fix that settles a choice",
+        "lists in `settled` what they settled without asking",
+        "The user may change one of them until the merge, as often as they want",
+        "a finding the user changed after the stop is not one",
+        "back to `open` when the user changes a choice settled without asking",
+    ):
+        assert fragment in review, fragment
+    for gone in (
+        "`needs_user` marks a decision rather than a fix",
+        "when it is a decision for the user rather than a fix",
+        "the reviewer tagged it `[discuss]`",
+    ):
+        assert gone not in review, gone
+    protocols = collapsed((WORKFLOW / "phase-protocols.md").read_text(encoding="utf-8"))
+    assert (
+        "A fix that would change a `Contracts` entry or an acceptance criterion is the user's decision" not in protocols
+    )
+    assert "The user is asked only a choice that is still open and theirs" in protocols

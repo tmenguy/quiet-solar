@@ -185,7 +185,9 @@ The procedure of each is in the planner prompts.
 Each reviews the PR and returns findings as `must-fix` / `should-fix` /
 `nice-to-have` — the **reviewer's** severity, which the finding verifier
 may raise or lower. Each may prefix a finding with
-`[discuss]` when it is a decision for the user rather than a fix. Every
+`[discuss]` when it looks like a decision for the user rather than a fix:
+a proposal that the finding verifier judges ("The finding verifier
+grades"). Every
 reviewer gets the same prompt, the round's `brief` printed by
 `review_ledger.py start-round`: the command that prints the diff to
 review, the story path, and the ledger path to ignore.
@@ -266,7 +268,7 @@ repeat:  review_ledger.py next-round   →   do its `action`
 | `action` | What the agent does |
 |---|---|
 | `review` | `start-round` (syncs the branch with origin, opens the round, names the `roster` and the reviewers' `brief`); spawn the roster; merge the findings and pipe them to `consolidate` (it keys them and writes the verifier's input files); spawn the finding verifier; pipe its answer to `add` (`add --fallback` when it gave none) |
-| `triage` | `triage` applies the default decisions; the user is asked only what `user` lists (each finding shown with its title and a link to its `where`), each answer recorded with `set`; `close-round` commits the ledger |
+| `triage` | `triage` applies the default decisions and lists in `settled` what they settled without asking, which the agent shows without waiting; the user is asked only what `user` lists (each finding shown with its title and a link to its `where`), each answer recorded with `set`; `close-round` commits the ledger |
 | `fix-then-review` | fix exactly the `findings` listed (proven by tests, the same gates) and commit; the next `start-round` pushes |
 | `fix-then-finish` | a factory task whose reviews are over: fix the `findings` listed, commit, then `cap --decision fixed`; the fix is not reviewed |
 | `ask-user` | show the `findings` the `question` names (ID, title, link to `where`), ask the `question` the answer carries — the round cap, or an unverified round — and do the `then` of the option chosen |
@@ -390,7 +392,7 @@ findings, the round's diff, the PR description, the ledger — plus the
 code and the story, and returns one JSON object: per finding a **verdict**
 (`CONFIRMED` / `PLAUSIBLE` / `REFUTED`, with `file:line` evidence), a
 concrete `reproduces_when`, the final severity **`graded`**,
-`needs_user`, `grave_if_true` and a **relation** to the ledger (`NEW` /
+`needs_user`, `settled`, `grave_if_true` and a **relation** to the ledger (`NEW` /
 `DUPLICATE` / `REOPENS` / `FLIP-FLOP`); a `RESOLVED` / `STILL-PRESENT`
 check of every `accepted` finding; and `dropped`, the reviewer findings
 the consolidation left out (`add` refuses such a round). In a `check`
@@ -420,10 +422,23 @@ regression-proof reviewer and the fit auditor need no scenario).
   never merged with one that says the change introduced the bug: both
   go to the verifier.
 
-- `needs_user` marks a decision rather than a fix: the reviewer tagged
-  it `[discuss]`, fixing it would add or change a story Contract or an
-  acceptance criterion, or two credible fixes differ in observable
-  behaviour.
+- `needs_user` marks a choice that is still open and is the user's. A
+  pre-existing bug, an `Altitude:` finding and an added suppression are
+  always a question. A finding tagged `[discuss]` is a question when its
+  fix changes what a story Contract or an acceptance criterion promises,
+  or adds a behaviour to it (a new output or refusal of a command that
+  has a Contract), when two credible fixes differ in observable behaviour
+  and the story does not say which, when the evidence shows that a choice
+  the story records breaks something, or when the verifier is in doubt.
+  Else it is a fix: the code is brought in line with what the story says,
+  or the story gets the sentence that says what right code already does.
+  A finding without the tag is a defect to fix, and a question only when
+  every credible fix contradicts the story's text.
+- `settled` marks a fix that settles a choice: a `[discuss]` turned into
+  a fix, a fix that edits the story's Contracts, criteria or Decisions,
+  or one picked among credible fixes that differ in observable behaviour.
+  Its `note` gives the choice and the alternative set aside; `add`
+  refuses it without one.
 - `PLAUSIBLE` means "consistent with the code, not provable by reading
   it": the doubt caps the finding at `should-fix`. The cap is about
   certainty, not gravity, so when the finding would be `must-fix` if it
@@ -463,6 +478,21 @@ a finding the user rejected is still a re-raised rejection.
 From round 3 on they hold only `must-fix` findings: a `should-fix` goes
 to `Late should-fix` whatever else it is.
 
+**What was settled without asking.** A `settled` finding that the
+default accepts is fixed like any other, and is listed for the user, in
+the `settled` of `triage` for its round, in that of `finish` for the
+whole loop. It is information: the loop does not wait. The user may
+change one of them until the merge, as often as they want, on a closed
+loop too: `set` takes it as it takes an open finding, the agent makes the
+change or undoes the fix and commits it, then runs `close-round`, and
+`next-round` says what follows. While a round is being reviewed, `set`
+waits for its `add`. A finding the user decided leaves the list:
+a later default does not bring it back.
+One left unfixed when the user stopped the loop is in the list of
+`finish`; the agent says that it is not fixed. One that the default
+skips (a `nice-to-have`, a `should-fix` from round 3 on) is never in it:
+nothing was chosen for the user.
+
 Two kinds of question have their own options. A pre-existing bug is
 asked "follow-up" (listed first) / "fix here", an altitude finding
 "fix" / "follow-up" / "skip"; in a `bug-product` task both are asked
@@ -477,7 +507,10 @@ user had left the finding for a follow-up, "skip" otherwise.
 `SPHarness/scripts/review_ledger.py`. Findings get stable IDs (`F-001`…) and a
 state history: `open` → `accepted` / `rejected` (by `user`,
 `default-skip` or `verifier`); `accepted` → `resolved` (check) or back
-to `open` (still present / reopened); `rejected` by the user → `open`
+to `open` (still present / reopened); `accepted` / `resolved` by default
+back to `open` when the user changes a choice settled without asking,
+then from any of the three states when they change it again;
+`rejected` by the user → `open`
 when a reviewer challenges it in changed code; `accepted` / `resolved`
 (or `open`, when reopened in the same round) → `superseded` when a
 FLIP-FLOP that undoes it is accepted. Repeats of decided findings are
@@ -493,7 +526,8 @@ sends back through `triage`.
 `followups` lists what the loop leaves behind: the late should-fix
 findings, the findings accepted and left unfixed when the user stopped
 the loop (in a factory task, every finding still accepted; none after
-`cap --decision fixed`), the findings the user left for a follow-up (`set --followup`,
+`cap --decision fixed`; a finding the user changed after the stop is not
+one), the findings the user left for a follow-up (`set --followup`,
 `why: "user-follow-up"`), and the story's discovery lines (`D-<n>` under
 `### Found during implementation`; a line that does not parse is listed
 in `malformed`). A finding left for a follow-up stays a candidate when a

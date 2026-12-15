@@ -45,3 +45,36 @@ def test_the_review_loop_shows_each_finding_with_its_title_and_where(stem: str) 
     assert SHOW_FINDINGS in triage
     assert SHOW_FINDINGS in ask_user
     assert "`findings`" in ask_user
+
+
+@pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
+def test_the_settled_findings_are_shown_and_can_be_changed(stem: str) -> None:
+    """QS-600 AC-7 — shown at each round and before the finish, never waited on, with the steps after a change."""
+    triage = _step(stem, "triage")
+    for fragment in (
+        "When `settled` is not empty",
+        "for each finding, its ID linked to its `where`, its `title` and its `note`",
+        "settled without asking",
+        "may change one until the merge",
+        "go on without waiting for an answer",
+    ):
+        assert fragment in triage, fragment
+    assert triage.index("When `settled` is not empty") < triage.index("Then close the round")
+    offer = collapsed(section(_raw(stem), "### 6. Offer the finish", "**The finish runs as a sub-agent.**"))
+    for fragment in (
+        "When the `settled` of `finish` is not empty",
+        "its ID, what was done and the other option, in plain words",
+        "may change one until the merge",
+        # Review F-003: a finding the user left unfixed is never reported as fixed.
+        "One left unfixed when the user stopped the loop is not fixed: say so, with the outcome of its follow-up, "
+        "and offer no change of it",
+    ):
+        assert fragment in offer, fragment
+    assert offer.index("When the `settled` of `finish`") < offer.index("Finish the task?")
+    change = collapsed(section(_raw(stem), "#### On the user's request", "### 6. Offer the finish"))
+    change = change[change.index("A change of a finding listed as settled, until the merge, the loop closed or not") :]
+    steps = ("`set`", "make the change, or undo the fix, and commit it", "`close-round`", "`next-round`", "same offer")
+    positions = [change.index(step) for step in steps]
+    assert positions == sorted(positions)
+    # Review F-005: `set` is refused while the reviewers run, and the list is shown without waiting.
+    assert "While a round is being reviewed, first finish recording it (`add`)" in change
