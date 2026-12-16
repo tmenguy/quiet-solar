@@ -214,6 +214,23 @@ class TestPytestIniRegression:
         pytest_ini = (repo_root / "pytest.ini").read_text()
         assert "--cov-report=html" not in pytest_ini
 
+    def test_a_bare_run_collects_the_projects_tests_alone(self, tmp_path: Path) -> None:
+        """`testpaths`: a bare `pytest` from the root never collects the harness's tests under these settings."""
+        shutil.copy(SCRIPTS_DIR.parent / "pytest.ini", tmp_path)
+        for name in ("tests/test_b.py", "SPHarness/tests/test_a.py"):
+            (tmp_path / name).parent.mkdir(parents=True)
+            (tmp_path / name).write_text("def test_x():\n    pass\n", encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"],
+            cwd=tmp_path,
+            env={key: value for key, value in os.environ.items() if key != "PYTEST_ADDOPTS"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert [line for line in result.stdout.splitlines() if "::" in line] == ["tests/test_b.py::test_x"]
+
 
 # --- B1: requirements_test.txt includes pytest-xdist ---
 
@@ -4782,7 +4799,7 @@ class TestImpactedExtraTests:
             (["SPHarness/scripts/agent_templates/sph-implement-task.md.j2"], []),
             ([".claude/commands/sph-implement-task.md"], []),
             (["docs/product/concepts/charger-budgeting.md"], []),
-            ([".sph/traces-baseline.json"], []),
+            ([".sph/settings.json"], []),
             # QS-580: the gate is outside the harness's scripts.
             (["scripts/quality_gate.py"], [GATE]),
             (["tests/test_quality_gate.py"], [GATE]),
@@ -4796,11 +4813,18 @@ class TestImpactedExtraTests:
             (["SPHarness/scripts/check_doc_drift.py"], []),
             (["SPHarness/scripts/harness_select.py"], []),
             (["SPHarness/scripts/verify.py"], []),
-            # The workflows' tests of the gate's jobs live in the gate's tests (QS-580 review F-009).
+            # What the gate's tests read: the release step, the workflows and the issue forms, the test settings, what
+            # git ignores, and the files that must not name the gate.
+            (["scripts/release-step.py"], [GATE]),
+            (["pytest.ini"], [GATE]),
+            ([".gitignore"], [GATE]),
+            ([".claude/settings.json"], [GATE]),
+            (["AGENTS.md"], [GATE]),
+            (["CLAUDE.md"], [GATE]),
             ([".github/workflows/pr-quality.yml"], [GATE]),
             ([".github/workflows/release.yml"], [GATE]),
-            ([".github/ISSUE_TEMPLATE/bug-factory.yml"], []),
-            # QS-590: the ratchet is the harness's run's.
+            ([".github/ISSUE_TEMPLATE/bug-factory.yml"], [GATE]),
+            # QS-590: the check of the project's traces is the harness's run's.
             (["SPHarness/scripts/review_ledger.py"], []),
             (["SPHarness/tests/test_targets.py"], []),
             (["SPHarness/tests/launchers/test_claude.py", "tests/test_quality_gate.py"], [GATE]),
@@ -5636,10 +5660,265 @@ def test_without_a_venv_the_brick_takes_the_python_of_the_path(
 
 
 # ---------------------------------------------------------------------------
-# QS-616 AC-7 — no file of the project imports or starts a file of the harness
+# QS-579 — the project's own steps: the bricks `worktree.sh` and `release.sh`
 # ---------------------------------------------------------------------------
 
 _ROOT = SCRIPTS_DIR.parent
+_WORKTREE_BRICK = SCRIPTS_DIR / "project" / "worktree.sh"
+_RELEASE_STEP = SCRIPTS_DIR / "release-step.py"
+_PACKAGES = Path("custom_components")
+_INTEGRATION = _PACKAGES / "quiet_solar"
+_MANIFEST = _INTEGRATION / "manifest.json"
+
+
+@pytest.fixture
+def isolated_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    """`git <args>` in a directory, with no configuration of the user's or the system's, global excludes included."""
+    home = tmp_path / "home"
+    home.mkdir()
+    for key in ("HOME", "XDG_CONFIG_HOME"):
+        monkeypatch.setenv(key, str(home))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
+        monkeypatch.delenv(key, raising=False)
+    identity = ("-c", "user.name=Author", "-c", "user.email=author@example.invalid")
+
+    def git(directory: Path, *args: str) -> str:
+        return subprocess.run(
+            ["git", *identity, *args], cwd=directory, check=True, capture_output=True, text=True
+        ).stdout
+
+    yield git
+
+
+@pytest.fixture
+def main_checkout(tmp_path: Path, isolated_git: Any) -> Path:
+    """A main checkout with a tracked and an untracked item in `config/`, a `venv` and the two caches."""
+    main = tmp_path / "main"
+    for relative, text in {
+        "config/configuration.yaml": "tracked: true\n",
+        "config/secrets.yaml": "x: 1\n",
+        "config/.storage/auth": "{}",
+        "venv/bin/python": "#!/bin/sh\n",
+        ".mypy_cache/cache.json": "{}",
+        ".testmondata": "testmon",
+    }.items():
+        (main / relative).parent.mkdir(parents=True, exist_ok=True)
+        (main / relative).write_text(text, encoding="utf-8")
+    isolated_git(main, "init", "-q")
+    isolated_git(main, "add", "config/configuration.yaml")
+    isolated_git(main, "commit", "-q", "-m", "main")
+    return main
+
+
+def _worktree_brick(*args: str | Path, cwd: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(_WORKTREE_BRICK), *map(str, args)], cwd=cwd, capture_output=True, text=True, check=False
+    )
+
+
+@pytest.mark.parametrize("tracked_package", [False, True], ids=["no-tracked-package", "a-tracked-package"])
+def test_the_worktree_brick_links_and_copies(
+    main_checkout: Path, isolated_git: Any, tmp_path: Path, tracked_package: bool
+) -> None:
+    """`venv` and the untracked `config/` items are linked, a tracked one is checked out; each untracked package is
+    linked, the directory created when no tracked package puts it there, but the integration and `__pycache__`; the
+    two caches are copies, not links. The harness's environment is the harness's script's to link."""
+    main = main_checkout
+    if tracked_package:
+        (main / _INTEGRATION).mkdir(parents=True)
+        (main / _INTEGRATION / "__init__.py").write_text('"""The integration."""\n', encoding="utf-8")
+        isolated_git(main, "add", str(_INTEGRATION))
+        isolated_git(main, "commit", "-q", "-m", "the integration")
+    wt = tmp_path / "worktrees" / "wt"
+    isolated_git(main, "worktree", "add", "-q", "-b", "wt", str(wt))
+    (main / _PACKAGES / "other").mkdir(parents=True)
+    (main / _PACKAGES / "other" / "__init__.py").touch()
+    (main / _PACKAGES / "__pycache__").mkdir()
+    (main / ".sph" / "venv").mkdir(parents=True)
+
+    result = _worktree_brick(main, wt, cwd=wt)
+    assert result.returncode == 0, result.stdout + result.stderr
+    for item in ("venv", "config/secrets.yaml", "config/.storage", _PACKAGES / "other"):
+        assert (wt / item).is_symlink(), item
+        assert (wt / item).readlink() == main / item
+    assert (wt / "config" / "configuration.yaml").is_file()
+    assert not (wt / "config" / "configuration.yaml").is_symlink()
+    assert not (wt / _PACKAGES / "__pycache__").exists()
+    if tracked_package:
+        assert (wt / _INTEGRATION / "__init__.py").is_file()
+        assert not (wt / _INTEGRATION).is_symlink()
+    else:
+        assert not (wt / _INTEGRATION).exists()
+    for cache in (".mypy_cache", ".testmondata"):
+        assert (wt / cache).exists()
+        assert not (wt / cache).is_symlink()
+    assert (wt / ".testmondata").read_text(encoding="utf-8") == "testmon"
+    assert not (wt / ".sph").exists()
+
+
+def test_the_worktree_brick_prints_the_activation_hint_last(main_checkout: Path, tmp_path: Path) -> None:
+    """A missing cache warns."""
+    shutil.rmtree(main_checkout / ".mypy_cache")
+    wt = tmp_path / "wt"
+    wt.mkdir()
+    result = _worktree_brick(main_checkout, wt, cwd=wt)
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = result.stdout.splitlines()
+    assert lines[-1] == "To activate the venv: source venv/bin/activate"
+    assert "Warning: .mypy_cache absent in main worktree — first inner-loop run will be slower" in lines
+    assert "Seeded .testmondata from main worktree" in lines
+
+
+@pytest.mark.parametrize("args", [[], ["<main>"], ["<main>", "<missing>"]])
+def test_the_worktree_brick_needs_two_directories(main_checkout: Path, tmp_path: Path, args: list[str]) -> None:
+    given = [{"<main>": main_checkout, "<missing>": tmp_path / "missing"}[arg] for arg in args]
+    result = _worktree_brick(*given, cwd=tmp_path)
+    assert result.returncode == 2
+    assert result.stderr.startswith("Usage: ")
+
+
+def _release_step(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(_RELEASE_STEP), *args], cwd=cwd, capture_output=True, text=True, check=False
+    )
+
+
+def test_the_release_step_bumps_the_version_and_nothing_else(tmp_path: Path) -> None:
+    """The manifest's `version` is the version given; every other byte of the file stays."""
+    manifest = tmp_path / _MANIFEST
+    manifest.parent.mkdir(parents=True)
+    before = '{\n  "domain": "x",\n  "requirements": ["a==1"],\n  "version":  "2026.1.1.0",\n  "z": 1\n}\n'
+    manifest.write_text(before, encoding="utf-8")
+    result = _release_step(tmp_path, "2026.12.15.3")
+    assert result.returncode == 0, result.stdout + result.stderr
+    after = manifest.read_text(encoding="utf-8")
+    assert after == before.replace('"version":  "2026.1.1.0"', '"version": "2026.12.15.3"')
+    assert json.loads(after)["version"] == "2026.12.15.3"
+
+
+def test_the_release_brick_starts_the_step_in_its_checkout(brick_tree: Path) -> None:
+    """The brick goes to the root of the checkout it is in, whatever the directory it is started from."""
+    shutil.copy(_RELEASE_STEP, brick_tree / "scripts")
+    manifest = brick_tree / _MANIFEST
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text('{"version": "1"}\n', encoding="utf-8")
+    result = _brick(brick_tree, "release.sh", "2026.12.15.3")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(manifest.read_text(encoding="utf-8")) == {"version": "2026.12.15.3"}
+
+
+def test_the_release_step_fails_without_the_manifest(tmp_path: Path) -> None:
+    result = _release_step(tmp_path, "2026.12.15.0")
+    assert result.returncode == 1
+    assert "manifest.json" in result.stderr
+
+
+@pytest.mark.parametrize("args", [[], [""], ["a", "b"]])
+def test_the_release_step_needs_one_version(tmp_path: Path, args: list[str]) -> None:
+    result = _release_step(tmp_path, *args)
+    assert result.returncode == 2
+    assert result.stderr.startswith("Usage: ")
+
+
+def test_the_release_checks_the_project_then_the_harness() -> None:
+    """QS-616 D14: the project's checks and tests by its brick; of the harness, its environment and its own tests."""
+    runs = [run.strip() for run in _workflow_runs(_workflow("release.yml")["jobs"]["quality-gate"])]
+    setup = "python SPHarness/scripts/harness_env.py --setup"
+    assert runs[-4:] == [f"{_BRICK_CMD} check", f"{_BRICK_CMD} test-all", setup, _HARNESS_CMD]
+
+
+# ---------------------------------------------------------------------------
+# The project's issues and what git ignores
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def triage_script() -> str:
+    return _workflow("issue-triage.yml")["jobs"]["triage"]["steps"][0]["with"]["script"]
+
+
+@pytest.mark.parametrize(
+    ("label", "patterns"),
+    [
+        ("area:solver", [r"/\bsolver\b/", r"/\bconstraints?\b/"]),
+        ("area:charger", [r"/\bchargers?\b/", r"/\bocpp\b/", r"/\bwallbox\b/"]),
+        ("area:car", [r"/\bcars?\b/", r"/\bvehicles?\b/", r"/\bev\b/"]),
+        ("area:battery", [r"/\bbatter(y|ies)\b/", r"/\bstorage\b/"]),
+        ("area:person", [r"/\bpersons?\b/", r"/\bpresence\b/"]),
+        ("area:ui", [r"/\bdashboards?\b/", r"/\bui\b/"]),
+        # Both config phrases take the same separators: `config-entry` and `config_entry` match.
+        ("area:config", [r"/\bconfig[ _-]?flow\b/", r"/\bconfig[ _-]?entr(y|ies)\b/"]),
+        (
+            "area:dev-pipeline",
+            [r"/\b(harness|pipeline|agents?|workflow|worktree|quality gate|lanes?|launcher|testmon)\b/"],
+        ),
+    ],
+)
+def test_triage_labels_an_issue_by_its_keywords(triage_script: str, label: str, patterns: list[str]) -> None:
+    assert f"'{label}'" in triage_script
+    for pattern in patterns:
+        assert pattern in triage_script, f"{label} must match via {pattern}"
+
+
+def test_triage_has_no_naive_substring_matching(triage_script: str) -> None:
+    """The #293 bug class: `includes('ev')` fired on "dev", `includes('ui')` on "quiet", `includes('config')` on every
+    factory issue. Substring matching is banned wholesale."""
+    assert ".includes(" not in triage_script
+
+
+@pytest.mark.parametrize(
+    ("form", "labels"),
+    [
+        ("bug-product", ["kind:bug", "target:product"]),
+        ("feature-product", ["kind:feature", "target:product"]),
+        ("bug-factory", ["kind:bug", "target:factory", "area:dev-pipeline"]),
+        ("feature-factory", ["kind:feature", "target:factory", "area:dev-pipeline"]),
+    ],
+)
+def test_an_issue_form_carries_exactly_its_labels(form: str, labels: list[str]) -> None:
+    import yaml
+
+    path = _ROOT / ".github" / "ISSUE_TEMPLATE" / f"{form}.yml"
+    assert yaml.safe_load(path.read_text(encoding="utf-8"))["labels"] == labels
+
+
+def test_gitignore_ends_with_one_line_break() -> None:
+    text = (_ROOT / ".gitignore").read_text(encoding="utf-8")
+    assert text.endswith("\n")
+    assert not text.endswith("\n\n"), ".gitignore ends with a blank line"
+
+
+def test_staging_the_packages_takes_no_third_party_integration(isolated_git: Any, tmp_path: Path) -> None:
+    """QS-581 F-001: `git add custom_components/` (the product implement agent's staging) stages the integration and
+    the `__init__.py` beside it, never another integration, a new one included, symlinked in as the worktree brick
+    does: none needs its own line."""
+    repo = tmp_path / "repo"
+    elsewhere = tmp_path / "elsewhere" / "brand_new_integration"
+    plain = repo / _PACKAGES / "plain_integration"
+    for directory in (elsewhere, plain, repo / _INTEGRATION):
+        directory.mkdir(parents=True)
+        (directory / "manifest.json").write_text("{}\n", encoding="utf-8")
+    shutil.copy(_ROOT / ".gitignore", repo)
+    (repo / _PACKAGES / "__init__.py").touch()
+    (repo / _PACKAGES / "brand_new_integration").symlink_to(elsewhere, target_is_directory=True)
+    isolated_git(repo, "init", "-q")
+    isolated_git(repo, "add", f"{_PACKAGES}/")
+    staged = isolated_git(repo, "diff", "--cached", "--name-only").split()
+    assert sorted(staged) == [f"{_PACKAGES}/__init__.py", str(_MANIFEST)]
+
+
+@pytest.mark.parametrize("name", [".claude/settings.json", "AGENTS.md", "CLAUDE.md"])
+def test_the_agents_are_sent_to_the_harness_not_to_the_gate(name: str) -> None:
+    """QS-580 AC-5: these files name `verify.py` and its modes; naming this module, a test file, calls no gate."""
+    assert re.search(r"(?<!test_)quality_gate", (_ROOT / name).read_text(encoding="utf-8")) is None
+
+
+# ---------------------------------------------------------------------------
+# QS-616 AC-7 — no file of the project imports or starts a file of the harness
+# ---------------------------------------------------------------------------
+
 # The harness's own files, which a project's file may name in a comment or a message only.
 _HARNESS_FILE_RE = re.compile(r"SPHarness/[\w./-]+\.(?:py|sh)\b")
 

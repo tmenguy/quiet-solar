@@ -63,7 +63,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 OWNER_REPO = "repos/{owner}/{repo}/issues/"
-ISSUE_URL = "https://github.com/tmenguy/quiet-solar/issues/"
+ISSUE_URL = "https://github.com/acme/sample/issues/"
 STDERR_422 = "gh: Validation Failed (HTTP 422)"
 
 
@@ -76,7 +76,7 @@ class FakeIssue:
     body: str = ""
     labels: list[str] = field(default_factory=list)
     state: str = "OPEN"
-    repo: str = "tmenguy/quiet-solar"
+    repo: str = "acme/sample"
     parent: int | None = None
     blocked_by: list[int] = field(default_factory=list)
     # QS-470: ``"auto"`` is ``COMPLETED`` for a closed issue, ``None`` for an

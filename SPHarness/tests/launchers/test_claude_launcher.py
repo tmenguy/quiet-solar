@@ -45,6 +45,25 @@ def test_build_payload_unknown_phase_raises() -> None:
         )
 
 
+def test_is_worktree_semantics_are_not_containment(
+    sample: Sample, sample_worktree: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S4: ``utils.is_worktree`` means "not the main checkout" — nothing more.
+
+    Documented rather than fixed: the launcher is its only caller, and the
+    containment property the pin needs is supplied by guard 2's
+    ``.git``-is-a-file check. Anything that reads the name as "is inside a
+    worktree of this repo" is reading a claim the function never made.
+    """
+    import utils  # type: ignore[import-not-found]
+
+    for checkout in (sample.main, sample_worktree):
+        monkeypatch.chdir(checkout)
+        assert utils.is_worktree(sample_worktree) is True
+        assert utils.is_worktree(tmp_path) is True
+        assert utils.is_worktree(str(sample.main)) is False
+
+
 def test_session_title() -> None:
     """QS-466 C2: ``<prefix>_<N> <phase word> <short name>``."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]

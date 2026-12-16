@@ -24,6 +24,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,8 +33,18 @@ from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._paths import HARNESS_DIR, HARNESS_SCRIPTS, no_project
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PATHS, SAMPLE_PREFIX, Sample, make_sample
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """A test marked ``project_check`` is skipped when no project is around the harness."""
+    reason = no_project()
+    if reason is None:
+        return
+    for item in items:
+        if item.get_closest_marker("project_check") is not None:
+            item.add_marker(pytest.mark.skip(reason=reason))
 
 
 @pytest.fixture(autouse=True)
@@ -48,20 +59,17 @@ def _temp_dir_is_tmp_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 
 
 @pytest.fixture(autouse=True)
-def _working_directory_is_temporary(
-    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """An unmarked test runs in a fresh empty directory, outside any repository (QS-557).
+def _working_directory_is_temporary(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test runs in a fresh empty directory, outside any repository (QS-557).
 
     Code that finds its repository from the process's working directory reads
     no checkout: a test that needs one builds a sample and moves into it. The
     directory is not ``tmp_path``, so what a script writes to its working
     directory stays out of the test's own tree. Function scope: module code,
     collection, and fixtures of a wider scope keep the invocation's working
-    directory. A test marked ``project_check`` keeps it too.
+    directory.
     """
-    if request.node.get_closest_marker("project_check") is None:
-        monkeypatch.chdir(tmp_path_factory.mktemp("cwd"))
+    monkeypatch.chdir(tmp_path_factory.mktemp("cwd"))
 
 
 @pytest.fixture(autouse=True)
@@ -162,6 +170,16 @@ def _no_harness_build(
         import harness_env  # type: ignore[import-not-found]
 
         monkeypatch.setattr(harness_env, "ensure", lambda tree=None: None)
+
+
+@pytest.fixture(scope="session")
+def harness_alone(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A temporary directory that holds a copy of ``SPHarness/`` and nothing else: the root for a test of the harness's
+    own files that needs one. Shared by the tests of a run: read it, never write to it."""
+    root = tmp_path_factory.mktemp("harness-alone")
+    skip = shutil.ignore_patterns("__pycache__", ".pytest_cache", ".git")
+    shutil.copytree(HARNESS_DIR, root / HARNESS_DIR.name, ignore=skip)
+    return root
 
 
 @pytest.fixture

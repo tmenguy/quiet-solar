@@ -1,8 +1,4 @@
-"""The workflow YAML: the issue-triage keyword table, and the harness's workflow, ``sph-harness.yml``.
-
-The project's workflow, ``pr-quality.yml``, is tested by the project:
-``tests/test_quality_gate.py`` (QS-580, QS-582 D9).
-"""
+"""The harness's workflow in the project, ``sph-harness.yml``; the project tests its own workflows (QS-582 D9)."""
 
 from __future__ import annotations
 
@@ -27,48 +23,6 @@ _VERSION_FILE = "SPHarness/scripts/.python-version"
 
 def _load(name: str) -> dict:
     return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
-
-
-# ---------------------------------------------------------------------------
-# issue-triage.yml — the D6 per-keyword table (#293)
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture(name="triage_script")
-def triage_script_fixture() -> str:
-    doc = _load("issue-triage.yml")
-    return doc["jobs"]["triage"]["steps"][0]["with"]["script"]
-
-
-@pytest.mark.parametrize(
-    ("label", "patterns"),
-    [
-        ("area:solver", [r"/\bsolver\b/", r"/\bconstraints?\b/"]),
-        ("area:charger", [r"/\bchargers?\b/", r"/\bocpp\b/", r"/\bwallbox\b/"]),
-        ("area:car", [r"/\bcars?\b/", r"/\bvehicles?\b/", r"/\bev\b/"]),
-        ("area:battery", [r"/\bbatter(y|ies)\b/", r"/\bstorage\b/"]),
-        ("area:person", [r"/\bpersons?\b/", r"/\bpresence\b/"]),
-        ("area:ui", [r"/\bdashboards?\b/", r"/\bui\b/"]),
-        # Review-fix #04: separator handling must be symmetric across both
-        # config phrases — `config-entry` / `config_entry` used to miss.
-        ("area:config", [r"/\bconfig[ _-]?flow\b/", r"/\bconfig[ _-]?entr(y|ies)\b/"]),
-        (
-            "area:dev-pipeline",
-            [r"/\b(harness|pipeline|agents?|workflow|worktree|quality gate|lanes?|launcher|testmon)\b/"],
-        ),
-    ],
-)
-def test_triage_implements_the_d6_table(triage_script: str, label: str, patterns: list[str]) -> None:
-    assert f"'{label}'" in triage_script
-    for pattern in patterns:
-        assert pattern in triage_script, f"{label} must match via {pattern}"
-
-
-def test_triage_has_no_naive_substring_matching(triage_script: str) -> None:
-    """The #293 bug class: `includes('ev')` fired on "dev", `includes('ui')`
-    on "quiet", `includes('config')`/`includes('setup')` on every factory
-    issue. Substring matching is banned wholesale."""
-    assert ".includes(" not in triage_script
 
 
 # ---------------------------------------------------------------------------
@@ -201,15 +155,3 @@ def test_the_harness_tests_job_drops_its_credentials(harness: dict) -> None:
     assert checkouts
     for step in checkouts:
         assert step["with"]["persist-credentials"] is False
-
-
-# ---------------------------------------------------------------------------
-# The release checks the project, then the harness
-# ---------------------------------------------------------------------------
-
-
-def test_the_release_runs_the_bricks_then_the_harness_tests() -> None:
-    """QS-616 D14: the project's checks and tests by its brick; of the harness, its environment and its own tests."""
-    runs = [run.strip() for run in _runs(_load("release.yml")["jobs"]["quality-gate"])]
-    brick = "bash scripts/project/verify.sh"
-    assert runs[-4:] == [f"{brick} check", f"{brick} test-all", _SETUP, f"{_VERIFY} --harness-tests"]

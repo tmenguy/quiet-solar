@@ -43,7 +43,7 @@ from typing import Literal, NamedTuple
 
 import pytest
 
-PR_URL = "https://github.com/tmenguy/quiet-solar/pull/7"
+PR_URL = "https://github.com/acme/sample/pull/7"
 PR_JSON = f'[{{"number": 7, "url": "{PR_URL}", "state": "OPEN"}}]'
 
 GIT_BRANCH = ["git", "branch", "--show-current"]
@@ -60,7 +60,7 @@ GH_PR_BOOM = "boom: gh pr list"
 
 RaiseTarget = Literal["issue", "pr", "fallback"]
 
-REPO = "tmenguy/quiet-solar"
+REPO = "acme/sample"
 
 
 class _Interrupt(BaseException):
@@ -824,7 +824,7 @@ def test_unreadable_links_fall_back_to_issue_view(
 
 def test_a_blocker_in_another_repository_does_not_block(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Only this repository's issues are links of the pipeline."""
-    ctx, _recorder = _context(monkeypatch, tmp_path, blockers=[(12345, "OPEN", "home-assistant/core"), (3, "OPEN")])
+    ctx, _recorder = _context(monkeypatch, tmp_path, blockers=[(12345, "OPEN", "acme/library"), (3, "OPEN")])
 
     assert ctx["open_blockers"] == [3]
     assert ctx["links_state"] == "github"

@@ -115,7 +115,7 @@ each rule, under the same heading, is in
   renderer uses the names it is given;
   `SPHarness/tests/test_render_agents_project.py` checks the same for the
   prefix of the settings, so that no past task reaches a rendered agent.
-  (The prefix in lower case is no trace: the ratchet's match is
+  (The prefix in lower case is no trace: the match is
   case-sensitive.)
 - No script under `SPHarness/scripts/` (but `project_settings.py`, its one
   home), no agent template and not `SPHarness/scripts/worktree-setup.sh` names the
@@ -130,13 +130,13 @@ each rule, under the same heading, is in
   `"main"`, no range `main..` or `...main`, no `origin main`, and in the
   shell script and the templates no line that holds `git` or `gh` and
   the word `main` ("the main checkout" stays allowed).
-- No pipeline file gains a trace of the project: a term of the setting
+- No pipeline file holds a trace of the project: a term of the setting
   `project_terms` or the prefix outside a past-task reference, in the
-  five parts the ratchet counts (`SPHarness/scripts/project_traces.py`,
-  [quality-gate.md](quality-gate.md)). The project's pages, all of
-  `docs/project/`, are the project's, outside those parts. A change that removes traces lowers the baseline (`--lower`); a raise is a hand edit of
-  `.sph/traces-baseline.json`, its reason in the commit message. The rule
-  is the method's; only the word list is the project's.
+  five parts that `SPHarness/scripts/project_traces.py` reads
+  ([quality-gate.md](quality-gate.md), "The project's traces"). Any trace
+  fails the gate. The project's pages, all of `docs/project/`, are the
+  project's, outside those parts. The rule is the method's; only the word
+  list is the project's.
 - How such a file writes about a task name, from now on (no existing
   message changes): a docstring, a comment, a message or a `--help`
   text that describes the shape of a task name writes the placeholder

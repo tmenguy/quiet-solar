@@ -19,7 +19,7 @@ import pytest
 from SPHarness.tests._sample import SAMPLE_NAMES, SAMPLE_PRODUCT, SAMPLE_TESTS, Sample
 from SPHarness.tests.conftest import write_settings
 
-PR_URL = "https://github.com/tmenguy/quiet-solar/pull/99\n"
+PR_URL = "https://github.com/acme/sample/pull/99\n"
 
 GIT_BRANCH = ["git", "branch", "--show-current"]
 GIT_TOP = ["git", "rev-parse", "--show-toplevel"]

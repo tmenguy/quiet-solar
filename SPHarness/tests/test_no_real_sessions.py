@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._sample import Sample
 from SPHarness.tests.conftest import FAKE_CLAUDE_MARK, SESSION_VARIABLES
 
 
@@ -31,3 +33,16 @@ def test_claude_is_a_fake_also_in_a_child_process() -> None:
 def test_the_session_variables_are_cleared() -> None:
     code = f"import os; print([os.environ.get(name) for name in {list(SESSION_VARIABLES)!r}])"
     assert _child(code) == str([None] * len(SESSION_VARIABLES))
+
+
+def test_the_sessions_directory_is_temporary_also_in_a_child_process(sample: Sample) -> None:
+    """Asked for a repository, a child process gets no directory of that repository's, its git directory included."""
+    code = (
+        f"import sys; sys.path.insert(0, {str(HARNESS_SCRIPTS)!r}); "
+        "from launchers import sessions; "
+        f"print(sessions.sessions_dir({str(sample.main)!r}))"
+    )
+    directory = Path(_child(code))
+    assert not directory.resolve().is_relative_to(sample.root)
+    without = code.replace("import sys;", "import os, sys; del os.environ['SPH_SESSIONS_DIR'];", 1)
+    assert Path(_child(without)).resolve().is_relative_to(sample.main / ".git"), "the sample proves nothing"

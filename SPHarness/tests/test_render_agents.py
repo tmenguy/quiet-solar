@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
+from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_DOCS, HARNESS_SCRIPTS
 
 TEMPLATES_DIR = AGENT_TEMPLATES
 
@@ -51,7 +51,7 @@ from SPHarness.tests._sample import (  # noqa: E402
     Sample,
     write_sample_pages,
 )
-from SPHarness.tests.agents._rendered import section  # noqa: E402
+from SPHarness.tests.agents._rendered import collapsed, section  # noqa: E402
 from SPHarness.tests.agents.test_prompts_match_code import _STAGING_RE  # noqa: E402
 from SPHarness.tests.conftest import write_settings  # noqa: E402
 from SPHarness.tests.test_task_names import leaked_prefixes  # noqa: E402
@@ -829,8 +829,7 @@ _TASK_PLACEHOLDERS = ("{{issue}}", "{{branch}}", "{{worktree}}", "{{story_file}}
 @pytest.mark.parametrize("labels", [["kind:feature", "target:product"], ["kind:bug", "target:product"]])
 def test_bound_render_prints_the_task_values(tmp_path: Path, labels: list[str]) -> None:
     """Bound: every orchestrator carries the facts, the values are printed in the body; a sub-agent carries
-    no facts. That no lane file is inlined is checked against this installation's lane file, in
-    ``test_render_agents_project.py``."""
+    no facts."""
     out = _render_real(tmp_path, bound=True, labels=labels)
     for stem in r.ORCHESTRATORS | r.SUBAGENTS:
         text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
@@ -1384,3 +1383,43 @@ def test_the_cli_stops_on_a_bad_setting(git_main: Path, capsys) -> None:
     data = json.loads(capsys.readouterr().out)
     assert data["error"] == "bad project settings"
     assert data["detail"].startswith(str(path))
+
+
+@pytest.mark.parametrize("labels", [["kind:feature", "target:product"], ["kind:bug", "target:product"]])
+def test_the_bound_render_inlines_no_lane_file(tmp_path: Path, labels: list[str]) -> None:
+    out = _render_real(tmp_path, bound=True, labels=labels)
+    lane_marker = (HARNESS_DOCS / "lanes" / "bug-product.md").read_text(encoding="utf-8").splitlines()[0]
+    for stem in r.ORCHESTRATORS | r.SUBAGENTS:
+        text = (out / ".claude" / "agents" / f"{stem}.md").read_text(encoding="utf-8")
+        assert lane_marker not in text, stem
+
+
+_CONTEXT = "`docs/project/context.md`"
+_RULES = "`docs/project/rules.md`"
+
+# QS-581 AC-6: (agent, the passage's first line, the line after it, the pages it names).
+_PAGES_READ = [
+    ("sph-diagnose-task", "**Intake questions.**", "**Evidence.**", (_CONTEXT,)),
+    ("sph-diagnose-task", "**Evidence.**", "**Root cause.**", (_CONTEXT,)),
+    ("sph-plan-concrete-planner", "## Input", "## What to look for", (_RULES, _CONTEXT)),
+    ("sph-plan-concrete-planner", "- **Boundaries**", "- **Tests**", (_RULES,)),
+    ("sph-plan-dev-proxy", "- **Fit**", "A finding names", (_CONTEXT,)),
+    ("sph-review-correctness-hunter", "3. **API use and pitfalls.**", "4. **Wrappers.**", (_CONTEXT,)),
+    ("sph-review-fit-auditor", "1. **Written rules**", "2. **Duplicates**", (_RULES,)),
+    ("sph-review-fit-auditor", "3. **Leftovers**", "4. **Simplification**", (_CONTEXT,)),
+    ("sph-review-fit-auditor", "5. **Efficiency**", "6. **Altitude**", (_CONTEXT,)),
+    ("sph-review-finding-verifier", "## Input", "## What to do", (_CONTEXT,)),
+    ("sph-review-finding-verifier", "| `Leftover:`", "| `Simpler:`", (_CONTEXT,)),
+]
+
+
+@pytest.mark.parametrize(
+    ("stem", "start", "end", "pages"), _PAGES_READ, ids=[f"{row[0]}-{n}" for n, row in enumerate(_PAGES_READ)]
+)
+def test_each_moved_passage_names_its_page(
+    tmp_path: Path, stem: str, start: str, end: str, pages: tuple[str, ...]
+) -> None:
+    """QS-581 AC-6: rendered in the bug-product lane, the pointer is inside the passage."""
+    out = _render_real(tmp_path, bound=True, labels=["kind:bug", "target:product"])
+    passage = collapsed(section((out / ".claude" / "agents" / f"{stem}.md").read_text(encoding="utf-8"), start, end))
+    assert [page for page in pages if page not in passage] == []

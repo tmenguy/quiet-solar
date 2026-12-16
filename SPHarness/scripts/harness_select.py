@@ -26,9 +26,9 @@ runs nothing.
   - for a changed ``SPHarness/tests`` module: itself when it is a test module,
     and the guards that read every test module as text
     (:data:`HARNESS_GUARD_TESTS`);
-  - for any changed ``.py`` of ``SPHarness/scripts`` or ``SPHarness/tests``: the ratchet
-    (:data:`TRACES_TESTS`), which counts the project's traces in them as
-    text.
+  - for any changed ``.py`` of ``SPHarness/scripts`` or ``SPHarness/tests``: the
+    check of the project's traces (:data:`TRACES_TESTS`), which reads them
+    as text.
 
   Each ``SPHarness/tests`` module so reached passes the selection on
   (:func:`_carry`): a ``conftest.py`` or a package's ``__init__.py`` to the
@@ -56,13 +56,14 @@ import targets  # type: ignore[import-not-found]
 HARNESS_TESTS = gate_helpers.HARNESS_TESTS
 _SCRIPTS = gate_helpers.HARNESS_CODE
 
-# The guard that no script names the project's gate and no harness test imports it (QS-580 AC-5, AC-6): it reads
-# the scripts and the harness tests as text.
+# The guard that no module of the harness imports one of the project (QS-616 AC-8): it reads the scripts and the harness
+# tests as text.
 _CALLER_GUARD_TESTS = f"{HARNESS_TESTS}/test_verify_project.py"
-# The modules that read every script as text: the base guard, the prefix guard's scans, the main guard
-# (`test_only_a_main_stops`, review F-032) and the caller guard.
+# The modules that read every script as text: the base guard, the bricks' place, the prefix guard's scans, the main
+# guard (`test_only_a_main_stops`, review F-032) and the caller guard.
 SCRIPT_GUARD_TESTS = (
     f"{HARNESS_TESTS}/test_base_branch_guard.py",
+    f"{HARNESS_TESTS}/test_bricks.py",
     f"{HARNESS_TESTS}/test_task_names.py",
     f"{HARNESS_TESTS}/test_task_names_project.py",
     _CALLER_GUARD_TESTS,
@@ -80,7 +81,7 @@ CODE_DOC_TESTS = (
     f"{HARNESS_TESTS}/docs/test_agent_dir_links.py",
     f"{HARNESS_TESTS}/docs/test_doc_links_resolve_project.py",
 )
-# The ratchet that counts the project's traces in the harness's files.
+# The check that the harness's files hold no trace of the project.
 TRACES_TESTS = f"{HARNESS_TESTS}/test_project_traces_project.py"
 # Every harness run imports the package that holds `SPHarness.tests`.
 PACKAGE_INIT = "SPHarness/__init__.py"

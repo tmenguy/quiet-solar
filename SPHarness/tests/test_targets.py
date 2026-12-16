@@ -225,7 +225,7 @@ def test_parse_axes_ignores_scale_labels(targets, extra: list[str]) -> None:
 
 
 def test_parse_axes_unlabelled_is_empty(targets) -> None:
-    axes = targets.parse_axes(["bug", "area:solver"])
+    axes = targets.parse_axes(["bug", "area:engine"])
     assert axes == {"kind": "", "target": "", "lane": ""}
 
 
@@ -254,7 +254,7 @@ def test_parse_axes_incomplete_has_no_lane(targets) -> None:
         ["kind:feature", "target:factory"],
         ["kind:feature", "target:factory", "enhancement"],
         ["kind:bug", "target:product", "scale:task"],
-        ["kind:bug", "target:product", "scale:epic", "area:solver"],
+        ["kind:bug", "target:product", "scale:epic", "area:engine"],
     ],
 )
 def test_validate_declaration_two_axes(targets, labels: list[str]) -> None:

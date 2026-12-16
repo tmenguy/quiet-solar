@@ -1,8 +1,4 @@
-"""``.claude/settings.json`` lets the agents run their scripts without a prompt.
-
-Split from ``test_claude_settings.py`` (QS-547 D6): these tests read this
-installation's ``.claude/settings.json``.
-"""
+"""The project's ``.claude/settings.json`` lets the agents run their scripts without a prompt."""
 
 from __future__ import annotations
 
@@ -53,7 +49,7 @@ def test_settings_allow_the_script_from_any_directory(script: str) -> None:
 
 
 def test_settings_allow_every_script_a_rendered_agent_runs() -> None:
-    """QS-620 AC-11: in both forms; the ratchet's rules are exact, and no agent runs it."""
+    """QS-620 AC-11: in both forms; the rules of the check of the traces are exact, and no agent runs it."""
     called = {
         script
         for path in agents_dir().glob("*.md")
@@ -117,18 +113,13 @@ def test_the_archive_guard_is_declared() -> None:
         assert group["hooks"] == [{"type": "command", "command": GUARD, "timeout": 10}], event
 
 
-# The ratchet on the project's traces (<prefix>-545 D15): its check runs without a prompt, its --lower prompts.
+# The check of the project's traces (<prefix>-545 D15) runs without a prompt, in these forms only.
 TRACES_RULES = (
     f"Bash(python {TRACES})",
     f"Bash(python {TRACES} --json)",
     f"Bash(python **/{TRACES})",
     f"Bash(python **/{TRACES} --json)",
 )
-LOWER_COMMANDS = [
-    f"python {where}{TRACES} {args}"
-    for where in ("", "/x/")
-    for args in ("--lower", "--json --lower", "--lower --json")
-]
 
 
 def test_the_traces_check_is_allowed_exactly() -> None:
@@ -136,11 +127,6 @@ def test_the_traces_check_is_allowed_exactly() -> None:
     allow = _allow()
     assert all(rule in allow for rule in TRACES_RULES)
     assert _allows(f"Bash(python **/{TRACES})", f"python /x/{TRACES}")
-
-
-@pytest.mark.parametrize("command", LOWER_COMMANDS)
-def test_no_rule_allows_lowering_the_baseline(command: str) -> None:
-    assert [rule for rule in _allow() if _allows(rule, command)] == []
 
 
 def _hook_commands() -> list[str]:

@@ -34,7 +34,7 @@ from SPHarness.tests.conftest import FakeClaude, harness_missing, write_harness_
 ISSUE = 42
 BRANCH = SAMPLE_NAMES.branch(ISSUE)
 PR = 7
-PR_URL = "https://github.com/tmenguy/quiet-solar/pull/7"
+PR_URL = "https://github.com/acme/sample/pull/7"
 KEYS = {"status", "message", "done", "run", "question", "answers", "failed", "pr", "pr_url", "close_session"}
 
 # What the main checkout's own scripts are replaced by: they record their call. The verify stub stands for the
@@ -613,9 +613,9 @@ def release_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
 @pytest.mark.parametrize(
     ("files", "hint"),
     [
-        ([f"{SAMPLE_PRODUCT}/home_model/load.py", "SPHarness/scripts/x.py"], True),
-        ([f"{SAMPLE_PRODUCT}/home_model/load.py"], True),
-        ([f"{SAMPLE_TESTS}/test_load.py", "docs/product/glossary.md", f"{SAMPLE_PRODUCT}/home_model/load.py"], True),
+        ([f"{SAMPLE_PRODUCT}/core/load.py", "SPHarness/scripts/x.py"], True),
+        ([f"{SAMPLE_PRODUCT}/core/load.py"], True),
+        ([f"{SAMPLE_TESTS}/test_load.py", "docs/product/glossary.md", f"{SAMPLE_PRODUCT}/core/load.py"], True),
         # QS-612: the product's tests and docs ship in no release.
         ([f"{SAMPLE_TESTS}/test_load.py"], False),
         (["docs/product/glossary.md"], False),
@@ -639,7 +639,7 @@ def test_release_is_suggested_when_product_code_was_merged(
 def test_release_is_suggested_for_a_product_file_on_the_second_page(release_env: Env, capsys) -> None:
     """QS-608 AC-2: GitHub gives the list of files page by page."""
     factory = [f"SPHarness/scripts/{n}.py" for n in range(release_env.gh.page)]
-    release_env.gh.files = [*factory, f"{SAMPLE_PRODUCT}/home_model/load.py"]
+    release_env.gh.files = [*factory, f"{SAMPLE_PRODUCT}/core/load.py"]
     assert "/sph-release" in finish(release_env, capsys)["message"]
 
 
@@ -1328,7 +1328,7 @@ def test_what_the_report_names_next_does_not_keep_the_session(
     env = release_env
     _in_own_session(env, monkeypatch)
     _archived_session(env, over=True)
-    env.gh.files = [f"{SAMPLE_PRODUCT}/home_model/load.py"]
+    env.gh.files = [f"{SAMPLE_PRODUCT}/core/load.py"]
     env.gh.issues.add(ISSUE, title="This task")
     env.gh.issues.add(50, title="The next slice", labels=["kind:feature", "target:factory"], blocked_by=[ISSUE])
     if not readable:
@@ -1732,7 +1732,7 @@ def test_an_unreadable_merged_base_keeps_the_listed_one(integration_env: Env, ca
 
 def test_the_release_is_suggested_only_for_the_setting_base(integration_env: Env, capsys) -> None:
     """AC-9: no hint, and no list of files asked, for a merge into another base."""
-    integration_env.gh.files = [f"{SAMPLE_PRODUCT}/home_model/load.py"]
+    integration_env.gh.files = [f"{SAMPLE_PRODUCT}/core/load.py"]
     out = finish(integration_env, capsys)
     assert "/sph-release" not in out["message"]
     assert integration_env.gh.calls("api", "--paginate") == []

@@ -108,14 +108,14 @@ def _blocker_node(number: int, state: str = "OPEN", reason: str | None = None, *
         "state": state,
         "stateReason": reason,
         "closedAt": None,
-        "repository": {"nameWithOwner": "tmenguy/quiet-solar"},
+        "repository": {"nameWithOwner": "acme/sample"},
         **extra,
     }
 
 
 _GOOD_NODE = {
     "number": 5,
-    "repository": {"nameWithOwner": "tmenguy/quiet-solar"},
+    "repository": {"nameWithOwner": "acme/sample"},
     "title": "t",
     "body": "b",
     "labels": {"nodes": []},
@@ -395,8 +395,8 @@ def test_a_vanishing_gh_on_the_reread_fails_only_its_link(gh: FakeGitHub, capsys
 
 def test_links_to_other_repositories_are_left_out(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
     """A parent or blocker in another repository is not a link of this pipeline."""
-    gh.add(900, repo="home-assistant/core")
-    gh.add(901, repo="home-assistant/core")
+    gh.add(900, repo="acme/library")
+    gh.add(901, repo="acme/library")
     gh.add(12)
     gh.add(10, parent=900, blocked_by=[901, 12])
 
@@ -587,8 +587,8 @@ def test_read_open_issues_other_repo(gh: FakeGitHub) -> None:
     this pipeline; blockers are sorted by number."""
     import issue_links  # type: ignore[import-not-found]
 
-    gh.add(900, repo="home-assistant/core", state="CLOSED")
-    gh.add(901, repo="home-assistant/core", state="CLOSED")
+    gh.add(900, repo="acme/library", state="CLOSED")
+    gh.add(901, repo="acme/library", state="CLOSED")
     gh.add(467, title="Parent", state="CLOSED")
     gh.add(13, title="B13", state="CLOSED", closed_at="2026-12-04T10:00:00Z")
     gh.add(12, title="B12", state="OPEN")
@@ -625,7 +625,7 @@ def _open_node(number: int, **extra: Any) -> dict[str, Any]:
         "number": number,
         "title": f"Issue {number}",
         "createdAt": "2026-12-01T00:00:00Z",
-        "repository": {"nameWithOwner": "tmenguy/quiet-solar"},
+        "repository": {"nameWithOwner": "acme/sample"},
         "labels": {"nodes": []},
         "parent": None,
         "blockedBy": {"nodes": []},

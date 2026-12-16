@@ -56,7 +56,7 @@ class Tree:
         return [json.loads(line) for line in calls.read_text(encoding="utf-8").splitlines()]
 
     def order(self) -> list[str]:
-        """The verbs, and ``harness`` for each run of the harness's tests."""
+        """The verbs, ``harness`` for each run of the harness's tests, and ``project checks`` for their second run."""
         return [call["verb"] for call in self.calls()]
 
 
@@ -88,11 +88,16 @@ def tree(vf: Any) -> Tree:
 
 class _Pytest:
     """``subprocess.run`` with no real run of the harness's tests: their pytest is recorded and exits with ``code``,
-    the coverage report prints ``total`` and exits with ``total_code``; any other command runs."""
+    the one of the project checks alone with ``checks``; the coverage report prints ``total`` and exits with
+    ``total_code``; any other command runs. ``held`` is what the directory of each run held when it started."""
 
-    def __init__(self, tree: Tree, code: int = 0, total: str = "98.6000", total_code: int = 0) -> None:
+    def __init__(
+        self, tree: Tree, code: int = 0, total: str = "98.6000", total_code: int = 0, *, checks: int = 0
+    ) -> None:
         self.tree = tree
         self.code = code
+        self.checks = checks
+        self.held: list[list[str]] = []
         self.total = total
         self.total_code = total_code
         self.calls: list[tuple[list[str], dict[str, Any]]] = []
@@ -104,8 +109,11 @@ class _Pytest:
             return subprocess.CompletedProcess(cmd, self.total_code, stdout=self.total, stderr="no data")
         if cmd[1:3] == ["-m", "pytest"]:
             self.calls.append((cmd, kwargs))
-            self.tree.record(verb="harness")
-            return subprocess.CompletedProcess(cmd, self.code)
+            directory = Path(kwargs["cwd"])
+            self.held.append(sorted(path.relative_to(directory).as_posix() for path in directory.rglob("*")))
+            checks = "project_check" in cmd
+            self.tree.record(verb="project checks" if checks else "harness")
+            return subprocess.CompletedProcess(cmd, self.checks if checks else self.code)
         return self.real(cmd, **kwargs)
 
     def cmds(self) -> list[list[str]]:
@@ -211,9 +219,19 @@ def test_full_runs_everything_in_order(
     vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
 ) -> None:
     assert vf.main(["--full"]) == 0
-    assert tree.order() == ["check", "test-all", "harness"]
+    assert tree.order() == ["check", "test-all", "harness", "project checks"]
     assert "--cov=SPHarness/scripts" in fake_pytest.cmds()[0]
     assert _last(capfd) == ["[verify] PASS"]
+
+
+@pytest.mark.parametrize(("code", "checks"), [(1, 0), (0, 1), (2, 5)])
+def test_full_fails_when_one_of_the_two_harness_runs_does(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], code: int, checks: int
+) -> None:
+    fake_pytest.code, fake_pytest.checks = code, checks
+    assert vf.main(["--full"]) == 1
+    assert tree.order() == ["check", "test-all", "harness", "project checks"]
+    assert _last(capfd) == ["[verify] FAIL (harness tests)"]
 
 
 def test_full_hands_no_change_set(vf: Any, tree: Tree, fake_pytest: _Pytest, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -222,9 +240,7 @@ def test_full_hands_no_change_set(vf: Any, tree: Tree, fake_pytest: _Pytest, mon
     monkeypatch.setenv("SPH_CHANGED_FILES", "/theirs")
     monkeypatch.setattr(vf.change_set, "fetched_changes", lambda: pytest.fail("no change set in the full run"))
     assert vf.main(["--full"]) == 0
-    assert {(call["base"], call["listed"]) for call in tree.calls() if call["verb"] != "harness"} == {
-        ("unset", "unset")
-    }
+    assert {(call["base"], call["listed"]) for call in tree.calls() if "base" in call} == {("unset", "unset")}
 
 
 def test_a_failed_test_run_does_not_stop_the_harness_tests(
@@ -730,6 +746,77 @@ def _python(tree: Tree) -> str:
     return str(tree.root / ".sph" / "venv" / "bin" / "python")
 
 
+def _copy_rerun(tree: Tree, directory: str) -> str:
+    return (
+        f"[harness] run in a copy of SPHarness/ alone; rerun one there: cd {directory} && {_python(tree)} -m pytest "
+        "<node id> --confcutdir=SPHarness/tests"
+    )
+
+
+def _runs(run: _Pytest) -> tuple[str, str]:
+    """The directories of the two runs of the harness's tests."""
+    first, second = (kwargs["cwd"] for cmd, kwargs in run.calls if cmd[2] == "pytest")
+    return first, second
+
+
+def test_the_first_run_is_in_a_copy_of_the_harness_alone(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, tmp_path: Path
+) -> None:
+    """QS-621 AC-2: the copy of the checked tree's ``SPHarness/``, without what is not the harness's; the directory goes
+    once the run passed. The tree is as it was."""
+    for name in (
+        "SPHarness/tests/test_a.py",
+        "SPHarness/tests/__pycache__/test_a.pyc",
+        "SPHarness/.pytest_cache/x",
+        "SPHarness/.git",
+        "README.md",
+    ):
+        path = tree.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(name, encoding="utf-8")
+    assert vf.main(["--harness-tests"]) == 0
+    assert fake_pytest.held[0] == [
+        "SPHarness",
+        "SPHarness/scripts",
+        "SPHarness/scripts/coverage.ini",
+        "SPHarness/tests",
+        "SPHarness/tests/test_a.py",
+    ]
+    first, second = _runs(fake_pytest)
+    assert second == str(tree.root)
+    assert Path(first).parent == tmp_path.resolve()  # the temporary directory of the test
+    assert not Path(first).exists()
+    assert (tree.root / "SPHarness" / "tests" / "__pycache__").is_dir()
+
+
+@pytest.mark.parametrize(
+    ("code", "checks", "expected"), [(0, 0, 0), (1, 0, 1), (2, 1, 2), (0, 1, 1), (0, 5, 5), (5, 5, 5)]
+)
+def test_the_second_run_is_the_project_checks_in_the_tree_whatever_the_first_gave(
+    vf: Any,
+    tree: Tree,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    code: int,
+    checks: int,
+    expected: int,
+) -> None:
+    """QS-621 AC-2: not measured; the exit code is the first that is not 0; a red second run keeps today's line."""
+    _floor(tree)
+    run = _Pytest(tree, code, checks=checks)
+    monkeypatch.setattr(vf.subprocess, "run", run)
+    assert vf.main(["--harness-tests"]) == expected
+    second, kwargs = run.calls[-1]
+    assert second == [
+        *(_python(tree), "-m", "pytest", "SPHarness/tests", *SETTINGS, "--confcutdir=SPHarness/tests"),
+        *("-n", "auto", "-m", "project_check"),
+    ]
+    assert kwargs["cwd"] == str(tree.root)
+    lines = capsys.readouterr().out.splitlines()
+    assert (PYTEST_RERUN in lines) is bool(checks)
+    assert (_copy_rerun(tree, _runs(run)[0]) in lines) is bool(code)
+
+
 @pytest.mark.parametrize("code", [1, 2, 5])
 def test_a_red_measured_run_keeps_its_code_and_checks_no_floor(
     vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], code: int
@@ -738,7 +825,8 @@ def test_a_red_measured_run_keeps_its_code_and_checks_no_floor(
     run = _Pytest(tree, code)
     monkeypatch.setattr(vf.subprocess, "run", run)
     assert vf.main(["--harness-tests"]) == code
-    [(cmd, kwargs)] = run.calls
+    [(cmd, kwargs), (second, _)] = run.calls
+    assert "project_check" in second
     assert cmd == [
         _python(tree),
         "-m",
@@ -751,11 +839,11 @@ def test_a_red_measured_run_keeps_its_code_and_checks_no_floor(
         "--cov=SPHarness/scripts",
         "--cov-config=SPHarness/scripts/coverage.ini",
     ]
-    assert Path(kwargs["cwd"]) == tree.root
     # The environment this process received, nothing of the project's added.
     assert kwargs.get("env") is None
     out = capsys.readouterr().out
-    assert out.splitlines()[-1] == PYTEST_RERUN
+    assert _copy_rerun(tree, kwargs["cwd"]) in out.splitlines()
+    assert Path(kwargs["cwd"], FLOOR_FILE).is_file()  # kept, to rerun a test there
     assert "coverage of SPHarness/scripts" not in out
 
 
@@ -786,7 +874,8 @@ def test_a_green_measured_run_checks_the_floor(
     code: int,
     line: str,
 ) -> None:
-    """AC-4: the total read at four decimals, rounded down to two, held in a band of 0.5 point above the floor."""
+    """AC-4: the total read at four decimals, rounded down to two, held in a band of 0.5 point above the floor. It is
+    read in the copy, which a figure outside the band keeps."""
     _floor(tree, f"[run]\nsource = SPHarness/scripts\n\n[harness]\nfloor = {floor}\n")
     run = _Pytest(tree, total=f"{total}\n")
     monkeypatch.setattr(vf.subprocess, "run", run)
@@ -800,8 +889,12 @@ def test_a_green_measured_run_checks_the_floor(
         "--format=total",
         "--precision=4",
     ]
-    assert run.calls[1][1]["cwd"] == str(tree.root)
-    assert capsys.readouterr().out.splitlines()[-1] == line
+    copy, _ = _runs(run)
+    assert run.calls[1][1]["cwd"] == copy
+    lines = capsys.readouterr().out.splitlines()
+    after = lines[lines.index(line) + 1]
+    assert (after == _copy_rerun(tree, copy)) is bool(code)
+    assert Path(copy).exists() is bool(code)
 
 
 @pytest.mark.parametrize(("total", "total_code"), [("98.6", 1), ("not a number", 0), ("", 0)])
@@ -816,8 +909,8 @@ def test_an_unreadable_total_fails(
     _floor(tree)
     monkeypatch.setattr(vf.subprocess, "run", _Pytest(tree, total=total, total_code=total_code))
     assert vf.main(["--harness-tests"]) == 1
-    last = capsys.readouterr().out.splitlines()[-1]
-    assert last.startswith("[harness] FAIL (the coverage total of SPHarness/scripts could not be read: ")
+    out = capsys.readouterr().out
+    assert "\n[harness] FAIL (the coverage total of SPHarness/scripts could not be read: " in out
 
 
 @pytest.mark.parametrize(

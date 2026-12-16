@@ -1130,19 +1130,27 @@ def check(paths: list[str] | None) -> int:
 # select
 # ---------------------------------------------------------------------------
 
-# The gate's own sources. The testmon pass leaves `tests/test_quality_gate.py`
+# What the gate's own tests read. The testmon pass leaves `tests/test_quality_gate.py`
 # out (it is slow and covers no product line), so a change to any of these,
 # or to a file under `_GATE_SOURCES_PREFIXES`, runs that file outright: the
-# bricks, and the CI workflows, whose use of the gate it checks (QS-580).
+# gate, the bricks and the release step, the CI workflows and the issue
+# forms, the test settings, what git ignores, and the files that must not
+# name the gate.
 _GATE_SOURCES = frozenset(
     {
         "scripts/quality_gate.py",
         "scripts/ci_reconcile_shards.py",
         "scripts/brick-python.sh",
+        "scripts/release-step.py",
         "tests/test_quality_gate.py",
+        "pytest.ini",
+        ".gitignore",
+        ".claude/settings.json",
+        "AGENTS.md",
+        "CLAUDE.md",
     }
 )
-_GATE_SOURCES_PREFIXES = ("scripts/project/", ".github/workflows/")
+_GATE_SOURCES_PREFIXES = ("scripts/project/", ".github/")
 _GATE_TESTS = "tests/test_quality_gate.py"
 _UI_ASSETS_PREFIX = "custom_components/quiet_solar/ui/"
 _UI_ASSETS_TESTS = "tests/test_dashboard_rendering.py"
@@ -1160,8 +1168,8 @@ def _impacted_extra_test_paths(paths: list[str] | None) -> list[str]:
     of file is never selected when that file changes: a dashboard template
     or card resource under `ui/` → `tests/test_dashboard_rendering.py`.
 
-    And one file the testmon pass ignores by path: a change to the gate's
-    own sources → `tests/test_quality_gate.py`.
+    And one file the testmon pass ignores by path: a change to a file that
+    the gate's own tests read → `tests/test_quality_gate.py`.
 
     `None` (unknown change set) selects everything: fail-closed.
     """

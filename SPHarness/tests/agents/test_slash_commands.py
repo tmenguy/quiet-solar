@@ -19,26 +19,30 @@ import render_agents  # type: ignore[import-not-found]  # isort: skip
 pytestmark = pytest.mark.project_check
 
 COMMANDS_DIR = PROJECT_ROOT / ".claude" / "commands"
-COMMANDS = sorted(COMMANDS_DIR.glob("sph-*.md"))
+
+
+def _commands() -> list[Path]:
+    return sorted(COMMANDS_DIR.glob("sph-*.md"))
 
 
 def test_every_phase_has_a_command() -> None:
     from launchers.phases import PHASE_TO_AGENT  # type: ignore[import-not-found]
 
-    assert set(PHASE_TO_AGENT.values()) <= {path.stem for path in COMMANDS}
+    assert set(PHASE_TO_AGENT.values()) <= {path.stem for path in _commands()}
 
 
-@pytest.mark.parametrize("path", COMMANDS, ids=lambda p: p.name)
-def test_command_shape(path: Path) -> None:
-    text = path.read_text(encoding="utf-8")
-    assert text.startswith("---\n")
-    frontmatter = yaml.safe_load(text[4 : text.index("\n---\n", 4)])
-    assert frontmatter["description"].strip()
-    # Claude Code substitutes every occurrence: a second one would paste the
-    # user's text into the middle of an instruction.
-    assert text.count("$ARGUMENTS") == 1
-    if path.stem in render_agents.ORCHESTRATORS:
-        assert path.stem in text
+def test_command_shape() -> None:
+    assert _commands()
+    for path in _commands():
+        text = path.read_text(encoding="utf-8")
+        assert text.startswith("---\n"), path.name
+        frontmatter = yaml.safe_load(text[4 : text.index("\n---\n", 4)])
+        assert frontmatter["description"].strip(), path.name
+        # Claude Code substitutes every occurrence: a second one would paste the
+        # user's text into the middle of an instruction.
+        assert text.count("$ARGUMENTS") == 1, path.name
+        if path.stem in render_agents.ORCHESTRATORS:
+            assert path.stem in text, path.name
 
 
 def test_setup_runs_in_the_session_that_receives_it() -> None:

@@ -75,8 +75,9 @@ examples: it names the page that states it,
 it runs) or [docs/project/rules.md](../../docs/project/rules.md) (the project's part
 of the rules), and the agent reads that page. A neutral example (a
 `parser.py`, a `tests/test_parser.py`) stands in for one of the
-project's files. The ratchet counts what a template still writes of
-the setting `project_terms` ([quality-gate.md](quality-gate.md)).
+project's files. A word of the setting `project_terms` in a template
+fails the gate ([quality-gate.md](quality-gate.md), "The project's
+traces").
 
 ## Delimiters
 

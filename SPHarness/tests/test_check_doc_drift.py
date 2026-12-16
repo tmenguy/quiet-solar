@@ -1022,8 +1022,8 @@ def test_covers_entry_pointing_to_directory_is_malformed(tmp_path: Path) -> None
     """
     repo = _setup_repo(tmp_path)
     # Create a directory inside the tracked tree.
-    (repo / SAMPLE_PRODUCT / "home_model").mkdir(parents=True, exist_ok=True)
-    _write_doc(repo, "dir_covers", covers=[f"{SAMPLE_PRODUCT}/home_model"])
+    (repo / SAMPLE_PRODUCT / "core").mkdir(parents=True, exist_ok=True)
+    _write_doc(repo, "dir_covers", covers=[f"{SAMPLE_PRODUCT}/core"])
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 2

@@ -4,7 +4,7 @@ Read this when a gate run fails in a way its output does not explain, or
 before changing the gate or CI. This page describes the contract between
 the harness and the project's checks and tests, the harness's environment, and the
 harness's own checks: the lane check, doc drift, the harness tests, the
-harness's CI workflow and the ratchet. The project's gate — its runs,
+harness's CI workflow and the check of the project's traces. The project's gate — its runs,
 its own CI workflow — is described in the project's pages:
 [docs/project/rules.md](../../docs/project/rules.md) "The quality
 gate" and, when the project has one, `docs/project/quality-gate.md`. The rules every phase follows are in [rules.md](rules.md)
@@ -25,10 +25,10 @@ harness's own checks and the project's bricks, the scripts of
 |---|---|---|
 | `--quick <paths>` | `verify.sh test` on the project's paths, then the harness's tests on its own; a side with no path starts nothing | the agent, in the TDD loop |
 | `--commit` | the lane check, doc drift, `verify.sh check`, `verify.sh test-impacted`, then the harness's tests the change set calls for | the agent, before every commit |
-| `--full` | `verify.sh check`, `verify.sh test-all`, then all the harness's tests, measured | the user, or an agent on the user's request |
+| `--full` | `verify.sh check`, `verify.sh test-all`, then all the harness's tests, in their two runs | the user, or an agent on the user's request |
 | `--after-merge <worktree>` | `after_merge.sh`; its output and nothing else | `finish_task.py`, in the main checkout after a merge |
 | `--lane-check`, `--doc-drift` | one harness check alone, on the committed change set | CI's `SPH Lane Check` job |
-| `--harness-tests` | all the harness's tests, measured and held to their coverage floor | CI's `SPH Harness tests` job; a project's release |
+| `--harness-tests` | all the harness's tests in a copy of `SPHarness/` alone, measured and held to their coverage floor, then the project checks in the tree | CI's `SPH Harness tests` job; a project's release |
 
 A path of `--quick` inside `SPHarness/tests` is the harness's. A directory
 that holds it goes to the harness, and also to the project unless it is
@@ -39,7 +39,7 @@ Where each check lives:
 
 | The harness's (`SPHarness/scripts/`) | The project's (behind its bricks) |
 |---|---|
-| the order of the checks, the stop before the tests and the verdict (`verify.py`); the lane check (`lane_check.py`) and doc drift (`check_doc_drift.py`); every run of the harness tests, their selection (`harness_select.py`) and their coverage; the gate's base, its fetch and the change set (`change_set.py`); the ratchet and the guards, which are harness tests | lint, types, the project's tests and their coverage, its CI workflow, what it does after a merge |
+| the order of the checks, the stop before the tests and the verdict (`verify.py`); the lane check (`lane_check.py`) and doc drift (`check_doc_drift.py`); every run of the harness tests, their selection (`harness_select.py`) and their coverage; the gate's base, its fetch and the change set (`change_set.py`); the check of the project's traces and the guards, which are harness tests | lint, types, the project's tests and their coverage, its CI workflow, what it does after a merge |
 
 The dependency goes one way: the harness calls the project. No file of the
 project imports or starts a file of the harness — but for a release
@@ -190,20 +190,35 @@ run: `--confcutdir` removes the conftest only. Every harness run is on
 the harness's environment, so those are the harness's own plugins.
 
 - **Their runs** — `verify.py` makes every run of them, from
-  the root of the tree, on the tree's harness interpreter, with the
-  environment variables it received: `<python> -m pytest <paths>
+  the root of the tree or of a copy ("The two runs" below), on the tree's
+  harness interpreter, with the environment variables it received:
+  `<python> -m pytest <paths>
   -c SPHarness/pytest.ini --rootdir=. --confcutdir=SPHarness/tests
   -n auto`. A failed run ends on the line that says how to rerun the failing ones
   (`verify.py --quick <their node ids>`) and debug one
   (`.sph/venv/bin/python -m pytest <node id>
   --confcutdir=SPHarness/tests`). Three selections:
-  - all of `SPHarness/tests`, measured ("The measured run" below):
-    `--harness-tests`, whose exit code is pytest's, and `--full`;
+  - all of `SPHarness/tests`, in two runs (below): `--harness-tests`,
+    whose exit code is pytest's, and `--full`;
   - the named paths, not measured: `--quick`;
   - the tests the change set calls for (below), not measured: `--commit`.
     The first line says what runs and why: `[harness] SKIP (…)` on a change
     set the tests do not read; `[harness] running all of SPHarness/tests (…)`;
     or `[harness] running <modules> (…)`.
+- **The two runs** of `--harness-tests` and `--full` prove that the
+  harness's tests need no project:
+  1. all of `SPHarness/tests`, measured ("The measured run" below), in a
+     fresh temporary directory that holds a copy of the tree's
+     `SPHarness/` and nothing else. The project checks are skipped there.
+     The directory is removed when the run passed, its coverage floor
+     included. Otherwise it is kept, and the last line says how to rerun a
+     failed test there, since it may pass in the tree:
+     `[harness] run in a copy of SPHarness/ alone; rerun one there: cd <directory> && <the tree's .sph/venv/bin/python> -m pytest <node id> --confcutdir=SPHarness/tests`;
+  2. the project checks alone, `-m project_check`, in the tree, not
+     measured.
+
+  The second runs whatever the first gave; the exit code is the first one
+  that is not 0.
 - **The selection** — `SPHarness/scripts/harness_select.py`, static
   (QS-590 D2): it reads `SPHarness/scripts` and `SPHarness/tests` with `ast`.
   - nothing — a known change set with no factory or `unknown` path, no
@@ -221,7 +236,7 @@ the harness's environment, so those are the harness's own plugins.
     child process runs, or imports one in its own code; for a changed
     `SPHarness/tests` module, itself when it is a test module, and the guards
     that read every test module as text; for any changed `.py` of
-    either, the ratchet (below); for a changed code doc, the modules that
+    either, the check of the project's traces (below); for a changed code doc, the modules that
     read the code docs, the list `CODE_DOC_TESTS`. Each module so reached passes the
     selection on: a `conftest.py` or a package `__init__.py` to the test
     modules below its directory, any other module — a helper or a test
@@ -241,10 +256,9 @@ the harness's environment, so those are the harness's own plugins.
 - **The measured run** — it measures `SPHarness/scripts`,
   child processes included (coverage's `[run] patch = subprocess`), with
   the settings of `SPHarness/scripts/coverage.ini`; its data goes under
-  `.sph/coverage/`, which git ignores, apart from a project's own
-  coverage data. After a green run, `verify.py` reads the total at four
-  decimals, rounds it down to two, and holds it to the floor
-  `[harness] floor` of that file, which neither coverage nor pytest-cov
+  `.sph/coverage/` of the copy. After a green run, `verify.py` reads the
+  total there at four decimals, rounds it down to two, and holds it to the
+  floor `[harness] floor` of the tree's file, which neither coverage nor pytest-cov
   reads (no `fail_under` is set): below the floor, the run fails,
   `[harness] FAIL (coverage of SPHarness/scripts <figure> % is below the floor <floor> %)`;
   more than 0.5 point above it, the run fails too and names the floor to
@@ -268,22 +282,28 @@ the harness's environment, so those are the harness's own plugins.
   its setup: that environment's plugins need options of the project's
   `pytest.ini`, which is not read.
 
-**`project_check`.** A test that reads this installation of the harness
-— a file of the real repository outside `SPHarness/scripts/` and
-`SPHarness/tests/` (`SPHarness/docs/`, `.claude/`, `docs/`, `.github/`,
-`AGENTS.md`, `CLAUDE.md`, the tracked `.sph/settings.json`, the real
-checkout's git directory) — carries the marker `project_check`,
-as a module-level `pytestmark`. A test that reads the harness's code, or
-renders the templates itself, is a harness test and stays unmarked. A
-module that mixes both is split: its installation tests live in a
-`<module>_project.py` sibling, which may import from its unmarked twin,
-never the reverse. The marker selects the tests that read this
-installation; they run with the rest of the harness tests.
+**`project_check`.** A test that checks the project the harness is
+installed in — a file around `SPHarness/`: `.claude/`, `docs/`,
+`.github/`, `AGENTS.md`, `CLAUDE.md`, the tracked `.sph/settings.json` —
+carries the marker `project_check`, as a module-level `pytestmark`. It
+holds in every project: what is true of one project only is tested by
+that project. With no project around the harness (no `.sph/settings.json`
+at the root of the tree), such a test is skipped, with the reason
+`no project here: <root>/.sph/settings.json does not exist`; its module
+still collects, so no module code reads the project. A test that reads
+only files of `SPHarness/`, its docs and its `pytest.ini` included, is a
+harness test and stays unmarked. A module that mixes both is split: its
+project checks live in a `<module>_project.py` sibling, which may import
+from its unmarked twin, never the reverse.
 
 `SPHarness/tests/_paths.py` is the one module under `SPHarness/tests` that computes
-the repository root: `HARNESS_SCRIPTS`, `AGENT_TEMPLATES`,
-`WORKTREE_SETUP` and `HARNESS_TESTS` (the harness's code and tests),
-`harness_relative()`, and `PROJECT_ROOT` (this installation). The guard
+the repository root: `HARNESS_DIR` (`SPHarness/` itself),
+`HARNESS_SCRIPTS`, `AGENT_TEMPLATES`, `WORKTREE_SETUP`, `HARNESS_TESTS`,
+`HARNESS_DOCS` and `HARNESS_PYTEST_INI` (its files),
+`harness_relative()`, `no_project()`, and `PROJECT_ROOT` (the project
+around it). A test that needs the directory which holds `SPHarness/`
+takes the fixture `harness_alone` of the conftest: a copy of `SPHarness/`
+alone in a temporary directory. The guard
 `SPHarness/tests/test_project_check_guard.py` reads every other module with
 `ast` and fails on a bare `__file__`; an import of `_paths` in another
 form than `from SPHarness.tests._paths import <names>` (a `*` included);
@@ -300,10 +320,9 @@ one.
 
 **The working directory.** The guard sees paths, not the working
 directory: an autouse fixture of `SPHarness/tests/conftest.py` closes that
-route. Every test that is not marked `project_check` runs with its
-working directory set to a fresh empty directory from
-`tmp_path_factory` (not `tmp_path`), in no git repository, restored
-after the test; a test marked `project_check` keeps the invocation's.
+route. Every test, a project check included, runs with its working
+directory set to a fresh empty directory from `tmp_path_factory` (not
+`tmp_path`), in no git repository, restored after the test.
 So a test with no explicit `cwd` (a subprocess, `git` without `-C`)
 reads no checkout: a test whose code finds its repository from the
 process's working directory moves into a sample first. The fixture has
@@ -348,15 +367,15 @@ settings fails a test. The leak checks look for the
 sample's prefix, through `leaked_prefixes` of
 `SPHarness/tests/test_task_names.py`.
 
-**This installation's values.** The harness names no path, prefix nor
-word of a project, and its tests take those of the sample. What a test
-module still writes of the project's is counted by the ratchet (below),
-marked or not.
+**The project's values.** The harness names no path, prefix nor
+word of a project, and its tests take those of the sample. A word of the
+project in a test module, marked or not, fails the check of the project's
+traces (below).
 
 **The chain.** `SPHarness/tests/test_chain.py` runs the scripts one after
 the other, from setup to finish, on a sample project that holds this
-harness, its own prefix, paths and required pages, and no file of this
-installation's, with GitHub and `claude`
+harness, its own prefix, paths and required pages, and no file of the
+project's, with GitHub and `claude`
 replaced by fakes.
 
 ## CI
@@ -377,7 +396,8 @@ with the same command as a developer (QS-589).
   (CI's checkout is detached); its own job, the one that fetches the
   full history and holds `issues: read`;
 - `SPH Harness tests`: the setup, then `verify.py --harness-tests`, the
-  measured run: it fails when the figure leaves its floor's band; its
+  two runs: the harness's tests alone, held to their coverage floor, then
+  the project checks; its
   pip cache is keyed on `SPHarness/scripts/requirements.txt`.
 
 Its checks are not required by branch protection: they block through
@@ -388,51 +408,34 @@ checks fail.
 The project's checks are its own workflow's, described with the required
 status check in `docs/project/quality-gate.md`, when the project has one.
 
-## The ratchet on the project's traces
+## The project's traces
 
 The pipeline holds nothing that is true of one project only.
-`SPHarness/scripts/project_traces.py` keeps it so: it counts, file by file, the project's
-traces in the pipeline's files: the terms of the setting
+`SPHarness/scripts/project_traces.py` keeps it so: it looks for the
+project's traces in the pipeline's files, the terms of the setting
 `project_terms` and the prefix of the task names
 ([settings.md](settings.md)), a past-task reference
-`<prefix>-<digits>` set apart (counted, not a trace). The pipeline's
-files are five parts, found on disk, untracked files included:
-`SPHarness/**/*.py`, `SPHarness/**/*.j2`, `SPHarness/**/*.sh`,
-`SPHarness/**/*.md` and `.claude/commands/sph-*.md`; below a part's
-directory, a name that starts with `.` is skipped. The project's pages,
-`docs/project/`, are outside them.
+`<prefix>-<digits>` set apart (counted, not a trace). Any trace fails:
+nothing tolerates one. The pipeline's files are five parts, found on
+disk, untracked files included: `SPHarness/**/*.py`, `SPHarness/**/*.j2`,
+`SPHarness/**/*.sh`, `SPHarness/**/*.md` and `.claude/commands/sph-*.md`;
+below a part's directory, a name that starts with `.` is skipped. The
+project's pages, `docs/project/`, are outside them.
 
-The baseline `.sph/traces-baseline.json` maps each traced file to its
-count. A file's count may go down, never up, and no other file may hold
-a trace:
+`python SPHarness/scripts/project_traces.py` (`--json` for one object)
+exits 0 when no file holds a trace, 1 when one does, each such file
+printed with its count and its lines. Exit 2 is a stop,
+`{"error", "detail"}`: settings or a `--root` that cannot be used, a
+pipeline file or directory that cannot be read. It reads the settings
+from the tree it checks (`--root`, by default its own repository), so a
+change that adds a term is checked with its own files.
 
-- **The check** — `python SPHarness/scripts/project_traces.py` (`--json` for
-  one object) — exits 1 on a rise or a new traced file, printing every
-  traced line of each such file, and when there is no baseline file,
-  even with nothing traced (its output then says to run `--lower` to
-  create it); 0 otherwise. A count below its baseline passes with a
-  note asking for `--lower`. Exit 2 is a stop, `{"error", "detail"}`:
-  settings, a baseline or a `--root` that cannot be used, a pipeline
-  file or directory that cannot be read, a baseline that cannot be
-  written. It reads the
-  settings and the baseline from the tree it checks (`--root`, by
-  default its own repository). It runs as the test
-  `SPHarness/tests/test_project_traces_project.py::test_the_pipeline_is_within_its_baseline`:
-  in CI's `SPH Harness tests` job, which blocks through the finish, and in
-  the harness's change-set run whenever a Python file of `SPHarness/scripts`
-  or `SPHarness/tests` changes (a non-Python file of the harness runs all of
-  `SPHarness/tests`).
-- **Lowering** — `python SPHarness/scripts/project_traces.py --lower` rewrites
-  the baseline with today's counts (files at 0 drop out). It refuses,
-  writing nothing and naming the cause, when a count would rise or a new
-  file has a trace:
-  **a raise is a hand edit** of the baseline, its reason in the commit
-  message. Renaming or moving a traced file is one: move
-  its entry by hand.
-- **Starting or resetting a baseline** — with no baseline file the check
-  fails, every traced file listed; `--lower` then writes the file from
-  today's counts. To reset one (after a change to
-  `project_terms`, say), delete it and run `--lower`.
+It runs as the project check
+`SPHarness/tests/test_project_traces_project.py`: in CI's
+`SPH Harness tests` job, which blocks through the finish, and in the
+harness's change-set run whenever a Python file of `SPHarness/scripts`
+or `SPHarness/tests` changes (a non-Python file of the harness runs all
+of `SPHarness/tests`).
 
 ## Raw `pytest`
 
