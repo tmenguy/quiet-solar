@@ -1,1 +1,0 @@
-"""Quiet Solar development scripts."""

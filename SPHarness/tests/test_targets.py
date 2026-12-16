@@ -43,11 +43,6 @@ def targets_fixture():
         ("SPHarness/docs/lanes/bug-product.md", "factory"),
         (".sph/settings.json", "factory"),
         ("SPHarness/pytest.ini", "factory"),
-        # --- the pipeline this one is built beside (QS-597) ---
-        ("scripts/qs/verify.py", "factory"),
-        ("tests/qs/test_context.py", "factory"),
-        ("docs/workflow/rules.md", "factory"),
-        (".qs/settings.json", "factory"),
         # --- factory carve-out by the purpose rule (review CR-1) ---
         ("tests/test_quality_gate.py", "factory"),
         # --- factory basenames (top-level only) ---
@@ -88,12 +83,6 @@ def targets_fixture():
 @pytest.mark.usefixtures("sample_product")
 def test_classify(targets, path: str, expected: str) -> None:
     assert targets.classify(path) == expected
-
-
-def test_classify_tests_qs_beats_product_tests(targets) -> None:
-    """``tests/qs/`` is factory even though ``tests/`` is product."""
-    assert targets.classify("tests/qs/test_targets.py") == "factory"
-    assert targets.classify("tests/test_constraints.py") == "product"
 
 
 # ---------------------------------------------------------------------------

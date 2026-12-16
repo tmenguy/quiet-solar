@@ -28,7 +28,7 @@ RECORDER = """\
 import json, os, pathlib, sys
 with open(pathlib.Path(__file__).parent / "calls.jsonl", "a", encoding="utf-8") as fh:
     call = {"argv": sys.argv[1:], "cwd": os.getcwd(), "python": sys.executable}
-    fh.write(json.dumps({**call, "harness": os.environ.get("HARNESS_GATE_DIR")}) + "\\n")
+    fh.write(json.dumps(call) + "\\n")
 print("recorded " + " ".join(sys.argv[1:]))
 sys.exit(int(sys.argv[1]))
 """
@@ -113,32 +113,6 @@ def test_an_absent_after_merge_prints_nothing(vf: Any, tree: Tree, capfd: pytest
     assert vf.main(["--after-merge", "/somewhere"]) == 0
     assert capfd.readouterr() == ("", "")
     assert tree.calls() == []
-
-
-@pytest.mark.parametrize("handed", [None, "/another/harness"])
-@pytest.mark.parametrize(
-    ("argv", "key"),
-    [
-        (["--quick", "a.py"], "quick"),
-        (["--commit"], "commit"),
-        (["--full"], "full"),
-        (["--after-merge", "w"], "after_merge"),
-    ],
-    ids=lambda value: value if isinstance(value, str) else "",
-)
-def test_every_command_gets_the_directory_of_this_harness(
-    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, argv: list[str], key: str, handed: str | None
-) -> None:
-    """QS-597 AC-5: the project's gate uses the copy of the harness that called it, whatever this process received."""
-    assert vf.GATE_DIR_ENV == "HARNESS_GATE_DIR"  # the gate and SPHarness/tests/conftest.py read it by this name
-    if handed is not None:
-        monkeypatch.setenv(vf.GATE_DIR_ENV, handed)
-    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: [])
-    tree.settings(tree.commands(**{key: 0}))
-    assert vf.main(argv) == 0
-    [call] = tree.calls()
-    assert call["harness"] == str(HARNESS_SCRIPTS)
-    assert Path(call["harness"]).is_absolute()
 
 
 def test_a_command_that_is_not_python_runs_as_given(vf: Any, tree: Tree) -> None:

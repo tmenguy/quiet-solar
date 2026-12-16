@@ -32,14 +32,6 @@ from the tree it checks, and the harness's own checks:
 | `--harness-tests <paths>` | the named test paths, each inside `SPHarness/tests`, in that run, not measured | a project's quick run, for its `SPHarness/tests` paths |
 | `--harness-tests --changed` | the harness tests the change set calls for, in that run, not measured | a project's pre-commit run |
 
-Every command of the setting `verify` gets, in the environment variable
-`HARNESS_GATE_DIR`, the absolute path of the directory of the `verify.py`
-that runs it. A repository may hold two copies of a harness (QS-597):
-the project's gate takes everything it uses of the harness — the modules
-it imports, the scripts it runs — from the copy that called it, so that
-one copy's defect cannot break the other's gate. Without the variable, a
-gate uses the copy it chooses.
-
 Where each check lives:
 
 | The harness's (`SPHarness/scripts/`) | The project's (its gate, behind the contract) |
@@ -388,18 +380,8 @@ environment. CI's `SPH Harness tests` job runs it on every PR.
 
 **The chain.** `SPHarness/tests/test_chain.py` runs the scripts one after
 the other, from setup to finish, on a sample project that holds this
-harness and no other pipeline's file, with GitHub and `claude` replaced
-by fakes.
-
-**The pipeline beside this one** (QS-597). While the repository also
-holds the pipeline this one was copied from,
-`SPHarness/tests/test_old_pipeline_names_project.py` keeps every file of
-this one from naming it — a path that still works today would fail the
-day the other is removed — and
-`SPHarness/tests/test_beside_the_old_pipeline_project.py`, the one module
-that reads both, shows that neither touches the other's sessions, records
-or agents. The second goes with the other pipeline, and the first with
-it.
+harness and no file of this installation's, with GitHub and `claude`
+replaced by fakes.
 
 ## CI
 

@@ -192,6 +192,15 @@ reviewer gets the same prompt, the round's `brief` printed by
 `review_ledger.py start-round`: the command that prints the diff to
 review, the story path, and the ledger path to ignore.
 
+The diff of the whole PR is a local one, between the merge base of the
+PR's base and the round's head: GitHub refuses a diff of more than
+20,000 lines. A deleted file shows in it by its name alone
+(`git diff --irreversible-delete`), and the brief gives the command that
+reads its old content. A full round reviews that diff; a delta round
+reviews the change since the last head, and its brief gives the command
+for the whole PR too. `start-round` opens no full or delta round when
+the PR's base cannot be read or fetched.
+
 - **`sph-review-edge-case-hunter`** — the diff plus the repo, read-only:
   unhandled boundaries (empty / None / 0 / negative / max inputs, cold
   start, concurrent state, partial failure, retry, cache miss). In a
@@ -205,7 +214,8 @@ review, the story path, and the ledger path to ignore.
   deliberate): what only shows against the repo. Five angles — a
   cross-file tracer (callers and readers of every changed signature,
   key, flag or state), removed behaviour (the guard a deleted line
-  carried), API use and the pitfalls of the project's stack, as
+  carried; a deleted code file is read in its old content, unless the
+  story says its whole directory goes), API use and the pitfalls of the project's stack, as
   [project-context.md](../../docs/workflow/project-context.md) describes it, wrappers that
   forward less than their callers use, and the enclosing function of
   each hunk. A bug already there that the change — the
@@ -388,8 +398,9 @@ round no longer reports, on the fix it reviews:
 `sph-review-finding-verifier` (read-only, no shell) runs once per round,
 after the consolidation. It reads the files `consolidate` wrote for it
 under `.sph/review/<prefix>-<N>/` — the round, the consolidated
-findings, the round's diff, the PR description, the ledger — plus the
-code and the story, and returns one JSON object: per finding a **verdict**
+findings, the round's diff, the PR description, the ledger, and in a
+full round that deletes files their old content (`deleted.patch`, which
+it searches and never reads whole) — plus the code and the story, and returns one JSON object: per finding a **verdict**
 (`CONFIRMED` / `PLAUSIBLE` / `REFUTED`, with `file:line` evidence), a
 concrete `reproduces_when`, the final severity **`graded`**,
 `needs_user`, `settled`, `grave_if_true` and a **relation** to the ledger (`NEW` /

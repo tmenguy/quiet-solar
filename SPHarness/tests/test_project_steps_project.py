@@ -27,6 +27,7 @@ import pytest
 from SPHarness.tests._gitrepo import Repo, make_repo
 from SPHarness.tests._paths import PROJECT_ROOT
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES
+from SPHarness.tests.conftest import write_harness_python
 
 pytestmark = [pytest.mark.project_check, pytest.mark.default_prefix_values]
 
@@ -61,7 +62,8 @@ def _links_to_main(repo: Repo, wt: Path, *items: str) -> None:
 def test_the_worktree_step_links_and_copies_as_before(repo: Repo, tracked_package: bool) -> None:
     """AC-5: ``venv`` and the untracked ``config/`` items are linked, a tracked one is checked out; each
     untracked package is linked, the directory created when no tracked package puts it there, but the tracked
-    package and ``__pycache__``; the two caches are copies, not links."""
+    package and ``__pycache__``; the two caches are copies, not links. The harness's own script links
+    ``.sph/venv`` (QS-608 AC-7)."""
     (repo.clone / "config" / "configuration.yaml").write_text("tracked: true\n")
     repo.git("add", "-f", "config/configuration.yaml")
     if tracked_package:
@@ -74,11 +76,12 @@ def test_the_worktree_step_links_and_copies_as_before(repo: Repo, tracked_packag
     (repo.clone / PACKAGES / "other" / "__init__.py").write_text("")
     (repo.clone / PACKAGES / "__pycache__").mkdir()
     (repo.clone / "config" / ".storage").mkdir()
+    write_harness_python(repo.clone)
 
     res = repo.setup(BRANCH, step=WORKTREE_STEP)
     assert res.returncode == 0, res.stdout + res.stderr
     wt = repo.worktrees / BRANCH
-    _links_to_main(repo, wt, "venv", "config/secrets.yaml", "config/.storage", str(PACKAGES / "other"))
+    _links_to_main(repo, wt, "venv", ".sph/venv", "config/secrets.yaml", "config/.storage", str(PACKAGES / "other"))
     assert (wt / "config" / "configuration.yaml").is_file()
     assert not (wt / "config" / "configuration.yaml").is_symlink()
     assert not (wt / PACKAGES / "__pycache__").exists()
@@ -96,7 +99,9 @@ def test_the_worktree_step_links_and_copies_as_before(repo: Repo, tracked_packag
 
 
 def test_the_worktree_step_prints_the_activation_hint_last(repo: Repo, tmp_path: Path) -> None:
-    """AC-5: run alone on a main checkout and a worktree, the hint is its last line; a missing cache warns."""
+    """AC-5: run alone on a main checkout and a worktree, the hint is its last line; a missing cache warns. The
+    step leaves the harness's environment to the harness's script (QS-608 AC-7)."""
+    write_harness_python(repo.clone)
     (repo.clone / ".mypy_cache" / "cache.json").unlink()
     (repo.clone / ".mypy_cache").rmdir()
     wt = tmp_path / "wt"
@@ -109,6 +114,7 @@ def test_the_worktree_step_prints_the_activation_hint_last(repo: Repo, tmp_path:
     assert lines[-1] == "To activate the venv: source venv/bin/activate"
     assert "Warning: .mypy_cache absent in main worktree — first inner-loop run will be slower" in lines
     assert "Seeded .testmondata from main worktree" in lines
+    assert not (wt / ".sph").exists()
 
 
 @pytest.mark.parametrize("args", [[], ["<main>"], ["<main>", "<missing>"]])

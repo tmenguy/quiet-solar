@@ -65,10 +65,8 @@ def _working_directory_is_temporary(
 
 @pytest.fixture(autouse=True)
 def _nothing_handed_down(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A gate run under ``verify.py`` gets its base (``change_set.BASE_ENV``, QS-580) and the harness's directory
-    (``verify.GATE_DIR_ENV``, QS-597) from it: no test reads them."""
+    """A gate run under ``verify.py`` gets its base from it (``change_set.BASE_ENV``, QS-580): no test reads it."""
     monkeypatch.delenv("HARNESS_GATE_BASE", raising=False)
-    monkeypatch.delenv("HARNESS_GATE_DIR", raising=False)
 
 
 @pytest.fixture(autouse=True)

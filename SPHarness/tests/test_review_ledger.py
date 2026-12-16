@@ -166,17 +166,17 @@ class FakeGh:
 
     def __init__(self) -> None:
         self.calls: list[tuple[tuple[str, ...], str | None]] = []
-        self.diff = "diff --git a/a.py b/a.py\n+one\n"
         self.body = "The PR description.\n"
         self.comments: list[dict[str, str]] = []
 
     def __call__(self, ctx: Any, *args: str, stdin: str | None = None) -> str:
         self.calls.append((args, stdin))
-        if args[:2] == ("pr", "diff"):
-            return self.diff
+        assert args[:2] != ("pr", "diff"), "GitHub refuses the diff of a large PR (HTTP 406)"
         if args[:2] == ("pr", "comment"):
             self.comments.append({"body": stdin or ""})
             return ""
+        if "baseRefName" in args:
+            return f"{SAMPLE_BASE}\n"
         if "comments" in args:
             return json.dumps({"comments": self.comments})
         return self.body
@@ -195,8 +195,12 @@ class Ledger:
         self.path = repo / LEDGER_REL
         self.consolidates = True
         self.gh = FakeGh()
-        # No network in these tests: the branch is "in sync", the lane is feature × product.
-        self.real = {name: getattr(mod, name) for name in ("_sync", "_task_axes")}
+        self.fork = ""  # the commit where the branch left the PR's base (``based`` sets it)
+        # No network in these tests: the branch is "in sync" and left its base at its first commit, the lane is
+        # feature × product.
+        self.real = {name: getattr(mod, name) for name in ("_sync", "_task_axes", "_merge_base")}
+        first = _head(repo)
+        monkeypatch.setattr(mod, "_merge_base", lambda ctx, head: first)
         monkeypatch.setattr(mod, "_sync", lambda ctx: _head(repo))
         monkeypatch.setattr(mod, "_task_axes", lambda issue: dict(AXES))
         monkeypatch.setattr(mod, "_gh", self.gh)
@@ -846,11 +850,7 @@ def _entry(title: str, where: str = "a.py:1", severity: str = "should-fix") -> d
 
 def test_consolidate_keys_the_findings_and_writes_the_verifier_input(led: Ledger) -> None:
     """The script keys the merged findings and prepares what the verifier reads — it has no shell."""
-    led.gh.diff = (
-        "diff --git a/a.py b/a.py\n+one\n"
-        f"diff --git a/{LEDGER_REL} b/{LEDGER_REL}\n+bookkeeping\n"
-        "diff --git a/b.py b/b.py\n+two\n"
-    )
+    _commit(led.repo, "b.py", "two\n")
     led.start()
     out = led.ok(
         "consolidate", stdin=[_entry("first"), _entry("about the ledger", f"{LEDGER_REL}:3"), _entry("second", "b.py")]
@@ -864,7 +864,7 @@ def test_consolidate_keys_the_findings_and_writes_the_verifier_input(led: Ledger
     about = json.loads((folder / "round.json").read_text())
     assert (about["round"], about["mode"], about["head"]) == (1, "full", _head(led.repo))
     assert about["story"] == SAMPLE_NAMES.story_path(ISSUE)
-    assert (folder / "diff.patch").read_text() == "diff --git a/a.py b/a.py\n+one\ndiff --git a/b.py b/b.py\n+two\n"
+    assert "+two" in (folder / "diff.patch").read_text()
     assert (folder / "pr_body.md").read_text() == led.gh.body
     assert json.loads((folder / "ledger.json").read_text())["rounds"][0]["n"] == 1
     # The folder ignores itself: only the ledger shows in the worktree.
@@ -886,11 +886,10 @@ def test_consolidate_delta_round_diff_is_the_change_since_the_last_head(led: Led
     _accepting_rounds(led, 2)
     _commit(led.repo, "a.py", "three\n")
     assert led.start()["mode"] == "delta"
-    led.gh.calls.clear()
+    led.monkeypatch.setattr(led.mod, "_merge_base", None)  # a delta round's diff does not read the PR's base
     led.consolidate(0)
     patch = (led.repo / INPUT_REL / "diff.patch").read_text()
     assert "+three" in patch and "-fix 1" in patch and "review_ledger" not in patch
-    assert not any(args[:2] == ("pr", "diff") for args, _stdin in led.gh.calls)  # not the PR diff
     ledger = json.loads((led.repo / INPUT_REL / "ledger.json").read_text())
     assert ledger["findings"][1]["file_changed"] is True  # the view the verifier judges relations from
 
@@ -1502,6 +1501,7 @@ def test_root_defaults_to_cwd_repo_and_is_normalised(
     sub.mkdir()
     monkeypatch.chdir(sub)
     monkeypatch.setattr(mod, "_sync", lambda ctx: _head(_repo))
+    monkeypatch.setattr(mod, "_merge_base", lambda ctx, head: head)
     assert mod.main(["start-round", "--issue", str(ISSUE), "--no-bug-product"]) == 0
     assert (_repo / LEDGER_REL).exists()
     capsys.readouterr()
@@ -1944,11 +1944,17 @@ def test_task_axes_reads_the_lane_from_the_labels(mod: ModuleType, monkeypatch: 
     assert mod._task_axes(7) == {"kind": "bug", "target": "product", "lane": "bug-product"}
 
 
+def _whole_pr(merge_base: str, head: str) -> str:
+    """The brief's command for the diff of the whole PR."""
+    return f"`git diff --irreversible-delete {merge_base}..{head} -- . ':(exclude){LEDGER_REL}'`"
+
+
 def test_start_round_brief_names_the_diff_and_the_explained_files(led: Ledger) -> None:
     """One brief for every reviewer: the PR diff in a full round, the change since the last head in a delta one."""
-    brief = led.start("--bug-product")["brief"]
-    assert "`gh pr diff`" in brief and LEDGER_REL in brief and SAMPLE_NAMES.story_path(ISSUE) in brief
     first = _head(led.repo)
+    brief = led.start("--bug-product")["brief"]
+    assert f"Diff to review: {_whole_pr(first, first)}" in brief and SAMPLE_NAMES.story_path(ISSUE) in brief
+    assert f"`git show {first}:<path>`" in brief
     led.add(_obj())
     led.commit_ledger()
     _commit(led.repo, "b.py", "a review fix\n")
@@ -1957,6 +1963,7 @@ def test_start_round_brief_names_the_diff_and_the_explained_files(led: Ledger) -
     head = _commit(led.repo, "c.py", "another\n")
     out = led.start("--no-bug-product")
     assert out["mode"] == "delta" and f"`git diff {base}..{head} -- . ':(exclude){LEDGER_REL}'`" in out["brief"]
+    assert f"Diff of the whole PR: {_whole_pr(first, head)}" in out["brief"]
     assert "Explained files" not in out["brief"]  # only the regression-proof reviewer uses them
     led.add(_obj())
     led.commit_ledger()
@@ -2011,6 +2018,188 @@ def test_start_round_refuses_uncommitted_work_but_not_the_ledger(synced: Ledger)
     _git(synced.repo, "checkout", "--", "a.py")
     synced.ok("start-round")
     assert synced.ok("start-round")["discarded"] is True
+
+
+# ---------------------------------------------------------------------------
+# The diff of the whole PR (QS-608 AC-1): read from git, so GitHub's limit of lines does not stop the review
+# ---------------------------------------------------------------------------
+
+OLD = "the old content\n"
+
+
+@pytest.fixture
+def based(synced: Ledger, mod: ModuleType) -> Ledger:
+    """``synced`` with the PR's base on origin, which moved on after the branch left it; the branch deletes a file."""
+    _commit(synced.repo, "old.py", OLD)
+    fork = _head(synced.repo)
+    _git(synced.repo, "checkout", "-q", "-b", SAMPLE_BASE)
+    _commit(synced.repo, "elsewhere.py", "not of this PR\n")
+    _git(synced.repo, "push", "-q", "origin", SAMPLE_BASE)
+    _git(synced.repo, "checkout", "-q", BRANCH)
+    _git(synced.repo, "branch", "-q", "-D", SAMPLE_BASE)
+    _git(synced.repo, "update-ref", "-d", f"refs/remotes/origin/{SAMPLE_BASE}")
+    _git(synced.repo, "rm", "-q", "old.py")
+    _git(synced.repo, "commit", "-q", "-m", "delete old.py")
+    _commit(synced.repo, "b.py", "two\n")
+    synced.monkeypatch.setattr(mod, "_merge_base", synced.real["_merge_base"])
+    synced.fork = fork
+    return synced
+
+
+def _input(led: Ledger, name: str) -> Path:
+    return led.repo / INPUT_REL / name
+
+
+def test_a_full_round_reads_the_diff_of_the_whole_pr_from_git(based: Ledger) -> None:
+    """The fake refuses ``gh pr diff``. A deleted file shows by its name alone; the base's own commits do not show."""
+    out = based.start()
+    assert (out["mode"], out["base"]) == ("full", None)
+    assert f"Diff to review: {_whole_pr(based.fork, out['head'])}" in out["brief"]
+    assert f"`git show {based.fork}:<path>`" in out["brief"]
+    based.consolidate(0)
+    patch = _input(based, "diff.patch").read_text()
+    command = out["brief"].partition("Diff to review: `")[2].partition("`")[0]
+    printed = subprocess.run(command, shell=True, cwd=based.repo, capture_output=True, text=True, check=True).stdout
+    assert patch == printed
+    assert "+two" in patch and "deleted file mode" in patch and "old.py" in patch
+    assert OLD not in patch and "elsewhere.py" not in patch
+
+
+def test_the_whole_pr_diff_leaves_the_ledger_out(based: Ledger) -> None:
+    based.round(_obj())
+    _commit(based.repo, "b.py", "three\n")
+    based.start()
+    based.consolidate(0)
+    patch = _input(based, "diff.patch").read_text()
+    assert "+three" in patch and LEDGER_REL not in patch
+
+
+def test_a_base_that_moves_during_the_round_changes_nothing(based: Ledger) -> None:
+    based.start()
+    based.consolidate(0)
+    before = _input(based, "diff.patch").read_text()
+    tree = _git(based.repo, "rev-parse", "HEAD^{tree}")
+    tip = _git(based.repo, "ls-remote", "origin", f"refs/heads/{SAMPLE_BASE}").split()[0]
+    moved = _git(based.repo, "commit-tree", tree, "-p", tip, "-m", "the base moves")
+    _git(based.repo, "push", "-q", "origin", f"{moved}:refs/heads/{SAMPLE_BASE}")
+    based.consolidate(0)
+    assert _input(based, "diff.patch").read_text() == before
+
+
+def test_the_verifier_gets_the_old_content_of_the_deleted_files(based: Ledger) -> None:
+    based.start()
+    based.consolidate(0)
+    deleted = _input(based, "deleted.patch").read_text()
+    assert f"-{OLD}" in deleted and "b.py" not in deleted
+
+
+def test_no_deleted_patch_is_left_when_the_round_deletes_nothing(based: Ledger) -> None:
+    """The one of an earlier round goes: in a full round that deletes nothing, and in a delta round."""
+    based.start()
+    based.consolidate(0)
+    based.add(_obj())
+    based.commit_ledger()
+    _commit(based.repo, "old.py", OLD)
+    assert based.start()["mode"] == "full"
+    assert _input(based, "deleted.patch").exists()
+    based.consolidate(0)
+    assert not _input(based, "deleted.patch").exists()
+    based.add(_obj())
+    based.commit_ledger()
+    _input(based, "deleted.patch").write_text("an earlier round's\n")
+    _git(based.repo, "rm", "-q", "b.py")
+    _git(based.repo, "commit", "-q", "-m", "delete b.py")
+    assert based.start()["mode"] == "delta"
+    based.consolidate(0)
+    assert not _input(based, "deleted.patch").exists()
+    assert "-two" in _input(based, "diff.patch").read_text()  # a delta keeps the content of what it deletes
+
+
+def test_a_delta_round_gives_the_diff_of_the_whole_pr_too(based: Ledger) -> None:
+    _empty_rounds(based, 2)
+    out = based.start()
+    assert out["mode"] == "delta"
+    assert f"Diff to review: `git diff {out['base']}..{out['head']} -- . " in out["brief"]
+    assert f"Diff of the whole PR: {_whole_pr(based.fork, out['head'])}" in out["brief"]
+    assert f"`git show {based.fork}:<path>`" in out["brief"]
+
+
+def _no_base(led: Ledger) -> None:
+    _git(led.repo, "push", "-q", "origin", "--delete", SAMPLE_BASE)
+
+
+def test_start_round_writes_no_round_when_the_base_cannot_be_fetched(based: Ledger) -> None:
+    _no_base(based)
+    err = based.fail("start-round")
+    assert SAMPLE_BASE in err["error"] and err["detail"]
+    assert not based.path.exists()
+
+
+def test_a_delta_round_is_not_opened_either_when_the_base_cannot_be_fetched(based: Ledger) -> None:
+    _empty_rounds(based, 2)
+    _no_base(based)
+    assert SAMPLE_BASE in based.fail("start-round")["error"]
+    assert len(based.data()["rounds"]) == 2
+
+
+@pytest.mark.parametrize("first", [True, False], ids=["round-1", "round-2"])
+def test_an_interrupted_round_is_kept_when_the_base_cannot_be_fetched(based: Ledger, first: bool) -> None:
+    """Review F-001: the round the user asked for is still there, with its flags, for the next try."""
+    if not first:
+        based.round(_obj())
+    n = based.start("--force-full")["round"]
+    before = based.path.read_bytes()
+    _git(based.repo, "fetch", "-q", "origin", SAMPLE_BASE)
+    tip = _git(based.repo, "rev-parse", "FETCH_HEAD")
+    _no_base(based)
+    assert SAMPLE_BASE in based.fail("start-round")["error"]
+    assert based.path.read_bytes() == before
+    assert based.next()["action"] == "review"
+    _git(based.repo, "push", "-q", "origin", f"{tip}:refs/heads/{SAMPLE_BASE}")
+    redo = based.start()  # the resumed session passes no flag
+    assert (redo["status"], redo["discarded"], redo["round"], redo["mode"]) == ("new", True, n, "full")
+    assert based.data()["rounds"][-1]["flags"] == ["force-full"]
+
+
+def test_start_round_writes_no_round_when_the_pr_cannot_be_read(based: Ledger, mod: ModuleType) -> None:
+    def refuse(ctx: Any, *args: str, stdin: str | None = None) -> str:
+        raise mod.LedgerError(1, "gh pr view failed", detail="no PR")
+
+    based.monkeypatch.setattr(mod, "_gh", refuse)
+    assert based.fail("start-round")["detail"] == "no PR"
+    assert not based.path.exists()
+
+
+def test_start_round_refuses_a_base_with_no_common_commit(based: Ledger) -> None:
+    tree = _git(based.repo, "rev-parse", "HEAD^{tree}")
+    orphan = _git(based.repo, "commit-tree", tree, "-m", "another history")
+    _git(based.repo, "push", "-q", "--force", "origin", f"{orphan}:refs/heads/{SAMPLE_BASE}")
+    assert "no common commit" in based.fail("start-round")["error"]
+    assert not based.path.exists()
+
+
+def test_consolidate_of_a_full_round_fails_when_the_base_cannot_be_fetched(based: Ledger) -> None:
+    based.start()
+    _no_base(based)
+    before = based.path.read_bytes()
+    assert SAMPLE_BASE in based.fail("consolidate", stdin=[])["error"]
+    assert based.path.read_bytes() == before
+
+
+def test_consolidate_fails_when_the_diff_cannot_be_read(led: Ledger) -> None:
+    """A failed ``git diff`` is never an empty diff."""
+    led.start()
+    led.monkeypatch.setattr(led.mod, "_merge_base", lambda ctx, head: "0" * 40)
+    assert led.fail("consolidate", stdin=[])["error"] == "git diff failed"
+
+
+def test_a_check_round_does_not_read_the_base(based: Ledger) -> None:
+    _f_must_fix_round_1(based)
+    _no_base(based)
+    out = based.start()
+    assert (out["mode"], out["brief"]) == ("check", None)
+    based.consolidate(0)
+    assert "+the fix" in _input(based, "diff.patch").read_text()
 
 
 @pytest.mark.parametrize("new_code", [False, True])

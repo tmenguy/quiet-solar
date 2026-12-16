@@ -62,7 +62,6 @@ def test_settings_allow_the_harness_setup_in_its_python3_form() -> None:
     assert "Bash(python3 **/SPHarness/scripts/harness_env.py:*)" in allow
 
 
-VENV = ".sph/venv"
 MISSING = (
     "the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python"
     " — run: python3 SPHarness/scripts/harness_env.py --setup"
@@ -74,19 +73,14 @@ GUARD = (
 )
 
 
-def _own_groups(event: str) -> list[dict]:
-    """The hook groups of ``event`` that are this pipeline's: its environment is in their commands. The other
-    pipeline of the repository declares its own groups beside them (QS-597)."""
-    return [group for group in _settings()["hooks"][event] if f"/{VENV}/" in str(group["hooks"])]
-
-
 def test_the_archive_guard_is_declared() -> None:
-    """QS-498 AC-15: one command, the same for the three events; ``PreToolUse`` on ``Bash`` only."""
+    """QS-498 AC-15, QS-608 AC-6: one group with one command, the same for the three events; ``PreToolUse`` on
+    ``Bash`` only."""
     assert (HARNESS_SCRIPTS / "session_guard.py").is_file()
     hooks = _settings()["hooks"]
     assert set(hooks) == {"SessionStart", "PreToolUse", "Stop"}
-    for event in hooks:
-        [group] = _own_groups(event)
+    for event, groups in hooks.items():
+        [group] = groups
         assert group.get("matcher") == ("Bash" if event == "PreToolUse" else None), event
         assert group["hooks"] == [{"type": "command", "command": GUARD, "timeout": 10}], event
 
@@ -118,9 +112,7 @@ def test_no_rule_allows_lowering_the_baseline(command: str) -> None:
 
 
 def _hook_commands() -> list[str]:
-    return [
-        hook["command"] for event in _settings()["hooks"] for group in _own_groups(event) for hook in group["hooks"]
-    ]
+    return [hook["command"] for groups in _settings()["hooks"].values() for group in groups for hook in group["hooks"]]
 
 
 @pytest.mark.parametrize("built", [True, False], ids=["built", "missing"])

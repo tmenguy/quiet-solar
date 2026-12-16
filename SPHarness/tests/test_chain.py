@@ -1,10 +1,10 @@
 """The whole chain on a project that holds this harness alone (QS-597 AC-3).
 
-A sample project with ``SPHarness/`` and ``.sph/``, tracked, and no other
-pipeline's file: every script runs from the sample's own copy, as a
+A sample project with ``SPHarness/`` and ``.sph/``, tracked, and no file of
+this installation's: every script runs from the sample's own copy, as a
 subprocess, the way the agents run it — setup, context, render, hand-off, the
 pre-commit run, the PR, one review round, the readiness verdict, the finish.
-A script that read a file of another pipeline would not find it. GitHub and
+A script that read a file of this installation would not find it. GitHub and
 ``claude`` (the conftest's fake) are executables first on ``PATH``; git is
 real.
 """
@@ -88,16 +88,16 @@ elif command == "pr create":
                    "mergeStateStatus": "CLEAN", "comments": []}}
     print(url)
 elif command == "pr view":
-    print(pr["body"]) if "--jq" in args else answer(pull_request())
+    print(pull_request()[value("--jq").removeprefix(".")]) if "--jq" in args else answer(pull_request())
 elif command == "pr checks":
     answer([{{"name": "ci", "state": "SUCCESS", "bucket": "pass", "link": "https://ci"}}])
-elif command == "pr diff":
-    flags = ["--name-only"] if "--name-only" in args else []
-    print(git("diff", *flags, pr["baseRefName"] + "..." + pr["headRefName"]), end="")
+elif command == "api --paginate":  # the files of the PR, merged by then: its head is on the base
+    print(git("diff", "--name-only", state["pr_base"], pr["headRefOid"]), end="")
 elif command == "pr comment":
     pr["comments"].append({{"body": sys.stdin.read()}})
 elif command == "pr merge":
     head = value("--match-head-commit")
+    state["pr_base"] = git("rev-parse", "refs/heads/" + pr["baseRefName"]).strip()
     git("update-ref", "refs/heads/" + pr["baseRefName"], head)
     pr.update(state="MERGED", headRefOid=head)
     issue["state"] = "CLOSED"
@@ -108,11 +108,11 @@ else:
 path.write_text(json.dumps(state), encoding="utf-8")
 """
 
-# The project's gate: it says which run it is, and which copy of the harness called it.
+# The project's gate: it says which run it is, and on which tree.
 _GATE = """\
 import json, os, sys
 with open(os.environ["SAMPLE_GATE_LOG"], "a", encoding="utf-8") as log:
-    log.write(json.dumps([sys.argv[1], os.environ.get("HARNESS_GATE_DIR")]) + "\\n")
+    log.write(json.dumps([sys.argv[1], os.getcwd()]) + "\\n")
 """
 
 
@@ -226,11 +226,11 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     record = main / ".git" / "sph-sessions" / SAMPLE_NAMES.sessions_record(ISSUE)
     assert record.is_file()
 
-    # The implementation: the pre-commit run hands the worktree's own harness to the project's gate.
+    # The implementation: the pre-commit run starts the project's gate on the worktree.
     (work / "gate.py").write_text(_GATE + "# hello\n", encoding="utf-8")
     chain.script(work, "verify.py", "--commit")
     runs = [json.loads(line) for line in chain.gate_log.read_text(encoding="utf-8").splitlines()]
-    assert runs == [["commit", str((work / "SPHarness" / "scripts").resolve())]]
+    assert runs == [["commit", str(work.resolve())]]
     chain.sample.git("commit", "-q", "-am", "hello", cwd=work)
     pr = chain.json(work, "create_pr.py", "--title", "Hello", "--summary", "- hello", "--issue", str(ISSUE))
     assert pr["pr_number"] == PR
@@ -247,6 +247,7 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     folder = ledger("consolidate", stdin=json.dumps([{**found, "body": "It could be shorter."}]))["verifier_input"]
     assert folder == SAMPLE_NAMES.review_dir(ISSUE)
     assert "+# hello" in (work / folder / "diff.patch").read_text(encoding="utf-8")
+    assert "git diff --irreversible-delete " in opened["brief"]
     verdict = {
         "graded": "nice-to-have",
         "verdict": "CONFIRMED",
@@ -274,6 +275,6 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     assert (main / "gate.py").read_text(encoding="utf-8").endswith("# hello\n")
     assert (main / ".claude" / "agents" / "sph-finish-task.md").is_file()
     runs = [json.loads(line) for line in chain.gate_log.read_text(encoding="utf-8").splitlines()]
-    assert runs[1:] == [["after-merge", str((main / "SPHarness" / "scripts").resolve())]]
+    assert runs[1:] == [["after-merge", str(main.resolve())]]
     assert not work.exists()
     assert not record.exists()

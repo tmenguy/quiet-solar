@@ -246,5 +246,5 @@ practice.
 
 - [index.md](index.md) — the doc hierarchy agents navigate with `Read`
   and `Grep`.
-- [../workflow/harness.md](../workflow/harness.md) — multi-harness
-  abstraction (Claude / OpenCode / Codex).
+- [../../SPHarness/docs/harness.md](../../SPHarness/docs/harness.md) —
+  the harness the pipeline runs on (Claude Code).

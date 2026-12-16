@@ -8,7 +8,5 @@ source ./venv/bin/activate
 pip3 install -r requirements.txt
 pip3 install -r requirements_test.txt
 
-# The two harnesses' environments: .qs/venv (scripts/qs/requirements.txt) and
-# .sph/venv (SPHarness/scripts/requirements.txt)
-python3 scripts/qs/harness_env.py --setup
+# The harness's environment: .sph/venv (SPHarness/scripts/requirements.txt)
 python3 SPHarness/scripts/harness_env.py --setup

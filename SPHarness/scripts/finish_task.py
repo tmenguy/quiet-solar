@@ -505,8 +505,16 @@ def _after_merge(task: Task, done: list[str]) -> None:
 
 
 def _touches_product(task: Task, pr: dict[str, Any]) -> bool:
-    """The PR's diff holds a path ``targets.classify`` calls ``product`` (QS-579 D3); ``False`` when unreadable."""
-    result = run_gh(["pr", "diff", str(pr["number"]), "--name-only"], check=False, cwd=str(task.main_dir))
+    """The PR changes a path ``targets.classify`` calls ``product`` (QS-579 D3); ``False`` when unreadable.
+
+    GitHub's list of the PR's files, every page: it has no limit of lines, and a merged PR keeps it.
+    """
+    files = f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}/files?per_page=100"
+    result = run_gh(
+        ["api", "--paginate", files, "--jq", ".[].filename"],
+        check=False,
+        cwd=str(task.main_dir),
+    )
     return result.returncode == 0 and any(
         targets.classify(line.strip()) == "product" for line in result.stdout.splitlines() if line.strip()
     )

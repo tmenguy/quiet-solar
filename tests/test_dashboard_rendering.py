@@ -5971,7 +5971,7 @@ def test_dashboard_and_cards_doc_pins_qs_211_steam_paragraph():
     `last_verified` field without flipping this test red.
 
     AC-10 already routes verification through
-    `python scripts/qs/check_doc_drift.py`, but drift detection only
+    `python SPHarness/scripts/check_doc_drift.py`, but drift detection only
     fires on co-modification mismatches — it does not enforce
     placement, headline literal, or front-matter field shape. This
     regression-test complements the drift checker on those three

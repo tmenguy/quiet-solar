@@ -7,7 +7,6 @@ import io
 import json
 import os
 import re
-import runpy
 import shlex
 import shutil
 import signal
@@ -24,11 +23,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-# The gate is scripts/quality_gate.py; the harness's modules it imports are under scripts/qs (QS-580), unless the
-# other copy of the harness called it (QS-597): its variable must not reach these tests.
-os.environ.pop("HARNESS_GATE_DIR", None)
+# The gate is scripts/quality_gate.py; the harness's modules it imports are under SPHarness/scripts (QS-580).
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
-HARNESS_DIR = SCRIPTS_DIR / "qs"
+HARNESS_DIR = SCRIPTS_DIR.parent / "SPHarness" / "scripts"
 sys.path.insert(0, str(HARNESS_DIR))
 sys.path.insert(0, str(SCRIPTS_DIR))
 
@@ -41,7 +38,7 @@ QG_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "quality_gate"
 
 def _copy_gate(root: Path) -> Path:
     """Copy the gate and the harness's modules of its sources (`_GATE_SOURCES`: the ones it imports, directly or
-    through one another, in both copies of the harness) to their places under `root`; return the copied gate."""
+    through one another) to their places under `root`; return the copied gate."""
     for source in quality_gate._GATE_SOURCES - {"tests/test_quality_gate.py"}:
         (root / source).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(SCRIPTS_DIR.parent / source, root / source)
@@ -2046,11 +2043,11 @@ class TestBuildImpactedCmds:
         assert "-m" not in cmd[3:]  # no marker filter beyond `python -m pytest`
 
     def test_testmon_cmd_ignores_only_the_selftest_file_and_the_harness(self) -> None:
-        """review-fix MF1: the testmon self-tests; QS-547: the harnesses' tests, each harness's own run. Nothing else."""
+        """review-fix MF1: the testmon self-tests; QS-547: the harness's tests, its own run. Nothing else."""
         with patch.object(quality_gate, "_pytest_workers", return_value=None):
             cmd = quality_gate._build_testmon_cmd()
         ignores = [a for a in cmd if a.startswith("--ignore=")]
-        assert ignores == [f"--ignore={quality_gate.TESTS_DIR / 'test_quality_gate.py'}", *_IGNORE_HARNESSES]
+        assert ignores == [f"--ignore={quality_gate.TESTS_DIR / 'test_quality_gate.py'}", _IGNORE_HARNESS]
         assert not _harness_paths(cmd)
 
     def test_testmon_cmd_prints_counted_progress(self) -> None:
@@ -2302,7 +2299,7 @@ class TestImpactedNonPyEarlyExit:
     """QS-290 (S-4, AC1/AC3/AC4): a non-`.py` `--impacted` run does no work.
 
     testmon fingerprints AST blocks in `.py` files only — verified with a
-    positive control: editing `docs/workflow/overview.md`, the very file a
+    positive control: editing a page of `docs/workflow/`, the very file a
     test module reads and asserts on at runtime, selects ZERO tests. So
     `--impacted` was ALREADY blind here — provided the baseline is WARM.
     Against a cold `.testmondata` testmon select-alls instead, so the exit is
@@ -2704,36 +2701,34 @@ class TestImpactedCheapChecks:
             (["custom_components/__init__.pyi"], TOOLS),
             (["docs/ruff.toml"], []),
             ([".github/workflows/pr-quality.yml"], []),
-            (["scripts/qs/quality_gate.py"], TOOLS),
+            (["scripts/quality_gate.py"], TOOLS),
             (["custom_components/quiet_solar/strings.json"], ["translations"]),
             (["custom_components/quiet_solar/translations/en.json"], ["translations"]),
             (["scripts/strings_from_homeassistant.json"], ["translations"]),
             (["scripts/generate_translations.py"], ALL),
             (["scripts/generate-translations.sh"], ["translations"]),
             (["docs/x.md"], []),
-            (["scripts/qs/foo.py"], TOOLS),
             (["scripts/foo.py"], TOOLS),
-            (["scripts/qs/agent_templates/x.md.j2"], []),
             (["tests/test_x.py"], []),
             # QS-483: the factory's Python files, and what moves their verdict.
-            (["tests/qs/test_x.py"], TOOLS),
-            (["tests/qs/conftest.py"], TOOLS),
-            (["tests/qs/x.pyi"], TOOLS),
             (["SPHarness/scripts/x.py"], TOOLS),
+            (["SPHarness/scripts/launchers/x.py"], TOOLS),
+            (["SPHarness/scripts/agent_templates/x.md.j2"], []),
             (["SPHarness/tests/test_x.py"], TOOLS),
+            (["SPHarness/tests/conftest.py"], TOOLS),
+            (["SPHarness/tests/x.pyi"], TOOLS),
             (["SPHarness/__init__.py"], TOOLS),
             (["SPHarness/ruff.toml"], TOOLS),
             (["SPHarness/docs/x.md"], []),
             (["tests/test_quality_gate.py"], TOOLS),
-            (["scripts/qs/launchers/x.py"], TOOLS),
             (["tests/__init__.py"], TOOLS),
             (["scripts/__init__.py"], TOOLS),
             (["tests/ruff.toml"], TOOLS),
-            (["scripts/qs/pyproject.toml"], TOOLS),
-            (["tests/qs/.ruff.toml"], TOOLS),
+            (["scripts/pyproject.toml"], TOOLS),
+            (["SPHarness/tests/.ruff.toml"], TOOLS),
             # QS-483 review F-002: ruff lints notebooks by default.
             (["scripts/nb.ipynb"], TOOLS),
-            (["tests/qs/x.ipynb"], TOOLS),
+            (["SPHarness/tests/x.ipynb"], TOOLS),
             (["docs/x.ipynb"], []),
             # QS-483 review F-001: a root module can shadow a script module that
             # the scripts import by bare name (`import utils`) for mypy.
@@ -2773,27 +2768,25 @@ class TestImpactedCheapChecks:
             "generator-py",
             "generator-sh",
             "docs",
-            "harness-py",
             "other-scripts-py",
-            "harness-non-py",
             "tests",
-            "factory-tests-py",
-            "factory-conftest",
-            "factory-tests-pyi",
-            "sph-scripts-py",
-            "sph-tests-py",
-            "sph-parent-init",
-            "sph-ruff-toml",
-            "sph-docs",
+            "harness-scripts-py",
+            "harness-launchers-py",
+            "harness-non-py",
+            "harness-tests-py",
+            "harness-conftest",
+            "harness-tests-pyi",
+            "harness-parent-init",
+            "harness-ruff-toml",
+            "harness-docs",
             "gate-tests-py",
-            "launchers-py",
             "tests-parent-init",
             "scripts-parent-init",
             "tests-ruff-toml",
             "scripts-pyproject",
-            "factory-dot-ruff-toml",
+            "harness-dot-ruff-toml",
             "factory-notebook",
-            "factory-tests-notebook",
+            "harness-tests-notebook",
             "docs-notebook",
             "root-py",
             "root-pyi",
@@ -2822,7 +2815,7 @@ class TestImpactedCheapChecks:
         shutil.copy(quality_gate.REPO_ROOT / "pyproject.toml", tmp_path / "pyproject.toml")
         (tmp_path / shadow).parent.mkdir(parents=True)
         (tmp_path / shadow).write_text("")
-        probe = tmp_path / "tests" / "qs" / "probe.py"
+        probe = tmp_path / "tests" / "probe.py"
         probe.parent.mkdir(parents=True)
         # Third-party `models` and `pytest` share a block; `tests` and `utils`
         # are first-party even with no such directory.
@@ -2874,7 +2867,7 @@ class TestImpactedCheapChecks:
         assert "[ruff_format] Would reformat: b.py" in err
         assert "[ruff_format] warn: x" in err
         assert (
-            "[ruff_format] fix: venv/bin/ruff format custom_components/quiet_solar/ scripts/ SPHarness/ tests/qs/ tests/test_quality_gate.py\n"
+            "[ruff_format] fix: venv/bin/ruff format custom_components/quiet_solar/ scripts/ SPHarness/ tests/test_quality_gate.py\n"
             in err
         )
         assert "[cheap-checks] FAIL (ruff_format)" in err
@@ -2888,7 +2881,7 @@ class TestImpactedCheapChecks:
         err = capsys.readouterr().err
         assert "[mypy] pyproject.toml: invalid" in err
         assert (
-            "[mypy] rerun: venv/bin/python -m mypy custom_components/quiet_solar/ scripts/ SPHarness/ tests/qs/ tests/test_quality_gate.py\n"
+            "[mypy] rerun: venv/bin/python -m mypy custom_components/quiet_solar/ scripts/ SPHarness/ tests/test_quality_gate.py\n"
             in err
         )
 
@@ -2898,7 +2891,7 @@ class TestImpactedCheapChecks:
         err = capsys.readouterr().err
         assert "[ruff_lint] <exception>: boom" in err
         assert (
-            "[ruff_lint] rerun: venv/bin/ruff check custom_components/quiet_solar/ scripts/ SPHarness/ tests/qs/ tests/test_quality_gate.py (add --fix to auto-fix)\n"
+            "[ruff_lint] rerun: venv/bin/ruff check custom_components/quiet_solar/ scripts/ SPHarness/ tests/test_quality_gate.py (add --fix to auto-fix)\n"
             in err
         )
 
@@ -3005,7 +2998,7 @@ class TestImpactedCheapChecks:
     _STOP_PATHS = [
         "custom_components/quiet_solar/const.py",
         "custom_components/quiet_solar/strings.json",
-        "scripts/qs/utils.py",
+        "SPHarness/scripts/utils.py",
     ]
 
     @pytest.mark.parametrize(
@@ -3850,13 +3843,13 @@ class TestSeedTestmonCmd:
         """Seeding is the heaviest testmon pass, so it runs under -n auto."""
         with patch.object(quality_gate, "_pytest_workers", return_value="auto"):
             cmd = quality_gate._build_seed_testmon_cmd()
-        assert cmd[:7] == [quality_gate.VENV_PYTHON, "-m", "pytest", "--testmon", *_IGNORE_HARNESSES, "-q"]
+        assert cmd[:6] == [quality_gate.VENV_PYTHON, "-m", "pytest", "--testmon", _IGNORE_HARNESS, "-q"]
         assert cmd[cmd.index("-n") + 1] == "auto"
 
     def test_seed_cmd_serial_without_xdist(self) -> None:
         with patch.object(quality_gate, "_pytest_workers", return_value=None):
             cmd = quality_gate._build_seed_testmon_cmd()
-        assert cmd == [quality_gate.VENV_PYTHON, "-m", "pytest", "--testmon", *_IGNORE_HARNESSES, "-q"]
+        assert cmd == [quality_gate.VENV_PYTHON, "-m", "pytest", "--testmon", _IGNORE_HARNESS, "-q"]
 
     def test_stream_pytest_adds_the_given_environment(self) -> None:
         seen: dict = {}
@@ -4661,8 +4654,8 @@ class TestSeedIntegrationRealTestmon:
         )
         # QS-590 AC-8: a harness test, which the seed leaves out; the root pytest.ini puts the data at the root.
         (repo / "pytest.ini").write_text("[pytest]\n")
-        (repo / "tests" / "qs").mkdir()
-        (repo / "tests" / "qs" / "test_h.py").write_text(
+        (repo / "SPHarness" / "tests").mkdir()
+        (repo / "SPHarness" / "tests" / "test_h.py").write_text(
             "from pkg.calc import add\n\n\ndef test_h():\n    assert add(2, 2) == 4\n"
         )
         # A test that writes down what a test sees while the seed runs.
@@ -4712,7 +4705,7 @@ class TestSeedIntegrationRealTestmon:
         assert (marker["state"], marker["returncode"]) == ("ok", 0)
         assert not [key for key in marker if key.startswith("harness")]
         # Right after the seed, with no change, the product pass selects 0 tests.
-        assert _selected_count(_run_testmon(repo, "--ignore=tests/qs")) == 0
+        assert _selected_count(_run_testmon(repo, _IGNORE_HARNESS)) == 0
 
 
 @pytest.mark.integration
@@ -4955,7 +4948,6 @@ class TestCiJobs:
                 "custom_components/quiet_solar/",
                 "scripts/",
                 "SPHarness/",
-                "tests/qs/",
                 "tests/test_quality_gate.py",
             ]
 
@@ -4978,7 +4970,6 @@ class TestCiJobs:
             "custom_components/quiet_solar/",
             "scripts/",
             "SPHarness/",
-            "tests/qs/",
             "tests/test_quality_gate.py",
         ]
 
@@ -5174,25 +5165,25 @@ class TestFullRun:
             patch.object(quality_gate, "ci_typecheck", check("typecheck")),
             patch.object(quality_gate, "ci_translations", check("translations")),
             patch.object(quality_gate, "full_suite", check("tests")),
-            patch.object(quality_gate, "suite_tests", lambda suite: check(suite.name)()),
+            patch.object(quality_gate, "harness_tests", check("harness")),
             patch.object(change_set, "paths", side_effect=AssertionError("the full run reads no change set")),
             patch.object(quality_gate, "_run", side_effect=AssertionError("the full run captures nothing")),
         ):
             return quality_gate.full_run(), ran
 
     def test_everything_runs_and_passes(self, capsys: pytest.CaptureFixture[str]) -> None:
-        assert self._run() == (0, ["lint", "typecheck", "translations", "tests", "harness", "sph_harness"])
+        assert self._run() == (0, ["lint", "typecheck", "translations", "tests", "harness"])
         assert "All quality gates passed." in capsys.readouterr().out
 
     def test_a_failure_does_not_stop_the_later_checks(self, capsys: pytest.CaptureFixture[str]) -> None:
         rc, ran = self._run(lint=1, tests=5, harness=1)
         assert rc == 1
-        assert ran == ["lint", "typecheck", "translations", "tests", "harness", "sph_harness"]
+        assert ran == ["lint", "typecheck", "translations", "tests", "harness"]
         assert "FAILED gates: lint, tests, harness" in capsys.readouterr().out
 
-    def test_the_second_suite_alone_fails_the_run(self, capsys: pytest.CaptureFixture[str]) -> None:
-        assert self._run(sph_harness=1)[0] == 1
-        assert "FAILED gates: sph_harness\n" in capsys.readouterr().out
+    def test_the_harness_alone_fails_the_run(self, capsys: pytest.CaptureFixture[str]) -> None:
+        assert self._run(harness=1)[0] == 1
+        assert "FAILED gates: harness\n" in capsys.readouterr().out
 
     def test_exit_code_is_the_failing_checks_own(self, capsys: pytest.CaptureFixture[str]) -> None:
         assert self._run(tests=5)[0] == 5
@@ -5270,11 +5261,11 @@ class TestCiCli:
             ["--ci", "doc-drift"],
             ["--ci", "harness"],
             ["--ci", "lint", "--impacted"],
-            ["--ci", "lint", "--quick", "tests/qs"],
+            ["--ci", "lint", "--quick", "SPHarness/tests"],
             ["--ci", "lint", "--seed-testmon"],
             ["--ci", "lint", "--after-merge", "x"],
             ["--after-merge", "x", "--impacted"],
-            ["--after-merge", "x", "--quick", "tests/qs"],
+            ["--after-merge", "x", "--quick", "SPHarness/tests"],
             ["--after-merge", "x", "--seed-testmon"],
             ["--after-merge", "x", "--adopt-testmon", "y"],
             ["--lane-check"],
@@ -5317,7 +5308,7 @@ class TestCiCli:
 
 
 class TestImpactedExtraTests:
-    """What `--impacted` runs outright besides the harness's run (QS-590: no `tests/qs` module among them)."""
+    """What `--impacted` runs outright besides the harness's run (QS-590: no harness test module among them)."""
 
     GATE = "tests/test_quality_gate.py"
     UI = "tests/test_dashboard_rendering.py"
@@ -5325,30 +5316,28 @@ class TestImpactedExtraTests:
     @pytest.mark.parametrize(
         ("paths", "expected"),
         [
-            (["scripts/qs/agent_templates/qs-implement-task.md.j2"], []),
-            ([".claude/commands/implement-task.md"], []),
+            (["SPHarness/scripts/agent_templates/sph-implement-task.md.j2"], []),
+            ([".claude/commands/sph-implement-task.md"], []),
             (["docs/agents/concepts/charger-budgeting.md"], []),
-            ([".qs/traces-baseline.json"], []),
+            ([".sph/traces-baseline.json"], []),
             # QS-580: the gate is outside the harness's scripts.
             (["scripts/quality_gate.py"], [GATE]),
             (["tests/test_quality_gate.py"], [GATE]),
-            (["scripts/qs/change_set.py"], [GATE]),
-            (["scripts/qs/gate_helpers.py"], [GATE]),
-            (["scripts/qs/task_base.py"], [GATE]),
             (["SPHarness/scripts/change_set.py"], [GATE]),
-            (["SPHarness/scripts/review_ledger.py"], []),
+            (["SPHarness/scripts/gate_helpers.py"], [GATE]),
+            (["SPHarness/scripts/task_base.py"], [GATE]),
             # The gate no longer runs the doc-drift checker (QS-580), nor selects the harness tests (QS-590).
-            (["scripts/qs/check_doc_drift.py"], []),
-            (["scripts/qs/harness_select.py"], []),
-            (["scripts/qs/verify.py"], []),
+            (["SPHarness/scripts/check_doc_drift.py"], []),
+            (["SPHarness/scripts/harness_select.py"], []),
+            (["SPHarness/scripts/verify.py"], []),
             # The workflows' tests of the gate's jobs live in the gate's tests (QS-580 review F-009).
             ([".github/workflows/pr-quality.yml"], [GATE]),
             ([".github/workflows/release.yml"], [GATE]),
             ([".github/ISSUE_TEMPLATE/bug-factory.yml"], []),
             # QS-590: the ratchet is the harness's run's.
-            (["scripts/qs/review_ledger.py"], []),
-            (["tests/qs/test_targets.py"], []),
-            (["tests/qs/launchers/test_claude.py", "tests/test_quality_gate.py"], [GATE]),
+            (["SPHarness/scripts/review_ledger.py"], []),
+            (["SPHarness/tests/test_targets.py"], []),
+            (["SPHarness/tests/launchers/test_claude.py", "tests/test_quality_gate.py"], [GATE]),
             (["custom_components/quiet_solar/ui/quiet_solar_dashboard_template.yaml.j2"], [UI]),
             (["custom_components/quiet_solar/ui/resources/qs-car-card.js"], [UI]),
             # What testmon follows on its own, or what no test reads.
@@ -5358,7 +5347,11 @@ class TestImpactedExtraTests:
             (["docs/stories/QS-12.story.md"], []),
             ([], []),
             (
-                ["scripts/quality_gate.py", "docs/workflow/overview.md", "custom_components/quiet_solar/ui/a.j2"],
+                [
+                    "scripts/quality_gate.py",
+                    "docs/workflow/project-context.md",
+                    "custom_components/quiet_solar/ui/a.j2",
+                ],
                 [GATE, UI],
             ),
             (None, [GATE, UI]),
@@ -5375,7 +5368,7 @@ class TestImpactedExtraTests:
 
     def test_the_paths_run_without_coverage_and_pass(self, capsys: pytest.CaptureFixture[str]) -> None:
         with patch.object(quality_gate, "check_pytest_files", return_value={"name": "pytest", "passed": True}) as run:
-            assert _REAL_IMPACTED_EXTRA_TESTS(["docs/workflow/overview.md", "scripts/quality_gate.py"]) == []
+            assert _REAL_IMPACTED_EXTRA_TESTS(["docs/workflow/project-context.md", "scripts/quality_gate.py"]) == []
         run.assert_called_once_with(["tests/test_quality_gate.py"])
         assert "[extra-tests] PASS" in capsys.readouterr().err
 
@@ -5391,39 +5384,30 @@ class TestImpactedExtraTests:
 class TestImpactedHarness:
     """QS-590 AC-7: `--impacted` hands its change-set run to the harness, `verify.py --harness-tests --changed`."""
 
-    @pytest.mark.parametrize("codes", [(0, 0), (1, 0), (0, 2), (2, 1)])
-    def test_each_harness_runs_its_own_change_set_run(
-        self, codes: tuple[int, int], capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize("code", [0, 2])
+    def test_the_harness_runs_its_own_change_set_run_once(
+        self, code: int, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """QS-597: both suites run, the second whatever the first gave; either fails the step."""
         monkeypatch.setenv(change_set.BASE_ENV, "integration")
         calls: list[tuple[list[str], dict[str, Any]]] = []
 
         def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
             calls.append((cmd, kwargs))
             print("[harness] SKIP (streamed by the child)", flush=True)
-            return subprocess.CompletedProcess(cmd, codes[len(calls) - 1])
+            return subprocess.CompletedProcess(cmd, code)
 
-        expected = [name for name, code in zip(("harness_tests", "sph_harness_tests"), codes) if code]
         with patch.object(quality_gate.subprocess, "run", side_effect=run):
-            assert _REAL_IMPACTED_HARNESS() == expected
-        assert [cmd for cmd, _ in calls] == [
-            [quality_gate.VENV_PYTHON, str(entry), "--harness-tests", "--changed"] for entry in _ENTRIES
-        ]
+            assert _REAL_IMPACTED_HARNESS() == (["harness_tests"] if code else [])
+        [(cmd, kwargs)] = calls
+        assert cmd == [quality_gate.VENV_PYTHON, str(_ENTRY), "--harness-tests", "--changed"]
         # Streamed, in the environment the gate received: the base `verify.py --commit` handed down included.
-        for _, kwargs in calls:
-            assert "capture_output" not in kwargs and "stdout" not in kwargs
-            assert kwargs["env"] is None
-            assert Path(kwargs["cwd"]) == quality_gate.REPO_ROOT
-        out = capsys.readouterr().out.splitlines()
-        verdicts = ["PASS" if code == 0 else f"FAIL (exit {code})" for code in codes]
-        assert out == [
-            f"[harness] $ {shlex.join(calls[0][0])}",
+        assert "capture_output" not in kwargs and "stdout" not in kwargs
+        assert kwargs["env"] is None
+        assert Path(kwargs["cwd"]) == quality_gate.REPO_ROOT
+        assert capsys.readouterr().out.splitlines() == [
+            f"[harness] $ {shlex.join(cmd)}",
             "[harness] SKIP (streamed by the child)",
-            f"[harness] {verdicts[0]}",
-            f"[sph_harness] $ {shlex.join(calls[1][0])}",
-            "[harness] SKIP (streamed by the child)",
-            f"[sph_harness] {verdicts[1]}",
+            "[harness] PASS" if code == 0 else f"[harness] FAIL (exit {code})",
         ]
 
 
@@ -5467,7 +5451,7 @@ class TestImpactedSideChecksWiring:
         last_line: str | None,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        paths = ["docs/workflow/overview.md"]
+        paths = ["docs/workflow/project-context.md"]
         order: list[str] = []
 
         def tail_step(**_k: Any) -> int:
@@ -5502,7 +5486,7 @@ class TestImpactedSideChecksWiring:
             ran.append(cmd)
             return 1
 
-        paths = ["scripts/qs/agent_templates/_macros.md.j2"]
+        paths = ["SPHarness/scripts/agent_templates/_macros.md.j2"]
         tails = {"early-exit": None, "red": 1, "self-heal": 0, "no-base": 0}
         patches = [
             _patch_early_exit(paths),
@@ -5522,12 +5506,12 @@ class TestImpactedSideChecksWiring:
                 stack.enter_context(item)
             rc = quality_gate.check_impacted()
         assert rc == 1
-        assert [cmd[-2:] for cmd in ran] == [["--harness-tests", "--changed"]] * 2
-        assert "harness_tests, sph_harness_tests" in capsys.readouterr().err.splitlines()[-1]
+        assert [cmd[-2:] for cmd in ran] == [["--harness-tests", "--changed"]]
+        assert "harness_tests" in capsys.readouterr().err.splitlines()[-1]
 
 
 def test_the_gate_sources_hold_the_settings_reader() -> None:
-    assert "scripts/qs/project_settings.py" in quality_gate._GATE_SOURCES
+    assert "SPHarness/scripts/project_settings.py" in quality_gate._GATE_SOURCES
 
 
 def test_the_gate_sources_hold_the_harness_modules_the_gate_imports() -> None:
@@ -5549,10 +5533,9 @@ def test_the_gate_sources_hold_the_harness_modules_the_gate_imports() -> None:
             reached.add(name)
             todo.extend(harness_imports(quality_gate.HARNESS_DIR / f"{name}.py"))
     assert {"change_set", "gate_helpers", "targets", "project_settings", "task_base", "task_names"} <= reached
-    for harness in ("scripts/qs", "SPHarness/scripts"):  # QS-597: whichever copy calls the gate
-        assert {f"{harness}/{name}.py" for name in reached} <= quality_gate._GATE_SOURCES
+    assert {f"SPHarness/scripts/{name}.py" for name in reached} <= quality_gate._GATE_SOURCES
     assert "scripts/quality_gate.py" in quality_gate._GATE_SOURCES
-    assert "scripts/qs/check_doc_drift.py" not in quality_gate._GATE_SOURCES
+    assert "SPHarness/scripts/check_doc_drift.py" not in quality_gate._GATE_SOURCES
 
 
 # ---------------------------------------------------------------------------
@@ -5604,101 +5587,78 @@ class TestGateBaseConsumers:
 # --- QS-547: the harness tests run on their own ---
 
 
-_IGNORE_HARNESSES = ["--ignore=tests/qs", "--ignore=SPHarness/tests"]
-# The entry point of each harness, in the order their suites run (QS-597).
-_ENTRIES = [quality_gate.REPO_ROOT / "scripts/qs/verify.py", quality_gate.REPO_ROOT / "SPHarness/scripts/verify.py"]
-
-
-def _hint(entry: str, tests: str, pytest_command: str) -> str:
-    """QS-569 D7: a suite's hint names `--quick` on the failing node ids, and the `::` form for one test."""
-    return (
-        "the harness tests run without the product conftest; rerun the failing ones: "
-        f"python {entry} --quick <their node ids>; debug one: {pytest_command} <node id> --confcutdir={tests}"
-    )
-
-
-_HINT = _hint("scripts/qs/verify.py", "tests/qs", "pytest")
-_SPH_HINT = _hint("SPHarness/scripts/verify.py", "SPHarness/tests", ".sph/venv/bin/python -m pytest")
+_IGNORE_HARNESS = "--ignore=SPHarness/tests"
+# The harness's entry point.
+_ENTRY = quality_gate.REPO_ROOT / "SPHarness/scripts/verify.py"
+# QS-569 D7: the hint names `--quick` on the failing node ids, and the `::` form for one test.
+_HINT = (
+    "the harness tests run without the product conftest; rerun the failing ones: "
+    "python SPHarness/scripts/verify.py --quick <their node ids>; "
+    "debug one: .sph/venv/bin/python -m pytest <node id> --confcutdir=SPHarness/tests"
+)
 
 
 def _harness_paths(cmd: list[str]) -> list[str]:
     """The harness test paths named on a product command: `--ignore` does not apply to one (R6-7)."""
-    return [arg for arg in cmd if not arg.startswith("-") and ("tests/qs" in arg or "SPHarness" in arg)]
+    return [arg for arg in cmd if not arg.startswith("-") and "SPHarness" in arg]
 
 
 class TestHarnessSplit:
-    """AC-2: every product pytest command ignores the harnesses' tests; each of their runs is its harness's (QS-590,
-    QS-597)."""
+    """AC-2: every product pytest command ignores the harness's tests; their run is the harness's (QS-590)."""
 
     @pytest.mark.parametrize(
         ("paths", "expected"),
         [
-            (["tests"], (["tests"], {"harness": ["tests/qs"]})),
-            (["tests/"], (["tests/"], {"harness": ["tests/qs"]})),
-            (["."], (["."], {"harness": ["tests/qs"], "sph_harness": ["SPHarness/tests"]})),
-            (["SPHarness"], ([], {"sph_harness": ["SPHarness/tests"]})),
-            (["SPHarness/"], ([], {"sph_harness": ["SPHarness/tests"]})),
-            (["tests/qs"], ([], {"harness": ["tests/qs"]})),
-            (["tests/qs/"], ([], {"harness": ["tests/qs/"]})),
-            (["tests/qs/x.py::t"], ([], {"harness": ["tests/qs/x.py::t"]})),
-            (["tests/qs/agents/test_a.py"], ([], {"harness": ["tests/qs/agents/test_a.py"]})),
-            (["SPHarness/tests"], ([], {"sph_harness": ["SPHarness/tests"]})),
-            (["SPHarness/tests/x.py::t"], ([], {"sph_harness": ["SPHarness/tests/x.py::t"]})),
-            (["tests/test_foo.py"], (["tests/test_foo.py"], {})),
-            (["tests/test_foo.py::test_x"], (["tests/test_foo.py::test_x"], {})),
-            (["tests/qsx/test_a.py"], (["tests/qsx/test_a.py"], {})),
-            (["tests/test_foo.py", "tests/qs/x.py"], (["tests/test_foo.py"], {"harness": ["tests/qs/x.py"]})),
-            (["tests", "tests/qs"], (["tests"], {"harness": ["tests/qs"]})),
-            (
-                ["SPHarness/tests/a.py", "tests/qs/b.py", "SPHarness"],
-                ([], {"harness": ["tests/qs/b.py"], "sph_harness": ["SPHarness/tests/a.py", "SPHarness/tests"]}),
-            ),
+            (["tests"], (["tests"], [])),
+            (["tests/"], (["tests/"], [])),
+            (["."], (["."], ["SPHarness/tests"])),
+            (["SPHarness"], ([], ["SPHarness/tests"])),
+            (["SPHarness/"], ([], ["SPHarness/tests"])),
+            (["SPHarness/tests"], ([], ["SPHarness/tests"])),
+            (["SPHarness/tests/"], ([], ["SPHarness/tests/"])),
+            (["SPHarness/tests/x.py::t"], ([], ["SPHarness/tests/x.py::t"])),
+            (["SPHarness/tests/agents/test_a.py"], ([], ["SPHarness/tests/agents/test_a.py"])),
+            (["tests/test_foo.py"], (["tests/test_foo.py"], [])),
+            (["tests/test_foo.py::test_x"], (["tests/test_foo.py::test_x"], [])),
+            (["SPHarness/testsx/test_a.py"], (["SPHarness/testsx/test_a.py"], [])),
+            (["tests/test_foo.py", "SPHarness/tests/x.py"], (["tests/test_foo.py"], ["SPHarness/tests/x.py"])),
+            ([".", "SPHarness/tests"], (["."], ["SPHarness/tests"])),
+            (["SPHarness/tests/a.py", "SPHarness"], ([], ["SPHarness/tests/a.py", "SPHarness/tests"])),
         ],
         ids=lambda v: repr(v) if isinstance(v, list) else "",
     )
-    def test_each_path_goes_to_its_side(
-        self, paths: list[str], expected: tuple[list[str], dict[str, list[str]]]
-    ) -> None:
+    def test_each_path_goes_to_its_side(self, paths: list[str], expected: tuple[list[str], list[str]]) -> None:
         assert quality_gate._split_test_paths(paths) == expected
 
     def test_absolute_paths_are_routed_the_same_way(self) -> None:
         root = quality_gate.REPO_ROOT
         split = quality_gate._split_test_paths
-        assert split([str(root / "tests/qs/x.py")]) == ([], {"harness": [str(root / "tests/qs/x.py")]})
-        assert split([str(root / "tests")]) == ([str(root / "tests")], {"harness": [str(root / "tests/qs")]})
-        assert split([str(root / "SPHarness")]) == ([], {"sph_harness": [str(root / "SPHarness/tests")]})
-        assert split([str(root / "tests/test_a.py")]) == ([str(root / "tests/test_a.py")], {})
+        assert split([str(root / "SPHarness/tests/x.py")]) == ([], [str(root / "SPHarness/tests/x.py")])
+        assert split([str(root / "SPHarness")]) == ([], [str(root / "SPHarness/tests")])
+        assert split([str(root)]) == ([str(root)], [str(root / "SPHarness/tests")])
+        assert split([str(root / "tests/test_a.py")]) == ([str(root / "tests/test_a.py")], [])
 
-    @pytest.mark.parametrize(
-        ("suite", "directory", "tests"),
-        [("harness", "tests", "tests/qs"), ("sph_harness", "SPHarness", "SPHarness/tests")],
-    )
-    def test_a_symlinked_spelling_of_the_harness_is_the_harness(
-        self, tmp_path: Path, suite: str, directory: str, tests: str
-    ) -> None:
+    def test_a_symlinked_spelling_of_the_harness_is_the_harness(self, tmp_path: Path) -> None:
         """Review F-006: the path `--quick` accepts (it resolves) is routed by what it resolves to."""
         link = tmp_path / "link"
         link.symlink_to(quality_gate.REPO_ROOT, target_is_directory=True)
         root = quality_gate.REPO_ROOT
+        tests = "SPHarness/tests"
         split = quality_gate._split_test_paths
         # Review F-006 (round 2): pytest gets the canonical spelling, or it loads the product conftest by the other one.
         for node in ("", "::test_x"):
             assert split([f"{link / tests / 'test_utils.py'}{node}"]) == (
                 [],
-                {suite: [f"{root / tests / 'test_utils.py'}{node}"]},
+                [f"{root / tests / 'test_utils.py'}{node}"],
             )
-        product = [str(root / "tests")] if directory == "tests" else []
-        assert split([str(link / directory)]) == (product, {suite: [str(root / tests)]})
-        assert split([str(link)]) == (
-            [str(root)],
-            {"harness": [str(root / "tests/qs")], "sph_harness": [str(root / "SPHarness/tests")]},
-        )
+        assert split([str(link / "SPHarness")]) == ([], [str(root / tests)])
+        assert split([str(link)]) == ([str(root)], [str(root / tests)])
 
     def test_a_case_variant_of_the_harness_is_the_harness(self) -> None:
         if not (quality_gate.REPO_ROOT / "TESTS").exists():
             pytest.skip("a case-sensitive file system: the spelling names no harness file")
-        canonical = str(quality_gate.REPO_ROOT / "tests" / "qs" / "test_utils.py")
-        assert quality_gate._split_test_paths(["Tests/QS/test_utils.py"]) == ([], {"harness": [canonical]})
+        canonical = str(quality_gate.REPO_ROOT / "SPHarness" / "tests" / "test_utils.py")
+        assert quality_gate._split_test_paths(["spharness/Tests/test_utils.py"]) == ([], [canonical])
 
     def test_a_case_variant_harness_run_loads_no_product_conftest(self, tmp_path: Path) -> None:
         """Review F-006 (round 2): a case variant goes to the harness's run by its canonical spelling."""
@@ -5714,13 +5674,13 @@ class TestHarnessSplit:
             patch.object(quality_gate, "_collect_test_count", return_value=1),
             patch.object(quality_gate, "_stream_pytest", side_effect=stream),
         ):
-            quality_gate.check_pytest_files(["Tests/QS/test_utils.py"])
+            quality_gate.check_pytest_files(["spharness/Tests/test_utils.py"])
         [cmd] = cmds
-        assert str(quality_gate.REPO_ROOT / "tests" / "qs" / "test_utils.py") in cmd
+        assert str(quality_gate.REPO_ROOT / "SPHarness" / "tests" / "test_utils.py") in cmd
 
-    @pytest.mark.parametrize(("index", "tests"), [(0, "tests/qs"), (1, "SPHarness/tests")])
-    def test_a_harness_side_is_its_harness_entry_point(self, index: int, tests: str) -> None:
+    def test_the_harness_side_is_the_harness_entry_point(self) -> None:
         """QS-590 AC-7: `verify.py --harness-tests <paths>`, captured for its failing ids; no count probe."""
+        tests = "SPHarness/tests"
         seen: list[tuple[list[str], Any]] = []
 
         def stream(cmd: list[str], total_tests: int | None = None) -> dict:
@@ -5731,11 +5691,11 @@ class TestHarnessSplit:
             patch.object(quality_gate, "_collect_test_count", side_effect=AssertionError("no probe")),
             patch.object(quality_gate, "_stream_pytest", side_effect=stream),
         ):
-            quality_gate._run_suite_side(quality_gate._SUITES[index], [f"{tests}/test_a.py::test_b", tests])
+            quality_gate._run_harness_side([f"{tests}/test_a.py::test_b", tests])
         paths = [str(quality_gate.REPO_ROOT / path) for path in (f"{tests}/test_a.py::test_b", tests)]
         assert seen == [
             (
-                [quality_gate.VENV_PYTHON, str(_ENTRIES[index]), "--harness-tests", *paths],
+                [quality_gate.VENV_PYTHON, str(_ENTRY), "--harness-tests", *paths],
                 quality_gate._LEARN_FROM_STREAM,
             )
         ]
@@ -5744,7 +5704,7 @@ class TestHarnessSplit:
         fake = _fake_popen(collect_stdout="3 tests collected\n")
         with patch.object(quality_gate.subprocess, "Popen", fake):
             assert quality_gate._collect_test_count(["/x/tests"]) == 3
-        assert fake.calls[0][-3:] == ["/x/tests", *_IGNORE_HARNESSES]
+        assert fake.calls[0][-2:] == ["/x/tests", _IGNORE_HARNESS]
 
     def test_the_stream_probe_counts_the_product_only(self) -> None:
         seen: list[list[str]] = []
@@ -5776,7 +5736,7 @@ class TestCheckPytestFilesSides:
 
         def stream(cmd: list[str], total_tests: int | None = None) -> dict:
             cmds.append(cmd)
-            side = {str(_ENTRIES[0]): "harness", str(_ENTRIES[1]): "sph_harness"}.get(cmd[1], "product")
+            side = "harness" if cmd[1] == str(_ENTRY) else "product"
             ok = side not in fails
             return {
                 "name": "pytest",
@@ -5798,48 +5758,45 @@ class TestCheckPytestFilesSides:
         result, cmds, counts = self._run(["tests/test_x.py"])
         assert result["passed"]
         [cmd] = cmds
-        assert set(_IGNORE_HARNESSES) <= set(cmd)
+        assert _IGNORE_HARNESS in cmd
         assert "--harness-tests" not in cmd
         assert counts == [(str(quality_gate.REPO_ROOT / "tests/test_x.py"),)]
 
-    @pytest.mark.parametrize(("index", "path"), [(0, "tests/qs/test_a.py"), (1, "SPHarness/tests/test_a.py")])
-    def test_a_harness_path_runs_once_through_its_harness_entry_point(self, index: int, path: str) -> None:
+    def test_a_harness_path_runs_once_through_the_harness_entry_point(self) -> None:
+        path = "SPHarness/tests/test_a.py"
         result, cmds, counts = self._run([path])
         assert result["passed"]
         [cmd] = cmds
         target = str(quality_gate.REPO_ROOT / path)
-        assert cmd == [quality_gate.VENV_PYTHON, str(_ENTRIES[index]), "--harness-tests", target]
+        assert cmd == [quality_gate.VENV_PYTHON, str(_ENTRY), "--harness-tests", target]
         assert counts == []
 
     def test_mixed_paths_run_two_invocations(self) -> None:
-        result, cmds, counts = self._run(["tests/test_x.py", "tests/qs/test_a.py"])
+        result, cmds, counts = self._run(["tests/test_x.py", "SPHarness/tests/test_a.py"])
         assert result["passed"]
-        assert [_IGNORE_HARNESSES[0] in cmd for cmd in cmds] == [True, False]
+        assert [_IGNORE_HARNESS in cmd for cmd in cmds] == [True, False]
         assert ["--harness-tests" in cmd for cmd in cmds] == [False, True]
         assert counts == [(str(quality_gate.REPO_ROOT / "tests/test_x.py"),)]
 
-    def test_tests_runs_the_product_and_the_harness(self) -> None:
+    def test_tests_runs_the_product_alone(self) -> None:
         _, cmds, _ = self._run(["tests"])
-        assert len(cmds) == 2
-        assert str(quality_gate.REPO_ROOT / "tests") in cmds[0]
-        assert str(quality_gate.REPO_ROOT / "tests" / "qs") in cmds[1]
+        [cmd] = cmds
+        assert str(quality_gate.REPO_ROOT / "tests") in cmd
 
-    def test_the_root_runs_the_product_and_both_harnesses(self) -> None:
-        """QS-597: `.` covers the three sides, in the gate's order; nothing stops the next one."""
-        result, cmds, _ = self._run(["."], fails=("product", "harness"))
-        assert [cmd[1] for cmd in cmds] == ["-m", *map(str, _ENTRIES)]
-        assert "sph_harness" not in result["detail"]
+    def test_the_root_runs_the_product_and_the_harness(self) -> None:
+        """`.` covers both sides, the product first; its failure does not stop the harness's run."""
+        _, cmds, _ = self._run(["."], fails=("product",))
+        assert [cmd[1] for cmd in cmds] == ["-m", str(_ENTRY)]
+        assert str(quality_gate.REPO_ROOT / "SPHarness" / "tests") in cmds[1]
 
-    @pytest.mark.parametrize("failing", ["product", "harness", "sph_harness"])
+    @pytest.mark.parametrize("failing", ["product", "harness"])
     def test_any_side_fails_the_verdict(self, failing: str) -> None:
-        paths = ["tests/test_x.py", "tests/qs/test_a.py", "SPHarness/tests/test_a.py"]
-        result, cmds, _ = self._run(paths, fails=(failing,))
-        assert len(cmds) == 3
+        result, cmds, _ = self._run(["tests/test_x.py", "SPHarness/tests/test_a.py"], fails=(failing,))
+        assert len(cmds) == 2
         assert result["passed"] is False
         assert f"[{failing}] {failing} broke" in result["detail"]
         assert f"[{failing}] {failing} stderr" in result["stderr"]
         assert (_HINT in result["detail"]) is (failing == "harness")
-        assert (_SPH_HINT in result["detail"]) is (failing == "sph_harness")
 
     def test_the_hint_and_both_sides_lead_the_detail(self) -> None:
         """Review F-008: `--quick` prints the first 5 lines of `detail`; the sides and the hint come first."""
@@ -5852,13 +5809,13 @@ class TestCheckPytestFilesSides:
             patch.object(quality_gate, "_collect_test_count", return_value=3),
             patch.object(quality_gate, "_stream_pytest", side_effect=stream),
         ):
-            result = quality_gate.check_pytest_files(["tests/test_x.py", "tests/qs/test_a.py"])
+            result = quality_gate.check_pytest_files(["tests/test_x.py", "SPHarness/tests/test_a.py"])
         head = result["detail"].split("\n")[:5]
         assert any(line.startswith("[product] FAIL") for line in head)
         assert any(line.startswith("[harness] FAIL") and _HINT in line for line in head)
 
     def test_both_sides_failing_report_both(self) -> None:
-        result, _, _ = self._run(["tests"], fails=("product", "harness"))
+        result, _, _ = self._run(["."], fails=("product", "harness"))
         assert result["passed"] is False
         assert "[product] product broke" in result["detail"]
         assert "[harness] harness broke" in result["detail"]
@@ -5869,7 +5826,7 @@ class TestCheckPytestFilesSides:
             return {"name": "pytest", "passed": ok, "returncode": 0 if ok else 1, "detail": "", "stderr": ""}
 
         with (
-            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_x.py", "tests/qs/test_a.py"]),
+            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_x.py", "SPHarness/tests/test_a.py"]),
             patch.object(quality_gate, "_collect_test_count", return_value=1),
             patch.object(quality_gate, "_stream_pytest", side_effect=stream),
             pytest.raises(SystemExit) as exc,
@@ -5880,35 +5837,20 @@ class TestCheckPytestFilesSides:
 
 
 class TestHarnessCiJob:
-    """QS-582 AC-4: the harness tests are no CI job of the gate; each check of the full run is its harness's run."""
+    """QS-582 AC-4: the harness tests are no CI job of the gate; the full run's check is the harness's run."""
 
     @pytest.mark.parametrize("code", [0, 1])
-    @pytest.mark.parametrize("index", [0, 1])
-    def test_the_full_runs_harness_checks_are_the_harness_entry_points(self, index: int, code: int) -> None:
-        suite = quality_gate._SUITES[index]
-        steps = _Steps({suite.name: code})
+    def test_the_full_runs_harness_check_is_the_harness_entry_point(self, code: int) -> None:
+        steps = _Steps({"harness": code})
         with patch.object(quality_gate, "_step", steps):
-            assert quality_gate.suite_tests(suite) == code
+            assert quality_gate.harness_tests() == code
         # D5: the environment the gate received — not the suite's `TZ` and `COVERAGE_CORE`.
-        assert steps.calls == [
-            (suite.name, [quality_gate.VENV_PYTHON, str(_ENTRIES[index]), "--harness-tests"], None),
-        ]
-
-    def test_the_suites_are_those_of_the_two_harnesses(self) -> None:
-        """QS-597: the gate's own list gives each harness's tests and rerun hint as the harness does, which it cannot
-        import (AC-5): the whole hint is the one `verify.py` prints."""
-        for suite in quality_gate._SUITES:
-            entry = quality_gate.REPO_ROOT / suite.entry
-            assert entry.is_file()
-            helpers = runpy.run_path(str(entry.parent / "gate_helpers.py"))
-            assert suite.tests == helpers["HARNESS_TESTS"]
-            assert suite.hint.endswith(f"; {helpers['HARNESS_RERUN_HINT']}")
+        assert steps.calls == [("harness", [quality_gate.VENV_PYTHON, str(_ENTRY), "--harness-tests"], None)]
 
     def test_the_gate_builds_no_harness_pytest_command(self) -> None:
-        """QS-590 AC-7: the harness's runs are the harness's: the conftest cut-off is in the hint alone, and there is
-        no testmon environment."""
+        """QS-590 AC-7: the harness's runs are the harness's: no conftest cut-off and no testmon environment."""
         source = Path(quality_gate.__file__).read_text(encoding="utf-8")
-        assert source.count("--confcutdir") == 1
+        assert "--confcutdir" not in source
         assert "--testmon-env" not in source
 
     def test_harness_is_not_a_ci_job(self) -> None:
@@ -5932,7 +5874,7 @@ class TestHarnessCiJob:
             else:
                 quality_gate._record_collected_total(tmp_path)
                 cmd = run.call_args.args[0]
-        assert set(_IGNORE_HARNESSES) <= set(cmd)
+        assert _IGNORE_HARNESS in cmd
         assert not _harness_paths(cmd)
 
 
@@ -6153,7 +6095,7 @@ class TestFailingTestIds:
         ids = [f"[extra-tests] {label}{line}" for label in labels for line in _SUMMARY_IDS]
         assert err.splitlines()[-len(ids) - 2 :] == [
             *ids,
-            f"[extra-tests] rerun: python scripts/qs/verify.py --quick {' '.join(extra)}",
+            f"[extra-tests] rerun: python SPHarness/scripts/verify.py --quick {' '.join(extra)}",
             "[extra-tests] FAIL",
         ]
 
@@ -6161,7 +6103,7 @@ class TestFailingTestIds:
         ("paths", "labels"),
         [
             (["tests/test_x.py"], [""]),
-            (["tests/test_x.py", "tests/qs/test_a.py"], ["[product] ", "[harness] "]),
+            (["tests/test_x.py", "SPHarness/tests/test_a.py"], ["[product] ", "[harness] "]),
         ],
         ids=["product-only", "both-sides"],
     )
@@ -6191,7 +6133,7 @@ class TestFailingTestIds:
 
 def test_the_harness_hint_is_the_contract() -> None:
     """QS-569 AC-5: the hint reruns the failing ids through `--quick`, and never offers the whole directory."""
-    assert [suite.hint for suite in quality_gate._SUITES] == [_HINT, _SPH_HINT]
+    assert quality_gate._HARNESS_HINT == _HINT
 
 
 # ---------------------------------------------------------------------------
@@ -6328,14 +6270,14 @@ def test_adopt_testmon_keeps_its_lines(tmp_path: Path, capsys: pytest.CaptureFix
 
 
 # ---------------------------------------------------------------------------
-# QS-580 — CI's project checks are jobs of this gate (from tests/qs/test_github_workflows.py)
+# QS-580 — CI's project checks are jobs of this gate
 # ---------------------------------------------------------------------------
 
 _WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 _GATE_CMD = "python scripts/quality_gate.py"
 _GATE_CALL_RE = re.compile(r"python scripts/quality_gate\.py(?: --ci ([a-z-]+))?")
 # The harness's entry point, which runs the project's full run through the contract.
-_VERIFY_CMD = "python scripts/qs/verify.py"
+_VERIFY_CMD = "python SPHarness/scripts/verify.py"
 
 
 def _workflow(name: str) -> dict:
@@ -6375,7 +6317,7 @@ def test_every_gate_job_is_run_by_the_pr_workflow() -> None:
 
 
 def test_the_pr_workflow_holds_the_projects_jobs_only() -> None:
-    """QS-582 D2, AC-3, AC-5: the five jobs keep their names; the harness's checks are `harness.yml`'s."""
+    """QS-582 D2, AC-3, AC-5: the five jobs keep their names; the harness's checks are `sph-harness.yml`'s."""
     jobs = _workflow("pr-quality.yml")["jobs"]
     assert {name: job["name"] for name, job in jobs.items()} == {
         "lint": "Ruff Lint & Format",
@@ -6392,7 +6334,7 @@ def test_the_pr_workflow_runs_no_harness_script() -> None:
         f"{name}: {run.strip()}"
         for name, job in _workflow("pr-quality.yml")["jobs"].items()
         for run in _workflow_runs(job)
-        if "scripts/qs/" in run
+        if "SPHarness/" in run
     ]
     assert not named, "\n".join(named)
 
@@ -6488,21 +6430,13 @@ def test_shard_matrix_matches_the_gate() -> None:
 
 
 # ---------------------------------------------------------------------------
-# QS-597 AC-5 — the gate uses the copy of the harness that called it
+# QS-608 AC-5 — the gate takes its harness from one place
 # ---------------------------------------------------------------------------
 
-_HARNESSES = {"old": "scripts/qs", "new": "SPHarness/scripts"}
 
-
-@pytest.mark.parametrize(
-    ("variable", "harness"), [(None, "old"), ("", "old"), ("new", "new")], ids=["unset", "empty", "the new harness"]
-)
-def test_the_gate_takes_everything_from_the_harness_that_called_it(
-    tmp_path: Path, variable: str | None, harness: str
-) -> None:
-    """The modules the gate loads and the script its CI jobs run come from one copy of the harness; the other one's
-    directory is not read, but for its own suite's run. Each copy is complete, so a file taken from the wrong one
-    would load and say so."""
+def test_the_gate_takes_everything_from_the_harness(tmp_path: Path) -> None:
+    """The modules the gate loads and the script its CI jobs run come from `SPHarness/scripts` of the gate's own tree,
+    whatever the environment says."""
     root = tmp_path / "repo"
     gate = _copy_gate(root)
     program = (
@@ -6521,14 +6455,8 @@ def test_the_gate_takes_everything_from_the_harness_that_called_it(
         "print(*(m.__file__ for m in list(sys.modules.values()) if getattr(m, '__file__', None)), sep='\\n')\n"
         "print(*(word for command in commands for word in command), sep='\\n')\n"
     )
-    env = {key: value for key, value in os.environ.items() if key != "HARNESS_GATE_DIR"}
-    if variable is not None:
-        env["HARNESS_GATE_DIR"] = variable and str(root / _HARNESSES[variable])
-    result = subprocess.run(
-        [sys.executable, "-c", program], cwd=tmp_path, env=env, capture_output=True, text=True, check=True
-    )
+    result = subprocess.run([sys.executable, "-c", program], cwd=tmp_path, capture_output=True, text=True, check=True)
     read = {line for line in result.stdout.splitlines() if line.startswith(str(root))}
-    own, other = (root / _HARNESSES[harness], root / _HARNESSES["new" if harness == "old" else "old"])
-    assert {str(own / name) for name in quality_gate._HARNESS_SOURCES} <= read
-    assert not [line for line in read if Path(line).is_relative_to(other)]
-    assert f"rerun: python {_HARNESSES[harness]}/verify.py --quick tests/test_quality_gate.py" in result.stderr
+    harness = root / "SPHarness" / "scripts"
+    assert read == {str(gate), *(str(harness / name) for name in quality_gate._HARNESS_SOURCES)}
+    assert "rerun: python SPHarness/scripts/verify.py --quick tests/test_quality_gate.py" in result.stderr

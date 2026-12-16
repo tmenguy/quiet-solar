@@ -66,10 +66,6 @@ interpreter, ``<tree>/.sph/venv/bin/python`` (``harness_env.py``): with none,
 and exit 2 (QS-589 D11). ``--lane-check`` needs no package and runs on the
 running interpreter.
 
-A command of the setting ``verify`` gets this script's own directory, absolute,
-in the environment variable ``HARNESS_GATE_DIR``: the project's gate uses the
-copy of the harness that called it.
-
 A command whose first element is ``python`` runs under the interpreter
 running this script; any other runs as given. Commands run from the root
 of the tree; their output is streamed and their exit code is this script's
@@ -120,10 +116,6 @@ _CENTS = Decimal("0.01")
 _FLOOR_SHAPE = re.compile(r"\d{1,3}\.\d{2}")
 
 
-# What a command of the setting `verify` learns from the harness that runs it: this directory, absolute.
-GATE_DIR_ENV = "HARNESS_GATE_DIR"
-
-
 class _Stop(Exception):
     """The run cannot start: exit 2, with the message."""
 
@@ -142,9 +134,9 @@ def _command(key: str, *, required: bool = True) -> list[str] | None:
 
 def _run(command: list[str], *extra: str, **variables: str) -> int:
     """Run ``command``, the project's, with ``extra`` appended from the tree's root, ``python`` as this interpreter;
-    its exit code. Its environment is this process's, :data:`GATE_DIR_ENV` and ``variables`` added."""
+    its exit code. Its environment is this process's, ``variables`` added."""
     argv = [sys.executable, *command[1:]] if command[0] == "python" else list(command)
-    env = {**os.environ, GATE_DIR_ENV: str(HARNESS_DIR), **variables}
+    env = {**os.environ, **variables}
     try:
         return subprocess.run([*argv, *extra], cwd=str(REPO_ROOT), env=env, check=False).returncode
     except FileNotFoundError as exc:
