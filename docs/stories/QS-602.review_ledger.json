@@ -1,0 +1,244 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "72e0f9cf0848b0d0ab675e299b761984b193e228",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "3adcae15a4aaeba885c4a854049fcf542239b715",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "93718b862354adefe7464e8c56adb8823d7d2633",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/stories/QS-602.story.md",
+      "title": "The recorded red output gives no command",
+      "note": "The rule asks to run each test red and to record the failure output, not the command line. The story does that (docs/stories/QS-602.story.md:221-239): each test and case is named, with its assertion message, on the code before the fix, and each fails for the diagnosed reason. Adding the commands would only be a presentation choice.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/docs/lanes/bug-product.md:44",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_solver_pre_discharge.py:1252",
+      "title": "The same repair is pasted into two hand-written copies of the scenario the PR makes configurable",
+      "note": "Duplicates: `_big_sun_surplus_scenario` (tests/test_solver_pre_discharge.py:686) builds the same solver as the two hand-written setups repaired at lines 1232-1269 and 1944-1977. Replace the first with `_big_sun_surplus_scenario(max_discharge_w=12_000.0, car_target_wh=3_380.0)`, and the second with the same call plus `sun_w=5_000.0`; keep the assertions of both tests.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_solver_pre_discharge.py:686",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/test_solver_pre_discharge.py:1226 and tests/test_solver_pre_discharge.py:1902 — both tests now call `_big_sun_surplus_scenario(...)` with the requested parameters; the hand-written setups are gone and the assertions are kept"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_solver_pre_discharge.py:794",
+      "title": "The 'step adds no night import' check is pasted into the five new tests",
+      "note": "Duplicates: the two solves, the `import_wh <= baseline_wh + 1.0` assertion and its message (tests/test_solver_pre_discharge.py:778-781) are repeated at lines 794-797, 804-808, 822-825 and 837-840. One helper next to `_night_import_and_car_energy` can take `**scenario`, run both solves, assert, and return the two car energies, which the AC-2 test needs.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_solver_pre_discharge.py:778",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/test_solver_pre_discharge.py:770 — `_assert_surplus_adds_no_night_import` holds the two solves and the assertion; the five tests call it at lines 789, 795, 807, 816 and 828"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "custom_components/quiet_solar/home_model/solver.py:142",
+      "title": "[discuss] Pre-existing: for a battery that is not DC-coupled, the inverter clamp is applied to the net power, so the surplus is overstated when solar exceeds the inverter limit",
+      "note": "Decision: open a follow-up issue, or skip; this lane does not fix a pre-existing bug in the bug's PR. Line 142 limits solar minus house to the inverter limit, while `_compute_max_possible_production` (line 218) limits the solar first. With an AC-coupled battery (the default) or no battery, and more sun than the inverter lets through, the plan counts up to the house consumption as extra surplus. The PR does not touch this line, but its new limit (line 1204) reads the same value, so a held sunny slot can still import a little.",
+      "verdict": "CONFIRMED",
+      "evidence": "custom_components/quiet_solar/home_model/solver.py:142",
+      "reproduces_when": "AC-coupled battery (5 000 W discharge), inverter limit 6 000 W, a slot with 10 000 W of forecast sun and 1 000 W of house consumption: the solver plans with 6 000 W of surplus instead of 5 000 W. If that slot is also held (CMD_GREEN_CHARGE_ONLY) inside the step's window, the step accepts a 6 000 W load and 1 000 W comes from the grid.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: left for a follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "tests/test_solver_pre_discharge.py:1673",
+      "title": "The change silently empties half of `test_constraints_delta_uses_battery_commands_for_floor_guard`",
+      "note": "Test protection lost because of this PR; the product code is correct today. The test says it checks the simulation at entry and after each placement, but with the new per-slot limit its scenario places nothing, so only the entry is checked. No other test was found that would catch the battery commands being dropped from the refresh: the held-battery tests place nothing at night either. Fix: build the scenario with `_big_sun_surplus_scenario(max_discharge_w=12_000.0, car_target_wh=3_380.0)`, as its two repaired siblings do, and assert that at least one refresh follows the entry simulation within a single `_constraints_delta` call. A plain count of 2 or more is not enough, since the surplus loop can call the method several times.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_solver_pre_discharge.py:1756",
+      "reproduces_when": "Any run of this test on the PR's head: the battery gives 1 500 W and the house takes 500 W, so each night slot has at most 1 000 W of room, and the car's lowest step is 4 830 W. The step places nothing, the refresh at solver.py:1389 is never called, and `len(sim_calls_in_surplus_block) >= 1` passes on the entry simulation alone.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/test_solver_pre_discharge.py:1685 and tests/test_solver_pre_discharge.py:1727 — the scenario is now `_big_sun_surplus_scenario(max_discharge_w=12_000.0, car_target_wh=3_380.0)`, and the test requires at least 2 simulations within a single surplus `_constraints_delta` call; the only simulation after the entry one (custom_components/quiet_solar/home_model/solver.py:1277) is the refresh that follows a placement (solver.py:1389)"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product",
+  "followups": [
+    {
+      "keys": [
+        "F-004"
+      ],
+      "outcome": "filed",
+      "issue": 607,
+      "title": "The solver counts too much solar surplus when the sun exceeds the inverter limit"
+    }
+  ]
+}

@@ -789,7 +789,7 @@ class TestSolver(TestCase):
         )
         battery.capacity = 6000  # 6kWh
         battery.max_charging_power = 2500  # 2.5kW
-        battery.max_discharging_power = 2500  # 2.5kW
+        battery.max_discharging_power = 5000  # 5kW
         battery._current_charge_value = 4200  # 70% charged
 
         # Car with 8A minimum (5520W) and support_auto=True
