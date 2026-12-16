@@ -17,6 +17,22 @@
         "F-006": "new",
         "F-007": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "a4a5b9955841ea7e33afb0027d5427593862bdf8",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved"
+      }
     }
   ],
   "findings": [
@@ -37,7 +53,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -52,6 +68,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: add refuses a relation to a finding that is not the same breach, and a duplicate of a breach that the user never answered"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:838-844 — for a breach that is not REFUTED and not NEW, `_validate_breach` refuses a target that is not a `Principle:` finding, and a DUPLICATE of a rejected breach that the user never answered; the Contracts line is at docs/stories/QS-619.story.md:83-85"
         }
       ]
     },
@@ -72,7 +94,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -87,6 +109,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:925-927 — an escalated DUPLICATE of a breach the user kept now targets that finding as FLIP-FLOP, so its effect is `challenged` (line 1034) and `_recommended` returns \"skip\" first (line 1396)"
         }
       ]
     },
@@ -107,7 +135,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -122,6 +150,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1208 — `cmd_add` calls `_restore_titles` (lines 1188-1198) before `_validate`, so the consolidated title is the one judged and recorded; `_BREACH_RE` (line 105) ignores case and spacing"
         }
       ]
     },
@@ -142,7 +176,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -157,6 +191,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: the option that stops the loop is \"keep it\" for a breach, recorded as the user's decision, with no follow-up"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1562-1565 and 1644-1647 — the stop option is \"keep it\" for a breach, or names the breaches kept when other findings are left; `cap --decision finish` records each one as rejected by the user, so `_left_behind` (line 1880, accepted findings only) no longer lists it"
         }
       ]
     },
@@ -177,7 +217,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -192,6 +232,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/agents/test_principles.py:52-56 — `_render` calls `_render_real`, or the cached `agents_dir()` when no task is bound, and `LANES` (line 26) reuses `_EVERY_LANE_LABELS`"
         }
       ]
     },
@@ -212,7 +258,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -227,6 +273,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_render_agents.py:884-887 — `principles_readers` is the only definition of the list; SPHarness/tests/agents/test_principles.py:64 uses it and `_plan_side` is gone"
         }
       ]
     },
