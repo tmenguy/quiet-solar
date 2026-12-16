@@ -41,4 +41,4 @@ def test_no_links_to_rendered_agent_files() -> None:
         for path in files
         if (found := _AGENT_LINK_RE.findall(path.read_text(encoding="utf-8")))
     }
-    assert hits == {}, "link to the template under SPHarness/scripts/agent_templates/ instead (QS-357 AC12)"
+    assert hits == {}, "link to the template under SPHarness/scripts/agent_templates/ instead"

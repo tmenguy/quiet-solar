@@ -69,8 +69,8 @@ def test_session_title() -> None:
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     assert (
-        claude_launcher.session_title(466, "/create-plan", "launch agents auto")
-        == "SMP_466 sph-plan launch agents auto"
+        claude_launcher.session_title(466, "/create-plan", "import old recipes")
+        == "SMP_466 sph-plan import old recipes"
     )
     assert claude_launcher.session_title(7, "diagnose-task", "x") == "SMP_7 sph-diag x"
     assert claude_launcher.session_title(7, "implement-setup-task", "x") == "SMP_7 sph-implem x"
@@ -2100,7 +2100,7 @@ def test_launch_runs_the_background_command_in_the_work_dir(
         466,
         "Ignored title",
         next_cmd="/create-plan",
-        short_name="launch agents auto",
+        short_name="import old recipes",
         launch=True,
     )
     [(argv, kwargs)] = fake.bg_calls()
@@ -2110,9 +2110,9 @@ def test_launch_runs_the_background_command_in_the_work_dir(
         "--agent",
         "sph-create-plan",
         "-n",
-        "SMP_466 sph-plan launch agents auto",
+        "SMP_466 sph-plan import old recipes",
         "--remote-control",
-        "SMP_466 sph-plan launch agents auto",
+        "SMP_466 sph-plan import old recipes",
         "Start the create-plan phase.",
     ]
     assert kwargs["cwd"] == str(work_dir)
@@ -2120,7 +2120,7 @@ def test_launch_runs_the_background_command_in_the_work_dir(
     assert kwargs["timeout"] == 60
     assert payload["launch_error"] is None
     assert payload["message"] == (
-        'Started "SMP_466 sph-plan launch agents auto" (session d689aff2). '
+        'Started "SMP_466 sph-plan import old recipes" (session d689aff2). '
         "It is in the desktop app's sidebar and on the phone.\n"
         "In a terminal: claude attach d689aff2"
     )
@@ -2134,18 +2134,18 @@ def test_a_launch_is_recorded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _
     claude_launcher.build_payload(
         str(tmp_path),
         466,
-        "Claude Code automatic sessions start",
+        "Weekly Menu printer paper sizes",
         next_cmd="implement-setup-task",
         launch=True,
     )
     assert _record(_record_under_tmp, 466) == {
-        "short_name": "claude code automatic",
+        "short_name": "weekly menu printer",
         "sessions": [
             {
                 "phase": "implement-setup-task",
                 "id": "d689aff2",
                 "session_id": _FULL_ID,
-                "title": "SMP_466 sph-implem claude code automatic",
+                "title": "SMP_466 sph-implem weekly menu printer",
             }
         ],
     }

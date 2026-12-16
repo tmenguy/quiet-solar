@@ -111,7 +111,7 @@ def test_dir_gone_errors(main_and_worktree, monkeypatch, capsys) -> None:
 # --- M1: never rmtree the main checkout or an unregistered path --------------
 
 
-def test_m1_refuses_a_subdirectory_of_a_linked_worktree(main_and_worktree, monkeypatch, capsys) -> None:
+def test_refuses_a_subdirectory_of_a_linked_worktree(main_and_worktree, monkeypatch, capsys) -> None:
     """M1: a subdirectory of a worktree is not itself a registered worktree."""
     main, work = main_and_worktree
     sub = work / "sub"
@@ -123,7 +123,7 @@ def test_m1_refuses_a_subdirectory_of_a_linked_worktree(main_and_worktree, monke
     assert sub.exists()
 
 
-def test_m1_refuses_an_unrelated_clone(main_and_worktree, monkeypatch, capsys) -> None:
+def test_refuses_an_unrelated_clone(main_and_worktree, monkeypatch, capsys) -> None:
     """M1: an unrelated clone that happens to be on the task branch is not registered in this
     repo's worktree list — refuse."""
     main, work = main_and_worktree
@@ -140,7 +140,7 @@ def test_m1_refuses_an_unrelated_clone(main_and_worktree, monkeypatch, capsys) -
     assert other.exists()
 
 
-def test_m1_refuses_when_main_worktree_undeterminable(main_and_worktree, monkeypatch, capsys) -> None:
+def test_refuses_when_main_worktree_undeterminable(main_and_worktree, monkeypatch, capsys) -> None:
     """M1 (c): with no resolvable main worktree, ownership can't be proven — refuse
     and touch nothing (never rmtree)."""
     import cleanup_worktree

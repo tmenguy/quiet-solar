@@ -872,7 +872,7 @@ def test_implement_prompts_fit_their_line_budget(tmp_path: Path, labels: list[st
         assert _RAW_PYTEST_RULE in " ".join(text.split()), stem
 
 
-def test_render_with_another_prefix_writes_no_qs(tmp_path: Path, monkeypatch) -> None:
+def test_render_with_another_prefix_writes_that_prefix_only(tmp_path: Path, monkeypatch) -> None:
     """QS-519 AC-5: with another prefix, every rendered agent writes it, and none writes the sample's prefix or the
     default one.
 

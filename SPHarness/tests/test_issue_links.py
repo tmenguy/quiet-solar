@@ -54,11 +54,11 @@ def _statuses(out: dict[str, Any]) -> list[tuple[str, int, str]]:
 
 
 def test_read_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(467, title="Native links", state="CLOSED")
-    gh.add(471, title="Follow-ups", state="OPEN")
+    gh.add(467, title="Recipe search", state="CLOSED")
+    gh.add(471, title="Shopping list", state="OPEN")
     gh.add(
         470,
-        title="What's next",
+        title="Grandma's recipes",
         labels=["kind:feature", "target:factory"],
         parent=467,
         blocked_by=[471, 467],
@@ -69,18 +69,18 @@ def test_read_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.Capture
 
     assert out == {
         "issue": 470,
-        "title": "What's next",
+        "title": "Grandma's recipes",
         "labels": ["kind:feature", "target:factory"],
         "parent": {"number": 467, "state": "closed"},
         "blocked_by": [
             {
                 "number": 467,
-                "title": "Native links",
+                "title": "Recipe search",
                 "state": "closed",
                 "state_reason": "completed",
                 "closed_at": "2026-01-02T00:00:00Z",
             },
-            {"number": 471, "title": "Follow-ups", "state": "open", "state_reason": "", "closed_at": None},
+            {"number": 471, "title": "Shopping list", "state": "open", "state_reason": "", "closed_at": None},
         ],
     }
     [read] = gh.select("read")

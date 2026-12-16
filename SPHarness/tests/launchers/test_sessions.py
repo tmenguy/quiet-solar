@@ -88,11 +88,11 @@ def test_save_and_load_round_trip(tmp_path: Path) -> None:
     sessions = _sessions()
     path = tmp_path / "deep" / "sph-sessions" / "SMP_7.json"
     record = sessions.empty()
-    sessions.resolve_short_name(record, "launch agents auto", "ignored")
+    sessions.resolve_short_name(record, "import old recipes", "ignored")
     sessions.add_session(record, phase="create-plan", id="d689aff2", session_id="d689aff2-full", title="T")
     assert sessions.save(path, record) is True
     assert json.loads(path.read_text()) == {
-        "short_name": "launch agents auto",
+        "short_name": "import old recipes",
         "sessions": [{"phase": "create-plan", "id": "d689aff2", "session_id": "d689aff2-full", "title": "T"}],
     }
     assert sessions.load(path) == record
@@ -110,21 +110,21 @@ def test_a_save_that_fails_warns_and_returns_false(tmp_path: Path, capsys: pytes
 def test_short_name_precedence() -> None:
     sessions = _sessions()
     record = sessions.empty()
-    assert sessions.resolve_short_name(record, None, "Claude Code automatic sessions start") == "claude code automatic"
+    assert sessions.resolve_short_name(record, None, "Weekly Menu printer paper sizes") == "weekly menu printer"
     # the stored one wins over the title
-    assert sessions.resolve_short_name(record, "", "Other Title Words Here") == "claude code automatic"
+    assert sessions.resolve_short_name(record, "", "Other Title Words Here") == "weekly menu printer"
     # the argument wins over the stored one
-    assert sessions.resolve_short_name(record, "launch agents", "Other") == "launch agents"
-    assert record["short_name"] == "launch agents"
+    assert sessions.resolve_short_name(record, "import recipes", "Other") == "import recipes"
+    assert record["short_name"] == "import recipes"
     # a blank argument does not count
-    assert sessions.resolve_short_name(record, "   ", "Other") == "launch agents"
+    assert sessions.resolve_short_name(record, "   ", "Other") == "import recipes"
 
 
 def test_short_name_is_normalized_and_stored() -> None:
     sessions = _sessions()
     record = sessions.empty()
-    name = sessions.resolve_short_name(record, "  launch \t agents\n auto  ", "x")
-    assert name == "launch agents auto"
+    name = sessions.resolve_short_name(record, "  import \t old\n recipes  ", "x")
+    assert name == "import old recipes"
     assert record["short_name"] == name
     long = "word " * 20
     cut = sessions.resolve_short_name(record, long, "x")
@@ -351,8 +351,8 @@ def _notice(**changes: object) -> dict:
         "issue": 498,
         "id": "7e61b548",
         "phase": "implement-setup-task",
-        "title": "SMP_498 sph-implem ghost sessions sweep",
-        "short_name": "ghost sessions sweep",
+        "title": "SMP_498 sph-implem print menu twice",
+        "short_name": "print menu twice",
         "worktree": "/x/sample-worktrees/SMP_498",
     }
     notice.update(changes)

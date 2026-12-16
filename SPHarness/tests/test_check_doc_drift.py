@@ -824,10 +824,8 @@ def test_git_invocation_passes_timeout_and_check_false(tmp_path: Path, monkeypat
 
     mod.main(["--repo-root", str(repo)])
 
-    assert captured_kwargs.get("check") is False, "subprocess.run must pass check=False explicitly (review-fix #01 S4)"
-    assert "timeout" in captured_kwargs and captured_kwargs["timeout"] >= 1, (
-        "subprocess.run must pass a finite timeout (review-fix #01 S4)"
-    )
+    assert captured_kwargs.get("check") is False, "subprocess.run must pass check=False explicitly"
+    assert "timeout" in captured_kwargs and captured_kwargs["timeout"] >= 1, "subprocess.run must pass a finite timeout"
 
 
 # S5: closing-delimiter / line-ending robustness
@@ -964,9 +962,7 @@ def test_git_invocation_disables_quotepath(tmp_path: Path, monkeypatch: pytest.M
     mod.main(["--repo-root", str(repo)])
 
     cmd_str = " ".join(captured_cmd)
-    assert "core.quotepath=false" in cmd_str, (
-        f"git invocation must disable quotepath (review-fix #01 S8); got: {cmd_str}"
-    )
+    assert "core.quotepath=false" in cmd_str, f"git invocation must disable quotepath; got: {cmd_str}"
 
 
 # N7: leading whitespace on covers entry

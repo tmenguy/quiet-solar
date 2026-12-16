@@ -890,9 +890,9 @@ def test_setup_starts_the_next_session(
     """AC-9: the session is launched with the short name given; the launch text follows the header."""
     github.add(42, labels=_TASK)
     _worktree_setup(monkeypatch, tmp_path)
-    seen = _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "launch agents auto"])
+    seen = _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "import old recipes"])
     assert seen["launch"] is True
-    assert seen["short_name"] == "launch agents auto"
+    assert seen["short_name"] == "import old recipes"
     assert seen["next_cmd"] == "/create-plan"
     out = json.loads(capsys.readouterr().out)
     assert out["message"].startswith("Task #42 set up.")
@@ -997,7 +997,7 @@ def test_the_render_remedy_launches(
     monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setitem(sys.modules, "render_agents", None)
-    argv = ["setup_task.py", "42", "--short-name", " launch   agents auto "]
+    argv = ["setup_task.py", "42", "--short-name", " import   old recipes "]
     monkeypatch.setattr("sys.argv", argv + (["--no-worktree"] if no_worktree else []))
     with pytest.raises(SystemExit) as exc:
         setup_task.main()
@@ -1005,7 +1005,7 @@ def test_the_render_remedy_launches(
     detail = json.loads(capsys.readouterr().out)["detail"]
     assert detail.endswith(" --launch") is launch
     assert "for the launcher" not in detail
-    assert json.loads((_records / "SMP_42.json").read_text())["short_name"] == "launch agents auto"
+    assert json.loads((_records / "SMP_42.json").read_text())["short_name"] == "import old recipes"
 
 
 def test_a_new_worktree_forgets_the_sessions_of_an_earlier_setup(

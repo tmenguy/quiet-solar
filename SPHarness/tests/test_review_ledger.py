@@ -1897,7 +1897,7 @@ def test_scenario_6_flipflop_accept_supersedes_and_repost_redirects(led: Ledger)
 
 
 @pytest.mark.parametrize("order", ["undo-first", "fix-first"])
-def test_fix01_f001_accepting_flipflop_supersedes_open_ref_in_either_order(led: Ledger, order: str) -> None:
+def test_accepting_flipflop_supersedes_open_ref_in_either_order(led: Ledger, order: str) -> None:
     """F-001: "fix A" and "undo A" can never both end up accepted."""
     _accepted_round1(led)
     led.start()
@@ -1914,7 +1914,7 @@ def test_fix01_f001_accepting_flipflop_supersedes_open_ref_in_either_order(led: 
     led.ok("close-round")
 
 
-def test_fix01_f002_redirect_follows_supersede_chain(led: Ledger) -> None:
+def test_redirect_follows_supersede_chain(led: Ledger) -> None:
     """F-002: fix A → undo A → redo A; a re-raise of A targets the live head of the chain."""
     _scenario_superseded(led)  # F-002 supersedes F-001
     led.round(
@@ -1929,7 +1929,7 @@ def test_fix01_f002_redirect_follows_supersede_chain(led: Ledger) -> None:
     assert led.finding("F-004")["relation"] == {"kind": "FLIP-FLOP", "ref": "F-003"}
 
 
-def test_fix01_f002_chain_cycle_without_live_head_downgrades(led: Ledger) -> None:
+def test_chain_cycle_without_live_head_downgrades(led: Ledger) -> None:
     head = _head(led.repo)
     base = {
         "round": 1,
@@ -1962,7 +1962,7 @@ def test_fix01_f002_chain_cycle_without_live_head_downgrades(led: Ledger) -> Non
     assert out["findings"]["C-1"]["effect"] == "new-downgraded"
 
 
-def test_fix01_f003_set_recovers_committed_unfinished_round(led: Ledger) -> None:
+def test_set_recovers_committed_unfinished_round(led: Ledger) -> None:
     led.start()
     led.add(_obj([_finding(), _finding("C-2")]))
     led.set("F-001", "accepted")
@@ -1978,13 +1978,13 @@ def test_fix01_f003_set_recovers_committed_unfinished_round(led: Ledger) -> None
     assert led.start()["round"] == 2
 
 
-def test_fix01_f003_set_on_clean_finished_ledger_still_fails(led: Ledger) -> None:
+def test_set_on_clean_finished_ledger_still_fails(led: Ledger) -> None:
     led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
     led.fail("set", "--id", "F-001", "--to", "accepted")
 
 
 @pytest.mark.parametrize("tracked", [True, False])
-def test_fix01_f004_discard_failure_exits_1(led: Ledger, tracked: bool) -> None:
+def test_discard_failure_exits_1(led: Ledger, tracked: bool) -> None:
     if tracked:
         led.round(_obj())
         _commit(led.repo, "a.py", "two\n")
@@ -1999,7 +1999,7 @@ def test_fix01_f004_discard_failure_exits_1(led: Ledger, tracked: bool) -> None:
     assert led.data()["rounds"][-1]["added"] is False  # untouched
 
 
-def test_fix01_f005_demoted_repeat_of_demoted_finding_stays_duplicate(led: Ledger) -> None:
+def test_demoted_repeat_of_demoted_finding_stays_duplicate(led: Ledger) -> None:
     led.round(_obj([_finding(reproduces_when=None, graded="nice-to-have")]), {"F-001": ("rejected", "verifier")})
     led.start("--force-full")
     out = led.add(_obj([_finding(reproduces_when=None, graded="nice-to-have", kind="DUPLICATE", ref="F-001")]))
@@ -2007,7 +2007,7 @@ def test_fix01_f005_demoted_repeat_of_demoted_finding_stays_duplicate(led: Ledge
 
 
 @pytest.mark.parametrize("inject", [False, True])
-def test_fix01_f008_show_unknown_head_exits_1(led: Ledger, tmp_path: Path, inject: bool) -> None:
+def test_show_unknown_head_exits_1(led: Ledger, tmp_path: Path, inject: bool) -> None:
     led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
     target = tmp_path / "injected"
     head = f"--output={target}" if inject else "deadbeef"
@@ -2043,7 +2043,7 @@ def test_add_accepts_the_consolidated_keys_in_any_order(led: Ledger) -> None:
     assert set(out["findings"]) == {"C-1", "C-2"}
 
 
-def test_fix02_f029_start_round_keeps_uncommitted_recovery_decisions(led: Ledger) -> None:
+def test_start_round_keeps_uncommitted_recovery_decisions(led: Ledger) -> None:
     led.start()
     led.add(_obj([_finding(), _finding("C-2")]))
     led.commit_ledger()  # committed unfinished: F-001 and F-002 open
@@ -2054,7 +2054,7 @@ def test_fix02_f029_start_round_keeps_uncommitted_recovery_decisions(led: Ledger
     assert led.finding("F-001")["state"] == "accepted"  # kept
 
 
-def test_fix02_f030_check_round_fails_before_add(led: Ledger) -> None:
+def test_check_round_fails_before_add(led: Ledger) -> None:
     led.start()
     err = led.fail("close-round")
     assert "add" in err["error"]
@@ -2065,13 +2065,13 @@ def test_fix02_f030_check_round_fails_before_add(led: Ledger) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_fix03_f033_duplicate_finding_key_reaches_validate(led: Ledger) -> None:
+def test_duplicate_finding_key_reaches_validate(led: Ledger) -> None:
     led.start()
     err = led.fail("add", stdin=_VALIDATION_CASES["duplicate_finding_key"])
     assert err["error"] == "findings[1]: duplicate finding key"
 
 
-def test_fix03_f032_empty_keys_records_a_checks_only_round(led: Ledger) -> None:
+def test_empty_keys_records_a_checks_only_round(led: Ledger) -> None:
     _accepted_round1(led)
     led.start()
     out = led.add(_obj([], [_check("F-001")]))
@@ -2085,7 +2085,7 @@ def _committed_unfinished(led: Ledger) -> None:
 
 
 @pytest.mark.parametrize("working", ["deleted", "no-rounds", "corrupt"])
-def test_fix03_f035_f036_unusable_working_copy_is_restored_not_kept(led: Ledger, working: str) -> None:
+def test_unusable_working_copy_is_restored_not_kept(led: Ledger, working: str) -> None:
     _committed_unfinished(led)
     if working == "deleted":
         led.path.unlink()
@@ -2105,7 +2105,7 @@ def test_fix03_f035_f036_unusable_working_copy_is_restored_not_kept(led: Ledger,
 
 
 @pytest.mark.parametrize("recovering", [False, True])
-def test_fix04_f043_committed_unfinished_error_carries_round(led: Ledger, recovering: bool) -> None:
+def test_committed_unfinished_error_carries_round(led: Ledger, recovering: bool) -> None:
     _committed_unfinished(led)
     if recovering:
         led.set("F-001", "accepted")  # uncommitted recovery decision
@@ -2121,9 +2121,7 @@ def test_fix04_f043_committed_unfinished_error_carries_round(led: Ledger, recove
 
 @pytest.mark.parametrize("new_code", [False, True])
 @pytest.mark.parametrize("recovering", [False, True])
-def test_fix06_f050_committed_unfinished_reports_changed_since_round(
-    led: Ledger, new_code: bool, recovering: bool
-) -> None:
+def test_committed_unfinished_reports_changed_since_round(led: Ledger, new_code: bool, recovering: bool) -> None:
     _committed_unfinished(led)
     if new_code:
         _commit(led.repo, "a.py", "new code\n")
@@ -2139,7 +2137,7 @@ def test_fix06_f050_committed_unfinished_reports_changed_since_round(
 # ---------------------------------------------------------------------------
 
 
-def test_fix08_f059_recovery_hint_points_to_next_round_without_restating_routing(mod: ModuleType) -> None:
+def test_recovery_hint_points_to_next_round_without_restating_routing(mod: ModuleType) -> None:
     hint = mod._RECOVERY_HINT
     assert "next-round" in hint
     for rule in ("finish-task", "restart", "start-round again", "fix plan", "triage"):  # routing lives in next-round
@@ -4000,8 +3998,8 @@ def test_finish_after_a_stop_says_so_and_counts_what_is_left(led: Ledger) -> Non
 # C4), a late round without a must-fix, and the QS-471 replay
 # ---------------------------------------------------------------------------
 
-# A copy of docs/stories/<prefix>-471.review_ledger.json as recorded: the replay is a harness test (QS-547).
-QS471_LEDGER = HARNESS_TESTS / "data" / "recorded-471.review_ledger.json"
+# A long loop of an invented project: 8 rounds, 35 findings, no must-fix. It holds what the replay reads, no more.
+LONG_LOOP_LEDGER = HARNESS_TESTS / "data" / "long-loop.review_ledger.json"
 _DOC = "docs/x.md"
 _TEMPLATE = "SPHarness/scripts/agent_templates/x.md.j2"
 _PINNING_TEST = "SPHarness/tests/agents/test_x.py"
@@ -4190,13 +4188,13 @@ def test_late_round_without_must_fix_ends_the_loop(led: Ledger, verified: bool) 
         assert _keys(_fu(led)) == ["F-003"]  # D14
 
 
-def test_replay_qs471_ends_at_round_3(led: Ledger) -> None:
-    """AC-1: the QS-471 loop (8 rounds, 35 findings, no ``must-fix``) replayed under the new rules.
+def test_the_replay_of_a_long_loop_ends_at_round_3(led: Ledger) -> None:
+    """A loop that once took 8 rounds, for 35 findings with no ``must-fix``, stops at round 3.
 
     Each recorded round is given back as it was reported — its findings as ``NEW``, with their
     stored grading — and every question is answered with its ``recommended`` option.
     """
-    recorded = json.loads(QS471_LEDGER.read_text(encoding="utf-8"))
+    recorded = json.loads(LONG_LOOP_LEDGER.read_text(encoding="utf-8"))
     assert (len(recorded["rounds"]), len(recorded["findings"])) == (8, 35)
     nxt: dict[str, Any] = {}
     for rnd in recorded["rounds"]:

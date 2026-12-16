@@ -277,13 +277,13 @@ def test_a_notice_is_printed_once(main: Path, fake_claude: FakeClaude, _record_u
     worktree = _worktree(main, 42)
     worktree.mkdir(parents=True)
     _record_ids(_record_under_tmp, "aaaa1111", "bbbb2222")
-    write_notice(main, short_name="ghost sessions")
+    write_notice(main, short_name="print menu")
     first = _launcher().sweep(main)["lines"]
     assert first == [
         "SMP_42 sph-implem a b (bbbb2222) was archived on 2026-12-08 22:02 while its task was running: "
         "the pipeline stopped it and started its removal. To start that phase again: "
         f"python SPHarness/scripts/next_step.py --next-cmd implement-task --work-dir {worktree} --issue 42 "
-        "--title 'ghost sessions' --launch"
+        "--title 'print menu' --launch"
     ]
     assert _launcher().sweep(main)["lines"] == []
 

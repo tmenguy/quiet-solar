@@ -82,8 +82,8 @@ def test_gitignore_ignores_claude_local_settings() -> None:
     patterns = _patterns()
     assert REQUIRED_PATTERN in patterns, (
         f"{REQUIRED_PATTERN!r} missing from .gitignore — the launcher's "
-        f"per-worktree GUI phase pin would be offered for commit "
-        f"(QS-311 AC1). Patterns: {patterns}"
+        f"per-worktree GUI phase pin would be offered for commit. "
+        f"Patterns: {patterns}"
     )
 
 
@@ -114,7 +114,7 @@ def test_gitignore_does_not_ignore_the_whole_claude_directory() -> None:
             f".gitignore contains the over-broad pattern {forbidden!r}. "
             f"`.claude/commands/` and `.claude/settings.json` are tracked; "
             f"only `.claude/settings.local.json*` and the rendered "
-            f"`.claude/agents/*.md` may be ignored (QS-311 AC1 / QS-357)."
+            f"`.claude/agents/*.md` may be ignored."
         )
 
 

@@ -201,7 +201,7 @@ def sample_worktree(sample: Sample) -> Path:
 # QS-498 AC-17 — no test reaches a real session or the real sessions directory
 # --------------------------------------------------------------------------- #
 
-FAKE_CLAUDE_MARK = "QS-498 fake claude"
+FAKE_CLAUDE_MARK = "the fake claude of the harness's tests"
 SESSION_VARIABLES = (
     "CLAUDE_CODE_SESSION_ID",
     "CLAUDE_CODE_BRIDGE_SESSION_ID",

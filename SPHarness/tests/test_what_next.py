@@ -140,7 +140,7 @@ def test_roots_cap_and_in_progress() -> None:
     import what_next  # type: ignore[import-not-found]
 
     assert what_next.ROOTS_CAP == 5
-    parent = {"number": 467, "title": "Native links"}
+    parent = {"number": 467, "title": "Recipe search"}
     issues = [_issue(n, created=f"2026-11-{n:02d}T00:00:00Z") for n in range(1, 10)]
     issues.append(_issue(30, created="2026-11-30T00:00:00Z", parent=parent))
 
@@ -303,10 +303,10 @@ HEADER = "| # | Issue | Type | Parent | Why now |\n|---|---|---|---|---|"
 def test_table_format() -> None:
     import what_next  # type: ignore[import-not-found]
 
-    parent = {"number": 467, "title": "Native links | order"}
+    parent = {"number": 467, "title": "Recipe search | order"}
     issues = [
         _issue(
-            471, title="Follow-ups | linked", parent=parent, blockers=[_blocker(470, closed="2026-12-08T09:00:00Z")]
+            471, title="Shopping list | printed", parent=parent, blockers=[_blocker(470, closed="2026-12-08T09:00:00Z")]
         ),
         _issue(
             480,
@@ -314,7 +314,7 @@ def test_table_format() -> None:
             blockers=[_blocker(479, closed="2026-12-07T00:00:00Z"), _blocker(478, reason="not_planned")],
         ),
         _issue(482, labels=["target:product"], created="2026-12-06T00:00:00Z", parent={"number": 475, "title": "P"}),
-        _issue(466, title="Sessions", created="2026-12-03T00:00:00Z"),
+        _issue(466, title="Week menu", created="2026-12-03T00:00:00Z"),
     ]
     result = _rank(issues, in_progress={466})
 
@@ -323,13 +323,13 @@ def test_table_format() -> None:
     assert table == (
         "### Unblocked\n"
         f"{HEADER}\n"
-        "| #471 | Follow-ups \\| linked | feature · factory | #467 Native links \\| order | unblocked by #470 on 2026-12-08 |\n"
+        "| #471 | Shopping list \\| printed | feature · factory | #467 Recipe search \\| order | unblocked by #470 on 2026-12-08 |\n"
         "| #480 | Issue 480 | bug · product | — | unblocked by #479 on 2026-12-07 · ⚠ blocker #478 closed as not planned |\n"
         "\n"
         "### Roots\n"
         f"{HEADER}\n"
         "| #482 | Issue 482 | ? | #475 P | free follow-up, filed 2026-12-06 |\n"
-        "| #466 | Sessions | feature · factory | — | filed 2026-12-03 · 🔧 in progress (branch SMP_466) |"
+        "| #466 | Week menu | feature · factory | — | filed 2026-12-03 · 🔧 in progress (branch SMP_466) |"
     )
     # entry.why is the "Why now" cell, unescaped.
     for entry in result["unblocked"] + result["roots"]:

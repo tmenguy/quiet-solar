@@ -91,7 +91,7 @@ def test_every_name_is_built_from_the_prefix() -> None:
     assert names.plan_review_path(519) == "docs/stories/SMP-519.plan-review.md"
     assert names.review_dir(519) == ".sph/review/SMP-519"
     assert names.subject(519, "a title") == "SMP-519: a title"
-    assert names.session_name(519, "sph-plan", "split names") == "SMP_519 sph-plan split names"
+    assert names.session_name(519, "sph-plan", "week menu") == "SMP_519 sph-plan week menu"
     assert names.sessions_record(519) == "SMP_519.json"
     assert names.slice_opening(2, 519) == "Slice 2 of SMP-519"
     assert names.followup_opening(519) == "Follow-up of SMP-519"
@@ -202,7 +202,7 @@ def test_a_name_that_is_not_a_task_gives_none(name: str) -> None:
 @pytest.mark.parametrize(
     ("name", "parsed"),
     [
-        ("SMP_466 sph-plan launch agents", (466, "sph-plan")),
+        ("SMP_466 sph-plan import recipes", (466, "sph-plan")),
         ("SMP_466 sph-implem", (466, "sph-implem")),
         ("SMP_466 sph-implem ", (466, "sph-implem")),
         ("SMP_466 sph-implem anything at all — here", (466, "sph-implem")),
