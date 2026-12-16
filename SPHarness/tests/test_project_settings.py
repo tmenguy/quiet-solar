@@ -1,9 +1,8 @@
-"""Tests for ``SPHarness/scripts/project_settings.py`` (QS-514): the project's settings, ``.sph/settings.json``.
+"""Tests for ``SPHarness/scripts/project_settings.py``: the project's settings, ``.sph/settings.json``.
 
 The settings are read in a temporary main checkout. The git calls of
 ``unignored_problem`` run in ``git_main`` (``SPHarness/tests/conftest.py``), under an
-isolated git configuration: the developer's global excludes are never read
-(finding F11 of QS-311).
+isolated git configuration: the developer's global excludes are never read.
 """
 
 from __future__ import annotations
@@ -35,7 +34,7 @@ def main(tmp_path: Path) -> Path:
 
 
 # --------------------------------------------------------------------------- #
-# AC-1 — the shipped file keeps today's directory: test_project_settings_project.py
+# The shipped file keeps today's directory: test_project_settings_project.py
 # --------------------------------------------------------------------------- #
 
 
@@ -60,7 +59,7 @@ def test_the_default_reads_no_file(main: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# AC-2 — the forms of the value
+# The forms of the value
 # --------------------------------------------------------------------------- #
 
 
@@ -87,7 +86,7 @@ def test_worktrees_dir_forms(main: Path, monkeypatch: pytest.MonkeyPatch, value:
 
 
 # --------------------------------------------------------------------------- #
-# AC-3 — the local file over the tracked one
+# The local file over the tracked one
 # --------------------------------------------------------------------------- #
 
 
@@ -112,7 +111,7 @@ def test_a_local_file_without_the_key_keeps_the_tracked_value(main: Path) -> Non
 
 
 # --------------------------------------------------------------------------- #
-# AC-4 — a bad file is an error that names it
+# A bad file is an error that names it
 # --------------------------------------------------------------------------- #
 
 
@@ -130,7 +129,7 @@ def test_a_local_file_without_the_key_keeps_the_tracked_value(main: Path) -> Non
         ({"worktrees_dir": ["/a"]}, "worktrees_dir"),
         ({"worktrees_dir": "/a\u0000b"}, "worktrees_dir"),
         ({"worktrees_dir": "/a\ud800b"}, "worktrees_dir"),
-        ({"worktrees_dir": "/a\udc80b"}, "worktrees_dir"),  # review F-025: surrogateescape's range too
+        ({"worktrees_dir": "/a\udc80b"}, "worktrees_dir"),  # surrogateescape's range too
         ("[" * 1_000_000 + "]" * 1_000_000, "JSON"),  # RecursionError in json.loads
     ],
 )
@@ -161,7 +160,7 @@ def test_a_byte_order_mark_is_read(main: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# AC-8 — a directory inside the main checkout
+# A directory inside the main checkout
 # --------------------------------------------------------------------------- #
 
 
@@ -192,7 +191,7 @@ def test_directory_inside_the_repository(git_main: Path, tmp_path: Path) -> None
 
 
 def test_a_directory_whose_name_starts_with_a_dash(git_main: Path) -> None:
-    """F-001: the path is given to git after ``--``, never read as an option."""
+    """The path is given to git after ``--``, never read as an option."""
     ps = _ps()
     problem = ps.unignored_problem(git_main, git_main / "-wt", SAMPLE_NAMES.branch(0))
     assert problem is not None and "/-wt/" in problem
@@ -201,7 +200,7 @@ def test_a_directory_whose_name_starts_with_a_dash(git_main: Path) -> None:
 
 
 def test_a_directory_whose_name_starts_with_a_colon(git_main: Path) -> None:
-    """F-024: ``:wt`` is not read as pathspec magic (which would check ``wt``)."""
+    """``:wt`` is not read as pathspec magic (which would check ``wt``)."""
     ps = _ps()
     (git_main / ".gitignore").write_text("/wt/\n")
     problem = ps.unignored_problem(git_main, git_main / ":wt", SAMPLE_NAMES.branch(0))
@@ -210,7 +209,7 @@ def test_a_directory_whose_name_starts_with_a_colon(git_main: Path) -> None:
 
 
 def test_the_probe_is_the_name_git_is_asked_about(git_main: Path) -> None:
-    """QS-519 D7: the worktree name tested is the caller's, so a rule for another prefix is read right."""
+    """The worktree name tested is the caller's, so a rule for another prefix is read right."""
     ps = _ps()
     (git_main / ".gitignore").write_text("/wt/ZZ_*\n")
     assert ps.unignored_problem(git_main, git_main / "wt", "ZZ_0") is None
@@ -219,7 +218,7 @@ def test_the_probe_is_the_name_git_is_asked_about(git_main: Path) -> None:
 
 @pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root writes anywhere")
 def test_a_directory_that_cannot_be_created(tmp_path: Path) -> None:
-    """F-023: the deepest existing ancestor must be a writable directory."""
+    """The deepest existing ancestor must be a writable directory."""
     ps = _ps()
     assert ps.uncreatable_problem(tmp_path / "a" / "b") is None
     assert ps.uncreatable_problem(tmp_path) is None
@@ -227,7 +226,7 @@ def test_a_directory_that_cannot_be_created(tmp_path: Path) -> None:
     blocker.write_text("x")
     problem = ps.uncreatable_problem(blocker / "wt")
     assert problem is not None and str(blocker) in problem
-    dangling = tmp_path / "link"  # review round 3: a link to an unmounted volume
+    dangling = tmp_path / "link"  # a link to an unmounted volume
     dangling.symlink_to(tmp_path / "nowhere" / "wt")
     problem = ps.uncreatable_problem(dangling / "repo")
     assert problem is not None and str(dangling) in problem
@@ -242,14 +241,14 @@ def test_a_directory_that_cannot_be_created(tmp_path: Path) -> None:
 
 
 def test_a_name_too_long_cannot_be_looked_at(tmp_path: Path) -> None:
-    """QS-518 AC-4: a path lstat cannot look at (a component over 255 bytes) is reported, not taken as missing."""
+    """A path lstat cannot look at (a component over 255 bytes) is reported, not taken as missing."""
     directory = tmp_path / ("x" * 256) / "wt"
     problem = _ps().uncreatable_problem(directory)
     assert problem is not None and f"{directory} cannot be looked at (" in problem
 
 
 def test_a_name_too_long_below_a_missing_directory(tmp_path: Path) -> None:
-    """QS-518 review F-001: lstat stops at the first missing directory, so a too-long name below it is caught by
+    """``lstat`` stops at the first missing directory, so a too-long name below it is caught by
     its length against the filesystem's limit."""
     long = "x" * 256
     for directory in (tmp_path / "missing" / long / "wt", tmp_path / "missing" / long):
@@ -259,7 +258,7 @@ def test_a_name_too_long_below_a_missing_directory(tmp_path: Path) -> None:
 
 
 def test_a_name_limit_the_filesystem_does_not_give(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """QS-518 review F-001: with no limit known, the names are not checked; lstat alone decides."""
+    """With no limit known, the names are not checked; lstat alone decides."""
     ps = _ps()
 
     def no_limit(_path: str, _name: str) -> int:
@@ -279,7 +278,7 @@ def _case_insensitive(path: Path) -> bool:
 
 
 def test_paths_written_in_another_case(git_main: Path) -> None:
-    """F-004: on a case-insensitive volume (macOS), the checks compare the directories, not their spelling."""
+    """On a case-insensitive volume (macOS), the checks compare the directories, not their spelling."""
     if not _case_insensitive(git_main.parent):
         pytest.skip("the volume is case-sensitive")
     ps = _ps()
@@ -331,7 +330,7 @@ def test_a_check_git_cannot_answer_says_it_failed(main: Path, monkeypatch: pytes
 
 
 # --------------------------------------------------------------------------- #
-# QS-521 AC-2 — the project's prefix, from the tracked file
+# The project's prefix, from the tracked file
 # --------------------------------------------------------------------------- #
 
 GOOD_PREFIXES = ["SMP", "zz9", "A", "Ab" + "c" * 14, "x1Y2"]
@@ -357,7 +356,7 @@ BAD_PREFIXES: list[Any] = [
 
 @pytest.mark.parametrize("content", [None, {"worktrees_dir": "../wt"}])
 def test_a_missing_prefix_is_an_error(main: Path, content: Any) -> None:
-    """QS-620 AC-5: no file, or no key in it."""
+    """No file, or no key in it."""
     ps = _ps()
     if content is not None:
         write_settings(main, content)
@@ -431,7 +430,7 @@ def test_the_prefix_runs_no_git_command(main: Path, monkeypatch: pytest.MonkeyPa
 
 
 # --------------------------------------------------------------------------- #
-# QS-521 AC-3 — the key is refused in the local file
+# The key is refused in the local file
 # --------------------------------------------------------------------------- #
 
 
@@ -495,7 +494,7 @@ def test_load_neither_checks_nor_refuses_the_prefix(main: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# <prefix>-545 AC-5 — the project's terms, from the tracked file
+# The project's terms, from the tracked file
 # --------------------------------------------------------------------------- #
 
 
@@ -583,7 +582,7 @@ _OUTSIDE_THE_RULE = [
 
 @pytest.mark.parametrize("term", _OUTSIDE_THE_RULE)
 def test_a_refused_term_is_named(main: Path, term: str) -> None:
-    """Review F-012, F-017, F-020, F-021, F-022 of QS-545: one rule, the error names the term and the file."""
+    """One rule; the error names the term and the file."""
     ps = _ps()
     path = write_settings(main, {"project_terms": ["acme", term]})
     with pytest.raises(ps.SettingsError) as exc:
@@ -597,7 +596,7 @@ def test_a_refused_term_is_named(main: Path, term: str) -> None:
 @pytest.mark.real_task_names
 @pytest.mark.parametrize(("term", "held"), [("zz", "zz"), ("ZZ_SESSIONS_DIR", "ZZ"), ("big zz-17", "zz")])
 def test_a_term_holding_the_explicit_prefix_is_refused(main: Path, term: str, held: str) -> None:
-    """Review F-007: the error names the term, the prefix it holds, and the file."""
+    """The error names the term, the prefix it holds, and the file."""
     import task_names  # type: ignore[import-not-found]
 
     ps = _ps()
@@ -628,7 +627,7 @@ def test_the_terms_in_the_local_file_name_it(main: Path, value: Any) -> None:
 
 
 def test_read_object_reads_a_json_object(tmp_path: Path) -> None:
-    """Review F-004: the one reader of a JSON-object file; a missing file holds nothing."""
+    """The one reader of a JSON-object file; a missing file holds nothing."""
     ps = _ps()
     path = tmp_path / "x.json"
     assert ps._read_object(path) == {}
@@ -637,7 +636,7 @@ def test_read_object_reads_a_json_object(tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# QS-521 — the lookup of the main checkout moved here
+# The lookup of the main checkout moved here
 # --------------------------------------------------------------------------- #
 
 
@@ -659,7 +658,7 @@ def test_directory_not_found_is_a_settings_error() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# QS-540 AC-6 — the setting base_branch
+# The setting base_branch
 # --------------------------------------------------------------------------- #
 
 
@@ -788,7 +787,7 @@ def test_an_unusable_tracked_file_stops_the_base(main: Path, content: Any) -> No
 
 @pytest.mark.parametrize("value", ["a\0b", "\ud800", "\udc80"])
 def test_what_git_cannot_take_is_refused_without_git(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
-    """Review F-002: a NUL or a lone surrogate is refused before git runs, never a traceback."""
+    """A NUL or a lone surrogate is refused before git runs, never a traceback."""
 
     def refuse(*args: Any, **kwargs: Any) -> Any:
         raise AssertionError(f"unexpected command {args}")
@@ -798,7 +797,7 @@ def test_what_git_cannot_take_is_refused_without_git(monkeypatch: pytest.MonkeyP
 
 
 def test_an_extra_check_names_the_tracked_file(main: Path) -> None:
-    """Review F-005: the caller's own check runs on the tracked value, its error names the tracked file."""
+    """The caller's own check runs on the tracked value, its error names the tracked file."""
     ps = _ps()
     path = write_settings(main, {"base_branch": "SMP_12"})
     with pytest.raises(ps.SettingsError) as exc:
@@ -815,7 +814,7 @@ def test_the_extra_check_is_not_run_on_the_default(main: Path) -> None:
     "value", ["FETCH_HEAD", "ORIG_HEAD", "MERGE_HEAD", "CHERRY_PICK_HEAD", "head", "Head", "fetch_head"]
 )
 def test_names_git_reads_as_special_refs_are_refused(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
-    """Review F-030: HEAD in any case (a case-insensitive filesystem opens .git/HEAD) and every *_HEAD pseudo-ref,
+    """HEAD in any case (a case-insensitive filesystem opens .git/HEAD) and every *_HEAD pseudo-ref,
     refused by name, before git runs."""
 
     def refuse(*args: Any, **kwargs: Any) -> Any:
@@ -832,7 +831,7 @@ def test_names_that_only_hold_head_stay_valid(value: str) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# QS-616 — the settings the bricks replaced
+# The settings the bricks replaced
 # --------------------------------------------------------------------------- #
 
 
@@ -848,7 +847,7 @@ def test_a_file_that_still_holds_a_replaced_key_is_accepted(main: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# QS-620 AC-2 — the project's paths, from the tracked file
+# The project's paths, from the tracked file
 # --------------------------------------------------------------------------- #
 
 

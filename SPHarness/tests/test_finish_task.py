@@ -38,7 +38,7 @@ PR_URL = "https://github.com/acme/sample/pull/7"
 KEYS = {"status", "message", "done", "run", "question", "answers", "failed", "pr", "pr_url", "close_session"}
 
 # What the main checkout's own scripts are replaced by: they record their call. The verify stub stands for the
-# project's after-merge step (QS-580): two lines and a blank one, nothing (`.gate-silent`), or a failure
+# project's after-merge step: two lines and a blank one, nothing (`.gate-silent`), or a failure
 # (`.gate-fails`).
 AFTER_MERGE_LINE = "Testmon baseline of main: copied from the worktree (main's tree is the worktree's)."
 FAILED_LINE = "Warning: the testmon baseline of main was not refreshed: the seed did not start (no such interpreter)."
@@ -164,7 +164,7 @@ def make_world(
     if base != SAMPLE_BASE:
         world.git("push", "-q", "origin", f"{SAMPLE_BASE}:{base}")
         world.git("fetch", "-q", "origin")
-    write_harness_python(world.main)  # QS-589: the main checkout's harness environment
+    write_harness_python(world.main)  # the main checkout's harness environment
     world.git("worktree", "add", "-q", "-b", branch, str(world.work), f"origin/{base}")
     world.commit("feature.txt")
     world.git("push", "-q", "-u", "origin", branch, cwd=world.work)
@@ -207,7 +207,7 @@ class FakeGh:
         self.refuse: set[str] = set()  # gh reads answered with a failure: list, view
         self.fail_git: tuple[str, ...] | None = None  # a git command (its words after -C <dir>) that fails
         self.issues = FakeGitHub()
-        # QS-540: the PR's base, the task's issue, the repository's labels and default branch.
+        # The PR's base, the task's issue, the repository's labels and default branch.
         self.base = world.base
         self.issue_state = "OPEN"
         self.issue_labels: list[str] = ["kind:feature", "target:factory"]
@@ -357,7 +357,7 @@ class Env:
     clock: Clock
     wall: dict[str, float]
     module: Any
-    # QS-466: ``claude rm`` is faked: the ids it was given, and its answer per id (``None`` = removed).
+    # ``claude rm`` is faked: the ids it was given, and its answer per id (``None`` = removed).
     removed: list[str] = field(default_factory=list)
     rm_errors: dict[str, str] = field(default_factory=dict)
     real_remove_session: Callable[[str], str | None] | None = None
@@ -392,9 +392,9 @@ def make_env(world: World, monkeypatch: pytest.MonkeyPatch) -> Env:
         module=finish_task,
         real_remove_session=finish_task.claude_launcher.remove_session,
     )
-    # QS-466: no test removes a real session, and none runs as the session that runs the tests.
+    # No test removes a real session, and none runs as the session that runs the tests.
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
-    # QS-498: the records and the guard's files stay inside the throwaway repository's directory.
+    # The records and the guard's files stay inside the throwaway repository's directory.
     monkeypatch.setenv("SPH_SESSIONS_DIR", str(world.root / "sph-sessions"))
 
     def remove_session(session: str, timeout: int = 0) -> str | None:
@@ -459,7 +459,7 @@ def test_green_pr_is_merged_and_everything_follows(env: Env, capsys) -> None:
 
 
 def test_github_is_asked_each_fact_once(env: Env, capsys) -> None:
-    """The merge is into the setting base: the files the release hint reads are asked once (QS-579 D3)."""
+    """The merge is into the setting base: the files the release hint reads are asked once."""
     finish(env, capsys)
     assert [cmd[1:3] for cmd in env.gh.gh] == [
         ["pr", "list"],
@@ -501,7 +501,7 @@ def test_the_work_dir_may_be_a_subdirectory_or_the_current_directory(env: Env, c
 
 
 def test_the_after_merge_step_runs_in_main_with_the_worktree(env: Env, capsys) -> None:
-    """QS-580 AC-10: main's own ``verify.py --after-merge <worktree>``, run in main; its last non-empty line only."""
+    """Main's own ``verify.py --after-merge <worktree>``, run in main; its last non-empty line only."""
     out = finish(env, capsys)
     assert out["status"] == "done"
     assert env.world.gate_calls() == [["--after-merge", str(env.world.work)]]
@@ -552,7 +552,7 @@ def test_a_main_checkout_on_another_branch_is_left_alone(env: Env, capsys) -> No
 
 
 def test_the_render_and_the_step_run_on_the_main_checkouts_harness_interpreter(env: Env, capsys) -> None:
-    """QS-589 AC-7: the runner accepts no other interpreter for a script; both ran."""
+    """The runner accepts no other interpreter for a script; both ran."""
     out = finish(env, capsys)
     assert out["status"] == "done"
     assert "Agents rendered on main." in out["done"]
@@ -560,7 +560,7 @@ def test_the_render_and_the_step_run_on_the_main_checkouts_harness_interpreter(e
 
 
 def test_without_the_harness_environment_each_step_is_a_warning(env: Env, capsys) -> None:
-    """QS-589 AC-7: the render and the after-merge step are skipped, each with the message; the finish goes on."""
+    """The render and the after-merge step are skipped, each with the message; the finish goes on."""
     (env.world.main / ".sph" / "venv" / "bin" / "python").unlink()
     out = finish(env, capsys)
     assert out["status"] == "done"
@@ -606,7 +606,7 @@ def test_unreadable_issues_do_not_stop_the_clean_up(env: Env, capsys) -> None:
 
 @pytest.fixture
 def release_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
-    """A task whose PR goes to the sample's base, the setting ``base_branch`` (QS-579 D3)."""
+    """A task whose PR goes to the sample's base, the setting ``base_branch``."""
     return make_env(make_world(tmp_path, monkeypatch, base=SAMPLE_BASE), monkeypatch)
 
 
@@ -616,7 +616,7 @@ def release_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
         ([f"{SAMPLE_PRODUCT}/core/load.py", "SPHarness/scripts/x.py"], True),
         ([f"{SAMPLE_PRODUCT}/core/load.py"], True),
         ([f"{SAMPLE_TESTS}/test_load.py", "docs/product/glossary.md", f"{SAMPLE_PRODUCT}/core/load.py"], True),
-        # QS-612: the product's tests and docs ship in no release.
+        # The product's tests and docs ship in no release.
         ([f"{SAMPLE_TESTS}/test_load.py"], False),
         (["docs/product/glossary.md"], False),
         (["SPHarness/scripts/x.py", "SPHarness/docs/rules.md"], False),
@@ -626,9 +626,9 @@ def release_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
 def test_release_is_suggested_when_product_code_was_merged(
     release_env: Env, capsys, files: list[str], hint: bool
 ) -> None:
-    """AC-9: a merge into the setting base of a path ``targets.Classes`` calls shipped (QS-612 AC-6).
+    """A merge into the setting base of a path ``targets.Classes`` calls shipped.
 
-    The fake refuses ``gh pr diff``, as GitHub does above 20,000 lines (QS-608 D5).
+    The fake refuses ``gh pr diff``, as GitHub does above 20,000 lines.
     """
     release_env.gh.files = files
     out = finish(release_env, capsys)
@@ -637,7 +637,7 @@ def test_release_is_suggested_when_product_code_was_merged(
 
 
 def test_release_is_suggested_for_a_product_file_on_the_second_page(release_env: Env, capsys) -> None:
-    """QS-608 AC-2: GitHub gives the list of files page by page."""
+    """GitHub gives the list of files page by page."""
     factory = [f"SPHarness/scripts/{n}.py" for n in range(release_env.gh.page)]
     release_env.gh.files = [*factory, f"{SAMPLE_PRODUCT}/core/load.py"]
     assert "/sph-release" in finish(release_env, capsys)["message"]
@@ -647,7 +647,7 @@ def test_release_is_suggested_for_a_product_file_on_the_second_page(release_env:
 def test_the_release_is_told_by_the_paths_of_the_main_checkout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
-    """QS-620 AC-3: the worktree, whose own setting differs, is about to go. The main checkout is on another branch,
+    """The worktree, whose own setting differs, is about to go. The main checkout is on another branch,
     so that the merge does not bring it the worktree's setting."""
     world = make_world(tmp_path, monkeypatch, settings={"paths": {"shipped": ["lib/"]}})
     world.git("checkout", "-q", "-b", "elsewhere")
@@ -661,7 +661,7 @@ def test_the_release_is_told_by_the_paths_of_the_main_checkout(
 
 @pytest.mark.real_paths
 def test_paths_that_cannot_be_used_suggest_no_release(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
-    """QS-620 AC-2: the merge is done by then: no release is suggested, a warning says why."""
+    """The merge is done by then: no release is suggested, a warning says why."""
     settings = {key: value for key, value in SAMPLE_SETTINGS.items() if key != "paths"}
     world = make_world(tmp_path, monkeypatch, settings_text=json.dumps(settings))
     env = make_env(world, monkeypatch)
@@ -998,7 +998,7 @@ def test_an_unexpected_exception_is_an_error_object(env: Env, capsys, monkeypatc
 
 
 # --------------------------------------------------------------------------- #
-# QS-466 — the sessions the pipeline started are removed when the task is done
+# The sessions the pipeline started are removed when the task is done
 # --------------------------------------------------------------------------- #
 
 PLAN = {"phase": "create-plan", "id": "aaaa1111", "session_id": "aaaa1111-full", "title": "SMP_42 sph-plan a b"}
@@ -1026,7 +1026,7 @@ def _ready_for(env: Env, path_name: str) -> tuple[str, ...]:
 
 @pytest.mark.parametrize("path_name", ["merge", "keep-worktree", "abandon"])
 def test_done_removes_the_task_sessions(env: Env, capsys, path_name: str) -> None:
-    """AC-12: every recorded session is removed, named in ``done`` and ``message``; the record is deleted."""
+    """Every recorded session is removed, named in ``done`` and ``message``; the record is deleted."""
     record = _record_sessions(env, PLAN, IMPLEM)
     out = finish(env, capsys, *_ready_for(env, path_name))
     assert out["status"] == "done"
@@ -1040,7 +1040,7 @@ def test_done_removes_the_task_sessions(env: Env, capsys, path_name: str) -> Non
 
 @pytest.mark.parametrize("state", ["waiting", "question", "blocked", "error"])
 def test_an_unfinished_run_removes_no_session(env: Env, capsys, monkeypatch, state: str) -> None:
-    """QS-614 AC-5: nor does it close the session it runs in."""
+    """It does not close the session it runs in either."""
     record = _record_sessions(env, PLAN, IMPLEM)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bbbb2222-full")
     if state == "waiting":
@@ -1064,7 +1064,7 @@ STAYS_LISTED = "stays listed"
 
 @pytest.mark.parametrize("path_name", ["merge", "abandon"])
 def test_the_own_session_is_left_to_close_itself(env: Env, capsys, monkeypatch, path_name: str) -> None:
-    """AC-13, QS-614 AC-4: the session this run is in is kept, and ``close_session`` removes it, for a merge and for
+    """The session this run is in is kept, and ``close_session`` removes it, for a merge and for
     an abandoned task."""
     record = _record_sessions(env, PLAN, IMPLEM)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bbbb2222-full")
@@ -1086,7 +1086,7 @@ def test_without_an_own_session_everything_is_removed(env: Env, capsys, monkeypa
 
 
 def test_a_session_already_gone_is_fine(env: Env, capsys, monkeypatch) -> None:
-    """AC-14: the real ``remove_session``, a ``claude rm`` that answers ``No session matching``: no warning."""
+    """The real ``remove_session``, a ``claude rm`` that answers ``No session matching``: no warning."""
     claude_launcher = env.module.claude_launcher
     _record_sessions(env, PLAN)
     monkeypatch.setattr(claude_launcher, "remove_session", env.real_remove_session)
@@ -1145,7 +1145,7 @@ def test_no_record_removes_nothing(env: Env, capsys) -> None:
 
 @pytest.mark.parametrize("content", ["{truncated", '{"short_name": "a b", "sessions": [{"phase": "create-plan"}]}'])
 def test_an_unusable_record_is_kept_with_a_warning(env: Env, capsys, content: str) -> None:
-    """F-003: a record that cannot be used is not deleted, and ``done`` says how to find its sessions."""
+    """A record that cannot be used is not deleted, and ``done`` says how to find its sessions."""
     record = _record_sessions(env, PLAN)
     record.write_text(content, encoding="utf-8")
     out = finish(env, capsys)
@@ -1159,7 +1159,7 @@ def test_an_unusable_record_is_kept_with_a_warning(env: Env, capsys, content: st
 
 
 def test_the_sessions_are_removed_in_parallel(env: Env, capsys, monkeypatch) -> None:
-    """F-009: the removals run at the same time, so a slow ``claude rm`` does not add up per session."""
+    """The removals run at the same time, so a slow ``claude rm`` does not add up per session."""
     import threading
 
     _record_sessions(env, PLAN, IMPLEM)
@@ -1179,7 +1179,7 @@ def test_the_sessions_are_removed_in_parallel(env: Env, capsys, monkeypatch) -> 
 
 
 # --------------------------------------------------------------------------- #
-# QS-498 — a finish that is done sweeps the sessions whose worktree is gone
+# A finish that is done sweeps the sessions whose worktree is gone
 # --------------------------------------------------------------------------- #
 
 BY_HAND = "dddd4444"
@@ -1193,7 +1193,7 @@ def _listed_by_hand(env: Env, fake_claude: FakeClaude) -> None:
 
 @pytest.mark.parametrize("path_name", ["merge", "abandon"])
 def test_a_done_finish_sweeps_the_sessions_left(env: Env, capsys, fake_claude: FakeClaude, path_name: str) -> None:
-    """AC-9: the worktree removed, a session of the task started by hand is removed after the recorded ones."""
+    """The worktree removed, a session of the task started by hand is removed after the recorded ones."""
     _record_sessions(env, PLAN)
     _listed_by_hand(env, fake_claude)
     out = finish(env, capsys, *_ready_for(env, path_name))
@@ -1216,7 +1216,7 @@ def test_the_finish_never_sweeps_its_own_session(
 
 
 def test_a_kept_worktree_keeps_its_sessions(env: Env, capsys, fake_claude: FakeClaude) -> None:
-    """AC-9: with ``--keep-worktree`` the sweep runs and removes nothing of this task."""
+    """With ``--keep-worktree`` the sweep runs and removes nothing of this task."""
     _listed_by_hand(env, fake_claude)
     out = finish(env, capsys, *_ready_for(env, "keep-worktree"))
     assert out["status"] == "done"
@@ -1240,13 +1240,13 @@ def test_no_sweep_before_the_finish_is_done(env: Env, capsys, fake_claude: FakeC
 
 
 def test_the_finish_forgets_the_guard_states(env: Env, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
-    """C9: the guard state of every recorded session is deleted, the own session's included."""
+    """The guard state of every recorded session is deleted, the own session's included."""
     from launchers import sessions  # type: ignore[import-not-found]
 
     directory = _record_sessions(env, PLAN, IMPLEM).parent
     for entry in (PLAN, IMPLEM):
         sessions.write_guard_state(directory, entry["id"], "connected")
-        assert sessions.write_cleared_session(directory, entry["id"], f"{entry['id']}-cleared")  # QS-510 C2
+        assert sessions.write_cleared_session(directory, entry["id"], f"{entry['id']}-cleared")
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bbbb2222-full")
     out = finish(env, capsys)
     assert out["close_session"] == "claude rm bbbb2222"
@@ -1256,7 +1256,7 @@ def test_the_finish_forgets_the_guard_states(env: Env, capsys, monkeypatch: pyte
 
 
 def test_a_sweep_that_cannot_list_does_not_fail_the_finish(env: Env, fake_claude: FakeClaude, capsys) -> None:
-    """AC-10: the finish is ``done`` all the same; the listing is a ``warning:`` on stderr."""
+    """The finish is ``done`` all the same; the listing is a ``warning:`` on stderr."""
     _record_sessions(env, PLAN)
     fake_claude.agents("{not json")
     rc = env.module.main(["--work-dir", str(env.world.work)])
@@ -1270,7 +1270,7 @@ def test_a_sweep_that_cannot_list_does_not_fail_the_finish(env: Env, fake_claude
 
 
 def test_a_cleared_session_is_still_the_own_one(env: Env, capsys, monkeypatch) -> None:
-    """F-017: run from a session whose id changed with /clear, the finish keeps it, for ``close_session``."""
+    """Run from a session whose id changed with /clear, the finish keeps it, for ``close_session``."""
     _record_sessions(env, PLAN, IMPLEM)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "8106c72e-de71-482b-b6ff-f23244229314")
     monkeypatch.setenv("CLAUDE_JOB_DIR", "/Users/x/.claude/jobs/bbbb2222")
@@ -1282,7 +1282,7 @@ def test_a_cleared_session_is_still_the_own_one(env: Env, capsys, monkeypatch) -
 def test_the_finish_never_sweeps_its_own_cleared_session(
     env: Env, capsys, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """QS-510 AC-5 (review R1-1, D5): a /clear'ed session listed with its worktree gone is kept, not swept."""
+    """A /clear'ed session listed with its worktree gone is kept, not swept."""
     from launchers import sessions  # type: ignore[import-not-found]
 
     directory = _record_sessions(env, PLAN, IMPLEM).parent
@@ -1299,7 +1299,7 @@ def test_the_finish_never_sweeps_its_own_cleared_session(
 
 
 # --------------------------------------------------------------------------- #
-# QS-614 — a clean finish closes its session; one with something to act on leaves it open
+# A clean finish closes its session; one with something to act on leaves it open
 # --------------------------------------------------------------------------- #
 
 
@@ -1324,7 +1324,7 @@ def _archived_session(env: Env, *, over: bool) -> None:
 def test_what_the_report_names_next_does_not_keep_the_session(
     release_env: Env, capsys, monkeypatch, readable: bool
 ) -> None:
-    """AC-4: the unblocked issues, read or not, the release and a notice without a command are no reason to stay."""
+    """The unblocked issues, read or not, the release and a notice without a command are no reason to stay."""
     env = release_env
     _in_own_session(env, monkeypatch)
     _archived_session(env, over=True)
@@ -1342,7 +1342,7 @@ def test_what_the_report_names_next_does_not_keep_the_session(
 
 @pytest.mark.parametrize("path_name", ["merge", "abandon"])
 def test_a_warning_keeps_the_session(env: Env, capsys, monkeypatch, path_name: str) -> None:
-    """AC-5: a warning of the report is something to act on."""
+    """A warning of the report is something to act on."""
     _in_own_session(env, monkeypatch)
     env.rm_errors["aaaa1111"] = "claude was not found"
     out = finish(env, capsys, *_ready_for(env, path_name))
@@ -1355,7 +1355,7 @@ def test_a_warning_keeps_the_session(env: Env, capsys, monkeypatch, path_name: s
 def test_a_warning_of_the_sweep_keeps_the_session(
     env: Env, capsys, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """AC-5: the verdict is taken after the sweep."""
+    """The verdict is taken after the sweep."""
     _in_own_session(env, monkeypatch)
     _listed_by_hand(env, fake_claude)
     env.rm_errors[BY_HAND] = "claude was not found"
@@ -1365,7 +1365,7 @@ def test_a_warning_of_the_sweep_keeps_the_session(
 
 
 def test_a_notice_with_a_command_keeps_the_session(env: Env, capsys, monkeypatch) -> None:
-    """AC-5: the pipeline shows the notice once: its command would go with the session."""
+    """The pipeline shows the notice once: its command would go with the session."""
     _in_own_session(env, monkeypatch)
     _archived_session(env, over=False)
     out = finish(env, capsys)
@@ -1376,7 +1376,7 @@ def test_a_notice_with_a_command_keeps_the_session(env: Env, capsys, monkeypatch
 
 
 def test_a_kept_worktree_without_an_own_session_says_nothing_of_it(env: Env, capsys) -> None:
-    """AC-5: the "stays listed" line is for a recorded session only."""
+    """The "stays listed" line is for a recorded session only."""
     _record_sessions(env, PLAN, IMPLEM)
     out = finish(env, capsys, *_ready_for(env, "keep-worktree"))
     assert out["status"] == "done"
@@ -1387,7 +1387,7 @@ def test_a_kept_worktree_without_an_own_session_says_nothing_of_it(env: Env, cap
 def test_a_session_left_open_goes_with_the_next_sweep(
     env: Env, capsys, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """AC-6: its worktree is gone, so the sweep of a setup, a hand-off or another finish removes it."""
+    """Its worktree is gone, so the sweep of a setup, a hand-off or another finish removes it."""
     _in_own_session(env, monkeypatch)
     env.rm_errors["aaaa1111"] = "claude was not found"
     entry = {"id": "bbbb2222", "kind": "background", "name": IMPLEM["title"], "cwd": str(env.world.work)}
@@ -1401,7 +1401,7 @@ def test_a_session_left_open_goes_with_the_next_sweep(
 
 
 # --------------------------------------------------------------------------- #
-# QS-521 AC-13 — another prefix, and the order of the clean-up (D15)
+# Another prefix, and the order of the clean-up
 # --------------------------------------------------------------------------- #
 
 ZZ_PLAN = {"phase": "create-plan", "id": "aaaa1111", "session_id": "aaaa1111-full", "title": "ZZ_7 sph-plan a b"}
@@ -1551,7 +1551,7 @@ def test_keep_worktree_removes_the_sessions_and_deletes_the_record(zz_env: Env, 
     assert env.removed == ["aaaa1111"]
     assert env.world.work.is_dir()
     assert not record.exists()
-    # QS-614: a kept worktree keeps the session, and the report says how to remove it.
+    # A kept worktree keeps the session, and the report says how to remove it.
     assert out["close_session"] is None
     assert out["message"].endswith("\n\nThis session stays listed until you remove it: claude rm bbbb2222.")
 
@@ -1587,7 +1587,7 @@ def _bad_settings_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
 def test_bad_settings_stop_the_finish_before_anything(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, name: str, content: str
 ) -> None:
-    """AC-6: status ``error``, every key and ``error``/``detail``, exit 2, nothing on stderr, nothing touched."""
+    """Status ``error``, every key and ``error``/``detail``, exit 2, nothing on stderr, nothing touched."""
     env = _bad_settings_env(tmp_path, monkeypatch, name, content)
     path = env.world.main / ".sph" / name
     rc = env.module.main(["--work-dir", str(env.world.work)])
@@ -1608,7 +1608,7 @@ def test_bad_settings_stop_the_finish_before_anything(
 def test_a_session_added_meanwhile_stays_in_the_kept_record(
     zz_env: Env, capsys, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Review F-001: the record is trimmed under its lock from its current content, not from the copy read first."""
+    """The record is trimmed under its lock from its current content, not from the copy read first."""
     import cleanup_worktree  # type: ignore[import-not-found]
     from launchers import sessions  # type: ignore[import-not-found]
 
@@ -1631,7 +1631,7 @@ def test_a_session_added_meanwhile_stays_in_the_kept_record(
 
 
 # --------------------------------------------------------------------------- #
-# QS-540 — the PR's base
+# The PR's base
 # --------------------------------------------------------------------------- #
 
 
@@ -1642,7 +1642,7 @@ def integration_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
 
 
 def test_the_default_base_labels_the_issue_and_closes_nothing(env: Env, capsys) -> None:
-    """AC-1, AC-4: an issue with no ``base:`` label gains ``base:<base>`` (the label made); GitHub closes it."""
+    """An issue with no ``base:`` label gains ``base:<base>`` (the label made); GitHub closes it."""
     out = finish(env, capsys)
     assert out["status"] == "done"
     assert "PR #7 is merged into trunk." in out["message"]
@@ -1661,7 +1661,7 @@ def test_a_labelled_issue_is_not_edited(env: Env, capsys) -> None:
 
 
 def test_a_merge_into_another_branch_closes_the_issue(integration_env: Env, capsys) -> None:
-    """AC-4: the main checkout on the base is left with the warning; ``base:trunk`` replaced; the issue closed."""
+    """The main checkout on the base is left with the warning; ``base:trunk`` replaced; the issue closed."""
     env = integration_env
     env.gh.issue_labels.append("base:trunk")
     env.gh.repo_labels.add("base:trunk")
@@ -1682,7 +1682,7 @@ def test_a_merge_into_another_branch_closes_the_issue(integration_env: Env, caps
 
 
 def test_a_merge_into_another_branch_fast_forwards_a_checkout_on_it(integration_env: Env, capsys) -> None:
-    """AC-4: the main checkout on ``integration`` is fast-forwarded to ``origin/integration``."""
+    """The main checkout on ``integration`` is fast-forwarded to ``origin/integration``."""
     env = integration_env
     env.world.git("checkout", "-q", "-b", "integration", "origin/integration")
     out = finish(env, capsys)
@@ -1694,7 +1694,7 @@ def test_a_merge_into_another_branch_fast_forwards_a_checkout_on_it(integration_
 
 
 def test_an_issue_already_closed_is_not_closed_again(integration_env: Env, capsys) -> None:
-    """Review F-008: and the default branch is not read for it."""
+    """The default branch is not read for it."""
     integration_env.gh.issue_state = "CLOSED"
     finish(integration_env, capsys)
     assert integration_env.gh.calls("issue", "close") == []
@@ -1702,7 +1702,7 @@ def test_an_issue_already_closed_is_not_closed_again(integration_env: Env, capsy
 
 
 def test_a_pr_retargeted_during_the_wait_follows_its_new_base(integration_env: Env, capsys) -> None:
-    """Review F-013: the PR listed on the base is merged into ``integration``; the finish follows the merged base."""
+    """The PR listed on the base is merged into ``integration``; the finish follows the merged base."""
     env = integration_env
     env.gh.base, env.gh.retarget = SAMPLE_BASE, "integration"
     out = finish(env, capsys)
@@ -1731,7 +1731,7 @@ def test_an_unreadable_merged_base_keeps_the_listed_one(integration_env: Env, ca
 
 
 def test_the_release_is_suggested_only_for_the_setting_base(integration_env: Env, capsys) -> None:
-    """AC-9: no hint, and no list of files asked, for a merge into another base."""
+    """No hint, and no list of files asked, for a merge into another base."""
     integration_env.gh.files = [f"{SAMPLE_PRODUCT}/core/load.py"]
     out = finish(integration_env, capsys)
     assert "/sph-release" not in out["message"]
@@ -1739,7 +1739,7 @@ def test_the_release_is_suggested_only_for_the_setting_base(integration_env: Env
 
 
 def test_another_default_branch_closes_a_merge_into_main(env: Env, capsys) -> None:
-    """D13: the default branch is read from GitHub, not taken for the setting."""
+    """The default branch is read from GitHub, not taken for the setting."""
     env.gh.default_branch = "develop"
     out = finish(env, capsys)
     assert env.gh.issue_state == "CLOSED"
@@ -1757,7 +1757,7 @@ def test_another_default_branch_closes_a_merge_into_main(env: Env, capsys) -> No
     ],
 )
 def test_a_failed_label_or_close_is_a_warning(integration_env: Env, capsys, refused: str, command: str) -> None:
-    """D13: each failure is a ``Warning:`` line that names the command to run by hand; the clean-up goes on."""
+    """Each failure is a ``Warning:`` line that names the command to run by hand; the clean-up goes on."""
     env = integration_env
     env.gh.refuse.add(refused)
     out = finish(env, capsys)
@@ -1784,7 +1784,7 @@ def test_the_conflict_advice_names_the_base(integration_env: Env, capsys) -> Non
 
 
 def test_the_protected_branches_are_never_deleted(env: Env) -> None:
-    """AC-7: ``main``, ``master`` (always), the setting's base and the PR's base."""
+    """``main``, ``master`` (always), the setting's base and the PR's base."""
     module = env.module
     for branch, setting, pr_base in (
         ("main", SAMPLE_BASE, None),
@@ -1804,7 +1804,7 @@ def test_the_protected_branches_are_never_deleted(env: Env) -> None:
 
 @pytest.mark.real_task_base
 def test_the_setting_is_protected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
-    """AC-2: a worktree on the setting's base is not a task's."""
+    """A worktree on the setting's base is not a task's."""
     world = make_world(tmp_path, monkeypatch, settings={"base_branch": "beta-test"})
     world.git("push", "-q", "origin", f"{SAMPLE_BASE}:beta-test")
     env = make_env(world, monkeypatch)
@@ -1829,7 +1829,7 @@ def test_the_setting_is_protected(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 def test_a_bad_base_setting_stops_the_finish_before_anything(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, name: str, content: str
 ) -> None:
-    """AC-6: status ``error``, ``bad project settings`` naming the file, nothing touched."""
+    """Status ``error``, ``bad project settings`` naming the file, nothing touched."""
     env = _bad_settings_env(tmp_path, monkeypatch, name, content)
     path = env.world.main / ".sph" / name
     rc = env.module.main(["--work-dir", str(env.world.work)])

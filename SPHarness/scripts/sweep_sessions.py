@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Remove the pipeline's ghost sessions: the background sessions whose worktree is gone (QS-498).
+"""Remove the pipeline's ghost sessions: the background sessions whose worktree is gone.
 
 Usage::
 
@@ -23,7 +23,7 @@ is none.
 
 Exit codes: 0 = swept (a listing that cannot be read included);
 2 = bad arguments, or project settings that cannot give the prefix, a
-directory in no git repository included (QS-521, QS-620: the JSON stop
+directory in no git repository included (the JSON stop
 ``bad project settings``, its line on stderr; nothing is swept).
 """
 
@@ -40,7 +40,7 @@ from utils import main_checkout_of, output_json  # type: ignore[import-not-found
 
 def main() -> None:
     argparse.ArgumentParser(description="Remove the background sessions whose worktree is gone.").parse_args()
-    # The project of the current directory; a current directory that is gone stops here (QS-521 D14).
+    # The project of the current directory; a current directory that is gone stops here.
     task_names.require_names()
     result = claude_launcher.sweep(main_checkout_of(os.getcwd()))
     lines = list(result["lines"])

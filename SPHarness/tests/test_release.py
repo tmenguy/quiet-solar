@@ -252,7 +252,7 @@ def test_workflow_state(monkeypatch: pytest.MonkeyPatch, runs: str, expected: st
 def test_the_render_runs_the_pulled_scripts(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """QS-617 F-003: the pull may change any script; the render reads them all from the tree, none from the modules
+    """The pull may change any script; the render reads them all from the tree, none from the modules
     the release loaded before the pull."""
     import release
     import targets  # type: ignore[import-not-found]
@@ -285,7 +285,7 @@ def test_without_the_harness_environment_the_render_warns(
 
 
 # --------------------------------------------------------------------------- #
-# QS-579 — the project's base and release step, the brick release.sh (QS-616 AC-5)
+# The project's base and release step, the brick release.sh
 # --------------------------------------------------------------------------- #
 
 
@@ -293,7 +293,7 @@ def test_without_the_harness_environment_the_render_warns(
 def test_the_release_is_refused_off_the_base(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str], argv: list[str]
 ) -> None:
-    """AC-6: the branch checked is the setting ``base_branch``; ``main`` is refused when the base is ``trunk``."""
+    """The branch checked is the setting ``base_branch``; ``main`` is refused when the base is ``trunk``."""
     repo = FakeRepo()
     assert _run(monkeypatch, tmp_path, repo, argv, branch="main") == 1
     assert _out(capsys)["error"] == f"Must be on {SAMPLE_BASE} branch, currently on main"
@@ -303,7 +303,7 @@ def test_the_release_is_refused_off_the_base(
 def test_the_step_changing_nothing_commits_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """AC-7: nothing staged, no commit and no push of the base; the tag is still made and pushed."""
+    """Nothing staged, no commit and no push of the base; the tag is still made and pushed."""
     repo = FakeRepo()
     repo.answers[("diff", "--cached", "--quiet")] = (0, "")
     tag = _next_tag(monkeypatch, repo)
@@ -339,7 +339,7 @@ def test_no_release_step_is_refused_before_the_pull(
 def test_a_failed_step_commits_and_tags_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """AC-7: the step's error, its exit code and output in the detail, the state; no add, no commit, no tag."""
+    """The step's error, its exit code and output in the detail, the state; no add, no commit, no tag."""
     _project(tmp_path, status=4)
     repo = FakeRepo()
     tag = _next_tag(monkeypatch, repo)
@@ -384,7 +384,7 @@ def test_the_output_is_one_json_object_whatever_the_step_prints(
     [
         ("not json", "settings.json", "not valid JSON"),
         ({"project_prefix": "SMP", "base_branch": "a..b"}, "settings.json", "base_branch"),
-        # Review F-005: the check every other reader of the base applies (task_base.setting).
+        # The check every other reader of the base applies (task_base.setting).
         (
             {"project_prefix": "SMP", "base_branch": "SMP_12"},
             "settings.json",
@@ -402,8 +402,8 @@ def test_bad_settings_stop_the_release_with_exit_2(
     name: str,
     what: str,
 ) -> None:
-    """AC-7, D10: ``bad project settings`` naming the file, before the pull; the stop every script prints, its
-    line on stderr too (review F-006)."""
+    """``bad project settings`` naming the file, before the pull; the stop every script prints, its
+    line on stderr too."""
     _project(tmp_path)
     path = write_settings(tmp_path, content, name)
     repo = FakeRepo()

@@ -17,7 +17,7 @@ import render_agents  # type: ignore[import-not-found]  # isort: skip
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
 IMPLEMENT_AGENTS = ("sph-implement-task", "sph-implement-setup-task")
 # The agents that talk to the user: they hold the question tool, nobody else does.
-# QS-466: setup asks its one question too; sph-finish-task, which usually runs as a
+# Setup asks its one question too; sph-finish-task, which usually runs as a
 # sub-agent, the reviewers and sph-release do not hold it.
 INTERACTIVE_AGENTS = (*PLANNERS, *IMPLEMENT_AGENTS, "sph-setup-task")
 VERIFIER = "sph-review-finding-verifier"

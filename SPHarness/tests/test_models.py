@@ -118,7 +118,7 @@ def test_every_class_has_a_model() -> None:
 
 
 def test_frontier_names_a_model() -> None:
-    """The frontier class holds a model id, any one: it may be the deep model too (QS-518, the user's choice)."""
+    """The frontier class holds a model id, any one: it may be the deep model too."""
     assert isinstance(models.MODELS["frontier"], str) and models.MODELS["frontier"].strip()
     assert models.CLAUDE_CLI_FLOOR == (2, 1, 280)
 

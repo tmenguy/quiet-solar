@@ -1,6 +1,6 @@
-"""Every reviewer reports real consequences only, and a plan stops at what it holds (QS-560).
+"""Every reviewer reports real consequences only, and a plan stops at what it holds.
 
-The finding verifier asks the user only a choice that is still open and theirs (QS-600).
+The finding verifier asks the user only a choice that is still open and theirs.
 
 ``finding_rule()`` and ``plan_holds()`` of ``_macros.md.j2`` are rendered
 in the same words wherever they apply. The review doc states the finding
@@ -52,7 +52,7 @@ PLAN_HOLDS = collapsed(
     name, an import form, a test's internals: the code and its review
     settle those."""
 )
-# QS-600: the text the story's replay was run with. A change of it is replayed again, as the story describes.
+# The text that was replayed on recorded findings before it was adopted. Replay a change of it the same way.
 VERIFIER_STEP_4 = collapsed(
     """4. **Decisions for the user.** A reviewer's `[discuss]` is a proposal,
        not a verdict: you judge it. Set `needs_user: true` only for a choice
@@ -114,7 +114,7 @@ def _agents() -> dict[str, str]:
 
 
 def test_every_reviewer_carries_the_finding_rule() -> None:
-    """AC-5: the 16 reviewers, and only they, carry the rule in the same words."""
+    """The 16 reviewers, and only they, carry the rule in the same words."""
     agents = _agents()
     named = {stem for stem in agents if stem.startswith(_REVIEWER_PREFIXES)}
     assert named == REVIEWERS
@@ -125,7 +125,7 @@ def test_every_reviewer_carries_the_finding_rule() -> None:
 
 
 def test_the_verifier_grades_a_hypothetical_finding() -> None:
-    """AC-6: a hypothetical finding is graded down, not refuted, after the fit-auditor rules of step 3."""
+    """A hypothetical finding is graded down, not refuted, after the fit-auditor rules of step 3."""
     text = (agents_dir() / "sph-review-finding-verifier.md").read_text(encoding="utf-8")
     verdicts = collapsed(section(text, "2. **Verdicts.**", "3. **Grade.**"))
     assert "| `Rule:` |" in verdicts
@@ -147,7 +147,7 @@ def test_the_verifier_grades_a_hypothetical_finding() -> None:
 
 
 def test_what_a_plan_holds() -> None:
-    """AC-7: the planner and the concrete planner say what a plan holds; a planner's call is a marked row."""
+    """The planner and the concrete planner say what a plan holds; a planner's call is a marked row."""
     agents = _agents()
     for stem in ("sph-create-plan", "sph-plan-concrete-planner"):
         assert PLAN_HOLDS in agents[stem], stem
@@ -160,7 +160,7 @@ def test_what_a_plan_holds() -> None:
 
 
 def test_the_verifier_sees_the_users_rejection_past_a_default_skip() -> None:
-    """Review F-005: a re-raise that triage skipped by default keeps the user's earlier rejection.
+    """A re-raise that triage skipped by default keeps the user's earlier rejection.
 
     ``review_ledger._resolve`` treats a re-raise of such a finding as a flip-flop; the verifier, which
     proposes the relation, reads the same `history` — whatever the region, since the default skip
@@ -180,7 +180,7 @@ def test_the_verifier_sees_the_users_rejection_past_a_default_skip() -> None:
 
 
 def test_the_verifier_asks_the_user_only_real_decisions() -> None:
-    """QS-600 AC-1, AC-2: step 4 is, word for word, the text that was replayed; a reviewer's tag alone asks nothing."""
+    """Step 4 is, word for word, the text that was replayed; a reviewer's tag alone asks nothing."""
     text = (agents_dir() / "sph-review-finding-verifier.md").read_text(encoding="utf-8")
     assert collapsed(section(text, "4. **Decisions for the user.**", "5. **Relations**")).strip() == VERIFIER_STEP_4
     assert "the reviewer tagged it `[discuss]`" not in collapsed(text)
@@ -195,7 +195,7 @@ def test_the_verifier_asks_the_user_only_real_decisions() -> None:
 
 
 def test_the_review_doc_states_the_rules_once() -> None:
-    """AC-8: the review doc states the finding rule once; the replaced sentences are gone."""
+    """The review doc states the finding rule once; the replaced sentences are gone."""
     review = collapsed((HARNESS_DOCS / "adversarial-review.md").read_text(encoding="utf-8"))
     assert review.count("A finding states its consequence: what behaviour breaks, and for whom.") == 1
     assert "a `nice-to-have` that carries a question is still asked" not in review
@@ -205,7 +205,7 @@ def test_the_review_doc_states_the_rules_once() -> None:
 
 
 def test_the_review_doc_extends_the_planners_call_beyond_reviews() -> None:
-    """QS-586 AC-4: the planner's call holds at intake, while drafting and at FINALIZE; the alignment check lists
+    """The planner's call holds at intake, while drafting and at FINALIZE; the alignment check lists
     the calls without asking them."""
     review = collapsed((HARNESS_DOCS / "adversarial-review.md").read_text(encoding="utf-8"))
     assert "The rule holds outside reviews too: at intake, while drafting and at FINALIZE" in review
@@ -213,8 +213,8 @@ def test_the_review_doc_extends_the_planners_call_beyond_reviews() -> None:
 
 
 def test_the_review_doc_lets_the_planner_judge_a_discuss() -> None:
-    """QS-592 AC-4: a reviewer's `discuss` is the planner's to judge, with its three cases; it is no longer called a
-    decision for the user. Review F-003: evidence against the user's own choice goes to the user; F-002: a contract
+    """A reviewer's `discuss` is the planner's to judge, with its three cases; it is no longer called a
+    decision for the user. Evidence against the user's own choice goes to the user; a contract
     changed by a `discuss` the planner settled is checked."""
     review = collapsed((HARNESS_DOCS / "adversarial-review.md").read_text(encoding="utf-8"))
     assert "`discuss` is a decision for the user" not in review
@@ -235,7 +235,7 @@ def test_the_review_doc_lets_the_planner_judge_a_discuss() -> None:
 
 
 def test_the_review_doc_asks_the_user_only_real_decisions() -> None:
-    """QS-600 AC-3: the verifier judges a reviewer's `[discuss]`; what it settles is listed and can be changed until
+    """The verifier judges a reviewer's `[discuss]`; what it settles is listed and can be changed until
     the merge. No doc says any more that the tag, or a changed contract, is always a question."""
     review = collapsed((HARNESS_DOCS / "adversarial-review.md").read_text(encoding="utf-8"))
     for fragment in (
@@ -265,7 +265,7 @@ def test_the_review_doc_asks_the_user_only_real_decisions() -> None:
 
 
 def test_no_doc_names_the_questions_that_are_gone() -> None:
-    """QS-614 AC-9: the next-step question and "Close this session?" are gone from every page."""
+    """The next-step question and "Close this session?" are gone from every page."""
     for page in sorted(HARNESS_DOCS.rglob("*.md")):
         text = collapsed(page.read_text(encoding="utf-8")).lower()
         for gone in (
@@ -279,7 +279,7 @@ def test_no_doc_names_the_questions_that_are_gone() -> None:
 
 
 def test_the_docs_state_the_automatic_steps() -> None:
-    """QS-614 AC-9: the two steps and what stops them, when the session closes itself, what the user's go is."""
+    """The two steps and what stops them, when the session closes itself, what the user's go is."""
     expected = {
         "adversarial-review.md": (
             "The **plan review** starts by itself, inside the planner's mode loop, once the story is stable",

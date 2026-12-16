@@ -1,4 +1,4 @@
-"""``bricks.py``: where the project's bricks are, and how the harness starts one (QS-616 AC-3, AC-4)."""
+"""``bricks.py``: where the project's bricks are, and how the harness starts one."""
 
 from __future__ import annotations
 
@@ -82,7 +82,7 @@ def _brick_paths(path: Path) -> list[str]:
 
 
 def test_the_bricks_place_has_two_homes() -> None:
-    """AC-8: ``bricks.py``, which the Python scripts ask, and the shell script, which cannot."""
+    """``bricks.py``, which the Python scripts ask, and the shell script, which cannot."""
     homes = {
         path.relative_to(HARNESS_SCRIPTS).as_posix(): _brick_paths(path)
         for path in sorted(HARNESS_SCRIPTS.rglob("*"))
@@ -100,7 +100,7 @@ def test_the_bricks_place_has_two_homes() -> None:
 
 
 def test_a_brick_runs_with_bash_from_the_root_of_its_tree(bricks: Any, main: Path) -> None:
-    """D5: no executable bit, no first line; the arguments as they are."""
+    """No executable bit, no first line; the arguments as they are."""
     brick = write_brick(main, "verify.sh", 'echo "$PWD|$#|$1|$2"; echo "why" >&2; exit 7')
     assert not os.access(brick, os.X_OK)
     result = bricks.run(brick, "test", "a b", tree=main, capture=True)
@@ -186,14 +186,14 @@ def test_the_changes_are_handed_for_the_time_of_the_run(bricks: Any, paths: list
 
 
 def test_unknown_changes_hand_nothing(bricks: Any) -> None:
-    """No base, or a path that cannot be written on one line (D8): the brick treats everything as changed."""
+    """No base, or a path that cannot be written on one line: the brick treats everything as changed."""
     for changes in (None, bricks.change_set.Changes("abc", ["a.py", "two\nlines.py"])):
         with bricks.handed(changes) as variables:
             assert variables == {}
 
 
 # --------------------------------------------------------------------------- #
-# AC-4 — a brick runs on the project's environment, whatever started the harness
+# A brick runs on the project's environment, whatever started the harness
 # --------------------------------------------------------------------------- #
 
 PACKAGE = "sample_only_package"

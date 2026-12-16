@@ -1,4 +1,4 @@
-"""QS-498 C3/AC-6 — ``SPHarness/scripts/sweep_sessions.py``, run as a script against the fake ``claude``."""
+"""``SPHarness/scripts/sweep_sessions.py``, run as a script against the fake ``claude``."""
 
 from __future__ import annotations
 

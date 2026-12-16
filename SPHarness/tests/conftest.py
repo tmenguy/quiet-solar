@@ -11,7 +11,7 @@ against double-insertion / double-removal), so a test under
 ``SPHarness/tests/launchers/`` gets the same effective sys.path whether one
 or both fixtures fire.
 
-Robustness (review fix #01 should-fix #16): module purge uses
+Robustness: module purge uses
 ``Path.is_relative_to`` rather than naive substring matching so an
 unrelated module whose ``__file__`` happens to contain the
 ``SPHarness/scripts/`` substring is not accidentally evicted. The
@@ -59,7 +59,7 @@ def _temp_dir_is_tmp_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 
 @pytest.fixture(autouse=True)
 def _working_directory_is_temporary(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every test runs in a fresh empty directory, outside any repository (QS-557).
+    """Every test runs in a fresh empty directory, outside any repository.
 
     Code that finds its repository from the process's working directory reads
     no checkout: a test that needs one builds a sample and moves into it. The
@@ -100,7 +100,7 @@ def _add_harness_scripts_to_syspath() -> Iterator[None]:
             # Resolve the module path and use ``is_relative_to`` so a
             # naive substring match can't evict unrelated modules
             # whose path happens to contain the harness's scripts path
-            # string (review fix #01 should-fix #16).
+            # string.
             try:
                 mod_path = Path(mod_file).resolve()
             except OSError, RuntimeError:
@@ -118,13 +118,13 @@ def _add_harness_scripts_to_syspath() -> Iterator[None]:
 def _task_names_without_reads(
     request: pytest.FixtureRequest, _add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """QS-521, QS-556: the process's project is forgotten, and the in-process ``task_names.names`` answers the
+    """The process's project is forgotten, and the in-process ``task_names.names`` answers the
     sample project's names (``SPHarness/tests/_sample.py``) with no git command and no file read — unless the test
     carries the marker ``real_task_names``.
 
     The many tests that replace ``subprocess.run`` with a fake that refuses an unexpected git command stay
     as they are. A script a test runs as a subprocess reads the settings of the repository it runs in, a
-    sample (QS-557).
+    sample.
     """
     import task_names  # type: ignore[import-not-found]
 
@@ -137,9 +137,9 @@ def _task_names_without_reads(
 def _task_base_without_reads(
     request: pytest.FixtureRequest, _add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """QS-540, QS-556: the in-process ``task_base.setting`` answers the sample project's base with no file read
+    """The in-process ``task_base.setting`` answers the sample project's base with no file read
     and no git command — unless the test carries the marker ``real_task_base``. A script run as a subprocess
-    reads the settings of the repository it runs in, a sample (QS-557)."""
+    reads the settings of the repository it runs in, a sample."""
     if request.node.get_closest_marker("real_task_base") is None:
         import task_base  # type: ignore[import-not-found]
 
@@ -150,9 +150,9 @@ def _task_base_without_reads(
 def _paths_without_reads(
     request: pytest.FixtureRequest, _add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """QS-620: the in-process ``project_settings.paths`` answers the sample project's paths for every tree, with no
+    """The in-process ``project_settings.paths`` answers the sample project's paths for every tree, with no
     file read — unless the test carries the marker ``real_paths``. A script run as a subprocess reads the settings of
-    the tree it runs on, a sample (QS-557)."""
+    the tree it runs on, a sample."""
     if request.node.get_closest_marker("real_paths") is None:
         import project_settings  # type: ignore[import-not-found]
 
@@ -163,7 +163,7 @@ def _paths_without_reads(
 def _no_harness_build(
     request: pytest.FixtureRequest, _add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """QS-589 review F-009: the in-process ``harness_env.ensure`` builds nothing and answers ready — unless the test
+    """The in-process ``harness_env.ensure`` builds nothing and answers ready — unless the test
     carries the marker ``real_harness_build``. ``setup_task.main`` calls it: no test installs packages."""
     if request.node.get_closest_marker("real_harness_build") is None:
         import harness_env  # type: ignore[import-not-found]
@@ -198,7 +198,7 @@ def sample_worktree(sample: Sample) -> Path:
 
 
 # --------------------------------------------------------------------------- #
-# QS-498 AC-17 — no test reaches a real session or the real sessions directory
+# No test reaches a real session or the real sessions directory
 # --------------------------------------------------------------------------- #
 
 FAKE_CLAUDE_MARK = "the fake claude of the harness's tests"
@@ -287,7 +287,7 @@ def fake_claude(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Mo
 
 
 # ---------------------------------------------------------------------------
-# QS-514 — the project settings and a real main checkout
+# The project settings and a real main checkout
 # ---------------------------------------------------------------------------
 
 
@@ -323,7 +323,7 @@ def write_notice(main: Path, issue: int = 42, **changes: object) -> dict:
 
 
 def write_step(directory: Path, relative: str, body: str = "#!/bin/sh\nexit 0\n", mode: int = 0o755) -> Path:
-    """Write the sample step ``<directory>/<relative>`` (QS-579), its parents created, with ``body`` and ``mode``
+    """Write the sample step ``<directory>/<relative>``, its parents created, with ``body`` and ``mode``
     (executable by default); return its path."""
     path = directory / relative
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -333,13 +333,13 @@ def write_step(directory: Path, relative: str, body: str = "#!/bin/sh\nexit 0\n"
 
 
 def write_brick(tree: Path, name: str, body: str) -> Path:
-    """Write the project's brick ``<tree>/scripts/project/<name>`` (QS-616): ``body``, with no first line and no
+    """Write the project's brick ``<tree>/scripts/project/<name>``: ``body``, with no first line and no
     executable bit, since the harness runs it with ``bash``; return its path."""
     return write_step(tree, f"scripts/project/{name}", f"{body}\n", mode=0o644)
 
 
 # ---------------------------------------------------------------------------
-# QS-589 — the harness's environment, .sph/venv
+# The harness's environment, .sph/venv
 # ---------------------------------------------------------------------------
 
 
@@ -364,9 +364,8 @@ def git_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A real git main checkout ``<tmp>/real/repo``, under an isolated git configuration.
 
     ``HOME`` and ``XDG_CONFIG_HOME`` point at a temporary directory, so the
-    developer's global excludes and config are never read (finding F11 of
-    QS-311); the system config is skipped and the ``GIT_*`` overrides are
-    cleared.
+    developer's global excludes and config are never read; the system
+    config is skipped and the ``GIT_*`` overrides are cleared.
     """
     home = tmp_path / "home"
     home.mkdir()

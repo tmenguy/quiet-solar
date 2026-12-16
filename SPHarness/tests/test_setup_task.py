@@ -21,7 +21,7 @@ from SPHarness.tests.conftest import write_harness_python, write_settings
 
 @pytest.fixture(autouse=True)
 def _records(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """QS-466: the session record of every setup lands in a temporary directory, never in a real ``.git``."""
+    """The session record of every setup lands in a temporary directory, never in a real ``.git``."""
     from launchers import sessions
 
     records = tmp_path_factory.mktemp("sph-sessions")
@@ -30,7 +30,7 @@ def _records(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Monke
 
 
 class BaseWorld:
-    """QS-540: what ``task_base`` answers the setup — the branches on origin, the local task branches — and the
+    """What ``task_base`` answers the setup — the branches on origin, the local task branches — and the
     label calls it received (``("ensure", base)``, and ``("set", issue, base, labels)`` for an edit that changes
     something, as ``task_base.set_label`` decides)."""
 
@@ -73,7 +73,7 @@ class BaseWorld:
 
 @pytest.fixture(autouse=True)
 def base_world(monkeypatch: pytest.MonkeyPatch) -> BaseWorld:
-    """QS-540: the origin checks and the label calls of the setup are answered here; a case changes the world."""
+    """The origin checks and the label calls of the setup are answered here; a case changes the world."""
     import project_settings
     import task_base
 
@@ -182,7 +182,7 @@ def test_conflicting_declaration_refuses(monkeypatch: pytest.MonkeyPatch, capsys
 def test_null_labels_reports_the_declaration_error_not_invalid_json(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Review-fix #03: a valid-JSON response with ``"labels": null`` hit
+    """A valid-JSON response with ``"labels": null`` hit
     the broad ``except TypeError`` and reported the misleading "Invalid
     JSON from gh CLI". It is valid JSON — the honest verdict is the
     ordinary missing-declaration refusal, with its actionable backfill
@@ -209,7 +209,7 @@ def test_null_labels_reports_the_declaration_error_not_invalid_json(
 def test_non_dict_json_refuses_with_the_structured_error(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], raw: str
 ) -> None:
-    """Review-fix #04: a non-dict top-level value raised `AttributeError`
+    """A non-dict top-level value raised `AttributeError`
     out of the except tuple as a raw traceback."""
     import setup_task
 
@@ -325,7 +325,7 @@ def test_render_render_error_fails_loudly(
 def test_a_missing_required_page_stops_the_setup(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], sample: Sample
 ) -> None:
-    """QS-617 AC-5: a project without its rules gets an error that names the page, and no agent."""
+    """A project without its rules gets an error that names the page, and no agent."""
     import setup_task
 
     import utils
@@ -386,7 +386,7 @@ def test_setup_task_passes_labels_lane(
 def test_two_label_declaration_is_enough(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path
 ) -> None:
-    """QS-473 (AC-6): an issue declared by ``kind:*`` + ``target:*`` alone —
+    """An issue declared by ``kind:*`` + ``target:*`` alone —
     no ``scale:*`` label — is set up."""
     import render_agents
     import setup_task
@@ -517,10 +517,10 @@ def _run_setup(
     monkeypatch.setattr(utils, "run", fake_run)
 
     def main_worktree() -> Any:
-        # F-006: nothing is created before a stop. In this branch-only setup
+        # Nothing is created before a stop. In this branch-only setup
         # `get_main_worktree` is the first git call of `main`, so a stop comes
         # before it; with a worktree, that read-only call comes first, for the
-        # settings check (QS-514).
+        # settings check.
         if not git_ok:
             raise AssertionError("get_main_worktree ran before the blocker check")
         return tmp_path
@@ -545,7 +545,7 @@ def github() -> Any:
 def test_open_blocker_stops_before_git(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
-    """AC-10: exit 3 with the ``open_blockers`` object, before any git command."""
+    """Exit 3 with the ``open_blockers`` object, before any git command."""
     github.add(41, title="First slice")
     github.add(42, blocked_by=[41])
 
@@ -565,7 +565,7 @@ def test_open_blocker_stops_before_git(
 def test_open_blocker_stop_lists_abandoned(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
-    """AC-10: the open-blocker stop lists the open and abandoned blockers —
+    """The open-blocker stop lists the open and abandoned blockers —
     never a blocker that is done."""
     github.add(39, title="Done", state="CLOSED")
     github.add(40, title="Dropped", state="CLOSED", state_reason="NOT_PLANNED", closed_at="2026-12-03T08:00:00Z")
@@ -579,7 +579,7 @@ def test_open_blocker_stop_lists_abandoned(
     out = json.loads(capsys.readouterr().out)
     assert out["stop"] == "open_blockers"
     assert [ref["number"] for ref in out["blockers"]] == [40, 41]
-    # F-005: the stop object carries the close time, so the agent only prints.
+    # The stop object carries the close time, so the agent only prints.
     assert out["blockers"][0] == {
         "number": 40,
         "title": "Dropped",
@@ -592,7 +592,7 @@ def test_open_blocker_stop_lists_abandoned(
 def test_abandoned_blocker_stops(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
-    """AC-11: every blocker closed, one as ``not_planned`` → the abandoned stop."""
+    """Every blocker closed, one as ``not_planned`` → the abandoned stop."""
     github.add(39, title="Done", state="CLOSED")
     github.add(40, title="Dropped", state="CLOSED", state_reason="NOT_PLANNED")
     github.add(38, title="Dup", state="CLOSED", state_reason="DUPLICATE")
@@ -627,7 +627,7 @@ def test_despite_blockers_goes_on(
     github: Any,
     reason: str | None,
 ) -> None:
-    """AC-10: ``--despite-blockers`` skips both stops; setup goes on to git."""
+    """``--despite-blockers`` skips both stops; setup goes on to git."""
     if reason is None:
         github.add(41)
     else:
@@ -670,7 +670,7 @@ def test_links_unread(
     github: Any,
     how: str,
 ) -> None:
-    """AC-12: links that cannot be read → a warning; setup goes on."""
+    """Links that cannot be read → a warning; setup goes on."""
     import issue_links
 
     if how == "refuse":
@@ -847,7 +847,7 @@ def test_auto_sets_up_the_pick(
 
 
 # ---------------------------------------------------------------------------
-# QS-466 — the setup starts the next phase's session
+# The setup starts the next phase's session
 # ---------------------------------------------------------------------------
 
 
@@ -864,14 +864,14 @@ def _worktree_setup(
 ) -> Path:
     """``worktree-setup.sh`` exits ``returncode`` printing ``stdout`` and ``stderr``, and the worktree is ``tmp_path/<prefix>_<N>``;
     ``claude`` answers ``claude`` calls. ``calls`` records the script's command lines; with ``settings`` the
-    worktrees directory comes from the real settings check (QS-514), not ``tmp_path``."""
+    worktrees directory comes from the real settings check, not ``tmp_path``."""
     import setup_task
 
     def fake_subprocess_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         if cmd[:1] == ["claude"]:
             if claude is not None:
                 return claude(cmd, **kwargs)
-            if cmd[1:2] == ["agents"]:  # QS-498: the sweep's listing, with nothing listed
+            if cmd[1:2] == ["agents"]:  # the sweep's listing, with nothing listed
                 return subprocess.CompletedProcess(cmd, 0, "[]", "")
             raise AssertionError(f"unexpected claude call {cmd}")
         if calls is not None and cmd[:1] == ["bash"]:
@@ -887,7 +887,7 @@ def _worktree_setup(
 def test_setup_starts_the_next_session(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
-    """AC-9: the session is launched with the short name given; the launch text follows the header."""
+    """The session is launched with the short name given; the launch text follows the header."""
     github.add(42, labels=_TASK)
     _worktree_setup(monkeypatch, tmp_path)
     seen = _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "import old recipes"])
@@ -940,7 +940,7 @@ def test_a_failed_launch_does_not_fail_the_setup(
 def test_setup_prints_no_hand_off_text(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
 ) -> None:
-    """AC-8: the real launcher; none of the old keys, no ``/tmp/sph_launch_<N>.sh``."""
+    """The real launcher; none of the old keys, no ``/tmp/sph_launch_<N>.sh``."""
     import tempfile
 
     import render_agents
@@ -964,7 +964,7 @@ def test_setup_prints_no_hand_off_text(
     setup_task.main()
     out = json.loads(capsys.readouterr().out)
     assert not {"new_context", "same_context", "handoff_text"} & set(out)
-    # F-021: C5's five keys, the two of the pin included.
+    # The five keys of the launch, the two of the pin included.
     assert {"agent", "phase_agent_pinned", "phase_model", "launch_error", "message"} <= set(out)
     assert out["agent"] == "sph-create-plan"
     assert out["phase_agent_pinned"] is False  # no agent file in the fake worktree
@@ -984,7 +984,7 @@ def test_the_render_remedy_launches(
     no_worktree: bool,
     launch: bool,
 ) -> None:
-    """D22: the remedy after a failed render carries ``--launch`` (not for a branch-only setup),
+    """The remedy after a failed render carries ``--launch`` (not for a branch-only setup),
     and the short name given is already stored for the session it starts."""
     import sys
 
@@ -1011,7 +1011,7 @@ def test_the_render_remedy_launches(
 def test_a_new_worktree_forgets_the_sessions_of_an_earlier_setup(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
 ) -> None:
-    """F-007: a worktree removed without the finish left its sessions recorded; the new setup does not
+    """A worktree removed without the finish left its sessions recorded; the new setup does not
     take them for this task's, and says how to remove them (it removes nothing itself)."""
     from launchers import sessions
 
@@ -1048,7 +1048,7 @@ def test_a_branch_only_setup_keeps_the_record(
 def test_a_setup_rerun_on_an_existing_worktree_keeps_its_sessions(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
 ) -> None:
-    """F-012: the worktree was already there (worktree-setup.sh exits 0, "already set up"): its recorded
+    """The worktree was already there (worktree-setup.sh exits 0, "already set up"): its recorded
     sessions are this task's, kept for the already-running check."""
     from launchers import sessions
 
@@ -1066,7 +1066,7 @@ def test_a_setup_rerun_on_an_existing_worktree_keeps_its_sessions(
 def test_a_rebuilt_worktree_forgets_the_sessions_of_an_earlier_setup(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
 ) -> None:
-    """QS-501 AC-1: the directory existed, but worktree-setup.sh rebuilt it (exit 0, no early-return
+    """The directory existed, but worktree-setup.sh rebuilt it (exit 0, no early-return
     line): a fresh worktree, so the recorded sessions are forgotten and named. A commit subject
     holding "already set up" in git's output does not count as the early-return line."""
     from launchers import sessions
@@ -1098,10 +1098,10 @@ def test_a_failed_worktree_setup_forgets_the_sessions_only_when_the_worktree_was
     _records: Path,
     state: str,
 ) -> None:
-    """QS-501 F-001: worktree-setup.sh exits 1 after it built a fresh worktree (a failed push): a worktree
+    """``worktree-setup.sh`` exits 1 after it built a fresh worktree (a failed push): a worktree
     that was absent before the run makes the recorded sessions an earlier setup's, forgotten and named in
     the error, so a re-run after a fix by hand does not keep them. A worktree that existed is left alone.
-    QS-517 F-011: a directory without `.git` held no worktree, so it counts as absent; QS-517 F-012: an
+    A directory without `.git` held no worktree, so it counts as absent; an
     unreadable one cannot be told, so it counts as a worktree."""
     if state == "unreadable" and os.geteuid() == 0:
         pytest.skip("root reads any directory")
@@ -1164,8 +1164,8 @@ def test_a_failed_setup_that_rebuilt_an_existing_worktree_forgets_the_sessions(
     stdout: str,
     forgotten: bool,
 ) -> None:
-    """QS-501 F-003: the worktree existed, the script removed it to rebuild it, then failed (a push): the
-    sessions are an earlier setup's. A refusal, or a failed `git worktree remove --force` (QS-504), leaves
+    """The worktree existed, the script removed it to rebuild it, then failed (a push): the
+    sessions are an earlier setup's. A refusal, or a failed `git worktree remove --force`, leaves
     the worktree alone and keeps them."""
     from launchers import sessions
 
@@ -1175,7 +1175,7 @@ def test_a_failed_setup_that_rebuilt_an_existing_worktree_forgets_the_sessions(
     github.add(42, labels=_TASK)
     work_dir = _worktree_setup(monkeypatch, tmp_path, stdout=stdout + "Error: git push failed\n", returncode=1)
     work_dir.mkdir()
-    (work_dir / ".git").write_text("gitdir: elsewhere\n")  # a worktree (QS-517 F-011)
+    (work_dir / ".git").write_text("gitdir: elsewhere\n")  # a worktree
     with pytest.raises(SystemExit):
         _main(monkeypatch, tmp_path, github, _TASK, ["42"])
     detail = json.loads(capsys.readouterr().out)["detail"]
@@ -1187,7 +1187,7 @@ def test_a_failed_setup_that_rebuilt_an_existing_worktree_forgets_the_sessions(
 def test_a_failed_worktree_setup_with_no_record_writes_none(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
 ) -> None:
-    """QS-501 F-001: with nothing to forget, the failure path creates no record."""
+    """With nothing to forget, the failure path creates no record."""
     github.add(42, labels=_TASK)
     _worktree_setup(monkeypatch, tmp_path, stdout="Error: git push failed\n", returncode=1)
     with pytest.raises(SystemExit):
@@ -1208,7 +1208,7 @@ def test_a_failed_worktree_setup_with_no_record_writes_none(
     ],
 )
 def test_worktree_kept_reads_whole_newline_separated_lines(stdout: str, kept: bool) -> None:
-    """QS-501 F-002: only ``\\n`` (with an optional ``\\r``) ends a line; a commit subject holding another
+    """Only ``\\n`` (with an optional ``\\r``) ends a line; a commit subject holding another
     line separator cannot forge the early-return line."""
     import setup_task
 
@@ -1218,7 +1218,7 @@ def test_worktree_kept_reads_whole_newline_separated_lines(stdout: str, kept: bo
 def test_the_stale_sessions_are_named_when_the_render_fails(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
 ) -> None:
-    """F-014: the forgotten sessions' ids reach the user on the failure path too."""
+    """The forgotten sessions' ids reach the user on the failure path too."""
     import sys
 
     import setup_task
@@ -1244,12 +1244,12 @@ def test_the_stale_sessions_are_named_when_the_render_fails(
 
 
 # ---------------------------------------------------------------------------
-# QS-498 — the setup sweeps the sessions whose worktree is gone
+# The setup sweeps the sessions whose worktree is gone
 # ---------------------------------------------------------------------------
 
 
 def _old_session(tmp_path: Any) -> dict:
-    """A session of an earlier setup of #42, whose worktree (under the main checkout ``tmp_path``) was removed."""
+    """A session of an earlier setup of issue 42, whose worktree (under the main checkout ``tmp_path``) was removed."""
     worktree = tmp_path.parent / f"{tmp_path.name}-worktrees" / "SMP_42"
     return {"id": "aaaa1111", "kind": "background", "name": "SMP_42 sph-plan old name", "cwd": str(worktree)}
 
@@ -1267,7 +1267,7 @@ def _claude_listing(entries: Any, seen: list[list[str]]):
 def test_setup_sweeps_before_the_worktree_is_created(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
-    """AC-7: after the fetch, before ``worktree-setup.sh``; the lines are ``Sessions:`` header lines."""
+    """After the fetch, before ``worktree-setup.sh``; the lines are ``Sessions:`` header lines."""
     import setup_task
 
     github.add(42, labels=_TASK)
@@ -1306,7 +1306,7 @@ def test_a_branch_only_setup_sweeps_too(
 def test_an_earlier_session_is_removed_and_not_warned_about(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
 ) -> None:
-    """AC-7: the session of an earlier setup is removed and leaves the record: no "may still run" warning."""
+    """The session of an earlier setup is removed and leaves the record: no "may still run" warning."""
     from launchers import sessions
 
     old = sessions.empty()
@@ -1327,7 +1327,7 @@ def test_an_earlier_session_is_removed_and_not_warned_about(
 def test_a_failed_render_still_shows_the_sweep_lines(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
-    """AC-7: the render fails after the sweep: its lines are in the error's ``detail``."""
+    """The render fails after the sweep: its lines are in the error's ``detail``."""
     import sys
 
     import setup_task
@@ -1350,7 +1350,7 @@ def test_a_failed_render_still_shows_the_sweep_lines(
 def test_the_other_failures_show_the_sweep_lines(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, failure: str
 ) -> None:
-    """R2-15: "Failed to create branch" and "Worktree setup failed" carry the lines too."""
+    """The errors "Failed to create branch" and "Worktree setup failed" carry the lines too."""
     import render_agents
     import setup_task
 
@@ -1389,7 +1389,7 @@ def test_the_other_failures_show_the_sweep_lines(
 def test_a_sweep_that_cannot_list_does_not_fail_the_setup(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
-    """AC-10: exit 0, the same keys, no ``Sessions:`` line; the listing is a ``warning:`` on stderr."""
+    """Exit 0, the same keys, no ``Sessions:`` line; the listing is a ``warning:`` on stderr."""
     github.add(42, labels=_TASK)
     _worktree_setup(monkeypatch, tmp_path, claude=_claude_listing("{not json", []))
     _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "a b"])  # no SystemExit: exit 0
@@ -1401,13 +1401,13 @@ def test_a_sweep_that_cannot_list_does_not_fail_the_setup(
 
 
 # ---------------------------------------------------------------------------
-# QS-514 — the worktrees directory comes from the project settings
+# The worktrees directory comes from the project settings
 # ---------------------------------------------------------------------------
 
 
 def _nothing_runs(monkeypatch: pytest.MonkeyPatch, main: Path, listing: str | None = None) -> list[list[str]]:
     """Only ``get_main_worktree`` answers (``main``) and ``git … check-ignore`` (the settings check) runs for real;
-    with ``listing``, ``git … worktree list --porcelain`` answers it too (QS-518: the "can be created" check comes
+    with ``listing``, ``git … worktree list --porcelain`` answers it too (the "can be created" check comes
     after it). Any other command, gh or git, fails the test. Returns the listing calls made."""
     import setup_task
 
@@ -1438,7 +1438,7 @@ def _nothing_runs(monkeypatch: pytest.MonkeyPatch, main: Path, listing: str | No
 def test_bad_settings_stop_before_anything_is_created(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, argv: list[str], name: str
 ) -> None:
-    """AC-4: exit 2 naming the file, before any issue, branch or worktree — a re-run on an existing task included."""
+    """Exit 2 naming the file, before any issue, branch or worktree — a re-run on an existing task included."""
     import setup_task
 
     path = write_settings(tmp_path, {"worktrees_dir": None}, name)
@@ -1456,8 +1456,8 @@ def test_bad_settings_stop_before_anything_is_created(
 def test_unusable_directory_stops_the_setup(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], git_main: Path, listed: bool
 ) -> None:
-    """AC-8: a directory inside the main checkout that git does not ignore stops the setup, with the line to add.
-    QS-518 AC-3: a re-run that would keep a worktree git lists is stopped too, before the listing is asked for."""
+    """A directory inside the main checkout that git does not ignore stops the setup, with the line to add.
+    A re-run that would keep a worktree git lists is stopped too, before the listing is asked for."""
     import setup_task
 
     write_settings(git_main, {"worktrees_dir": "tasks/{project}"})
@@ -1478,7 +1478,7 @@ def test_unusable_directory_stops_the_setup(
 
 
 def test_the_ignore_check_asks_about_a_task_worktree(git_main: Path) -> None:
-    """QS-519 D7: git is asked about the worktree of a task (the branch of issue 0), so a rule for the task
+    """git is asked about the worktree of a task (the branch of issue 0), so a rule for the task
     directories alone is enough; a rule for another prefix is not."""
     import setup_task
 
@@ -1504,8 +1504,8 @@ def test_the_ignore_check_asks_about_a_task_worktree(git_main: Path) -> None:
 def test_a_directory_that_cannot_be_created_stops_the_setup(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, case: str
 ) -> None:
-    """Review F-023: an unwritable worktrees directory stops the setup before any issue is filed. QS-518 AC-5:
-    so does one with a component over 255 bytes."""
+    """An unwritable worktrees directory stops the setup before any issue is filed. So does one with a
+    component over 255 bytes."""
     import setup_task
 
     main = tmp_path / "repo"
@@ -1555,7 +1555,7 @@ def test_a_kept_worktree_is_checked_in_its_own_directory(
     github: Any,
     argv: list[str],
 ) -> None:
-    """QS-518 AC-1: a re-run that keeps the worktree git lists as SMP_42 is not refused because the settings
+    """A re-run that keeps the worktree git lists as SMP_42 is not refused because the settings
     directory cannot be created: only the listed worktree's parent is checked, and the script gets it."""
     github.add(41, state="CLOSED", closed_at="2026-12-01T00:00:00Z")  # --auto picks an issue a close unblocked
     github.add(42, labels=_TASK, blocked_by=[41])
@@ -1566,7 +1566,7 @@ def test_a_kept_worktree_is_checked_in_its_own_directory(
     write_settings(main, {"worktrees_dir": str(blocker / "wt")})
     kept = tmp_path / "old" / "SMP_42"
     kept.mkdir(parents=True)
-    (kept / ".git").write_text("gitdir: elsewhere\n")  # a worktree (QS-517)
+    (kept / ".git").write_text("gitdir: elsewhere\n")  # a worktree
     calls: list[list[str]] = []
     _worktree_setup(monkeypatch, main, calls=calls, settings=True)
     seen = _main(monkeypatch, main, github, _TASK, argv, run=_with_worktree_list(github, _TASK, _listing(main, kept)))
@@ -1596,7 +1596,7 @@ def test_a_settings_directory_that_would_be_used_is_checked(
     case: str,
     listed_name: str | None,
 ) -> None:
-    """QS-518 AC-2: when the settings directory would hold the worktree, it must be creatable; only the
+    """When the settings directory would hold the worktree, it must be creatable; only the
     ``worktree list`` call runs before the stop."""
     import setup_task
 
@@ -1642,10 +1642,10 @@ def test_a_settings_directory_that_would_be_used_is_checked(
 def test_a_listed_worktree_whose_parent_cannot_be_created_is_checked(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, folder: str
 ) -> None:
-    """QS-518 review F-002: a kept worktree (QS-517: it holds its `.git`) under a read-only parent stops the
-    setup, worktree-setup.sh may have to rebuild it there; the detail names that parent. QS-517: a worktree git
+    """A kept worktree (it holds its `.git`) under a read-only parent stops the
+    setup, worktree-setup.sh may have to rebuild it there; the detail names that parent. A worktree git
     lists as SMP_42 whose folder is gone follows the settings, so the settings directory is the one checked and
-    named (this case was QS-518 AC-2b, which checked the gone folder's parent)."""
+    named."""
     import setup_task
 
     main = tmp_path / "repo"
@@ -1681,7 +1681,7 @@ def test_a_listed_worktree_whose_parent_cannot_be_created_is_checked(
 def test_setup_uses_the_configured_worktrees_dir(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any
 ) -> None:
-    """AC-5: the script gets the directory the settings give; the worktree reported is in it."""
+    """The script gets the directory the settings give; the worktree reported is in it."""
     github.add(42, labels=_TASK)
     write_settings(tmp_path, {"worktrees_dir": "../wt/{project}"})
     write_settings(tmp_path, {"worktrees_dir": str(tmp_path.parent / "local" / "{project}")}, "settings.local.json")
@@ -1700,13 +1700,13 @@ def test_setup_uses_the_configured_worktrees_dir(
 @pytest.mark.parametrize(
     "content",
     ["not json", {"worktrees_dir": None}, "[" * 1_000_000 + "]" * 1_000_000],
-    # Short ids (review F-027): the id lands in PYTEST_CURRENT_TEST, and a 2 MB one stops every subprocess (E2BIG).
+    # Short ids: the id lands in PYTEST_CURRENT_TEST, and a 2 MB one stops every subprocess (E2BIG).
     ids=["not-json", "null-dir", "too-deep"],
 )
 def test_bad_settings_never_stop_a_branch_only_setup(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any, content: Any
 ) -> None:
-    """AC-5 (review F-009): a branch-only setup does not check the settings, and its sweep, which reads them,
+    """A branch-only setup does not check the settings, and its sweep, which reads them,
     falls back on the default directory instead of stopping."""
     import setup_task
 
@@ -1749,9 +1749,9 @@ def test_existing_worktree_wins_over_the_settings(
     state: str,
     kept: bool,
 ) -> None:
-    """AC-9: a worktree git lists for <prefix>_<N>, in a directory named <prefix>_<N>, stays the task's whatever the settings
-    say — while it holds its `.git` (QS-517 AC-5): one deleted, or recreated without it, follows the settings.
-    An unreadable one cannot be told and is kept (F-012): the script stops on its permissions."""
+    """A worktree git lists for <prefix>_<N>, in a directory named <prefix>_<N>, stays the task's whatever the settings
+    say — while it holds its `.git`: one deleted, or recreated without it, follows the settings.
+    An unreadable one cannot be told and is kept: the script stops on its permissions."""
     if state == "unreadable" and os.geteuid() == 0:
         pytest.skip("root reads any directory")
     github.add(42, labels=_TASK)
@@ -1779,7 +1779,7 @@ def test_existing_worktree_wins_over_the_settings(
 def test_the_unlock_hint_reaches_the_detail(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
-    """QS-517 AC-5: the script refuses a locked deleted worktree; its stderr hint is the error's detail."""
+    """The script refuses a locked deleted worktree; its stderr hint is the error's detail."""
     github.add(42, labels=_TASK)
     hint = (
         "fatal: cannot remove a locked working tree\n"
@@ -1799,7 +1799,7 @@ def test_the_unlock_hint_reaches_the_detail(
 
 
 # ---------------------------------------------------------------------------
-# QS-521 — the project's prefix
+# The project's prefix
 # ---------------------------------------------------------------------------
 
 
@@ -1807,7 +1807,7 @@ def test_the_unlock_hint_reaches_the_detail(
 def test_another_prefix_names_every_part_of_the_setup(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], git_main: Path, github: Any, _records: Path
 ) -> None:
-    """AC-5: with ``ZZ`` settings and the real read, the branch, the worktree, the session and its record say ZZ."""
+    """With ``ZZ`` settings and the real read, the branch, the worktree, the session and its record say ZZ."""
     import render_agents
     import setup_task
     import task_names
@@ -1879,7 +1879,7 @@ def test_a_prefix_the_settings_cannot_give_stops_every_setup(
     name: str,
     content: Any,
 ) -> None:
-    """AC-6: exit 2, the stop naming the file, no issue filed and no git command — a branch-only setup included."""
+    """Exit 2, the stop naming the file, no issue filed and no git command — a branch-only setup included."""
     import setup_task
 
     import utils
@@ -1929,7 +1929,7 @@ def test_paths_that_cannot_be_used_stop_every_setup(
     argv: list[str],
     content: Any,
 ) -> None:
-    """QS-620 AC-2: every setup renders the agents, a branch-only one the main checkout's: exit 2 naming the main
+    """Every setup renders the agents, a branch-only one the main checkout's: exit 2 naming the main
     checkout's file, no issue filed and no git command."""
     import setup_task
 
@@ -1956,7 +1956,7 @@ def test_paths_that_cannot_be_used_stop_every_setup(
 
 
 # ---------------------------------------------------------------------------
-# QS-540 — the task's base
+# The task's base
 # ---------------------------------------------------------------------------
 
 
@@ -2019,7 +2019,7 @@ def test_the_default_base_labels_the_issue_and_cuts_from_origin_main(
     github: Any,
     base_world: BaseWorld,
 ) -> None:
-    """AC-1: the base checked on origin, the label made and put on the issue, the branch cut from the base on origin."""
+    """The base checked on origin, the label made and put on the issue, the branch cut from the base on origin."""
     _payload, seen, rendered = _base_main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
     assert ("remote_heads", ("SMP_42", SAMPLE_BASE)) in base_world.calls
     assert base_world.label_calls() == [("set", 42, SAMPLE_BASE, _TASK)]
@@ -2034,7 +2034,7 @@ def test_the_default_base_labels_the_issue_and_cuts_from_origin_main(
 def test_the_checks_come_before_the_fetch(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any, base_world: BaseWorld
 ) -> None:
-    """D6: the branch, the base on origin (one round trip, review F-009) and the label, before ``git fetch``."""
+    """The branch, the base on origin (one round trip) and the label, before ``git fetch``."""
     order: list[str] = []
 
     def recorded(name: str) -> Any:
@@ -2074,7 +2074,7 @@ def test_the_base_option(
     github: Any,
     base_world: BaseWorld,
 ) -> None:
-    """AC-3: ``--base integration`` replaces the setting's base label, cuts from ``origin/integration``, and says so."""
+    """``--base integration`` replaces the setting's base label, cuts from ``origin/integration``, and says so."""
     labels = [*_TASK, f"base:{SAMPLE_BASE}"]
     _payload, seen, rendered = _base_main(
         monkeypatch, tmp_path, github, labels, ["42", "--no-worktree", "--base", "integration"]
@@ -2128,7 +2128,7 @@ def test_the_setting_is_the_default_base(
     github: Any,
     base_world: BaseWorld,
 ) -> None:
-    """AC-2: with the setting ``beta-test``, no ``Base:`` line (it is the setting's)."""
+    """With the setting ``beta-test``, no ``Base:`` line (it is the setting's)."""
     import task_base
 
     monkeypatch.setattr(task_base, "setting", lambda main, names: "beta-test")
@@ -2147,7 +2147,7 @@ def test_new_labels_the_issue_at_creation(
     github: Any,
     base_world: BaseWorld,
 ) -> None:
-    """AC-1, AC-3: the label is made before ``gh issue create``, and joins the labels of the new issue."""
+    """The label is made before ``gh issue create``, and joins the labels of the new issue."""
     body = tmp_path / "body.md"
     body.write_text("text", encoding="utf-8")
     base_world.on_ensure = lambda: assert_no_create(github)
@@ -2191,7 +2191,7 @@ def test_a_bad_base_option_is_refused(
     base: str,
     new: bool,
 ) -> None:
-    """AC-5: exit 2 ``bad base branch``, with nothing filed, labelled, fetched or cut."""
+    """Exit 2 ``bad base branch``, with nothing filed, labelled, fetched or cut."""
     body = tmp_path / "body.md"
     body.write_text("text", encoding="utf-8")
     argv = (["--new", "--title", "T", "--body-file", str(body), "--labels", ",".join(_TASK)] if new else ["42"]) + [
@@ -2219,7 +2219,7 @@ def test_an_existing_branch_keeps_its_base(
     labels: list[str],
     named: str,
 ) -> None:
-    """AC-5: a ``--base`` that differs from the base of an existing branch (its label, else the setting)."""
+    """A ``--base`` that differs from the base of an existing branch (its label, else the setting)."""
     base_world.branches.add("SMP_42")
     out = _refused(
         monkeypatch, capsys, tmp_path, github, labels, ["42", "--no-worktree", "--base", "integration"], base_world
@@ -2256,7 +2256,7 @@ def test_bad_labels_are_refused(
     labels: list[str],
     branch: bool,
 ) -> None:
-    """AC-5: two ``base:`` labels or an invalid one, with a branch, or without a branch and without ``--base``."""
+    """Two ``base:`` labels or an invalid one, with a branch, or without a branch and without ``--base``."""
     if branch:
         base_world.branches.add("SMP_42")
     out = _refused(monkeypatch, capsys, tmp_path, github, labels, ["42", "--no-worktree"], base_world)
@@ -2413,7 +2413,7 @@ def test_a_bad_base_setting_stops_every_setup(
     name: str,
     content: Any,
 ) -> None:
-    """AC-6: exit 2 naming the file, before anything is created, with and without ``--no-worktree``."""
+    """Exit 2 naming the file, before anything is created, with and without ``--no-worktree``."""
     import setup_task
 
     import utils
@@ -2445,7 +2445,7 @@ def test_a_branch_on_origin_only_keeps_its_base(
     github: Any,
     base_world: BaseWorld,
 ) -> None:
-    """AC-5 (review F-026): the task branch exists on origin only — it keeps its base all the same."""
+    """The task branch exists on origin only — it keeps its base all the same."""
     base_world.origin.add("SMP_42")
     out = _refused(
         monkeypatch, capsys, tmp_path, github, _TASK, ["42", "--no-worktree", "--base", "integration"], base_world
@@ -2459,7 +2459,7 @@ def test_a_branch_on_origin_only_keeps_its_base(
 def test_new_drops_a_base_label_of_any_case(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any, given: str
 ) -> None:
-    """Review F-016: one base label at creation, whatever the case of the one given in --labels."""
+    """One base label at creation, whatever the case of the one given in --labels."""
     body = tmp_path / "body.md"
     body.write_text("text", encoding="utf-8")
     seen = _main(
@@ -2473,7 +2473,7 @@ def test_new_drops_a_base_label_of_any_case(
 
 
 # ---------------------------------------------------------------------------
-# QS-616 AC-5 — the project's worktree brick, which worktree-setup.sh runs
+# The project's worktree brick, which worktree-setup.sh runs
 # ---------------------------------------------------------------------------
 
 
@@ -2508,7 +2508,7 @@ def test_the_script_runs_without_the_harness_environment(
 def test_a_failed_step_is_in_the_detail(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any
 ) -> None:
-    """D14: the script writes git's lines and the step-failure line on stderr; the detail holds both."""
+    """The script writes git's lines and the step-failure line on stderr; the detail holds both."""
     github.add(42, labels=_TASK)
     failure = "Error: the project's worktree step failed (exit 3): /m/scripts/project/worktree.sh"
     _worktree_setup(

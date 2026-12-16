@@ -1,4 +1,4 @@
-"""The guard of ``project_check``: no unmarked harness test reaches the project by a path (QS-547 D8).
+"""The guard of ``project_check``: no unmarked harness test reaches the project by a path.
 
 A test marked ``project_check`` checks the project the harness is installed
 in: the files around ``SPHarness/``. With no project there (no
@@ -35,7 +35,7 @@ fails on:
 
 The guard sees paths, not the working directory: the autouse fixture
 ``_working_directory_is_temporary`` of ``SPHarness/tests/conftest.py`` closes that
-route (QS-557). Every test runs in a fresh empty directory from
+route. Every test runs in a fresh empty directory from
 ``tmp_path_factory``, in no git repository, so a test with no explicit ``cwd``
 (a subprocess, ``git`` without ``-C``) reads no checkout. The fixture has
 function scope: module code, collection, and fixtures of a wider scope run in
@@ -76,7 +76,7 @@ from SPHarness.tests._paths import (
     harness_relative,
 )
 
-# The import resolver of gate_helpers serves the guard too (review F-011); it is imported at collection, before the
+# The import resolver of gate_helpers serves the guard too; it is imported at collection, before the
 # autouse fixture of conftest.py puts SPHarness/scripts on sys.path (idempotent with the fixture).
 sys.path.insert(0, str(HARNESS_SCRIPTS))
 
@@ -87,7 +87,7 @@ from gate_helpers import module_files as _module_files  # type: ignore[import-no
 _PATHS_MODULE = "SPHarness.tests._paths"
 _PACKAGE = "SPHarness.tests"
 _ROOT_ATTRS = frozenset({"rootpath", "rootdir", "invocation_params", "inipath", "invocation_dir"})
-# A test item's own file: the equivalent of `__file__` (review F-004).
+# A test item's own file: the equivalent of `__file__`.
 _ITEM_PATH_ATTRS = frozenset({"path", "fspath"})
 _ITEM_OWNERS = frozenset({"request", "node", "item"})
 _PARENT_ATTRS = frozenset({"parent", "parents"})
@@ -284,7 +284,7 @@ def _module_offences(root: Path, module: _Module, modules: dict[Path, _Module]) 
     # Rule 7.
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            # `import SPHarness.tests.<x>`: the module itself, in its absolute form (review F-037).
+            # `import SPHarness.tests.<x>`: the module itself, in its absolute form.
             for alias in node.names:
                 names = alias.name.split(".")
                 if names[:2] != _PACKAGE.split(".") or names[-1] == "_paths":
@@ -334,7 +334,7 @@ def check(root: Path) -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
-# AC-1 — the product conftest is not loaded
+# The product conftest is not loaded
 # --------------------------------------------------------------------------- #
 
 
@@ -354,7 +354,7 @@ def test_the_product_conftest_is_not_loaded(request: pytest.FixtureRequest) -> N
 
 
 # --------------------------------------------------------------------------- #
-# AC-8 — the guard passes on the tree, and sees what it must
+# The guard passes on the tree, and sees what it must
 # --------------------------------------------------------------------------- #
 
 
@@ -435,7 +435,7 @@ def test_a_project_check_runs_with_a_project(small_harness: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# QS-612 — the modules that read the code docs are the ones a changed code doc selects
+# The modules that read the code docs are the ones a changed code doc selects
 # --------------------------------------------------------------------------- #
 
 
@@ -466,7 +466,7 @@ def _missing_code_doc_tests(root: Path, listed: tuple[str, ...]) -> list[str]:
 
 
 def test_the_code_doc_list_holds_every_module_that_reads_them() -> None:
-    """QS-612 AC-4: ``harness_select.CODE_DOC_TESTS`` is what a changed code doc runs before a commit."""
+    """``harness_select.CODE_DOC_TESTS`` is what a changed code doc runs before a commit."""
     import harness_select  # type: ignore[import-not-found]
 
     listed = harness_select.CODE_DOC_TESTS
@@ -615,7 +615,7 @@ def test_rule_7_sees_an_unmarked_module_importing_from_a_marked_one(tmp_path: Pa
 
 
 def test_rule_7_sees_a_plain_import_of_a_marked_module(tmp_path: Path) -> None:
-    """Review F-037: `import SPHarness.tests.<x>` is the absolute form too."""
+    """`import SPHarness.tests.<x>` is the absolute form too."""
     root = _tree(
         tmp_path,
         {

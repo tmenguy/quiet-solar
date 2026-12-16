@@ -1,4 +1,4 @@
-"""The principles of the project are read and protected by the agents (QS-619).
+"""The principles of the project are read and protected by the agents.
 
 A breach of a principle is the user's decision. One rule, ``principle_rule()``
 of ``_macros.md.j2``, reaches every agent that reports, judges or settles one;
@@ -67,7 +67,7 @@ def test_every_agent_that_reads_the_principles_holds_the_rule(tmp_path: Path, la
 
 @pytest.mark.parametrize("labels", LANES, ids=str)
 def test_one_plan_reviewer_answers_for_the_principles(tmp_path: Path, labels: list[str] | None) -> None:
-    """AC-4: exactly one of the reviewers that the lane's planner spawns, and it reports a ``discuss``."""
+    """Exactly one of the reviewers that the lane's planner spawns, and it reports a ``discuss``."""
     agents = _render(tmp_path, labels)
     bug_product = labels == ["kind:bug", "target:product"]
     planner = agents["sph-diagnose-task" if bug_product else "sph-create-plan"]
@@ -87,7 +87,7 @@ def test_one_plan_reviewer_answers_for_the_principles(tmp_path: Path, labels: li
 @pytest.mark.parametrize("bug_product", [False, True])
 @pytest.mark.parametrize(("mode", "n"), [("full", 1), ("full", 2), ("delta", 3), ("delta", 4), ("check", 2)])
 def test_one_code_reviewer_answers_for_the_principles(bug_product: bool, mode: str, n: int) -> None:
-    """AC-4: the fit auditor in round 1, the correctness hunter from round 2 on, nobody in a ``check`` round."""
+    """The fit auditor in round 1, the correctness hunter from round 2 on, nobody in a ``check`` round."""
     agents = {stem: collapsed(text) for stem, text in _texts(agents_dir()).items()}
     assert "In round 1 you alone answer for them" in agents[FIT]
     assert "In round 1 another reviewer answers for them: report no breach" in agents[HUNTER]
@@ -100,7 +100,7 @@ def test_one_code_reviewer_answers_for_the_principles(bug_product: bool, mode: s
 
 @pytest.mark.parametrize("labels", LANES, ids=str)
 def test_the_planner_never_settles_a_breach(tmp_path: Path, labels: list[str] | None) -> None:
-    """AC-5: no planner's call, no rejection and no case of a ``discuss`` finding applies to it."""
+    """No planner's call, no rejection and no case of a ``discuss`` finding applies to it."""
     agents = _render(tmp_path, labels)
     for stem in PLANNERS:
         calls = collapsed(section(agents[stem], "**Your own calls.**", "**Intake questions.**"))
@@ -135,7 +135,7 @@ def test_a_durable_decision_on_the_product_has_two_places(tmp_path: Path, labels
 
 @pytest.mark.parametrize("labels", LANES, ids=str)
 def test_the_implementers_stop_and_ask(tmp_path: Path, labels: list[str] | None) -> None:
-    """AC-11: before they start, a breach that no row covers is the user's; their yes is one line of the story."""
+    """Before they start, a breach that no row covers is the user's; their yes is one line of the story."""
     agents = _render(tmp_path, labels)
     for stem in IMPLEMENTERS:
         opening = collapsed(section(agents[stem], "## Where the task stands", "## Phase protocol"))
@@ -150,7 +150,7 @@ def test_the_implementers_stop_and_ask(tmp_path: Path, labels: list[str] | None)
 
 @pytest.mark.parametrize("labels", LANES, ids=str)
 def test_the_question_of_a_breach_has_two_options(tmp_path: Path, labels: list[str] | None) -> None:
-    """AC-11: "fix" or "keep it", in every lane, with no follow-up; a breach is merged with the same breach only."""
+    """Two options, "fix" and "keep it", in every lane, with no follow-up; a breach is merged with the same one only."""
     agents = _render(tmp_path, labels)
     for stem in IMPLEMENTERS:
         triage = section(agents[stem], "#### Action `triage`", "#### Action `fix-then-review`")
@@ -169,7 +169,7 @@ def test_the_question_of_a_breach_has_two_options(tmp_path: Path, labels: list[s
 
 
 def test_the_code_reviewers_report_a_breach_in_one_form() -> None:
-    """AC-11: always ``must-fix`` and ``[discuss]``, on its ``Rule:`` line; the page is read as it was before the PR."""
+    """Always ``must-fix`` and ``[discuss]``, on its ``Rule:`` line; the page is read as it was before the PR."""
     agents = _texts(agents_dir())
     for stem in CODE_REVIEWERS:
         text = collapsed(agents[stem])

@@ -2,9 +2,9 @@
 
 Rendered for the sample project, in every lane and unbound:
 
-- QS-620: no agent cites a past task of the project, whose prefix its
+- no agent cites a past task of the project, whose prefix its
   settings give;
-- QS-581: no agent holds a word of the project, its setting
+- no agent holds a word of the project, its setting
   ``project_terms``.
 """
 
@@ -25,7 +25,7 @@ pytestmark = pytest.mark.project_check
 
 @pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)
 def test_no_agent_cites_a_past_task_of_the_project(tmp_path: Path, labels: list[str] | None) -> None:
-    """QS-520 F-009: the source guard lets a template cite one; the rendered agents are what keeps it inside a Jinja
+    """The source guard lets a template cite one; the rendered agents are what keeps it inside a Jinja
     comment."""
     out = _render_real(tmp_path, bound=labels is not None, labels=labels)
     texts = {path.stem: path.read_text(encoding="utf-8") for path in (out / ".claude" / "agents").glob("*.md")}
@@ -52,7 +52,7 @@ def _words_in(out: Path, words: list[str]) -> dict[str, list[str]]:
     ids=lambda labels: "unbound" if labels is None else "+".join(labels) or "no-labels",
 )
 def test_the_sample_render_holds_no_word_of_the_project(tmp_path: Path, labels: list[str] | None) -> None:
-    """QS-581 AC-3: with the sample's names and product, in every lane and unbound."""
+    """With the sample's names and product, in every lane and unbound."""
     out = _render_real(tmp_path, bound=labels is not None, labels=labels)
     assert list((out / ".claude" / "agents").glob("*.md"))
     assert _words_in(out, project_settings.project_terms(PROJECT_ROOT)) == {}

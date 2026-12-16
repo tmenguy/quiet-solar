@@ -1,7 +1,7 @@
 """The prefix guard on the project's prefix: no file of the harness writes it.
 
 The guard of ``test_task_names.py`` reads the prefix from the setting
-``project_prefix`` of the tree it checks (<prefix>-548 D2): here, the project's
+``project_prefix`` of the tree it checks: here, the project's
 ``.sph/settings.json``.
 """
 
@@ -22,7 +22,7 @@ pytestmark = pytest.mark.project_check
 
 
 def test_the_guard_patterns_are_those_of_the_project() -> None:
-    """<prefix>-548 AC-1: the guard's patterns are those of the names the tree's settings give."""
+    """The guard's patterns are those of the names the tree's settings give."""
     tree = guard_names(PROJECT_ROOT)
     standalone, exempt = guard_patterns(tree)
     assert standalone.pattern == tree.standalone_prefix().pattern

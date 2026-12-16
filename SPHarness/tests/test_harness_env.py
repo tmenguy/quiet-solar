@@ -1,9 +1,9 @@
-"""``harness_env.py``: the harness's environment, its one rule and its setup (QS-589 AC-1, AC-2, AC-6).
+"""``harness_env.py``: the harness's environment, its one rule and its setup.
 
 The rule: the harness's interpreter of a tree is ``<tree>/.sph/venv/bin/python``.
 ``--setup`` builds the main checkout's ``.sph/venv`` and, in a worktree, links
 the worktree's to it; here ``venv`` and ``pip`` are fakes, but for one real
-build. The re-run helper (D5) puts a script that needs a package on that
+build. The re-run helper puts a script that needs a package on that
 interpreter.
 """
 
@@ -37,7 +37,7 @@ def he() -> Any:
 
 
 # --------------------------------------------------------------------------- #
-# AC-1 — the harness's dependencies and its minimum Python
+# The harness's dependencies and its minimum Python
 # --------------------------------------------------------------------------- #
 
 
@@ -53,7 +53,7 @@ def _requirements() -> dict[str, str]:
 
 
 def test_the_requirements_pin_the_harness_packages() -> None:
-    """QS-590 D2, D12: coverage, for its ``patch = subprocess`` (7.10 or later); no testmon."""
+    """Coverage, for its ``patch = subprocess`` (7.10 or later); no testmon."""
     requirements = _requirements()
     assert set(requirements) == {"jinja2", "pyyaml", "pytest", "pytest-xdist", "pytest-cov", "coverage"}
     assert tuple(int(part) for part in requirements["coverage"].split(".")[:2]) >= (7, 10)
@@ -112,7 +112,7 @@ def test_a_dangling_link_is_missing(he: Any, tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# AC-2 — the setup
+# The setup
 # --------------------------------------------------------------------------- #
 
 
@@ -214,7 +214,7 @@ def test_a_foreign_environment_in_the_worktree_is_refused(
 
 
 def test_an_environment_without_its_interpreter_is_built_again(he: Any, fakes: Fakes, sample: Sample) -> None:
-    """Review F-005: its base Python gone, ``bin/python`` dangles; ``venv`` over it would keep the dangling link."""
+    """Its base Python gone, ``bin/python`` dangles; ``venv`` over it would keep the dangling link."""
     _requirements_file(sample.main)
     venv = sample.main / ".sph" / "venv"
     (venv / "bin").mkdir(parents=True)
@@ -236,7 +236,7 @@ def test_the_build_says_its_steps_on_stderr_only(
 
 @pytest.mark.real_harness_build
 def test_ensure_builds_only_a_missing_environment(he: Any, fakes: Fakes, sample: Sample, sample_worktree: Path) -> None:
-    """Review F-009: the setup builds the environment it needs, once."""
+    """The setup builds the environment it needs, once."""
     _requirements_file(sample_worktree)
     assert he.ensure(sample_worktree) is None
     assert [call[1:3] for call in fakes.calls] == [["-m", "venv"], ["-m", "pip"]]
@@ -326,7 +326,7 @@ def test_a_real_build(sample: Sample) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# AC-6 — the re-run on the harness's interpreter (D5)
+# The re-run on the harness's interpreter
 # --------------------------------------------------------------------------- #
 
 
@@ -395,7 +395,7 @@ def test_require_without_the_environment_says_it_and_exits_2(
 def test_explain_names_the_environment_for_the_package_only(
     he: Any, tmp_path: Path, name: str | None, explained: bool
 ) -> None:
-    """Review F-004: an ImportError of the package the re-run could not reach is the missing environment."""
+    """An ImportError of the package the re-run could not reach is the missing environment."""
     exc = ImportError("No module named x", name=name)
     assert he.explain(exc, "jinja2", tmp_path) == (harness_missing(tmp_path) if explained else str(exc))
 
@@ -433,7 +433,7 @@ def test_a_real_rerun_lands_on_the_environment_and_stops_there(tmp_path: Path, l
 
 
 # --------------------------------------------------------------------------- #
-# AC-6 — the five scripts that need a package
+# The five scripts that need a package
 # --------------------------------------------------------------------------- #
 
 
@@ -557,7 +557,7 @@ def test_next_step_without_the_environment_warns_with_the_message_and_hands_off(
 def test_setup_task_builds_a_missing_environment_before_anything(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Review F-009: the build comes before the re-run and before anything is created; a failed one stops the
+    """The build comes before the re-run and before anything is created; a failed one stops the
     setup with its JSON error, exit 1."""
     import json
 

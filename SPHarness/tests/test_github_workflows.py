@@ -1,4 +1,4 @@
-"""The harness's workflow in the project, ``sph-harness.yml``; the project tests its own workflows (QS-582 D9)."""
+"""The harness's workflow in the project, ``sph-harness.yml``; the project tests its own workflows."""
 
 from __future__ import annotations
 
@@ -10,14 +10,14 @@ from SPHarness.tests._paths import PROJECT_ROOT
 pytestmark = pytest.mark.project_check
 
 WORKFLOWS = PROJECT_ROOT / ".github" / "workflows"
-# The harness's entry point: every check of `sph-harness.yml` (QS-580, QS-582).
+# The harness's entry point: every check of `sph-harness.yml`.
 _VERIFY = "python SPHarness/scripts/verify.py"
-# QS-589 D7: the one way to build the harness's environment, `.sph/venv`, on CI as on a developer's machine.
+# The one way to build the harness's environment, `.sph/venv`, on CI as on a developer's machine.
 _SETUP = "python SPHarness/scripts/harness_env.py --setup"
-# QS-582 D4, QS-589 AC-8: what a line of a `run:` of `sph-harness.yml` may be — the harness's setup, or its entry point;
+# What a line of a `run:` of `sph-harness.yml` may be — the harness's setup, or its entry point;
 # no other install.
 _HARNESS_RUN_STARTS = (_SETUP, _VERIFY)
-# QS-589 D4: the harness's minimum Python, written once.
+# The harness's minimum Python, written once.
 _VERSION_FILE = "SPHarness/scripts/.python-version"
 
 
@@ -26,7 +26,7 @@ def _load(name: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# sph-harness.yml — the harness's checks: the lane check, doc drift, the harness tests (QS-582)
+# sph-harness.yml — the harness's checks: the lane check, doc drift, the harness tests
 # ---------------------------------------------------------------------------
 
 
@@ -40,7 +40,7 @@ def harness_fixture() -> dict:
 
 
 def test_the_harness_workflow_has_its_two_jobs(harness: dict) -> None:
-    """QS-597: the job names GitHub shows as checks, with the harness's name in front."""
+    """The job names GitHub shows as checks, with the harness's name in front."""
     assert {name: job["name"] for name, job in harness["jobs"].items()} == {
         "lane-check": "SPH Lane Check",
         "harness": "SPH Harness tests",
@@ -53,7 +53,7 @@ def test_the_harness_checks_run_on_prs_to_every_branch(harness: dict) -> None:
 
 
 def test_every_run_is_the_setup_or_the_harness_entry_point(harness: dict) -> None:
-    """QS-582 D4: the harness's workflow calls no script of the project's; QS-589: and installs nothing else."""
+    """The harness's workflow calls no script of the project's, and installs nothing else."""
     lines = [
         f"{name}: {line.strip()}"
         for name, job in harness["jobs"].items()
@@ -75,9 +75,9 @@ def test_lane_check_job_spec(harness: dict) -> None:
     # The change set is origin/main...HEAD — must reach the merge base.
     assert checkout["with"]["fetch-depth"] == 0
 
-    # Review-fix #01 must-fix: ubuntu-latest's system Python is older than the
+    # ubuntu-latest's system Python is older than the
     # harness's and its scripts use newer syntax, so without this step the
-    # fail-closed job blocks every PR with a SyntaxError. QS-589 D4: the
+    # fail-closed job blocks every PR with a SyntaxError. The
     # version is the harness's own file.
     setup_python = next(s for s in job["steps"] if "setup-python" in s.get("uses", ""))
     assert setup_python["with"] == {"python-version-file": _VERSION_FILE}
@@ -86,9 +86,9 @@ def test_lane_check_job_spec(harness: dict) -> None:
     # `gh` reads GH_TOKEN; preinstalled on ubuntu-latest, no install step.
     assert run_step["env"]["GH_TOKEN"] == "${{ github.token }}"
     assert run_step["run"].startswith(f"{_VERIFY} --lane-check")
-    # Detached-HEAD fallback (review N-1): a pull_request checkout has an
+    # Detached-HEAD fallback: a pull_request checkout has an
     # empty `git branch --show-current`; GITHUB_HEAD_REF is the PR's
-    # source branch on every pull_request event. Review-fix #01 must-fix:
+    # source branch on every pull_request event.
     # `head_ref` is attacker-controlled on fork PRs and Actions expands
     # `${{ }}` BEFORE the shell sees the line — script injection. It must
     # reach the shell through an env var, never direct interpolation.
@@ -114,7 +114,7 @@ def test_doc_drift_runs_in_the_job_that_has_the_full_history(harness: dict) -> N
     assert step["env"]["HEAD_REF"] == "${{ github.head_ref }}"
     assert '--branch "$HEAD_REF"' in step["run"]
     assert "${{" not in step["run"]
-    # QS-589 AC-8: the checker needs PyYAML, from the harness's environment, built after the step that holds the
+    # The checker needs PyYAML, from the harness's environment, built after the step that holds the
     # token; it runs even when the lane check failed, as doc drift does.
     names = [s.get("name", "") for s in job["steps"]]
     assert names.index("Lane check") < names.index("Set up the harness's environment") < names.index("Doc drift")
@@ -128,7 +128,7 @@ def test_doc_drift_runs_in_the_job_that_has_the_full_history(harness: dict) -> N
 
 
 def test_the_harness_tests_job_always_runs(harness: dict) -> None:
-    """QS-547 D5, QS-582: no condition, a time limit, the last step the harness's own run of its tests."""
+    """No condition, a time limit, the last step the harness's own run of its tests."""
     job = harness["jobs"]["harness"]
     assert "if" not in job
     assert job["timeout-minutes"] == 20
@@ -136,7 +136,7 @@ def test_the_harness_tests_job_always_runs(harness: dict) -> None:
 
 
 def test_the_harness_tests_job_builds_the_harness_environment_only(harness: dict) -> None:
-    """QS-589 AC-8: the harness's Python and environment; none of the project's requirements."""
+    """The harness's Python and environment; none of the project's requirements."""
     job = harness["jobs"]["harness"]
     setup_python = next(s for s in job["steps"] if "setup-python" in s.get("uses", ""))
     assert setup_python["with"] == {

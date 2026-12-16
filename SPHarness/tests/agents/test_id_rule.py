@@ -1,4 +1,4 @@
-"""QS-524 — an ID shown to the user says what it is, and links to where it sits.
+"""An ID shown to the user says what it is, and links to where it sits.
 
 The rule lives in the ``ask_format()`` macro, which the two planners and the
 two implement agents render; the review loop's ``triage`` and ``ask-user``
@@ -29,17 +29,17 @@ def _step(stem: str, action: str) -> str:
 
 @pytest.mark.parametrize("stem", ASKING_AGENTS)
 def test_every_asking_agent_carries_the_id_rule(stem: str) -> None:
-    """AC-1 — the phrase the first time, every time in a question, and the `#L<line>` link."""
+    """The phrase the first time, every time in a question, and the `#L<line>` link."""
     text = collapsed(_raw(stem))
     assert "the first time a message shows an ID" in text
     assert "in a question, every ID carries its phrase" in text
     assert "<path>#L<line>" in text
-    assert "any other `where`: no link" in text  # F-005: the Design's catch-all
+    assert "any other `where`: no link" in text  # the catch-all
 
 
 @pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
 def test_the_review_loop_shows_each_finding_with_its_title_and_where(stem: str) -> None:
-    """AC-5 — triage and ask-user show the findings in the chat message before asking."""
+    """Triage and ask-user show the findings in the chat message before asking."""
     triage = _step(stem, "triage")
     ask_user = _step(stem, "ask-user")
     assert SHOW_FINDINGS in triage
@@ -49,7 +49,7 @@ def test_the_review_loop_shows_each_finding_with_its_title_and_where(stem: str) 
 
 @pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
 def test_the_settled_findings_are_shown_and_can_be_changed(stem: str) -> None:
-    """QS-600 AC-7 — shown at each round and before the finish, never waited on, with the steps after a change."""
+    """Shown at each round and before the finish, never waited on, with the steps after a change."""
     triage = _step(stem, "triage")
     for fragment in (
         "When `settled` is not empty",
@@ -65,7 +65,7 @@ def test_the_settled_findings_are_shown_and_can_be_changed(stem: str) -> None:
         "When the `settled` of `finish` is not empty",
         "its ID, what was done and the other option, in plain words",
         "may change one until the merge",
-        # Review F-003: a finding the user left unfixed is never reported as fixed.
+        # A finding the user left unfixed is never reported as fixed.
         "One left unfixed when the user stopped the loop is not fixed: say so, with the outcome of its follow-up, "
         "and offer no change of it",
     ):
@@ -76,5 +76,5 @@ def test_the_settled_findings_are_shown_and_can_be_changed(stem: str) -> None:
     steps = ("`set`", "make the change, or undo the fix, and commit it", "`close-round`", "`next-round`", "same offer")
     positions = [change.index(step) for step in steps]
     assert positions == sorted(positions)
-    # Review F-005: `set` is refused while the reviewers run, and the list is shown without waiting.
+    # `set` is refused while the reviewers run, and the list is shown without waiting.
     assert "While a round is being reviewed, first finish recording it (`add`)" in change

@@ -4,7 +4,7 @@
 A phase ends by calling this script. Without ``--launch`` it renders the
 worktree's agents, writes the phase pin and starts nothing; with it, it
 then starts the next phase's session in the background and records it
-(``launchers/claude.py``, QS-466).
+(``launchers/claude.py``).
 
 Usage::
 
@@ -20,7 +20,7 @@ Output: JSON with ``agent``, ``phase_agent_pinned``, ``phase_model``,
 (the text to show the user as it is). A failed launch is exit 0.
 
 With or without ``--launch``, a hand-off then sweeps the repository of
-``--work-dir`` (QS-498): the background sessions whose worktree is gone
+``--work-dir``: the background sessions whose worktree is gone
 are removed, and the lines that say so, and the notices of the sessions
 found archived, follow the launch text after a blank line. A listing that
 cannot be read is a ``warning:`` on stderr. An error exit sweeps nothing.
@@ -33,7 +33,7 @@ Exit shapes:
 
 - **Argparse errors** (exit 2, stderr banner) — a missing required flag,
   an empty ``--work-dir``.
-- **Project settings that cannot give the prefix** (exit 2, QS-521) —
+- **Project settings that cannot give the prefix** (exit 2) —
   ``{"error": "bad project settings", "detail": ...}`` on stdout and its
   line on stderr, or ``"directory not found"`` for a ``--work-dir`` that
   does not exist; nothing rendered, pinned or started. Checked after the
@@ -59,7 +59,7 @@ from utils import main_checkout_of, output_json  # type: ignore[import-not-found
 
 
 def main() -> None:
-    # QS-589 D5: on an interpreter without jinja2, re-run on the harness's; with none, the render warns (below).
+    # On an interpreter without jinja2, re-run on the harness's; with none, the render warns (below).
     harness_env.reach("jinja2")
     parser = argparse.ArgumentParser(description="Hand off to the next phase; --launch starts its session.")
     parser.add_argument(

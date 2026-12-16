@@ -1,4 +1,4 @@
-"""QS-498 AC-17: no test of ``SPHarness/tests`` can reach a real session or the repository's own sessions directory."""
+"""No test of ``SPHarness/tests`` can reach a real session or the repository's own sessions directory."""
 
 from __future__ import annotations
 

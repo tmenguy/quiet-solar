@@ -1,4 +1,4 @@
-"""The record of the sessions the pipeline started for a task (QS-466 C4).
+"""The record of the sessions the pipeline started for a task.
 
 One JSON file per task, ``<git common dir>/sph-sessions/<prefix>_<N>.json``:
 under the repository's shared git directory, so it is never committed, is
@@ -9,17 +9,17 @@ task's worktree until the finish deletes it::
       "short_name": "launch agents auto",
       "sessions": [
         {"phase": "create-plan", "id": "d689aff2",
-         "session_id": "d689aff2-…", "title": "<prefix>_466 plan launch agents auto"}
+         "session_id": "d689aff2-…", "title": "<prefix>_17 sph-plan import old recipes"}
       ]
     }
 
-The same directory (QS-498 C5; ``SPH_SESSIONS_DIR`` replaces it, for the
+The same directory (``SPH_SESSIONS_DIR`` replaces it, for the
 tests) holds, never committed, the archive guard's files:
 ``guard/<id>``, one word per session (``connected`` or ``archived``);
 ``guard/<id>.cleared``, the session id the session ``<id>`` got at its
-last ``/clear`` (QS-510 C2); ``guard/<id>.pid``, the session's process
-(QS-510 C4); and ``notices.jsonl``, one line per session
-the guard found archived, taken by the next sweep.
+last ``/clear``; ``guard/<id>.pid``, the session's process; and
+``notices.jsonl``, one line per session the guard found archived,
+taken by the next sweep.
 
 Nothing here knows about Claude Code: ``launchers/claude.py`` starts the
 sessions and sweeps the ghosts, ``finish_task.py`` removes them,
@@ -170,7 +170,7 @@ def normalize(text: str) -> str:
 
 
 def resolve_short_name(record: dict[str, Any], given: str | None, title: str) -> str:
-    """C3: ``given`` when not empty, else the stored name, else the title's first three words, lower-cased.
+    """``given`` when not empty, else the stored name, else the title's first three words, lower-cased.
 
     The name used is stored in ``record``. A title with no word gives ``task``.
     """
@@ -206,7 +206,7 @@ def drop_sessions(path: Path | None, ids: Collection[str]) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# The archive guard's files (QS-498 C5). Every function here is silent and
+# The archive guard's files. Every function here is silent and
 # never raises: the guard runs before every shell command of every session.
 # --------------------------------------------------------------------------- #
 
@@ -221,12 +221,12 @@ def _claim_path(directory: Path, session: str) -> Path:
 
 
 def _cleared_path(directory: Path, session: str) -> Path:
-    """The session id ``session`` got at its last ``/clear`` (QS-510 C2)."""
+    """The session id ``session`` got at its last ``/clear``."""
     return directory / "guard" / f"{session}.cleared"
 
 
 def _process_path(directory: Path, session: str) -> Path:
-    """The process (``CLAUDE_PID``) of ``session``, recorded by its hooks (QS-510 C4)."""
+    """The process (``CLAUDE_PID``) of ``session``, recorded by its hooks."""
     return directory / "guard" / f"{session}.pid"
 
 
@@ -317,7 +317,7 @@ def forget_guard_state(directory: Path, session: str, *, cleared: bool = True) -
     The guard's ``SessionStart`` passes ``cleared=False``: the id recorded
     at a ``/clear`` outlives a restart of the session in its job, and the
     recorded process is never missing — the guard rewrites it when it
-    changed, and a rewrite that fails leaves the last one (review F-012).
+    changed, and a rewrite that fails leaves the last one.
     """
     paths = [_guard_path(directory, session), _claim_path(directory, session)]
     if cleared:

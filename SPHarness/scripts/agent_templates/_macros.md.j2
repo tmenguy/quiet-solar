@@ -18,9 +18,9 @@ lane follows the default flow, the one this prompt describes. An empty
 user. [[ "This phase can go on without them." if tail == "readonly" else "The quality gate fails until they are set; its message gives the\ncommands, and the lane is the user's choice." ]]
 [%- endif -%]
 [%- endmacro -%]
-{#- The hand-off of a planner to an implement phase (QS-466). Call it as
+{#- The hand-off of a planner to an implement phase. Call it as
     `[% call m.handoff("<next_cmd>") %]` with the banner lines as the body.
-    No question (QS-523, QS-614): the alignment check is the user's go, so
+    No question: the alignment check is the user's go, so
     the command carries `--launch`; an opt-out drops it. The command is
     written once (the tests count it). -#}
 [% macro handoff(next_cmd) %]
@@ -57,7 +57,7 @@ instead. When you ran it without `--launch`, tell the user that "start
 the next phase" starts it later: you then run it again with the flag.
 [% endmacro %]
 {#- The finish, offered at the end of a phase and run as a sub-agent of
-    this session (QS-466 C7, C8). `kind` is "merge" for the implement
+    this session. `kind` is "merge" for the implement
     agents and "cleanup" for a diagnosis that leaves the bug without a
     fix. -#}
 [% macro finish_offer(kind) %]
@@ -178,7 +178,7 @@ finding verifier grades it `nice-to-have`.
 [%- endmacro -%]
 {#- What a breach of the project's principles is, and what allows one: one
     text, so that the agents that report, judge or settle one hold the same
-    words (QS-619). The implement agents hold a short form of it. -#}
+    words. The implement agents hold a short form of it. -#}
 [%- macro principle_rule() -%]
 **A breach of a principle.** The principles are the numbered list of
 `docs/product/principles.md`, what every task respects; the text under
@@ -195,8 +195,8 @@ judged by the page as it was before: removing, weakening or reordering a
 principle is a breach, which a row with its old title covers; adding one
 is not.
 [%- endmacro -%]
-{#- The one plan or diagnosis reviewer that answers for the principles
-    (QS-619): the dev proxy, the concrete planner in a factory task, the
+{#- The one plan or diagnosis reviewer that answers for the principles:
+    the dev proxy, the concrete planner in a factory task, the
     fix-minimalist. -#}
 [%- macro plan_principles() -%]
 **The principles.** In this review you alone answer for them: read
@@ -208,7 +208,7 @@ do against each one.
 Report a breach under `discuss`, never in another category: the user
 settles it, not the planner.
 [%- endmacro -%]
-{#- How a code reviewer reports a breach of the principles (QS-619): the fit
+{#- How a code reviewer reports a breach of the principles: the fit
     auditor in round 1, the correctness hunter from round 2 on. -#}
 [%- macro code_principles() -%]
 [[ principle_rule() ]]

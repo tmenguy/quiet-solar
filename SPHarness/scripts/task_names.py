@@ -1,4 +1,4 @@
-"""Every task name of the pipeline, built from the project's prefix (QS-519, QS-521).
+"""Every task name of the pipeline, built from the project's prefix.
 
 A task is GitHub issue ``#<N>``; its names come from the prefix of the
 project, the required setting ``project_prefix`` of the tracked

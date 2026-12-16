@@ -1,7 +1,7 @@
-"""Tests for ``SPHarness/scripts/task_names.py`` (QS-519): the one module that builds every task name.
+"""Tests for ``SPHarness/scripts/task_names.py``: the one module that builds every task name.
 
-AC-3: ``TaskNames`` built with another prefix gives every name with that
-prefix, and reads back only names of its own prefix. AC-4 and AC-5: no other
+``TaskNames`` built with another prefix gives every name with that
+prefix, and reads back only names of its own prefix. No other
 script, no template and no shell script writes the prefix.
 """
 
@@ -23,9 +23,9 @@ from SPHarness.tests._sample import SAMPLE_NAMES, SAMPLE_PREFIX
 from SPHarness.tests.conftest import git_commit_all, write_settings
 from SPHarness.tests.test_project_settings import BAD_PREFIXES, GOOD_PREFIXES
 
-# The guard's patterns come from task_names.py, the one module that may write the prefix (<prefix>-545 D5), fed the
-# setting ``project_prefix`` of the tree they check (<prefix>-548 D2); the scans on the project's prefix are in
-# test_task_names_project.py (QS-547). This module builds them at collection, before the autouse fixture of
+# The guard's patterns come from task_names.py, the one module that may write the prefix, fed the
+# setting ``project_prefix`` of the tree they check; the scans on the project's prefix are in
+# test_task_names_project.py. This module builds them at collection, before the autouse fixture of
 # conftest.py puts SPHarness/scripts on sys.path: it puts the path there itself, as test_render_agents.py does (idempotent
 # with the fixture).
 sys.path.insert(0, str(HARNESS_SCRIPTS))
@@ -34,7 +34,7 @@ import project_settings as _project_settings_at_collection  # type: ignore[impor
 import task_names as _task_names_at_collection  # type: ignore[import-not-found]  # noqa: E402
 from launchers.sessions import SESSIONS_DIR_ENV  # type: ignore[import-not-found]  # noqa: E402
 
-# The sample project's names, for the guard tables (<prefix>-556 D8).
+# The sample project's names, for the guard tables.
 PINNED_NAMES = SAMPLE_NAMES
 # A project whose prefix the session variable's name holds: the one case its exemption serves.
 VARIABLE_NAMES = _task_names_at_collection.TaskNames("SPH")
@@ -76,12 +76,12 @@ def _tn() -> Any:
 
 
 # --------------------------------------------------------------------------- #
-# AC-3 — the names, built
+# The names, built
 # --------------------------------------------------------------------------- #
 
 
 def test_every_name_is_built_from_the_prefix() -> None:
-    """The conftest answers the sample's names (<prefix>-556)."""
+    """The conftest answers the sample's names."""
     names = _tn().names()
     assert names.prefix == "SMP"
     assert names.branch(519) == "SMP_519"
@@ -149,7 +149,7 @@ def test_task_names_is_immutable() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# AC-3 — the names, read back
+# The names, read back
 # --------------------------------------------------------------------------- #
 
 
@@ -225,7 +225,7 @@ def test_a_session_name_with_too_many_digits_gives_none() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# <prefix>-545 D5, D12 — the prefix's patterns, for the guard and the check of the traces
+# The prefix's patterns, for the guard and the check of the traces
 # --------------------------------------------------------------------------- #
 
 
@@ -247,7 +247,7 @@ def test_a_session_name_with_too_many_digits_gives_none() -> None:
     ],
 )
 def test_prefix_in_finds_the_standalone_prefix_in_any_case(text: str, found: str | None) -> None:
-    """Review F-007: a term that holds the prefix would count its occurrences twice."""
+    """A term that holds the prefix would count its occurrences twice."""
     assert _tn().TaskNames("ZZ").prefix_in(text) == found
 
 
@@ -294,8 +294,8 @@ def test_the_prefix_is_escaped_in_the_guard_patterns() -> None:
 
 
 def test_the_guard_patterns_are_built_from_task_names() -> None:
-    """AC-1, AC-10: the pinned names are the sample's; those of the project's tree are checked in
-    test_task_names_project.py (QS-547 D21)."""
+    """The pinned names are the sample's; those of the project's tree are checked in
+    test_task_names_project.py."""
     assert not {"STANDALONE", "EXEMPT"} & set(globals()), "every check builds its patterns from its names"
     other = _task_names_at_collection.TaskNames("AB")
     standalone, exempt = guard_patterns(other)
@@ -307,7 +307,7 @@ def test_the_guard_patterns_are_built_from_task_names() -> None:
 
 @pytest.mark.real_task_names
 def test_the_guard_reads_the_prefix_of_the_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """AC-1: the setting of the tree it checks, with no git command and no state left in ``task_names``."""
+    """The setting of the tree it checks, with no git command and no state left in ``task_names``."""
     write_settings(tmp_path, {"project_prefix": "AB"})
     sentinel = object()
     with monkeypatch.context() as patch:
@@ -328,7 +328,7 @@ def test_the_guard_refuses_settings_that_cannot_give_the_prefix(tmp_path: Path, 
 
 
 def test_the_guard_flags_the_prefix_of_its_project(tmp_path: Path) -> None:
-    """AC-2: a project whose prefix is ``AB`` has a guard that checks ``AB``."""
+    """A project whose prefix is ``AB`` has a guard that checks ``AB``."""
     write_settings(tmp_path, {"project_prefix": "AB"})
     path = tmp_path / "some_script.py"
     path.write_text('x = "AB_" + str(n)\n', encoding="utf-8")
@@ -352,12 +352,12 @@ def test_the_guard_flags_the_prefix_of_its_project(tmp_path: Path) -> None:
     ],
 )
 def test_the_guard_sees_another_prefix(text: str, offends: bool) -> None:
-    """AC-3: the line table, under ``AB``."""
+    """The line table, under ``AB``."""
     assert bool(_offending_lines(text, _task_names_at_collection.TaskNames("AB"))) is offends
 
 
 def test_the_guard_checks_take_the_names() -> None:
-    """AC-3: the template and the shell checks follow the names they are given."""
+    """The template and the shell checks follow the names they are given."""
     other = _task_names_at_collection.TaskNames("AB")
     for check in (template_offences, shell_offences):
         assert check("the AB pipeline", other) == ["the AB pipeline"]
@@ -365,7 +365,7 @@ def test_the_guard_checks_take_the_names() -> None:
 
 
 def test_the_session_variable_is_exempt_by_its_name() -> None:
-    """AC-4: the harness's own name, as a whole identifier, not one built from the prefix."""
+    """The harness's own name, as a whole identifier, not one built from the prefix."""
     exempt = guard_patterns(_task_names_at_collection.TaskNames("AB"))[1]
     assert exempt.fullmatch(SESSIONS_DIR_ENV)
     assert not exempt.search("AB_SESSIONS_DIR")
@@ -374,7 +374,7 @@ def test_the_session_variable_is_exempt_by_its_name() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# AC-4 — no other script writes the prefix
+# No other script writes the prefix
 # --------------------------------------------------------------------------- #
 
 
@@ -474,7 +474,7 @@ def test_the_script_guard_lets_render_agents_read_the_prefix(tmp_path: Path) -> 
 
 
 # --------------------------------------------------------------------------- #
-# AC-5 — no template and no shell script writes the prefix
+# No template and no shell script writes the prefix
 # --------------------------------------------------------------------------- #
 
 
@@ -579,7 +579,7 @@ def test_the_shell_guard_exempts_the_session_variable(text: str, offends: bool) 
 
 
 # --------------------------------------------------------------------------- #
-# QS-521 AC-4 — the names of a project, with the real read
+# The names of a project, with the real read
 # --------------------------------------------------------------------------- #
 
 
@@ -619,7 +619,7 @@ def zz_repo(git_main: Path) -> Path:
 @pytest.mark.parametrize("how", ["where", "main"])
 @pytest.mark.parametrize("content", [None, {"worktrees_dir": "../wt"}])
 def test_no_file_or_no_key_stops(git_main: Path, content: Any, how: str, capsys: pytest.CaptureFixture[str]) -> None:
-    """QS-620 AC-5: the prefix is required; the stop names the tracked file and the setting."""
+    """The prefix is required; the stop names the tracked file and the setting."""
     if content is not None:
         write_settings(git_main, content)
     tracked = git_main.resolve() / ".sph" / "settings.json"
@@ -651,7 +651,7 @@ def test_main_runs_no_git_command(zz_repo: Path, monkeypatch: pytest.MonkeyPatch
 
 @pytest.mark.real_task_names
 def test_a_directory_in_no_repository_stops(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """QS-620 AC-5: outside any repository there is nothing true to answer."""
+    """Outside any repository there is nothing true to answer."""
     plain = tmp_path / "plain"
     plain.mkdir()
     with pytest.raises(SystemExit) as exc:
@@ -779,7 +779,7 @@ def test_other_names_are_no_task_dir_shape(name: str) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# QS-521 AC-6 — require_names stops, and only a main calls it
+# require_names stops, and only a main calls it
 # --------------------------------------------------------------------------- #
 
 
@@ -818,8 +818,8 @@ STOPPERS = ("require_names", "require_setting", "require_classes")
 
 
 def require_names_offences(path: Path) -> list[str]:
-    """The calls of ``require_names``, ``require_setting`` (QS-540) or ``require_classes`` (QS-620) in ``path`` that are not in a function named
-    ``main``."""
+    """The calls of ``require_names``, ``require_setting`` or ``require_classes`` in ``path`` that are not in a function
+    named ``main``."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     offences: list[str] = []
 
@@ -840,7 +840,7 @@ def require_names_offences(path: Path) -> list[str]:
 
 
 def test_only_a_main_stops() -> None:
-    """QS-521 D8: only a script's ``main`` prints the bad-settings error and exits."""
+    """Only a script's ``main`` prints the bad-settings error and exits."""
     scripts = sorted(HARNESS_SCRIPTS.rglob("*.py"))
     assert [line for path in scripts for line in require_names_offences(path)] == []
     assert any("require_names(" in path.read_text(encoding="utf-8") for path in scripts if path.name != "task_names.py")
@@ -880,13 +880,13 @@ def test_the_fixture_answers_the_sample_without_reads(monkeypatch: pytest.Monkey
 
 
 # --------------------------------------------------------------------------- #
-# QS-521 review round 1
+# Which main checkout, and which stop
 # --------------------------------------------------------------------------- #
 
 
 @pytest.mark.real_task_names
 def test_every_reader_takes_the_main_checkout_git_lists(tmp_path: Path, git_main: Path) -> None:
-    """F-003: the main checkout is the first worktree git lists, as the setup and the finish find it, not the
+    """The main checkout is the first worktree git lists, as the setup and the finish find it, not the
     parent of the git common dir. In a --separate-git-dir layout git lists the git directory itself."""
     project = tmp_path / "proj"
     (tmp_path / "elsewhere").mkdir()
@@ -908,7 +908,7 @@ def test_every_reader_takes_the_main_checkout_git_lists(tmp_path: Path, git_main
 
 @pytest.mark.real_task_names
 def test_an_empty_path_is_the_current_directory(zz_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """F-004: "" is ".", as ``Path("")`` is: not a directory that does not exist."""
+    """An empty path is ".", as ``Path("")`` is: not a directory that does not exist."""
     monkeypatch.chdir(zz_repo)
     assert _tn().names("").prefix == "ZZ"
     assert _tn().names(main="").prefix == "ZZ"
@@ -916,7 +916,7 @@ def test_an_empty_path_is_the_current_directory(zz_repo: Path, monkeypatch: pyte
 
 @pytest.mark.real_task_names
 def test_an_existing_file_is_not_a_directory_not_found(zz_repo: Path) -> None:
-    """F-004: only a path that does not exist is ``DirectoryNotFound``; a file is in no repository git can name."""
+    """Only a path that does not exist is ``DirectoryNotFound``; a file is in no repository git can name."""
     path = zz_repo / "a-file"
     path.write_text("x")
     with pytest.raises(_ps().SettingsError) as exc:
@@ -926,14 +926,14 @@ def test_an_existing_file_is_not_a_directory_not_found(zz_repo: Path) -> None:
 
 
 def test_stop_fields_label_the_two_errors() -> None:
-    """F-008: one place chooses the stop's label."""
+    """One place chooses the stop's label."""
     ps = _ps()
     assert _tn().stop_fields(ps.SettingsError("x: bad")) == {"error": "bad project settings", "detail": "x: bad"}
     assert _tn().stop_fields(ps.DirectoryNotFound("y: gone")) == {"error": "directory not found", "detail": "y: gone"}
 
 
 def test_stop_prints_the_stop_and_exits(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
-    """Review F-006 of QS-540: the one stop of require_names and require_setting."""
+    """The one stop of require_names and require_setting."""
     import project_settings  # type: ignore[import-not-found]
 
     assert _tn().stop(project_settings.SettingsError("/x/.sph/settings.json: broken")).code == 2
@@ -943,7 +943,7 @@ def test_stop_prints_the_stop_and_exits(capsys: pytest.CaptureFixture[str], tmp_
 
 
 def test_stop_with_prints_any_stop(capsys: pytest.CaptureFixture[str]) -> None:
-    """Review F-015 of <prefix>-545: the one stop shape, for a script's own errors too."""
+    """The one stop shape, for a script's own errors too."""
     assert _tn().stop_with("unreadable file", "/x/a.py: cannot be read").code == 2
     out, err = capsys.readouterr()
     assert json.loads(out) == {"error": "unreadable file", "detail": "/x/a.py: cannot be read"}

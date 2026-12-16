@@ -1,4 +1,4 @@
-"""The project's settings: ``.sph/settings.json`` and its per-machine override (QS-514, QS-521, QS-540, QS-545).
+"""The project's settings: ``.sph/settings.json`` and its per-machine override.
 
 Two files. Where they are read depends on what the read is for: a read
 that describes a tree's own files (``paths``; the check of the project's
@@ -57,7 +57,7 @@ from typing import Any
 
 DEFAULT_WORKTREES_DIR = "../{project}-worktrees"
 
-# The base branch of a project whose settings name none, and the branches never taken for a task branch (QS-540).
+# The base branch of a project whose settings name none, and the branches never taken for a task branch.
 DEFAULT_BASE_BRANCH = "main"
 ALWAYS_PROTECTED = ("main", "master")
 
@@ -66,7 +66,7 @@ _BASE_MAX = 45
 
 SETTINGS_FILES = (".sph/settings.json", ".sph/settings.local.json")
 
-# The lists of the setting ``paths`` (QS-620), and what an entry of one may be.
+# The lists of the setting ``paths``, and what an entry of one may be.
 PATH_LISTS = ("shipped", "product", "factory", "neutral")
 _SEGMENT = r"(?!\.{1,2}(?:/|\Z))[A-Za-z0-9._@+-]+"
 _PATH = re.compile(rf"(?!-){_SEGMENT}(?:/{_SEGMENT})*/?")
@@ -76,7 +76,7 @@ _PATH = re.compile(rf"(?!-){_SEGMENT}(?:/{_SEGMENT})*/?")
 _PREFIX = re.compile(r"[A-Za-z][A-Za-z0-9]{0,15}")
 
 # What a project term may be: printable ASCII words separated by single spaces, a letter first — the terms
-# project_traces.term_pattern counts as written (QS-553 D1).
+# project_traces.term_pattern counts as written.
 _TERM = re.compile(r"[A-Za-z][!-~]*(?: [!-~]+)*")
 
 
@@ -85,7 +85,7 @@ class SettingsError(Exception):
 
 
 class DirectoryNotFound(SettingsError):
-    """A directory whose project is asked for does not exist (QS-521 D14); the message names it."""
+    """A directory whose project is asked for does not exist; the message names it."""
 
 
 def load(main: str | Path) -> dict[str, Any]:
@@ -202,8 +202,7 @@ def _terms_problem(value: object, prefix_in: Callable[[str], str | None] | None)
 
 
 def _term_problem(term: str) -> str | None:
-    """What is wrong with the one term ``term`` (review F-012, F-017, F-020, F-021, F-022 of QS-545), ``None`` when
-    nothing is."""
+    """What is wrong with the one term ``term``, ``None`` when nothing is."""
     if _TERM.fullmatch(term):
         return None
     return "must be printable ASCII, start with a letter and separate its words with single spaces"
@@ -252,7 +251,7 @@ def _required(main: str | Path, key: str, problem: Callable[[Any], str | None], 
 
 
 def base_problem(value: object) -> str | None:
-    """``None`` when ``value`` may name a base branch, else one line saying what is wrong (QS-540 D2).
+    """``None`` when ``value`` may name a base branch, else one line saying what is wrong.
 
     A string of 45 characters at most, holding no ``,``, not ``@`` nor ``HEAD``
     in any case nor a name ending in ``_HEAD`` (git's pseudo-refs),
@@ -264,9 +263,9 @@ def base_problem(value: object) -> str | None:
     if not isinstance(value, str) or not value:
         return f"a base branch must be a non-empty string, not {json.dumps(value)}"
     if value == "@" or value.upper() == "HEAD":
-        # "@" is git's shorthand for HEAD (review F-022); a case-insensitive filesystem opens .git/HEAD for "head".
+        # "@" is git's shorthand for HEAD; a case-insensitive filesystem opens .git/HEAD for "head".
         return f"{value} is not a branch name: git reads it as the current commit"
-    if value.upper().endswith("_HEAD"):  # FETCH_HEAD, ORIG_HEAD, MERGE_HEAD…: git's pseudo-refs (review F-030)
+    if value.upper().endswith("_HEAD"):  # FETCH_HEAD, ORIG_HEAD, MERGE_HEAD…: git's pseudo-refs
         return f"{value} is not a branch name: git reads it as one of its own pseudo-refs"
     if "," in value:
         return f"a base branch cannot hold a comma: {value}"
@@ -395,7 +394,7 @@ def main_checkout_of(path: str | Path) -> Path | None:
 
     The first worktree ``git worktree list --porcelain`` gives, as the setup
     and the finish find it: in a ``--separate-git-dir`` layout the parent of
-    the git common dir is not the main checkout (review F-003 of QS-521).
+    the git common dir is not the main checkout.
     ``git -C`` names the directory, so no ``cwd=``.
     """
     try:
@@ -472,12 +471,12 @@ _MISSING = (FileNotFoundError, NotADirectoryError)
 
 
 def uncreatable_problem(directory: Path) -> str | None:
-    """``None`` when ``directory`` exists or can be created, else the text to show (review F-023).
+    """``None`` when ``directory`` exists or can be created, else the text to show.
 
     Its deepest ancestor that is not missing must be a directory this
     process can write into: an unmounted volume, a read-only parent or a
     regular file on the way fails here, before anything is created. A path
-    that cannot be looked at (a name too long for the filesystem, QS-518)
+    that cannot be looked at (a name too long for the filesystem)
     fails too: it is reported, not taken as missing. So does a name below
     that ancestor longer than its filesystem allows (``PC_NAME_MAX``).
     """
@@ -492,7 +491,7 @@ def uncreatable_problem(directory: Path) -> str | None:
         return f"{prefix} {ancestor} cannot be looked at ({error.strerror or error})"
     if not (os.path.isdir(ancestor) and os.access(ancestor, os.W_OK | os.X_OK)):
         return f"{prefix} {ancestor} is not a directory this user can write into"
-    # lstat stops at the first missing directory, so it never sees a too-long name below it (review F-001).
+    # lstat stops at the first missing directory, so it never sees a too-long name below it.
     limit = _name_max(ancestor)
     missing = Path(os.path.relpath(where, ancestor)).parts
     too_long = next((name for name in missing if 0 < limit < len(os.fsencode(name))), None)

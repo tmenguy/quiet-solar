@@ -1,6 +1,6 @@
 """``lane_check``: the declaration of the task's lane, and what its change set crosses.
 
-Moved with their code from the project's gate tests (QS-580 D13), run on
+Moved with their code from the project's gate tests, run on
 the sample's names and product.
 """
 
@@ -170,7 +170,7 @@ def test_a_branch_that_is_no_task_reads_no_settings(lane: Any) -> None:
 @pytest.mark.real_paths
 @pytest.mark.parametrize("content", [None, {"paths": {"product": ["src/", "src"]}}])
 def test_paths_that_cannot_be_used_fail_the_check(lane: Any, content: Any) -> None:
-    """QS-620 AC-2: the stop's text names the checked tree's file."""
+    """The stop's text names the checked tree's file."""
     if content is not None:
         write_settings(lane.change_set.REPO_ROOT, content)
     res = _check(lane, FACTORY_TASK, ["SPHarness/scripts/x.py"])
@@ -184,7 +184,7 @@ def test_paths_that_cannot_be_used_fail_the_check(lane: Any, content: Any) -> No
 def test_the_check_reads_the_paths_of_the_checked_tree(
     lane: Any, monkeypatch: pytest.MonkeyPatch, sample: Sample, sample_worktree: Path
 ) -> None:
-    """QS-620 AC-3: a pull request that adds a directory and its class is checked with its own setting."""
+    """A pull request that adds a directory and its class is checked with its own setting."""
     paths = {**sample.settings["paths"], "factory": ["new/"]}
     write_settings(sample_worktree, {**sample.settings, "paths": paths})
     found = {}

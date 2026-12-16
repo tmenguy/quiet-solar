@@ -1,8 +1,8 @@
-"""Tests for ``SPHarness/scripts/project_traces.py`` (<prefix>-545): no pipeline file holds a trace of the project.
+"""Tests for ``SPHarness/scripts/project_traces.py``: no pipeline file holds a trace of the project.
 
 Each test builds a small tree in ``tmp_path`` whose tracked settings give
 the prefix ``ZZ`` and invented terms, and calls ``main``; the check on the
-project's own tree is in ``test_project_traces_project.py`` (QS-547). The
+project's own tree is in ``test_project_traces_project.py``. The
 whole module reads the real settings
 (``real_task_names``): the in-process ``task_names.names`` would otherwise
 answer the sample's prefix whatever the tree.
@@ -113,7 +113,7 @@ def test_a_long_line_is_cut(tree: Path, capsys: pytest.CaptureFixture[str]) -> N
 
 
 def test_a_tree_with_no_prefix_stops(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """QS-620: without the prefix there is nothing true to count."""
+    """Without the prefix there is nothing true to count."""
     root = tmp_path / "bare"
     put(root, "SPHarness/scripts/a.py", "the pipeline\n")
     code, out, _ = run(root, capsys)
@@ -122,7 +122,7 @@ def test_a_tree_with_no_prefix_stops(tmp_path: Path, capsys: pytest.CaptureFixtu
 
 
 # --------------------------------------------------------------------------- #
-# AC-4 — what a trace is, and which files are read
+# What a trace is, and which files are read
 # --------------------------------------------------------------------------- #
 
 
@@ -216,7 +216,7 @@ def test_the_pipeline_files_are_the_five_parts(tree: Path, capsys: pytest.Captur
         "SPHarness/docs/.y/z.md",
         "SPHarness/docs/.z.md",
         "SPHarness/docs/a.txt",
-        # QS-582 D6, D8: the project's pages are the project's.
+        # The project's pages are the project's.
         "docs/project/rules.md",
         "docs/other.md",
         ".sph/x.py",
@@ -242,7 +242,7 @@ def test_the_pipeline_files_are_the_five_parts(tree: Path, capsys: pytest.Captur
 def test_a_term_spelled_like_the_prefix_label_keeps_its_own_count(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Review F-001: the prefix and a term named ``prefix`` are told apart by rank, not by label."""
+    """The prefix and a term named ``prefix`` are told apart by rank, not by label."""
     root = tmp_path / "tree"
     write_settings(root, {"project_prefix": "ZZ", "project_terms": ["prefix", "acme"]})
     put(root, "SPHarness/scripts/a.py", "ZZ prefix acme\n")
@@ -252,7 +252,7 @@ def test_a_term_spelled_like_the_prefix_label_keeps_its_own_count(
 
 
 def test_a_byte_order_mark_does_not_hide_a_reference(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Review F-009: a file that starts with a BOM and a past-task reference."""
+    """A file that starts with a BOM and a past-task reference."""
     target = tree / "SPHarness" / "scripts" / "a.py"
     target.parent.mkdir(parents=True)
     target.write_bytes(b"\xef\xbb\xbfZZ-17 x\n")
@@ -269,7 +269,7 @@ def test_a_file_is_read_as_utf8_with_replacement(tree: Path, capsys: pytest.Capt
 
 
 # --------------------------------------------------------------------------- #
-# AC-5 — the stops
+# The stops
 # --------------------------------------------------------------------------- #
 
 
@@ -297,7 +297,7 @@ def test_a_term_holding_the_prefix_stops(tmp_path: Path, capsys: pytest.CaptureF
 
 @pytest.mark.parametrize("term", ISSUE_TERMS)
 def test_a_term_outside_the_rule_stops(tree: Path, capsys: pytest.CaptureFixture[str], term: str) -> None:
-    """Review F-020, F-021, F-022 of QS-545: a term that cannot be counted as written stops it."""
+    """A term that cannot be counted as written stops it."""
     write_settings(tree, {"project_prefix": "ZZ", "project_terms": ["acme", term]})
     named = f"settings.json: project_terms: {json.dumps(term)} must be printable ASCII"
     _assert_stop(*run(tree, capsys), "bad project settings", named)
@@ -305,7 +305,7 @@ def test_a_term_outside_the_rule_stops(tree: Path, capsys: pytest.CaptureFixture
 
 @pytest.mark.parametrize("mode", [[], ["--json"]])
 def test_an_unreadable_file_stops(tree: Path, capsys: pytest.CaptureFixture[str], mode: list[str]) -> None:
-    """Review F-002: a file that cannot be read is no trace: exit 2, the stop naming it."""
+    """A file that cannot be read is no trace: exit 2, the stop naming it."""
     target = put(tree, "SPHarness/scripts/a.py", "acme\n")
     target.chmod(0)
     try:
@@ -317,7 +317,7 @@ def test_an_unreadable_file_stops(tree: Path, capsys: pytest.CaptureFixture[str]
 
 
 def test_an_unreadable_directory_stops(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Review F-011: its files are not taken for clean."""
+    """Its files are not taken for clean."""
     put(tree, "SPHarness/scripts/b.py", "acme acme\n")
     put(tree, "SPHarness/scripts/sub/a.py", "acme\n")
     sub = tree / "SPHarness" / "scripts" / "sub"
@@ -332,7 +332,7 @@ def test_an_unreadable_directory_stops(tree: Path, capsys: pytest.CaptureFixture
 
 
 def test_a_part_under_an_unsearchable_parent_stops(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Review F-011 reopened: a part directory that cannot be looked at is not a missing one."""
+    """A part directory that cannot be looked at is not a missing one."""
     put(tree, ".claude/commands/sph-a.md", "acme\n")
     parent = tree / ".claude"
     parent.chmod(0)
@@ -345,7 +345,7 @@ def test_a_part_under_an_unsearchable_parent_stops(tree: Path, capsys: pytest.Ca
 
 
 def test_a_listable_but_unsearchable_directory_stops(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Review F-011 reopened: its names are listed, but its files cannot be looked at."""
+    """Its names are listed, but its files cannot be looked at."""
     put(tree, "SPHarness/scripts/b.py", "acme\n")
     put(tree, "SPHarness/scripts/sub/a.py", "acme\n")
     sub = tree / "SPHarness" / "scripts" / "sub"
@@ -400,7 +400,7 @@ def test_a_root_that_is_no_directory_stops(tmp_path: Path, capsys: pytest.Captur
 
 
 # --------------------------------------------------------------------------- #
-# AC-6 — the JSON object and the summary
+# The JSON object and the summary
 # --------------------------------------------------------------------------- #
 
 

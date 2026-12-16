@@ -1,4 +1,4 @@
-"""Tests for ``SPHarness/scripts/fetch_issue.py`` — axes wiring (QS-332).
+"""Tests for ``SPHarness/scripts/fetch_issue.py`` — axes wiring.
 
 The declaration truth table itself is pinned in ``test_targets.py``;
 these cover only the wiring: axes + ``declaration_complete`` in the
@@ -84,7 +84,7 @@ def test_unlabelled_issue_reports_empty_axes(
 def test_null_body_and_labels_degrade_instead_of_crashing(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Review-fix #02 (must-fix): the API can return present-but-null
+    """The API can return present-but-null
     fields (`"body": null`, `"labels": null`) — iterating `None` raised a
     raw traceback instead of the script's structured JSON. Twin of
     `test_context.py::test_null_body_from_the_api_does_not_crash`.
@@ -107,7 +107,7 @@ def test_null_body_and_labels_degrade_instead_of_crashing(
 
 
 def test_output_keys(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """QS-473 (AC-4, C5): the keys, in order; a two-label declaration is
+    """The keys, in order; a two-label declaration is
     complete, and a ``Refs #N`` body adds no key."""
     out = _run_main(
         monkeypatch,
@@ -151,11 +151,11 @@ def test_malformed_label_entries_degrade_to_structured_error(
     labels: list,
     case: str,
 ) -> None:
-    """Review-fix #03: the fix-#02 guard covered a null labels *field*,
-    but the `lb["name"]` comprehension sat OUTSIDE the `try` whose
-    `except` also lacked `KeyError` — a malformed entry raised a raw
-    traceback instead of this script's structured error JSON, the exact
-    failure mode round 2 was closing. All three peer consumers keep the
+    """A guard that covers a null labels *field* is not enough: the
+    `lb["name"]` comprehension sat OUTSIDE the `try` whose `except`
+    also lacked `KeyError` — a malformed entry raised a raw traceback
+    instead of this script's structured error JSON, the exact failure
+    that the guard is for. All three peer consumers keep the
     comprehension inside the guarded block; this one was a level
     shallower."""
     import fetch_issue
@@ -189,16 +189,15 @@ def test_incomplete_or_non_dict_json_degrades_to_structured_error(
     stdout: str,
     case: str,
 ) -> None:
-    """Review-fix #04: two remaining holes in the "everything degrades to
+    """Two more cases of the "everything degrades to
     structured JSON" contract.
 
-    - `data["number"]` was a bare subscript OUTSIDE the guard (finding 2):
+    - `data["number"]` was a bare subscript OUTSIDE the guard:
       a valid-but-incomplete object (`{}`) degraded cleanly on the
       labels/body path and then crashed with a raw `KeyError`. Unique to
       this script — the peer consumers never read `number`.
     - A non-dict top-level value (`null`/`[]`/`42`) made `data.get(...)`
-      raise `AttributeError`, which was not in the except tuple
-      (finding 4).
+      raise `AttributeError`, which was not in the except tuple.
     """
     import fetch_issue
 

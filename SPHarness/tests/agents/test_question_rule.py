@@ -1,4 +1,4 @@
-"""QS-596 — a question is written for the user, and explained on request.
+"""A question is written for the user, and explained on request.
 
 The step-back rule, the fixed line and the pointer to the explaining page
 live in the ``ask_format()`` macro, which the two planners and the two
@@ -24,7 +24,7 @@ def _text(stem: str) -> str:
 
 @pytest.mark.parametrize("stem", ASKING_AGENTS)
 def test_every_asking_agent_steps_back(stem: str) -> None:
-    """AC-1 — the reader with no story or code in mind, the stake, the options as what they change, IDs and code
+    """The reader with no story or code in mind, the stake, the options as what they change, IDs and code
     names as references only, the script-written question asked as written."""
     text = _text(stem)
     for fragment in (
@@ -39,7 +39,7 @@ def test_every_asking_agent_steps_back(stem: str) -> None:
 
 
 def test_setup_asks_without_the_question_rule() -> None:
-    """AC-1, AC-2, AC-3 — `sph-setup-task` is left out (D2)."""
+    """`sph-setup-task` is left out."""
     text = _text("sph-setup-task")
     assert "**Step back.**" not in text
     assert FIXED_LINE not in text
@@ -48,7 +48,7 @@ def test_setup_asks_without_the_question_rule() -> None:
 
 @pytest.mark.parametrize("stem", ASKING_AGENTS)
 def test_every_asking_agent_carries_the_fixed_line(stem: str) -> None:
-    """AC-2 — the line, text and not an option, once per question in the tool and once at the end in text; the
+    """The line, text and not an option, once per question in the tool and once at the end in text; the
     closed list of routine questions that carry none."""
     text = _text(stem)
     rule = collapsed(section((agents_dir() / f"{stem}.md").read_text(encoding="utf-8"), "**Not clear?**", "**IDs.**"))
@@ -63,7 +63,7 @@ def test_every_asking_agent_carries_the_fixed_line(stem: str) -> None:
         '"apply every recommended option" / "decide one by one" opener',
     ):
         assert fragment in rule, (stem, fragment)
-    # QS-614: the two questions that had only one sensible answer are gone.
+    # The two questions that had only one sensible answer are gone.
     assert "next-step question" not in rule and "Close this session?" not in rule, stem
     assert text.index("**decision format**") < text.index("**Step back.**") < text.index("**Not clear?**")
     assert text.index("**Not clear?**") < text.index("**IDs.**"), stem
@@ -71,7 +71,7 @@ def test_every_asking_agent_carries_the_fixed_line(stem: str) -> None:
 
 @pytest.mark.parametrize("stem", ASKING_AGENTS)
 def test_every_asking_agent_reads_the_explaining_page(stem: str) -> None:
-    """AC-3 — a doubt in any words, on one question or several, sends the agent to the page; no inline procedure."""
+    """A doubt in any words, on one question or several, sends the agent to the page; no inline procedure."""
     text = _text(stem)
     rule = collapsed(section((agents_dir() / f"{stem}.md").read_text(encoding="utf-8"), "**Not clear?**", "**IDs.**"))
     for fragment in (
@@ -83,7 +83,7 @@ def test_every_asking_agent_reads_the_explaining_page(stem: str) -> None:
 
 
 def test_the_product_implement_agent_may_write_explanation_pages() -> None:
-    """AC-3 — `sph-implement-task`'s **Edit scope.** names `.sph/explain/` (D12)."""
+    """`sph-implement-task`'s **Edit scope.** names `.sph/explain/`."""
     raw = (agents_dir() / "sph-implement-task.md").read_text(encoding="utf-8")
     scope = collapsed(section(raw, "**Edit scope.**", "**Docs.**"))
     assert "explanation pages under `.sph/explain/`" in scope
@@ -91,7 +91,7 @@ def test_the_product_implement_agent_may_write_explanation_pages() -> None:
 
 @pytest.mark.parametrize("stem", PLANNERS)
 def test_the_alignment_check_re_asks_in_its_own_form(stem: str) -> None:
-    """AC-4 — an explained alignment question is asked again with no recommended label, `Don't care` last."""
+    """An explained alignment question is asked again with no recommended label, `Don't care` last."""
     raw = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
     question = collapsed(section(raw, "**The question.**", "**An answer that differs from the story**"))
     assert (
@@ -105,7 +105,7 @@ def _doc(name: str) -> str:
 
 
 def test_the_explaining_page_holds_the_procedure() -> None:
-    """AC-5 — the trigger, a batch, the clear answers kept, a mixed answer, each option explained, the HTML page,
+    """The trigger, a batch, the clear answers kept, a mixed answer, each option explained, the HTML page,
     only the unclear questions asked again; `rules.md` lists the page."""
     page = _doc("explaining.md")
     for fragment in (
@@ -129,7 +129,7 @@ def test_the_explaining_page_holds_the_procedure() -> None:
 
 
 def test_the_docs_say_any_question_can_be_explained() -> None:
-    """AC-6 — the review doc says any planner question can be explained; the implement edit scope names
+    """The review doc says any planner question can be explained; the implement edit scope names
     `.sph/explain/`."""
     review = _doc("adversarial-review.md")
     assert "Any question, at any of these moments, can be explained on request ([explaining.md](explaining.md))" in (

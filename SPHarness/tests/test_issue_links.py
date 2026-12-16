@@ -46,7 +46,7 @@ def _statuses(out: dict[str, Any]) -> list[tuple[str, int, str]]:
 
 
 # ---------------------------------------------------------------------------
-# AC-1 / AC-2 — reading
+# Reading
 # ---------------------------------------------------------------------------
 
 
@@ -191,7 +191,7 @@ def test_read_links_lets_a_subprocess_exception_propagate(monkeypatch: pytest.Mo
 
 
 # ---------------------------------------------------------------------------
-# AC-3 / AC-4 — writing the links
+# Writing the links
 # ---------------------------------------------------------------------------
 
 
@@ -490,12 +490,12 @@ def test_an_error_on_the_whole_blocker_list_is_fatal(gh: FakeGitHub, path: list[
 
 
 # ---------------------------------------------------------------------------
-# QS-470 — blocker titles and close reasons; the bulk read of open issues
+# Blocker titles and close reasons; the bulk read of open issues
 # ---------------------------------------------------------------------------
 
 
 def test_read_links_blocker_carries_title_and_state_reason(gh: FakeGitHub) -> None:
-    """AC-9: ``state_reason`` is lower case for a closed blocker, ``""`` for
+    """``state_reason`` is lower case for a closed blocker, ``""`` for
     an open one whatever GitHub sends, and ``""`` for a closed one GitHub
     answers ``null`` for (an old issue — it counts as done)."""
     import issue_links  # type: ignore[import-not-found]
@@ -548,7 +548,7 @@ def test_read_links_blocker_node_is_read_strictly(gh: FakeGitHub, node: dict[str
 
 
 def test_read_open_issues_pages(gh: FakeGitHub) -> None:
-    """AC-8: page 1 without a cursor, then ``-f cursor=<endCursor>`` until
+    """Page 1 without a cursor, then ``-f cursor=<endCursor>`` until
     ``hasNextPage`` is false; newest first; owner/name as ``-F``."""
     import issue_links  # type: ignore[import-not-found]
 
@@ -580,7 +580,7 @@ def test_read_open_issues_pages(gh: FakeGitHub) -> None:
 
 
 def test_read_open_issues_other_repo(gh: FakeGitHub) -> None:
-    """AC-8: a parent or blocker in another repository is not a link of
+    """A parent or blocker in another repository is not a link of
     this pipeline; blockers are sorted by number."""
     import issue_links  # type: ignore[import-not-found]
 
@@ -631,7 +631,7 @@ def _open_node(number: int, **extra: Any) -> dict[str, Any]:
 
 
 def test_read_open_issues_hidden_links_are_not_fatal(gh: FakeGitHub) -> None:
-    """AC-8 / W15: a hidden parent is dropped; a hidden blocker is counted
+    """A hidden parent is dropped; a hidden blocker is counted
     and kept out of ``blocked_by`` — the numbered blocker next to it stays."""
     import issue_links  # type: ignore[import-not-found]
 
@@ -712,7 +712,7 @@ def test_read_open_issues_lets_a_subprocess_exception_propagate(gh: FakeGitHub) 
 
 
 def test_read_open_issues_normalises_state(gh: FakeGitHub) -> None:
-    """AC-8: raw GitHub casing (``CLOSED``, ``NOT_PLANNED``) is normalised
+    """Raw GitHub casing (``CLOSED``, ``NOT_PLANNED``) is normalised
     as in ``read_links``; an open blocker's reason is ``""``."""
     import issue_links  # type: ignore[import-not-found]
 
@@ -744,7 +744,7 @@ def test_read_open_issues_normalises_state(gh: FakeGitHub) -> None:
 
 
 # ---------------------------------------------------------------------------
-# QS-472 — fenced lines, retitle-and-mark, removing a link
+# Fenced lines, retitle-and-mark, removing a link
 # ---------------------------------------------------------------------------
 
 MARKER = "> Narrowed to slice 1 — the later slices are its sub-issues (story SMP-10, section Split)."

@@ -18,7 +18,7 @@ behavioural contract of the overlap itself:
   its docstring for why
 - :func:`test_parallel_gh_calls_get_devnull_stdin`
 
-No case count is stated on purpose — it rots (review fix #01 N5).
+No case count is stated on purpose — it rots.
 
 Everything patches **``utils.run`` and only ``utils.run``**: ``run_gh``
 and ``run_git`` resolve ``run`` from ``utils.__dict__`` at call time, so
@@ -64,7 +64,7 @@ REPO = "acme/sample"
 
 
 class _Interrupt(BaseException):
-    """A ``BaseException`` that is *not* an ``Exception`` (review fix #02 R1).
+    """A ``BaseException`` that is *not* an ``Exception``.
 
     Stands in for the real ones a worker can surface —
     ``KeyboardInterrupt`` from a SIGINT delivered to the process alone, or
@@ -116,15 +116,15 @@ def _make_fake_run(
     issues ``git`` concurrently too, so an ungated barrier would be
     satisfied by git+gh and stop discriminating serial from parallel.
 
-    ``raise_on`` is a *sequence* of targets rather than a single value
-    (review fix #01 N4): both targets are honoured — a silent no-op for
-    ``"pr"`` is what blocked the "both raise" case — and a sequence is
-    what lets one case raise from both. Unsupported values assert rather
-    than no-op; ``raise_cls`` picks the class they raise, defaulting to
-    ``RuntimeError``. ``git_root_fails`` makes ``git rev-parse --show-toplevel``
-    raise ``CalledProcessError`` the way ``check=True`` would, which is
-    how the local git work is failed while both ``gh`` futures are in
-    flight.
+    ``raise_on`` is a *sequence* of targets rather than a single value:
+    both targets are honoured — a silent no-op for ``"pr"`` is what
+    blocked the "both raise" case — and a sequence is what lets one
+    case raise from both. Unsupported values assert rather than no-op;
+    ``raise_cls`` picks the class they raise, defaulting to
+    ``RuntimeError``. ``git_root_fails`` makes ``git rev-parse
+    --show-toplevel`` raise ``CalledProcessError`` the way
+    ``check=True`` would, which is how the local git work is failed
+    while both ``gh`` futures are in flight.
 
     The recorder is written from both pool workers and the main thread, so
     it is guarded by an internal lock; all assertions on it must be
@@ -159,7 +159,7 @@ def _make_fake_run(
         if head == GH_ISSUE:
             if "issue" in raise_on:
                 raise raise_cls(GH_ISSUE_BOOM)
-            # QS-467: one GraphQL call returns the issue with its links.
+            # One GraphQL call returns the issue with its links.
             node = {
                 "number": int(next(a for a in cmd if a.startswith("number=")).removeprefix("number=")),
                 "title": title,
@@ -243,7 +243,7 @@ def _run_main(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> None:
 
 
 # ---------------------------------------------------------------------------
-# AC1 — stdout is byte-identical
+# Stdout is byte-identical
 # ---------------------------------------------------------------------------
 
 
@@ -294,7 +294,7 @@ def test_stdout_is_byte_identical_labelled_task(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The labelled-task twin of the byte pin (QS-332, QS-473 C4).
+    """The labelled-task twin of the byte pin.
 
     Pins the appended-key emission contract — ``labels``, ``kind``,
     ``target``, ``lane``, then the native links, in that order after the
@@ -364,7 +364,7 @@ def test_null_body_from_the_api_does_not_crash(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Review-fix #01: `gh` can return `"body": null` (present-but-null);
+    """`gh` can return `"body": null` (present-but-null);
     the context reads it as an empty body instead of crashing."""
     import utils  # type: ignore[import-not-found]
 
@@ -384,7 +384,7 @@ def test_null_body_from_the_api_does_not_crash(
 
 
 # ---------------------------------------------------------------------------
-# AC2 — the two gh calls overlap
+# The two gh calls overlap
 # ---------------------------------------------------------------------------
 
 
@@ -410,7 +410,7 @@ def test_gh_calls_run_concurrently(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
     assert not barrier.broken
     assert len(_select(recorder, GH_ISSUE)) == 1
     assert len(_select(recorder, GH_PR)) == 1
-    # QS-467: on the normal path the fallback is never called.
+    # On the normal path the fallback is never called.
     assert _select(recorder, GH_ISSUE_FALLBACK) == []
 
 
@@ -421,7 +421,7 @@ def test_parallel_gh_calls_get_devnull_stdin(monkeypatch: pytest.MonkeyPatch, tm
     two children inheriting the same TTY can prompt at once and garble
     input. Both submissions pass ``subprocess.DEVNULL`` — scoped to this
     call site, so ``utils.run``'s default (inherit) is unchanged for every
-    other caller (review fix #01 S2).
+    other caller.
     """
     import utils  # type: ignore[import-not-found]
 
@@ -438,7 +438,7 @@ def test_parallel_gh_calls_get_devnull_stdin(monkeypatch: pytest.MonkeyPatch, tm
 
 
 # ---------------------------------------------------------------------------
-# AC3 — guard combinations
+# Guard combinations
 # ---------------------------------------------------------------------------
 
 
@@ -485,7 +485,7 @@ def test_guard_combinations(
     if want_issue_cmd is None:
         assert issue_calls == []
         assert ctx["title"] == ""
-        # QS-467: with no issue, nothing is blocked and nothing is unknown.
+        # With no issue, nothing is blocked and nothing is unknown.
         assert ctx["open_blockers"] == []
         assert ctx["links_state"] == ""
         assert ctx["parent"] is None
@@ -509,14 +509,14 @@ def test_guard_combinations(
 
 
 # ---------------------------------------------------------------------------
-# AC4 — failure paths
+# Failure paths
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
     ("gh_rc", "raise_on"),
     [
-        # QS-467: a failing GraphQL read falls back to `gh issue view`, so
+        # A failing GraphQL read falls back to `gh issue view`, so
         # "the title degrades" now needs both calls to fail.
         pytest.param({"issue": 1, "fallback": 1}, (), id="title-fails"),
         pytest.param({"pr": 1}, (), id="pr-fails"),
@@ -562,7 +562,7 @@ def test_gh_failure_paths(
     codes = gh_rc or {}
     assert ctx["title"] == ("" if codes.get("issue") else "Fake title")
     if codes.get("issue"):
-        # QS-467: both reads failed — the links are unknown, never "not blocked".
+        # Both reads failed — the links are unknown, never "not blocked".
         assert ctx["open_blockers"] is None
         assert ctx["parent"] is None
         assert ctx["parent_story"] == ""
@@ -581,7 +581,7 @@ def test_both_gh_calls_raising_surfaces_both(monkeypatch: pytest.MonkeyPatch, tm
     ``concurrent.futures`` never logs an unretrieved future exception, so
     without draining both futures the PR failure would vanish without a
     trace. The title error propagates (deterministic ordering) carrying
-    the sibling failure as a note (review fix #01 S1).
+    the sibling failure as a note.
     """
     import context  # type: ignore[import-not-found]
 
@@ -607,7 +607,7 @@ def test_local_git_failure_surfaces_sibling_gh_error(monkeypatch: pytest.MonkeyP
     directory, or the ``git worktree remove`` window), so ``get_repo_root()``
     raises inside the pool block *after* both futures were submitted. The
     git error is what surfaces; the concurrent ``gh`` failure rides along
-    as a note instead of disappearing (review fix #01 S1).
+    as a note instead of disappearing.
     """
     import context  # type: ignore[import-not-found]
 
@@ -633,8 +633,7 @@ def test_base_exception_in_worker_still_drains_sibling(monkeypatch: pytest.Monke
     ``ThreadPoolExecutor`` catches ``BaseException`` in its work item and
     hands it to the future, so ``future.result()`` can re-raise one. Under
     an ``except Exception`` drain that escape route bypasses the sibling
-    retrieval and silently discards the other failure — the S1 hole,
-    reopened on a narrow path (review fix #02 R1).
+    retrieval and silently discards the other failure, on a narrow path.
     """
     import context  # type: ignore[import-not-found]
 
@@ -654,7 +653,7 @@ def test_base_exception_in_worker_still_drains_sibling(monkeypatch: pytest.Monke
 
 
 def test_pr_only_failure_propagates_without_a_note(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """A PR-only hard failure raises — the other half of the AC5 ordering.
+    """A PR-only hard failure raises — the other half of the ordering.
 
     No case reached the ``raise pr_exc`` leg: the parametrized rows never
     raise from the PR side alone, the one ``raise_on=("pr",)`` case also
@@ -662,7 +661,7 @@ def test_pr_only_failure_propagates_without_a_note(monkeypatch: pytest.MonkeyPat
     error first. Deleting that leg would silently swallow a PR-side
     exception and print a context with ``pr_number: null`` at exit 0 — on a
     normal, non-interrupt path. `--cov` never measures `SPHarness/scripts`, so the
-    gate cannot catch it; only this case can (review fix #03 D).
+    gate cannot catch it; only this case can.
     """
     import context  # type: ignore[import-not-found]
 
@@ -690,12 +689,12 @@ def test_caller_side_interrupt_is_not_settled_as_a_worker_outcome(worker_failed:
     interrupt as ``concurrent gh call also failed: ...``. ``_settle`` must
     re-raise instead of settling, which also makes the bogus note
     unreachable — ``_note_sibling`` is only ever called on a *settled*
-    outcome (review fix #03 A).
+    outcome.
 
     This drives ``_settle`` directly rather than ``main()``, against the
     module's convention, on purpose: the end-to-end alternative is patching
     ``Future.result`` process-wide, which reaches far beyond the code under
-    test — the same unsoundness that made the deleted N2 tests pass against
+    test — the unsoundness that once let tests pass against
     broken code. A ``Future`` subclass touches nothing global. The
     worker-origin half stays end-to-end in
     :func:`test_base_exception_in_worker_still_drains_sibling`.
@@ -856,7 +855,7 @@ def test_a_link_github_does_not_show_makes_the_links_unknown(monkeypatch: pytest
 
 
 # ---------------------------------------------------------------------------
-# QS-521 AC-5 — another prefix finds its story
+# Another prefix finds its story
 # ---------------------------------------------------------------------------
 
 

@@ -4,7 +4,7 @@ A lane is declared by one ``kind:*`` and one ``target:*`` label.
 
 GitHub issue forms attach FIXED labels per template — a dropdown cannot
 change labels — so exact lane labels by construction require one form
-per lane (story D3, path 1).
+per lane.
 """
 
 from __future__ import annotations

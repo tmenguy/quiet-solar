@@ -1,4 +1,4 @@
-"""A stateful fake GitHub for the tests of ``issue_links`` and ``create_issue`` (QS-467).
+"""A stateful fake GitHub for the tests of ``issue_links`` and ``create_issue``.
 
 It stands in for ``utils.run`` and answers the command families
 ``SPHarness/scripts/issue_links.py`` and ``SPHarness/scripts/create_issue.py`` run:
@@ -7,22 +7,22 @@ It stands in for ``utils.run`` and answers the command families
 - the REST id of an issue (``gh api repos/{owner}/{repo}/issues/<n> --jq .id``);
 - the two link POSTs (``sub_issues`` and ``dependencies/blocked_by``);
 - the body PATCH (``gh api -X PATCH repos/{owner}/{repo}/issues/<N> -f body=…``,
-  with an optional ``-f title=…`` — QS-472);
-- the DELETE of one "blocked by" link (QS-472 —
-  ``gh api -X DELETE repos/{owner}/{repo}/issues/<N>/dependencies/blocked_by/<id>``);
+  with an optional ``-f title=…``);
+- the DELETE of one "blocked by" link
+  (``gh api -X DELETE repos/{owner}/{repo}/issues/<N>/dependencies/blocked_by/<id>``);
 - the REST read of an issue made right before that PATCH
   (``gh api repos/{owner}/{repo}/issues/<N>``);
 - ``gh issue create`` (it creates the next issue, keeps its ``--label``
   list split on commas, and prints its URL);
-- the bulk GraphQL read of every open issue (QS-470 — the query text
+- the bulk GraphQL read of every open issue (the query text
   holds ``issues(``), paged by ``page_size``, newest first; its cursor is
   the index of the next issue;
-- ``git ls-remote --heads origin refs/heads/<prefix>_*`` (QS-470), answered
+- ``git ls-remote --heads origin refs/heads/<prefix>_*``, answered
   from ``branches``.
 
 It is **stateful**: a POST adds its link to what the next read returns, a
 PATCH replaces the body, a create adds an issue. Like GitHub (verified on
-this repository, see the QS-467 story), a sub-issue POST is refused when
+a real repository), a sub-issue POST is refused when
 the child already has a parent — the same one included — and a blocker
 POST is refused when that blocker is already there.
 
@@ -30,19 +30,19 @@ Switches:
 
 - ``refuse`` — a set of command keys answered with a non-zero exit:
   ``"read"``, ``"read-again"`` (every read after the first one),
-  ``"read:<issue>"`` (every read of that issue — QS-472), ``"id:<n>"``,
+  ``"read:<issue>"`` (every read of that issue), ``"id:<n>"``,
   ``"post-parent"``, ``"post-blocker:<m>"``, ``"delete-blocker:<m>"``,
   ``"patch"``, ``"body"`` (the REST read), ``"create"``, ``"bulk"``,
   ``"ls-remote"``;
 - ``explode`` — the same keys, raising ``OSError`` instead (``gh``
   vanishing in the middle of a run);
 - ``fail_create_at`` — the n-th ``gh issue create`` (counted from 1) is
-  answered with a non-zero exit (QS-472);
+  answered with a non-zero exit;
 - ``create_answer`` — a raw stdout printed by every successful
-  ``gh issue create`` in place of the issue URL (QS-472);
+  ``gh issue create`` in place of the issue URL;
 - ``concurrent_edit`` — a body someone writes in the web UI right before
   the REST read that precedes a PATCH; ``concurrent_edit_on`` limits it
-  to the reads of one issue (QS-472);
+  to the reads of one issue;
 - ``lagging`` — the first ``lagging`` reads ignore the links the POSTs
   added (a stale read); :meth:`FakeGitHub.link_unseen` adds a link that
   only a non-lagging read shows;
@@ -79,7 +79,7 @@ class FakeIssue:
     repo: str = "acme/sample"
     parent: int | None = None
     blocked_by: list[int] = field(default_factory=list)
-    # QS-470: ``"auto"`` is ``COMPLETED`` for a closed issue, ``None`` for an
+    # ``"auto"`` is ``COMPLETED`` for a closed issue, ``None`` for an
     # open one (GitHub's ``stateReason``); a closed issue gets a close time.
     state_reason: str | None = "auto"
     closed_at: str | None = None
@@ -93,7 +93,7 @@ class FakeIssue:
 
     @property
     def rest_id(self) -> int:
-        # Above 2**31 on purpose: this repository's real ids are (story R1-22).
+        # Above 2**31 on purpose: this repository's real ids are.
         return 6_700_000_000 + self.number
 
 

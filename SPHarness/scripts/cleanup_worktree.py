@@ -12,7 +12,7 @@ Usage::
 
 The branch is never touched (finish-task deletes the remote branch on
 its own). Project settings that cannot give the prefix stop it with exit
-2 before the removal (QS-521: the JSON stop ``bad project settings``,
+2 before the removal (the JSON stop ``bad project settings``,
 its line on stderr); a directory that does not exist keeps its own
 message, checked first.
 """
@@ -34,20 +34,20 @@ from utils import git_common_dir as _git_common_dir  # type: ignore[import-not-f
 def remove_worktree(work_dir: Path) -> str | None:
     """Un-register and delete the worktree; return an error string or None.
 
-    M1: the unconditional ``shutil.rmtree`` fallback only runs once ``work_dir``
+    The unconditional ``shutil.rmtree`` fallback only runs once ``work_dir``
     is proven to be a **registered linked worktree** of this repo. Ownership is
     proven against the *main worktree's* porcelain registration — never by a
     ``rev-parse`` inside ``work_dir``, which answers for whatever repo contains
     the path. So:
 
     - if the main worktree can't be determined, nothing is touched (a rmtree
-      with no ownership proof is exactly the hazard) (c);
+      with no ownership proof is exactly the hazard);
     - the main checkout itself is refused — ``git worktree remove`` fails on it
-      and the fallback would otherwise delete it, ``.git`` and all (a);
+      and the fallback would otherwise delete it, ``.git`` and all;
     - a path with no linked-worktree registration (a subdirectory, an unrelated
-      clone, a stray directory) is refused (a/b).
+      clone, a stray directory) is refused.
 
-    S4: when git already dropped the registration (``absent``) but left the
+    When git already dropped the registration (``absent``) but left the
     directory behind — a partly-failed ``git worktree remove`` (a
     permission-locked subdirectory, say) — a *second* ownership proof is
     accepted: a ``<work_dir>/.git`` **file** whose ``gitdir:`` line resolves
@@ -56,24 +56,23 @@ def remove_worktree(work_dir: Path) -> str | None:
     ``git worktree remove``. A missing ``.git``, a ``.git`` directory (a clone
     or the main checkout) or a gitdir pointing at another repo all keep refusing.
 
-    N1: the main worktree is resolved via ``_main_worktree_or_fallback`` so a cwd
+    The main worktree is resolved via ``_main_worktree_or_fallback`` so a cwd
     inside the just-removed worktree does not break resolution.
     """
     try:
         main_wt = _main_worktree_or_fallback().resolve()
     except (RuntimeError, subprocess.CalledProcessError, OSError) as exc:
-        # M1 (c): without the main worktree we cannot prove ownership.
+        # Without the main worktree we cannot prove ownership.
         return f"Could not determine main worktree: {exc}"
 
     if work_dir.resolve() == main_wt:
-        # M1 (a): the main checkout is never a linked worktree — refuse.
+        # The main checkout is never a linked worktree — refuse.
         return f"refusing to remove {work_dir}: it is the main checkout, not a linked worktree"
 
     kind, _registered = _registered_branch(main_wt, work_dir)
     if kind == "absent":
-        # S4: git may have dropped the registration but failed to delete the dir
-        # (M1 regression — before M1 the rmtree fallback cleaned this up). Remove
-        # the leftover only when its .git proves it was this repo's worktree.
+        # git may have dropped the registration but failed to delete the dir.
+        # Remove the leftover only when its .git proves it was this repo's worktree.
         if _abandoned_worktree_gitdir(main_wt, work_dir):
             leftover_error: str | None = None
             if work_dir.exists():
@@ -85,7 +84,7 @@ def remove_worktree(work_dir: Path) -> str | None:
             return leftover_error
         return f"refusing to remove {work_dir}: it is not a registered linked worktree (absent) — nothing was touched"
     if kind == "unreadable":
-        # M1 (a/b): the listing itself failed — ownership can't be proven.
+        # The listing itself failed — ownership can't be proven.
         return (
             f"refusing to remove {work_dir}: it is not a registered linked worktree (unreadable) — nothing was touched"
         )
@@ -101,7 +100,7 @@ def remove_worktree(work_dir: Path) -> str | None:
         error = result.stderr.strip() or f"git worktree remove exited {result.returncode}"
 
     if work_dir.exists():
-        # M1 (b): ownership is proven, so the rmtree fallback is safe here.
+        # Ownership is proven, so the rmtree fallback is safe here.
         try:
             shutil.rmtree(work_dir)
         except OSError as exc:
@@ -112,7 +111,7 @@ def remove_worktree(work_dir: Path) -> str | None:
 
 
 def _registered_branch(main_wt: Path, work_dir: Path) -> tuple[str, str | None]:
-    """Look ``work_dir`` up in ``git worktree list --porcelain`` (S3/S4).
+    """Look ``work_dir`` up in ``git worktree list --porcelain``.
 
     Returns ``(kind, branch)`` where ``kind`` is:
     ``"branch"`` (checks out ``branch``), ``"detached"``, ``"absent"`` (no
@@ -127,7 +126,7 @@ def _registered_branch(main_wt: Path, work_dir: Path) -> tuple[str, str | None]:
     )
     if result.returncode != 0:
         return "unreadable", None
-    # N5: compare resolved paths, not raw strings — the porcelain path and the
+    # Compare resolved paths, not raw strings — the porcelain path and the
     # caller's ``work_dir`` can differ byte-for-byte yet name the same directory
     # (a symlinked component, ``/var`` vs ``/private/var`` on macOS, …).
     target = work_dir.resolve()
@@ -145,7 +144,7 @@ def _registered_branch(main_wt: Path, work_dir: Path) -> tuple[str, str | None]:
 
 
 def _main_worktree_or_fallback() -> Path:
-    """The main worktree — resolved from the cwd, else from this script (N2).
+    """The main worktree — resolved from the cwd, else from this script.
 
     ``get_main_worktree()`` runs ``git worktree list`` in the *process cwd*. In
     the retry path the cwd is often the just-removed worktree, so it dies. Fall
@@ -176,7 +175,7 @@ def _main_worktree_or_fallback() -> Path:
 
 
 def _abandoned_worktree_gitdir(main_wt: Path, work_dir: Path) -> bool:
-    """S4: whether ``work_dir`` is the leftover directory of a *this-repo* linked
+    """Whether ``work_dir`` is the leftover directory of a *this-repo* linked
     worktree whose porcelain registration git already dropped.
 
     Proof: a ``<work_dir>/.git`` **file** whose ``gitdir:`` line resolves (its
@@ -209,7 +208,7 @@ def _abandoned_worktree_gitdir(main_wt: Path, work_dir: Path) -> bool:
     resolved = Path(os.path.realpath(gitdir))
     if resolved.parent != Path(os.path.realpath(expected)):
         return False
-    # S1 (#05): a genuine leftover from a partially-failed ``git worktree remove``
+    # A genuine leftover from a partially-failed ``git worktree remove``
     # has had its admin dir deleted by git already. A worktree relocated with plain
     # ``mv`` (not ``git worktree move``) or copied keeps a *live* admin dir
     # registered under its old path; its new path looks 'absent' yet its gitdir
@@ -278,7 +277,7 @@ def main() -> None:
         )
         return
     if wt_error:
-        # N2: remove_worktree flagged an error but the directory is actually
+        # remove_worktree flagged an error but the directory is actually
         # gone — prune the stale registration and report success with the
         # error noted, rather than dead-ending on a spurious failure.
         try:

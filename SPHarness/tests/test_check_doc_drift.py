@@ -3,14 +3,12 @@
 The drift checker exists so the doc hierarchy under ``docs/product/``
 stays anchored to the source files it claims to ``covers:``. Every
 test here drives the script through an isolated ``tmp_path`` repo —
-no dependency on the real ``docs/product/`` contents (which don't
-exist yet at the time these tests were written).
+no dependency on the real ``docs/product/`` contents.
 
-The 12 acceptance-criterion tests from AC-8 are present and named
-verbatim. A handful of additional tests cover branches that the
-named 12 don't reach (``--paths``-less mode that calls git, the
-non-JSON text output paths, the "covers not a list" malformed
-branch, etc.) so the script reaches 100% coverage without
+Twelve tests pin the script's contract. A handful of additional tests
+cover branches that these 12 don't reach (``--paths``-less mode that
+calls git, the non-JSON text output paths, the "covers not a list"
+malformed branch, etc.) so the script reaches 100% coverage without
 any ``# pragma: no cover`` markers.
 
 The autouse ``_add_harness_scripts_to_syspath`` fixture in
@@ -34,7 +32,7 @@ from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PRODUCT, SAMPLE_TESTS
 from SPHarness.tests.conftest import git_commit_all, write_settings
 
-# Module-level constant for the script's path (review-fix #01 N5): a future
+# Module-level constant for the script's path: a future
 # move of the script produces a clear ``script_path.is_file()`` failure
 # instead of an opaque ``ModuleNotFoundError`` deep inside ``runpy``.
 CHECK_DOC_DRIFT_PATH = HARNESS_SCRIPTS / "check_doc_drift.py"
@@ -109,7 +107,7 @@ def _import_module() -> Any:
 
 
 # ---------------------------------------------------------------------------
-# AC-8 — the 12 named tests
+# The contract: 12 tests
 
 
 def test_clean_when_no_changes(tmp_path: Path) -> None:
@@ -215,7 +213,7 @@ def test_handles_deleted_source_exits_2(tmp_path: Path) -> None:
     ids=["prose", "empty", "late", "prose-dashes", "four-dashes", "rule"],
 )
 def test_a_page_with_no_header_is_left_alone(tmp_path: Path, capsys: pytest.CaptureFixture[str], text: str) -> None:
-    """QS-617 AC-7: a page that does not start with a ``---`` line covers no source; nothing is said of it, and the
+    """A page that does not start with a ``---`` line covers no source; nothing is said of it, and the
     pages next to it are read as before."""
     repo = _setup_repo(tmp_path)
     source = f"{SAMPLE_PRODUCT}/foo.py"
@@ -286,7 +284,7 @@ def test_paths_flag_overrides_staged(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
 
 def test_json_schema_matches(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """``--json`` emits the AC-7 schema: stale_docs / missing_covers / malformed_frontmatter."""
+    """``--json`` emits the documented schema: stale_docs / missing_covers / malformed_frontmatter."""
     repo = _setup_repo(tmp_path)
     _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
     _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
@@ -332,7 +330,7 @@ def test_ignores_paths_outside_the_tracked_product(tmp_path: Path, capsys: pytes
 
 
 def test_a_covered_test_file_of_the_product_is_tracked(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """QS-580 D8: an entry ``targets.Classes`` gives ``product`` is tracked, a test file of the product included:
+    """An entry ``targets.Classes`` gives ``product`` is tracked, a test file of the product included:
     changed alone it fails, changed with its doc it passes, and no warning says it is ignored."""
     repo = _setup_repo(tmp_path)
     _make_source(repo, f"{SAMPLE_TESTS}/factories.py")
@@ -351,7 +349,7 @@ def test_a_covered_test_file_of_the_product_is_tracked(tmp_path: Path, capsys: p
 
 
 def test_an_entry_under_the_code_docs_root_is_not_tracked(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """QS-580 D8: the code docs are product, but a doc covering another doc is not drift-tracked."""
+    """The code docs are product, but a doc covering another doc is not drift-tracked."""
     repo = _setup_repo(tmp_path)
     _write_doc(repo, "index", covers=["docs/product/concepts/other.md"])
 
@@ -361,7 +359,7 @@ def test_an_entry_under_the_code_docs_root_is_not_tracked(tmp_path: Path, capsys
 
 
 def test_the_code_docs_root_is_read_from_targets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """QS-580 D9: the checker scans ``targets.CODE_DOCS_ROOT``, not a path of its own."""
+    """The checker scans ``targets.CODE_DOCS_ROOT``, not a path of its own."""
     import targets  # type: ignore[import-not-found]
 
     assert targets.CODE_DOCS_ROOT == "docs/product/"
@@ -418,8 +416,7 @@ def test_staged_diff_default_path_invokes_git(tmp_path: Path, monkeypatch: pytes
     exit_code = mod.main(["--repo-root", str(repo)])
     assert exit_code == 1  # source modified, doc not co-modified → drift
     assert captured_cmd, "git was not invoked"
-    # Review-fix #01 S8 inserts ``-c core.quotepath=false`` before
-    # the ``diff`` subcommand. Verify the canonical post-S8 layout.
+    # ``-c core.quotepath=false`` comes before the ``diff`` subcommand.
     assert captured_cmd[0][:6] == [
         "git",
         "-c",
@@ -621,7 +618,7 @@ def test_script_main_entry_invokes_sys_exit(tmp_path: Path, monkeypatch: pytest.
     _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
     _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
-    # Review-fix #01 N5: assert the path exists before invoking runpy
+    # Assert the path exists before invoking runpy
     # so a future relocation produces a clear failure here, not deep
     # inside ``runpy.run_path``.
     script_path = CHECK_DOC_DRIFT_PATH
@@ -655,11 +652,10 @@ def test_json_schema_for_missing_and_malformed(tmp_path: Path, capsys: pytest.Ca
 
 
 # ---------------------------------------------------------------------------
-# Review-fix #01 — tests for the must-fix / should-fix / nice-to-have
-# findings landed in QS-185's review fix #01.
+# Robustness: a missing ``git``, odd paths, odd files
 
 
-# M1: ``_git_staged_paths`` doesn't catch ``FileNotFoundError``
+# ``_git_staged_paths`` doesn't catch ``FileNotFoundError``
 
 
 def test_git_not_on_path_returns_empty(
@@ -667,7 +663,7 @@ def test_git_not_on_path_returns_empty(
 ) -> None:
     """``FileNotFoundError`` from a missing ``git`` binary is treated as 'no git env'.
 
-    Review-fix #01 M1: in a sandboxed CI image with no ``git`` on
+    In a sandboxed CI image with no ``git`` on
     ``PATH``, ``subprocess.run(['git', ...])`` raises
     ``FileNotFoundError``. The module contract promises a clean
     empty-diff return; this test pins that contract.
@@ -687,7 +683,7 @@ def test_git_not_on_path_returns_empty(
     assert "git" in capsys.readouterr().err.lower()
 
 
-# M2: ``--paths`` doesn't normalize path forms
+# ``--paths`` doesn't normalize path forms
 
 
 def test_paths_flag_accepts_absolute_paths(tmp_path: Path) -> None:
@@ -784,7 +780,7 @@ def test_paths_flag_absolute_outside_repo_kept_as_is(tmp_path: Path) -> None:
     assert mod.main(["--repo-root", str(repo), "--paths", outside]) == 0
 
 
-# S4: ``subprocess.run`` lacks ``timeout``
+# ``subprocess.run`` lacks ``timeout``
 
 
 def test_git_timeout_handled(
@@ -827,7 +823,7 @@ def test_git_invocation_passes_timeout_and_check_false(tmp_path: Path, monkeypat
     assert "timeout" in captured_kwargs and captured_kwargs["timeout"] >= 1, "subprocess.run must pass a finite timeout"
 
 
-# S5: closing-delimiter / line-ending robustness
+# Closing-delimiter / line-ending robustness
 
 
 def test_frontmatter_without_trailing_newline_is_valid(tmp_path: Path) -> None:
@@ -873,7 +869,7 @@ def test_frontmatter_with_bare_cr_lineendings_is_normalized(tmp_path: Path) -> N
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 0
 
 
-# S6: UTF-8 BOM at start of doc
+# UTF-8 BOM at start of doc
 
 
 def test_doc_with_utf8_bom_parses_correctly(tmp_path: Path) -> None:
@@ -898,7 +894,7 @@ def test_doc_with_utf8_bom_parses_correctly(tmp_path: Path) -> None:
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 0
 
 
-# S7: duplicate ``covers:`` entries
+# Duplicate ``covers:`` entries
 
 
 def test_duplicate_covers_entries_dedup_in_json_output(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -938,7 +934,7 @@ def test_duplicate_covers_entries_dedup_in_json_output(tmp_path: Path, capsys: p
     )
 
 
-# S8: git path quoting / non-ASCII filenames
+# git path quoting / non-ASCII filenames
 
 
 def test_git_invocation_disables_quotepath(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -946,7 +942,7 @@ def test_git_invocation_disables_quotepath(tmp_path: Path, monkeypatch: pytest.M
 
     Without this flag, git's default ``core.quotepath=true`` returns
     non-ASCII paths in C-style escapes, which never match
-    ``source_to_docs`` keys (review-fix #01 S8).
+    ``source_to_docs`` keys.
     """
     repo = _setup_repo(tmp_path)
 
@@ -964,13 +960,13 @@ def test_git_invocation_disables_quotepath(tmp_path: Path, monkeypatch: pytest.M
     assert "core.quotepath=false" in cmd_str, f"git invocation must disable quotepath; got: {cmd_str}"
 
 
-# N7: leading whitespace on covers entry
+# Leading whitespace on covers entry
 
 
 def test_covers_entry_with_stray_whitespace_is_normalized(tmp_path: Path) -> None:
     """``covers:`` entries with stray leading/trailing whitespace still resolve.
 
-    Review-fix #01 N7: a YAML quoted-string indent can produce
+    A YAML quoted-string indent can produce
     ``"  src/sample/foo.py"``, which previously
     failed the tracked-prefix check and was treated as off-tree
     (warning only).
@@ -1005,7 +1001,7 @@ def test_covers_entry_with_stray_whitespace_is_normalized(tmp_path: Path) -> Non
     assert exit_code == 1
 
 
-# N8: directory ``covers:`` entries
+# Directory ``covers:`` entries
 
 
 def test_covers_entry_pointing_to_directory_is_malformed(tmp_path: Path) -> None:
@@ -1024,13 +1020,13 @@ def test_covers_entry_pointing_to_directory_is_malformed(tmp_path: Path) -> None
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
 
 
-# N9: rglob follows symlinks
+# Rglob follows symlinks
 
 
 def test_rglob_skips_symlinks(tmp_path: Path) -> None:
     """Symlinked docs inside ``docs/product/`` are skipped to avoid cycles.
 
-    Review-fix #01 N9: ``Path.rglob('*.md')`` follows symlinks by
+    ``Path.rglob('*.md')`` follows symlinks by
     default. A self-referential symlink would hang the scan; a
     symlink pointing into another tree would duplicate reports.
     """
@@ -1062,7 +1058,7 @@ def test_rglob_skips_symlinks(tmp_path: Path) -> None:
     )
 
 
-# N10: misleading "NoneType" message when ``covers:`` is null
+# Misleading "NoneType" message when ``covers:`` is null
 
 
 def test_null_covers_value_emits_clear_message(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -1090,7 +1086,7 @@ def test_null_covers_value_emits_clear_message(tmp_path: Path, capsys: pytest.Ca
     assert "omit the key" in err or "covers: []" in err
 
 
-# N11: ``--repo-root`` validation
+# ``--repo-root`` validation
 
 
 def test_nonexistent_repo_root_exits_nonzero(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -1233,8 +1229,8 @@ def test_json_reports_the_story_and_the_declared_docs(tmp_path: Path, capsys: py
 
 
 def test_a_zero_padded_branch_is_read_as_its_number(tmp_path: Path) -> None:
-    """QS-519 F-011: ``<prefix>_007`` is issue 7 here as in every other reader, so its story is
-    ``<prefix>-7.story.md``."""
+    """``<prefix>_007`` is issue 7 here as in every other reader, so its story is
+    the one of issue 7."""
     mod = _import_module()
     stories = tmp_path / "docs" / "stories"
     stories.mkdir(parents=True)
@@ -1246,7 +1242,7 @@ def test_a_zero_padded_branch_is_read_as_its_number(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# QS-521 AC-9 — the story of another prefix, and settings that cannot give it
+# The story of another prefix, and settings that cannot give it
 
 
 def _git_repo(tmp_path: Path, settings: str | None) -> Path:
@@ -1304,7 +1300,7 @@ def test_the_prefix_is_not_read_without_a_story_lookup(
 def test_paths_that_cannot_be_used_stop_the_check(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], content: Any
 ) -> None:
-    """QS-620 AC-2: exit 2, even with nothing modified: without them no doc is tracked, which would pass."""
+    """Exit 2, even with nothing modified: without them no doc is tracked, which would pass."""
     repo = _git_repo(tmp_path, None if content is None else json.dumps(content))
     with pytest.raises(SystemExit) as exc:
         _import_module().main(["--repo-root", str(repo), "--paths"])
@@ -1316,7 +1312,7 @@ def test_paths_that_cannot_be_used_stop_the_check(
 
 @pytest.mark.real_paths
 def test_the_paths_of_the_checked_tree_say_what_is_tracked(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """QS-620 AC-3: a worktree that classifies the source otherwise than the main checkout."""
+    """A worktree that classifies the source otherwise than the main checkout."""
     repo = _git_repo(tmp_path, json.dumps({"paths": {"shipped": [SOURCE]}}))
     git_commit_all(repo)
     work = tmp_path / "wt"

@@ -1,7 +1,7 @@
-"""Tests for ``SPHarness/scripts/utils.py`` additions made by factory tasks (QS-340).
+"""Tests for ``SPHarness/scripts/utils.py`` additions made by factory tasks.
 
 Factory-classified on purpose (``SPHarness/tests/``), like ``SPHarness/tests/test_sph_utils.py``,
-the older tests of the same module (moved from ``tests/`` by QS-547).
+the older tests of the same module.
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ def test_run_without_env_passes_none(monkeypatch: pytest.MonkeyPatch) -> None:
     [
         ("SMP_369", 369),
         ("SMP_7", 7),
-        ("SMP_369_1", None),  # #398: int() accepts "369_1" as 3691
+        ("SMP_369_1", None),  # int() accepts "369_1" as 3691
         ("SMP_", None),
         ("SMP_abc", None),
         ("SMP_ 369", None),
@@ -59,7 +59,7 @@ def test_run_without_env_passes_none(monkeypatch: pytest.MonkeyPatch) -> None:
     ],
 )
 def test_get_issue_from_branch_accepts_only_pure_digits(branch: str, expected: int | None) -> None:
-    """Only ``<prefix>_<digits>`` names an issue, as in ``change_set.task_issue`` (#398)."""
+    """Only ``<prefix>_<digits>`` names an issue, as in ``change_set.task_issue``."""
     import utils
 
     assert utils.get_issue_from_branch(branch) == expected
@@ -138,7 +138,7 @@ def test_table_cell_escapes_the_backslash_before_the_pipe() -> None:
 
 
 def test_git_common_dir_of_a_repository(tmp_path) -> None:
-    """QS-466: the shared helper finds ``<repo>/.git`` from inside the repository."""
+    """The shared helper finds ``<repo>/.git`` from inside the repository."""
     import utils
 
     repo = tmp_path / "repo"

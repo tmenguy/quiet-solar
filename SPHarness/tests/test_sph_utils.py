@@ -77,7 +77,7 @@ def test_get_changed_files_success(monkeypatch):
 
 
 def test_get_changed_files_diffs_against_the_base_on_origin(monkeypatch):
-    """QS-540 D9: the diff is against ``origin/<base>``, which a local branch of that name may not exist for."""
+    """The diff is against ``origin/<base>``, which a local branch of that name may not exist for."""
     seen = []
 
     def fake_run(cmd, **kwargs):
@@ -114,7 +114,7 @@ def test_get_changed_files_git_error(monkeypatch):
     assert result == []
 
 
-# --- atomic_write tests (<prefix>-545 review F-003) ---
+# --- atomic_write tests ---
 
 
 def test_atomic_write_writes_the_text_with_a_plain_files_mode(tmp_path):

@@ -1,8 +1,8 @@
-"""Tests for ``SPHarness/scripts/targets.py`` — the lane domain module (QS-332).
+"""Tests for ``SPHarness/scripts/targets.py`` — the lane domain module.
 
 One truth table, three consumers (``fetch_issue.py``, ``setup_task.py``,
 the lane check). These tests pin the shared table itself; per-caller
-tests only cover wiring (review SG-R1).
+tests only cover wiring.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ UNKNOWN = [
     ],
 )
 def test_classify_the_samples_paths(targets, tmp_path: Path, path: str, expected: str) -> None:
-    """QS-620 AC-1: each entry gives its class to itself and to what is below it."""
+    """Each entry gives its class to itself and to what is below it."""
     assert targets.Classes(tmp_path).classify(path) == expected
 
 
@@ -86,7 +86,7 @@ def test_classify_the_samples_paths(targets, tmp_path: Path, path: str, expected
     [*HARNESS_PLACES, *UNKNOWN, (f"{SAMPLE_PRODUCT}/module.py", "unknown"), ("README.md", "unknown")],
 )
 def test_the_harness_places_need_no_setting(targets, tmp_path: Path, path: str, expected: str) -> None:
-    """QS-620 AC-1: with an empty ``paths``, only the harness's own places have a class."""
+    """With an empty ``paths``, only the harness's own places have a class."""
     write_settings(tmp_path, {"paths": {}})
     assert targets.Classes(tmp_path).classify(path) == expected
     assert not targets.Classes(tmp_path).is_shipped(path)
@@ -94,7 +94,7 @@ def test_the_harness_places_need_no_setting(targets, tmp_path: Path, path: str, 
 
 @pytest.mark.real_paths
 def test_the_closest_entry_wins_at_every_depth(targets, tmp_path: Path) -> None:
-    """QS-620 AC-1: whatever the order and the list, inside one of the harness's places too."""
+    """Whatever the order and the list, inside one of the harness's places too."""
     write_settings(
         tmp_path,
         {
@@ -123,7 +123,7 @@ def test_each_tree_is_classified_with_its_own_setting(targets, tmp_path: Path) -
 def test_the_setting_is_read_once_for_a_list(
     targets, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Review F-005: whatever the number of paths classified."""
+    """Whatever the number of paths classified."""
     import project_settings
 
     reads: list[object] = []
@@ -151,7 +151,7 @@ def test_the_setting_is_read_once_for_a_list(
     ],
 )
 def test_a_release_ships_the_listed_paths_only(targets, tmp_path: Path, path: str, shipped: bool) -> None:
-    """QS-612 AC-5: the product's tests and docs are product paths that no release ships."""
+    """The product's tests and docs are product paths that no release ships."""
     assert targets.Classes(tmp_path).is_shipped(path) is shipped
 
 
@@ -162,7 +162,7 @@ def test_a_release_ships_the_listed_paths_only(targets, tmp_path: Path, path: st
     + ["CLAUDE.md"],
 )
 def test_a_setting_that_lists_a_harness_place_is_refused(targets, tmp_path: Path, place: str) -> None:
-    """QS-620 AC-2: the error names the file and the entry, and the query of the module stops on it."""
+    """The error names the file and the entry, and the query of the module stops on it."""
     import project_settings
 
     path = write_settings(tmp_path, {"paths": {"neutral": [place]}})
@@ -178,7 +178,7 @@ def test_a_setting_that_lists_a_harness_place_is_refused(targets, tmp_path: Path
 def test_the_query_stops_on_a_setting_it_cannot_use(
     targets, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], content
 ) -> None:
-    """QS-620 AC-2: exit 2, nothing classified."""
+    """Exit 2, nothing classified."""
     tracked = tmp_path / ".sph" / "settings.json"
     if content is not None:
         write_settings(tmp_path, content)
@@ -192,7 +192,7 @@ def test_the_query_stops_on_a_setting_it_cannot_use(
 
 
 def test_the_places_of_the_docs(targets) -> None:
-    """QS-617: the project's pages have fixed places; the required and the optional ones."""
+    """The project's pages have fixed places; the required and the optional ones."""
     assert (targets.CODE_DOCS_ROOT, targets.PROJECT_DOCS_ROOT) == ("docs/product/", "docs/project/")
     assert targets.REQUIRED_PAGES == (
         "docs/project/context.md",
@@ -218,7 +218,7 @@ def test_parse_axes_task_lane(targets) -> None:
 
 @pytest.mark.parametrize("extra", [[], ["scale:task"], ["scale:other"], ["scale:task", "scale:epic"]])
 def test_parse_axes_ignores_scale_labels(targets, extra: list[str]) -> None:
-    """QS-473 (AC-1): two axes only — a ``scale:*`` label is an unknown
+    """Two axes only — a ``scale:*`` label is an unknown
     label like any other, never read."""
     axes = targets.parse_axes(["kind:bug", "target:product", *extra])
     assert axes == {"kind": "bug", "target": "product", "lane": "bug-product"}
@@ -244,7 +244,7 @@ def test_parse_axes_incomplete_has_no_lane(targets) -> None:
 
 
 # ---------------------------------------------------------------------------
-# validate_declaration() — THE truth table (D1)
+# validate_declaration() — THE truth table
 # ---------------------------------------------------------------------------
 
 
@@ -258,7 +258,7 @@ def test_parse_axes_incomplete_has_no_lane(targets) -> None:
     ],
 )
 def test_validate_declaration_two_axes(targets, labels: list[str]) -> None:
-    """QS-473 (AC-2, C3): valid iff exactly one ``kind:*`` and exactly one
+    """Valid iff exactly one ``kind:*`` and exactly one
     ``target:*``, each holding a known value, whatever else is present."""
     ok, missing, message = targets.validate_declaration(labels)
     assert ok
@@ -291,7 +291,7 @@ def test_validate_declaration_empty_labels(targets) -> None:
     ok, missing, message = targets.validate_declaration(["bug"])
     assert not ok
     assert missing == ["target", "kind"]
-    # Review-fix #01: every printed command is placeholder-free (apart
+    # Every printed command is placeholder-free (apart
     # from <N>, which callers substitute) and runnable verbatim — the
     # user-chosen axes are prose, never `a|b` alternatives baked into
     # the command. With nothing to remove, no command is printed at all.
@@ -350,7 +350,7 @@ def test_validate_declaration_two_kinds_is_invalid(targets) -> None:
 def test_validate_declaration_non_canonical_value_remediation_converges(
     targets, labels: list[str], stray: str, choices: str
 ) -> None:
-    """Review-fix #02 (should-fix): a single non-canonical axis value
+    """A single non-canonical axis value
     (`kind:chore`, `target:banana`) fired the missing-axis branch but
     never removed the stray label — obeying the printed remediation
     produced a duplicate-axis failure on the next run (a guaranteed
@@ -365,7 +365,7 @@ def test_validate_declaration_non_canonical_value_remediation_converges(
 
 
 # ---------------------------------------------------------------------------
-# __main__ classification query (AC-10 / review DP2-08)
+# __main__ classification query
 # ---------------------------------------------------------------------------
 
 

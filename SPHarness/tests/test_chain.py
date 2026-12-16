@@ -1,4 +1,4 @@
-"""The whole chain on a project that holds this harness alone (QS-597 AC-3).
+"""The whole chain on a project that holds this harness alone.
 
 A sample project with ``SPHarness/`` and ``.sph/``, tracked, and no file of
 the project's: every script runs from the sample's own copy, as a
@@ -278,7 +278,7 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     chain.script(work, "verify.py", "--commit")
     assert chain.ran() == ["verify.sh check", "verify.sh test-impacted", "the harness's tests"]
     # The commit takes what the rendered `git add` line of each implement agent stages, run as printed: every listed
-    # path that exists, though one does not (QS-620 AC-6).
+    # path that exists, though one does not.
     product = [f"{SAMPLE_PRODUCT}/hello.py", f"{SAMPLE_TESTS}/test_sample.py", "docs/product/principles.md"]
     factory = [".gitignore", ".sph/settings.json", "build.cfg", "docs/project/rules.md", "scripts/project/release.sh"]
     factory += ["SPHarness/pytest.ini", f"{SAMPLE_TESTS}/test_build.py", "docs/a-page.md"]

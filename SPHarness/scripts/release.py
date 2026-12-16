@@ -207,7 +207,7 @@ def state(tag: str, base: str) -> dict[str, str]:
 def publish(tag: str, version: str, base: str, step: Path) -> dict:
     """Run the step, commit, push, tag; then check the remote. Returns the ``checks``."""
     run_step(step, version, get_main_worktree())
-    # The tree was clean: everything changed is the step's work (D7).
+    # The tree was clean: everything changed is the step's work.
     _git(["add", "--all"])
     # The commit is skipped when the step changed nothing (the version was already this one).
     if run_git(["diff", "--cached", "--quiet"], check=False).returncode != 0:

@@ -1,4 +1,4 @@
-"""QS-485 AC-1 … AC-5: ``SPHarness/scripts/pr_ready.py``, the readiness verdict of ``finish-task``.
+"""``SPHarness/scripts/pr_ready.py``, the readiness verdict of ``finish-task``.
 
 ``utils.run`` is patched with a runner that answers ``gh`` itself and passes
 ``git`` on to the real ``utils.run``: a real git repository in ``tmp_path``
@@ -178,7 +178,7 @@ def ready_args(repo: Repo, wait: int = 0) -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
-# AC-1 — ready
+# Ready
 # --------------------------------------------------------------------------- #
 
 
@@ -195,7 +195,7 @@ def test_ready_when_all_green(env, capsys) -> None:
     assert out["local"] == {"uncommitted": [], "unpushed": 0}
     # A ready verdict returns at once: no wait.
     assert clock.sleeps == []
-    # gh reads the repository of the worktree it checks (DP2-4).
+    # gh reads the repository of the worktree it checks.
     assert all(kw.get("cwd") == str(repo.work) for kw in fake.gh_kwargs)
     assert all(kw.get("check") is False for kw in fake.gh_kwargs)
 
@@ -220,7 +220,7 @@ def test_ready_when_local_head_is_behind_pr_head(env, capsys) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# AC-2 — failed
+# Failed
 # --------------------------------------------------------------------------- #
 
 
@@ -242,7 +242,7 @@ def test_failed_check_stops_at_once(env, capsys, bucket: str) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# AC-3 — pending
+# Pending
 # --------------------------------------------------------------------------- #
 
 
@@ -342,7 +342,7 @@ def test_turns_ready_during_wait(env, capsys) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# AC-4 — blocked
+# Blocked
 # --------------------------------------------------------------------------- #
 
 
@@ -451,7 +451,7 @@ def test_merged_with_local_work_reports_both(env, capsys) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# AC-5 — failures
+# Failures
 # --------------------------------------------------------------------------- #
 
 
@@ -495,7 +495,7 @@ def test_checks_unreadable_is_a_failed_read(env, capsys, response: Response) -> 
 
 
 def test_checks_json_read_whatever_the_exit_code(env, capsys) -> None:
-    """``gh pr checks`` may exit 8 on pending checks: stdout is still read (R3)."""
+    """``gh pr checks`` may exit 8 on pending checks: stdout is still read."""
     repo, fake, _clock, pr_ready = env
     fake.checks = [(8, json.dumps([check("Tests (100% Coverage)", "pending")]), "")]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))

@@ -7,7 +7,7 @@ environment) and adds, tracked, a copy of ``SPHarness/scripts/worktree-setup.sh`
 ``.gitignore``; then the untracked items a project's worktree brick may
 link or copy: ``venv/``, ``config/<x>``, ``.mypy_cache/`` and
 ``.testmondata``. Without the project's brick ``worktree.sh`` in the clone, the
-script links and copies none of them (QS-579).
+script links and copies none of them.
 """
 
 from __future__ import annotations

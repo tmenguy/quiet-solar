@@ -39,8 +39,7 @@ class UnknownPhaseError(ValueError):
     Subclass of ``ValueError`` so legacy ``except ValueError`` blocks
     keep working. Carrying the ``value``, ``phase``, and ``known``
     attributes lets callers (notably ``next_step.py``) format their JSON
-    error payload without re-parsing the exception message — review-fix
-    #02 SF1.
+    error payload without re-parsing the exception message.
 
     Attributes:
         value: The original ``next_cmd`` input that failed resolution
@@ -48,11 +47,11 @@ class UnknownPhaseError(ValueError):
         phase: The post-normalization lookup key actually consulted in
             ``PHASE_TO_AGENT`` (e.g. ``"bogus"`` for ``value="/bogus"``).
             Surfaced separately so a debugger doesn't have to re-derive
-            it from ``value`` (review-fix #04 NTH4).
+            it from ``value``.
         known: The list of known phase names — what the caller should
             display as recovery hints. Accepts any ``Sequence[str]`` so
             tuple-based callers (test fixtures) don't trigger mypy
-            noise (review-fix #04 NTH3).
+            noise.
     """
 
     def __init__(
@@ -90,10 +89,10 @@ class UnknownPhaseError(ValueError):
 PHASE_TO_AGENT: dict[str, str] = {
     "setup-task": "sph-setup-task",
     "create-plan": "sph-create-plan",
-    # QS-335: bug × product lane replaces create-plan with diagnose-task.
+    # Bug × product lane replaces create-plan with diagnose-task.
     "diagnose-task": "sph-diagnose-task",
     "implement-task": "sph-implement-task",
-    # QS-455: the implement phases run the review loop on their own PR —
+    # The implement phases run the review loop on their own PR —
     # there is no separate review or verify phase.
     "implement-setup-task": "sph-implement-setup-task",
     "finish-task": "sph-finish-task",
@@ -129,7 +128,7 @@ def resolve_agent_for_next_cmd(next_cmd: str) -> str:
     raise UnknownPhaseError(next_cmd, sorted(PHASE_TO_AGENT), phase=phase)
 
 
-# QS-466 C2 — the word a session title and setup's question use for a phase
+# The word a session title and setup's question use for a phase
 # (``<prefix>_<N> <word> <short name>``, "start the sph-plan session?"). The mapping
 # is total over ``PHASE_TO_AGENT`` so that no caller needs a "no word"
 # branch; the words of ``setup-task``, ``finish-task`` and ``release`` never
@@ -148,7 +147,8 @@ PHASE_WORD: dict[str, str] = {
 
 
 def phase_word(next_cmd: str) -> str:
-    """The word of C2 for a ``--next-cmd`` value; ``UnknownPhaseError`` like ``resolve_agent_for_next_cmd``."""
+    """The word of :data:`PHASE_WORD` for a ``--next-cmd`` value; ``UnknownPhaseError`` like
+    ``resolve_agent_for_next_cmd``."""
     phase = phase_name(next_cmd)
     if phase in PHASE_WORD:
         return PHASE_WORD[phase]

@@ -1,10 +1,10 @@
-"""Tests for ``SPHarness/scripts/create_pr.py`` — the PR body and the Lane note (QS-332 B5).
+"""Tests for ``SPHarness/scripts/create_pr.py`` — the PR body and the Lane note.
 
 Machine-owned, no agent involvement: a cross-target diff injects a
 ``## Lane note`` section recomputed from ``targets.Classes`` — never
 relayed from gate output. The PR body always holds ``Fixes #<issue>``
-and the story link, and never a ``Refs`` line of the script's own
-(QS-473 C6), nor a ticked check (QS-572 D15).
+and the story link, and never a ``Refs`` line of the script's own,
+nor a ticked check.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ def _make_fake_run(
 
     ``null_labels`` emits a literal JSON ``"labels": null`` (what the API
     can actually return), which is NOT the same as an empty list — see
-    the review-fix #03 test below.
+    :func:`test_null_labels_degrade_to_no_lane_note`.
     """
     seen: list[list[str]] = []
 
@@ -111,7 +111,7 @@ Generated with [Claude Code](https://claude.com/claude-code)"""
 def test_no_crossing_body_is_the_summary_and_the_links(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """QS-572 AC-4: no testing, code-quality or risk section; the output has no ``risks``."""
+    """No testing, code-quality or risk section; the output has no ``risks``."""
     fake_run, seen = _make_fake_run(
         issue_body="plain brief",
         issue_labels=["kind:feature", "target:factory"],
@@ -128,7 +128,7 @@ def test_no_crossing_body_is_the_summary_and_the_links(
 def test_the_story_line_follows_the_issue_flag(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """QS-572 AC-4: ``--issue`` names the issue and the story, on any branch."""
+    """``--issue`` names the issue and the story, on any branch."""
     fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"], changed_files=["a.py"])
 
     def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -161,7 +161,7 @@ def test_risk_is_no_longer_a_flag(monkeypatch: pytest.MonkeyPatch, capsys: pytes
 def test_body_never_adds_refs(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], labels: list[str]
 ) -> None:
-    """QS-473 (AC-5, C6): a ``Refs #N`` in the issue body adds nothing —
+    """A ``Refs #N`` in the issue body adds nothing —
     the PR body holds ``Fixes #<issue>`` and no ``Refs``; no issue is
     refused for its labels, and a ``scale:*`` label changes nothing."""
     fake_run, seen = _make_fake_run(
@@ -209,7 +209,7 @@ def test_no_crossing_means_no_lane_note(monkeypatch: pytest.MonkeyPatch, capsys:
 def test_null_labels_degrade_to_no_lane_note(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Review-fix #03: a ``"labels": null`` response is valid JSON; it
+    """A ``"labels": null`` response is valid JSON; it
     degrades to no declared target — no Lane note — and the PR is
     otherwise intact."""
     fake_run, seen = _make_fake_run(
@@ -226,8 +226,8 @@ def test_null_labels_degrade_to_no_lane_note(
 def test_non_dict_issue_json_stops_before_the_push(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], raw: str
 ) -> None:
-    """Review-fix #04: a non-dict top-level value is an issue that cannot be read, never a raw traceback.
-    QS-540 D16: the task's base is then unknown: exit 2, nothing pushed."""
+    """A non-dict top-level value is an issue that cannot be read, never a raw traceback.
+    The task's base is then unknown: exit 2, nothing pushed."""
 
     def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
         head = cmd[:3]
@@ -264,7 +264,7 @@ def test_non_dict_issue_json_stops_before_the_push(
 def test_issue_view_failure_stops_before_the_push(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """QS-540 D16, AC-7: a failing ``gh issue view`` leaves the task's base unknown: exit 2, nothing pushed."""
+    """A failing ``gh issue view`` leaves the task's base unknown: exit 2, nothing pushed."""
     fake_run, seen = _make_fake_run(
         issue_view_rc=1,
         changed_files=[PRODUCT_FILE],
@@ -298,7 +298,7 @@ def test_issue_lookup_happens_once_and_reads_the_labels_only(
 
 
 # --------------------------------------------------------------------------- #
-# QS-540 — the PR goes to the task's base
+# The PR goes to the task's base
 # --------------------------------------------------------------------------- #
 
 
@@ -307,7 +307,7 @@ def _created(seen: list[list[str]]) -> list[str]:
 
 
 def test_the_pr_goes_to_main_by_default(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """AC-1: no ``base:`` label: the project's setting (the sample's ``trunk``) is ``--base`` and the diff is against
+    """No ``base:`` label: the project's setting (the sample's ``trunk``) is ``--base`` and the diff is against
     ``origin/<setting>``."""
     fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"], changed_files=["a.py"])
     _run_main(monkeypatch, fake_run)
@@ -317,7 +317,7 @@ def test_the_pr_goes_to_main_by_default(monkeypatch: pytest.MonkeyPatch, capsys:
 
 
 def test_the_pr_goes_to_the_labelled_base(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """AC-3: ``base:integration`` gives ``--base integration`` and the diff against ``origin/integration``."""
+    """``base:integration`` gives ``--base integration`` and the diff against ``origin/integration``."""
     fake_run, seen = _make_fake_run(
         issue_labels=["kind:feature", "target:factory", "base:integration"], changed_files=["a.py"]
     )
@@ -343,7 +343,7 @@ def test_the_setting_is_the_base_of_an_unlabelled_task(
 def test_bad_base_labels_stop_before_the_push(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], labels: list[str]
 ) -> None:
-    """AC-7: two ``base:`` labels or an invalid one: exit 2, nothing pushed."""
+    """Two ``base:`` labels or an invalid one: exit 2, nothing pushed."""
     fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory", *labels])
     with pytest.raises(SystemExit) as exc:
         _run_main(monkeypatch, fake_run)
@@ -355,7 +355,7 @@ def test_bad_base_labels_stop_before_the_push(
 
 
 def test_an_existing_pr_is_reported_first(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """AC-7: unreadable labels do not hide the PR that already exists."""
+    """Unreadable labels do not hide the PR that already exists."""
     fake_run, seen = _make_fake_run(issue_view_rc=1)
 
     def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -370,7 +370,7 @@ def test_an_existing_pr_is_reported_first(monkeypatch: pytest.MonkeyPatch, capsy
 
 
 def test_no_issue_takes_the_setting(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """AC-7: no ``--issue`` and a branch that is not a task's: ``--base <setting>``, no issue read."""
+    """No ``--issue`` and a branch that is not a task's: ``--base <setting>``, no issue read."""
     import task_base
 
     monkeypatch.setattr(task_base, "setting", lambda main, names: "beta-test")
@@ -393,7 +393,7 @@ def test_no_issue_takes_the_setting(monkeypatch: pytest.MonkeyPatch, capsys: pyt
 def test_a_bad_setting_stops_before_any_call(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], git_main: Any
 ) -> None:
-    """AC-6: exit 2 ``bad project settings``, before the push or any ``gh`` call."""
+    """Exit 2 ``bad project settings``, before the push or any ``gh`` call."""
     path = write_settings(git_main, {"base_branch": "a..b"})
     monkeypatch.chdir(git_main)
     fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"])
@@ -407,7 +407,7 @@ def test_a_bad_setting_stops_before_any_call(
 
 
 # --------------------------------------------------------------------------- #
-# QS-620 — the paths of the worktree
+# The paths of the worktree
 # --------------------------------------------------------------------------- #
 
 
@@ -416,7 +416,7 @@ def test_a_bad_setting_stops_before_any_call(
 def test_paths_that_cannot_be_used_stop_before_the_push(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, content: Any
 ) -> None:
-    """QS-620 AC-2: exit 2 naming the worktree's file, no gh call and no push."""
+    """Exit 2 naming the worktree's file, no gh call and no push."""
     if content is not None:
         write_settings(tmp_path, content)
     fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"], tree=str(tmp_path))
@@ -433,7 +433,7 @@ def test_paths_that_cannot_be_used_stop_before_the_push(
 def test_the_lane_note_reads_the_paths_of_the_worktree(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], sample: Sample, sample_worktree: Path
 ) -> None:
-    """QS-620 AC-3: run from a directory of the worktree, whose setting differs from the main checkout's."""
+    """Run from a directory of the worktree, whose setting differs from the main checkout's."""
     write_settings(sample_worktree, {**sample.settings, "paths": {"shipped": ["lib/"], "factory": ["src/"]}})
     (sample_worktree / "lib").mkdir()
     monkeypatch.chdir(sample_worktree / "lib")

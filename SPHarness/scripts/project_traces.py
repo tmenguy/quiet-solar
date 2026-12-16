@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The check that no file of the pipeline holds a trace of the project (QS-545).
+"""The check that no file of the pipeline holds a trace of the project.
 
 The pipeline holds nothing that is true of one project only. A
 *trace* of the project is an occurrence, in one of the pipeline's files,
@@ -98,7 +98,7 @@ def pipeline_files(root: Path) -> list[tuple[str, Part]]:
 
     A part whose directory does not exist, or is no directory, has no
     file; a directory that cannot be looked at or listed raises its
-    ``OSError`` (review F-011): its files are not taken for gone. The names
+    ``OSError``: its files are not taken for gone. The names
     are not looked at: the caller does, when it reads them.
     """
     found: dict[str, Part] = {}

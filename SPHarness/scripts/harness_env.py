@@ -25,12 +25,12 @@ running interpreter is older than ``SPHarness/scripts/.python-version``, when th
 main checkout cannot be found, when the worktree holds a ``.sph/venv`` that
 is not that link, or when ``venv`` or ``pip`` fails.
 
-:func:`reach` is the re-run of the scripts that need a third-party package
-(QS-589 D5): it puts them on their tree's harness interpreter before they do
-anything else; :func:`require` is it for a script that says the missing
-environment and exits 2, and :func:`explain` names the missing environment in
-a caller's own warning. :func:`ensure` builds a missing environment for a
-caller (``setup_task.py``) whose stdout is its JSON.
+:func:`reach` is the re-run of the scripts that need a third-party package:
+it puts them on their tree's harness interpreter before they do anything
+else; :func:`require` is it for a script that says the missing environment
+and exits 2, and :func:`explain` names the missing environment in a caller's
+own warning. :func:`ensure` builds a missing environment for a caller
+(``setup_task.py``) whose stdout is its JSON.
 
 Standard library only, and written so that any ``python3`` parses it: an
 older interpreter reaches the version check and prints its refusal.
@@ -181,7 +181,7 @@ def build(tree: Path) -> str | None:
         link = in_worktree and _check_link(tree, main_venv)
         if not os.access(str(interpreter(main)), os.X_OK):
             main_venv.parent.mkdir(parents=True, exist_ok=True)
-            # Review F-005: a .sph/venv whose base Python is gone keeps its dangling links unless cleared.
+            # A .sph/venv whose base Python is gone keeps its dangling links unless cleared.
             clear = ["--clear"] if os.path.lexists(str(main_venv)) else []
             _step("venv", [sys.executable, "-m", "venv", *clear, str(main_venv)])
         _step(

@@ -67,7 +67,7 @@ Of `--quick`, `--commit` and `--full`:
 
 ## The harness's environment
 
-The harness declares its own dependencies and its own Python (QS-589);
+The harness declares its own dependencies and its own Python;
 the project's environment is the project's.
 
 - **Its dependencies** — `SPHarness/scripts/requirements.txt`, each pinned:
@@ -146,7 +146,7 @@ next run.
 
 ## The gate's base and the change set
 
-**The gate's base** (QS-540) is the harness's
+**The gate's base** is the harness's
 (`SPHarness/scripts/change_set.py`), which the lane check, doc drift, the
 bricks and the selection of the harness's tests share; it is resolved
 once per process: `$GITHUB_BASE_REF` when it is set and not empty (CI, on
@@ -219,8 +219,8 @@ the harness's environment, so those are the harness's own plugins.
 
   The second runs whatever the first gave; the exit code is the first one
   that is not 0.
-- **The selection** — `SPHarness/scripts/harness_select.py`, static
-  (QS-590 D2): it reads `SPHarness/scripts` and `SPHarness/tests` with `ast`.
+- **The selection** — `SPHarness/scripts/harness_select.py`, static: it reads
+  `SPHarness/scripts` and `SPHarness/tests` with `ast`.
   - nothing — a known change set with no factory or `unknown` path, no
     code doc and no `SPHarness/__init__.py`, or whose selection is empty (a
     factory Python file outside `SPHarness/scripts` and `SPHarness/tests`, or an
@@ -273,7 +273,7 @@ the harness's environment, so those are the harness's own plugins.
   difference between platforms. A line covered only on some runs can
   drop the figure below a floor set at the measurement: lower the floor
   by hand, its reason in the commit message. The floor follows the
-  figure: 100 % is not a goal of its own (QS-590 D3).
+  figure: 100 % is not a goal of its own.
 - **One test, to debug it** — raw `pytest` takes one node id only, on the
   harness's interpreter:
   `.sph/venv/bin/python -m pytest <node id> --confcutdir=SPHarness/tests`.
@@ -383,14 +383,14 @@ replaced by fakes.
 ## CI
 
 `.github/workflows/sph-harness.yml` is the harness's workflow. It runs on
-every PR, whatever its base (QS-540: a task may be based on another
+every PR, whatever its base (a task may be based on another
 branch than `main`), with no `branches` or path filter and no `if:` on a
 job, since a skipped check would read as passing. Every line of its
 `run:` steps is the harness's setup (`harness_env.py --setup`) or a call
-of `verify.py`: it calls no script of the project's (QS-582 D4) and
+of `verify.py`: it calls no script of the project's and
 installs none of the project's requirements. Both jobs set up the
 harness's Python from `SPHarness/scripts/.python-version` and build `.sph/venv`
-with the same command as a developer (QS-589).
+with the same command as a developer.
 
 - `SPH Lane Check`: `verify.py --lane-check`, on the bare interpreter, then
   the setup — after the step that holds the token, so no package has it
@@ -403,8 +403,8 @@ with the same command as a developer (QS-589).
   pip cache is keyed on `SPHarness/scripts/requirements.txt`.
 
 Its checks are not required by branch protection: they block through
-the finish, which merges a PR only once every check of the PR passed
-(QS-582 D3). A merge by hand on GitHub can merge a PR whose harness
+the finish, which merges a PR only once every check of the PR
+passed. A merge by hand on GitHub can merge a PR whose harness
 checks fail.
 
 The project's checks are its own workflow's, described with the required

@@ -1,4 +1,4 @@
-"""A harness test runs in a fresh, empty, temporary working directory (QS-557 AC-1, AC-2).
+"""A harness test runs in a fresh, empty, temporary working directory.
 
 The autouse fixture of ``SPHarness/tests/conftest.py`` moves every test into its own
 directory from ``tmp_path_factory``, outside any repository, so code that finds its repository from the process's
