@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "3bf283f8ad4492f6eba0dcf776e74ebe3b15c8ad",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_check_doc_drift.py:240",
+      "title": "test_malformed_frontmatter_exits_2 duplicates test_malformed_missing_closing_delimiter",
+      "note": "Duplicates: SPHarness/tests/test_check_doc_drift.py:450 - test_malformed_missing_closing_delimiter already writes a page opened with `---` and never closed and asserts exit 2, with the same body as the `open` case of the rewritten test at line 240. Keep one parametrized test (cases open, alone, trailing-space) and remove the other.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_check_doc_drift.py:450",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/_sample.py:122",
+      "title": "write_sample_pages re-types the file-writing loop of make_sample",
+      "note": "Duplicates: SPHarness/tests/_sample.py:181-184 - make_sample already writes each `relative path -> text` of a mapping under a root (parents created, UTF-8), SAMPLE_PAGES included; write_sample_pages (lines 122-125) repeats the same four lines. One private helper taking the root and the mapping serves both.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_sample.py:181",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/render_agents.py:288",
+      "title": "A release that pulls this change runs the new render_agents on the old targets and ends on a traceback",
+      "note": "Raised from nice-to-have: traced in the code, and the release stops on an AttributeError where its docstring promises to warn and go on. Not must-fix: it needs a main checkout that is behind, nothing is tagged or pushed yet, and a second run works. Choice: release.py renders in a subprocess with the pulled render_agents.py, as finish_task._render_main does, and still only warns on failure. Limit of this choice: the first release that pulls this very commit still runs the old release.py, so that one run can fail once and must be repeated; the fix protects every later change of the harness. Alternative set aside: make render_agents.py tolerate an old targets module, which covers that single run but leaves permanent code for a one-time case. The same stale-main cause makes a setup run from an unpulled main stop on `'optional_pages' is undefined` (reviewer's note, not fixable in this PR): pull main after the merge.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:132-138 (catches only ImportError and RenderError; targets is already loaded through release.py:51 -> bricks.py:37 -> change_set.py:44), SPHarness/scripts/render_agents.py:288",
+      "reproduces_when": "release.py is run from a main checkout still behind this commit (PR merged on GitHub without the finish, or a finish that left main as it was because it was on another branch or could not be fast-forwarded): its own git pull brings the new render_agents.py in while the old targets module is loaded",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
