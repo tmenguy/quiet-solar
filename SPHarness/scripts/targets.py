@@ -42,7 +42,11 @@ CODE_DOCS_ROOT = "docs/product/"
 PROJECT_DOCS_ROOT = "docs/project/"
 # The pages the harness names. A render stops without the required ones; an
 # agent is told of an optional one only when it exists (``render_agents.py``).
-REQUIRED_PAGES = (f"{PROJECT_DOCS_ROOT}context.md", f"{PROJECT_DOCS_ROOT}rules.md")
+REQUIRED_PAGES = (
+    f"{PROJECT_DOCS_ROOT}context.md",
+    f"{PROJECT_DOCS_ROOT}rules.md",
+    f"{CODE_DOCS_ROOT}principles.md",
+)
 OPTIONAL_PAGES = (
     f"{CODE_DOCS_ROOT}index.md",
     f"{CODE_DOCS_ROOT}architecture.md",

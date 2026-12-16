@@ -105,7 +105,8 @@ The planner drives a loop the user steers:
   each finding itself; only the `discuss` findings that change
   behaviour, scope or a contract go to the user, in one batch (the
   filter and the two rejection reasons:
-  [adversarial-review.md](adversarial-review.md)); the findings and
+  [adversarial-review.md](adversarial-review.md)), and every breach of a
+  principle that no `Principle accepted:` line covers; the findings and
   their state go to the review record.
 - **FINALIZE** (by itself, after a clean round; or on the user's
   "finalize") — the alignment check (closed
@@ -137,6 +138,13 @@ review ledger is written only by `review_ledger.py`.
 evidence: [rules.md](rules.md) "Pull requests"), reviewed and fixed,
 its follow-ups offered, and one PR comment summarising the review.
 **Next phase**: none — the finish runs inside this session.
+
+Before it starts, the agent reads the project's principles
+(`docs/product/principles.md`). When the story, the code it is about to
+write or a review fix goes against one that no `Principle accepted:` line
+of the story covers, it stops and asks; on a yes it writes that line, in
+the commit of the code concerned ([rules.md](rules.md), "Sources of
+truth").
 
 1. Read the story. When the branch already has an open PR, go straight
    to the review loop (step 5): it resumes from the ledger.

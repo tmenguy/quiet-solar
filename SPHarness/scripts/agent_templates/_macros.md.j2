@@ -110,8 +110,7 @@ An answer with no JSON block: show it to the user and stop.
 [% endmacro %]
 {#- How an interactive agent asks the user: one channel, the question
     tool. Used by the review loop and by the two planners. -#}
-[%- macro ask_format() -%]
-**Asking the user.** Ask through the question tool, `AskUserQuestion`:
+[%- macro ask_format() -%] **Asking the user.** Ask through the question tool, `AskUserQuestion`:
 selectable options, and a free answer it always offers. One call holds
 at most 4 questions of 2–4 options each — a limit of the tool, not a
 target; more questions go in consecutive calls. In a session without the
@@ -152,14 +151,13 @@ mentions in the same message may be bare. The question tool hides the
 message above it, so in a question, every ID carries its phrase, as
 plain text. Issue and PR numbers are not IDs. In a chat message, the ID
 is also a Markdown link, `[D15](<path>#L<line>)`, the path relative to
-the repo root and the line found with `grep -nF` when you write the link,
-never reused from an earlier message: a decision, a criterion or a
-discovery → the line that defines it in `[[ task_story ]]`;
-a plan-review finding → its row in `[[ task_review_record ]]`; a
+the repo root and the line found with `grep -nF` when you write the
+link, never reused from an earlier message: a decision, a criterion or a
+discovery → the line that defines it in `[[ task_story ]]`; a
+plan-review finding → its row in `[[ task_review_record ]]`; a
 code-review finding → its `where`, the path repo-relative: `path:N` or
 `path:N-M` giving `path#LN`, a bare `path` giving `path`; any other
-`where`: no link. No line found: no link either, the phrase alone.
-[%- endmacro -%]
+`where`: no link. No line found: no link either, the phrase alone.[%- endmacro -%]
 {#- The rule every reviewer applies to what it reports, plan, diagnosis
     and code alike: one text, so that the same words reach all of them.
     Rendered through `plan_finding_rules` and by a direct call in the code
@@ -177,6 +175,55 @@ plan review, `nice-to-have` in a code review — or leave it out; a
 reviewer that reports no `nice-to-have` leaves it out. The planner
 rejects a hypothetical finding, with the reason "hypothetical"; the
 finding verifier grades it `nice-to-have`.
+[%- endmacro -%]
+{#- What a breach of the project's principles is, and what allows one: one
+    text, so that the agents that report, judge or settle one hold the same
+    words (QS-619). The implement agents hold a short form of it. -#}
+[%- macro principle_rule() -%]
+**A breach of a principle.** The principles are the numbered list of
+`docs/product/principles.md`, what every task respects; the text under
+another heading of that page is not one. Going against a principle is
+the user's decision, never an agent's: that the story plans it, in its
+`Decisions` or its `Contracts`, does not settle it. Only a row of
+`Decisions` that holds `Principle accepted: <the principle's title>`
+covers a breach, which is then not a finding; only the user's answer to
+a question that names the principle gives that line. The title of a
+breach starts with `Principle:`, and its text quotes both the sentence
+of the principle and the line that breaks it: no "spirit of the page",
+and no finding without the two quotes. A change to the page itself is
+judged by the page as it was before: removing, weakening or reordering a
+principle is a breach, which a row with its old title covers; adding one
+is not.
+[%- endmacro -%]
+{#- The one plan or diagnosis reviewer that answers for the principles
+    (QS-619): the dev proxy, the concrete planner in a factory task, the
+    fix-minimalist. -#}
+[%- macro plan_principles() -%]
+**The principles.** In this review you alone answer for them: read
+`docs/product/principles.md`, and check what the plan makes the project
+do against each one.
+
+[[ principle_rule() ]]
+
+Report a breach under `discuss`, never in another category: the user
+settles it, not the planner.
+[%- endmacro -%]
+{#- How a code reviewer reports a breach of the principles (QS-619): the fit
+    auditor in round 1, the correctness hunter from round 2 on. -#}
+[%- macro code_principles() -%]
+[[ principle_rule() ]]
+
+When the PR changes the page, read it as it was with the `git show`
+command that the brief gives for a deleted file; a page that the PR
+creates is applied as it is.
+
+A breach is always reported under `#### must-fix`, tagged `[discuss]`,
+with its `Rule:` line and no `Reproduces when:` line:
+
+```text
+- [file.py:42] [discuss] Principle: <what breaks it, the line quoted>.
+  Rule: docs/product/principles.md — "<the sentence of the principle>"
+```
 [%- endmacro -%]
 {#- Where a plan stops: rendered in the planner and the concrete
     planner, which would otherwise ask for more. -#}
@@ -273,7 +320,7 @@ review loop offers the discoveries to the user as linked issues.
 [%- macro severity_grid() -%]
 | Severity | Criterion |
 |---|---|
-| `must-fix` | traced in the code (verdict `CONFIRMED`) **and** it happens in normal use of what the story delivers — wrong result, crash, lost data, blocked pipeline step — or an acceptance criterion or Contract is not met. A situation the story explicitly handles (a resume, a retry) is normal use |
+| `must-fix` | traced in the code (verdict `CONFIRMED`) **and** it happens in normal use of what the story delivers — wrong result, crash, lost data, blocked pipeline step — or an acceptance criterion or Contract is not met, or a principle is broken (a title that starts with `Principle:`). A situation the story explicitly handles (a resume, a retry) is normal use |
 | `should-fix` | real, but needs a situation the story does not claim to handle (hand-edited file, concurrent runs), or its effect disappears without user action and without data loss — or a finding of `sph-review-fit-auditor` with the verdict `CONFIRMED` |
 | `nice-to-have` | no concrete scenario and not a confirmed fit-auditor finding — or a harmless one: the user is asked before anything happens and nothing is lost |
 [%- endmacro -%]
@@ -331,12 +378,12 @@ python SPHarness/scripts/review_ledger.py next-round --issue [[ task_issue ]]
    so the verifier can confirm the gap or the rule even when it refutes
    another reviewer's scenario; when none of them is, the first of its
    reviewers in `roster` order. Its `severity` is the highest among the
-   findings merged. A `[discuss]` prefix and the `Pre-existing:` and
-   `Altitude:` markers stay in the `title`. Never merge a
+   findings merged. A `[discuss]` prefix and the `Pre-existing:`,
+   `Altitude:` and `Principle:` markers stay in the `title`. Never merge a
    `Pre-existing:` finding with one that says the change introduced the
-   bug: they disagree on who owns it, so both go to the verifier as
-   separate entries. Pipe the entries as a JSON
-   list, `[]` when there is none:
+   bug: they disagree on who owns it, so they stay two entries. Merge a
+   `Principle:` finding only with another one about the same breach.
+   Pipe the entries as a JSON list, `[]` when there is none:
 
    ```bash
    python SPHarness/scripts/review_ledger.py consolidate --issue [[ task_issue ]] <<'[[ project_prefix ]]_FINDINGS'
@@ -381,23 +428,24 @@ question, show each finding: its ID linked to its `where`, and its
 `recommended` first. The options are "fix" and "skip"; when `note` names
 several fixes, each fix is its own option. A `recommended` of
 "follow-up" — a finding re-raised after the user left it for a follow-up
-— adds "follow-up" to the options. Two kinds of finding have their own
-options, told by the start of the `title`, after an optional
-`[discuss] `:
+— adds "follow-up" to the options. Three kinds have their own options,
+told by the start of the `title`, after an optional `[discuss] `:
 
+- `Principle:` (a breach of a principle): "fix" and "keep it: the
+  principle is knowingly broken here" (`recommended` says "skip"), in
+  every lane, never "follow-up". The ledger records it, not the story;
 - `Pre-existing:` (a bug the change neither adds nor re-exposes):
-  "follow-up" — listed first, whatever `recommended` says — and
-  "fix here";
+  "follow-up", first whatever `recommended` says, and "fix here";
 - `Altitude:` (a symptom patched where the cause sits elsewhere): "fix",
   "follow-up" and "skip".
 
-In a task of the `bug-product` lane, both kinds are asked as
+In a task of the `bug-product` lane, the last two kinds are asked as
 "follow-up" / "skip" only: neither is fixed in the bug's PR.
 
 Record each answer, the `FLIP-FLOP` findings first — accepting one
 supersedes the finding it undoes, so a later `set` on that one is
 refused, as expected. "Fix" and "fix here" are the first line, "skip"
-the second, "follow-up" the third:
+and "keep it" the second, "follow-up" the third:
 
 ```bash
 python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to accepted --note "<the option chosen>"

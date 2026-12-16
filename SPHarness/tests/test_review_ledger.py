@@ -753,6 +753,145 @@ def test_add_accepts_settled_where_it_has_no_effect(led: Ledger, extra: dict[str
     assert led.ok("triage")["settled"] == []
 
 
+# --- QS-619: a breach of a principle -----------------------------------------
+
+
+_BREACH_TITLES = ("Principle: it writes outside its directory", "[discuss] Principle: it writes outside its directory")
+_BREACH_SOURCES = ("sph-review-fit-auditor", "sph-review-correctness-hunter")
+
+
+def _breach(**kw: Any) -> dict[str, Any]:
+    """A breach as the verifier answers it when it is confirmed, with no runtime scenario."""
+    return _finding(
+        **{"title": _BREACH_TITLES[1], "source": _BREACH_SOURCES[0], "reproduces_when": None, "needs_user": True, **kw}
+    )
+
+
+def _plausible_breach(**kw: Any) -> dict[str, Any]:
+    """The same, when reading cannot settle it."""
+    return {**_breach(**{"verdict": "PLAUSIBLE", "graded": "should-fix", **kw}), "grave_if_true": True}
+
+
+@pytest.mark.parametrize("title", _BREACH_TITLES)
+@pytest.mark.parametrize("source", _BREACH_SOURCES)
+@pytest.mark.parametrize(
+    "answer",
+    [
+        _breach(),
+        _breach(severity="should-fix", graded="must-fix"),
+        _breach(reproduces_when="a run from another directory"),
+        _plausible_breach(),
+        _plausible_breach(needs_user=False),
+        _breach(verdict="REFUTED", graded="nice-to-have", needs_user=False),
+        _breach(verdict="REFUTED", graded="should-fix", needs_user=False),
+    ],
+    ids=["confirmed", "raised", "with-a-scenario", "plausible", "plausible-no-question", "refuted", "refuted-should"],
+)
+def test_add_accepts_a_breach_that_reaches_the_user(
+    led: Ledger, title: str, source: str, answer: dict[str, Any]
+) -> None:
+    """QS-619 AC-6: with and without the tag, from both reviewers, and with no scenario whatever the source."""
+    led.start()
+    led.add(_obj([{**answer, "title": title, "source": source}]))
+    assert led.data()["rounds"][-1]["added"] is True
+
+
+@pytest.mark.parametrize("title", _BREACH_TITLES)
+@pytest.mark.parametrize("source", _BREACH_SOURCES)
+@pytest.mark.parametrize(
+    ("answer", "key"),
+    [
+        (_breach(graded="should-fix"), "graded"),
+        (_breach(graded="nice-to-have"), "graded"),
+        (_breach(needs_user=False), "needs_user"),
+        (_breach(needs_user=None), "needs_user"),
+        ({**_plausible_breach(), "grave_if_true": False}, "grave_if_true"),
+        (_breach(verdict="PLAUSIBLE", graded="nice-to-have"), "grave_if_true"),
+        (_breach(severity="nice-to-have", verdict=None, evidence=None, needs_user=False), "verdict"),
+        (_breach(settled=True, note="kept as it is"), "settled"),
+        (_breach(verdict="REFUTED", graded="nice-to-have", needs_user=False, settled=True, note="n"), "settled"),
+    ],
+    ids=[
+        "confirmed-should-fix",
+        "confirmed-nice-to-have",
+        "confirmed-not-asked",
+        "confirmed-question-left-out",
+        "plausible-not-grave",
+        "plausible-flag-left-out",
+        "no-verdict",
+        "settled",
+        "refuted-settled",
+    ],
+)
+def test_add_refuses_a_breach_that_would_not_reach_the_user(
+    led: Ledger, title: str, source: str, answer: dict[str, Any], key: str
+) -> None:
+    """QS-619 AC-6: the refusal names the key, and nothing is recorded."""
+    led.start()
+    assert led.fail("add", stdin=_obj([{**answer, "title": title, "source": source}]))["key"] == key
+    assert led.data()["rounds"][-1]["added"] is False
+
+
+@pytest.mark.parametrize("title", ["The Principle: page is stale", "[discuss] Altitude: Principle: x", "Principles: x"])
+def test_add_reads_a_breach_at_the_start_of_the_title_only(led: Ledger, title: str) -> None:
+    """QS-619 AC-6: any other finding keeps its rules: no scenario is ``nice-to-have``, and no question is forced."""
+    led.start()
+    finding = _finding(title=title, reproduces_when=None, source=_BREACH_SOURCES[1])
+    assert led.fail("add", stdin=_obj([finding]))["key"] == "graded"
+    led.add(_obj([_finding(title=title)]))
+    assert led.finding("F-001")["needs_user"] is False
+
+
+def test_add_records_a_breach_of_an_unverified_round(led: Ledger) -> None:
+    """QS-619: the table is for a verified round; an unverified one asks about every must-fix."""
+    led.start()
+    led.add(_obj([_unverified(title=_BREACH_TITLES[0])], mode="fallback"))
+    (asked,) = led.ok("triage")["user"]
+    assert (asked["bucket"], asked["recommended"]) == ("Unverified", "fix")
+
+
+@pytest.mark.parametrize("answer", [_breach(), _plausible_breach()], ids=["confirmed", "plausible"])
+@pytest.mark.parametrize(("lane", "round_n"), [("product", 1), ("product", 2), ("product", 3), ("factory", 1)])
+def test_a_breach_is_asked_at_every_round(
+    led: Ledger, mod: ModuleType, answer: dict[str, Any], lane: str, round_n: int
+) -> None:
+    """QS-619 AC-7: neither fixed nor skipped by default; "fix" comes first."""
+    axes = {"kind": "feature", "target": lane, "lane": f"feature-{lane}"}
+    led.monkeypatch.setattr(mod, "_task_axes", lambda issue: axes)
+    _empty_rounds(led, round_n - 1)
+    led.start()
+    led.add(_obj([answer]))
+    out = led.ok("triage")
+    assert out["applied"] == []
+    assert [(f["id"], f["title"], f["recommended"]) for f in out["user"]] == [("F-001", _BREACH_TITLES[1], "fix")]
+
+
+@pytest.mark.parametrize("answer", [_breach, _plausible_breach], ids=["confirmed", "plausible"])
+@pytest.mark.parametrize("round_n", [2, 3])
+def test_a_breach_the_user_kept_is_asked_with_their_decision_first(
+    led: Ledger, answer: Callable[..., dict[str, Any]], round_n: int
+) -> None:
+    """QS-619: raised again in changed code, "keep it" is listed first."""
+    _empty_rounds(led, round_n - 2)
+    led.round(_obj([_breach()]), {"F-001": ("rejected", "user")})
+    _commit(led.repo, "a.py", "two\n")
+    led.start()
+    led.add(_obj([answer(kind="FLIP-FLOP", ref="F-001")]))
+    (asked,) = led.ok("triage")["user"]
+    assert (asked["id"], asked["recommended"]) == ("F-001", "skip")
+
+
+@pytest.mark.parametrize("round_n", [2, 3])
+def test_a_breach_that_a_fix_brought_in_is_asked_with_fix_first(led: Ledger, round_n: int) -> None:
+    """QS-619: undoing an earlier fix is not "the user kept this breach": they never saw it."""
+    _empty_rounds(led, round_n - 2)
+    _accepted_round1(led)
+    led.start()
+    led.add(_obj([_breach(kind="FLIP-FLOP", ref="F-001")], [_check("F-001")]))
+    (asked,) = led.ok("triage")["user"]
+    assert (asked["id"], asked["recommended"]) == ("F-002", "fix")
+
+
 def test_add_settled_follows_a_reopening(led: Ledger) -> None:
     """QS-600 AC-4 — a ledger written before the key reads as ``false``, and the new value is taken."""
     _accepted_round1(led)

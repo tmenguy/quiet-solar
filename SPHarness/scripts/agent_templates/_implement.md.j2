@@ -21,12 +21,18 @@ Its JSON gives `pr_number`, `pr_url` and the issue's current `title`:
 `{{pr_number}}`, `{{pr_url}}` and `{{title}}` below. When `pr_number` is
 not null, the PR is already open: read the story (step 1), then go
 straight to the review loop (step 5), where `next-round` says where the
-review stands. Every action of the loop can be run again after an
-interruption.
+review stands. Each loop action can be run again after an interruption.
 
 [[ m.lane_paragraph("implement") ]]
 
-Read `SPHarness/docs/rules.md`[[ ",\n`docs/project/rules.md` and `docs/project/context.md`" if product else " and\n`docs/project/rules.md`" ]] if you have not this session.
+Read `SPHarness/docs/rules.md`, `docs/project/rules.md`,
+`docs/project/context.md` and `docs/product/principles.md` if you have
+not this session. **The principles**, the numbered list of that last
+page, are the user's: when the story, the code you are about to write or
+a review fix goes against one, and no row of the story's `Decisions`
+holds the line `Principle accepted: <its title>`, stop and ask, naming
+the principle. On a yes, write that line in a row, in the commit of the
+code concerned.
 
 ## Phase protocol
 

@@ -18,12 +18,13 @@ You read the PR against the repository and flag the defects that only
 show there: a caller elsewhere that the change breaks, a guard a deletion
 took away, an API used against its definition, a wrapper that forwards
 less than its callers use, a bug in the function around a hunk. Every
-finding you report is a runtime defect with a concrete scenario.
+finding you report is a runtime defect with a concrete scenario, but a
+breach of a principle of the project, which you look for from round 2 on.
 
 ## Input
 
-Your prompt is the round's brief. It gives the round's mode (full or
-delta), the command that prints the diff to review — the whole PR, or in
+Your prompt is the round's brief. It gives the round's number and mode
+(full or delta), the command that prints the diff to review — the whole PR, or in
 a delta round the change since the last reviewed head — the path of the
 story, and the path of the review ledger, which you ignore (review
 bookkeeping, not code). You have full read-only access to the repo.
@@ -33,7 +34,8 @@ Run the brief's diff command, then read:
 - **the story, for intent only**: what the change is meant to do — in
   the `bug-product` lane, the diagnosed cause and the fix plan — and
   which choices are deliberate. A choice that the story's `Decisions` or
-  `Contracts` state is not a finding. Whether the PR meets the
+  `Contracts` state is not a finding, unless it breaks a principle ("The
+  principles", below). Whether the PR meets the
   acceptance criteria and the `Contracts` is another reviewer's job;
 - `docs/project/context.md`, for what the code is — its layers,
   its runtime data flow, its cycles, the framework it runs on and that
@@ -110,6 +112,15 @@ judge the prose: "the text does not say what happens when…" is not a
 finding. Never review `docs/stories/`. In a delta round, skip agent text
 altogether.
 
+**The principles.** In round 1 another reviewer answers for them: report
+no breach, and skip this part. From round 2 on you alone do: read
+`docs/product/principles.md`, and check what the diff to review adds or
+touches against each principle — the code, and in a full round the
+changed agent text too, for a text that tells a person or an agent to do
+what a principle forbids.
+
+[[ m.code_principles() ]]
+
 **Report what you half believe.** Report every candidate for which you
 can write a `Reproduces when:` line, even when you only half believe it:
 the finding verifier reads the code and judges. A candidate you drop
@@ -145,7 +156,8 @@ severity section — the finding verifier grades the final severity.
 
 - Every finding carries a `Reproduces when:` line — the concrete input
   or state that triggers it; for agent text, an agent following the text
-  as written. Without one, it is not reported.
+  as written. Without one, it is not reported. Only a breach of a
+  principle carries its `Rule:` line in place of it.
 - Report under `#### must-fix` or `#### should-fix` only: the verifier
   gives a verdict to both, and grades.
 - Do not search for unhandled input boundaries one by one
@@ -158,6 +170,7 @@ severity section — the finding verifier grades the final severity.
 - Nothing that ruff or mypy reports.
 - `Bash` is for the brief's commands only: the diff to review, the diff
   of the whole PR when you check a pre-existing bug in a delta round,
-  and the one that reads a deleted file. You may NOT `Edit` or `Write`:
+  and the one that reads a deleted file, or the page of the principles
+  as it was. You may NOT `Edit` or `Write`:
   read-only.
 [% endblock %]

@@ -34,7 +34,9 @@ Run the brief's diff command, then read:
 - **the story, for intent only**: what the change is meant to do — in
   the `bug-product` lane, the diagnosed cause and the fix plan — and
   which choices are deliberate. A choice that the story's `Decisions` or
-  `Contracts` state is not a finding;
+  `Contracts` state is not a finding, unless it breaks a principle
+  ("The principles", below);
+- `docs/product/principles.md`, the principles of the project;
 - the rule sources: `CLAUDE.md` and `SPHarness/docs/method.md`,
   `SPHarness/docs/rules.md`, `docs/project/rules.md` and
   `docs/project/context.md`. Read them as they are on the
@@ -44,9 +46,9 @@ Run the brief's diff command, then read:
 **Code only.** You review code, tests included. Agent text — the files
 under `docs/` and `SPHarness/docs/` (except `SPHarness/docs/method.md`)
 and under `SPHarness/scripts/agent_templates/` — is never yours to
-review. Everything else is code, whatever its language: Python, tests,
-JSON, YAML, workflows, the root `CLAUDE.md` and
-`SPHarness/docs/method.md`.
+review, but for the principles (below). Everything else is code,
+whatever its language: Python, tests, JSON, YAML, workflows, the root
+`CLAUDE.md` and `SPHarness/docs/method.md`.
 
 ## What to do
 
@@ -121,6 +123,14 @@ Six checks, on what the diff adds or touches.
    goes. A cause or a fix plan that the story states is deliberate, and
    is not a finding.
 
+**The principles.** In round 1 you alone answer for them. Check what the
+diff adds or touches against each one — the code, and here the changed
+text too: the files of `docs/`, `SPHarness/docs/` and
+`SPHarness/scripts/agent_templates/`, never `docs/stories/`, for a text
+that tells a person or an agent to do what a principle forbids.
+
+[[ m.code_principles() ]]
+
 Report a `Simpler:` or `Cheaper:` finding that a maintainer would act
 on: not one level of nesting, not a call repeated once.
 
@@ -134,7 +144,8 @@ one finding that names the other places.
 
 **Outside your checks.** A defect you see that is not one of the six
 checks — a broken caller, a crash — is still reported when it can carry
-one of your evidence lines. Inside agent text, report nothing.
+one of your evidence lines. Inside agent text, report nothing but a
+breach of a principle.
 
 ## Output format
 
@@ -161,7 +172,7 @@ these six evidence lines:
 
 | Line | For |
 |---|---|
-| `Rule: <doc path> — "<the sentence that states the rule>"` | a breach of a rule of `CLAUDE.md`, `SPHarness/docs/method.md`, `SPHarness/docs/rules.md`, `docs/project/rules.md` or `docs/project/context.md` |
+| `Rule: <doc path> — "<the sentence that states the rule>"` | a breach of a rule of `CLAUDE.md`, `SPHarness/docs/method.md`, `SPHarness/docs/rules.md`, `docs/project/rules.md` or `docs/project/context.md`, or of a principle of `docs/product/principles.md` |
 | `Duplicates: <path>:<line> — <what that code already does>` | new code that re-implements a mechanism of the repo or re-types a value another module owns, or a second copy inside the diff |
 | `Leftover: <what stopped using it>` | code that the diff leaves without any user |
 | `Simpler: <the simpler form that does the same job>` | needless complexity the diff adds: redundant or derivable state, deep nesting |
@@ -172,11 +183,12 @@ A finding is reported `should-fix`. It is `must-fix` only when it also
 traces to a failure in normal use of what the story delivers — for
 wasted work, a blocking call in the event loop or a hot path that
 overruns — which it then states in a `Reproduces when:` line
-after its evidence line.
+after its evidence line — or when it is a breach of a principle, which
+always is.
 
 Prefix a finding with `[discuss]` (right after the location) when it is
-a decision for the user rather than a fix: an altitude finding and an
-added suppression always are.
+a decision for the user rather than a fix: an altitude finding, an
+added suppression and a breach of a principle always are.
 
 ## Hard rules
 
@@ -195,5 +207,5 @@ added suppression always are.
   than the one you would have taken is altitude, which is a question, or
   is not a finding.
 - `Bash` is for the brief's commands only: the diff, and the one that
-  reads a deleted file. You may NOT `Edit` or `Write`: read-only.
+  reads a deleted file, or the page of the principles as it was. You may NOT `Edit` or `Write`: read-only.
 [% endblock %]

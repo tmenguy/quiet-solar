@@ -14,9 +14,9 @@ last_verified: 2026-12-15
 `PeriodSolver` is the strategic optimization engine. It creates
 15-minute time slots aligned with constraint boundaries and tariff
 changes (`SOLVER_STEP_S = 900`), then allocates power across all
-loads simultaneously. The allocation hierarchy is strict: maximize
-solar self-consumption → minimize grid cost → maintain comfort
-commitments. The solver returns a command timeline `(load, [(time,
+loads simultaneously. The allocation hierarchy is strict: people's
+needs first → then autonomy, judged over the whole forecast → then cost,
+at equal autonomy. The solver returns a command timeline `(load, [(time,
 LoadCommand)])` — strategic by design; the tactical charger budgeting
 layer (`charger-budgeting.md`) may override.
 

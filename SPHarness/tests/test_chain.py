@@ -214,7 +214,7 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     main = chain.sample.main
     tops = {path.split("/", 1)[0] for path in chain.sample.git("ls-files").stdout.splitlines()}
     assert tops == {".gitignore", ".sph", "README.md", "SPHarness", "docs", "scripts", "src"}
-    # The two required pages, and no optional one.
+    # The three required pages, and no optional one.
     assert set(chain.sample.git("ls-files", "docs").stdout.splitlines()) == set(SAMPLE_PAGES)
     assert json.loads((main / ".sph" / "settings.json").read_text(encoding="utf-8")).keys() >= SAMPLE_SETTINGS.keys()
 

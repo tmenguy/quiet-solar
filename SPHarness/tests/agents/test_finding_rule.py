@@ -130,8 +130,8 @@ def test_the_verifier_grades_a_hypothetical_finding() -> None:
     assert "| `Rule:` |" in verdicts
     assert "| `Deeper fix:` |" in verdicts
     grade = collapsed(section(text, "3. **Grade.**", "4. **Decisions for the user.**"))
-    assert grade.index("**Real consequences only.**") < grade.index("Three more rules")
-    hypothetical = grade[grade.index("Three more rules") :]
+    assert grade.index("**Real consequences only.**") < grade.index("Four more rules")
+    hypothetical = grade[grade.index("Four more rules") :]
     hypothetical = hypothetical[hypothetical.index("is outside what the story delivers") :]
     for fragment in (
         "no real use reaches",

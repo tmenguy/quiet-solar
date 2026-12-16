@@ -32,6 +32,10 @@ about; a fix that touches no code opens a ``check`` round — the verifier
 alone, no reviewer; and the round cap is extended only while a
 ``must-fix`` is waiting for its fix.
 
+A breach of a principle of the project, told by its title (``Principle:``,
+after an optional ``[discuss] ``), is always the user's: ``add`` refuses a
+verified answer that would fix, skip or settle it without asking them.
+
 The lane: ``start-round`` records the task's lane in the ledger
 (``"lane"``) when it opens round 1 from the issue's labels. A factory
 lane (``*-factory``) has a shorter loop: round 1, then at most a
@@ -94,6 +98,9 @@ FACTORY_ROUNDS = 2
 # Reviewers whose findings are about the story or the PR, or about a written
 # rule or the existing code, not a runtime input.
 SCENARIO_EXEMPT = frozenset({"sph-review-acceptance-auditor", "sph-review-regression-proof", "sph-review-fit-auditor"})
+# A breach of a principle of the project (``docs/product/principles.md``), told by the start of its title as a
+# pre-existing bug and an altitude finding are.
+_BREACH_RE = re.compile(r"(\[discuss\] )?Principle:")
 _TOP_KEYS = frozenset({"mode", "checks", "findings"})
 _TOP_OPTIONAL = frozenset({"dropped"})
 _CHECK_KEYS = frozenset({"ref", "status", "evidence"})
@@ -803,14 +810,37 @@ def _validate(obj: Any, snapshot: dict[str, dict[str, Any]], keys: list[str]) ->
         )
 
 
+def _is_breach(title: str) -> bool:
+    """Whether a finding with this title reports a breach of a principle."""
+    return _BREACH_RE.match(title) is not None
+
+
+def _validate_breach(f: dict[str, Any], where: str) -> None:
+    """A breach of a principle is the user's decision: refuse an answer that would settle it without asking them."""
+    if f.get("settled"):
+        _fail(f"{where}: a breach of a principle is never settled without the user", key="settled")
+    if f["verdict"] is None:
+        _fail(f"{where}: a breach of a principle needs a verdict", key="verdict")
+    if f["verdict"] == "CONFIRMED" and f["graded"] != "must-fix":
+        _fail(f"{where}: a confirmed breach of a principle must be graded must-fix", key="graded")
+    if f["verdict"] == "CONFIRMED" and not f.get("needs_user"):
+        _fail(f"{where}: a confirmed breach of a principle needs needs_user: true", key="needs_user")
+    if f["verdict"] == "PLAUSIBLE" and not f.get("grave_if_true"):
+        _fail(f"{where}: a plausible breach of a principle needs grave_if_true: true", key="grave_if_true")
+
+
 def _validate_graded(f: dict[str, Any], where: str, verified: bool) -> None:
     """The severity-grid rules of a verified finding (the grid itself is the verifier's)."""
+    breach = _is_breach(f["title"])
+    if breach:
+        _validate_breach(f, where)
     sev, graded = f["severity"], f["graded"]
     if not verified and (sev != "nice-to-have" or graded != "nice-to-have"):
         _fail(f"{where}: a must/should finding needs a verdict", key="verdict")
     if graded == "must-fix" and f["verdict"] != "CONFIRMED":
         _fail(f"{where}: must-fix requires the verdict CONFIRMED", key="graded")
-    if f["reproduces_when"] is None and graded != "nice-to-have" and f["source"] not in SCENARIO_EXEMPT:
+    exempt = breach or f["source"] in SCENARIO_EXEMPT
+    if f["reproduces_when"] is None and graded != "nice-to-have" and not exempt:
         _fail(f"{where}: a finding without reproduces_when must be graded nice-to-have", key="graded")
 
 
@@ -1317,14 +1347,21 @@ def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
 _FLIP_EFFECTS = ("flip-flop", "challenged")
 
 
-def _recommended(bucket: str, severity: str, effect: str | None, followed_up: bool = False) -> str:
+def _recommended(
+    bucket: str, severity: str, effect: str | None, followed_up: bool = False, breach: bool = False
+) -> str:
     """The option listed first for a finding the user decides.
+
+    A breach of a principle (``breach``) recommends "fix", or "skip" when the
+    user already kept this very breach.
 
     A flip-flop or a challenge — in its own bucket, or in ``Discuss`` because
     it also needs the user — recommends keeping the earlier decision:
     "follow-up" when the user left the finding for a follow-up
     (``followed_up``), "skip" otherwise.
     """
+    if breach:
+        return "skip" if effect == "challenged" else "fix"
     if bucket == "FLIP-FLOP" or (bucket == "Discuss" and effect in _FLIP_EFFECTS):
         return "follow-up" if followed_up else "skip"
     if bucket in ("Grave if true", "Discuss"):
@@ -1358,7 +1395,11 @@ def cmd_triage(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
                     "title": f["title"],
                     "note": f["note"],
                     "recommended": _recommended(
-                        bucket, f["severity"], rnd["effects"].get(f["id"]), _left_for_a_follow_up(f)
+                        bucket,
+                        f["severity"],
+                        rnd["effects"].get(f["id"]),
+                        _left_for_a_follow_up(f),
+                        _is_breach(f["title"]),
                     ),
                     "where": f["where"],
                 }

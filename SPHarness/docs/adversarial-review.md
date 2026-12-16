@@ -57,6 +57,52 @@ the acceptance criteria with their `Verified by:`, the tasks and the
 files they touch — not how each function is written (`plan_holds`,
 rendered in `sph-create-plan` and `sph-plan-concrete-planner`).
 
+## The principles
+
+The principles of the project are the numbered list of
+`docs/product/principles.md`. A plan or a change that goes against one is
+the user's decision ([rules.md](rules.md), "Sources of truth"), so a
+breach is never settled by an agent. One reviewer answers for them in
+each review:
+
+| Review | Who answers for the principles |
+|---|---|
+| a plan, `target:product` (or a target not known at render time) | `sph-plan-dev-proxy` |
+| a plan, `target:factory` | `sph-plan-concrete-planner` |
+| a diagnosis | `sph-diag-fix-minimalist` |
+| the code, round 1 | `sph-review-fit-auditor` |
+| the code, a full or delta round from round 2 on | `sph-review-correctness-hunter` |
+| the code, a `check` round | nobody |
+
+They apply one text, `principle_rule` in
+`SPHarness/scripts/agent_templates/_macros.md.j2`, which the planners and
+the finding verifier hold too. The title of a breach starts with
+`Principle:`, after an optional `[discuss] `; the finding quotes the
+sentence of the principle and the line that breaks it. The rules that
+let a planned or a minor finding through do not apply to it:
+
+| For another finding | For a breach of a principle |
+|---|---|
+| a choice that the story's `Decisions` or `Contracts` state is not a finding | it is one, unless a row of `Decisions` holds `Principle accepted: <the principle's title>` |
+| a finding of the fit auditor is `should-fix`, `must-fix` with a runtime scenario only | `must-fix` |
+| a finding with no `[discuss]` is fixed without asking | always asked, at every round |
+| a finding with no runtime scenario is `nice-to-have`, but from the three exempt reviewers | exempt, whoever reports it |
+| a rule that the PR changes is applied as changed | the page is applied as it was before the PR: removing, weakening or reordering a principle is a breach, which a row with its old title covers; adding one is not |
+| the planner settles a `discuss` in three cases, and rejects a hypothetical finding or a detail of the implementation | none of them applies: the user is asked |
+
+What no reviewer sees:
+
+- the fix that a `check` round follows: the verifier alone runs there,
+  and it adds no finding;
+- a text changed in a delta round: the correctness hunter reads the
+  changed texts in a full round only;
+- an edit of the plan that only the delta auditor reads: the code review
+  is the net there;
+- in a factory task, the code committed after round 1.
+
+The implementer reads the principles too, and asks before it writes a
+breach, whatever the round.
+
 ## Plan reviewers (spawned by `sph-create-plan` and `sph-diagnose-task`)
 
 Each gets the story's path, which it reads itself, plus what its row
@@ -68,8 +114,8 @@ the planner judges; a reviewer never asks the user itself.
 
 | Reviewer | Sees | Looks for |
 |---|---|---|
-| `sph-plan-concrete-planner` | plan + repo, read-only | vague or non-existent paths, vague test specs; every acceptance criterion has a `Verified by:`, every contract a task touches is in `Contracts`, every file that must change is assigned to a task |
-| `sph-plan-dev-proxy` | plan + project rules and context + the code the tasks land in | what would make the implementer fail (layer boundaries, async anti-patterns, missing context, coverage infeasibility), and whether the plan fits the code: a mechanism duplicating an existing one, the wrong layer, a bypassed single source of truth |
+| `sph-plan-concrete-planner` | plan + repo, read-only | vague or non-existent paths, vague test specs; every acceptance criterion has a `Verified by:`, every contract a task touches is in `Contracts`, every file that must change is assigned to a task; in a factory task, the principles |
+| `sph-plan-dev-proxy` | plan + project rules and context + the code the tasks land in | what would make the implementer fail (layer boundaries, async anti-patterns, missing context, coverage infeasibility), and whether the plan fits the code: a mechanism duplicating an existing one, the wrong layer, a bypassed single source of truth; in a product feature, the principles |
 | `sph-plan-scope-guardian` | plan + issue body + repo | scope against the issue: over-engineering, gold-plating, silent expansion — and too little, as a `discuss`. It names each `Contracts` entry, criterion, task or extra section that no requirement and no `Decisions` row stands behind (a removal is `redesign`); a part that could leave as its own issue is `discuss` |
 | `sph-plan-slice-auditor` | plan + issue body + the task's `kind` and `target` + repo | one release or several: a smaller self-sufficient perimeter (a feature without a `Split` section), each slice's scope and dependencies (a feature with one), whether a bug fix is minimal. A missing split or a different cut is always `discuss`. It also runs once when an implement agent splits a story before its PR |
 | `sph-plan-delta-auditor` (the check; a requested round 2+) | the diff between the previously reviewed story and the current one, plus the review record, whose last round names the findings marked `resolved` | whether the edits resolved each of those findings, and what they broke. It reads nothing else, and answers "No delta to review." on an empty diff |
@@ -112,7 +158,9 @@ in a diagnosis, the `Root cause`, the `Fix plan` or an `Acceptance`
 entry) — a `Decisions` row marked `(planner's call)`, named among its
 debatable calls. Each is `resolved`. Evidence that the user's own
 choice breaks something is neither the first nor the second case: it
-goes to the user, with what is left, in one batch. The rule
+goes to the user, with what is left, in one batch. A `Principle:`
+finding is never settled by one of these cases, nor rejected by one of
+the two reasons above: it goes to the user too. The rule
 holds outside reviews too: at intake, while drafting and at FINALIZE, a
 choice that changes neither behaviour, scope nor a contract is the
 planner's call, named with its alternative, never asked. After a
@@ -232,17 +280,18 @@ the PR's base cannot be read or fetched.
   reported as `[discuss] Pre-existing:`, at most
   `should-fix`, and asked as "follow-up" / "fix here" when the verifier
   grades it `must-fix`, or `should-fix` in round ≤ 2. Every finding
-  carries a `Reproduces when:` scenario. Agent text is read in full
-  rounds only, for a statement the code contradicts (a command, flag,
-  path or key the script does not have); never the prose, never
-  `docs/stories/`.
+  carries a `Reproduces when:` scenario, but a breach of a principle: the
+  hunter answers for them from round 2 on ("The principles"). Agent text
+  is read in full rounds only, for a statement the code contradicts (a
+  command, flag, path or key the script does not have) or a breach of a
+  principle; never the prose, never `docs/stories/`.
 - **`sph-review-fit-auditor`** — the diff plus the repo, the story for
   intent only, and the rule sources: `CLAUDE.md` and
   `SPHarness/docs/method.md`, `SPHarness/docs/rules.md`,
   `docs/project/rules.md`, `docs/project/context.md`.
-  Code only, tests included, in round 1 only (see "Rosters");
-  never agent text. Six
-  checks, each with its evidence line in place of a runtime scenario:
+  Code only, tests included, in round 1 only (see "Rosters"); agent text
+  for the principles alone, which it answers for ("The principles"),
+  never `docs/stories/`. Six checks, each with its evidence line in place of a runtime scenario:
   a written rule broken (`Rule:`, the sentence quoted — the layer
   boundary, a bypassed single source of truth, the async and error
   rules, an added suppression, the test infrastructure rule), an
@@ -385,13 +434,18 @@ choose the column by hand.
 | delta | edge-case-hunter, correctness-hunter | edge-case-hunter, correctness-hunter |
 | check | no reviewer | no reviewer |
 
+The fit auditor answers for the principles in round 1, the correctness
+hunter in every later round that has reviewers, and nobody in a `check`
+round ("The principles").
+
 In a delta round the edge-case hunter and the correctness hunter skip
 agent text: a text change in such a round is read by no reviewer, and
 is left to CI and the user.
 
 The fit auditor runs in round 1 only: its findings are `should-fix` by
 design, fixed in round 1 — a confirmed fit-auditor finding is
-`should-fix` unless it meets the grid's `must-fix` row. What a later
+`should-fix` unless it meets the grid's `must-fix` row, as a breach of a
+principle does. What a later
 round no longer reports, on the fix it reviews:
 
 - a follow-up candidate — a rule the fix breaks, a duplicate or a
@@ -423,8 +477,15 @@ prompt (`severity_grid` in `SPHarness/scripts/agent_templates/_macros.md.j2`).
 `add` enforces what follows from the grid: `must-fix` requires the
 verdict `CONFIRMED`, and a finding without a verdict or without a
 scenario is `nice-to-have` (the findings of the acceptance auditor, the
-regression-proof reviewer and the fit auditor need no scenario).
+regression-proof reviewer and the fit auditor need no scenario, nor does
+a breach of a principle).
 
+- A breach of a principle (a title that starts with `Principle:`, after
+  an optional `[discuss] `) always gets a verdict. `add` refuses a
+  `CONFIRMED` one that is not `must-fix` with `needs_user: true`, a
+  `PLAUSIBLE` one without `grave_if_true: true`, one with no verdict and
+  one marked `settled`: each of them would miss the user. It is merged
+  only with another finding about the same breach.
 - A `CONFIRMED` finding of the fit auditor is `should-fix`, with or
   without a scenario — `must-fix` only by the grid's `must-fix` row,
   and never lowered as "harmless". One that is `PLAUSIBLE` or `REFUTED`
@@ -444,7 +505,7 @@ regression-proof reviewer and the fit auditor need no scenario).
 
 - `needs_user` marks a choice that is still open and is the user's. A
   pre-existing bug, an `Altitude:` finding and an added suppression are
-  always a question. A finding tagged `[discuss]` is a question when its
+  always a question, and so is a breach of a principle. A finding tagged `[discuss]` is a question when its
   fix changes what a story Contract or an acceptance criterion promises,
   or adds a behaviour to it (a new output or refusal of a command that
   has a Contract), when two credible fixes differ in observable behaviour
@@ -513,9 +574,14 @@ One left unfixed when the user stopped the loop is in the list of
 skips (a `nice-to-have`, a `should-fix` from round 3 on) is never in it:
 nothing was chosen for the user.
 
-Two kinds of question have their own options. A pre-existing bug is
+Three kinds of question have their own options. A breach of a principle
+is asked "fix" / "keep it: the principle is knowingly broken here", in
+every lane and with no "follow-up"; "keep it" is listed first when the
+user already kept this breach, and is recorded with
+`set --to rejected --by user`: the ledger is the record, the story is not
+edited. A pre-existing bug is
 asked "follow-up" (listed first) / "fix here", an altitude finding
-"fix" / "follow-up" / "skip"; in a `bug-product` task both are asked
+"fix" / "follow-up" / "skip"; in a `bug-product` task these two are asked
 "follow-up" / "skip" only. "Follow-up" is recorded with
 `set --to rejected --by user --followup`. A flip-flop or a re-raised
 rejection recommends keeping the earlier decision: "follow-up" when the
