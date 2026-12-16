@@ -114,14 +114,14 @@ This tree stays in sync with the code via three layered defences:
   files it claims to describe. The drift checker
   (`SPHarness/scripts/check_doc_drift.py`) validates that every path
   exists; missing paths → exit 2.
-- **Agent body steps** — the create-plan, diagnose-task,
-  implement-task and implement-setup-task agents each
-  invoke `check_doc_drift.py` at the right phase (the implement agents
-  twice: before the commit, and in their review loop on the PR diff). See
+- **The quality gate** — `SPHarness/scripts/verify.py --commit`, run
+  before every commit, and CI, on every PR, run `check_doc_drift.py`: it
+  fails a change that leaves a doc stale with no `Doc-OK` line in the
+  story. In a product task, the create-plan and diagnose-task agents also
+  run it on the files their plan touches, to list the docs to update. See
+  [../../SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) and
   [../workflow/project-rules.md](../workflow/project-rules.md) ("Doc
-  maintenance" subsection) for the contract; the agent templates under
-  `SPHarness/scripts/agent_templates/` are the implementation (the
-  `.claude/agents/` bodies are rendered from them).
+  maintenance" in both) for the contract.
 - **`last_verified` frontmatter** — every doc records the date the
   content was last cross-checked. A reviewer can say "still
   accurate after the last refactor" by bumping the date in the

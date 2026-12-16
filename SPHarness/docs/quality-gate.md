@@ -189,7 +189,7 @@ the harness's environment, so those are the harness's own plugins.
     factory Python file outside `SPHarness/scripts` and `SPHarness/tests`, or an
     `unknown` non-Python path, selects no module);
   - all of `SPHarness/tests` — an unknown change set; a non-Python factory path
-    or a code doc (the tests read them as text); a changed
+    (the tests read them as text); a changed
     `SPHarness/__init__.py`, which every harness run imports; a selection
     that holds at least half of the `test_*.py` modules;
   - else the modules: for a changed `SPHarness/scripts` module, the guards that
@@ -199,15 +199,22 @@ the harness's environment, so those are the harness's own plugins.
     child process runs, or imports one in its own code; for a changed
     `SPHarness/tests` module, itself when it is a test module, and the guards
     that read every test module as text; for any changed `.py` of
-    either, the ratchet (below). Each module so reached passes the
+    either, the ratchet (below); for a changed code doc, the modules that
+    read the code docs, the list `CODE_DOC_TESTS`. Each module so reached passes the
     selection on: a `conftest.py` or a package `__init__.py` to the test
     modules below its directory, any other module — a helper or a test
     module — to the test modules that import it, and on through them. A
     module the change set deletes counts as imported by the modules that
     still import it.
 
+  `SPHarness/tests/test_project_check_guard.py` keeps `CODE_DOC_TESTS` right: it
+  fails when the list lacks a `project_check` module that names the
+  code-docs root (`CODE_DOCS_ROOT` of `targets.py`) in a string, or a test
+  module that imports one, and names it. A module that reads the code docs
+  without naming their root is added by hand.
+
   A script loaded by a name built at run time, or by `python -m`, is not
-  seen: CI runs every harness test on every PR, and the finish merges
+  seen, nor is a reader of the code docs that nobody listed: CI runs every harness test on every PR, and the finish merges
   only on a green run.
 - **The measured run** — with no path, the run measures `SPHarness/scripts`,
   child processes included (coverage's `[run] patch = subprocess`), with

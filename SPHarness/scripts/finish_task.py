@@ -504,8 +504,8 @@ def _after_merge(task: Task, done: list[str]) -> None:
         done.append(lines[-1])
 
 
-def _touches_product(task: Task, pr: dict[str, Any]) -> bool:
-    """The PR changes a path ``targets.classify`` calls ``product`` (QS-579 D3); ``False`` when unreadable.
+def _touches_shipped(task: Task, pr: dict[str, Any]) -> bool:
+    """The PR changes a path ``targets.is_shipped`` accepts (QS-612 D4); ``False`` when unreadable.
 
     GitHub's list of the PR's files, every page: it has no limit of lines, and a merged PR keeps it.
     """
@@ -515,9 +515,7 @@ def _touches_product(task: Task, pr: dict[str, Any]) -> bool:
         check=False,
         cwd=str(task.main_dir),
     )
-    return result.returncode == 0 and any(
-        targets.classify(line.strip()) == "product" for line in result.stdout.splitlines() if line.strip()
-    )
+    return result.returncode == 0 and any(targets.is_shipped(line.strip()) for line in result.stdout.splitlines())
 
 
 def _remove_sessions(task: Task, done: list[str]) -> tuple[Path | None, str | None]:
@@ -661,7 +659,7 @@ def after_merge(
         _render_main(task, done)
         _after_merge(task, done)
     # release.py ships the project's base, the setting base_branch (QS-579).
-    release = base == task.setting and _touches_product(task, pr)
+    release = base == task.setting and _touches_shipped(task, pr)
     try:
         _delete_remote_branch(task, done, base)
         record, own = _remove_sessions(task, done)

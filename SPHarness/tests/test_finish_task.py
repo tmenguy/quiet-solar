@@ -607,6 +607,11 @@ def release_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
     ("files", "hint"),
     [
         ([f"{SAMPLE_PRODUCT}/home_model/load.py", "SPHarness/scripts/x.py"], True),
+        ([f"{SAMPLE_PRODUCT}/home_model/load.py"], True),
+        (["tests/test_load.py", "docs/agents/glossary.md", f"{SAMPLE_PRODUCT}/home_model/load.py"], True),
+        # QS-612: the product's tests and docs ship in no release.
+        (["tests/test_load.py"], False),
+        (["docs/agents/glossary.md", "docs/product/roadmap.md"], False),
         (["SPHarness/scripts/x.py", "SPHarness/docs/rules.md"], False),
         ([], False),
     ],
@@ -615,7 +620,7 @@ def release_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
 def test_release_is_suggested_when_product_code_was_merged(
     release_env: Env, capsys, files: list[str], hint: bool
 ) -> None:
-    """AC-9: a merge into the setting base of a path ``targets.classify`` calls ``product``.
+    """AC-9: a merge into the setting base of a path ``targets.is_shipped`` accepts (QS-612 AC-6).
 
     The fake refuses ``gh pr diff``, as GitHub does above 20,000 lines (QS-608 D5).
     """

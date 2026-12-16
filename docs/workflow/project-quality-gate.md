@@ -60,8 +60,11 @@ pytest runs, and `tests/test_quality_gate.py` alone takes minutes.
    (an early exit, a failure, a self-heal, no diff base): the harness's
    change-set run, `verify.py --harness-tests --changed`, its output
    streamed ("The harness tests' runs" below). A failure is reported as
-   `harness_tests`. A change to a doc, a template, `.claude/` or
-   `.github/` runs the suite whole.
+   `harness_tests`. A change to a page of `docs/agents/` runs the three
+   modules that read these pages (`CODE_DOC_TESTS` of
+   `SPHarness/scripts/harness_select.py`); a change to a factory doc, a
+   template, `.claude/` or `.github/` runs the suite whole; one to the
+   product's other docs (`docs/product/`) or to a story runs none.
 
 `--impacted` fetches `origin <base>` first (the fetch and its TTL are the
 gate's), and names the base it uses (`diff base: origin/<base>`).

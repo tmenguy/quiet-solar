@@ -163,13 +163,13 @@ def sample_product(
 ) -> None:
     """The scripts that hard-code this installation's product see the sample's, ``src/sample/`` (QS-573).
 
-    ``targets.py``'s product list (the package directory gives way to the
-    sample's product, the other entries stay in order), until the test
-    ends; ``check_doc_drift.py`` tracks what it classifies as product
-    (QS-580). Not autouse:
-    a test of a script's logic over one of these values requests it. In a
-    test marked ``default_prefix_values``, which runs the logic on the real
-    value, it changes nothing.
+    ``targets.py``'s product list and its shipped paths (the package
+    directory gives way to the sample's product, the other entries stay in
+    order), until the test ends; ``check_doc_drift.py`` tracks what it
+    classifies as product (QS-580). Not autouse: a test of a script's logic
+    over one of these values requests it. In a test marked
+    ``default_prefix_values``, which runs the logic on the real value, it
+    changes nothing.
     """
     if request.node.get_closest_marker("default_prefix_values") is not None:
         return
@@ -180,8 +180,10 @@ def sample_product(
     # not written.
     package_dir = targets._PRODUCT_PREFIXES[0]
     assert not package_dir.startswith(("docs/", "tests/")), "targets.py's product list lost the package directory"
-    prefixes = tuple(product if entry == package_dir else entry for entry in targets._PRODUCT_PREFIXES)
-    monkeypatch.setattr(targets, "_PRODUCT_PREFIXES", prefixes)
+    for name in ("_PRODUCT_PREFIXES", "_SHIPPED_PREFIXES"):
+        entries = getattr(targets, name)
+        assert package_dir in entries, f"targets.{name} lost the package directory"
+        monkeypatch.setattr(targets, name, tuple(product if entry == package_dir else entry for entry in entries))
 
 
 @pytest.fixture

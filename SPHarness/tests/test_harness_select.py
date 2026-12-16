@@ -202,7 +202,6 @@ def _tree(root: Path, modules: int) -> Path:
     [
         ["SPHarness/scripts/worktree-setup.sh"],
         ["SPHarness/scripts/agent_templates/sph-implement-task.md.j2"],
-        ["docs/agents/concepts/x.md"],
         [".github/workflows/pr-quality.yml"],
         ["SPHarness/scripts/utils.py", "SPHarness/docs/overview.md"],
         # Review F-029: the non-Python factory files the old extra-tests table pinned.
@@ -220,6 +219,50 @@ def test_a_file_read_as_text_selects_all(hs: Any, tmp_path: Path, paths: list[st
     selection = hs.select(paths, _tree(tmp_path, 8))
     assert (selection.kind, selection.modules) == (hs.ALL, [])
     assert paths[-1] in selection.reason
+
+
+CODE_DOC = "docs/agents/concepts/x.md"
+
+
+def _code_doc_tree(hs: Any, root: Path) -> Path:
+    """A tree whose modules are the script guards, the ones that read the code docs, and enough others."""
+    _tree(root, 16)
+    for module in hs.CODE_DOC_TESTS:
+        _put(root, module, "X = 1\n")
+    return root
+
+
+def test_a_changed_code_doc_selects_the_modules_that_read_the_code_docs(hs: Any, tmp_path: Path) -> None:
+    """QS-612 AC-3: a product task's change set, its doc and its story included."""
+    paths = [
+        CODE_DOC,
+        f"{SAMPLE_PRODUCT}/module.py",
+        "tests/test_thing.py",
+        f"docs/stories/{SAMPLE_PREFIX}-12.story.md",
+    ]
+    selection = hs.select(paths, _code_doc_tree(hs, tmp_path))
+    assert (selection.kind, selection.modules) == (hs.MODULES, sorted(hs.CODE_DOC_TESTS))
+    assert "code docs" in selection.reason
+    assert "harness files" not in selection.reason
+
+
+def test_a_code_doc_and_a_script_select_both_sets(hs: Any, tmp_path: Path) -> None:
+    selection = hs.select([CODE_DOC, "SPHarness/scripts/a.py"], _code_doc_tree(hs, tmp_path))
+    assert (selection.kind, selection.modules) == (hs.MODULES, sorted([*hs.CODE_DOC_TESTS, *GUARDS]))
+    assert "code docs" in selection.reason
+    assert "changed harness files" in selection.reason
+
+
+def test_a_script_alone_gives_a_reason_without_the_code_docs(hs: Any, tmp_path: Path) -> None:
+    selection = hs.select(["SPHarness/scripts/a.py"], _code_doc_tree(hs, tmp_path))
+    assert selection.reason == "the tests of the changed harness files"
+
+
+@pytest.mark.parametrize("factory", ["CLAUDE.md", "SPHarness/docs/overview.md"])
+def test_a_code_doc_and_a_factory_file_read_as_text_select_all(hs: Any, tmp_path: Path, factory: str) -> None:
+    selection = hs.select([CODE_DOC, factory], _code_doc_tree(hs, tmp_path))
+    assert (selection.kind, selection.modules) == (hs.ALL, [])
+    assert factory in selection.reason
 
 
 def test_an_unknown_change_set_selects_all(hs: Any, tmp_path: Path) -> None:
@@ -390,8 +433,9 @@ def test_a_tree_without_tests_selects_nothing_for_a_script(hs: Any, tmp_path: Pa
 
 
 def test_the_guard_lists_name_test_modules(hs: Any) -> None:
-    for module in (*hs.SCRIPT_GUARD_TESTS, *hs.HARNESS_GUARD_TESTS, hs.TRACES_TESTS):
-        assert module.startswith("SPHarness/tests/test_") and module.endswith(".py")
+    for module in (*hs.SCRIPT_GUARD_TESTS, *hs.HARNESS_GUARD_TESTS, *hs.CODE_DOC_TESTS, hs.TRACES_TESTS):
+        assert module.startswith("SPHarness/tests/")
+        assert Path(module).name.startswith("test_") and module.endswith(".py")
 
 
 def test_the_caller_guard_is_a_text_guard_of_scripts_and_tests(hs: Any) -> None:
