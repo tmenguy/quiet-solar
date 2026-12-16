@@ -1,0 +1,306 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "369e81f898f2ec81f244cadce6ad9cf5d1b77713",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/verify.py:424",
+      "title": "A copy of SPHarness/ that fails ends the run on a traceback, with no second run and no verdict",
+      "note": "Real, but it needs a stray link, and the failure is loud and loses nothing. Such a link was not harmless before: several guards already read every `*.py` of the tree, the dotted names included. The full-disk case is hypothetical. Choice: copy links as links (`symlinks=True`), in verify.py and in the `harness_alone` fixture, so that the copy is faithful, a dangling link no longer stops it, and the second run and the verdict follow. Set aside: catch the copy's OSError, count the first run as 'could not run' (exit 2), then make the second run.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify.py:424",
+      "reproduces_when": "a file of SPHarness/ has unsaved changes in Emacs, whose lock `.#<name>` is a dangling symlink, and the developer runs verify.py --full or --harness-tests: copytree raises shutil.Error, which neither _harness (line 192) nor harness_tests (line 475) catches",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/quality-gate.md:328",
+      "title": "The docs say that module code runs in the real repository in every gate run, which is no longer true",
+      "note": "Raised: AC-10 asks that the listed pages, the section 'The working directory' of quality-gate.md included, say how the tests run now, and this sentence contradicts the two runs of 'Contracts'. Fix the same sentence in the docstring of SPHarness/tests/test_project_check_guard.py:42: the working directory is the repository with --quick, --commit and the second run, and the copy of SPHarness/ alone in the first run.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/quality-gate.md:331",
+      "reproduces_when": "an agent follows the page and writes module code or a session-scoped fixture that relies on the working directory being the repository: it passes with --quick and --commit, then fails in the first run of --harness-tests, in CI, which starts pytest in the copy (SPHarness/scripts/verify.py:437)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/project_traces.py:103",
+      "title": "`part_of()` and the checks of `Part.holds` that only the baseline needed have no use left",
+      "note": "Leftover: `part_of()` has no caller left in the repo, not even a test; its one user, `read_baseline()`, is removed by this PR. `Part.holds` is now called only by `pipeline_files()` (line 134), which already walks only the part's directory, stops at depth 1 for a part that is not deep, and prunes dotted directories. Remove `part_of()` and reduce `holds` to the file's own name: no leading `.`, and `fnmatchcase`. One side effect: a file whose name holds a backslash would then be checked instead of skipped, which fits the documented rule better.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/project_traces.py:103",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/project_settings.py:325",
+      "title": "`read_object()` stays public and apart from `_read_object()` although its second caller is gone",
+      "note": "Leftover: the public `read_object()`, which answers `None` for a missing file, served `read_baseline()`, removed by this PR. Its only caller left is `_read_object()` (line 321), which turns that `None` into `{}`; its own test aside, nothing needs the difference. Merge the two into `_read_object()`, which returns `{}` for a missing file, and adapt `test_read_object_reads_a_json_object` (SPHarness/tests/test_project_settings.py:630).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/project_settings.py:321",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/docs/test_on_demand_docs.py:33",
+      "title": "The side files' flag scan re-implements `unknown_flags()`, which the same diff adds",
+      "note": "Duplicates: `unknown_flags(prompts)` of SPHarness/tests/agents/test_prompts_match_code.py:39 runs the same scan, with the same counter and the same 'no script call found' assertion, on any mapping of name to text, and this module already imports from that one. Replace lines 33-42 with `assert unknown_flags({doc: text}) == []`, and drop the imports it leaves unused. A script that does not exist is still reported by the path check of line 32.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/docs/test_on_demand_docs.py:33",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/conftest.py:180",
+      "title": "The copy of `SPHarness/` alone is defined twice, in the conftest and in `verify.py`",
+      "note": "Duplicates: `_alone()` of SPHarness/scripts/verify.py:423 makes the same copy with the same exclusions (`__pycache__`, `.pytest_cache`, `.git`). One function in SPHarness/scripts/gate_helpers.py, called by both, gives 'the harness alone' one definition; the fix of C-1 then goes there once. The fixture has session scope, so it runs before the one that puts SPHarness/scripts on `sys.path`: it must make the import possible itself.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/conftest.py:180",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_project_check_guard.py:401",
+      "title": "The nested pytest of the skip tests takes the caller's `PYTEST_ADDOPTS` and colour settings",
+      "note": "Hypothetical: nothing in the repo or in CI sets PYTEST_ADDOPTS or FORCE_COLOR, and the tests would fail loudly, not pass wrongly. If it ever matters: drop PYTEST_ADDOPTS from the child's environment, as test_harness_run.py:38 does, and pass --color=no.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_project_check_guard.py:407",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/verify.py:418",
+      "title": "An interrupted first run leaves its temporary directory with no line that names it",
+      "note": "Harmless: about 3 MB stays in the system's temporary directory and nothing is lost. The directory is named when the run starts (verify.py:425); only the rerun line is missing, after an interruption the user made.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify.py:426",
+      "reproduces_when": "Ctrl-C during the first run of verify.py --harness-tests or --full",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
