@@ -10,8 +10,8 @@ The 12 acceptance-criterion tests from AC-8 are present and named
 verbatim. A handful of additional tests cover branches that the
 named 12 don't reach (``--paths``-less mode that calls git, the
 non-JSON text output paths, the "covers not a list" malformed
-branch, etc.) so the script reaches 100% coverage without any
-``# pragma: no cover`` markers (AC-8 requirement).
+branch, etc.) so the script reaches 100% coverage without
+any ``# pragma: no cover`` markers.
 
 The autouse ``_add_harness_scripts_to_syspath`` fixture in
 ``SPHarness/tests/conftest.py`` puts ``SPHarness/scripts/`` on ``sys.path``, so
@@ -391,8 +391,8 @@ def test_works_in_arbitrary_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
 
 # ---------------------------------------------------------------------------
-# Additional tests for branches the named-12 don't reach (kept for the
-# AC-8 "100% coverage, no # pragma: no cover" rule).
+# Additional tests for branches the 12 of the contract don't reach: every
+# line of the script is reached by a real test, with no `# pragma: no cover`.
 
 
 def test_staged_diff_default_path_invokes_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -613,8 +613,7 @@ def test_script_main_entry_invokes_sys_exit(tmp_path: Path, monkeypatch: pytest.
 
     Executes the script through ``runpy`` with ``run_name='__main__'``
     so the ``if __name__ == '__main__':`` guard fires under the
-    coverage tracer. AC-8's "no ``# pragma: no cover``" rule means
-    every line must be reached by a real test.
+    coverage tracer: every line must be reached by a real test.
     """
     import runpy
 
