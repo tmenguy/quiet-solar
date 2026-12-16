@@ -230,5 +230,15 @@
       ]
     }
   ],
-  "lane": "bug-product"
+  "lane": "bug-product",
+  "followups": [
+    {
+      "keys": [
+        "F-004"
+      ],
+      "outcome": "filed",
+      "issue": 607,
+      "title": "The solver counts too much solar surplus when the sun exceeds the inverter limit"
+    }
+  ]
 }
