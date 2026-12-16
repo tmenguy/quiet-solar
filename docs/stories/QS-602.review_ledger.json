@@ -27,6 +27,17 @@
         "F-002": "resolved",
         "F-003": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "93718b862354adefe7464e8c56adb8823d7d2633",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "resolved"
+      }
     }
   ],
   "findings": [
@@ -194,7 +205,7 @@
       "needs_user": false,
       "grave_if_true": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -209,6 +220,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: tests/test_solver_pre_discharge.py:1685 and tests/test_solver_pre_discharge.py:1727 — the scenario is now `_big_sun_surplus_scenario(max_discharge_w=12_000.0, car_target_wh=3_380.0)`, and the test requires at least 2 simulations within a single surplus `_constraints_delta` call; the only simulation after the entry one (custom_components/quiet_solar/home_model/solver.py:1277) is the refresh that follows a placement (solver.py:1389)"
         }
       ]
     }
