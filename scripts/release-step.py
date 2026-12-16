@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Quiet Solar's release step (QS-579): bump the integration's version.
+"""Quiet Solar's release step: bump the integration's version.
 
 Usage::
 
     scripts/release-step.py <version>
 
-``SPHarness/scripts/release.py`` runs it, named by the setting ``release_step``
-of ``.sph/settings.json``, from the main checkout, with the version of the
-release (``YYYY.MM.DD.N``, the tag without its ``v``). It sets the
+``scripts/project/release.sh`` runs it, from the main checkout, with the
+version of the release (``YYYY.MM.DD.N``, the tag without its ``v``). It sets the
 ``version`` of ``custom_components/quiet_solar/manifest.json``, relative to
 the current directory, and changes nothing else in the file; the release
 commits what it changed. Exit 0 when done, 1 when the manifest cannot be

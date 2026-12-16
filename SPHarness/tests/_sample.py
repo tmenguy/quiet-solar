@@ -13,6 +13,8 @@ the ``sample`` fixture. Import it only as
 - :func:`make_sample` isolates git in the returned ``env`` and in the
   process environment, so in-process code that runs ``git`` reads no
   configuration of the developer.
+- :data:`SAMPLE_BRICKS` are its bricks (QS-616), for ``files``: in ``sh``, with
+  no Python behind them.
 """
 
 from __future__ import annotations
@@ -41,6 +43,28 @@ SAMPLE_BASE = "trunk"
 SAMPLE_PRODUCT = "src/sample"
 SAMPLE_SETTINGS: dict[str, Any] = {"project_prefix": SAMPLE_PREFIX, "base_branch": SAMPLE_BASE}
 SAMPLE_NAMES = task_names.TaskNames(SAMPLE_PREFIX)
+
+# The sample's bricks: each adds a line, its name and its arguments, to the file $SAMPLE_LOG names. The check fails while
+# the worktree holds a file `broken`; a worktree takes `local.txt` from the main checkout.
+_LOG = 'echo "$(basename "$0") $*" >>"$SAMPLE_LOG"'
+SAMPLE_BRICKS = {
+    "scripts/project/verify.sh": f"""{_LOG}
+case "$1" in
+    check) [ ! -e broken ] || {{ echo "broken: remove it, then bash scripts/project/verify.sh check"; exit 1; }} ;;
+    test | test-impacted | test-all) ;;
+    *) exit 2 ;;
+esac
+""",
+    "scripts/project/worktree.sh": f"""{_LOG}
+cp "$1/local.txt" "$2/local.txt"
+""",
+    "scripts/project/after_merge.sh": f"""{_LOG}
+echo "The sample is refreshed."
+""",
+    "scripts/project/release.sh": f"""{_LOG}
+echo "$1" >VERSION
+""",
+}
 
 SAMPLE_IDENTITY = ("Sample Author", "author@example.invalid")
 _CLEARED = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")

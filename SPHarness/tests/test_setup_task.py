@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._sample import SAMPLE_BASE
-from SPHarness.tests.conftest import write_settings, write_step
+from SPHarness.tests.conftest import write_harness_python, write_settings
 
 
 @pytest.fixture(autouse=True)
@@ -2403,75 +2403,36 @@ def test_new_drops_a_base_label_of_any_case(
 
 
 # ---------------------------------------------------------------------------
-# QS-579 AC-2 — the project's worktree step
+# QS-616 AC-5 — the project's worktree brick, which worktree-setup.sh runs
 # ---------------------------------------------------------------------------
 
 
-def test_the_step_is_the_scripts_fourth_argument(
+def test_the_script_runs_without_the_harness_environment(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any
 ) -> None:
-    """With the setting, the script gets the step's absolute path; without it, three arguments
-    (``test_setup_uses_the_configured_worktrees_dir``)."""
-    github.add(42, labels=_TASK)
-    step = write_step(tmp_path, "scripts/step.sh")
-    write_settings(tmp_path, {"worktree_step": "scripts/step.sh"})
-    calls: list[list[str]] = []
-    _worktree_setup(monkeypatch, tmp_path, calls=calls)
-    _main(monkeypatch, tmp_path, github, _TASK, ["42"])
-    assert calls == [
-        [
-            "bash",
-            str(tmp_path / "SPHarness" / "scripts" / "worktree-setup.sh"),
-            "SMP_42",
-            str(tmp_path),
-            SAMPLE_BASE,
-            str(step),
-        ]
-    ]
-
-
-@pytest.mark.parametrize(
-    "argv",
-    [["42"], ["--auto"], ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory"]],
-)
-@pytest.mark.parametrize(
-    ("name", "value"), [("settings.json", "../step.sh"), ("settings.json", 3), ("settings.local.json", "step.sh")]
-)
-def test_a_bad_step_stops_before_anything_is_created(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Path,
-    argv: list[str],
-    name: str,
-    value: Any,
-) -> None:
-    """Exit 2 ``bad project settings`` naming the file, before any issue, branch or worktree."""
+    """The brick inherits the script's environment; the script gets no argument about the brick."""
     import setup_task
 
-    write_step(tmp_path, "step.sh")
-    path = write_settings(tmp_path, {"worktree_step": value}, name)
-    _nothing_runs(monkeypatch, tmp_path)
-    monkeypatch.setattr("sys.argv", ["setup_task.py", *argv])
-    with pytest.raises(SystemExit) as exc:
-        setup_task.main()
-    assert exc.value.code == 2
-    captured = capsys.readouterr()
-    out = json.loads(captured.out)
-    assert out["error"] == "bad project settings"
-    assert out["detail"].startswith(str(path))
-    assert "worktree_step" in out["detail"]
-    # Review F-006: the stop every settings error of the setup prints, its line on stderr too.
-    assert captured.err.startswith(f"error: bad project settings: {path}")
-
-
-def test_a_bad_step_does_not_stop_a_branch_only_setup(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any
-) -> None:
     github.add(42, labels=_TASK)
-    write_settings(tmp_path, {"project_prefix": "SMP", "worktree_step": "missing.sh"})
-    _main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
-    out = json.loads(capsys.readouterr().out)
-    assert out["worktree_path"] == str(tmp_path)
+    venv = write_harness_python(tmp_path).parent.parent
+    monkeypatch.setenv("PATH", os.pathsep.join([str(venv / "bin"), os.environ["PATH"]]))
+    monkeypatch.setenv("VIRTUAL_ENV", str(venv))
+    _worktree_setup(monkeypatch, tmp_path)
+    fake = setup_task.subprocess.run
+    seen: list[tuple[list[str], dict[str, str]]] = []
+
+    def run(cmd: list[str], **kwargs: Any) -> Any:
+        if cmd[:1] == ["bash"]:
+            seen.append((cmd, kwargs["env"]))
+        return fake(cmd, **kwargs)
+
+    monkeypatch.setattr(setup_task.subprocess, "run", run)
+    _main(monkeypatch, tmp_path, github, _TASK, ["42"])
+    [(cmd, env)] = seen
+    script = tmp_path / "SPHarness" / "scripts" / "worktree-setup.sh"
+    assert cmd == ["bash", str(script), "SMP_42", str(tmp_path), SAMPLE_BASE]
+    assert "VIRTUAL_ENV" not in env
+    assert str(venv / "bin") not in env["PATH"].split(os.pathsep)
 
 
 def test_a_failed_step_is_in_the_detail(
@@ -2479,11 +2440,11 @@ def test_a_failed_step_is_in_the_detail(
 ) -> None:
     """D14: the script writes git's lines and the step-failure line on stderr; the detail holds both."""
     github.add(42, labels=_TASK)
-    failure = "Error: the project's worktree step failed (exit 3): /m/scripts/step.sh"
+    failure = "Error: the project's worktree step failed (exit 3): /m/scripts/project/worktree.sh"
     _worktree_setup(
         monkeypatch,
         tmp_path,
-        stdout="Creating worktree...\nRunning the project's worktree step: /m/scripts/step.sh\n",
+        stdout="Creating worktree...\nRunning the project's worktree step: /m/scripts/project/worktree.sh\n",
         stderr=f"Preparing worktree (new branch 'SMP_42')\nthe step says why\n{failure}\n",
         returncode=1,
     )

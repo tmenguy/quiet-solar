@@ -7,7 +7,6 @@ import io
 import json
 import os
 import re
-import shlex
 import shutil
 import signal
 import sqlite3
@@ -23,26 +22,19 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-# The gate is scripts/quality_gate.py; the harness's modules it imports are under SPHarness/scripts (QS-580).
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
-HARNESS_DIR = SCRIPTS_DIR.parent / "SPHarness" / "scripts"
-sys.path.insert(0, str(HARNESS_DIR))
 sys.path.insert(0, str(SCRIPTS_DIR))
 
-import change_set
+import ci_reconcile_shards
 import quality_gate
-import targets
 
 QG_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "quality_gate"
 
 
 def _copy_gate(root: Path) -> Path:
-    """Copy the gate and the harness's modules of its sources (`_GATE_SOURCES`: the ones it imports, directly or
-    through one another) to their places under `root`; return the copied gate."""
-    for source in quality_gate._GATE_SOURCES - {"tests/test_quality_gate.py"}:
-        (root / source).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(SCRIPTS_DIR.parent / source, root / source)
-    return root / "scripts" / "quality_gate.py"
+    """Copy the gate to its place under `root`; return the copy. It needs no other file to load."""
+    (root / "scripts").mkdir(parents=True)
+    return Path(shutil.copy2(SCRIPTS_DIR / "quality_gate.py", root / "scripts" / "quality_gate.py"))
 
 
 # --- Helpers ---
@@ -51,28 +43,14 @@ def _copy_gate(root: Path) -> Path:
 _DEFAULT_EARLY_EXIT_PATHS = ["custom_components/quiet_solar/home_model/load.py"]
 
 
-# QS-371: the REAL cheap-check step, captured at import time — the autouse
-# `_cheap_checks_isolated` fixture below stubs the module attribute for every
-# test, so `TestImpactedCheapChecks` calls (or re-patches with) this reference.
-_REAL_IMPACTED_CHEAP_CHECKS = quality_gate._impacted_cheap_checks
+# No `check_impacted` test runs the extra tests for real; `TestImpactedExtraTests` calls this reference.
 _REAL_IMPACTED_EXTRA_TESTS = quality_gate._impacted_extra_tests
-# QS-547 R4-22: no `check_impacted` test starts a real harness run.
-_REAL_IMPACTED_HARNESS = quality_gate._impacted_harness
 
 
 @pytest.fixture(autouse=True)
-def _cheap_checks_isolated():
-    """QS-371 existing-test audit: `check_impacted()` now runs the CI-mirrored
-    cheap checks (ruff / mypy / translations) on a triggering change set. The
-    many `check_impacted` tests in this module patch `_run` wholesale (and
-    assert it is never called) or would otherwise spawn a real mypy — stub the
-    step to "all passed" by default. `TestImpactedCheapChecks` re-patches it.
-    """
-    with (
-        patch.object(quality_gate, "_impacted_cheap_checks", return_value=[]),
-        patch.object(quality_gate, "_impacted_extra_tests", return_value=[]),
-        patch.object(quality_gate, "_impacted_harness", return_value=[]),
-    ):
+def _extra_tests_isolated():
+    """The extra tests pass, without running."""
+    with patch.object(quality_gate, "_impacted_extra_tests", return_value=True):
         yield
 
 
@@ -80,13 +58,10 @@ _REAL_GATE_JOURNAL = quality_gate._gate_journal
 
 
 @pytest.fixture(autouse=True)
-def _gate_base_isolated(monkeypatch: pytest.MonkeyPatch):
-    """QS-540 D15: every test runs on the base `main`, whatever the environment (`GITHUB_BASE_REF` set by CI or by
-    hand, the base `verify.py --commit` hands down) and the checkout's branch say. The base is the harness's
-    (`change_set`, QS-580)."""
-    monkeypatch.delenv("GITHUB_BASE_REF", raising=False)
-    monkeypatch.delenv(change_set.BASE_ENV, raising=False)
-    monkeypatch.setattr(change_set, "gate_base", lambda: "main")
+def _nothing_handed_down(monkeypatch: pytest.MonkeyPatch):
+    """No test reads the change set of the run it is part of, nor the base of CI's pull request."""
+    for name in ("GITHUB_BASE_REF", "SPH_BASE", "SPH_CHANGED_FILES"):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture(autouse=True)
@@ -108,28 +83,10 @@ def _baseline_isolated(tmp_path_factory: pytest.TempPathFactory):
         yield
 
 
-# A real sentinel object, so the default is not a
-# `str` masquerading as a `list[str] | None` behind a blanket `type: ignore`.
-# `None` cannot be the default here — it is a MEANINGFUL value (git failed →
-# unknown → no early exit) that several tests pass deliberately.
-_KEEP_PY = object()
-
-
-def _patch_early_exit(paths: list[str] | None | object = _KEEP_PY):
-    """Patch QS-290's non-`.py` early-exit seam in `check_impacted`.
-
-    The seam (`_impacted_early_exit_paths`) is deliberately zero-arg and total:
-    ONE patch here silences EVERY git call at that seat. Every
-    `check_impacted` test must patch it, because the default working-tree state
-    is not controllable from a unit test — a genuinely non-`.py` tree would make
-    the exit fire and turn assertions about the downstream pipeline into
-    vacuous greens (or env-dependent failures).
-
-    Default (the `_KEEP_PY` sentinel): a single `.py` path, so the exit provably
-    does NOT fire.
-    """
-    resolved = _DEFAULT_EARLY_EXIT_PATHS if paths is _KEEP_PY else paths
-    return patch.object(change_set, "paths", return_value=resolved)
+def _changed(paths: list[str] | None = _DEFAULT_EARLY_EXIT_PATHS, base: str | None = "origin/main") -> Any:
+    """The change set a test hands to `check_impacted`: by default one `.py` path, so that the non-`.py` early exit
+    provably does not fire."""
+    return quality_gate._ChangeSet(base, paths)
 
 
 # --- result output ---
@@ -440,7 +397,7 @@ class TestQuickMode:
             patch.object(quality_gate, "check_mypy") as mock_mypy,
             patch.object(quality_gate, "check_translations") as mock_trans,
             patch.object(quality_gate, "full_suite") as mock_full_pytest,
-            patch.object(quality_gate, "full_run") as mock_detect_scope,
+            patch.object(quality_gate, "check") as mock_check,
             patch.object(
                 quality_gate,
                 "check_pytest_files",
@@ -457,7 +414,7 @@ class TestQuickMode:
             mock_mypy,
             mock_trans,
             mock_full_pytest,
-            mock_detect_scope,
+            mock_check,
         ):
             mock.assert_not_called()
 
@@ -474,12 +431,35 @@ class TestQuickMode:
         """`--quick` exits 0 iff the underlying pytest passes, 1 otherwise."""
         result = {"name": "pytest", "passed": pytest_passed, "detail": ""}
         with (
+            patch.object(quality_gate, "_run", return_value=_cp(0)),
             patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_foo.py"]),
             patch.object(quality_gate, "check_pytest_files", return_value=result),
             pytest.raises(SystemExit) as exc_info,
         ):
             quality_gate.main()
         assert exc_info.value.code == expected_exit
+
+    def test_quick_without_pytest_is_exit_2(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """No test ran: "could not run", not "failed"."""
+        with (
+            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_foo.py"]),
+            patch.object(quality_gate, "check_pytest_files", return_value={"name": "pytest", "passed": False}),
+            patch.object(quality_gate, "_run", return_value=_cp(1)),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            quality_gate.main()
+        assert exc_info.value.code == 2
+        captured = capsys.readouterr()
+        assert "rerun: bash scripts/project/verify.sh test" in captured.out
+        assert "not all importable: pytest" in captured.err
+
+    @pytest.mark.parametrize("path", ["SPHarness/tests/test_a.py::test_b", "SPHarness/tests"])
+    def test_quick_refuses_a_test_of_the_harness(self, path: str, capsys: pytest.CaptureFixture[str]) -> None:
+        """`--ignore` does not apply to a path named on the command line: the harness runs its tests itself."""
+        with patch("sys.argv", ["quality_gate.py", "--quick", path]), pytest.raises(SystemExit) as exc_info:
+            quality_gate.main()
+        assert exc_info.value.code == 2
+        assert "is a test of the harness" in capsys.readouterr().err
 
     def test_quick_emits_banner(
         self,
@@ -1329,477 +1309,6 @@ class TestImpactedToolingAvailable:
         assert "diff_cover" in cmd[-1] and "testmon" in cmd[-1]
 
 
-class TestResolveDiffBase:
-    """`_resolve_diff_base` walks origin/main → main → upstream merge-base.
-
-    Its git calls, the gate's and the harness's ladder's (`change_set.base_ladder`), all go through
-    `change_set.run`, which the gate's `_run` delegates to: the tests patch that one (QS-580)."""
-
-    @staticmethod
-    def _router(
-        rev_parse: dict[str, int],
-        *,
-        upstream: tuple[int, str] = (1, ""),
-        merge_base: tuple[int, str] = (1, ""),
-        reachable: dict[str, int] | None = None,
-        git_path: tuple[int, str] = (1, ""),
-        remote_url: tuple[int, str] = (0, "github"),
-    ):
-        """Build a `_run` side_effect keyed on the git subcommand.
-
-        `reachable` (NH2) maps a candidate ref → returncode for the
-        `git merge-base <ref> HEAD` reachability probe; default 0
-        (reachable) so the pre-NH2 tests keep passing unchanged.
-
-        `remote_url` answers `git remote get-url origin`; the default matches the
-        `_marker` helper's FETCH_HEAD content so the TTL can arm.
-
-        `git_path` (QS-290 S-7) answers `git rev-parse --git-path FETCH_HEAD`.
-        The default `(1, "")` means "no marker resolvable" → fetch exactly as
-        before the TTL existed. Without this EXPLICIT arm an unmatched
-        `--git-path` fell into the `@{u}` arm and passed only by luck.
-        """
-        reachable = reachable or {}
-
-        def _side_effect(cmd: list[str], *_a, **_k) -> subprocess.CompletedProcess[str]:
-            if cmd[:2] == ["git", "fetch"]:
-                return _cp(0)
-            if cmd[:3] == ["git", "rev-parse", "--git-path"]:
-                return _cp(git_path[0], stdout=git_path[1])
-            if cmd[:2] == ["git", "remote"]:
-                return _cp(remote_url[0], stdout=remote_url[1])
-            if cmd[:3] == ["git", "rev-parse", "--verify"]:
-                return _cp(rev_parse.get(cmd[3], 1))
-            if cmd[:2] == ["git", "rev-parse"]:  # @{u} upstream lookup
-                return _cp(upstream[0], stdout=upstream[1])
-            if cmd[:2] == ["git", "merge-base"]:
-                # NH2 reachability probe is `merge-base <ref> HEAD`; the
-                # upstream-path call is `merge-base HEAD <tracked>`.
-                if cmd[3] == "HEAD":
-                    return _cp(reachable.get(cmd[2], 0))
-                return _cp(merge_base[0], stdout=merge_base[1])
-            raise AssertionError(f"unexpected cmd {cmd!r}")
-
-        return _side_effect
-
-    def test_origin_main_wins(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with patch.object(change_set, "run", side_effect=self._router({"origin/main": 0, "main": 0})):
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        # review-fix NH2 (#05): the chosen base is announced for debuggability.
-        assert "diff base: origin/main" in capsys.readouterr().err
-
-    @staticmethod
-    def _fetch_calls(mock_run) -> list:  # type: ignore[no-untyped-def]
-        """Select the `git fetch` invocations by PREDICATE, not by index.
-
-        QS-290 (S-7) put the `rev-parse --git-path FETCH_HEAD` TTL probe ahead
-        of the fetch, so index 0 is no longer the fetch.
-        """
-        return [c for c in mock_run.call_args_list if c.args[0][:2] == ["git", "fetch"]]
-
-    def test_fetches_origin_main_before_resolving_refs(self) -> None:
-        with patch.object(change_set, "run", side_effect=self._router({"origin/main": 0})) as mock_run:
-            quality_gate._resolve_diff_base()
-        argvs = [c.args[0] for c in mock_run.call_args_list]
-        fetch_idx = argvs.index(["git", "fetch", "origin", "main"])
-        verify_idx = next(i for i, a in enumerate(argvs) if a[:3] == ["git", "rev-parse", "--verify"])
-        assert fetch_idx < verify_idx, argvs
-
-    def test_falls_back_to_local_main(self) -> None:
-        with patch.object(change_set, "run", side_effect=self._router({"origin/main": 1, "main": 0})):
-            assert quality_gate._resolve_diff_base() == "main"
-
-    def test_falls_back_to_upstream_merge_base(self, capsys: pytest.CaptureFixture[str]) -> None:
-        router = self._router(
-            {"origin/main": 1, "main": 1},
-            upstream=(0, "origin/feature"),
-            merge_base=(0, "deadbeefcafe"),
-        )
-        with patch.object(change_set, "run", side_effect=router):
-            assert quality_gate._resolve_diff_base() == "deadbeefcafe"
-        assert "diff base: deadbeefcafe" in capsys.readouterr().err
-
-    def test_none_when_no_upstream(self) -> None:
-        router = self._router({"origin/main": 1, "main": 1}, upstream=(1, ""))
-        with patch.object(change_set, "run", side_effect=router):
-            assert quality_gate._resolve_diff_base() is None
-
-    def test_none_when_merge_base_fails(self) -> None:
-        router = self._router(
-            {"origin/main": 1, "main": 1},
-            upstream=(0, "origin/feature"),
-            merge_base=(1, ""),
-        )
-        with patch.object(change_set, "run", side_effect=router):
-            assert quality_gate._resolve_diff_base() is None
-
-    def test_fetch_is_bounded_by_timeout(self) -> None:
-        """review-fix S1: the hot-path fetch must pass a subprocess timeout."""
-        with patch.object(change_set, "run", side_effect=self._router({"origin/main": 0})) as mock_run:
-            quality_gate._resolve_diff_base()
-        fetch_calls = self._fetch_calls(mock_run)
-        assert len(fetch_calls) == 1, [c.args[0] for c in mock_run.call_args_list]
-        assert fetch_calls[0].kwargs.get("timeout") == quality_gate._FETCH_TIMEOUT_SECONDS
-
-    def test_fetch_failure_emits_warning(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """review-fix S1: a non-zero/timed-out fetch warns so a stale base is observable."""
-
-        def _side_effect(cmd: list[str], *_a, **_k) -> subprocess.CompletedProcess[str]:
-            if cmd[:2] == ["git", "fetch"]:
-                return _cp(124, stderr="timed out after 15.0s")  # simulate a hung remote
-            if cmd[:3] == ["git", "rev-parse", "--verify"] and cmd[3] == "origin/main":
-                return _cp(0)
-            if cmd[:2] == ["git", "merge-base"]:  # NH2 reachability probe — reachable
-                return _cp(0)
-            return _cp(1)
-
-        with patch.object(change_set, "run", side_effect=_side_effect):
-            base = quality_gate._resolve_diff_base()
-        assert base == "origin/main"  # stale local origin/main still resolves
-        assert "git fetch origin main` failed/timed out" in capsys.readouterr().err
-
-    def test_skips_origin_main_without_merge_base(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """review-fix NH2: a resolvable but unreachable ref (shallow clone) is skipped."""
-        router = self._router(
-            {"origin/main": 0, "main": 0},
-            reachable={"origin/main": 1},  # origin/main has no common ancestor
-        )
-        with patch.object(change_set, "run", side_effect=router):
-            assert quality_gate._resolve_diff_base() == "main"  # falls through to reachable main
-        assert "no merge-base with HEAD" in capsys.readouterr().err
-
-    def test_none_when_no_ref_is_reachable(self) -> None:
-        """review-fix NH2: both refs resolve but neither is reachable, and no upstream → None."""
-        router = self._router(
-            {"origin/main": 0, "main": 0},
-            reachable={"origin/main": 1, "main": 1},
-            upstream=(1, ""),
-        )
-        with patch.object(change_set, "run", side_effect=router):
-            assert quality_gate._resolve_diff_base() is None
-
-
-class TestFetchTtl:
-    """QS-290 (S-7, AC9): `--impacted` TTL-caches its `git fetch origin main`.
-
-    Repeat `.py` runs inside a 10-minute window skip the ~0.5 s (15 s-capped)
-    fetch. Staleness direction is safe by construction: an older base yields a
-    SUPERSET of changed lines, so a TTL hit can turn a PASS into a FAIL, never
-    a FAIL into a PASS.
-    """
-
-    def _router(self, marker: Path | None, **kw):  # type: ignore[no-untyped-def]
-        return TestResolveDiffBase._router(
-            kw.pop("rev_parse", {"origin/main": 0}),
-            git_path=(0, str(marker)) if marker is not None else (1, ""),
-            **kw,
-        )
-
-    # --- the TTL must be armed only by a fetch of ORIGIN's main ---
-
-    def test_marker_recording_another_remotes_main_still_fetches(self, tmp_path: Path) -> None:
-        """`branch 'main' of <url>` carries the URL, and matching only the prefix
-        accepted ANY remote's main. Verified in a two-remote clone: after
-        `git fetch upstream main` the marker reads `branch 'main' of …/upstream`
-        while `origin/main` — the ref the base ladder actually resolves — was
-        never fetched and may be arbitrarily stale. That is the standard fork
-        workflow (`origin` = fork, `upstream` = canonical), and the skip line
-        claims `origin/main`, so the marker must support that claim.
-        """
-        marker = self._marker(tmp_path, age_seconds=1, content="beef\t\tbranch 'main' of https://host/upstream\n")
-        router = self._router(marker, remote_url=(0, "https://host/fork"))
-        with patch.object(change_set, "run", side_effect=router) as mock_run:
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
-
-    def test_marker_recording_origins_main_skips(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        marker = self._marker(tmp_path, age_seconds=30, content="beef\t\tbranch 'main' of https://host/fork\n")
-        router = self._router(marker, remote_url=(0, "https://host/fork"))
-        with patch.object(change_set, "run", side_effect=router) as mock_run:
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        assert TestResolveDiffBase._fetch_calls(mock_run) == []
-        assert "fetch skipped" in capsys.readouterr().err
-
-    def test_dot_git_suffix_does_not_break_the_match(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        """git STRIPS a trailing `.git` when writing FETCH_HEAD but
-        `git remote get-url origin` keeps it — verified on this very repo
-        (`…/quiet-solar.git` vs `…/quiet-solar`) and in a local clone with an
-        explicit `.git` path. A naive equality check would therefore never match
-        and would silently disable the TTL everywhere — the same
-        feature-deleting trap that ruled out keying on `refs/remotes/origin/main`.
-        """
-        marker = self._marker(tmp_path, age_seconds=30, content="beef\t\tbranch 'main' of https://host/repo\n")
-        router = self._router(marker, remote_url=(0, "https://host/repo.git"))
-        with patch.object(change_set, "run", side_effect=router) as mock_run:
-            quality_gate._resolve_diff_base()
-        assert TestResolveDiffBase._fetch_calls(mock_run) == []
-        assert "fetch skipped" in capsys.readouterr().err
-
-    def test_unresolvable_origin_url_still_fetches(self, tmp_path: Path) -> None:
-        """No `origin` remote at all (or any probe failure) → unknown → fetch."""
-        marker = self._marker(tmp_path, age_seconds=30)
-        router = self._router(marker, remote_url=(128, ""))
-        with patch.object(change_set, "run", side_effect=router) as mock_run:
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
-
-    def test_empty_origin_url_still_fetches(self, tmp_path: Path) -> None:
-        marker = self._marker(tmp_path, age_seconds=30)
-        router = self._router(marker, remote_url=(0, "  \n"))
-        with patch.object(change_set, "run", side_effect=router) as mock_run:
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
-
-    @staticmethod
-    def _marker(
-        tmp_path: Path,
-        age_seconds: float,
-        content: str = "deadbeef\t\tbranch 'main' of github\n",
-    ) -> Path:
-        marker = tmp_path / "FETCH_HEAD"
-        marker.write_text(content)
-        stamp = time.time() - age_seconds
-        os.utime(marker, (stamp, stamp))
-        return marker
-
-    def test_marker_path_comes_from_git_rev_parse_git_path(self, tmp_path: Path) -> None:
-        """AC9: the marker is resolved via git, never hardcoded — in a LINKED
-        worktree `.git` is a FILE, so a literal `.git/FETCH_HEAD` would be a
-        path under a non-directory and the TTL would silently never hit."""
-        marker = self._marker(tmp_path, age_seconds=60)
-        with patch.object(change_set, "run", side_effect=self._router(marker)) as mock_run:
-            quality_gate._resolve_diff_base()
-        probes = [c.args[0] for c in mock_run.call_args_list if c.args[0][:2] == ["git", "rev-parse"]]
-        assert ["git", "rev-parse", "--git-path", "FETCH_HEAD"] in probes, probes
-
-    def test_inside_ttl_skips_fetch_and_emits_skip_line(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        marker = self._marker(tmp_path, age_seconds=180)
-        with patch.object(change_set, "run", side_effect=self._router(marker)) as mock_run:
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        assert TestResolveDiffBase._fetch_calls(mock_run) == []
-        err = capsys.readouterr().err
-        assert "fetch skipped (origin/main fetched 3m ago)" in err, err
-
-    def test_skip_line_renders_seconds_under_a_minute(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        marker = self._marker(tmp_path, age_seconds=12)
-        with patch.object(change_set, "run", side_effect=self._router(marker)):
-            quality_gate._resolve_diff_base()
-        assert "fetch skipped (origin/main fetched 12s ago)" in capsys.readouterr().err
-
-    def test_outside_ttl_fetches(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        marker = self._marker(tmp_path, age_seconds=quality_gate._FETCH_TTL_SECONDS + 5)
-        with patch.object(change_set, "run", side_effect=self._router(marker)) as mock_run:
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
-        assert "fetch skipped" not in capsys.readouterr().err
-
-    def test_missing_marker_fetches(self, tmp_path: Path) -> None:
-        absent = tmp_path / "FETCH_HEAD"  # never created
-        with patch.object(change_set, "run", side_effect=self._router(absent)) as mock_run:
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
-
-    def test_rev_parse_failure_fetches(self) -> None:
-        """A failing `--git-path` probe → fetch exactly as before the TTL."""
-        with patch.object(change_set, "run", side_effect=self._router(None)) as mock_run:
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
-
-    def test_empty_git_path_stdout_fetches(self) -> None:
-        """A zero-rc probe with empty stdout is unusable — fetch."""
-        router = TestResolveDiffBase._router({"origin/main": 0}, git_path=(0, "  \n"))
-        with patch.object(change_set, "run", side_effect=router) as mock_run:
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
-
-    def test_fetch_failure_warning_survives_the_ttl_path(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """AC9: on the fetch-taken path the S1 stale-base warning is unchanged."""
-
-        def _side_effect(cmd: list[str], *_a, **_k) -> subprocess.CompletedProcess[str]:
-            if cmd[:3] == ["git", "rev-parse", "--git-path"]:
-                return _cp(1)
-            if cmd[:2] == ["git", "fetch"]:
-                return _cp(124, stderr="timed out after 15.0s")
-            if cmd[:3] == ["git", "rev-parse", "--verify"] and cmd[3] == "origin/main":
-                return _cp(0)
-            if cmd[:2] == ["git", "merge-base"]:
-                return _cp(0)
-            return _cp(1)
-
-        with patch.object(change_set, "run", side_effect=_side_effect):
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        assert "git fetch origin main` failed/timed out" in capsys.readouterr().err
-
-    def test_unresolvable_base_after_a_skip_retries_with_the_fetch(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """AC9: if the base fails to resolve after a TTL-skipped fetch, retry
-        ONCE with the fetch — the skip must never be the reason we give up."""
-        marker = self._marker(tmp_path, age_seconds=60)
-        state = {"fetched": False}
-
-        def _side_effect(cmd: list[str], *_a, **_k) -> subprocess.CompletedProcess[str]:
-            if cmd[:3] == ["git", "rev-parse", "--git-path"]:
-                return _cp(0, stdout=str(marker))
-            if cmd[:2] == ["git", "remote"]:
-                return _cp(0, stdout="github")
-            if cmd[:2] == ["git", "fetch"]:
-                state["fetched"] = True
-                return _cp(0)
-            if cmd[:3] == ["git", "rev-parse", "--verify"]:
-                # origin/main only becomes resolvable once the fetch has run.
-                return _cp(0 if state["fetched"] and cmd[3] == "origin/main" else 1)
-            if cmd[:2] == ["git", "rev-parse"]:
-                return _cp(1)
-            if cmd[:2] == ["git", "merge-base"]:
-                return _cp(0)
-            raise AssertionError(f"unexpected cmd {cmd!r}")
-
-        with patch.object(change_set, "run", side_effect=_side_effect) as mock_run:
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1, "exactly one retry fetch"
-        err = capsys.readouterr().err
-        assert "fetch skipped" in err, err
-
-    def test_no_infinite_retry_when_the_fetch_cannot_help(self, tmp_path: Path) -> None:
-        """The retry is bounded: an unresolvable base still returns None after
-        exactly one extra fetch."""
-        marker = self._marker(tmp_path, age_seconds=60)
-        router = self._router(marker, rev_parse={"origin/main": 1, "main": 1}, upstream=(1, ""))
-        with patch.object(change_set, "run", side_effect=router) as mock_run:
-            assert quality_gate._resolve_diff_base() is None
-        assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
-
-    # --- A FAILED fetch must not read as freshness ---
-
-    def test_zero_byte_marker_still_fetches(self, tmp_path: Path) -> None:
-        """A failed fetch (offline / dropped VPN / hung remote) still bumps
-        `FETCH_HEAD`'s mtime but TRUNCATES it to 0 bytes — verified against real
-        git: rc=128, mtime advanced, size 0. Treating that as freshness
-        suppressed the QS-276 S1 stale-base warning for the whole 10-minute
-        window and never retried, even seconds after connectivity returned. The
-        TTL would have turned an existing safety net OFF.
-        """
-        marker = self._marker(tmp_path, age_seconds=5, content="")
-        with patch.object(change_set, "run", side_effect=self._router(marker)) as mock_run:
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
-
-    def test_failed_fetch_warning_is_not_suppressed_on_the_next_run(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """The consequence that actually bites: the S1 warning must keep firing
-        run after run while the remote is unreachable."""
-        marker = self._marker(tmp_path, age_seconds=5, content="")
-
-        def _side_effect(cmd: list[str], *_a, **_k) -> subprocess.CompletedProcess[str]:
-            if cmd[:3] == ["git", "rev-parse", "--git-path"]:
-                return _cp(0, stdout=str(marker))
-            if cmd[:2] == ["git", "remote"]:
-                return _cp(0, stdout="github")
-            if cmd[:2] == ["git", "fetch"]:
-                return _cp(128, stderr="Could not read from remote repository.")
-            if cmd[:3] == ["git", "rev-parse", "--verify"] and cmd[3] == "origin/main":
-                return _cp(0)
-            if cmd[:2] == ["git", "merge-base"]:
-                return _cp(0)
-            return _cp(1)
-
-        with patch.object(change_set, "run", side_effect=_side_effect):
-            quality_gate._resolve_diff_base()
-        assert "git fetch origin main` failed/timed out" in capsys.readouterr().err
-
-    # --- Never skip in CI ---
-
-    # --- The marker must record a MAIN fetch ---
-
-    def test_marker_recording_another_branch_still_fetches(self, tmp_path: Path) -> None:
-        """`FETCH_HEAD` records the last fetch of *anything*. `gh pr checkout
-        <n>`, `git fetch origin <other-branch>`, a tag fetch from an editor
-        plugin — each rewrites the marker without advancing `origin/main`. So a
-        fresh mtime alone cannot support the claim that origin/main is fresh.
-        Verified against real git: `git fetch origin other` writes
-        `branch 'other' of …`.
-        """
-        marker = self._marker(tmp_path, age_seconds=1, content="cafe1234\t\tbranch 'other' of /tmp/up\n")
-        with patch.object(change_set, "run", side_effect=self._router(marker)) as mock_run:
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
-
-    def test_marker_recording_main_among_several_refs_skips(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """A bare `git fetch origin` brings main down too and marks the other
-        refs `not-for-merge`; that IS a legitimate skip. Verified format:
-        `<sha>\\tnot-for-merge\\tbranch 'other' of …`."""
-        marker = self._marker(
-            tmp_path,
-            age_seconds=30,
-            content=("aaaa1111\t\tbranch 'main' of github\nbbbb2222\tnot-for-merge\tbranch 'other' of github\n"),
-        )
-        with patch.object(change_set, "run", side_effect=self._router(marker)) as mock_run:
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        assert TestResolveDiffBase._fetch_calls(mock_run) == []
-        assert "fetch skipped" in capsys.readouterr().err
-
-    def test_main_only_as_not_for_merge_still_counts(self, tmp_path: Path) -> None:
-        """main can appear flagged `not-for-merge` (e.g. fetched while on another
-        branch). The ref still came down, so the skip is legitimate."""
-        marker = self._marker(tmp_path, age_seconds=30, content="aaaa1111\tnot-for-merge\tbranch 'main' of github\n")
-        with patch.object(change_set, "run", side_effect=self._router(marker)) as mock_run:
-            quality_gate._resolve_diff_base()
-        assert TestResolveDiffBase._fetch_calls(mock_run) == []
-
-    def test_unreadable_marker_still_fetches(self, tmp_path: Path) -> None:
-        """A directory where the marker should be (or any read error) is unknown."""
-        weird = tmp_path / "FETCH_HEAD"
-        weird.mkdir()
-        with patch.object(change_set, "run", side_effect=self._router(weird)) as mock_run:
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
-
-    # --- A future mtime is unknown, not fresh ---
-
-    def test_future_mtime_still_fetches(self, tmp_path: Path) -> None:
-        """`max(0.0, now - mtime)` turned an impossible timestamp into age 0.0,
-        so the fetch was skipped for the ENTIRE duration of the skew, not for 10
-        minutes. Reproduces on an NTP step, VM suspend/resume, dual boot, or a
-        network share whose server clock runs ahead. `None` — the module's
-        established "unknown, do not skip" convention — is the right answer."""
-        marker = self._marker(tmp_path, age_seconds=-3600)  # one hour in the FUTURE
-        with patch.object(change_set, "run", side_effect=self._router(marker)) as mock_run:
-            assert quality_gate._resolve_diff_base() == "origin/main"
-        assert len(TestResolveDiffBase._fetch_calls(mock_run)) == 1
-
-    # --- No duplicate NH2 warning on the retry ---
-
-    def test_shallow_clone_warning_is_not_duplicated_by_the_retry(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """Skip → ladder warns and returns None → fetch → ladder walks again.
-
-        The NH2 "no merge-base with HEAD (shallow clone?)" line must be emitted
-        ONCE PER CANDIDATE REF (two here: `origin/main` and `main`) — i.e. only
-        on the first walk. Before the fix the retry walked the ladder again and
-        printed all of them a second time, for four lines total.
-        """
-        marker = self._marker(tmp_path, age_seconds=60)
-        router = self._router(
-            marker,
-            rev_parse={"origin/main": 0, "main": 0},
-            reachable={"origin/main": 1, "main": 1},
-            upstream=(1, ""),
-        )
-        with patch.object(change_set, "run", side_effect=router):
-            assert quality_gate._resolve_diff_base() is None
-        err = capsys.readouterr().err
-        assert err.count("no merge-base with HEAD") == 2, (
-            f"expected one warning per candidate ref on the FIRST walk only; got:\n{err}"
-        )
-
-
 class TestRunTimeout:
     """`_run` (review-fix S1) surfaces a subprocess timeout as a non-zero result."""
 
@@ -2096,25 +1605,37 @@ class TestCheckImpacted:
         ):
             yield
 
-    def test_tooling_missing_returns_3(self) -> None:
+    def test_tooling_missing_returns_2(self) -> None:
         with patch.object(quality_gate, "_impacted_tooling_available", return_value=False):
-            assert quality_gate.check_impacted() == 3
+            assert quality_gate.check_impacted(_changed()) == 2
 
-    def test_no_base_warns_and_passes(self) -> None:
+    @pytest.mark.parametrize(("passed", "code"), [(True, 0), (False, 1)])
+    def test_with_no_base_the_tests_run_and_the_coverage_is_skipped(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], passed: bool, code: int
+    ) -> None:
+        """QS-616 D10: offline or in a fresh clone, the selected tests run all the same, whatever they cover."""
+        xml = tmp_path / "coverage.xml"
+
+        def stream(*_a: object, **_k: object) -> dict:
+            xml.write_text("<coverage/>")
+            return {"name": "pytest", "passed": passed}
+
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
-            patch.object(quality_gate, "_clean_orphan_cov_shards"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
-            _patch_early_exit(),
-            patch.object(quality_gate, "_resolve_diff_base", return_value=None),
+            patch.object(quality_gate, "COVERAGE_XML", xml),
+            patch.object(quality_gate, "_build_testmon_cmd", return_value=["pytest"]),
+            patch.object(quality_gate, "_stream_pytest", side_effect=stream) as run,
+            patch.object(quality_gate, "_run", return_value=_cp(1)) as git,
         ):
-            assert quality_gate.check_impacted() == 0
+            assert quality_gate.check_impacted(_changed(None, base=None)) == code
+        run.assert_called_once()
+        assert [call.args[0] for call in git.call_args_list] == [["git", "merge-base", "origin/main", "HEAD"]]
+        assert "warning: no base to compare with" in capsys.readouterr().err
 
     def test_selected_tests_fail_returns_1(self) -> None:
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
-            _patch_early_exit(),
-            patch.object(quality_gate, "_resolve_diff_base", return_value="origin/main"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
             # Isolate _run to the diff-cover call: the cmd builder probes
             # xdist via _run, so stub it (it is unit-tested separately).
@@ -2122,7 +1643,7 @@ class TestCheckImpacted:
             patch.object(quality_gate, "_stream_pytest", return_value={"name": "pytest", "passed": False}),
             patch.object(quality_gate, "_run") as mock_run,
         ):
-            assert quality_gate.check_impacted() == 1
+            assert quality_gate.check_impacted(_changed()) == 1
         mock_run.assert_not_called()  # diff-cover never runs if tests failed
 
     def test_diff_coverage_below_100_returns_1(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -2135,8 +1656,6 @@ class TestCheckImpacted:
 
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
-            _patch_early_exit(),
-            patch.object(quality_gate, "_resolve_diff_base", return_value="origin/main"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
             # QS-283 A4: an absent DB → select-all (was_incremental False), so a
             # changed-line FAIL is ground truth and the self-heal retry is skipped.
@@ -2147,7 +1666,7 @@ class TestCheckImpacted:
             patch.object(quality_gate, "_stream_pytest", side_effect=_emit_xml),
             patch.object(quality_gate, "_run", return_value=_cp(1, stdout="Coverage: 50%", stderr="fail")),
         ):
-            assert quality_gate.check_impacted() == 1
+            assert quality_gate.check_impacted(_changed()) == 1
         err = capsys.readouterr().err
         assert "changed lines <100% covered" in err
         # review-fix S5: failure points at a reseed when the baseline may be stale.
@@ -2165,15 +1684,13 @@ class TestCheckImpacted:
 
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
-            _patch_early_exit(),
-            patch.object(quality_gate, "_resolve_diff_base", return_value="origin/main"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
             patch.object(quality_gate, "COVERAGE_XML", xml),
             patch.object(quality_gate, "_build_testmon_cmd", return_value=["pytest"]),
             patch.object(quality_gate, "_stream_pytest", side_effect=_emit_xml),
             patch.object(quality_gate, "_run", return_value=_cp(124, stderr="timed out after 60.0s")),
         ):
-            assert quality_gate.check_impacted() == 1
+            assert quality_gate.check_impacted(_changed()) == 1
         err = capsys.readouterr().err
         assert "diff-cover timed out" in err
         assert "changed lines <100%" not in err
@@ -2183,15 +1700,13 @@ class TestCheckImpacted:
         missing = tmp_path / "coverage.xml"  # never created
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
-            _patch_early_exit(),
-            patch.object(quality_gate, "_resolve_diff_base", return_value="origin/main"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
             patch.object(quality_gate, "COVERAGE_XML", missing),
             patch.object(quality_gate, "_build_testmon_cmd", return_value=["pytest"]),
             patch.object(quality_gate, "_stream_pytest", return_value={"name": "pytest", "passed": True}),
             patch.object(quality_gate, "_run") as mock_run,
         ):
-            assert quality_gate.check_impacted() == 1
+            assert quality_gate.check_impacted(_changed()) == 1
         mock_run.assert_not_called()  # diff-cover never runs without a coverage report
 
     def test_pass_returns_0(self, tmp_path: Path) -> None:
@@ -2203,15 +1718,13 @@ class TestCheckImpacted:
 
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
-            _patch_early_exit(),
-            patch.object(quality_gate, "_resolve_diff_base", return_value="origin/main"),
             patch.object(quality_gate, "_ensure_testmon_db_safe") as mock_safe,
             patch.object(quality_gate, "COVERAGE_XML", xml),
             patch.object(quality_gate, "_build_testmon_cmd", return_value=["pytest"]),
             patch.object(quality_gate, "_stream_pytest", side_effect=_emit_xml),
             patch.object(quality_gate, "_run", return_value=_cp(0, stdout="Coverage: 100%")) as mock_run,
         ):
-            assert quality_gate.check_impacted() == 0
+            assert quality_gate.check_impacted(_changed()) == 0
         mock_safe.assert_called_once()
         dc_cmd = mock_run.call_args.args[0]
         assert "--compare-branch=origin/main" in dc_cmd
@@ -2229,8 +1742,6 @@ class TestCheckImpacted:
         xml.write_text("<coverage>STALE from a previous run</coverage>")
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
-            _patch_early_exit(),
-            patch.object(quality_gate, "_resolve_diff_base", return_value="origin/main"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
             patch.object(quality_gate, "COVERAGE_XML", xml),
             patch.object(quality_gate, "_build_testmon_cmd", return_value=["pytest"]),
@@ -2238,7 +1749,7 @@ class TestCheckImpacted:
             patch.object(quality_gate, "_stream_pytest", return_value={"name": "pytest", "passed": True}),
             patch.object(quality_gate, "_run") as mock_run,
         ):
-            assert quality_gate.check_impacted() == 1
+            assert quality_gate.check_impacted(_changed()) == 1
         assert not xml.exists(), "the stale coverage.xml must have been cleared before the run"
         mock_run.assert_not_called()  # diff-cover never scores against a stale report
 
@@ -2254,8 +1765,6 @@ class TestCheckImpacted:
 
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
-            _patch_early_exit(),
-            patch.object(quality_gate, "_resolve_diff_base", return_value="origin/main"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
             patch.object(quality_gate, "TESTMON_DATA", absent_db),
             patch.object(quality_gate, "COVERAGE_XML", xml),
@@ -2264,7 +1773,7 @@ class TestCheckImpacted:
             patch.object(quality_gate, "_stream_pytest", side_effect=_emit_xml),
             patch.object(quality_gate, "_run", return_value=_cp(0, stdout="Coverage: 100%")),
         ):
-            assert quality_gate.check_impacted() == 0
+            assert quality_gate.check_impacted(_changed()) == 0
         mock_reset.assert_called_once()
 
     def test_existing_baseline_keeps_accumulated_coverage(self, tmp_path: Path) -> None:
@@ -2281,8 +1790,6 @@ class TestCheckImpacted:
 
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
-            _patch_early_exit(),
-            patch.object(quality_gate, "_resolve_diff_base", return_value="origin/main"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
             patch.object(quality_gate, "TESTMON_DATA", present_db),
             patch.object(quality_gate, "COVERAGE_XML", xml),
@@ -2291,7 +1798,7 @@ class TestCheckImpacted:
             patch.object(quality_gate, "_stream_pytest", side_effect=_emit_xml),
             patch.object(quality_gate, "_run", return_value=_cp(0, stdout="Coverage: 100%")),
         ):
-            assert quality_gate.check_impacted() == 0
+            assert quality_gate.check_impacted(_changed()) == 0
         mock_reset.assert_not_called()
 
 
@@ -2325,32 +1832,30 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
-            _patch_early_exit(["docs/workflow/project-rules.md", "CLAUDE.md"]),
-            patch.object(quality_gate, "_resolve_diff_base") as mock_base,
+            patch.object(
+                quality_gate, "_run_impacted_pass", return_value=(quality_gate._IMPACTED_PASS, True)
+            ) as mock_pass,
             patch.object(quality_gate, "_stream_pytest") as mock_stream,
             patch.object(quality_gate, "_run") as mock_run,
         ):
-            assert quality_gate.check_impacted() == 0
-        mock_base.assert_not_called()  # no base resolve → no git fetch
+            assert quality_gate.check_impacted(_changed(["docs/workflow/project-rules.md", "CLAUDE.md"])) == 0
+        mock_pass.assert_not_called()  # no pass
         mock_stream.assert_not_called()  # no pytest
         mock_run.assert_not_called()  # no diff-cover, no git at all
         err = capsys.readouterr().err
         assert "no Python files changed" in err, err
 
-    def test_no_git_fetch_argv_on_the_exit_path(self) -> None:
-        """AC3: assert on the argv, not just on `_resolve_diff_base` — the
-        fetch must be unreachable however it is spelled."""
+    def test_no_command_on_the_exit_path(self) -> None:
+        """AC3: the exit spawns nothing, git included."""
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
-            _patch_early_exit(["docs/a.md"]),
             patch.object(quality_gate, "_run", return_value=_cp(0)) as mock_run,
             patch.object(quality_gate, "_stream_pytest"),
         ):
-            assert quality_gate.check_impacted() == 0
-        argvs = [c.args[0] for c in mock_run.call_args_list]
-        assert not any(a[:2] == ["git", "fetch"] for a in argvs), argvs
+            assert quality_gate.check_impacted(_changed(["docs/a.md"])) == 0
+        mock_run.assert_not_called()
 
     def test_empty_change_set_also_exits(self) -> None:
         """Nothing changed at all → diff-cover has nothing to score → vacuous."""
@@ -2358,11 +1863,12 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
-            _patch_early_exit([]),
-            patch.object(quality_gate, "_resolve_diff_base") as mock_base,
+            patch.object(
+                quality_gate, "_run_impacted_pass", return_value=(quality_gate._IMPACTED_PASS, True)
+            ) as mock_pass,
         ):
-            assert quality_gate.check_impacted() == 0
-        mock_base.assert_not_called()
+            assert quality_gate.check_impacted(_changed([])) == 0
+        mock_pass.assert_not_called()
 
     def test_unknown_paths_do_not_exit(self) -> None:
         """`None` (a git failure) must fall through to the full pipeline."""
@@ -2370,11 +1876,12 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
-            _patch_early_exit(None),
-            patch.object(quality_gate, "_resolve_diff_base", return_value=None) as mock_base,
+            patch.object(
+                quality_gate, "_run_impacted_pass", return_value=(quality_gate._IMPACTED_PASS, True)
+            ) as mock_pass,
         ):
-            assert quality_gate.check_impacted() == 0
-        mock_base.assert_called_once()  # past the early exit: the diff base was asked for
+            assert quality_gate.check_impacted(_changed(None)) == 0
+        mock_pass.assert_called_once()  # past the early exit
 
     @pytest.mark.parametrize("sidecar", ["-wal", "-shm"], ids=["wal", "shm"])
     def test_sidecars_alongside_the_primary_are_not_warm(self, tmp_path: Path, sidecar: str) -> None:
@@ -2417,11 +1924,12 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
             patch.object(quality_gate, "TESTMON_DATA", db),
-            _patch_early_exit(["docs/a.md"]),
-            patch.object(quality_gate, "_resolve_diff_base", return_value=None) as mock_base,
+            patch.object(
+                quality_gate, "_run_impacted_pass", return_value=(quality_gate._IMPACTED_PASS, True)
+            ) as mock_pass,
         ):
-            assert quality_gate.check_impacted() == 0
-        mock_base.assert_called_once()  # past the early exit: the diff base was asked for
+            assert quality_gate.check_impacted(_changed(["docs/a.md"])) == 0
+        mock_pass.assert_called_once()  # past the early exit
 
     def test_primary_alone_still_early_exits(self, tmp_path: Path) -> None:
         """Negative half: no sidecars → warm → the fast path survives."""
@@ -2432,11 +1940,12 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
             patch.object(quality_gate, "TESTMON_DATA", db),
-            _patch_early_exit(["docs/a.md"]),
-            patch.object(quality_gate, "_resolve_diff_base") as mock_base,
+            patch.object(
+                quality_gate, "_run_impacted_pass", return_value=(quality_gate._IMPACTED_PASS, True)
+            ) as mock_pass,
         ):
-            assert quality_gate.check_impacted() == 0
-        mock_base.assert_not_called()
+            assert quality_gate.check_impacted(_changed(["docs/a.md"])) == 0
+        mock_pass.assert_not_called()
 
     def test_cold_baseline_does_not_early_exit(self, tmp_path: Path) -> None:
         """A COLD `.testmondata` makes the exit a VERDICT change, not a cost shift.
@@ -2460,11 +1969,12 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
             patch.object(quality_gate, "TESTMON_DATA", absent),
-            _patch_early_exit(["docs/a.md"]),
-            patch.object(quality_gate, "_resolve_diff_base", return_value=None) as mock_base,
+            patch.object(
+                quality_gate, "_run_impacted_pass", return_value=(quality_gate._IMPACTED_PASS, True)
+            ) as mock_pass,
         ):
-            assert quality_gate.check_impacted() == 0
-        mock_base.assert_called_once()  # past the early exit: the diff base was asked for
+            assert quality_gate.check_impacted(_changed(["docs/a.md"])) == 0
+        mock_pass.assert_called_once()  # past the early exit
 
     def test_empty_baseline_does_not_early_exit(self, tmp_path: Path) -> None:
         """A present-but-zero-length `.testmondata` is equally cold."""
@@ -2475,11 +1985,12 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
             patch.object(quality_gate, "TESTMON_DATA", empty),
-            _patch_early_exit(["docs/a.md"]),
-            patch.object(quality_gate, "_resolve_diff_base", return_value=None) as mock_base,
+            patch.object(
+                quality_gate, "_run_impacted_pass", return_value=(quality_gate._IMPACTED_PASS, True)
+            ) as mock_pass,
         ):
-            assert quality_gate.check_impacted() == 0
-        mock_base.assert_called_once()  # past the early exit: the diff base was asked for
+            assert quality_gate.check_impacted(_changed(["docs/a.md"])) == 0
+        mock_pass.assert_called_once()  # past the early exit
 
     def test_corrupt_baseline_purged_by_hygiene_does_not_early_exit(self, tmp_path: Path) -> None:
         """The warm probe must be read AFTER hygiene.
@@ -2496,11 +2007,12 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
             patch.object(quality_gate, "COVERAGE_DATA", tmp_path / ".coverage"),
             patch.object(quality_gate, "TESTMON_DATA", db),
-            _patch_early_exit(["docs/a.md"]),
-            patch.object(quality_gate, "_resolve_diff_base", return_value=None) as mock_base,
+            patch.object(
+                quality_gate, "_run_impacted_pass", return_value=(quality_gate._IMPACTED_PASS, True)
+            ) as mock_pass,
         ):
-            assert quality_gate.check_impacted() == 0
-        mock_base.assert_called_once()  # past the early exit: the diff base was asked for
+            assert quality_gate.check_impacted(_changed(["docs/a.md"])) == 0
+        mock_pass.assert_called_once()  # past the early exit
         assert not db.exists(), "the corrupt baseline must have been purged"
 
     def test_a_baseline_with_harness_rows_only_does_not_early_exit(self, tmp_path: Path) -> None:
@@ -2511,11 +2023,12 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
             patch.object(quality_gate, "TESTMON_DATA", db),
-            _patch_early_exit(["docs/a.md"]),
-            patch.object(quality_gate, "_resolve_diff_base", return_value=None) as mock_base,
+            patch.object(
+                quality_gate, "_run_impacted_pass", return_value=(quality_gate._IMPACTED_PASS, True)
+            ) as mock_pass,
         ):
-            assert quality_gate.check_impacted() == 0
-        mock_base.assert_called_once()
+            assert quality_gate.check_impacted(_changed(["docs/a.md"])) == 0
+        mock_pass.assert_called_once()
 
     def test_warm_baseline_still_early_exits(self, tmp_path: Path) -> None:
         """The negative half: the fast path must NOT be silently disabled."""
@@ -2526,12 +2039,13 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
             patch.object(quality_gate, "TESTMON_DATA", warm),
-            _patch_early_exit(["docs/a.md"]),
-            patch.object(quality_gate, "_resolve_diff_base") as mock_base,
+            patch.object(
+                quality_gate, "_run_impacted_pass", return_value=(quality_gate._IMPACTED_PASS, True)
+            ) as mock_pass,
             patch.object(quality_gate, "_stream_pytest") as mock_stream,
         ):
-            assert quality_gate.check_impacted() == 0
-        mock_base.assert_not_called()
+            assert quality_gate.check_impacted(_changed(["docs/a.md"])) == 0
+        mock_pass.assert_not_called()
         mock_stream.assert_not_called()
 
     def test_vanished_baseline_does_not_early_exit(self) -> None:
@@ -2543,11 +2057,12 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
             patch.object(quality_gate, "TESTMON_DATA", fake_db),
-            _patch_early_exit(["docs/a.md"]),
-            patch.object(quality_gate, "_resolve_diff_base", return_value=None) as mock_base,
+            patch.object(
+                quality_gate, "_run_impacted_pass", return_value=(quality_gate._IMPACTED_PASS, True)
+            ) as mock_pass,
         ):
-            assert quality_gate.check_impacted() == 0
-        mock_base.assert_called_once()  # past the early exit: the diff base was asked for
+            assert quality_gate.check_impacted(_changed(["docs/a.md"])) == 0
+        mock_pass.assert_called_once()  # past the early exit
 
     def test_hygiene_runs_before_the_seam(self, tmp_path: Path) -> None:
         """AC3: `_clean_orphan_cov_shards` must be hoisted ABOVE the seam — the
@@ -2564,12 +2079,12 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate, "TESTMON_DATA", warm),
             patch.object(quality_gate, "_clean_orphan_cov_shards") as mock_clean,
             patch.object(quality_gate, "_ensure_testmon_db_safe") as mock_safe,
-            patch.object(change_set, "paths", return_value=["docs/a.md"]) as mock_seam,
+            patch.object(quality_gate, "_check_impacted_tail", return_value=0) as mock_seam,
         ):
             manager.attach_mock(mock_clean, "clean")
             manager.attach_mock(mock_safe, "safe")
             manager.attach_mock(mock_seam, "seam")
-            assert quality_gate.check_impacted() == 0
+            assert quality_gate.check_impacted(_changed(["docs/a.md"])) == 0
         # DB hygiene is hoisted above the seam too: the exit returns before
         # `_run_impacted_pass`, so otherwise a corrupt `.testmondata` is NEVER
         # purged and a developer on a doc-only stretch keeps returning 0 in
@@ -2595,8 +2110,6 @@ class TestImpactedNonPyEarlyExit:
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
-            _patch_early_exit(["docs/a.md", "custom_components/quiet_solar/home_model/load.py"]),
-            patch.object(quality_gate, "_resolve_diff_base", return_value="origin/main"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
             patch.object(quality_gate, "TESTMON_DATA", tmp_path / ".testmondata"),
             patch.object(quality_gate, "_reset_coverage_data"),
@@ -2605,37 +2118,20 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate.subprocess, "Popen", fake),
             patch.object(quality_gate, "_run", return_value=_cp(0, stdout="100%")),
         ):
-            assert quality_gate.check_impacted() == 0
+            assert (
+                quality_gate.check_impacted(_changed(["docs/a.md", "custom_components/quiet_solar/home_model/load.py"]))
+                == 0
+            )
         assert len(fake.calls) == 1, f"expected exactly the testmon pass, got {fake.calls!r}"
         assert not any("--collect-only" in c for c in fake.calls), fake.calls
 
 
-class TestImpactedCheapChecks:
-    """QS-371: `--impacted` runs the CI-mirrored cheap checks.
-
-    CI's "Ruff Lint & Format" / mypy / translations steps run on every PR, but
-    `--impacted` short-circuited before the full gate's cheap-gate block — a
-    green pre-commit gate did not predict a green CI (QS-349 round 9). The
-    step now runs on change sets that can move those verdicts. QS-569: a
-    failed cheap check stops the run before any test.
-    """
+class TestCheck:
+    """`--check`: the CI-mirrored checks that run no test, on the change sets that can move their verdict (QS-371), or
+    all of them when the change set is unknown."""
 
     TOOLS = ["ruff_format", "ruff_lint", "mypy"]
     ALL = ["ruff_format", "ruff_lint", "mypy", "translations"]
-
-    @pytest.fixture(autouse=True)
-    def _testmon_db_present(self, tmp_path_factory: pytest.TempPathFactory):
-        """Same isolation as `TestCheckImpacted`'s fixture: a present (warm)
-        `.testmondata` and a tmp `COVERAGE_DATA`, so no test touches the
-        repo's real testmon DB or `.coverage.*` shards."""
-        root = tmp_path_factory.mktemp("tmdb")
-        db = root / ".testmondata"
-        _testmon_db(db)
-        with (
-            patch.object(quality_gate, "TESTMON_DATA", db),
-            patch.object(quality_gate, "COVERAGE_DATA", root / ".coverage"),
-        ):
-            yield
 
     @staticmethod
     def _res(name: str, passed: bool = True, detail: str = "", stderr: str = "") -> dict:
@@ -2660,21 +2156,6 @@ class TestImpactedCheapChecks:
                 else:
                     mocks[name] = stack.enter_context(patch.object(quality_gate, attr, return_value=value))
             yield mocks
-
-    @staticmethod
-    def _seams(**overrides: Any) -> contextlib.ExitStack:
-        """The `check_impacted` seam pattern of `TestCheckImpacted`."""
-        stack = contextlib.ExitStack()
-        stack.enter_context(patch.object(quality_gate, "_impacted_tooling_available", return_value=True))
-        stack.enter_context(patch.object(quality_gate, "_clean_orphan_cov_shards"))
-        stack.enter_context(patch.object(quality_gate, "_ensure_testmon_db_safe"))
-        for name, value in overrides.items():
-            # The change set is the harness's (QS-580): `_change_set` names `change_set.paths`.
-            if name == "_change_set":
-                stack.enter_context(patch.object(change_set, "paths", value))
-            else:
-                stack.enter_context(patch.object(quality_gate, name, value))
-        return stack
 
     # --- D3: the trigger ---
 
@@ -2737,7 +2218,6 @@ class TestImpactedCheapChecks:
             (["utils/x.py"], []),
             (["custom_components/quiet_solar/ui/resources/x.js"], []),
             ([], []),
-            (None, ALL),
             (
                 ["custom_components/quiet_solar/strings.json", "custom_components/quiet_solar/const.py"],
                 ALL,
@@ -2793,13 +2273,12 @@ class TestImpactedCheapChecks:
             "root-dir-py",
             "ui-asset",
             "empty",
-            "unknown-fails-closed",
             "py-and-strings-ordered",
         ],
     )
-    def test_trigger_table(self, paths: list[str] | None, expected: list[str]) -> None:
+    def test_trigger_table(self, paths: list[str], expected: list[str]) -> None:
         """AC6 / AC7 / AC8."""
-        assert quality_gate._impacted_cheap_gate_names(paths) == expected
+        assert quality_gate._cheap_gate_names(paths) == expected
 
     def test_top_dirs_follow_lint_targets(self) -> None:
         """QS-483 D6: the trigger's top-level directories are derived from
@@ -2836,13 +2315,13 @@ class TestImpactedCheapChecks:
     ) -> None:
         """AC6: never reaches the executor (`max_workers=0` would raise)."""
         with patch.object(quality_gate, "_run_cheap_gates_parallel") as mock_par:
-            assert _REAL_IMPACTED_CHEAP_CHECKS(paths) == []
+            assert quality_gate._cheap_checks(paths) == []
         mock_par.assert_not_called()
         assert "[cheap-checks] SKIP (" in capsys.readouterr().err
 
     def test_only_selected_gates_run(self, capsys: pytest.CaptureFixture[str]) -> None:
         with self._checks() as mocks:
-            assert _REAL_IMPACTED_CHEAP_CHECKS(["pyproject.toml"]) == []
+            assert quality_gate._cheap_checks(["pyproject.toml"]) == []
         mocks["ruff_format"].assert_called_once_with()
         mocks["ruff_lint"].assert_called_once_with()
         mocks["mypy"].assert_called_once_with()
@@ -2851,7 +2330,7 @@ class TestImpactedCheapChecks:
 
     def test_translations_only_change_set(self) -> None:
         with self._checks() as mocks:
-            assert _REAL_IMPACTED_CHEAP_CHECKS(["custom_components/quiet_solar/strings.json"]) == []
+            assert quality_gate._cheap_checks(["custom_components/quiet_solar/strings.json"]) == []
         mocks["translations"].assert_called_once_with()
         for name in self.TOOLS:
             mocks[name].assert_not_called()
@@ -2861,7 +2340,7 @@ class TestImpactedCheapChecks:
         the gate prefix; the reproduce/fix command follows."""
         bad = self._res("ruff_format", False, detail="Would reformat: a.py\nWould reformat: b.py", stderr="warn: x")
         with self._checks(ruff_format=bad):
-            assert _REAL_IMPACTED_CHEAP_CHECKS(["pyproject.toml"]) == ["ruff_format"]
+            assert quality_gate._cheap_checks(["pyproject.toml"]) == ["ruff_format"]
         err = capsys.readouterr().err
         assert "[ruff_format] Would reformat: a.py" in err
         assert "[ruff_format] Would reformat: b.py" in err
@@ -2877,7 +2356,7 @@ class TestImpactedCheapChecks:
         still prints a reason."""
         bad = self._res("mypy", False, detail="", stderr="pyproject.toml: invalid")
         with self._checks(mypy=bad):
-            assert _REAL_IMPACTED_CHEAP_CHECKS(["pyproject.toml"]) == ["mypy"]
+            assert quality_gate._cheap_checks(["pyproject.toml"]) == ["mypy"]
         err = capsys.readouterr().err
         assert "[mypy] pyproject.toml: invalid" in err
         assert (
@@ -2887,7 +2366,7 @@ class TestImpactedCheapChecks:
 
     def test_synthesized_exception_prints_its_stderr(self, capsys: pytest.CaptureFixture[str]) -> None:
         with self._checks(ruff_lint=RuntimeError("boom")):
-            assert _REAL_IMPACTED_CHEAP_CHECKS(["pyproject.toml"]) == ["ruff_lint"]
+            assert quality_gate._cheap_checks(["pyproject.toml"]) == ["ruff_lint"]
         err = capsys.readouterr().err
         assert "[ruff_lint] <exception>: boom" in err
         assert (
@@ -2898,7 +2377,7 @@ class TestImpactedCheapChecks:
     def test_translations_failure_prints_detail_and_no_hint(self, capsys: pytest.CaptureFixture[str]) -> None:
         bad = {"name": "translations", "passed": False, "detail": "en.json was outdated"}
         with self._checks(translations=bad):
-            assert _REAL_IMPACTED_CHEAP_CHECKS(["custom_components/quiet_solar/strings.json"]) == ["translations"]
+            assert quality_gate._cheap_checks(["custom_components/quiet_solar/strings.json"]) == ["translations"]
         err_lines = [ln for ln in capsys.readouterr().err.splitlines() if ln.startswith("[translations]")]
         assert err_lines == ["[translations] en.json was outdated"], err_lines
 
@@ -2911,7 +2390,7 @@ class TestImpactedCheapChecks:
             self._res("ruff_format", False, detail="f"),
         ]
         with patch.object(quality_gate, "_run_cheap_gates_parallel", return_value=unordered):
-            assert _REAL_IMPACTED_CHEAP_CHECKS(None) == ["ruff_format", "mypy", "translations"]
+            assert quality_gate._cheap_checks(["x.py"]) == ["ruff_format", "mypy", "translations"]
         assert "[cheap-checks] FAIL (ruff_format, mypy, translations)" in capsys.readouterr().err
 
     # --- D1b: failure dicts carry stderr; generator failure FAILs ---
@@ -2993,13 +2472,7 @@ class TestImpactedCheapChecks:
         # QS-371 (R3): pin the emitted status line (via `_emit`, to stderr).
         assert "[translations] FAIL (no generate script)" in capsys.readouterr().err
 
-    # --- D4: wiring into check_impacted ---
-
-    _STOP_PATHS = [
-        "custom_components/quiet_solar/const.py",
-        "custom_components/quiet_solar/strings.json",
-        "SPHarness/scripts/utils.py",
-    ]
+    # --- `check` itself ---
 
     @pytest.mark.parametrize(
         ("failing", "expected", "hints"),
@@ -3012,161 +2485,155 @@ class TestImpactedCheapChecks:
         ],
         ids=["format", "lint", "mypy", "translations", "two-ordered"],
     )
-    def test_a_cheap_failure_stops_before_any_test(
-        self,
-        failing: list[str],
-        expected: str,
-        hints: list[str],
-        capsys: pytest.CaptureFixture[str],
+    def test_a_failure_on_known_paths(
+        self, failing: list[str], expected: str, hints: list[str], capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """QS-569 AC-1: exit 1, no extra test, no tail, no harness run; the verdict is the LAST line of the
-        output."""
+        """Exit 1, each failing check's output, then the verdict on the LAST line."""
+        paths = ["custom_components/quiet_solar/const.py", "custom_components/quiet_solar/strings.json"]
         bad = {name: self._res(name, False, detail=f"{name} line 1\n{name} line 2") for name in failing}
-        never = MagicMock(side_effect=AssertionError("no test may run after a failed cheap check"))
-        with (
-            self._seams(
-                _impacted_cheap_checks=_REAL_IMPACTED_CHEAP_CHECKS,
-                _impacted_extra_tests=never,
-                _check_impacted_tail=never,
-                _impacted_harness=never,
-                _change_set=MagicMock(return_value=self._STOP_PATHS),
-            ),
-            self._checks(**bad),
-        ):
-            assert quality_gate.check_impacted() == 1
-        never.assert_not_called()
+        with self._checks(**bad), patch.object(quality_gate, "_run", return_value=_cp(0)):
+            assert quality_gate.check(paths) == 1
         err = capsys.readouterr().err
         for name in bad:
             assert f"[{name}] {name} line 1" in err
             assert f"[{name}] {name} line 2" in err
         for hint in hints:
             assert hint in err
-        assert err.splitlines()[-1] == f"[impacted] FAIL (checks failed: {expected}; tests not run)"
+        assert err.splitlines()[-1] == f"[cheap-checks] FAIL ({expected})"
 
-    def test_step_receives_the_early_exit_paths(self) -> None:
-        tail = MagicMock(return_value=0)
-        with self._seams(
-            _change_set=MagicMock(return_value=["pyproject.toml"]),
-            _check_impacted_tail=tail,
-        ):
-            assert quality_gate.check_impacted() == 0
-        quality_gate._impacted_cheap_checks.assert_called_once_with(["pyproject.toml"])
-        tail.assert_called_once_with(early_exit_paths=["pyproject.toml"], was_incremental=True)
+    def test_known_paths_run_what_they_call_for(self) -> None:
+        with self._checks() as mocks, patch.object(quality_gate, "_step", side_effect=AssertionError("captured")):
+            assert quality_gate.check(["pyproject.toml"]) == 0
+            assert quality_gate.check([]) == 0
+        assert [name for name, mock in mocks.items() if mock.called] == self.TOOLS
 
-    def test_the_lane_check_and_doc_drift_are_not_the_gates(self) -> None:
-        """QS-580 D1: `verify.py --commit` runs them before this run; `--impacted` reads no label."""
+    @staticmethod
+    def _unknown(**codes: int) -> tuple[int, list[str]]:
+        """`check(None)`, each job exiting with its code; what ran."""
+        ran: list[str] = []
+
+        def job(name: str) -> Any:
+            def run() -> int:
+                ran.append(name)
+                return codes.get(name, 0)
+
+            return run
+
         with (
-            self._seams(
-                _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
-                _check_impacted_tail=MagicMock(return_value=0),
-            ),
-            patch.object(change_set, "task_issue", side_effect=AssertionError("no issue resolved")),
-            patch.object(change_set, "issue_labels", side_effect=AssertionError("no label read")),
+            patch.object(quality_gate, "ci_lint", job("lint")),
+            patch.object(quality_gate, "ci_typecheck", job("typecheck")),
+            patch.object(quality_gate, "ci_translations", job("translations")),
+            patch.object(quality_gate, "_run", return_value=_cp(0)),
         ):
-            assert quality_gate.check_impacted() == 0
-        assert not hasattr(quality_gate, "_impacted_doc_drift")
-        assert not hasattr(quality_gate, "lane_check")
+            return quality_gate.check(None), ran
 
-    @pytest.mark.parametrize("tail_rc", [0, 1, 4])
-    @pytest.mark.parametrize("extra", [["extra_tests"], []], ids=["extra-fail", "extra-pass"])
-    def test_verdict_matrix(self, tail_rc: int, extra: list[str], capsys: pytest.CaptureFixture[str]) -> None:
-        """AC4, QS-569 AC-2: an extra-tests failure turns a 0 into 1, never masks a non-zero code."""
-        with self._seams(
-            _impacted_extra_tests=MagicMock(return_value=extra),
-            _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
-            _check_impacted_tail=MagicMock(return_value=tail_rc),
-        ):
-            rc = quality_gate.check_impacted()
-        err = capsys.readouterr().err
-        if not extra:
-            assert rc == tail_rc
-            assert "[impacted] FAIL (checks" not in err
-            assert "note: checks also failed" not in err
-        elif tail_rc == 0:
-            assert rc == 1
-            assert err.splitlines()[-1] == "[impacted] FAIL (checks failed: extra_tests)"
-        else:
-            assert rc == tail_rc
-            assert err.splitlines()[-1] == "[impacted] note: checks also failed: extra_tests"
+    def test_unknown_paths_run_everything_whole(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """What CI's jobs run, their output not cut (QS-616 D18); one failure does not stop the next."""
+        assert self._unknown() == (0, ["lint", "typecheck", "translations"])
+        assert capsys.readouterr().out == "All checks passed.\n"
+        assert self._unknown(lint=5, translations=1) == (1, ["lint", "typecheck", "translations"])
+        assert capsys.readouterr().out == "FAILED checks: lint, translations\n"
 
-    def _through_real_tail(self, **overrides: Any) -> int:
-        with self._seams(_impacted_extra_tests=MagicMock(return_value=["extra_tests"]), **overrides):
-            return quality_gate.check_impacted()
-
-    def test_real_tail_early_exit_becomes_1(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """AC4 end-to-end: the non-`.py` early exit prints its PASS lines, yet
-        the run exits 1 and ends on the extra tests' verdict."""
-        rc = self._through_real_tail(
-            _change_set=MagicMock(return_value=["pyproject.toml"]),
-            _resolve_diff_base=MagicMock(side_effect=AssertionError("early exit expected")),
-        )
-        assert rc == 1
-        err = capsys.readouterr().err
-        assert "no Python files changed" in err
-        assert err.splitlines()[-1] == "[impacted] FAIL (checks failed: extra_tests)"
-
-    def test_real_tail_no_base_becomes_1(self) -> None:
-        rc = self._through_real_tail(
-            _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
-            _resolve_diff_base=MagicMock(return_value=None),
-        )
-        assert rc == 1
-
-    def test_real_tail_pass_becomes_1(self) -> None:
-        run_pass = MagicMock(return_value=(quality_gate._IMPACTED_PASS, False))
-        rc = self._through_real_tail(
-            _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
-            _resolve_diff_base=MagicMock(return_value="origin/main"),
-            _run_impacted_pass=run_pass,
-        )
-        assert rc == 1
-        run_pass.assert_called_once_with("origin/main")
-
-    def test_real_tail_self_heal_retry_pass_becomes_1(self) -> None:
-        run_pass = MagicMock(
-            side_effect=[
-                (quality_gate._IMPACTED_CHANGED_LINES_UNCOVERED, False),
-                (quality_gate._IMPACTED_PASS, True),
-            ]
-        )
-        rebuild = MagicMock()
-        rc = self._through_real_tail(
-            _change_set=MagicMock(return_value=_DEFAULT_EARLY_EXIT_PATHS),
-            _resolve_diff_base=MagicMock(return_value="origin/main"),
-            _run_impacted_pass=run_pass,
-            _rebuild_testmon_baseline=rebuild,
-        )
-        assert rc == 1
-        assert run_pass.call_count == 2
-        rebuild.assert_called_once_with()
-
-    @pytest.mark.parametrize("mypy_passes", [False, True], ids=["mypy-fails", "all-pass"])
-    def test_config_only_change_set_is_checked(self, mypy_passes: bool, capsys: pytest.CaptureFixture[str]) -> None:
-        """AC5: `pyproject.toml` only, warm baseline — the tool gates run
-        BEFORE the non-`.py` early exit, and a failure stops the run before it (QS-569 AC-1)."""
-        mypy = self._res("mypy", mypy_passes, detail="" if mypy_passes else "error: x")
+    @pytest.mark.parametrize("paths", [None, ["pyproject.toml"]])
+    def test_a_missing_tool_is_exit_2(self, paths: list[str] | None, capsys: pytest.CaptureFixture[str]) -> None:
         with (
-            self._seams(
-                _impacted_cheap_checks=_REAL_IMPACTED_CHEAP_CHECKS,
-                _change_set=MagicMock(return_value=["pyproject.toml"]),
-                _testmon_baseline_warm=MagicMock(return_value=True),
-                _resolve_diff_base=MagicMock(side_effect=AssertionError("early exit expected")),
-            ),
-            self._checks(mypy=mypy) as mocks,
+            patch.object(quality_gate, "VENV_PYTHON", sys.executable),
+            patch.object(quality_gate, "_step", _Steps({"mypy": 1})),
         ):
-            rc = quality_gate.check_impacted()
-        for name in self.TOOLS:
-            mocks[name].assert_called_once()
-        mocks["translations"].assert_not_called()
-        err = capsys.readouterr().err
-        if mypy_passes:
-            assert rc == 0
-            assert "[cheap-checks] PASS" in err
-            assert "no Python files changed" in err
-        else:
-            assert rc == 1
-            assert "no Python files changed" not in err
-            assert err.splitlines()[-1] == "[impacted] FAIL (checks failed: mypy; tests not run)"
+            with self._checks(mypy=self._res("mypy", False)), patch.object(quality_gate, "_run", return_value=_cp(1)):
+                assert quality_gate.check(paths) == 2
+        assert "not all importable: ruff, mypy" in capsys.readouterr().err
+
+
+class TestChangeSet:
+    """`SPH_BASE` and `SPH_CHANGED_FILES`: read once, taken out of the environment, both or nothing (QS-616)."""
+
+    @staticmethod
+    def _hand(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, content: bytes) -> None:
+        listing = tmp_path / "changed"
+        listing.write_bytes(content)
+        monkeypatch.setenv("SPH_BASE", "abc123")
+        monkeypatch.setenv("SPH_CHANGED_FILES", str(listing))
+
+    @pytest.mark.parametrize(
+        ("content", "paths"),
+        [
+            (b"", []),
+            (b"a b.py\ndocs/x.md\n", ["a b.py", "docs/x.md"]),
+            ("é\u2028x.py\nform\x0cfeed.py\r\n".encode(), ["é\u2028x.py", "form\x0cfeed.py\r"]),
+        ],
+        ids=["nothing-changed", "two", "odd-characters"],
+    )
+    def test_what_it_holds(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, content: bytes, paths: list[str]
+    ) -> None:
+        self._hand(monkeypatch, tmp_path, content)
+        assert quality_gate._take_change_set() == ("abc123", paths)
+        assert "SPH_BASE" not in os.environ and "SPH_CHANGED_FILES" not in os.environ
+
+    @pytest.mark.parametrize("missing", ["SPH_BASE", "SPH_CHANGED_FILES"])
+    def test_one_without_the_other_says_nothing(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, missing: str
+    ) -> None:
+        self._hand(monkeypatch, tmp_path, b"a.py\n")
+        monkeypatch.delenv(missing)
+        assert quality_gate._take_change_set() == (None, None)
+        assert "SPH_BASE" not in os.environ and "SPH_CHANGED_FILES" not in os.environ
+
+    @pytest.mark.parametrize("content", [b"\xff\xfe\n", None], ids=["not-utf-8", "gone"])
+    def test_a_file_that_cannot_be_read_says_nothing(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        content: bytes | None,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        self._hand(monkeypatch, tmp_path, content or b"")
+        if content is None:
+            (tmp_path / "changed").unlink()
+        assert quality_gate._take_change_set() == (None, None)
+        assert "everything counts as changed" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("argv", ["--check", "--impacted"])
+    def test_the_cli_hands_it_over(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, argv: str) -> None:
+        self._hand(monkeypatch, tmp_path, b"a.py\n")
+        with (
+            patch("sys.argv", ["quality_gate.py", argv]),
+            patch.object(quality_gate, "check", return_value=1) as check,
+            patch.object(quality_gate, "check_impacted", return_value=1) as impacted,
+            pytest.raises(SystemExit) as exc,
+        ):
+            quality_gate.main()
+        assert exc.value.code == 1
+        assert (check.call_args_list, impacted.call_args_list) == (
+            ([((["a.py"],),)], []) if argv == "--check" else ([], [((("abc123", ["a.py"]),),)])
+        )
+
+    @pytest.mark.parametrize(
+        ("handed", "pr_base", "reachable", "expected", "asked"),
+        [
+            ("abc123", "trunk", True, "abc123", None),
+            (None, "", True, "origin/main", "origin/main"),
+            (None, "trunk", True, "origin/trunk", "origin/trunk"),
+            (None, "", False, None, "origin/main"),
+        ],
+        ids=["handed", "main", "ci-pr", "none"],
+    )
+    def test_the_base(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        handed: str | None,
+        pr_base: str,
+        reachable: bool,
+        expected: str | None,
+        asked: str | None,
+    ) -> None:
+        monkeypatch.setenv("GITHUB_BASE_REF", pr_base)
+        with patch.object(quality_gate, "_run", return_value=_cp(0 if reachable else 1)) as run:
+            assert quality_gate._diff_base(handed) == expected
+        assert [call.args[0] for call in run.call_args_list] == (
+            [["git", "merge-base", asked, "HEAD"]] if asked else []
+        )
 
 
 class TestTestmonSchemaVersion:
@@ -3290,15 +2757,13 @@ class TestCheckImpactedSelfHeal:
         mock_pass = MagicMock(side_effect=list(zip(verdicts, flags)))
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
-            _patch_early_exit(),
-            patch.object(quality_gate, "_resolve_diff_base", return_value="origin/main"),
             patch.object(quality_gate, "TESTMON_DATA", db),
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
             patch.object(quality_gate, "_rebuild_testmon_baseline") as mock_rebuild,
             patch.object(quality_gate, "_run_impacted_pass", mock_pass),
         ):
-            rc = quality_gate.check_impacted()
+            rc = quality_gate.check_impacted(_changed())
         return rc, mock_rebuild, mock_pass
 
     @staticmethod
@@ -3354,8 +2819,6 @@ class TestCheckImpactedSelfHeal:
         mock_pass = MagicMock(side_effect=[(self.CHANGED, False)])
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
-            _patch_early_exit(),
-            patch.object(quality_gate, "_resolve_diff_base", return_value="origin/main"),
             patch.object(quality_gate, "TESTMON_DATA", fake_db),
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
             # Hygiene is hoisted into `check_impacted`, so it is no longer
@@ -3366,7 +2829,7 @@ class TestCheckImpactedSelfHeal:
             patch.object(quality_gate, "_rebuild_testmon_baseline") as mock_rebuild,
             patch.object(quality_gate, "_run_impacted_pass", mock_pass),
         ):
-            assert quality_gate.check_impacted() == 1  # must not raise
+            assert quality_gate.check_impacted(_changed()) == 1  # must not raise
         # The warm probe is read TWICE now: once pre-hygiene (the QS-283
         # self-heal signal) and once post-hygiene (the early-exit gate). What
         # matters is that a vanishing baseline raises through neither.
@@ -3425,8 +2888,6 @@ class TestCheckImpactedSelfHeal:
 
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
-            _patch_early_exit(),
-            patch.object(quality_gate, "_resolve_diff_base", return_value="origin/main"),
             patch.object(quality_gate, "TESTMON_DATA", db),
             patch.object(quality_gate, "COVERAGE_DATA", tmp_path / ".coverage"),
             patch.object(quality_gate, "COVERAGE_XML", xml),
@@ -3437,7 +2898,7 @@ class TestCheckImpactedSelfHeal:
             patch.object(quality_gate, "_run", return_value=_cp(1, stdout="Coverage: 50%", stderr="gap")),
             patch.object(quality_gate, "_rebuild_testmon_baseline") as mock_rebuild,
         ):
-            assert quality_gate.check_impacted() == 1
+            assert quality_gate.check_impacted(_changed()) == 1
         assert not db.exists(), "the corrupt baseline must have been purged by hygiene"
         mock_rebuild.assert_not_called()
         assert mock_stream.call_count == 1, "exactly one pass — no wasted self-heal retry"
@@ -3472,8 +2933,6 @@ class TestCheckImpactedSelfHeal:
 
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
-            _patch_early_exit(),
-            patch.object(quality_gate, "_resolve_diff_base", return_value="origin/main"),
             patch.object(quality_gate, "TESTMON_DATA", db),
             patch.object(quality_gate, "COVERAGE_DATA", tmp_path / ".coverage"),
             patch.object(quality_gate, "COVERAGE_XML", xml),
@@ -3487,7 +2946,7 @@ class TestCheckImpactedSelfHeal:
             # Rebuild is a no-op (keeps db present) so the retry runs the real pass.
             patch.object(quality_gate, "_rebuild_testmon_baseline") as mock_rebuild,
         ):
-            assert quality_gate.check_impacted() == 1
+            assert quality_gate.check_impacted(_changed()) == 1
         mock_rebuild.assert_called_once()  # self-heal fired
         err = capsys.readouterr().err
         assert "rebuilding testmon baseline" in err
@@ -3509,8 +2968,6 @@ class TestSelfHealJournal:
         journal.parent.mkdir()
         with (
             patch.object(quality_gate, "_impacted_tooling_available", return_value=True),
-            _patch_early_exit(),
-            patch.object(quality_gate, "_resolve_diff_base", return_value="origin/main"),
             patch.object(quality_gate, "TESTMON_DATA", db),
             patch.object(quality_gate, "_clean_orphan_cov_shards"),
             patch.object(quality_gate, "_ensure_testmon_db_safe"),
@@ -3518,7 +2975,7 @@ class TestSelfHealJournal:
             patch.object(quality_gate, "_run_impacted_pass", side_effect=[(v, False) for v in verdicts]),
             patch.object(quality_gate, "_gate_journal", return_value=journal),
         ):
-            rc = quality_gate.check_impacted()
+            rc = quality_gate.check_impacted(_changed())
         lines = journal.read_text().splitlines() if journal.exists() else []
         return rc, [json.loads(line) for line in lines]
 
@@ -4356,7 +3813,7 @@ class TestBaselineCli:
         with (
             patch("sys.argv", ["quality_gate.py", "--adopt-testmon", str(source)]),
             patch.object(quality_gate, "adopt_testmon", return_value=code) as mock_adopt,
-            patch.object(quality_gate, "full_run") as mock_full,
+            patch.object(quality_gate, "full_suite") as mock_full,
             pytest.raises(SystemExit) as exc,
         ):
             quality_gate.main()
@@ -4396,12 +3853,7 @@ class TestBaselineCli:
 class TestImpactedCli:
     """`main()` wiring: short-circuit, exit-code passthrough, mutex."""
 
-    # review-fix NH3: this table covers the codes `check_impacted` itself
-    # returns (0/1/3/4). Exit code 2 (usage/mutex error) is raised by
-    # `parser.error` BEFORE `check_impacted` runs, so its dedicated rows
-    # live in `test_impacted_mutex_exits_2` and `test_seed_testmon_mutex_exits_2`
-    # — together they give the "dedicated test per exit-code row" guarantee.
-    @pytest.mark.parametrize("exit_code", [0, 1, 3, 4], ids=["pass", "fail", "tooling", "no-base"])
+    @pytest.mark.parametrize("exit_code", [0, 1, 2], ids=["pass", "fail", "tooling"])
     def test_impacted_exits_with_check_impacted_code(self, exit_code: int) -> None:
         with (
             patch("sys.argv", ["quality_gate.py", "--impacted"]),
@@ -4410,7 +3862,7 @@ class TestImpactedCli:
         ):
             quality_gate.main()
         assert exc.value.code == exit_code
-        mock_check.assert_called_once_with()
+        mock_check.assert_called_once_with((None, None))
 
     def test_impacted_mutex_exits_2(self, capsys: pytest.CaptureFixture[str]) -> None:
         with (
@@ -4419,7 +3871,7 @@ class TestImpactedCli:
         ):
             quality_gate.main()
         assert exc.value.code == 2
-        assert "you cannot combine --impacted with" in capsys.readouterr().err
+        assert "you cannot combine --quick with --impacted" in capsys.readouterr().err
 
     @pytest.mark.parametrize(
         "conflict",
@@ -4436,7 +3888,7 @@ class TestImpactedCli:
         ):
             quality_gate.main()
         assert exc.value.code == 2
-        assert "you cannot combine --seed-testmon with" in capsys.readouterr().err
+        assert f"you cannot combine {conflict[0]} with --seed-testmon" in capsys.readouterr().err
         # The conflicting request must NOT silently execute either mode.
         mock_seed.assert_not_called()
         mock_impacted.assert_not_called()
@@ -4446,7 +3898,7 @@ class TestImpactedCli:
         with (
             patch("sys.argv", ["quality_gate.py", "--seed-testmon"]),
             patch.object(quality_gate, "seed_testmon", return_value=seed_code) as mock_seed,
-            patch.object(quality_gate, "full_run") as mock_scope,
+            patch.object(quality_gate, "full_suite") as mock_scope,
             pytest.raises(SystemExit) as exc,
         ):
             quality_gate.main()
@@ -4654,7 +4106,7 @@ class TestSeedIntegrationRealTestmon:
         )
         # QS-590 AC-8: a harness test, which the seed leaves out; the root pytest.ini puts the data at the root.
         (repo / "pytest.ini").write_text("[pytest]\n")
-        (repo / "SPHarness" / "tests").mkdir()
+        (repo / "SPHarness" / "tests").mkdir(parents=True)
         (repo / "SPHarness" / "tests" / "test_h.py").write_text(
             "from pkg.calc import add\n\n\ndef test_h():\n    assert add(2, 2) == 4\n"
         )
@@ -4888,7 +4340,7 @@ class TestTestmonRelocationInvariant:
         )
 
 
-# --- The dumb path: `--ci <job>` and the no-argument full run ---
+# --- The dumb path: `--ci <job>`, `--test-all` ---
 
 
 class _Steps:
@@ -4976,8 +4428,10 @@ class TestCiJobs:
     def test_every_factory_python_file_is_a_lint_target(self) -> None:
         """QS-483 D7: no factory Python file escapes ruff and mypy, and every
         `LINT_TARGETS` entry names tracked Python files (a missing path, or a
-        directory with no `.py`, would make the tools fail)."""
-        # `-z`: a non-ASCII path is not C-quoted (and so not dropped by `classify`).
+        directory with no `.py`, would make the tools fail). Factory: every
+        Python file outside the product, its tests and `utils/` (a developer's
+        tools, linted nowhere), and these tests."""
+        # `-z`: a non-ASCII path is not C-quoted.
         out = subprocess.run(
             ["git", "ls-files", "-z", "--", "*.py", "*.pyi"],
             cwd=quality_gate.REPO_ROOT,
@@ -4987,7 +4441,8 @@ class TestCiJobs:
         ).stdout
         listed = [f for f in out.split("\0") if f]
         assert listed
-        unchecked = [f for f in listed if targets.classify(f) == "factory" and not quality_gate._in_lint_targets(f)]
+        factory = [f for f in listed if not f.startswith(("custom_components/", "tests/", "utils/"))]
+        unchecked = [f for f in [*factory, "tests/test_quality_gate.py"] if not quality_gate._in_lint_targets(f)]
         assert unchecked == []
         for entry in quality_gate.LINT_TARGETS:
             if entry.endswith("/"):
@@ -4995,7 +4450,7 @@ class TestCiJobs:
             else:
                 assert entry in listed, entry
 
-    def test_impacted_and_ci_run_the_same_lint_and_type_commands(self) -> None:
+    def test_check_and_ci_run_the_same_lint_and_type_commands(self) -> None:
         """One command per tool: what passes before the commit is what CI runs."""
         steps = _Steps()
         captured: list[list[str]] = []
@@ -5111,7 +4566,7 @@ class TestCiJobs:
             assert quality_gate.ci_aggregate(tmp_path) == 0
         assert steps.names == ["reconcile", "coverage combine", "coverage report"]
         reconcile = steps.cmd("reconcile")
-        assert reconcile[1] == str(quality_gate.HARNESS_DIR / "ci_reconcile_shards.py")
+        assert reconcile[1] == str(SCRIPTS_DIR / "ci_reconcile_shards.py")
         assert reconcile[2:] == [str(tmp_path), "--splits", str(quality_gate.CI_SPLITS)]
         assert steps.cmd("coverage combine")[1:] == ["-m", "coverage", "combine", str(tmp_path)]
         assert steps.cmd("coverage report")[1:] == ["-m", "coverage", "report", "--show-missing", "--fail-under=100"]
@@ -5149,45 +4604,18 @@ class TestCiJobs:
         assert ("en.json was outdated" in capsys.readouterr().out) is (not translations_pass)
 
 
-class TestFullRun:
-    def _run(self, **codes: int) -> tuple[int, list[str]]:
-        ran: list[str] = []
-
-        def check(name: str):  # type: ignore[no-untyped-def]
-            def _fn() -> int:
-                ran.append(name)
-                return codes.get(name, 0)
-
-            return _fn
-
+class TestTestAll:
+    @pytest.mark.parametrize(("importable", "code"), [(True, 1), (False, 2)], ids=["red", "missing-tool"])
+    def test_a_red_suite_says_how_to_rerun(
+        self, importable: bool, code: int, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Always 1, whatever pytest's own code; 2 when a tool is missing: nothing was tested."""
         with (
-            patch.object(quality_gate, "ci_lint", check("lint")),
-            patch.object(quality_gate, "ci_typecheck", check("typecheck")),
-            patch.object(quality_gate, "ci_translations", check("translations")),
-            patch.object(quality_gate, "full_suite", check("tests")),
-            patch.object(quality_gate, "harness_tests", check("harness")),
-            patch.object(change_set, "paths", side_effect=AssertionError("the full run reads no change set")),
-            patch.object(quality_gate, "_run", side_effect=AssertionError("the full run captures nothing")),
+            patch.object(quality_gate, "_step", _Steps({"tests": 5})),
+            patch.object(quality_gate, "_run", return_value=_cp(0 if importable else 1)),
         ):
-            return quality_gate.full_run(), ran
-
-    def test_everything_runs_and_passes(self, capsys: pytest.CaptureFixture[str]) -> None:
-        assert self._run() == (0, ["lint", "typecheck", "translations", "tests", "harness"])
-        assert "All quality gates passed." in capsys.readouterr().out
-
-    def test_a_failure_does_not_stop_the_later_checks(self, capsys: pytest.CaptureFixture[str]) -> None:
-        rc, ran = self._run(lint=1, tests=5, harness=1)
-        assert rc == 1
-        assert ran == ["lint", "typecheck", "translations", "tests", "harness"]
-        assert "FAILED gates: lint, tests, harness" in capsys.readouterr().out
-
-    def test_the_harness_alone_fails_the_run(self, capsys: pytest.CaptureFixture[str]) -> None:
-        assert self._run(harness=1)[0] == 1
-        assert "FAILED gates: harness\n" in capsys.readouterr().out
-
-    def test_exit_code_is_the_failing_checks_own(self, capsys: pytest.CaptureFixture[str]) -> None:
-        assert self._run(tests=5)[0] == 5
-        capsys.readouterr()
+            assert quality_gate.full_suite() == code
+        assert "[tests] rerun: bash scripts/project/verify.sh test" in capsys.readouterr().out
 
     def test_the_suite_runs_whole_in_parallel_at_100_percent(self) -> None:
         steps = _Steps()
@@ -5221,9 +4649,9 @@ class TestCiCli:
         assert isinstance(code, int)
         return code
 
-    def test_no_argument_is_the_full_run(self) -> None:
-        with patch.object(quality_gate, "full_run", return_value=7) as full:
-            assert self._main() == 7
+    def test_test_all_is_the_whole_suite(self) -> None:
+        with patch.object(quality_gate, "full_suite", return_value=1) as full:
+            assert self._main("--test-all") == 1
         full.assert_called_once_with()
 
     @pytest.mark.parametrize(
@@ -5231,7 +4659,7 @@ class TestCiCli:
         [("lint", "ci_lint"), ("typecheck", "ci_typecheck")],
     )
     def test_jobs_without_arguments(self, job: str, function: str) -> None:
-        with patch.object(quality_gate, function, return_value=4) as fn, patch.object(quality_gate, "full_run") as full:
+        with patch.object(quality_gate, function, return_value=4) as fn, patch.object(quality_gate, "check") as full:
             assert self._main("--ci", job) == 4
         fn.assert_called_once_with()
         full.assert_not_called()
@@ -5252,6 +4680,11 @@ class TestCiCli:
     @pytest.mark.parametrize(
         "argv",
         [
+            [],
+            ["--check", "--impacted"],
+            ["--check", "--test-all"],
+            ["--test-all", "--quick", "tests"],
+            ["--ci", "lint", "--check"],
             ["--ci", "shard"],
             ["--ci", "shard", "--shard", "0"],
             ["--ci", "shard", "--shard", "5"],
@@ -5273,10 +4706,10 @@ class TestCiCli:
             ["--shard", "1"],
             ["--artifacts", "x"],
         ],
-        ids=lambda argv: " ".join(argv),
+        ids=lambda argv: " ".join(argv) or "no-mode",
     )
     def test_usage_errors_exit_2(self, argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
-        with patch.object(quality_gate, "full_run") as full, patch.object(quality_gate, "run_ci_job") as job:
+        with patch.object(quality_gate, "full_suite") as full, patch.object(quality_gate, "run_ci_job") as job:
             assert self._main(*argv) == 2
         full.assert_not_called()
         job.assert_not_called()
@@ -5308,7 +4741,7 @@ class TestCiCli:
 
 
 class TestImpactedExtraTests:
-    """What `--impacted` runs outright besides the harness's run (QS-590: no harness test module among them)."""
+    """What `--impacted` runs outright (QS-590: no harness test module among them)."""
 
     GATE = "tests/test_quality_gate.py"
     UI = "tests/test_dashboard_rendering.py"
@@ -5323,10 +4756,12 @@ class TestImpactedExtraTests:
             # QS-580: the gate is outside the harness's scripts.
             (["scripts/quality_gate.py"], [GATE]),
             (["tests/test_quality_gate.py"], [GATE]),
-            (["SPHarness/scripts/change_set.py"], [GATE]),
-            (["SPHarness/scripts/gate_helpers.py"], [GATE]),
-            (["SPHarness/scripts/task_base.py"], [GATE]),
-            # The gate no longer runs the doc-drift checker (QS-580), nor selects the harness tests (QS-590).
+            (["scripts/ci_reconcile_shards.py"], [GATE]),
+            (["scripts/project/verify.sh"], [GATE]),
+            # QS-616: the gate imports nothing of the harness's.
+            (["SPHarness/scripts/change_set.py"], []),
+            (["SPHarness/scripts/gate_helpers.py"], []),
+            (["SPHarness/scripts/task_base.py"], []),
             (["SPHarness/scripts/check_doc_drift.py"], []),
             (["SPHarness/scripts/harness_select.py"], []),
             (["SPHarness/scripts/verify.py"], []),
@@ -5363,52 +4798,22 @@ class TestImpactedExtraTests:
 
     def test_nothing_runs_when_nothing_is_called_for(self) -> None:
         with patch.object(quality_gate, "check_pytest_files") as run:
-            assert _REAL_IMPACTED_EXTRA_TESTS(["custom_components/quiet_solar/const.py"]) == []
+            assert _REAL_IMPACTED_EXTRA_TESTS(["custom_components/quiet_solar/const.py"]) is True
         run.assert_not_called()
 
     def test_the_paths_run_without_coverage_and_pass(self, capsys: pytest.CaptureFixture[str]) -> None:
         with patch.object(quality_gate, "check_pytest_files", return_value={"name": "pytest", "passed": True}) as run:
-            assert _REAL_IMPACTED_EXTRA_TESTS(["docs/workflow/project-context.md", "scripts/quality_gate.py"]) == []
+            assert _REAL_IMPACTED_EXTRA_TESTS(["docs/workflow/project-context.md", "scripts/quality_gate.py"]) is True
         run.assert_called_once_with(["tests/test_quality_gate.py"])
         assert "[extra-tests] PASS" in capsys.readouterr().err
 
     def test_a_failure_is_reported_with_the_command_to_rerun(self, capsys: pytest.CaptureFixture[str]) -> None:
         failed = {"name": "pytest", "passed": False, "detail": f"FAILED {self.GATE}::test_y", "stderr": ""}
         with patch.object(quality_gate, "check_pytest_files", return_value=failed):
-            assert _REAL_IMPACTED_EXTRA_TESTS(["scripts/quality_gate.py"]) == ["extra_tests"]
+            assert _REAL_IMPACTED_EXTRA_TESTS(["scripts/quality_gate.py"]) is False
         err = capsys.readouterr().err
         assert f"[extra-tests] FAILED {self.GATE}::test_y" in err
-        assert f"verify.py --quick {self.GATE}" in err
-
-
-class TestImpactedHarness:
-    """QS-590 AC-7: `--impacted` hands its change-set run to the harness, `verify.py --harness-tests --changed`."""
-
-    @pytest.mark.parametrize("code", [0, 2])
-    def test_the_harness_runs_its_own_change_set_run_once(
-        self, code: int, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv(change_set.BASE_ENV, "integration")
-        calls: list[tuple[list[str], dict[str, Any]]] = []
-
-        def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-            calls.append((cmd, kwargs))
-            print("[harness] SKIP (streamed by the child)", flush=True)
-            return subprocess.CompletedProcess(cmd, code)
-
-        with patch.object(quality_gate.subprocess, "run", side_effect=run):
-            assert _REAL_IMPACTED_HARNESS() == (["harness_tests"] if code else [])
-        [(cmd, kwargs)] = calls
-        assert cmd == [quality_gate.VENV_PYTHON, str(_ENTRY), "--harness-tests", "--changed"]
-        # Streamed, in the environment the gate received: the base `verify.py --commit` handed down included.
-        assert "capture_output" not in kwargs and "stdout" not in kwargs
-        assert kwargs["env"] is None
-        assert Path(kwargs["cwd"]) == quality_gate.REPO_ROOT
-        assert capsys.readouterr().out.splitlines() == [
-            f"[harness] $ {shlex.join(cmd)}",
-            "[harness] SKIP (streamed by the child)",
-            "[harness] PASS" if code == 0 else f"[harness] FAIL (exit {code})",
-        ]
+        assert f"rerun: bash scripts/project/verify.sh test {self.GATE}" in err
 
 
 def test_nothing_of_the_harness_is_left_in_the_seed() -> None:
@@ -5418,8 +4823,8 @@ def test_nothing_of_the_harness_is_left_in_the_seed() -> None:
     assert "    4 = " not in (quality_gate.__doc__ or "")
 
 
-class TestImpactedSideChecksWiring:
-    """The extra tests and the harness's run fail the gate after the tail (QS-569)."""
+class TestExtraTestsWiring:
+    """The extra tests run before the tail, stop nothing, and fail the run after it (QS-371, QS-569)."""
 
     @pytest.fixture(autouse=True)
     def _warm_baseline(self, tmp_path: Path):
@@ -5433,169 +4838,64 @@ class TestImpactedSideChecksWiring:
         ):
             yield
 
-    @pytest.mark.parametrize(
-        ("extra", "harness", "expected_rc", "last_line"),
-        [
-            ([], [], 0, None),
-            (["extra_tests"], [], 1, "[impacted] FAIL (checks failed: extra_tests)"),
-            ([], ["harness_tests"], 1, "[impacted] FAIL (checks failed: harness_tests)"),
-            (["extra_tests"], ["harness_tests"], 1, "[impacted] FAIL (checks failed: extra_tests, harness_tests)"),
-        ],
-        ids=["all-pass", "extra-tests", "harness", "extra-and-harness"],
-    )
-    def test_a_side_failure_fails_a_passing_tail(
-        self,
-        extra: list[str],
-        harness: list[str],
-        expected_rc: int,
-        last_line: str | None,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        paths = ["docs/workflow/project-context.md"]
-        order: list[str] = []
-
-        def tail_step(**_k: Any) -> int:
-            order.append("tail")
-            return 0
-
-        def harness_step() -> list[str]:
-            order.append("harness")
-            return harness
-
+    @pytest.mark.parametrize("tail_rc", [0, 1])
+    @pytest.mark.parametrize("passed", [True, False], ids=["extra-pass", "extra-fail"])
+    def test_verdict_matrix(self, tail_rc: int, passed: bool, capsys: pytest.CaptureFixture[str]) -> None:
+        changes = _changed(["docs/workflow/project-context.md"])
         with (
-            _patch_early_exit(paths),
-            patch.object(quality_gate, "_impacted_extra_tests", return_value=extra) as extra_tests,
-            patch.object(quality_gate, "_check_impacted_tail", side_effect=tail_step) as tail,
-            patch.object(quality_gate, "_impacted_harness", side_effect=harness_step),
+            patch.object(quality_gate, "_impacted_extra_tests", return_value=passed) as extra,
+            patch.object(quality_gate, "_check_impacted_tail", return_value=tail_rc) as tail,
         ):
-            assert quality_gate.check_impacted() == expected_rc
-        extra_tests.assert_called_once_with(paths)
-        tail.assert_called_once()
-        assert order == ["tail", "harness"]  # QS-547 D12
-        if last_line:
-            assert capsys.readouterr().err.splitlines()[-1] == last_line
-
-    @pytest.mark.parametrize("tail", ["early-exit", "red", "self-heal", "no-base"])
-    def test_the_harness_runs_after_any_tail(
-        self, tail: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The real `_impacted_harness`, its run stubbed red, runs after the tail whatever it returned."""
-        ran: list[list[str]] = []
-
-        def step(name: str, cmd: list[str], env: Any = None) -> int:
-            ran.append(cmd)
-            return 1
-
-        paths = ["SPHarness/scripts/agent_templates/_macros.md.j2"]
-        tails = {"early-exit": None, "red": 1, "self-heal": 0, "no-base": 0}
-        patches = [
-            _patch_early_exit(paths),
-            patch.object(quality_gate, "_impacted_harness", _REAL_IMPACTED_HARNESS),
-            patch.object(quality_gate, "_step", side_effect=step),
-        ]
-        if tail == "early-exit":
-            patches.append(
-                patch.object(quality_gate, "_resolve_diff_base", side_effect=AssertionError("early exit expected"))
-            )
-        elif tail == "no-base":
-            patches.append(patch.object(quality_gate, "_resolve_diff_base", return_value=None))
+            assert quality_gate.check_impacted(changes) == (tail_rc if passed else 1)
+        extra.assert_called_once_with(changes.paths)
+        tail.assert_called_once_with(changes, was_incremental=True)
+        last = capsys.readouterr().err.splitlines()[-1:]
+        if passed:
+            assert last == []
+        elif tail_rc == 0:
+            assert last == ["[impacted] FAIL (the extra tests failed)"]
         else:
-            patches.append(patch.object(quality_gate, "_check_impacted_tail", return_value=tails[tail]))
-        with contextlib.ExitStack() as stack:
-            for item in patches:
-                stack.enter_context(item)
-            rc = quality_gate.check_impacted()
+            assert last == ["[impacted] note: the extra tests also failed"]
+
+    def _through_real_tail(self, changes: Any, *verdicts: tuple[str, bool]) -> tuple[int, MagicMock, MagicMock]:
+        with (
+            patch.object(quality_gate, "_impacted_extra_tests", return_value=False),
+            patch.object(quality_gate, "_run", return_value=_cp(1)),
+            patch.object(quality_gate, "_run_impacted_pass", side_effect=verdicts) as run_pass,
+            patch.object(quality_gate, "_rebuild_testmon_baseline") as rebuild,
+        ):
+            return quality_gate.check_impacted(changes), run_pass, rebuild
+
+    def test_real_tail_early_exit_becomes_1(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """The non-`.py` early exit prints its PASS line, yet the run exits 1 and ends on the extra tests' verdict."""
+        rc, run_pass, _ = self._through_real_tail(_changed(["pyproject.toml"]))
         assert rc == 1
-        assert [cmd[-2:] for cmd in ran] == [["--harness-tests", "--changed"]]
-        assert "harness_tests" in capsys.readouterr().err.splitlines()[-1]
+        run_pass.assert_not_called()
+        err = capsys.readouterr().err
+        assert "no Python files changed" in err
+        assert err.splitlines()[-1] == "[impacted] FAIL (the extra tests failed)"
 
+    @pytest.mark.parametrize("base", ["abc123", None], ids=["a-base", "no-base"])
+    def test_real_tail_pass_becomes_1(self, base: str | None) -> None:
+        rc, run_pass, _ = self._through_real_tail(_changed(base=base), (quality_gate._IMPACTED_PASS, False))
+        assert rc == 1
+        run_pass.assert_called_once_with(base)
 
-def test_the_gate_sources_hold_the_settings_reader() -> None:
-    assert "SPHarness/scripts/project_settings.py" in quality_gate._GATE_SOURCES
-
-
-def test_the_gate_sources_hold_the_harness_modules_the_gate_imports() -> None:
-    """QS-580 AC-8: every harness module the gate imports, directly or through another, at load time or in a
-    function; and the gate itself, without the doc-drift checker it no longer runs."""
-    import ast
-
-    def harness_imports(path: Path) -> set[str]:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        names = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
-        names |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
-        return {name for name in names if (quality_gate.HARNESS_DIR / f"{name}.py").is_file()}
-
-    reached: set[str] = set()
-    todo = list(harness_imports(Path(quality_gate.__file__)))
-    while todo:
-        name = todo.pop()
-        if name not in reached:
-            reached.add(name)
-            todo.extend(harness_imports(quality_gate.HARNESS_DIR / f"{name}.py"))
-    assert {"change_set", "gate_helpers", "targets", "project_settings", "task_base", "task_names"} <= reached
-    assert {f"SPHarness/scripts/{name}.py" for name in reached} <= quality_gate._GATE_SOURCES
-    assert "scripts/quality_gate.py" in quality_gate._GATE_SOURCES
-    assert "SPHarness/scripts/check_doc_drift.py" not in quality_gate._GATE_SOURCES
-
-
-# ---------------------------------------------------------------------------
-# QS-540 D15 — the gate's base
-# ---------------------------------------------------------------------------
-
-
-class TestGateBaseConsumers:
-    """Every consumer reads the harness's `change_set.gate_base`: the ladder, the fetch, the TTL record, the messages."""
-
-    @pytest.fixture(autouse=True)
-    def _integration(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(change_set, "gate_base", lambda: "integration")
-
-    def test_the_ladder_walks_the_base(self, capsys: pytest.CaptureFixture[str]) -> None:
-        router = TestResolveDiffBase._router({"origin/integration": 0, "origin/main": 0})
-        with patch.object(change_set, "run", side_effect=router) as run:
-            assert quality_gate._resolve_diff_base() == "origin/integration"
-        assert ["git", "fetch", "origin", "integration"] in [c.args[0] for c in run.call_args_list]
-        assert "diff base: origin/integration" in capsys.readouterr().err
-
-    def test_the_fetch_warning_names_the_base(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with patch.object(change_set, "run", return_value=_cp(1)):
-            quality_gate._fetch_base()
-        assert "git fetch origin integration` failed/timed out" in capsys.readouterr().err
-
-    @pytest.mark.parametrize(
-        ("content", "skips"),
-        [
-            ("beef\t\tbranch 'integration' of https://host/fork\n", True),
-            ("beef\t\tbranch 'main' of https://host/fork\n", False),
-            ("beef\t\tbranch 'integration' of https://host/upstream\n", False),
-        ],
-    )
-    def test_the_ttl_reads_the_record_of_the_base(
-        self, tmp_path: Path, content: str, skips: bool, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        marker = TestFetchTtl._marker(tmp_path, age_seconds=30, content=content)
-        router = TestResolveDiffBase._router(
-            {"origin/integration": 0}, git_path=(0, str(marker)), remote_url=(0, "https://host/fork")
+    def test_real_tail_self_heal_retry_pass_becomes_1(self) -> None:
+        rc, run_pass, rebuild = self._through_real_tail(
+            _changed(),
+            (quality_gate._IMPACTED_CHANGED_LINES_UNCOVERED, False),
+            (quality_gate._IMPACTED_PASS, True),
         )
-        with patch.object(change_set, "run", side_effect=router) as run:
-            assert quality_gate._resolve_diff_base() == "origin/integration"
-        assert (TestResolveDiffBase._fetch_calls(run) == []) is skips
-        if skips:
-            assert "origin/integration fetched" in capsys.readouterr().err
+        assert rc == 1
+        assert run_pass.call_count == 2
+        rebuild.assert_called_once_with()
 
 
-# --- QS-547: the harness tests run on their own ---
+# --- QS-547: the harness's tests are left out of every run ---
 
 
 _IGNORE_HARNESS = "--ignore=SPHarness/tests"
-# The harness's entry point.
-_ENTRY = quality_gate.REPO_ROOT / "SPHarness/scripts/verify.py"
-# QS-569 D7: the hint names `--quick` on the failing node ids, and the `::` form for one test.
-_HINT = (
-    "the harness tests run without the product conftest; rerun the failing ones: "
-    "python SPHarness/scripts/verify.py --quick <their node ids>; "
-    "debug one: .sph/venv/bin/python -m pytest <node id> --confcutdir=SPHarness/tests"
-)
 
 
 def _harness_paths(cmd: list[str]) -> list[str]:
@@ -5603,102 +4903,26 @@ def _harness_paths(cmd: list[str]) -> list[str]:
     return [arg for arg in cmd if not arg.startswith("-") and "SPHarness" in arg]
 
 
-class TestHarnessSplit:
-    """AC-2: every product pytest command ignores the harness's tests; their run is the harness's (QS-590)."""
+class TestHarnessLeftOut:
+    """Every pytest command leaves the harness's tests out; their run is the harness's (QS-590, QS-616)."""
 
-    @pytest.mark.parametrize(
-        ("paths", "expected"),
-        [
-            (["tests"], (["tests"], [])),
-            (["tests/"], (["tests/"], [])),
-            (["."], (["."], ["SPHarness/tests"])),
-            (["SPHarness"], ([], ["SPHarness/tests"])),
-            (["SPHarness/"], ([], ["SPHarness/tests"])),
-            (["SPHarness/tests"], ([], ["SPHarness/tests"])),
-            (["SPHarness/tests/"], ([], ["SPHarness/tests/"])),
-            (["SPHarness/tests/x.py::t"], ([], ["SPHarness/tests/x.py::t"])),
-            (["SPHarness/tests/agents/test_a.py"], ([], ["SPHarness/tests/agents/test_a.py"])),
-            (["tests/test_foo.py"], (["tests/test_foo.py"], [])),
-            (["tests/test_foo.py::test_x"], (["tests/test_foo.py::test_x"], [])),
-            (["SPHarness/testsx/test_a.py"], (["SPHarness/testsx/test_a.py"], [])),
-            (["tests/test_foo.py", "SPHarness/tests/x.py"], (["tests/test_foo.py"], ["SPHarness/tests/x.py"])),
-            ([".", "SPHarness/tests"], (["."], ["SPHarness/tests"])),
-            (["SPHarness/tests/a.py", "SPHarness"], ([], ["SPHarness/tests/a.py", "SPHarness/tests"])),
-        ],
-        ids=lambda v: repr(v) if isinstance(v, list) else "",
-    )
-    def test_each_path_goes_to_its_side(self, paths: list[str], expected: tuple[list[str], list[str]]) -> None:
-        assert quality_gate._split_test_paths(paths) == expected
-
-    def test_absolute_paths_are_routed_the_same_way(self) -> None:
-        root = quality_gate.REPO_ROOT
-        split = quality_gate._split_test_paths
-        assert split([str(root / "SPHarness/tests/x.py")]) == ([], [str(root / "SPHarness/tests/x.py")])
-        assert split([str(root / "SPHarness")]) == ([], [str(root / "SPHarness/tests")])
-        assert split([str(root)]) == ([str(root)], [str(root / "SPHarness/tests")])
-        assert split([str(root / "tests/test_a.py")]) == ([str(root / "tests/test_a.py")], [])
-
-    def test_a_symlinked_spelling_of_the_harness_is_the_harness(self, tmp_path: Path) -> None:
-        """Review F-006: the path `--quick` accepts (it resolves) is routed by what it resolves to."""
-        link = tmp_path / "link"
-        link.symlink_to(quality_gate.REPO_ROOT, target_is_directory=True)
-        root = quality_gate.REPO_ROOT
-        tests = "SPHarness/tests"
-        split = quality_gate._split_test_paths
-        # Review F-006 (round 2): pytest gets the canonical spelling, or it loads the product conftest by the other one.
-        for node in ("", "::test_x"):
-            assert split([f"{link / tests / 'test_utils.py'}{node}"]) == (
-                [],
-                [f"{root / tests / 'test_utils.py'}{node}"],
-            )
-        assert split([str(link / "SPHarness")]) == ([], [str(root / tests)])
-        assert split([str(link)]) == ([str(root)], [str(root / tests)])
-
-    def test_a_case_variant_of_the_harness_is_the_harness(self) -> None:
-        if not (quality_gate.REPO_ROOT / "TESTS").exists():
-            pytest.skip("a case-sensitive file system: the spelling names no harness file")
-        canonical = str(quality_gate.REPO_ROOT / "SPHarness" / "tests" / "test_utils.py")
-        assert quality_gate._split_test_paths(["spharness/Tests/test_utils.py"]) == ([], [canonical])
-
-    def test_a_case_variant_harness_run_loads_no_product_conftest(self, tmp_path: Path) -> None:
-        """Review F-006 (round 2): a case variant goes to the harness's run by its canonical spelling."""
-        if not (quality_gate.REPO_ROOT / "TESTS").exists():
-            pytest.skip("a case-sensitive file system: the spelling names no harness file")
+    @pytest.mark.parametrize("path", ["tests/test_x.py", "tests", ".", "SPHarness"])
+    def test_named_paths_run_once_without_them(self, path: str) -> None:
         cmds: list[list[str]] = []
 
         def stream(cmd: list[str], total_tests: int | None = None) -> dict:
             cmds.append(cmd)
-            return {"name": "pytest", "passed": True, "returncode": 0, "detail": "", "stderr": ""}
-
-        with (
-            patch.object(quality_gate, "_collect_test_count", return_value=1),
-            patch.object(quality_gate, "_stream_pytest", side_effect=stream),
-        ):
-            quality_gate.check_pytest_files(["spharness/Tests/test_utils.py"])
-        [cmd] = cmds
-        assert str(quality_gate.REPO_ROOT / "SPHarness" / "tests" / "test_utils.py") in cmd
-
-    def test_the_harness_side_is_the_harness_entry_point(self) -> None:
-        """QS-590 AC-7: `verify.py --harness-tests <paths>`, captured for its failing ids; no count probe."""
-        tests = "SPHarness/tests"
-        seen: list[tuple[list[str], Any]] = []
-
-        def stream(cmd: list[str], total_tests: int | None = None) -> dict:
-            seen.append((cmd, total_tests))
             return {"name": "pytest", "passed": True}
 
         with (
-            patch.object(quality_gate, "_collect_test_count", side_effect=AssertionError("no probe")),
+            patch.object(quality_gate, "_collect_test_count", return_value=3) as count,
             patch.object(quality_gate, "_stream_pytest", side_effect=stream),
         ):
-            quality_gate._run_harness_side([f"{tests}/test_a.py::test_b", tests])
-        paths = [str(quality_gate.REPO_ROOT / path) for path in (f"{tests}/test_a.py::test_b", tests)]
-        assert seen == [
-            (
-                [quality_gate.VENV_PYTHON, str(_ENTRY), "--harness-tests", *paths],
-                quality_gate._LEARN_FROM_STREAM,
-            )
-        ]
+            assert quality_gate.check_pytest_files([path])["passed"]
+        target = str(quality_gate.REPO_ROOT / path)
+        count.assert_called_once_with([target])
+        [cmd] = cmds
+        assert target in cmd and _IGNORE_HARNESS in cmd
 
     def test_the_collect_probe_ignores_the_harness(self) -> None:
         fake = _fake_popen(collect_stdout="3 tests collected\n")
@@ -5722,133 +4946,11 @@ class TestHarnessSplit:
         assert seen == [[str(quality_gate.TESTS_DIR)]]
 
 
-class TestCheckPytestFilesSides:
-    """AC-2: `--quick` and the extra tests run each side in its own invocation; either side fails the verdict."""
-
-    @staticmethod
-    def _run(paths: list[str], fails: tuple[str, ...] = ()) -> tuple[dict, list[list[str]], list[tuple]]:
-        cmds: list[list[str]] = []
-        counts: list[tuple] = []
-
-        def count(targets: list[str]) -> int:
-            counts.append(tuple(targets))
-            return 3
-
-        def stream(cmd: list[str], total_tests: int | None = None) -> dict:
-            cmds.append(cmd)
-            side = "harness" if cmd[1] == str(_ENTRY) else "product"
-            ok = side not in fails
-            return {
-                "name": "pytest",
-                "passed": ok,
-                "returncode": 0 if ok else 1,
-                "detail": "" if ok else f"{side} broke",
-                "stderr": "" if ok else f"{side} stderr",
-            }
-
-        with (
-            patch.object(quality_gate, "_has_xdist", return_value=True),
-            patch.object(quality_gate, "_collect_test_count", side_effect=count),
-            patch.object(quality_gate, "_stream_pytest", side_effect=stream),
-        ):
-            result = quality_gate.check_pytest_files(paths)
-        return result, cmds, counts
-
-    def test_a_product_path_runs_once_and_ignores_the_harness(self) -> None:
-        result, cmds, counts = self._run(["tests/test_x.py"])
-        assert result["passed"]
-        [cmd] = cmds
-        assert _IGNORE_HARNESS in cmd
-        assert "--harness-tests" not in cmd
-        assert counts == [(str(quality_gate.REPO_ROOT / "tests/test_x.py"),)]
-
-    def test_a_harness_path_runs_once_through_the_harness_entry_point(self) -> None:
-        path = "SPHarness/tests/test_a.py"
-        result, cmds, counts = self._run([path])
-        assert result["passed"]
-        [cmd] = cmds
-        target = str(quality_gate.REPO_ROOT / path)
-        assert cmd == [quality_gate.VENV_PYTHON, str(_ENTRY), "--harness-tests", target]
-        assert counts == []
-
-    def test_mixed_paths_run_two_invocations(self) -> None:
-        result, cmds, counts = self._run(["tests/test_x.py", "SPHarness/tests/test_a.py"])
-        assert result["passed"]
-        assert [_IGNORE_HARNESS in cmd for cmd in cmds] == [True, False]
-        assert ["--harness-tests" in cmd for cmd in cmds] == [False, True]
-        assert counts == [(str(quality_gate.REPO_ROOT / "tests/test_x.py"),)]
-
-    def test_tests_runs_the_product_alone(self) -> None:
-        _, cmds, _ = self._run(["tests"])
-        [cmd] = cmds
-        assert str(quality_gate.REPO_ROOT / "tests") in cmd
-
-    def test_the_root_runs_the_product_and_the_harness(self) -> None:
-        """`.` covers both sides, the product first; its failure does not stop the harness's run."""
-        _, cmds, _ = self._run(["."], fails=("product",))
-        assert [cmd[1] for cmd in cmds] == ["-m", str(_ENTRY)]
-        assert str(quality_gate.REPO_ROOT / "SPHarness" / "tests") in cmds[1]
-
-    @pytest.mark.parametrize("failing", ["product", "harness"])
-    def test_any_side_fails_the_verdict(self, failing: str) -> None:
-        result, cmds, _ = self._run(["tests/test_x.py", "SPHarness/tests/test_a.py"], fails=(failing,))
-        assert len(cmds) == 2
-        assert result["passed"] is False
-        assert f"[{failing}] {failing} broke" in result["detail"]
-        assert f"[{failing}] {failing} stderr" in result["stderr"]
-        assert (_HINT in result["detail"]) is (failing == "harness")
-
-    def test_the_hint_and_both_sides_lead_the_detail(self) -> None:
-        """Review F-008: `--quick` prints the first 5 lines of `detail`; the sides and the hint come first."""
-        tail = "\n".join(f"line {i}" for i in range(12))
-
-        def stream(cmd: list[str], total_tests: int | None = None) -> dict:
-            return {"name": "pytest", "passed": False, "returncode": 1, "detail": tail, "stderr": ""}
-
-        with (
-            patch.object(quality_gate, "_collect_test_count", return_value=3),
-            patch.object(quality_gate, "_stream_pytest", side_effect=stream),
-        ):
-            result = quality_gate.check_pytest_files(["tests/test_x.py", "SPHarness/tests/test_a.py"])
-        head = result["detail"].split("\n")[:5]
-        assert any(line.startswith("[product] FAIL") for line in head)
-        assert any(line.startswith("[harness] FAIL") and _HINT in line for line in head)
-
-    def test_both_sides_failing_report_both(self) -> None:
-        result, _, _ = self._run(["."], fails=("product", "harness"))
-        assert result["passed"] is False
-        assert "[product] product broke" in result["detail"]
-        assert "[harness] harness broke" in result["detail"]
-
-    def test_quick_with_mixed_paths_fails_if_the_harness_fails(self, capsys: pytest.CaptureFixture[str]) -> None:
-        def stream(cmd: list[str], total_tests: int | None = None) -> dict:
-            ok = "--harness-tests" not in cmd
-            return {"name": "pytest", "passed": ok, "returncode": 0 if ok else 1, "detail": "", "stderr": ""}
-
-        with (
-            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_x.py", "SPHarness/tests/test_a.py"]),
-            patch.object(quality_gate, "_collect_test_count", return_value=1),
-            patch.object(quality_gate, "_stream_pytest", side_effect=stream),
-            pytest.raises(SystemExit) as exc,
-        ):
-            quality_gate.main()
-        assert exc.value.code == 1
-        assert _HINT in capsys.readouterr().out
-
-
 class TestHarnessCiJob:
-    """QS-582 AC-4: the harness tests are no CI job of the gate; the full run's check is the harness's run."""
-
-    @pytest.mark.parametrize("code", [0, 1])
-    def test_the_full_runs_harness_check_is_the_harness_entry_point(self, code: int) -> None:
-        steps = _Steps({"harness": code})
-        with patch.object(quality_gate, "_step", steps):
-            assert quality_gate.harness_tests() == code
-        # D5: the environment the gate received — not the suite's `TZ` and `COVERAGE_CORE`.
-        assert steps.calls == [("harness", [quality_gate.VENV_PYTHON, str(_ENTRY), "--harness-tests"], None)]
+    """QS-582 AC-4: the harness tests are no CI job of the gate."""
 
     def test_the_gate_builds_no_harness_pytest_command(self) -> None:
-        """QS-590 AC-7: the harness's runs are the harness's: no conftest cut-off and no testmon environment."""
+        """The harness's runs are the harness's: no conftest cut-off and no testmon environment."""
         source = Path(quality_gate.__file__).read_text(encoding="utf-8")
         assert "--confcutdir" not in source
         assert "--testmon-env" not in source
@@ -6035,8 +5137,9 @@ class TestFailingTestIds:
         assert verdict == quality_gate._IMPACTED_TESTS_FAILED
         err = capsys.readouterr().err
         assert _LOG_LINE not in err
-        assert err.splitlines()[-len(_SUMMARY_IDS) - 1 :] == [
+        assert err.splitlines()[-len(_SUMMARY_IDS) - 2 :] == [
             *(f"[impacted] {line}" for line in _SUMMARY_IDS),
+            "[impacted] rerun: bash scripts/project/verify.sh test <the failing ones>",
             "[impacted] FAIL (selected tests failed)",
         ]
 
@@ -6060,9 +5163,10 @@ class TestFailingTestIds:
         ):
             verdict, _ = quality_gate._run_impacted_pass("origin/main")
         assert verdict == quality_gate._IMPACTED_TESTS_FAILED
-        assert capsys.readouterr().err.splitlines()[-3:] == [
+        assert capsys.readouterr().err.splitlines()[-4:] == [
             "[impacted] no tests ran in 0.01s",
             "[impacted] ImportError while loading conftest 'tests/conftest.py'.",
+            "[impacted] rerun: bash scripts/project/verify.sh test <the failing ones>",
             "[impacted] FAIL (selected tests failed)",
         ]
 
@@ -6089,36 +5193,33 @@ class TestFailingTestIds:
             self._run_files(_RED_STDOUT, 1),
             patch.object(quality_gate, "_impacted_extra_test_paths", return_value=extra),
         ):
-            assert _REAL_IMPACTED_EXTRA_TESTS(["x.py"]) == ["extra_tests"]
+            assert _REAL_IMPACTED_EXTRA_TESTS(["x.py"]) is False
         err = capsys.readouterr().err
         assert _LOG_LINE not in err
         ids = [f"[extra-tests] {label}{line}" for label in labels for line in _SUMMARY_IDS]
         assert err.splitlines()[-len(ids) - 2 :] == [
             *ids,
-            f"[extra-tests] rerun: python SPHarness/scripts/verify.py --quick {' '.join(extra)}",
+            f"[extra-tests] rerun: bash scripts/project/verify.sh test {' '.join(extra)}",
             "[extra-tests] FAIL",
         ]
 
-    @pytest.mark.parametrize(
-        ("paths", "labels"),
-        [
-            (["tests/test_x.py"], [""]),
-            (["tests/test_x.py", "SPHarness/tests/test_a.py"], ["[product] ", "[harness] "]),
-        ],
-        ids=["product-only", "both-sides"],
-    )
-    def test_quick(self, paths: list[str], labels: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    def test_quick(self, capsys: pytest.CaptureFixture[str]) -> None:
         with (
             self._run_files(_RED_STDOUT, 1),
-            patch("sys.argv", ["quality_gate.py", "--quick", *paths]),
+            patch.object(quality_gate, "_failure_code", return_value=1),
+            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_x.py"]),
             pytest.raises(SystemExit) as exc,
         ):
             quality_gate.main()
         assert exc.value.code == 1
         out = capsys.readouterr().out
         assert _LOG_LINE not in out
-        ids = [f"         {label}{line}" for label in labels for line in _SUMMARY_IDS]
-        assert out.splitlines()[-len(ids) - 2 :] == [*ids, "", f"FAILED gates: pytest --quick ({len(paths)} path(s))"]
+        assert out.splitlines()[-len(_SUMMARY_IDS) - 3 :] == [
+            *(f"         {line}" for line in _SUMMARY_IDS),
+            "",
+            "FAILED gates: pytest --quick (1 path(s))",
+            "rerun: bash scripts/project/verify.sh test <the failing ones>",
+        ]
 
     def test_a_passing_quick_prints_no_id(self, capsys: pytest.CaptureFixture[str]) -> None:
         with (
@@ -6129,11 +5230,6 @@ class TestFailingTestIds:
             quality_gate.main()
         assert exc.value.code == 0
         assert "FAILED tests/" not in capsys.readouterr().out
-
-
-def test_the_harness_hint_is_the_contract() -> None:
-    """QS-569 AC-5: the hint reruns the failing ids through `--quick`, and never offers the whole directory."""
-    assert quality_gate._HARNESS_HINT == _HINT
 
 
 # ---------------------------------------------------------------------------
@@ -6276,8 +5372,9 @@ def test_adopt_testmon_keeps_its_lines(tmp_path: Path, capsys: pytest.CaptureFix
 _WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 _GATE_CMD = "python scripts/quality_gate.py"
 _GATE_CALL_RE = re.compile(r"python scripts/quality_gate\.py(?: --ci ([a-z-]+))?")
-# The harness's entry point, which runs the project's full run through the contract.
-_VERIFY_CMD = "python SPHarness/scripts/verify.py"
+# The brick, which maps its verbs to the gate's modes; the harness's own tests, in the release.
+_BRICK_CMD = "bash scripts/project/verify.sh"
+_HARNESS_CMD = "python SPHarness/scripts/verify.py --harness-tests"
 
 
 def _workflow(name: str) -> dict:
@@ -6408,14 +5505,14 @@ def test_the_pr_checks_run_on_prs_to_every_branch() -> None:
 
 @pytest.mark.parametrize("workflow", ["pr-quality.yml", "release.yml"])
 def test_workflows_run_no_test_or_lint_command_of_their_own(workflow: str) -> None:
-    """The commands live in the gate, or behind the harness's contract: a tool called from YAML is a second
+    """The commands live in the gate: a tool called from YAML is a second
     implementation."""
     tools = re.compile(r"(?<![\w./-])(pytest|ruff|mypy|coverage (?:combine|report))\b")
     direct = [
         f"{name}: {run.strip()}"
         for name, job in _workflow(workflow)["jobs"].items()
         for run in _workflow_runs(job)
-        if tools.search(run) and _GATE_CMD not in run and _VERIFY_CMD not in run
+        if tools.search(run) and _GATE_CMD not in run and _BRICK_CMD not in run
     ]
     assert not direct, "\n".join(direct)
 
@@ -6430,33 +5527,341 @@ def test_shard_matrix_matches_the_gate() -> None:
 
 
 # ---------------------------------------------------------------------------
-# QS-608 AC-5 — the gate takes its harness from one place
+# QS-616 AC-1 — the bricks map their verbs to the gate's modes
 # ---------------------------------------------------------------------------
 
 
-def test_the_gate_takes_everything_from_the_harness(tmp_path: Path) -> None:
-    """The modules the gate loads and the script its CI jobs run come from `SPHarness/scripts` of the gate's own tree,
-    whatever the environment says."""
+@pytest.fixture
+def brick_tree(tmp_path: Path) -> Path:
+    """A tree that holds the real bricks and a gate that says how it was started."""
     root = tmp_path / "repo"
-    gate = _copy_gate(root)
-    program = (
-        "import sys\n"
-        f"sys.path.insert(0, {str(gate.parent)!r})\n"
-        "import quality_gate\n"
-        # The harness modules the gate imports in a function are loaded too.
-        "for name in quality_gate._HARNESS_SOURCES:\n"
-        "    __import__(name.removesuffix('.py'))\n"
-        "commands = []\n"
-        "quality_gate._step = lambda name, cmd, env=None: commands.append(cmd) or 0\n"
-        "quality_gate.ci_translations = lambda: 0\n"
-        "quality_gate.ci_aggregate(quality_gate.Path('artifacts'))\n"
-        "quality_gate.check_pytest_files = lambda paths: {'passed': False}\n"
-        "quality_gate._impacted_extra_tests(['scripts/quality_gate.py'])\n"
-        "print(*(m.__file__ for m in list(sys.modules.values()) if getattr(m, '__file__', None)), sep='\\n')\n"
-        "print(*(word for command in commands for word in command), sep='\\n')\n"
+    shutil.copytree(SCRIPTS_DIR / "project", root / "scripts" / "project")
+    recorder = "import os, sys\nprint(os.getcwd(), *sys.argv[1:], sep='|')\nsys.exit(int(os.environ.get('CODE', 0)))\n"
+    (root / "scripts" / "quality_gate.py").write_text(recorder, encoding="utf-8")
+    (root / "venv" / "bin").mkdir(parents=True)
+    (root / "venv" / "bin" / "python").symlink_to(sys.executable)
+    return root
+
+
+def _brick(root: Path, name: str, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
+    """The brick started from another directory: it goes to its tree's root."""
+    return subprocess.run(
+        ["bash", str(root / "scripts" / "project" / name), *args],
+        cwd="/",
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+        check=False,
     )
-    result = subprocess.run([sys.executable, "-c", program], cwd=tmp_path, capture_output=True, text=True, check=True)
-    read = {line for line in result.stdout.splitlines() if line.startswith(str(root))}
-    harness = root / "SPHarness" / "scripts"
-    assert read == {str(gate), *(str(harness / name) for name in quality_gate._HARNESS_SOURCES)}
-    assert "rerun: python SPHarness/scripts/verify.py --quick tests/test_quality_gate.py" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("name", "args", "gate"),
+    [
+        ("verify.sh", ["check"], ["--check"]),
+        (
+            "verify.sh",
+            ["test", "tests/a b.py", "tests/b.py::t[x y]"],
+            ["--quick", "tests/a b.py", "tests/b.py::t[x y]"],
+        ),
+        ("verify.sh", ["test-impacted"], ["--impacted"]),
+        ("verify.sh", ["test-all"], ["--test-all"]),
+        ("after_merge.sh", ["/w t"], ["--after-merge", "/w t"]),
+    ],
+)
+def test_a_brick_starts_the_gate(brick_tree: Path, name: str, args: list[str], gate: list[str]) -> None:
+    for code in (0, 1, 2):
+        result = _brick(brick_tree, name, *args, CODE=str(code))
+        assert (result.returncode, result.stderr) == (code, "")
+        assert result.stdout == "|".join([str(brick_tree.resolve()), *gate]) + "\n"
+
+
+@pytest.mark.parametrize("args", [[], ["lint"]])
+def test_an_unknown_verb_could_not_run(brick_tree: Path, args: list[str]) -> None:
+    result = _brick(brick_tree, "verify.sh", *args)
+    assert (result.returncode, result.stdout) == (2, "")
+    assert result.stderr.startswith("Usage: ")
+
+
+def test_without_a_venv_the_brick_takes_the_python_of_the_path(brick_tree: Path, tmp_path: Path) -> None:
+    """A CI runner; and no Python at all is "could not run"."""
+    (brick_tree / "venv" / "bin" / "python").unlink()
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for tool in ("bash", "dirname"):
+        (tools / tool).symlink_to(shutil.which(tool) or tool)
+    missing = _brick(brick_tree, "verify.sh", "check", PATH=str(tools))
+    assert missing.returncode == 2 and "no Python" in missing.stderr
+    (tools / "python").symlink_to(sys.executable)
+    assert _brick(brick_tree, "verify.sh", "check", PATH=str(tools)).returncode == 0
+
+
+# ---------------------------------------------------------------------------
+# QS-616 AC-7 — no file of the project imports or starts a file of the harness
+# ---------------------------------------------------------------------------
+
+_ROOT = SCRIPTS_DIR.parent
+# The harness's own files, which a project's file may name in a comment or a message only.
+_HARNESS_FILE_RE = re.compile(r"SPHarness/[\w./-]+\.(?:py|sh)\b")
+
+
+def _project_files(*patterns: str) -> list[str]:
+    """The project's files: tracked, or new and not ignored."""
+    listing = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *patterns]
+    out = subprocess.run(listing, cwd=_ROOT, capture_output=True, text=True, check=True).stdout
+    harness = ("SPHarness/", ".claude/", ".github/workflows/sph-harness.yml")
+    # A file deleted and not yet committed is listed too.
+    return [f for f in out.split("\0") if f and not f.startswith(harness) and (_ROOT / f).is_file()]
+
+
+def _python_ties(source: str, modules: set[str], names_files: bool) -> list[str]:
+    """What ties a Python source to the harness: an import of one of its `modules`, or, with `names_files`, a string
+    that names one of its files or its scripts' directory."""
+    import ast
+
+    tree = ast.parse(source)
+    prose = {
+        id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+    }
+    ties: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            ties += [alias.name for alias in node.names if alias.name.split(".")[0] in modules]
+        elif isinstance(node, ast.ImportFrom) and not node.level and (node.module or "").split(".")[0] in modules:
+            ties.append(node.module or "")
+        elif names_files and isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in prose:
+            if _HARNESS_FILE_RE.search(node.value) or node.value.rstrip("/") in ("SPHarness", "SPHarness/scripts"):
+                ties.append(node.value)
+    return ties
+
+
+def _shell_ties(source: str) -> list[str]:
+    """The lines of a shell script or a workflow that name a harness's file, comments and `echo` apart."""
+    lines = [line.strip() for line in source.splitlines()]
+    return [line for line in lines if not line.startswith(("#", "echo ")) and _HARNESS_FILE_RE.search(line)]
+
+
+def test_no_project_file_imports_or_starts_the_harness() -> None:
+    modules = {"SPHarness", *(path.stem for path in (_ROOT / "SPHarness" / "scripts").glob("*.py"))} - {"__init__"}
+    python = _project_files("*.py", "*.pyi")
+    shell = _project_files("*.sh", ".github/workflows/*.yml")
+    assert {"scripts/quality_gate.py", "tests/test_quality_gate.py"} <= set(python)
+    assert {"setenv.sh", "scripts/project/verify.sh", ".github/workflows/release.yml"} <= set(shell)
+    found = [
+        f"{name}: {tie}"
+        for name in python
+        # This module's change sets and this guard name the harness's files as data.
+        for tie in _python_ties(
+            (_ROOT / name).read_text(encoding="utf-8"), modules, name != "tests/test_quality_gate.py"
+        )
+        # The lint targets hold the harness's directory (D15), which starts nothing of it.
+        if (name, tie) != ("scripts/quality_gate.py", "SPHarness/")
+    ]
+    found += [f"{name}: {tie}" for name in shell for tie in _shell_ties((_ROOT / name).read_text(encoding="utf-8"))]
+    # The release runs the harness's own checks: the two lines the contract names.
+    assert found == [
+        ".github/workflows/release.yml: run: python SPHarness/scripts/harness_env.py --setup",
+        f".github/workflows/release.yml: run: {_HARNESS_CMD}",
+    ]
+
+
+def test_the_guard_sees_an_import_and_a_start() -> None:
+    modules = {"SPHarness", "change_set"}
+    source = (
+        '"""Read SPHarness/scripts/verify.py."""\n'
+        "import change_set\nfrom SPHarness.scripts import utils\nfrom .change_set import x\n"
+        'RUN = ["python", "SPHarness/scripts/verify.py"]\nsys.path.insert(0, ROOT / "SPHarness" / "scripts")\n'
+        'IGNORE = "--ignore=SPHarness/tests"\n'
+    )
+    ties = ["change_set", "SPHarness.scripts", "SPHarness/scripts/verify.py", "SPHarness"]
+    assert sorted(_python_ties(source, modules, True)) == sorted(ties)
+    assert _python_ties(source, modules, False) == ["change_set", "SPHarness.scripts"]
+    shell = "# SPHarness/scripts/a.sh\necho run SPHarness/scripts/b.py\n  bash SPHarness/scripts/c.sh\nls SPHarness/\n"
+    assert _shell_ties(shell) == ["bash SPHarness/scripts/c.sh"]
+
+
+# ---------------------------------------------------------------------------
+# QS-292 — the shards' reconciliation (`scripts/ci_reconcile_shards.py`)
+# ---------------------------------------------------------------------------
+
+
+def _write_junit(path: Path, cases: list[tuple[str, str]]) -> None:
+    """Write a minimal pytest-shaped JUnit XML file for ``cases``.
+
+    ``cases`` is a list of ``(classname, name)`` pairs, so a test can
+    control cross-shard uniqueness explicitly.
+    """
+    body = "".join(f'<testcase classname="{classname}" name="{name}" time="0.01"/>' for classname, name in cases)
+    path.write_text(
+        '<?xml version="1.0" encoding="utf-8"?>'
+        f'<testsuites><testsuite name="pytest" tests="{len(cases)}">'
+        f"{body}</testsuite></testsuites>",
+        encoding="utf-8",
+    )
+
+
+def _make_shard_dir(
+    tmp_path: Path,
+    shard_sizes: list[int],
+    collected: int | str | None,
+    indices: list[int] | None = None,
+) -> Path:
+    """Populate ``tmp_path`` with JUnit shard files and a collected count.
+
+    Each shard gets its own ``classname``, so the synthetic
+    ``(classname, name)`` pairs are unique across shards unless a test
+    deliberately arranges a collision.
+    """
+    shard_indices = indices if indices is not None else list(range(1, len(shard_sizes) + 1))
+    for idx, size in zip(shard_indices, shard_sizes, strict=True):
+        cases = [(f"tests.test_shard{idx}", f"test_{i}") for i in range(size)]
+        _write_junit(tmp_path / f"junit-shard-{idx}.xml", cases)
+    if collected is not None:
+        (tmp_path / "total-collected.txt").write_text(f"{collected}\n", encoding="utf-8")
+    return tmp_path
+
+
+def test_happy_path_prints_counts_and_exits_zero(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Four shards whose executed sum equals the collected total → exit 0."""
+    _make_shard_dir(tmp_path, [3, 2, 4, 1], collected=10)
+    rc = ci_reconcile_shards.main([str(tmp_path), "--splits", "4"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "executed=10 collected=10" in out
+    assert "::error::" not in out
+
+
+def test_wrong_junit_file_count_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Three JUnit files against ``--splits 4`` → one ::error:: line, exit 1."""
+    _make_shard_dir(tmp_path, [3, 3, 4], collected=10)
+    rc = ci_reconcile_shards.main([str(tmp_path), "--splits", "4"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert out.count("::error::") == 1
+    assert "expected 4 JUnit shard files" in out
+    assert "found 3" in out
+
+
+def test_missing_artifacts_error_names_the_remedy(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Zero artifacts (expired) → the error tells the user to re-run ALL jobs.
+
+    Review fix #01 S5: a delayed "Re-run failed jobs" on the aggregation
+    job alone downloads nothing once the shard artifacts have expired.
+    It fails safe, but the message must say how to clear it.
+    """
+    (tmp_path / "total-collected.txt").write_text("10\n", encoding="utf-8")
+    rc = ci_reconcile_shards.main([str(tmp_path), "--splits", "4"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "found 0" in out
+    assert "expired" in out
+    assert "re-run ALL jobs" in out
+
+
+def test_unexpected_artifact_name_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A non-numeric shard suffix → one ::error:: line naming it, exit 1."""
+    _make_shard_dir(tmp_path, [3, 2, 4], collected=10)
+    _write_junit(tmp_path / "junit-shard-oops.xml", [("tests.x", "test_a")])
+    rc = ci_reconcile_shards.main([str(tmp_path), "--splits", "4"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert out.count("::error::") == 1
+    assert "junit-shard-oops.xml" in out
+
+
+def test_shard_indices_must_be_one_through_n(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Right file COUNT but wrong index set → exit 1.
+
+    Review fix #01 S2(a): a missing shard 3 plus a stray shard 99 passes
+    a count-only check. (Two files with the SAME index cannot coexist in
+    one directory, so the index-set equality is what covers that class.)
+    """
+    _make_shard_dir(tmp_path, [3, 2, 4, 1], collected=10, indices=[1, 2, 4, 99])
+    rc = ci_reconcile_shards.main([str(tmp_path), "--splits", "4"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert out.count("::error::") == 1
+    assert "shard indices" in out
+    assert "99" in out
+
+
+def test_missing_total_collected_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """No ``total-collected.txt`` → one ::error:: line, exit 1."""
+    _make_shard_dir(tmp_path, [3, 2, 4, 1], collected=None)
+    rc = ci_reconcile_shards.main([str(tmp_path), "--splits", "4"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert out.count("::error::") == 1
+    assert "total-collected.txt" in out
+
+
+def test_unparseable_collected_count_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Garbage in ``total-collected.txt`` → one ::error:: line, exit 1."""
+    _make_shard_dir(tmp_path, [3, 2, 4, 1], collected="not-a-number")
+    rc = ci_reconcile_shards.main([str(tmp_path), "--splits", "4"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert out.count("::error::") == 1
+    assert "unreadable collected count" in out
+
+
+def test_undecodable_collected_count_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Undecodable bytes → the same single ::error:: line, not a traceback.
+
+    Review fix #01 N7: ``read_text`` can raise ``OSError`` /
+    ``UnicodeDecodeError`` as well as ``ValueError`` from ``int()``; the
+    module docstring promises one ``::error::`` line for every failure.
+    """
+    _make_shard_dir(tmp_path, [3, 2, 4, 1], collected=None)
+    (tmp_path / "total-collected.txt").write_bytes(b"\xff\xfe\x00garbage")
+    rc = ci_reconcile_shards.main([str(tmp_path), "--splits", "4"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert out.count("::error::") == 1
+    assert "unreadable collected count" in out
+
+
+def test_unparseable_junit_xml_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A truncated JUnit file → one ::error:: line naming it, exit 1."""
+    _make_shard_dir(tmp_path, [3, 2, 4], collected=10)
+    (tmp_path / "junit-shard-4.xml").write_text("<testsuites><testsuite", encoding="utf-8")
+    rc = ci_reconcile_shards.main([str(tmp_path), "--splits", "4"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert out.count("::error::") == 1
+    assert "unparseable JUnit XML" in out
+    assert "junit-shard-4.xml" in out
+
+
+def test_offsetting_duplicate_and_drop_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A test run twice while another never runs → exit 1.
+
+    Review fix #01 S2(b): the counts still BALANCE here (executed ==
+    collected == 10), so a count-only guard exits 0 while the split is
+    not a partition. Identity, not arithmetic, is what catches it.
+    """
+    _make_shard_dir(tmp_path, [3, 2, 4, 1], collected=10)
+    # Shard 2 re-runs one of shard 1's cases instead of its own second
+    # case: the total is unchanged, but one pair is now duplicated and
+    # another was never executed anywhere.
+    _write_junit(
+        tmp_path / "junit-shard-2.xml",
+        [("tests.test_shard1", "test_0"), ("tests.test_shard2", "test_0")],
+    )
+    rc = ci_reconcile_shards.main([str(tmp_path), "--splits", "4"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert out.count("::error::") == 1
+    assert "duplicate" in out
+    assert "not a partition" in out
+
+
+def test_count_mismatch_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Executed sum != collected total → one ::error:: line, exit 1."""
+    _make_shard_dir(tmp_path, [3, 2, 4, 1], collected=11)
+    rc = ci_reconcile_shards.main([str(tmp_path), "--splits", "4"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert out.count("::error::") == 1
+    assert "executed test count 10" in out
+    assert "collected 11" in out

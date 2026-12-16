@@ -1,12 +1,12 @@
-"""This installation's own steps: ``scripts/worktree-step.sh`` and ``scripts/release-step.py`` (QS-579 D13).
+"""This installation's own steps: the bricks ``worktree.sh`` and ``release.sh`` of ``scripts/project/`` (QS-579 D13).
 
 The harness runs the generic part of the worktree setup and of the
-release; this installation gives the rest as two executable files, named
-in its ``.sph/settings.json`` (``worktree_step``, ``release_step``). These
-tests run the real files: this installation's worktree step on the sample's main
+release; this installation gives the rest in two bricks. These tests run
+the real files: this installation's worktree brick on the sample's main
 checkout and worktree, through ``SPHarness/scripts/worktree-setup.sh``, gives the links
-and copies the script gave before it had a step; the release step bumps the
-manifest's version and nothing else.
+and copies the script gave before it had a step; the release brick starts
+``scripts/release-step.py``, which bumps the manifest's version and nothing
+else.
 
 Marked ``project_check`` (it runs files of the real repository outside the
 harness) and ``default_prefix_values`` (it writes this installation's
@@ -16,7 +16,6 @@ product paths).
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -27,11 +26,12 @@ import pytest
 from SPHarness.tests._gitrepo import Repo, make_repo
 from SPHarness.tests._paths import PROJECT_ROOT
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES
-from SPHarness.tests.conftest import write_harness_python
+from SPHarness.tests.conftest import write_brick, write_harness_python
 
 pytestmark = [pytest.mark.project_check, pytest.mark.default_prefix_values]
 
-WORKTREE_STEP = PROJECT_ROOT / "scripts" / "worktree-step.sh"
+WORKTREE_STEP = PROJECT_ROOT / "scripts" / "project" / "worktree.sh"
+RELEASE_BRICK = PROJECT_ROOT / "scripts" / "project" / "release.sh"
 RELEASE_STEP = PROJECT_ROOT / "scripts" / "release-step.py"
 BRANCH = SAMPLE_NAMES.branch(42)
 PACKAGES = Path("custom_components")
@@ -42,12 +42,6 @@ MANIFEST = TRACKED / "manifest.json"
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Repo]:
     yield make_repo(tmp_path, monkeypatch)
-
-
-def test_both_steps_are_executable() -> None:
-    for step in (WORKTREE_STEP, RELEASE_STEP):
-        assert step.is_file()
-        assert os.access(step, os.X_OK), step
 
 
 def _links_to_main(repo: Repo, wt: Path, *items: str) -> None:
@@ -77,8 +71,9 @@ def test_the_worktree_step_links_and_copies_as_before(repo: Repo, tracked_packag
     (repo.clone / PACKAGES / "__pycache__").mkdir()
     (repo.clone / "config" / ".storage").mkdir()
     write_harness_python(repo.clone)
+    write_brick(repo.clone, "worktree.sh", WORKTREE_STEP.read_text(encoding="utf-8"))
 
-    res = repo.setup(BRANCH, step=WORKTREE_STEP)
+    res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
     wt = repo.worktrees / BRANCH
     _links_to_main(repo, wt, "venv", ".sph/venv", "config/secrets.yaml", "config/.storage", str(PACKAGES / "other"))
@@ -107,7 +102,7 @@ def test_the_worktree_step_prints_the_activation_hint_last(repo: Repo, tmp_path:
     wt = tmp_path / "wt"
     wt.mkdir()
     res = subprocess.run(
-        [str(WORKTREE_STEP), str(repo.clone), str(wt)], cwd=wt, env=repo.env, capture_output=True, text=True
+        ["bash", str(WORKTREE_STEP), str(repo.clone), str(wt)], cwd=wt, env=repo.env, capture_output=True, text=True
     )
     assert res.returncode == 0, res.stdout + res.stderr
     lines = res.stdout.splitlines()
@@ -120,8 +115,8 @@ def test_the_worktree_step_prints_the_activation_hint_last(repo: Repo, tmp_path:
 @pytest.mark.parametrize("args", [[], ["<main>"], ["<main>", "<missing>"]])
 def test_the_worktree_step_needs_two_directories(repo: Repo, tmp_path: Path, args: list[str]) -> None:
     given = [{"<main>": str(repo.clone), "<missing>": str(tmp_path / "missing")}[arg] for arg in args]
-    res = subprocess.run([str(WORKTREE_STEP), *given], env=repo.env, capture_output=True, text=True)
-    assert res.returncode == 1
+    res = subprocess.run(["bash", str(WORKTREE_STEP), *given], env=repo.env, capture_output=True, text=True)
+    assert res.returncode == 2
     assert res.stderr.startswith("Usage: ")
 
 
@@ -140,6 +135,24 @@ def test_the_release_step_bumps_the_version_and_nothing_else(tmp_path: Path) -> 
     after = manifest.read_text(encoding="utf-8")
     assert after == before.replace('"version":  "2026.1.1.0"', '"version": "2026.12.15.3"')
     assert json.loads(after)["version"] == "2026.12.15.3"
+
+
+def test_the_release_brick_starts_the_step_in_its_checkout(tmp_path: Path) -> None:
+    """The brick goes to the root of the checkout it is in, whatever the directory it is started from."""
+    for source in (RELEASE_BRICK, RELEASE_STEP):
+        copy = tmp_path / source.relative_to(PROJECT_ROOT)
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    manifest = tmp_path / MANIFEST
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text('{"version": "1"}\n', encoding="utf-8")
+    python = tmp_path / "venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.symlink_to(sys.executable)
+    brick = tmp_path / RELEASE_BRICK.relative_to(PROJECT_ROOT)
+    res = subprocess.run(["bash", str(brick), "2026.12.15.3"], cwd="/", capture_output=True, text=True)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert json.loads(manifest.read_text(encoding="utf-8")) == {"version": "2026.12.15.3"}
 
 
 def test_the_release_step_fails_without_the_manifest(tmp_path: Path) -> None:

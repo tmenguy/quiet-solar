@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS, Sample, make_sample
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_BRICKS, SAMPLE_NAMES, SAMPLE_SETTINGS, Sample, make_sample
 from SPHarness.tests.conftest import FakeClaude, write_harness_python
 
 ISSUE = 7
@@ -108,11 +108,13 @@ else:
 path.write_text(json.dumps(state), encoding="utf-8")
 """
 
-# The project's gate: it says which run it is, and on which tree.
-_GATE = """\
-import json, os, sys
-with open(os.environ["SAMPLE_GATE_LOG"], "a", encoding="utf-8") as log:
-    log.write(json.dumps([sys.argv[1], os.getcwd()]) + "\\n")
+# A stand-in for the harness's tests, which the pre-commit run starts too: it logs that it ran, after the bricks.
+_HARNESS_TEST = """\
+import os
+
+def test_the_harness():
+    with open(os.environ["SAMPLE_LOG"], "a", encoding="utf-8") as log:
+        log.write("the harness's tests\\n")
 """
 
 
@@ -122,7 +124,7 @@ class Chain:
     def __init__(self, sample: Sample, directory: Path) -> None:
         self.sample = sample
         self.state_file = directory / "github.json"
-        self.gate_log = directory / "gate.jsonl"
+        self.log = directory / "bricks.log"
         fakes = directory / "bin"
         fakes.mkdir()
         (fakes / "gh").write_text(_FAKE_GH, encoding="utf-8")
@@ -143,7 +145,7 @@ class Chain:
             **os.environ,  # make_sample isolated git there too
             "PATH": f"{fakes}{os.pathsep}{os.environ['PATH']}",
             "SPH_FAKE_GH_STATE": str(self.state_file),
-            "SAMPLE_GATE_LOG": str(self.gate_log),
+            "SAMPLE_LOG": str(self.log),
         }
         # The real directory, under the sample's git directory.
         self.env.pop("SPH_SESSIONS_DIR", None)
@@ -152,8 +154,14 @@ class Chain:
     def github(self) -> dict[str, Any]:
         return json.loads(self.state_file.read_text(encoding="utf-8"))
 
-    def script(self, tree: Path, name: str, *args: str, stdin: str = "") -> str:
-        """The stdout of ``<tree>/SPHarness/scripts/<name> <args>``, run from ``tree``; it must exit 0."""
+    def ran(self) -> list[str]:
+        """What the bricks and the harness's tests logged since the last call."""
+        lines = self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
+        self.log.unlink(missing_ok=True)
+        return lines
+
+    def script(self, tree: Path, name: str, *args: str, stdin: str = "", code: int = 0) -> str:
+        """The stdout of ``<tree>/SPHarness/scripts/<name> <args>``, run from ``tree``; it must exit ``code``."""
         result = subprocess.run(
             [sys.executable, f"SPHarness/scripts/{name}", *args],
             cwd=tree,
@@ -165,7 +173,7 @@ class Chain:
         )
         unknown = Path(f"{self.state_file}.unknown")
         assert not unknown.exists(), unknown.read_text(encoding="utf-8")
-        assert result.returncode == 0, f"{name} {args}:\n{result.stdout}\n{result.stderr}"
+        assert result.returncode == code, f"{name} {args}:\n{result.stdout}\n{result.stderr}"
         assert "Traceback" not in result.stderr, result.stderr
         return result.stdout
 
@@ -175,12 +183,15 @@ class Chain:
 
 @pytest.fixture
 def chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude) -> Chain:
-    commands = {"quick": "quick", "commit": "commit", "full": "full", "after_merge": "after-merge"}
-    settings = {"verify": {key: ["python", "gate.py", name] for key, name in commands.items()}}
-    ignored = ".claude/agents/*.md\n.claude/settings.local.json*\n.sph/venv\n.lane_check_cache\n__pycache__/\n"
-    sample = make_sample(
-        tmp_path / "sample", monkeypatch, settings=settings, files={".gitignore": ignored, "gate.py": _GATE}
-    )
+    ignored = [".claude/agents/*.md", ".claude/settings.local.json*", ".sph/venv", ".lane_check_cache", "__pycache__/"]
+    files = {
+        ".gitignore": "\n".join([*ignored, ".pytest_cache/", "local.txt"]) + "\n",
+        "SPHarness/pytest.ini": "[pytest]\n",
+        "SPHarness/tests/test_h.py": _HARNESS_TEST,
+        **SAMPLE_BRICKS,
+    }
+    sample = make_sample(tmp_path / "sample", monkeypatch, files=files)
+    (sample.main / "local.txt").write_text("not tracked\n", encoding="utf-8")
     skip = shutil.ignore_patterns("__pycache__")
     shutil.copytree(HARNESS_SCRIPTS, sample.main / "SPHarness" / "scripts", ignore=skip)
     sample.git("add", "-A")
@@ -194,7 +205,7 @@ def chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClau
 def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain, fake_claude: FakeClaude) -> None:
     main = chain.sample.main
     tops = {path.split("/", 1)[0] for path in chain.sample.git("ls-files").stdout.splitlines()}
-    assert tops == {".gitignore", ".sph", "README.md", "SPHarness", "gate.py", "src"}
+    assert tops == {".gitignore", ".sph", "README.md", "SPHarness", "scripts", "src"}
     assert json.loads((main / ".sph" / "settings.json").read_text(encoding="utf-8")).keys() >= SAMPLE_SETTINGS.keys()
 
     # Setup: the worktree, its environment, its agents, the plan's session.
@@ -202,6 +213,9 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     work = Path(setup["worktree_path"])
     assert (setup["branch"], setup["agent"], setup["launch_error"]) == (BRANCH, "sph-create-plan", None)
     assert (work / ".sph" / "venv").resolve() == (main / ".sph" / "venv").resolve()
+    # The project's worktree brick ran, between the main checkout and the worktree.
+    assert chain.ran() == [f"worktree.sh {main} {work}"]
+    assert (work / "local.txt").read_text(encoding="utf-8") == "not tracked\n"
     agents = {path.name for path in (work / ".claude" / "agents").iterdir()}
     templates = (HARNESS_SCRIPTS / "agent_templates").glob("sph-*.md.j2")
     assert agents == {path.name.removesuffix(".j2") for path in templates}
@@ -226,11 +240,16 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     record = main / ".git" / "sph-sessions" / SAMPLE_NAMES.sessions_record(ISSUE)
     assert record.is_file()
 
-    # The implementation: the pre-commit run starts the project's gate on the worktree.
-    (work / "gate.py").write_text(_GATE + "# hello\n", encoding="utf-8")
+    # The implementation: the pre-commit run stops on a failed check, then runs every part in its order.
+    (work / "README.md").write_text("The sample project.\nhello\n", encoding="utf-8")
+    with open(work / "scripts" / "project" / "release.sh", "a", encoding="utf-8") as brick:
+        brick.write("# A factory file that is not Python: the harness's tests read it as text.\n")
+    (work / "broken").write_text("", encoding="utf-8")
+    assert "broken: remove it" in chain.script(work, "verify.py", "--commit", code=1)
+    assert chain.ran() == ["verify.sh check"]
+    (work / "broken").unlink()
     chain.script(work, "verify.py", "--commit")
-    runs = [json.loads(line) for line in chain.gate_log.read_text(encoding="utf-8").splitlines()]
-    assert runs == [["commit", str(work.resolve())]]
+    assert chain.ran() == ["verify.sh check", "verify.sh test-impacted", "the harness's tests"]
     chain.sample.git("commit", "-q", "-am", "hello", cwd=work)
     pr = chain.json(work, "create_pr.py", "--title", "Hello", "--summary", "- hello", "--issue", str(ISSUE))
     assert pr["pr_number"] == PR
@@ -243,15 +262,15 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     assert ledger("next-round")["action"] == "review"
     opened = ledger("start-round")
     assert opened["roster"] and all((work / ".claude" / "agents" / f"{name}.md").is_file() for name in opened["roster"])
-    found = {"source": opened["roster"][0], "severity": "nice-to-have", "where": "gate.py:1", "title": "A word"}
+    found = {"source": opened["roster"][0], "severity": "nice-to-have", "where": "README.md:2", "title": "A word"}
     folder = ledger("consolidate", stdin=json.dumps([{**found, "body": "It could be shorter."}]))["verifier_input"]
     assert folder == SAMPLE_NAMES.review_dir(ISSUE)
-    assert "+# hello" in (work / folder / "diff.patch").read_text(encoding="utf-8")
+    assert "+hello" in (work / folder / "diff.patch").read_text(encoding="utf-8")
     assert "git diff --irreversible-delete " in opened["brief"]
     verdict = {
         "graded": "nice-to-have",
         "verdict": "CONFIRMED",
-        "evidence": "gate.py:1",
+        "evidence": "README.md:2",
         "reproduces_when": "always",
         "note": "cosmetic",
     }
@@ -272,9 +291,9 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     assert done["status"] == "done", done
     assert not [line for line in done["done"] if line.startswith("Warning")], done
     assert chain.github["pr"]["state"] == "MERGED"
-    assert (main / "gate.py").read_text(encoding="utf-8").endswith("# hello\n")
+    assert (main / "README.md").read_text(encoding="utf-8").endswith("hello\n")
     assert (main / ".claude" / "agents" / "sph-finish-task.md").is_file()
-    runs = [json.loads(line) for line in chain.gate_log.read_text(encoding="utf-8").splitlines()]
-    assert runs[1:] == [["after-merge", str(main.resolve())]]
+    assert chain.ran() == [f"after_merge.sh {work}"]
+    assert "The sample is refreshed." in done["done"]
     assert not work.exists()
     assert not record.exists()

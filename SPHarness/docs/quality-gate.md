@@ -2,7 +2,7 @@
 
 Read this when a gate run fails in a way its output does not explain, or
 before changing the gate or CI. This page describes the contract between
-the harness and the project's gate, the harness's environment, and the
+the harness and the project's checks and tests, the harness's environment, and the
 harness's own checks: the lane check, doc drift, the harness tests, the
 harness's CI workflow and the ratchet. The project's gate — its runs,
 its own CI workflow — is described in the project's pages, which
@@ -17,33 +17,53 @@ their module docstrings are the reference.
 
 The agents, the harness's scripts and CI call one entry point,
 `SPHarness/scripts/verify.py`, never the project's gate by name. It runs the
-project's commands, named in the setting `verify` of the tracked
-`.sph/settings.json` ([settings.md](settings.md)), read
-from the tree it checks, and the harness's own checks:
+harness's own checks and the project's bricks, the scripts of
+`scripts/project/` in the tree it checks; their interface is
+[project-scripts.md](project-scripts.md).
 
 | `verify.py` | Runs | Who runs it |
 |---|---|---|
-| `--quick <paths>` | the command `quick`, the paths appended | the agent, in the TDD loop |
-| `--commit` | the lane check, then doc drift, then the command `commit`; a failed check ends the run before the command | the agent, before every commit |
-| `--full` | the command `full` | the user, or an agent on the user's request; the release workflow |
-| `--after-merge <worktree>` | the command `after_merge`, the worktree appended; nothing when the project has none | `finish_task.py`, in the main checkout after a merge |
+| `--quick <paths>` | `verify.sh test` on the project's paths, then the harness's tests on its own; a side with no path starts nothing | the agent, in the TDD loop |
+| `--commit` | the lane check, doc drift, `verify.sh check`, `verify.sh test-impacted`, then the harness's tests the change set calls for | the agent, before every commit |
+| `--full` | `verify.sh check`, `verify.sh test-all`, then all the harness's tests, measured | the user, or an agent on the user's request |
+| `--after-merge <worktree>` | `after_merge.sh`; its output and nothing else | `finish_task.py`, in the main checkout after a merge |
 | `--lane-check`, `--doc-drift` | one harness check alone, on the committed change set | CI's `SPH Lane Check` job |
-| `--harness-tests` | the harness's tests, all of `SPHarness/tests`, measured and held to their coverage floor, in their own pytest run, on the harness's environment; the harness's own command, no setting | CI's `SPH Harness tests` job; a project's full run may call it |
-| `--harness-tests <paths>` | the named test paths, each inside `SPHarness/tests`, in that run, not measured | a project's quick run, for its `SPHarness/tests` paths |
-| `--harness-tests --changed` | the harness tests the change set calls for, in that run, not measured | a project's pre-commit run |
+| `--harness-tests` | all the harness's tests, measured and held to their coverage floor | CI's `SPH Harness tests` job; a project's release |
+
+A path of `--quick` inside `SPHarness/tests` is the harness's. A directory
+that holds it goes to the harness, and also to the project unless it is
+inside `SPHarness/`: `.` goes to both, `SPHarness` to the harness. Another
+spelling of these paths (a link, another letter case) is recognized.
 
 Where each check lives:
 
-| The harness's (`SPHarness/scripts/`) | The project's (its gate, behind the contract) |
+| The harness's (`SPHarness/scripts/`) | The project's (behind its bricks) |
 |---|---|
-| the lane check (`lane_check.py`) and doc drift (`check_doc_drift.py`), run by `verify.py`; every run of the harness tests, their selection (`harness_select.py`) and their coverage (`verify.py --harness-tests`); the gate's base, the base ladder and the change set (`change_set.py`); the ratchet and the guards, which are harness tests | lint, types, the suites at 100 % coverage, testmon, diff-cover, the CI shards, the testmon baseline after a merge; the gate hands its `SPHarness/tests` paths and its change-set run to `verify.py --harness-tests` |
+| the order of the checks, the stop before the tests and the verdict (`verify.py`); the lane check (`lane_check.py`) and doc drift (`check_doc_drift.py`); every run of the harness tests, their selection (`harness_select.py`) and their coverage; the gate's base, its fetch and the change set (`change_set.py`); the ratchet and the guards, which are harness tests | lint, types, the project's tests and their coverage, its CI workflow, what it does after a merge |
 
-The dependency goes one way: the project's gate may import the
-harness's modules (`change_set.py` gives it its change set and its diff
-base, so one function answers "what does this branch change" for every
-check), and the harness never imports the project's gate. The helpers
-that the harness tests share with the gate live in
-`SPHarness/scripts/gate_helpers.py`.
+The dependency goes one way: the harness calls the project. No file of the
+project imports or starts a file of the harness — but for a release
+workflow, which may run the harness's own tests — and no module of the
+harness imports one of the project's
+(`SPHarness/tests/test_verify_project.py`).
+
+### The verdict
+
+Of `--quick`, `--commit` and `--full`:
+
+- A lane check, doc drift or `check` that fails, or could not run, stops
+  the run before any test. From the tests on, nothing stops the rest.
+- The last line, on stderr, is `[verify] PASS` or
+  `[verify] FAIL (<what failed>)`: each of `lane check`, `doc drift`,
+  `check`, `test`, `test-impacted`, `test-all` and `harness tests` that
+  did not pass, followed by ` could not run` when it could not. A run that
+  stopped early adds `; no test was run`.
+- When a project's test run failed, the line before says how to rerun:
+  `python SPHarness/scripts/verify.py --quick <paths>`.
+- The exit code is 0 when all passed, 1 when something failed, 2 when
+  something could not run and nothing failed. The harness's tests could
+  not run only without the harness's environment or with a floor that
+  cannot be read; any other red run is a failure.
 
 ## The harness's environment
 
@@ -63,7 +83,8 @@ the project's environment is the project's.
   no setting names another. One environment per repository: the main
   checkout's `.sph/venv` is a directory, a worktree's a link to it, which
   `SPHarness/scripts/worktree-setup.sh` makes in every new worktree before the
-  project's step ([settings.md](settings.md)). Git ignores `.sph/venv`.
+  project's brick ([project-scripts.md](project-scripts.md)). Git ignores
+  `.sph/venv`.
 - **The setup** — `python3 SPHarness/scripts/harness_env.py --setup` builds the
   main checkout's `.sph/venv` with the running interpreter when it has
   none (with `--clear` over one whose interpreter is gone: its base
@@ -79,7 +100,8 @@ the project's environment is the project's.
   guard, [harness.md](harness.md)); the doc-drift checker and the
   harness tests' runs that `verify.py` starts; the finish's render of
   main's agents and its `verify.py --after-merge`, on the main checkout's
-  environment. Every other script of `SPHarness/scripts/` uses the standard
+  environment. A brick never does: it starts in the caller's environment
+  without the harness's (`SPHarness/scripts/bricks.py`). Every other script of `SPHarness/scripts/` uses the standard
   library only and runs on the `python` the agent calls.
 - **The re-run** — the scripts that import a package (`check_doc_drift.py`
   needs `yaml`; `render_agents.py`, and `next_step.py`, `release.py` and
@@ -103,43 +125,52 @@ the project's environment is the project's.
 
 ## The pre-commit run
 
-`verify.py --commit` runs, in this order, and stops at the first that
-fails, its last line `[verify] FAIL (<check>; the project's commit run
-was not started)`, exit 1:
+`verify.py --commit` fetches the base and computes the change set, once,
+untracked files included; then it runs, in this order:
 
 1. **Lane check** — the issue must carry one `kind:*` and one `target:*`
-   label (else exit 1); files outside the declared target are listed as
+   label (else it fails); files outside the declared target are listed as
    a warning.
-2. **Doc drift** — `check_doc_drift.py` on the change set, untracked
-   files included (see [rules.md](rules.md) "Doc maintenance"); skipped,
-   with a `SKIP` line, when the change set cannot be computed; failed,
-   with the missing-environment message, without the harness's
-   environment.
-3. **The project's `commit` command.**
+2. **Doc drift** — `check_doc_drift.py` on the change set (see
+   [rules.md](rules.md) "Doc maintenance"); skipped, with a `SKIP` line,
+   when the change set cannot be computed; failed, with the
+   missing-environment message, without the harness's environment.
+3. **`verify.sh check`**, the project's checks.
+4. **`verify.sh test-impacted`**, the project's tests.
+5. **The harness's tests** for the change set ("The harness tests" below).
 
-Both checks take seconds, and so does their fix: running the tests
+The three first take seconds, and so does their fix: running the tests
 first would only delay the verdict of a run that has to start over
 anyway. The cost: a doc-drift failure hides a lint failure until the
 next run.
 
 ## The gate's base and the change set
 
-**The gate's base** (QS-540) is the harness's (`SPHarness/scripts/change_set.py`),
-which the lane check, doc drift and the project's gate share; it is
-resolved once per process: `$GITHUB_BASE_REF`
-when it is set and not empty (CI, on a PR: the PR's base); else the base
-`verify.py --commit` resolved and hands to the project's command
-(`HARNESS_GATE_BASE`), so a run reads the issue's labels, and warns
-when it cannot, once; else, on a
-task branch, the `base:<branch>` label of its issue (read once per
-process, shared with the lane check); else the project's setting
-`base_branch` ([settings.md](settings.md)) — on a branch
+**The gate's base** (QS-540) is the harness's
+(`SPHarness/scripts/change_set.py`), which the lane check, doc drift, the
+bricks and the selection of the harness's tests share; it is resolved
+once per process: `$GITHUB_BASE_REF` when it is set and not empty (CI, on
+a PR: the PR's base); else, on a task branch, the `base:<branch>` label of
+its issue (read once per process, shared with the lane check); else the
+project's setting `base_branch` ([settings.md](settings.md)) — on a branch
 that is no task's, for an issue with no `base:` label, or, with a
 warning line, when the issue's labels cannot be read or hold two or an
 invalid `base:` label; else, with a warning line, when the setting
-cannot be read, `main`. The change set, and the diff base a project's
-gate takes from it, walk `origin/<base>`, then `<base>`, then the
-upstream merge-base.
+cannot be read, `main`.
+
+The change set is taken against the merge-base of `HEAD` and the first of
+`origin/<base>`, `<base>` and the upstream's merge-base that shares
+history with `HEAD`. The pre-commit run fetches `origin/<base>` first and
+names what it uses (`[base] diff base: origin/<base>`):
+
+- a fetch is not made again for 10 minutes after a successful one (a
+  `FETCH_HEAD` record of that branch from `origin`), unless no base
+  resolves. An older base only adds changes: it can turn a pass into a
+  fail, never the reverse;
+- a fetch takes 15 seconds at most. One that fails warns, is not
+  remembered, and leaves the base as it was;
+- with no base that resolves, everything counts as changed: the bricks get
+  no change set, doc drift is skipped, all the harness's tests run.
 
 ## The harness tests
 
@@ -154,32 +185,25 @@ harness's own settings too, `-c SPHarness/pytest.ini` (its markers, and
 only options its environment knows), and keeps the root of the tree as
 pytest's root directory (`--rootdir=.`), so that no option of the
 project's `pytest.ini` applies and a node id reads `SPHarness/tests/…`. A
-bare `pytest` collects the project's tests alone: its `pytest.ini` names
-`tests` in `testpaths`, and every product invocation of the gate passes
-`--ignore=SPHarness/tests`. The plugins of the
+project leaves them out of its own runs
+([project-scripts.md](project-scripts.md)). The plugins of the
 interpreter's environment (their entry points) still load in the harness
 run: `--confcutdir` removes the conftest only. Every harness run is on
 the harness's environment, so those are the harness's own plugins.
 
-- **Their runs** — `verify.py --harness-tests` is every run of them, from
+- **Their runs** — `verify.py` makes every run of them, from
   the root of the tree, on the tree's harness interpreter, with the
   environment variables it received: `<python> -m pytest <paths>
   -c SPHarness/pytest.ini --rootdir=. --confcutdir=SPHarness/tests
-  -n auto`. Its exit code is pytest's, and a failed run ends on the line
-  that says how to rerun the failing ones
+  -n auto`. A failed run ends on the line that says how to rerun the failing ones
   (`verify.py --quick <their node ids>`) and debug one
   (`.sph/venv/bin/python -m pytest <node id>
-  --confcutdir=SPHarness/tests`). It reads no setting
-  of the project's: the harness owns its tests' runs (QS-582 D4, QS-590). Three selections:
-  - no path — all of `SPHarness/tests`, measured ("The measured run" below):
-    CI's `SPH Harness tests` job ("CI" below), and a project's full run;
-  - `<paths>` — the named test files, directories or node ids, each
-    inside `SPHarness/tests` by its resolved location (anything else: usage
-    error, exit 2), not measured: a project's quick run hands its
-    `SPHarness/tests` paths over;
-  - `--changed` — the tests the change set calls for (below), not
-    measured: a project's pre-commit run hands it over. Its first line
-    says what it runs and why: `[harness] SKIP (…)`, exit 0, on a change
+  --confcutdir=SPHarness/tests`). Three selections:
+  - all of `SPHarness/tests`, measured ("The measured run" below):
+    `--harness-tests`, whose exit code is pytest's, and `--full`;
+  - the named paths, not measured: `--quick`;
+  - the tests the change set calls for (below), not measured: `--commit`.
+    The first line says what runs and why: `[harness] SKIP (…)` on a change
     set the tests do not read; `[harness] running all of SPHarness/tests (…)`;
     or `[harness] running <modules> (…)`.
 - **The selection** — `SPHarness/scripts/harness_select.py`, static, with no
@@ -216,7 +240,7 @@ the harness's environment, so those are the harness's own plugins.
   A script loaded by a name built at run time, or by `python -m`, is not
   seen, nor is a reader of the code docs that nobody listed: CI runs every harness test on every PR, and the finish merges
   only on a green run.
-- **The measured run** — with no path, the run measures `SPHarness/scripts`,
+- **The measured run** — it measures `SPHarness/scripts`,
   child processes included (coverage's `[run] patch = subprocess`), with
   the settings of `SPHarness/scripts/coverage.ini`; its data goes under
   `.sph/coverage/`, which git ignores, apart from a project's own
@@ -314,7 +338,8 @@ a real repository builds one with `make_sample` or the `sample` fixture:
 a bare origin on `trunk`, its clone (the main checkout), the sample's
 settings tracked, and git isolated from the developer's configuration
 in the process environment too. `make_repo` (`SPHarness/tests/_gitrepo.py`),
-the repository of the worktree-script tests, builds on it. A harness
+the repository of the worktree-script tests, builds on it. Its bricks,
+`SAMPLE_BRICKS`, are plain `sh`. A harness
 script a test runs as a subprocess reads the settings of the repository
 it runs in, so it runs in a sample (or a worktree of one), unless its
 subject is the settings themselves or it reads no project. Expected names come from `SAMPLE_NAMES`,
@@ -326,10 +351,8 @@ through `leaked_prefixes` of `SPHarness/tests/test_task_names.py`.
 
 One script hard-codes this installation's product: the product list
 of `targets.py`, which `check_doc_drift.py` reads. The rest of this
-installation's own work is its steps, named in its settings
-(`scripts/worktree-step.sh`, `scripts/release-step.py`;
-[settings.md](settings.md) "The project's steps"),
-outside the harness. A test of a script's logic over that list
+installation's own work is behind its bricks
+([project-scripts.md](project-scripts.md)), outside the harness. A test of a script's logic over that list
 requests the `sample_product` fixture (`SPHarness/tests/conftest.py`, not autouse), which
 gives the script the sample's product, `src/sample/`, until the test
 ends, and does nothing in a test marked `default_prefix_values`. A
@@ -472,6 +495,6 @@ a trace:
 A harness test is debugged with raw `pytest` on one node id,
 `.sph/venv/bin/python -m pytest <file>::<test>
 --confcutdir=SPHarness/tests`: it shows the whole traceback. Anything
-wider goes through `verify.py` (`--quick`, `--harness-tests <paths>`, or
+wider goes through `verify.py` (`--quick`, or
 `--harness-tests` for all of `SPHarness/tests`). The project's rule for
 its own tests is in its page.

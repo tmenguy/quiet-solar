@@ -8,5 +8,5 @@ source ./venv/bin/activate
 pip3 install -r requirements.txt
 pip3 install -r requirements_test.txt
 
-# The harness's environment: .sph/venv (SPHarness/scripts/requirements.txt)
-python3 SPHarness/scripts/harness_env.py --setup
+# The harness has its own environment, which its setup of a first task builds when it is missing.
+echo "To build the harness's environment now: python3 SPHarness/scripts/harness_env.py --setup"

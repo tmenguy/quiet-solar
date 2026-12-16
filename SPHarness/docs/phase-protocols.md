@@ -37,7 +37,8 @@ and pushes the task's branch `<prefix>_<N>`, creates the worktree
 `<prefix>_<N>/` in the worktrees directory of the project settings
 (`<repo>-worktrees/` as shipped, see
 [settings.md](settings.md)) and runs the project's
-worktree step (`worktree_step`) in it, renders the agents, pins the next
+worktree step (`scripts/project/worktree.sh`,
+[project-scripts.md](project-scripts.md)) in it, renders the agents, pins the next
 phase and starts its session (not with `--no-worktree`).
 **Refuses** (exit 2, nothing created) project settings that cannot be
 used, a worktrees directory inside the repository that git does not
@@ -46,8 +47,8 @@ settings directory, or the parent of a worktree git already lists for
 the task, which a re-run keeps (the settings directory is then not
 checked). A tracked settings file that cannot give the prefix
 (`project_prefix`) stops every setup, a branch-only one
-(`--no-worktree`) included; a bad `worktrees_dir`, a bad `worktree_step`
-or a broken local file never stops a branch-only setup.
+(`--no-worktree`) included; a bad `worktrees_dir` or a broken local file
+never stops a branch-only setup.
 **Fails** (exit 1) when the project's worktree step exits non-zero:
 nothing is pushed, the worktree is removed (its branch kept), and the
 next setup creates it again and runs the step again.
@@ -216,13 +217,13 @@ it merges past a check only on the user's explicit words.
 **Does**: `python SPHarness/scripts/release.py --dry-run` prints the tag
 (`vYYYY.MM.DD.N`) and the `HEAD` it would release; after the user
 approves, `python SPHarness/scripts/release.py --tag <tag> --head <sha>` runs
-the project's release step (`release_step`), which bumps the project's
-version, commits what it changed, tags and pushes, and refuses if the
+the project's release step (`scripts/project/release.sh`), which writes
+the project's version, commits what it changed, tags and pushes, and refuses if the
 pull moved `HEAD`. The script refuses a branch other than the project's
 base (`base_branch`), a dirty tree, and local commits `origin` does not
-have; settings that cannot give the base or the step (exit 2) and a
-project with no release step (exit 1) stop it before the pull. See
-[settings.md](settings.md) "The project's steps".
+have; settings that cannot give the base (exit 2) and a project with no
+release step (exit 1) stop it before the pull. See
+[project-scripts.md](project-scripts.md).
 **Output**: the tag; GitHub Actions builds the release.
 **Next phase**: none.
 

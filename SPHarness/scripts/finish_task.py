@@ -41,9 +41,9 @@ The protected branches — ``main``, ``master``, the project's setting
 task branch nor deleted on origin.
 
 The project's after-merge step: the main checkout's own
-``verify.py --after-merge <worktree>``, run there with its interpreter,
-runs the command ``after_merge`` of the project's setting ``verify`` (a
-project's baseline refresh, for one); its last non-empty line is reported,
+``verify.py --after-merge <worktree>``, run there with its harness
+interpreter, runs the project's brick ``after_merge.sh`` (a baseline
+refresh, for one; ``bricks.py``); its last non-empty line is reported,
 nothing when it prints nothing, and a failure is a warning.
 
 The flags are the user's decisions, passed back on the next run:

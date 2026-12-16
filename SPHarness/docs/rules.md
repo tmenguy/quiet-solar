@@ -17,7 +17,8 @@ each rule, under the same heading, is in
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |
-| [settings.md](settings.md) | you change where the task worktrees go, the prefix of the task names, the base branch of the tasks or the project's steps (worktree, release), or add a project setting (`.sph/settings.json`) |
+| [settings.md](settings.md) | you change where the task worktrees go, the prefix of the task names or the base branch of the tasks, or add a project setting (`.sph/settings.json`) |
+| [project-scripts.md](project-scripts.md) | you write or change what the project gives the harness, its bricks in `scripts/project/`: its checks and tests, its part of a worktree's setup, of a merge and of a release |
 
 ## Sources of truth
 
@@ -146,29 +147,27 @@ The project's gate is the only way to run tests, lint, type checks and
 coverage. The project may name one direct way to run a single test, to
 debug it.
 
-The gate has three runs, the project's commands of the setting
-`verify` ([settings.md](settings.md)), run through the
-harness's one entry point, `SPHarness/scripts/verify.py`; no agent, script or
-workflow of the harness names the project's gate:
+The gate has three runs, all through the harness's one entry point,
+`SPHarness/scripts/verify.py`; no agent, script or workflow of the harness
+names the project's gate:
 
 - the quick run, on named tests, while iterating on them
   (`verify.py --quick <paths>`);
 - the pre-commit run, before every commit (`verify.py --commit`). Never
-  commit on a red run. It starts with the harness's own checks — the
-  lane check, then doc drift — and runs the project's command only when
-  both pass;
+  commit on a red run. The lane check, doc drift and the project's
+  checks come first, and a failed one stops the run before any test;
 - the full run, everything the gate checks, on the whole tree
   (`verify.py --full`). It passes before a merge. Locally, run it only
   when the user asks.
 
-The lane check, doc drift and every run of the harness tests
-(`verify.py --harness-tests`: all of them, measured, in the harness's
-workflow and the project's full run; the paths of a quick run; the
-change set's tests in the pre-commit run) are the harness's: the
-project's gate hands its harness test paths and its change-set run to
-`verify.py`. Everything else — lint, types, the project's tests and
-their coverage — is the project's
-([quality-gate.md](quality-gate.md), "The contract").
+The harness owns what is common to every project: the order of the
+checks, the lane check, doc drift, its own tests and the verdict. The
+project gives its checks and its tests in one script,
+`scripts/project/verify.sh`, which the harness calls; no file of the
+project calls the harness
+([project-scripts.md](project-scripts.md)). Everything behind that
+script — lint, types, the project's tests and their coverage — is the
+project's ([quality-gate.md](quality-gate.md), "The contract").
 
 When a run fails, fix the code or the tests; do not run the full gate
 to investigate. After two or three failed attempts on the same failure,

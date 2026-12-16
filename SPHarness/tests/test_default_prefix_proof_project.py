@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 import task_names  # type: ignore[import-not-found]
-from gate_helpers import HARNESS_CONFCUTDIR, HARNESS_SETTINGS, failed_id_lines  # type: ignore[import-not-found]
+from gate_helpers import HARNESS_CONFCUTDIR, HARNESS_SETTINGS  # type: ignore[import-not-found]
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS, HARNESS_TESTS, PROJECT_ROOT
 
@@ -100,8 +100,10 @@ def changed(text: str, part: Part) -> str:
 
 
 def _failed_ids(stdout: str) -> list[str]:
-    """The node ids of the ``FAILED`` lines of pytest's short test summary (the gate's reader), in order."""
-    lines = [line for line in failed_id_lines(stdout.splitlines()) if line.startswith(_FAILED)]
+    """The node ids of the ``FAILED`` lines of pytest's short test summary, in order."""
+    # After the separator alone: a captured log record before it may start the same way.
+    summary = stdout.partition("short test summary info")[2]
+    lines = [line for line in summary.splitlines() if line.startswith(_FAILED)]
     return [line.removeprefix(_FAILED).split(" - ", 1)[0] for line in lines]
 
 

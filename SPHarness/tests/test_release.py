@@ -1,7 +1,7 @@
 """Tests for ``SPHarness/scripts/release.py``: the checks around the release.
 
 The release runs on the sample: its base ``trunk`` (the setting
-``base_branch``) and a sample release step (QS-579) that records its
+``base_branch``) and a sample release step, the brick ``release.sh``, that records its
 directory and its version, and changes a file of the main checkout.
 """
 
@@ -16,15 +16,13 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._sample import SAMPLE_BASE
-from SPHarness.tests.conftest import write_settings, write_step
+from SPHarness.tests.conftest import write_brick, write_settings
 
 _SHA = "a" * 40
-_STEP = """#!/bin/sh
-printf '%s|%s\\n' "$PWD" "$*" >> step.log
+_STEP = """printf '%s|%s\\n' "$PWD" "$*" >> step.log
 echo "the step says out"
 echo "the step says err" >&2
-exit {status}
-"""
+exit {status}"""
 
 
 class FakeRepo:
@@ -77,11 +75,10 @@ def _next_tag(monkeypatch: pytest.MonkeyPatch, repo: FakeRepo) -> str:
 
 
 def _project(main: Path, settings: dict[str, Any] | None = None, status: int = 0) -> Path:
-    """The sample's settings under ``main`` (base ``trunk``, the release step ``step.sh``, updated with
-    ``settings``) and the step, which exits ``status``."""
-    step = write_step(main, "step.sh", _STEP.format(status=status))
-    write_settings(main, {"base_branch": SAMPLE_BASE, "release_step": "step.sh", **(settings or {})})
-    return step
+    """The sample's settings under ``main`` (base ``trunk``, updated with ``settings``) and its release step, which
+    exits ``status``."""
+    write_settings(main, {"base_branch": SAMPLE_BASE, **(settings or {})})
+    return write_brick(main, "release.sh", _STEP.format(status=status))
 
 
 def _step_runs(main: Path) -> list[list[str]]:
@@ -271,7 +268,7 @@ def test_bad_project_settings_make_the_render_warn(
 
 
 # --------------------------------------------------------------------------- #
-# QS-579 — the project's base and release step
+# QS-579 — the project's base and release step, the brick release.sh (QS-616 AC-5)
 # --------------------------------------------------------------------------- #
 
 
@@ -312,14 +309,13 @@ def test_the_dry_run_does_not_run_the_step(
 def test_no_release_step_is_refused_before_the_pull(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str], argv: list[str]
 ) -> None:
-    """AC-7, D2: exit 1, the detail naming the key and the file; nothing pulled."""
+    """Exit 1, the detail naming the brick; nothing pulled."""
     write_settings(tmp_path, {"base_branch": SAMPLE_BASE})
     repo = FakeRepo()
     assert _run(monkeypatch, tmp_path, repo, argv) == 1
     out = _out(capsys)
     assert out["error"] == "no release step"
-    assert "release_step" in out["detail"]
-    assert ".sph/settings.json" in out["detail"]
+    assert str(tmp_path / "scripts/project/release.sh") in out["detail"]
     assert repo.calls == []
 
 
@@ -345,10 +341,10 @@ def test_a_failed_step_commits_and_tags_nothing(
 def test_a_step_that_cannot_start_is_a_failed_step(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    step = _project(tmp_path)
+    _project(tmp_path)
     repo = FakeRepo()
     tag = _next_tag(monkeypatch, repo)
-    step.write_text("#!/nonexistent/interpreter\n")
+    monkeypatch.setenv("PATH", str(tmp_path))  # no bash
     assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 1
     assert _out(capsys)["error"] == "the release step failed"
     assert not any(call[0] == "commit" or call == ("tag", tag) for call in repo.calls)
@@ -370,16 +366,14 @@ def test_the_output_is_one_json_object_whatever_the_step_prints(
     ("content", "name", "what"),
     [
         ("not json", "settings.json", "not valid JSON"),
-        ({"base_branch": "a..b", "release_step": "step.sh"}, "settings.json", "base_branch"),
+        ({"base_branch": "a..b"}, "settings.json", "base_branch"),
         # Review F-005: the check every other reader of the base applies (task_base.setting).
         (
-            {"project_prefix": "SMP", "base_branch": "SMP_12", "release_step": "step.sh"},
+            {"project_prefix": "SMP", "base_branch": "SMP_12"},
             "settings.json",
             "shaped like a task branch",
         ),
-        ({"project_prefix": "1x", "release_step": "step.sh"}, "settings.json", "project_prefix"),
-        ({"base_branch": SAMPLE_BASE, "release_step": "../step.sh"}, "settings.json", "release_step"),
-        ({"release_step": "step.sh"}, "settings.local.json", "release_step"),
+        ({"project_prefix": "1x"}, "settings.json", "project_prefix"),
     ],
 )
 def test_bad_settings_stop_the_release_with_exit_2(

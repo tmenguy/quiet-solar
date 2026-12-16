@@ -65,18 +65,18 @@ cover.
 ## Test-impact inner loop — `--impacted` (QS-276)
 
 Orthogonal to the two *layers* above is a third *execution mode* for
-the dev loop: `python SPHarness/scripts/verify.py --commit`, the gate's `--impacted`. It uses
+the dev loop: the gate's `--impacted`, which
+`python SPHarness/scripts/verify.py --commit` runs. It uses
 `pytest-testmon` to run **only the tests impacted by your change set**
 (across both layers), under `--cov=custom_components/quiet_solar`, then
 `diff-cover --fail-under=100` asserts the **lines you changed** are
-100% covered. It also runs the CI-mirrored cheap checks (ruff lint,
-ruff format, mypy, translations when relevant) — it mirrors CI's lint /
-typecheck / translations steps (QS-371). On a small diff this is seconds
-instead of minutes (the first run in a fresh worktree is slower — mypy
-starts with a cold `.mypy_cache`). The
-implement phase ALWAYS runs it before commit/PR and never substitutes
-the full gate locally — the only local full-gate run is an explicit
-user request.
+100% covered. The lint and the types are not its work: the same
+`verify.py --commit` runs the gate's `--check` first (ruff, mypy,
+translations, when the change set calls for them), and stops there when
+it fails. On a small diff this is seconds instead of minutes. The
+implement phase ALWAYS runs `verify.py --commit` before commit/PR and
+never substitutes the full gate locally — the only local full-gate run
+is an explicit user request.
 
 **The split that makes this safe.** Whole-repo "100% on every PR" is
 NON-NEGOTIABLE — and a test-impact subset can never prove it. So the
@@ -85,7 +85,7 @@ guarantee is split: `--impacted` proves *changed lines* locally; the
 
 **Non-Python change sets (QS-290).** testmon sees only `.py` files, so
 on a warm testmon baseline (the usual case), for a non-Python file
-`--impacted` runs only the tests that step 4 of
+`--impacted` runs only the tests that step 1 of
 [project-quality-gate.md](../../workflow/project-quality-gate.md) "`--impacted`" lists
 for that kind of file. Any other non-Python change, such as
 `config/configuration.jinja` (read by
@@ -102,7 +102,7 @@ Never treat a green `--impacted` as a substitute for the CI gate.
 Fail-safe: a corrupt / non-SQLite `.testmondata` makes the gate select
 *all* tests (rebuild from scratch), never silently under-select. New
 worktrees seed `.testmondata` + `.mypy_cache` from the main worktree
-(`worktree-setup.sh`); after a merge, `finish_task.py` refreshes the main
+(`scripts/project/worktree.sh`); after a merge, `finish_task.py` refreshes the main
 baseline: a copy of the worktree's baseline when main's tree equals the
 branch's, otherwise a detached `--seed-testmon`.
 
