@@ -9,12 +9,13 @@ what it hands to the next phase. Every lane follows this file except
 
 A task runs in two sessions the pipeline starts: the planner's and the
 implement agent's. Setup's hand-off is one question with a button; the
-plan's hand-off is the finalize itself, with no question. Either way
-`SPHarness/scripts/next_step.py --launch` starts the next phase's session in
-the background, and it starts working at once. A user who says not to
-start it yet gets the command without `--launch`, which starts nothing,
-and the `message` that says how to start it by hand. The finish is not a session: the implement
-session runs it as a sub-agent ([harness.md](harness.md)).
+plan's has no question of its own: the alignment check is the go for the
+implement session. Either way `SPHarness/scripts/next_step.py --launch`
+starts the next phase's session in the background, and it starts working
+at once. A user who says not to start it yet gets the command without
+`--launch`, which starts nothing, and the `message` that says how to
+start it by hand. The finish is not a session: the implement session
+runs it as a sub-agent ([harness.md](harness.md)).
 
 ---
 
@@ -91,9 +92,8 @@ The planner drives a loop the user steers:
   plan's shape is known and whenever the scope grows; the split, its
   review and its filing are in [split.md](split.md). Stop and ask first
   when the task has an open blocker or unknown links.
-- **REVIEW** (on demand, offered once per stable version by the
-  next-step question: `Finalize`, `Review` or `Keep discussing`, the one
-  the planner recommends first, from fixed rules) — the plan reviewers
+- **REVIEW** (by itself, once the story is stable and no discussion is
+  in progress; or on the user's "review") — the plan reviewers
   in parallel, the lane's roster; see
   [adversarial-review.md](adversarial-review.md). A plan review is one
   round: after it, a correction is read by the check, the delta auditor
@@ -105,15 +105,14 @@ The planner drives a loop the user steers:
   behaviour, scope or a contract go to the user, in one batch (the
   filter and the two rejection reasons:
   [adversarial-review.md](adversarial-review.md)); the findings and
-  their state go to the review record. Every review ends with the
-  next-step question and its recommendation.
-- **FINALIZE** (on the user's go) — the alignment check (closed
+  their state go to the review record.
+- **FINALIZE** (by itself, after a clean round; or on the user's
+  "finalize") — the alignment check (closed
   questions: the principle first, then the durable decisions and what the
   plan does in concrete cases; every question offers `Don't care, follow
   the plan`, which takes the story's choice); if no review has run, or
   critical findings are open, the planner says so and the user decides
-  whether to review — skipped after a `Finalize`
-  picked from the next-step question on the same story version; file the
+  whether to review; file the
   split, if any; commit and push the story; start the implement session
   without asking.
 
@@ -167,7 +166,7 @@ its follow-ups offered, and one PR comment summarising the review.
 6. Ask "Finish the task? It merges the PR as soon as CI is green." On
    yes, spawn the `sph-finish-task` sub-agent; it returns the JSON of
    `finish_task.py`'s last run. On `done` print the report and, when
-   `close_session` is set, ask "Close this session?"; on `blocked` fix
+   `close_session` is set, run it: the session closes; on `blocked` fix
    what blocks here and ask again; on `question` ask it and spawn the
    sub-agent again with the chosen `run` command; on `error` stop.
 
@@ -188,15 +187,15 @@ removes the worktree. Without a PR, or with a closed one, it only cleans
 up. The clean-up runs in this order: the remote branch is deleted; the
 sessions the pipeline started for the task, but the one it runs in, are
 removed; the worktree is removed (or kept, `--keep-worktree`); their
-record is deleted; then the sweep. A run that ends `done` has its
-`close_session`, the command that removes that last session, which the
-session runs on the user's yes to "Close this session?". When the
-worktree cannot be removed the run ends `error` with the record kept: the
-rerun removes no session twice and still offers to close its own. The
-sweep removes the sessions whose worktree is gone, this task's started
-by hand included; a session kept open is removed by the next setup, hand-off or
-finish of any task, as it says after "Keep it open" (see
-[harness.md](harness.md) "The record, and the sessions' end").
+record is deleted; then the sweep. A run that ends `done`, with the
+worktree removed and nothing to act on in its report, has a
+`close_session`, the command that removes that last session: the session
+that holds the user runs it, without asking. When the worktree cannot be
+removed the run ends `error` with the record kept: the rerun removes no
+session twice and still finds its own. The sweep removes the sessions
+whose worktree is gone, this task's started by hand included, and a
+session an earlier finish left open (see [harness.md](harness.md) "The
+record, and the sessions' end").
 **Output**: what was merged and removed; after a merge, the issues it
 unblocked (`what_next.py --unblocked-by <N>`) with the command to start
 one, and a reminder to release when production code changed.

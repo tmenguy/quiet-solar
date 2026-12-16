@@ -1003,8 +1003,10 @@ def test_done_removes_the_task_sessions(env: Env, capsys, path_name: str) -> Non
 
 
 @pytest.mark.parametrize("state", ["waiting", "question", "blocked", "error"])
-def test_an_unfinished_run_removes_no_session(env: Env, capsys, state: str) -> None:
+def test_an_unfinished_run_removes_no_session(env: Env, capsys, monkeypatch, state: str) -> None:
+    """QS-614 AC-5: nor does it close the session it runs in."""
     record = _record_sessions(env, PLAN, IMPLEM)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bbbb2222-full")
     if state == "waiting":
         env.gh.checks = [ok(PENDING)]
     elif state == "question":
@@ -1021,7 +1023,7 @@ def test_an_unfinished_run_removes_no_session(env: Env, capsys, state: str) -> N
     assert out["close_session"] is None
 
 
-def test_the_own_session_is_kept_for_the_closing_question(env: Env, capsys, monkeypatch) -> None:
+def test_the_own_session_is_left_to_close_itself(env: Env, capsys, monkeypatch) -> None:
     """AC-13: the session this run is in is kept, and ``close_session`` removes it."""
     record = _record_sessions(env, PLAN, IMPLEM)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bbbb2222-full")
@@ -1226,7 +1228,7 @@ def test_a_sweep_that_cannot_list_does_not_fail_the_finish(env: Env, fake_claude
 
 
 def test_a_cleared_session_is_still_the_own_one(env: Env, capsys, monkeypatch) -> None:
-    """F-017: run from a session whose id changed with /clear, the finish keeps it for "Close this session?"."""
+    """F-017: run from a session whose id changed with /clear, the finish keeps it, for ``close_session``."""
     _record_sessions(env, PLAN, IMPLEM)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "8106c72e-de71-482b-b6ff-f23244229314")
     monkeypatch.setenv("CLAUDE_JOB_DIR", "/Users/x/.claude/jobs/bbbb2222")
@@ -1252,6 +1254,134 @@ def test_the_finish_never_sweeps_its_own_cleared_session(
     assert out["status"] == "done"
     assert env.removed == ["aaaa1111"]
     assert out["close_session"] == "claude rm bbbb2222"
+
+
+# --------------------------------------------------------------------------- #
+# QS-614 — a clean finish closes its session; one with something to act on leaves it open
+# --------------------------------------------------------------------------- #
+
+STAYS_LISTED = "stays listed"
+
+
+def _in_own_session(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The task's sessions are recorded, and the finish runs in the implement session."""
+    _record_sessions(env, PLAN, IMPLEM)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bbbb2222-full")
+
+
+def _archived_session(env: Env, *, over: bool) -> None:
+    """The notice of an archived session of task 43; its phase can be started again unless it is ``over``."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    worktree = env.world.work.parent / SAMPLE_NAMES.branch(43)
+    directory = sessions.sessions_dir(env.world.main)
+    assert directory is not None and env.world.root in directory.parents
+    title = "SMP_43 sph-implem c d"
+    if not over:
+        worktree.mkdir()
+        entry = {"phase": "implement-task", "id": "eeee5555", "session_id": None, "title": title}
+        assert sessions.save(sessions.record_path(env.world.main, 43), {"short_name": "c d", "sessions": [entry]})
+    notice = {
+        "at": "2026-12-08T21:02:03+00:00",
+        "issue": 43,
+        "id": "eeee5555",
+        "phase": "implement-task",
+        "title": title,
+        "short_name": "c d",
+        "worktree": str(worktree),
+    }
+    assert sessions.append_notice(directory, notice)
+
+
+@pytest.mark.parametrize("path_name", ["merge", "abandon"])
+def test_a_clean_finish_closes_its_session(env: Env, capsys, monkeypatch, path_name: str) -> None:
+    """AC-4: for a merge and for an abandoned task."""
+    _in_own_session(env, monkeypatch)
+    out = finish(env, capsys, *_ready_for(env, path_name))
+    assert out["status"] == "done"
+    assert out["close_session"] == "claude rm bbbb2222"
+    assert STAYS_LISTED not in out["message"]
+
+
+@pytest.mark.parametrize("readable", [True, False])
+@pytest.mark.usefixtures("sample_product")
+def test_what_the_report_names_next_does_not_keep_the_session(
+    release_env: Env, capsys, monkeypatch, readable: bool
+) -> None:
+    """AC-4: the unblocked issues, read or not, the release and a notice without a command are no reason to stay."""
+    env = release_env
+    _in_own_session(env, monkeypatch)
+    _archived_session(env, over=True)
+    env.gh.files = [f"{SAMPLE_PRODUCT}/home_model/load.py"]
+    env.gh.issues.add(ISSUE, title="This task")
+    env.gh.issues.add(50, title="The next slice", labels=["kind:feature", "target:factory"], blocked_by=[ISSUE])
+    if not readable:
+        env.gh.issues.refuse = {"bulk"}
+    out = finish(env, capsys)
+    assert ("| #50 | The next slice |" if readable else "could not be read") in out["message"]
+    assert "/sph-release" in out["message"]
+    assert any("(eeee5555) was archived on" in line for line in out["done"])
+    assert out["close_session"] == "claude rm bbbb2222"
+
+
+@pytest.mark.parametrize("path_name", ["merge", "abandon"])
+def test_a_warning_keeps_the_session(env: Env, capsys, monkeypatch, path_name: str) -> None:
+    """AC-5: a warning of the report is something to act on."""
+    _in_own_session(env, monkeypatch)
+    env.rm_errors["aaaa1111"] = "claude was not found"
+    out = finish(env, capsys, *_ready_for(env, path_name))
+    assert out["status"] == "done"
+    assert any(line.startswith("Warning:") for line in out["done"])
+    assert out["close_session"] is None
+    assert STAYS_LISTED not in out["message"]
+
+
+def test_a_warning_of_the_sweep_keeps_the_session(
+    env: Env, capsys, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC-5: the verdict is taken after the sweep."""
+    _in_own_session(env, monkeypatch)
+    _listed_by_hand(env, fake_claude)
+    env.rm_errors[BY_HAND] = "claude was not found"
+    out = finish(env, capsys)
+    assert out["done"][-1].startswith("Warning: the session SMP_42 sph-implem a b")
+    assert out["close_session"] is None
+
+
+def test_a_notice_with_a_command_keeps_the_session(env: Env, capsys, monkeypatch) -> None:
+    """AC-5: the pipeline shows the notice once: its command would go with the session."""
+    _in_own_session(env, monkeypatch)
+    _archived_session(env, over=False)
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert "SPHarness/scripts/next_step.py --next-cmd implement-task" in out["done"][-1]
+    assert out["close_session"] is None
+    assert STAYS_LISTED not in out["message"]
+
+
+def test_a_kept_worktree_without_an_own_session_says_nothing_of_it(env: Env, capsys) -> None:
+    """AC-5: the "stays listed" line is for a recorded session only."""
+    _record_sessions(env, PLAN, IMPLEM)
+    out = finish(env, capsys, *_ready_for(env, "keep-worktree"))
+    assert out["status"] == "done"
+    assert out["close_session"] is None
+    assert STAYS_LISTED not in out["message"]
+
+
+def test_a_session_left_open_goes_with_the_next_sweep(
+    env: Env, capsys, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC-6: its worktree is gone, so the sweep of a setup, a hand-off or another finish removes it."""
+    _in_own_session(env, monkeypatch)
+    env.rm_errors["aaaa1111"] = "claude was not found"
+    entry = {"id": "bbbb2222", "kind": "background", "name": IMPLEM["title"], "cwd": str(env.world.work)}
+    fake_claude.agents([entry])
+    assert finish(env, capsys)["close_session"] is None
+    assert "bbbb2222" not in env.removed
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cccc3333-another-session")
+    lines = env.module.claude_launcher.sweep(env.world.main)["lines"]
+    assert lines == ["Removed a session whose worktree is gone: SMP_42 sph-implem a b (bbbb2222)."]
+    assert env.removed[-1] == "bbbb2222"
 
 
 # --------------------------------------------------------------------------- #
@@ -1381,6 +1511,7 @@ def test_a_failed_worktree_removal_keeps_the_record_for_the_rerun(
     monkeypatch.setattr(cleanup_worktree, "remove_worktree", lambda work_dir: "refusing to remove it: no proof")
     out = finish(env, capsys)
     assert out["status"] == "error"
+    assert out["close_session"] is None
     assert env.removed == ["aaaa1111"]
     assert record.exists()
     assert [entry["id"] for entry in sessions.read(record)[0]["sessions"]] == ["bbbb2222"]
@@ -1404,7 +1535,9 @@ def test_keep_worktree_removes_the_sessions_and_deletes_the_record(zz_env: Env, 
     assert env.removed == ["aaaa1111"]
     assert env.world.work.is_dir()
     assert not record.exists()
-    assert out["close_session"] == "claude rm bbbb2222"
+    # QS-614: a kept worktree keeps the session, and the report says how to remove it.
+    assert out["close_session"] is None
+    assert out["message"].endswith("\n\nThis session stays listed until you remove it: claude rm bbbb2222.")
 
 
 @pytest.mark.real_task_names

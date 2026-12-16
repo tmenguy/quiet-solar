@@ -32,17 +32,18 @@ authorization to merge it when CI is green: do not ask before running.
 ## Run as a sub-agent
 
 Usually you are a sub-agent of the implement session (or of a diagnosis
-that leaves the bug without a fix), which holds the user. Its prompt
-gives you the command to start with: run it instead of the one below,
-and every `run` command after it while the answer is `waiting`. Stop at
-the first `done`, `question`, `blocked` or `error` — the shell reset
-and the close that follow `done` belong to the session that spawned
-you — and end your answer with that JSON object, unchanged, in one
-fenced `json` block; for `blocked`, say above the block what failed and
-what would fix it. Never
+that leaves the bug without a fix, or of the session that received
+`/sph-finish-task`), which holds the user. When its prompt gives you the
+command to start with, run it instead of the one below; then run every
+`run` command while the answer is `waiting`. Stop at the first `done`,
+`question`, `blocked` or `error` and, however you were spawned, end your
+answer with that JSON object, unchanged, in one fenced `json` block; for
+`blocked`, say above the block what failed and what would fix it. The
+session that spawned you reads the block and acts on it: never run the
+shell reset nor `close_session`, which would close that session before
+it prints the report. Never
 ask the user, and never edit, commit or push: every change to the
-repository or to GitHub is made by `finish_task.py`. The session that
-spawned you reads the block and acts on it.
+repository or to GitHub is made by `finish_task.py`.
 
 ## The loop
 
@@ -60,15 +61,8 @@ It prints one JSON object. Act on its `status`:
   `Worktree removed: …`, Claude Code refuses this session's next Bash
   command, whatever it is, then moves its shell to the home directory:
   right after printing `message`, before any other tool call, run `true`
-  once, expect that refusal, and say nothing about it. The run removed
-  the sessions the pipeline started for the task, but the one it runs
-  in: when `close_session` is not `null`, ask "Close this session?"
-  (`Close it` · `Keep it open`) if you can ask, and on `Close it` run
-  `close_session`. On `Keep it open`, print one line: when `done` has
-  `Worktree removed: …`, "It stays listed until the next setup, hand-off
-  or finish of any task, which removes it."; when it has
-  `Worktree kept, …`, "It stays listed until you remove it: claude rm
-  <id>.", `<id>` being the one in `close_session`. Then stop.
+  once, expect that refusal, and say nothing about it. Then stop: you
+  never run `close_session`.
 - **`waiting`**: say in one line where CI stands, from `message`, then
   run the command in `run`. The script is the wait: do not watch CI by
   any other means.
@@ -88,8 +82,7 @@ It prints one JSON object. Act on its `status`:
   the script removes only what it has proven to be this task's, and a
   rerun resumes where it stopped. The run removes the task's other
   sessions before the worktree and their record after it: when the
-  worktree could not be removed, the rerun removes no session twice and
-  still answers `close_session` for this one.
+  worktree could not be removed, the rerun removes no session twice.
 
 ## Merge anyway
 

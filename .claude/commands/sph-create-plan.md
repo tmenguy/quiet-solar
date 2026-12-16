@@ -1,5 +1,5 @@
 ---
-description: Drive the interactive plan-mode loop (discuss / review / finalize), persisting the story file as it converges and running adversarial review on demand, then commit and push.
+description: Drive the interactive plan-mode loop (discuss / review / finalize), persisting the story file as it converges and running the adversarial review once it is stable, then commit and push.
 ---
 
 Use the **sph-create-plan** subagent to handle this. It finds the task
@@ -13,8 +13,8 @@ have asked you something. For an interactive session, run
 
 The phase plans the task into the story
 `docs/stories/<prefix>-<N>.story.md` (decisions, contracts, acceptance
-criteria, task breakdown), has the plan reviewers attack it when asked,
-and at finalize commits and pushes it and starts the session of the
+criteria, task breakdown), has the plan reviewers attack it once it is
+stable, and at finalize commits and pushes it and starts the session of the
 next phase (`implement-task` or `implement-setup-task`, by the task's
 target).
 

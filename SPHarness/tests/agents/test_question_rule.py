@@ -57,13 +57,13 @@ def test_every_asking_agent_carries_the_fixed_line(stem: str) -> None:
         "in the question tool, at the end of each question",
         "in text, once, after the last question",
         "carry no line, and they are these only",
-        "the next-step question",
         '"Finish the task?"',
-        '"Close this session?"',
         '"run a review before shipping?"',
         '"apply every recommended option" / "decide one by one" opener',
     ):
         assert fragment in rule, (stem, fragment)
+    # QS-614: the two questions that had only one sensible answer are gone.
+    assert "next-step question" not in rule and "Close this session?" not in rule, stem
     assert text.index("**decision format**") < text.index("**Step back.**") < text.index("**Not clear?**")
     assert text.index("**Not clear?**") < text.index("**IDs.**"), stem
 

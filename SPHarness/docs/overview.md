@@ -5,13 +5,14 @@ phases. Each phase is an agent, rendered for the task's worktree from a
 template (see [agent-templates.md](agent-templates.md)). A task runs in
 two sessions the pipeline starts, the planner's and the implement
 agent's, and the user drives it with buttons: setup proposes the lane
-and a short name and, on yes, starts the plan session; the plan ends on its finalize,
-which starts the implem session; the implementation ends on "Finish the task?", and the finish
-runs inside the implement session. A started session runs in the
-background with Remote Control on: it is in the desktop app's sidebar
-and on the phone. What each phase does in detail is in
-[phase-protocols.md](phase-protocols.md); how a session is started is in
-[harness.md](harness.md).
+and a short name and, on yes, starts the plan session; the plan reviews
+itself and ends on its alignment check, whose answers start the implem
+session; the implementation ends on "Finish the task?", and the finish
+runs inside the implement session, which then closes itself. A started
+session runs in the background with Remote Control on: it is in the
+desktop app's sidebar and on the phone. What each phase does in detail
+is in [phase-protocols.md](phase-protocols.md); how a session is started
+is in [harness.md](harness.md).
 
 ## The phases
 
@@ -20,11 +21,11 @@ flowchart TB
     setup["setup-task · main checkout<br/>issue · lane · branch · worktree · plan session<br/>stops on an open or abandoned blocker<br/>✋ lane and short name, one question"]
 
     subgraph STD["feature × product/factory · bug × factory"]
-        plan["create-plan<br/>story file · adversarial plan review<br/>✋ intake · decisions · next step · alignment check"]
+        plan["create-plan<br/>story file · adversarial plan review<br/>✋ intake · decisions · alignment check"]
     end
 
     subgraph BUG["bug × product"]
-        diag["diagnose-task<br/>root cause · red-test spec<br/>✋ evidence · decisions · next step · alignment check"]
+        diag["diagnose-task<br/>root cause · red-test spec<br/>✋ evidence · decisions · alignment check"]
     end
 
     impl["implement-task / implement-setup-task<br/>tests · pre-commit run · PR · review loop<br/>✋ review decisions · round cap · follow-up offer"]

@@ -7,8 +7,9 @@ name: sph-create-plan
 description: >-
   Plan phase of the [[ project_prefix ]] pipeline. Drives an interactive plan-mode loop
   (DISCUSS / REVIEW / TRIAGE / FINALIZE), persists the story file as
-  soon as the first discussion round converges, runs adversarial review
-  on demand, then commits the story. Runs inside the worktree after
+  soon as the first discussion round converges, runs the adversarial
+  review once it is stable, then the alignment check with the user, and
+  commits the story. Runs inside the worktree after
   /sph-setup-task. Use when the user says "create plan" or "plan this
   issue".
 tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion, Artifact
