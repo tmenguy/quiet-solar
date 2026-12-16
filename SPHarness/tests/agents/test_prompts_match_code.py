@@ -154,19 +154,19 @@ def test_the_product_implement_agent_stages_every_product_tree() -> None:
     """QS-487 AC-1: the product agent stages product or neutral paths, and the product's docs, which every project
     has; the trees of the setting ``paths`` are staged in ``test_chain.py``."""
     staged = _staged_paths("sph-implement-task")
-    assert not [path for path in staged if targets.classify(path, rendered_root()) not in ("product", "neutral")]
-    assert targets.CODE_DOCS_ROOT in staged
+    classes = targets.Classes(rendered_root())
+    assert not [path for path in staged if classes.classify(path) not in ("product", "neutral")]
+    assert targets.CODE_DOCS_ROOT.rstrip("/") in staged
 
 
 def test_the_product_implement_agent_may_edit_what_it_stages() -> None:
     """QS-487 AC-2: every product tree the product agent stages is in its edit scope."""
     text = (agents_dir() / "sph-implement-task.md").read_text(encoding="utf-8")
     scope = section(text, "**Edit scope.**", "**Docs.**")
-    staged = [
-        path for path in _staged_paths("sph-implement-task") if targets.classify(path, rendered_root()) == "product"
-    ]
+    classes = targets.Classes(rendered_root())
+    staged = [path for path in _staged_paths("sph-implement-task") if classes.classify(path) == "product"]
     assert staged, "no product path staged: the scan is broken"
-    assert not [path for path in staged if f"`{path}`" not in scope]
+    assert not [path for path in staged if f"`{path}`" not in scope and f"`{path}/`" not in scope]
 
 
 def test_the_factory_implement_agent_keeps_docs() -> None:

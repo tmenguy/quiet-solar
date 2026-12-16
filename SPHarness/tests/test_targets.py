@@ -77,7 +77,7 @@ UNKNOWN = [
 )
 def test_classify_the_samples_paths(targets, tmp_path: Path, path: str, expected: str) -> None:
     """QS-620 AC-1: each entry gives its class to itself and to what is below it."""
-    assert targets.classify(path, tmp_path) == expected
+    assert targets.Classes(tmp_path).classify(path) == expected
 
 
 @pytest.mark.real_paths
@@ -88,8 +88,8 @@ def test_classify_the_samples_paths(targets, tmp_path: Path, path: str, expected
 def test_the_harness_places_need_no_setting(targets, tmp_path: Path, path: str, expected: str) -> None:
     """QS-620 AC-1: with an empty ``paths``, only the harness's own places have a class."""
     write_settings(tmp_path, {"paths": {}})
-    assert targets.classify(path, tmp_path) == expected
-    assert not targets.is_shipped(path, tmp_path)
+    assert targets.Classes(tmp_path).classify(path) == expected
+    assert not targets.Classes(tmp_path).is_shipped(path)
 
 
 @pytest.mark.real_paths
@@ -106,18 +106,37 @@ def test_the_closest_entry_wins_at_every_depth(targets, tmp_path: Path) -> None:
             }
         },
     )
-    found = {path: targets.classify(path, tmp_path) for path in ("a/z", "a/b/z", "a/b/c/z", "a/b/c/d/z")}
+    found = {path: targets.Classes(tmp_path).classify(path) for path in ("a/z", "a/b/z", "a/b/c/z", "a/b/c/d/z")}
     assert found == {"a/z": "product", "a/b/z": "factory", "a/b/c/z": "product", "a/b/c/d/z": "product"}
-    assert [path for path in found if targets.is_shipped(path, tmp_path)] == ["a/z", "a/b/c/z"]
-    assert targets.classify("docs/product/x/y.md", tmp_path) == "neutral"
+    assert [path for path in found if targets.Classes(tmp_path).is_shipped(path)] == ["a/z", "a/b/c/z"]
+    assert targets.Classes(tmp_path).classify("docs/product/x/y.md") == "neutral"
 
 
 @pytest.mark.real_paths
 def test_each_tree_is_classified_with_its_own_setting(targets, tmp_path: Path) -> None:
     write_settings(tmp_path / "one", {"paths": {"shipped": ["lib/"]}})
     write_settings(tmp_path / "two", {"paths": {"factory": ["lib/"]}})
-    assert [targets.classify("lib/a", tmp_path / tree) for tree in ("one", "two")] == ["product", "factory"]
-    assert [targets.is_shipped("lib/a", tmp_path / tree) for tree in ("one", "two")] == [True, False]
+    assert [targets.Classes(tmp_path / tree).classify("lib/a") for tree in ("one", "two")] == ["product", "factory"]
+    assert [targets.Classes(tmp_path / tree).is_shipped("lib/a") for tree in ("one", "two")] == [True, False]
+
+
+def test_the_setting_is_read_once_for_a_list(
+    targets, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Review F-005: whatever the number of paths classified."""
+    import project_settings
+
+    reads: list[object] = []
+    real = project_settings.paths
+
+    def read(*args: object) -> object:
+        reads.append(args)
+        return real(*args)
+
+    monkeypatch.setattr(project_settings, "paths", read)
+    targets.main(["SPHarness/x.py", "README.md", "mystery.bin"])
+    assert len(capsys.readouterr().out.splitlines()) == 3
+    assert len(reads) == 1
 
 
 @pytest.mark.parametrize(
@@ -133,7 +152,7 @@ def test_each_tree_is_classified_with_its_own_setting(targets, tmp_path: Path) -
 )
 def test_a_release_ships_the_listed_paths_only(targets, tmp_path: Path, path: str, shipped: bool) -> None:
     """QS-612 AC-5: the product's tests and docs are product paths that no release ships."""
-    assert targets.is_shipped(path, tmp_path) is shipped
+    assert targets.Classes(tmp_path).is_shipped(path) is shipped
 
 
 @pytest.mark.real_paths
@@ -147,12 +166,11 @@ def test_a_setting_that_lists_a_harness_place_is_refused(targets, tmp_path: Path
     import project_settings
 
     path = write_settings(tmp_path, {"paths": {"neutral": [place]}})
-    for read in (lambda: targets.classify("x", tmp_path), lambda: targets.is_shipped("x", tmp_path)):
-        with pytest.raises(project_settings.SettingsError) as exc:
-            read()
-        assert str(exc.value) == (
-            f'{path}: paths: neutral: "{place}" is one of the harness\'s own places, which no setting lists'
-        )
+    with pytest.raises(project_settings.SettingsError) as exc:
+        targets.Classes(tmp_path)
+    assert str(exc.value) == (
+        f'{path}: paths: neutral: "{place}" is one of the harness\'s own places, which no setting lists'
+    )
 
 
 @pytest.mark.real_paths

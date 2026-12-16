@@ -50,7 +50,7 @@ for each agent (its `model` replaces the context's override). A
 | `base_ref` | `origin/<base_branch>`, for the diffs and the reads of the base |
 | `product_paths` | the product's paths (QS-581, QS-620), files included: `shipped` of the setting `paths` ([settings.md](settings.md)) of the worktree, `docs/product/`, then its `product`, as written. The product implement agent's edit scope |
 | `factory_paths` | the factory's paths: the harness's own places (`FACTORY_PLACES` of `SPHarness/scripts/targets.py`), then `factory` of the setting. With `docs/`, the factory implement agent's edit scope |
-| `product_staged`, `factory_staged` | the paths of `product_paths` and of `factory_paths` that exist in the worktree at the render: the implement agents' `git add` lines, since git stages nothing when one path it is given is missing |
+| `product_staged`, `factory_staged` | the paths of `product_paths` and of `factory_paths` that exist in the worktree at the render, with no trailing `/`: the implement agents' `git add` lines, since git stages nothing when one path it is given is missing |
 | `optional_pages` | the optional pages of the project that exist in the worktree (QS-617): the paths of `OPTIONAL_PAGES` of `SPHarness/scripts/targets.py` that are files, in its order. A template names one only under a test on it, `[% if "docs/product/index.md" in optional_pages %]`; the required pages need none, a render stops without them |
 | `model` | per agent, the model id the policy resolves (or the caller's override) |
 | `effort` | per agent, the thinking effort of its model class, or `None` |

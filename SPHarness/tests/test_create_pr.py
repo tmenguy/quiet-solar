@@ -1,7 +1,7 @@
 """Tests for ``SPHarness/scripts/create_pr.py`` — the PR body and the Lane note (QS-332 B5).
 
 Machine-owned, no agent involvement: a cross-target diff injects a
-``## Lane note`` section recomputed from ``targets.classify`` — never
+``## Lane note`` section recomputed from ``targets.Classes`` — never
 relayed from gate output. The PR body always holds ``Fixes #<issue>``
 and the story link, and never a ``Refs`` line of the script's own
 (QS-473 C6), nor a ticked check (QS-572 D15).

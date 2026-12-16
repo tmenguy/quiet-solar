@@ -352,7 +352,7 @@ def _text_only(ctx: _Ctx, base: str, head: str, *, empty: bool = False) -> bool:
 
     Text is agent templates and docs (``TEXT_PREFIXES``) but the exact paths
     of ``CODE_UNDER_TEXT`` (the method page, reviewed as the root ``AGENTS.md`` is);
-    the tests that pin their wording are code. This is its own axis: not ``targets.classify``
+    the tests that pin their wording are code. This is its own axis: not ``targets.Classes``
     (product / factory) and not the quality gate's dev-only list — a change
     under ``SPHarness/scripts/`` is factory and dev-only, and it is code here.
 

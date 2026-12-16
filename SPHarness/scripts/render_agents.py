@@ -265,8 +265,9 @@ def build_render_context(
     factory = [*targets.FACTORY_PLACES, *paths["factory"]]
 
     def staged(listed: list[str]) -> list[str]:
-        """The paths of ``listed`` that exist: ``git add`` stages nothing at all when one it is given does not."""
-        return [path for path in listed if os.path.lexists(Path(work_dir) / path)]
+        """The paths of ``listed`` that exist: ``git add`` stages nothing at all when one it is given does not, nor
+        when a file or a link is written with a trailing ``/``, which means nothing in the setting."""
+        return [path.rstrip("/") for path in listed if os.path.lexists(Path(work_dir) / path)]
 
     return {
         "branch": branch,
@@ -484,7 +485,7 @@ def main(argv: list[str] | None = None) -> int:
     names = task_names.require_names(args.work_dir or None)
     work_dir = args.work_dir or os.getcwd()
     setting = task_base.require_setting(project_settings.main_checkout_of(work_dir), names)
-    targets.require_paths(work_dir)
+    targets.require_classes(work_dir)
 
     try:
         written = render_all(work_dir, context=build_render_context(work_dir, names=names, setting=setting))

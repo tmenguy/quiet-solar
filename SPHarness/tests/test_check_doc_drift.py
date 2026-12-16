@@ -332,7 +332,7 @@ def test_ignores_paths_outside_the_tracked_product(tmp_path: Path, capsys: pytes
 
 
 def test_a_covered_test_file_of_the_product_is_tracked(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """QS-580 D8: an entry ``targets.classify`` gives ``product`` is tracked, a test file of the product included:
+    """QS-580 D8: an entry ``targets.Classes`` gives ``product`` is tracked, a test file of the product included:
     changed alone it fails, changed with its doc it passes, and no warning says it is ignored."""
     repo = _setup_repo(tmp_path)
     _make_source(repo, f"{SAMPLE_TESTS}/factories.py")

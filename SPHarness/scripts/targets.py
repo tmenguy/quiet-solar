@@ -8,7 +8,7 @@ and exactly one ``target:*`` label. The reasons of the model are in
 check, ``fetch_issue.py`` and ``setup_task.py`` (declaration validation).
 The declaration-validity rule lives HERE and only here (one truth table).
 
-``classify`` is the repository's one path classifier: the lane check, the
+:class:`Classes` is the repository's one path classifier: the lane check, the
 doc-drift check and the selection of the harness's tests use it. The
 project says its own paths in the setting ``paths``
 (``project_settings.paths``), read from the tree whose files are
@@ -57,7 +57,7 @@ OPTIONAL_PAGES = (
     f"{PROJECT_DOCS_ROOT}quality-gate.md",
 )
 
-# --- classify(): the closest entry decides (QS-620) -------------------------
+# --- Classes: the closest entry decides (QS-620) ----------------------------
 
 # The places the harness has in every project, and their class; no setting lists them. The agents' entry files are
 # among them: each tool looks for its own at the root.
@@ -77,44 +77,48 @@ def paths(tree: str | Path) -> dict[str, list[str]]:
     return project_settings.paths(tree, _PLACES)
 
 
-def require_paths(tree: str | Path) -> None:
-    """Check :func:`paths`; on a ``SettingsError``, print the stop and exit 2. Only a script's ``main`` calls it,
-    before its first side effect."""
+class Classes:
+    """The classes of one tree's paths, its setting ``paths`` read once: build one for a list, not one per path.
+
+    Raises what :func:`paths` raises.
+    """
+
+    def __init__(self, tree: str | Path) -> None:
+        self._entries = {place.rstrip("/"): kind for place, kind in _PLACES.items()}
+        self._entries.update({entry.rstrip("/"): name for name, listed in paths(tree).items() for entry in listed})
+
+    def _closest(self, path: str) -> str | None:
+        """The list of ``paths``, or the class of the harness's place, whose entry covers ``path`` most closely: an
+        entry covers itself and all that is below it."""
+        where = path.rstrip("/")
+        while where:
+            if where in self._entries:
+                return self._entries[where]
+            where = where.rpartition("/")[0]
+        return None
+
+    def classify(self, path: str) -> str:
+        """Classify a repo-relative path: product | factory | neutral | unknown.
+
+        ``"neutral"`` is *enumerated* neutrality (silent); ``"unknown"`` is
+        fallthrough (no entry covers the path), which the gate prints as an
+        FYI line so the fail-open set stays visible (review N-5/PC-09).
+        """
+        found = self._closest(path)
+        return "product" if found == "shipped" else found or "unknown"
+
+    def is_shipped(self, path: str) -> bool:
+        """Whether a release ships the path: a change to it is released, not only merged."""
+        return self._closest(path) == "shipped"
+
+
+def require_classes(tree: str | Path) -> Classes:
+    """The :class:`Classes` of ``tree``; on a ``SettingsError``, print the stop and exit 2. Only a script's ``main``
+    calls it, before its first side effect."""
     try:
-        paths(tree)
+        return Classes(tree)
     except project_settings.SettingsError as exc:
         raise task_names.stop(exc) from None
-
-
-def _closest(path: str, tree: str | Path) -> str | None:
-    """The list of ``paths``, or the class of the harness's place, whose entry covers ``path`` most closely: an
-    entry covers itself and all that is below it."""
-    entries = {place.rstrip("/"): kind for place, kind in _PLACES.items()}
-    entries.update({entry.rstrip("/"): name for name, listed in paths(tree).items() for entry in listed})
-    where = path.rstrip("/")
-    while where:
-        if where in entries:
-            return entries[where]
-        where = where.rpartition("/")[0]
-    return None
-
-
-def classify(path: str, tree: str | Path) -> str:
-    """Classify a repo-relative path of ``tree``: product | factory | neutral | unknown.
-
-    ``"neutral"`` is *enumerated* neutrality (silent); ``"unknown"`` is
-    fallthrough (no entry covers the path), which the gate prints as an FYI
-    line so the fail-open set stays visible (review N-5/PC-09). Raises what
-    :func:`paths` raises.
-    """
-    found = _closest(path, tree)
-    return "product" if found == "shipped" else found or "unknown"
-
-
-def is_shipped(path: str, tree: str | Path) -> bool:
-    """Whether a release ships the path of ``tree``: a change to it is released, not only merged. Raises what
-    :func:`paths` raises."""
-    return _closest(path, tree) == "shipped"
 
 
 # --- parse_axes() ----------------------------------------------------------
@@ -213,9 +217,9 @@ def main(argv: list[str]) -> None:
     if not argv:
         sys.stderr.write("usage: targets.py <path> [<path> ...]\n")
         raise SystemExit(2)
-    require_paths(REPO_ROOT)
+    classes = require_classes(REPO_ROOT)
     for path in argv:
-        print(f"{classify(path, REPO_ROOT)}\t{path}")
+        print(f"{classes.classify(path)}\t{path}")
 
 
 if __name__ == "__main__":

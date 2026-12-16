@@ -575,7 +575,7 @@ def main() -> None:
         main_dir = get_main_worktree()
         names = task_names.require_names(main=main_dir)
         setting = task_base.require_setting(main_dir, names)
-        targets.require_paths(main_dir)
+        targets.require_classes(main_dir)
         check_base_name(args.base, names)
     if not args.no_worktree:
         assert main_dir is not None
@@ -626,7 +626,7 @@ def main() -> None:
         main_dir = get_main_worktree()
         names = task_names.require_names(main=main_dir)
         setting = task_base.require_setting(main_dir, names)
-        targets.require_paths(main_dir)
+        targets.require_classes(main_dir)
         check_base_name(args.base, names)
     assert names is not None and setting is not None
     branch = names.branch(issue)

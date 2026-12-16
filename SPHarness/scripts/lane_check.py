@@ -77,9 +77,10 @@ def check(branch_override: str | None = None) -> LaneCheckResult:
         return _unavailable("the change set could not be computed (git failure)", None)
 
     try:
-        classified = [(path, targets.classify(path, change_set.REPO_ROOT)) for path in changed]
+        classes = targets.Classes(change_set.REPO_ROOT)
     except project_settings.SettingsError as exc:
         return _bad_settings(exc)
+    classified = [(path, classes.classify(path)) for path in changed]
     unknown = [path for path, cls in classified if cls == "unknown"]
     fyi = None
     if unknown:

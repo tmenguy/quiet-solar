@@ -500,7 +500,7 @@ def _after_merge(task: Task, done: list[str]) -> None:
 
 
 def _touches_shipped(task: Task, pr: dict[str, Any], done: list[str]) -> bool:
-    """The PR changes a path ``targets.is_shipped`` accepts (QS-612 D4) with the main checkout's setting ``paths``, the
+    """The PR changes a path ``targets.Classes`` calls shipped (QS-612 D4) with the main checkout's setting ``paths``, the
     worktree being about to go; ``False`` when the files are unreadable, and with a ``Warning:`` line when the setting
     is.
 
@@ -515,7 +515,8 @@ def _touches_shipped(task: Task, pr: dict[str, Any], done: list[str]) -> bool:
     if result.returncode != 0:
         return False
     try:
-        return any(targets.is_shipped(line.strip(), task.main_dir) for line in result.stdout.splitlines())
+        classes = targets.Classes(task.main_dir)
+        return any(classes.is_shipped(line.strip()) for line in result.stdout.splitlines())
     except project_settings.SettingsError as exc:
         done.append(f"Warning: whether a release ships this change could not be told: bad project settings ({exc}).")
         return False

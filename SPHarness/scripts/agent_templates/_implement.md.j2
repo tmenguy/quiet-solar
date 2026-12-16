@@ -121,9 +121,9 @@ python SPHarness/scripts/create_pr.py \
     --issue [[ task_issue ]]
 ```
 
-Add to the first line any other file you changed: the review loop does
-not start on a tree with uncommitted changes. `create_pr.py` pushes the
-branch, opens the PR and prints its `pr_number` and `url`.
+Add to the first line any other file you changed (the review loop needs a clean
+tree); drop a removed path that git no longer tracks: it would stage nothing.
+`create_pr.py` pushes, opens the PR and prints its `pr_number` and `url`.
 
 ### 5. Review loop
 

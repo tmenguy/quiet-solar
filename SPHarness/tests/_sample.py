@@ -44,11 +44,11 @@ SAMPLE_BASE = "trunk"
 SAMPLE_PRODUCT = "src/sample"
 SAMPLE_TESTS = "checks"
 # The sample's paths (QS-620), unlike this installation's: a factory file inside the product's tests, a build file at
-# the root, and `tools/`, which no sample has.
+# the root, written with the trailing `/` that means nothing, and `tools/`, which no sample has.
 SAMPLE_PATHS: dict[str, list[str]] = {
     "shipped": [f"{SAMPLE_PRODUCT}/"],
     "product": [f"{SAMPLE_TESTS}/"],
-    "factory": ["scripts/", "tools/", f"{SAMPLE_TESTS}/test_build.py", "build.cfg", ".gitignore"],
+    "factory": ["scripts/", "tools/", f"{SAMPLE_TESTS}/test_build.py", "build.cfg/", ".gitignore"],
     "neutral": ["README.md"],
 }
 SAMPLE_SETTINGS: dict[str, Any] = {

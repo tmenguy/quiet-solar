@@ -220,12 +220,12 @@ def test_every_context_carries_the_paths_of_the_work_dir(tmp_path: Path, monkeyp
     assert {name: ctx["facts_state"] for name, ctx in contexts.items()} == {name: name for name in contexts}
     for ctx in contexts.values():
         assert ctx["product_paths"] == ["lib", "gone.txt", "docs/product/", "t/"]
-        assert ctx["product_staged"] == ["lib", "docs/product/"]
+        assert ctx["product_staged"] == ["lib", "docs/product"]
         assert ctx["factory_paths"] == [
             *("SPHarness/", ".sph/", ".claude/", "docs/project/", "AGENTS.md", "CLAUDE.md"),
             *("ci/", "x.cfg"),
         ]
-        assert ctx["factory_staged"] == [".sph/", "docs/project/", "CLAUDE.md", "ci/", "x.cfg"]
+        assert ctx["factory_staged"] == [".sph", "docs/project", "CLAUDE.md", "ci", "x.cfg"]
 
 
 @pytest.mark.real_paths
@@ -1017,7 +1017,7 @@ def test_the_product_implement_agent_stages_and_edits_the_sample_product(tmp_pat
     text = (_render_real(tmp_path, bound=False) / ".claude" / "agents" / "sph-implement-task.md").read_text()
     product = [*SAMPLE_PATHS["shipped"], "docs/product/", *SAMPLE_PATHS["product"]]
     # Of the sample's paths, the rendered tree holds the pages alone.
-    assert _STAGING_RE.findall(text) == ["docs/product/ docs/stories/"]
+    assert _STAGING_RE.findall(text) == ["docs/product docs/stories/"]
     scope = section(text, "**Edit scope.**", "**Docs.**")
     assert [path for path in product if f"`{path}`" not in scope] == []
 
@@ -1030,7 +1030,7 @@ def test_the_factory_implement_agent_may_edit_every_factory_path(tmp_path: Path)
     scope = section(text, "**Edit scope.**", "**Discoveries.**")
     factory = [*targets.FACTORY_PLACES, *SAMPLE_PATHS["factory"], "docs/"]
     assert [path for path in factory if f"`{path}`" not in scope] == []
-    assert _STAGING_RE.findall(text) == ["docs/project/ docs/"]
+    assert _STAGING_RE.findall(text) == ["docs/project docs/"]
 
 
 @pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)

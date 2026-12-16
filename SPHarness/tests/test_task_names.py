@@ -292,10 +292,6 @@ def test_the_prefix_is_escaped_in_the_guard_patterns() -> None:
     assert names.past_task_reference().findall("A.B-7 AxB-7") == ["A.B-7"]
 
 
-def _same(one: re.Pattern[str], other: re.Pattern[str]) -> bool:
-    return (one.pattern, one.flags) == (other.pattern, other.flags)
-
-
 def test_the_guard_patterns_are_built_from_task_names() -> None:
     """AC-1, AC-10: the pinned names are the sample's; the patterns of this installation's tree are checked in
     test_task_names_project.py (QS-547 D21)."""
@@ -817,11 +813,11 @@ def test_require_names_stops_on_a_missing_directory(tmp_path: Path, capsys: pyte
     assert err.startswith("error: directory not found: ")
 
 
-STOPPERS = ("require_names", "require_setting", "require_paths")
+STOPPERS = ("require_names", "require_setting", "require_classes")
 
 
 def require_names_offences(path: Path) -> list[str]:
-    """The calls of ``require_names``, ``require_setting`` (QS-540) or ``require_paths`` (QS-620) in ``path`` that are not in a function named
+    """The calls of ``require_names``, ``require_setting`` (QS-540) or ``require_classes`` (QS-620) in ``path`` that are not in a function named
     ``main``."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     offences: list[str] = []
@@ -865,8 +861,8 @@ def test_only_a_main_stops() -> None:
         ("def main():\n    task_base.require_setting(m, n)", False),
         ("def helper():\n    task_base.require_setting(m, n)", True),
         ("task_base.require_setting(m, n)", True),
-        ("def main():\n    targets.require_paths(t)", False),
-        ("def helper():\n    targets.require_paths(t)", True),
+        ("def main():\n    targets.require_classes(t)", False),
+        ("def helper():\n    targets.require_classes(t)", True),
         ("def helper():\n    task_base.setting(m, n)", False),
     ],
 )

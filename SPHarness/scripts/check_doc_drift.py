@@ -9,7 +9,7 @@ script:
 
 1. Walks every ``*.md`` under the code-docs root, parses the frontmatter,
    and builds the inverse index ``source -> [docs]`` of the tracked
-   entries: those ``targets.classify`` gives ``product`` with the setting
+   entries: those ``targets.Classes`` gives ``product`` with the setting
    ``paths`` of the checked tree (the product's
    code, and the tests that guarantee it), outside the code-docs root.
 2. Validates that every ``covers:`` path actually exists on disk
@@ -215,13 +215,14 @@ def _normalize_path(raw: str, repo_root: Path) -> str:
 # Doc-tree scan
 
 
-def _tracked(entry: str, repo_root: Path) -> bool:
-    """A ``covers:`` entry is drift-tracked when ``targets.classify`` gives it ``product``, outside the code docs."""
-    return targets.classify(entry, repo_root) == "product" and not entry.startswith(targets.CODE_DOCS_ROOT)
+def _tracked(entry: str, classes: targets.Classes) -> bool:
+    """A ``covers:`` entry is drift-tracked when ``classes`` gives it ``product``, outside the code docs."""
+    return classes.classify(entry) == "product" and not entry.startswith(targets.CODE_DOCS_ROOT)
 
 
 def _scan_docs(
     repo_root: Path,
+    classes: targets.Classes,
 ) -> tuple[
     dict[str, list[Path]],  # source-path -> [doc paths]
     list[Path],  # malformed docs
@@ -299,7 +300,7 @@ def _scan_docs(
             # ``covers:`` entry to "off-tree".
             entry = entry.strip()
 
-            if not _tracked(entry, repo_root):
+            if not _tracked(entry, classes):
                 # An entry outside the product, or another code doc: warn,
                 # don't flag as an error nor add it to the drift index, so a
                 # doc may name an out-of-scope path (a workflow doc).
@@ -525,7 +526,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
-    targets.require_paths(repo_root)
+    classes = targets.require_classes(repo_root)
 
     story: Path | None = None
     if args.story is not None:
@@ -537,7 +538,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: --story does not exist: {story}", file=sys.stderr)
             return 2
 
-    source_to_docs, malformed, missing, last_verified = _scan_docs(repo_root)
+    source_to_docs, malformed, missing, last_verified = _scan_docs(repo_root, classes)
 
     if args.paths is not None:
         modified = {_normalize_path(p, repo_root) for p in args.paths}

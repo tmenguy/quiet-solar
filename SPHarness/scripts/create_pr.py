@@ -25,7 +25,7 @@ and the push) feeds two things:
 - **Lane note**: the files changed since ``origin/<base>`` are classified
   against the issue's declared ``target:*`` label; when the diff crosses
   targets, a ``## Lane note`` section listing the crossing files verbatim
-  is injected into the PR body, recomputed from ``targets.classify``.
+  is injected into the PR body, recomputed from ``targets.Classes``.
 
 Whenever an issue is resolved the body holds ``Fixes #<issue>``, and
 never a ``Refs`` line of the script's own; no issue is refused for its
@@ -43,7 +43,6 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from pathlib import Path
 
 import project_settings  # type: ignore[import-not-found]
 import targets
@@ -76,13 +75,13 @@ def _fetch_issue(issue: int) -> tuple[list[str] | None, str]:
         return None, f"{exc.error}: {exc.detail}"
 
 
-def _lane_note(labels: list[str], changed: list[str], tree: Path) -> str:
-    """Return the ``## Lane note`` section for the PR body, or ``""``; ``tree``'s setting ``paths`` classifies."""
+def _lane_note(labels: list[str], changed: list[str], classes: targets.Classes) -> str:
+    """Return the ``## Lane note`` section for the PR body, or ``""``."""
     declared = targets.parse_axes(labels)["target"]
     if not declared:
         return ""
     opposite = "product" if declared == "factory" else "factory"
-    crossing = [f for f in changed if targets.classify(f, tree) == opposite]
+    crossing = [f for f in changed if classes.classify(f) == opposite]
     if not crossing:
         return ""
     file_list = "".join(f"- `{f}`\n" for f in crossing)
@@ -122,8 +121,7 @@ def main() -> None:
     names = task_names.require_names()
     setting = task_base.require_setting(project_settings.main_checkout_of(os.getcwd()), names)
 
-    tree = get_repo_root()
-    targets.require_paths(tree)
+    classes = targets.require_classes(get_repo_root())
 
     branch = get_current_branch()
     issue = args.issue or get_issue_from_branch(branch)
@@ -163,7 +161,7 @@ def main() -> None:
         sys.exit(2)
 
     # The Lane note compares the changed files with the issue's declared target.
-    lane_section = _lane_note(issue_labels, get_changed_files(base), tree) if issue_labels is not None else ""
+    lane_section = _lane_note(issue_labels, get_changed_files(base), classes) if issue_labels is not None else ""
     body = _body(args.summary, issue, names.story_path(issue) if issue else "", lane_section)
 
     cmd = ["pr", "create", "--title", args.title, "--base", base, "--body", body]
