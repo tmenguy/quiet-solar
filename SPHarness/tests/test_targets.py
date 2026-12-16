@@ -27,6 +27,17 @@ def targets_fixture():
 # classify() — the D5 classification, fully enumerated
 # ---------------------------------------------------------------------------
 
+_TOP_LEVEL_SHIPPED = "hacs.json"
+# The product paths a release ships (QS-612 D4): rows of test_classify, and the paths is_shipped accepts.
+SHIPPED = [
+    (f"{SAMPLE_PRODUCT}/module.py", "product"),
+    # this installation's package directory, unpatched (QS-573 D3)
+    pytest.param("custom_components/quiet_solar/solver.py", "product", marks=pytest.mark.default_prefix_values),
+    pytest.param("custom_components/quiet_solar/ui/dashboard.py", "product", marks=pytest.mark.default_prefix_values),
+    # known top-level file (review-fix #01)
+    (_TOP_LEVEL_SHIPPED, "product"),
+]
+
 
 @pytest.mark.parametrize(
     ("path", "expected"),
@@ -53,19 +64,13 @@ def targets_fixture():
         ("requirements.txt", "factory"),
         ("requirements_test.txt", "factory"),
         # --- product prefixes ---
-        (f"{SAMPLE_PRODUCT}/module.py", "product"),
-        # this installation's package directory, unpatched (QS-573 D3)
-        pytest.param("custom_components/quiet_solar/solver.py", "product", marks=pytest.mark.default_prefix_values),
-        pytest.param(
-            "custom_components/quiet_solar/ui/dashboard.py", "product", marks=pytest.mark.default_prefix_values
-        ),
+        *SHIPPED,
         ("tests/test_solver.py", "product"),
         ("tests/ha_tests/test_home.py", "product"),
         ("docs/agents/concepts/solver.md", "product"),
         ("docs/product/roadmap.md", "product"),
         # --- known top-level files (review-fix #01: enumerable now,
         # instead of a perpetual unknown-FYI) ---
-        ("hacs.json", "product"),
         ("pytest.ini", "factory"),
         ("setenv.sh", "factory"),
         ("LICENSE", "neutral"),
@@ -83,6 +88,34 @@ def targets_fixture():
 @pytest.mark.usefixtures("sample_product")
 def test_classify(targets, path: str, expected: str) -> None:
     assert targets.classify(path) == expected
+
+
+@pytest.mark.parametrize(("path", "target"), SHIPPED)
+@pytest.mark.usefixtures("sample_product")
+def test_a_release_ships_the_package_and_its_manifest(targets, path: str, target: str) -> None:
+    """QS-612 AC-5: every shipped path is a product path."""
+    assert targets.is_shipped(path)
+    assert targets.classify(path) == target
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "tests/test_module.py",
+        "docs/agents/glossary.md",
+        "docs/product/roadmap.md",
+        "SPHarness/scripts/verify.py",
+        "CLAUDE.md",
+        "README.md",
+        f"docs/{_TOP_LEVEL_SHIPPED}",
+        f"somewhere/{_TOP_LEVEL_SHIPPED}",
+        f"somewhere/{SAMPLE_PRODUCT}/module.py",
+    ],
+)
+@pytest.mark.usefixtures("sample_product")
+def test_a_release_ships_nothing_else(targets, path: str) -> None:
+    """QS-612 AC-5: the product's tests and docs are product paths that no release ships."""
+    assert not targets.is_shipped(path)
 
 
 # ---------------------------------------------------------------------------

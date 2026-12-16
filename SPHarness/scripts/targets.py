@@ -56,9 +56,11 @@ _FACTORY_BASENAMES = frozenset(
     }
 )
 
-# Review-fix #01: `hacs.json` is product-defining (it describes the
-# shipped integration to HACS).
-_PRODUCT_BASENAMES = frozenset({"hacs.json"})
+# What a release ships (QS-612): the package, and the top-level file that
+# describes it to HACS, `hacs.json` (review-fix #01). The rest of the
+# product, its tests and docs, is not shipped.
+_SHIPPED_PREFIXES = ("custom_components/",)
+_SHIPPED_BASENAMES = frozenset({"hacs.json"})
 
 # The root of the product's code docs: short docs tied by a ``covers:``
 # frontmatter list to the source they describe, which ``check_doc_drift.py``
@@ -66,7 +68,7 @@ _PRODUCT_BASENAMES = frozenset({"hacs.json"})
 CODE_DOCS_ROOT = "docs/agents/"
 
 _PRODUCT_PREFIXES = (
-    "custom_components/",
+    *_SHIPPED_PREFIXES,
     CODE_DOCS_ROOT,
     "docs/product/",
     "tests/",
@@ -96,11 +98,16 @@ def classify(path: str) -> str:
     if "/" not in path:
         if path in _FACTORY_BASENAMES:
             return "factory"
-        if path in _PRODUCT_BASENAMES:
+        if path in _SHIPPED_BASENAMES:
             return "product"
         if path in _NEUTRAL_BASENAMES:
             return "neutral"
     return "unknown"
+
+
+def is_shipped(path: str) -> bool:
+    """Whether a release ships the repo-relative ``path``: a change to it is released, not only merged."""
+    return path.startswith(_SHIPPED_PREFIXES) or path in _SHIPPED_BASENAMES
 
 
 # --- parse_axes() ----------------------------------------------------------

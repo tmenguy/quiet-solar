@@ -306,10 +306,15 @@ def _module_offences(root: Path, module: _Module, modules: dict[Path, _Module]) 
     return found
 
 
+def _modules(root: Path) -> dict[Path, _Module]:
+    """Every module under ``root``, parsed (``_paths.py`` excepted)."""
+    paths = sorted(p for p in root.rglob("*.py") if p.name != "_paths.py" or p.parent != root)
+    return {path: _Module(root, path) for path in paths}
+
+
 def check(root: Path) -> list[str]:
     """Every offence of the modules under ``root`` (``_paths.py`` excepted), as ``<path>:<line>: <rule>``."""
-    paths = sorted(p for p in root.rglob("*.py") if p.name != "_paths.py" or p.parent != root)
-    modules = {path: _Module(root, path) for path in paths}
+    modules = _modules(root)
     found = []
     for path, module in modules.items():
         for line, rule in sorted(set(_module_offences(root, module, modules))):
@@ -360,6 +365,70 @@ def test_harness_relative() -> None:
     for outside in (Path("/elsewhere/worktree-setup.sh"), Path(f"{HARNESS_TESTS}x") / "test_x.py"):
         with pytest.raises(ValueError, match="not part of the harness"):
             harness_relative(outside)
+
+
+# --------------------------------------------------------------------------- #
+# QS-612 — the modules that read the code docs are the ones a changed code doc selects
+# --------------------------------------------------------------------------- #
+
+
+def _code_doc_readers(root: Path) -> set[str]:
+    """The test modules under ``root`` (a ``SPHarness/tests``) that read the code docs, repository-relative.
+
+    Each module marked ``project_check`` that names the code-docs root in a
+    string (docstrings left out), and the test modules that import it. A
+    module that reaches the code docs without naming their root is not seen.
+    """
+    import harness_select  # type: ignore[import-not-found]
+    import targets  # type: ignore[import-not-found]
+
+    code_docs = targets.CODE_DOCS_ROOT.rstrip("/")
+    modules = _modules(root)
+    naming = {
+        path
+        for path, module in modules.items()
+        if module.marked and any(code_docs in text for text in harness_select._string_constants(module.tree))
+    }
+    tests = harness_select._Tests(root, list(modules), {path: module.tree for path, module in modules.items()})
+    readers = harness_select._carry(tests, naming)
+    return {f"{harness_select.HARNESS_TESTS}/{path.relative_to(root).as_posix()}" for path in readers}
+
+
+def _missing_code_doc_tests(root: Path, listed: tuple[str, ...]) -> list[str]:
+    return sorted(_code_doc_readers(root) - set(listed))
+
+
+def test_the_code_doc_list_holds_every_module_that_reads_them() -> None:
+    """QS-612 AC-4: ``harness_select.CODE_DOC_TESTS`` is what a changed code doc runs before a commit."""
+    import harness_select  # type: ignore[import-not-found]
+
+    listed = harness_select.CODE_DOC_TESTS
+    present = {harness_relative(path) for path in HARNESS_TESTS.rglob("test_*.py")}
+    assert sorted(set(listed) - present) == [], "harness_select.CODE_DOC_TESTS names modules that do not exist"
+    assert _code_doc_readers(HARNESS_TESTS), "no module reads the code docs: the scan is broken"
+    missing = _missing_code_doc_tests(HARNESS_TESTS, listed)
+    assert missing == [], f"these modules read the code docs: add them to harness_select.CODE_DOC_TESTS: {missing}"
+
+
+def test_the_code_doc_rule_names_a_module_left_out(tmp_path: Path) -> None:
+    root = _tree(
+        tmp_path,
+        {
+            "docs/test_links.py": _MARKED + "ROOTS = ('docs/agents',)\n",
+            "docs/test_pages.py": _MARKED + "from SPHarness.tests.docs.test_links import ROOTS\n",
+            "test_page.py": _MARKED + "PAGE = 'docs/agents/index.md'\n",
+            # Not readers: an unmarked module, a docstring, another directory.
+            "test_sample.py": "DOC = 'docs/agents/x.md'\n",
+            "test_docstring.py": '"""Reads docs/agents."""\n' + _MARKED,
+            "test_other.py": _MARKED + "ROOT = 'docs/product'\n",
+        },
+    )
+    readers = [f"SPHarness/tests/{name}" for name in ("docs/test_links.py", "docs/test_pages.py", "test_page.py")]
+    assert _missing_code_doc_tests(root, ()) == readers
+    for left_out in readers:
+        listed = tuple(reader for reader in readers if reader != left_out)
+        assert _missing_code_doc_tests(root, listed) == [left_out]
+    assert _missing_code_doc_tests(root, tuple(readers)) == []
 
 
 _MARKED = "import pytest\npytestmark = pytest.mark.project_check\n"

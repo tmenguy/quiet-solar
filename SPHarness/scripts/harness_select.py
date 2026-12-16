@@ -12,11 +12,13 @@ runs nothing.
   factory Python file outside ``SPHarness/scripts`` and ``SPHarness/tests``, or an
   ``unknown`` non-Python path, selects no module).
 - **All of ``SPHarness/tests``** — an unknown change set; a non-Python factory path
-  or a code doc (the tests read them as text); a changed
+  (the tests read them as text); a changed
   ``SPHarness/__init__.py``, which every harness run imports; a selection that
   holds at least half of the ``test_*.py`` modules under ``SPHarness/tests``.
 - **Else the modules**, the union of:
 
+  - for a changed code doc (a non-Python path): the modules that read the
+    code docs (:data:`CODE_DOC_TESTS`);
   - for a changed ``SPHarness/scripts`` module: the guards that read every script
     as text (:data:`SCRIPT_GUARD_TESTS`) and the closure
     (:func:`_closure_tests`): the scripts the module reaches, then the
@@ -72,6 +74,14 @@ HARNESS_GUARD_TESTS = (
     f"{HARNESS_TESTS}/test_literal_guard.py",
     _CALLER_GUARD_TESTS,
 )
+# The modules that read the project's code docs (QS-612), measured by recording every file access under their root in
+# a run of the harness tests. `test_project_check_guard.py` fails when a marked module that names the root, or one
+# that imports it, is missing; the prompts' module names no root, and is here by hand.
+CODE_DOC_TESTS = (
+    f"{HARNESS_TESTS}/agents/test_prompts_match_code_project.py",
+    f"{HARNESS_TESTS}/docs/test_agent_dir_links.py",
+    f"{HARNESS_TESTS}/docs/test_doc_links_resolve_project.py",
+)
 # The ratchet that counts the project's traces in the harness's files.
 TRACES_TESTS = f"{HARNESS_TESTS}/test_project_traces_project.py"
 # Every harness run imports the package that holds `SPHarness.tests`.
@@ -96,15 +106,15 @@ def select(paths: list[str] | None, root: Path) -> Selection:
     if paths is None:
         return Selection(ALL, [], "the change set could not be computed")
     for path in paths:
-        if not path.endswith(".py") and (
-            targets.classify(path) == "factory" or path.startswith(targets.CODE_DOCS_ROOT)
-        ):
+        if not path.endswith(".py") and targets.classify(path) == "factory":
             return Selection(ALL, [], f"{path} changed: the harness tests read it as text")
     if PACKAGE_INIT in paths:
         return Selection(ALL, [], f"{PACKAGE_INIT} changed: every harness run imports it")
     scripts = [p for p in paths if p.startswith(_SCRIPTS + "/") and p.endswith(".py")]
     tests = [p for p in paths if p.startswith(HARNESS_TESTS + "/") and p.endswith(".py")]
+    code_docs = any(p.startswith(targets.CODE_DOCS_ROOT) and not p.endswith(".py") for p in paths)
     candidates: list[str] = []
+    reasons: list[str] = []
     if scripts:
         candidates += SCRIPT_GUARD_TESTS
         candidates += _closure_tests(scripts, root)
@@ -113,6 +123,10 @@ def select(paths: list[str] | None, root: Path) -> Selection:
         candidates += _changed_tests(tests, root)
     if scripts or tests:
         candidates.append(TRACES_TESTS)
+        reasons.append("the tests of the changed harness files")
+    if code_docs:
+        candidates += CODE_DOC_TESTS
+        reasons.append("the tests that read the code docs")
     selected = sorted({c for c in candidates if (root / c).is_file()})
     if not selected:
         return Selection(NONE, [], "the change set touches nothing the harness tests read")
@@ -120,7 +134,7 @@ def select(paths: list[str] | None, root: Path) -> Selection:
     total = len(list(directory.rglob("test_*.py")))
     if 2 * len(selected) >= total:
         return Selection(ALL, [], f"{len(selected)} of {total} test modules selected: half or more")
-    return Selection(MODULES, selected, "the tests of the changed harness files")
+    return Selection(MODULES, selected, " and ".join(reasons))
 
 
 # --------------------------------------------------------------------------- #

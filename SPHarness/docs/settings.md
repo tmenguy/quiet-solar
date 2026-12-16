@@ -213,8 +213,9 @@ issue, if it is still open, with the comment `Merged into <base> by
 label says where it went. A failure of any of these calls is a
 `Warning:` line that names the command to run by hand. The release
 suggestion is printed only for a merge into the setting's base, the
-branch `release.py` ships, whose diff holds a path `targets.py` classifies
-`product` (QS-579 D3). It does not depend on a `release_step` being set:
+branch `release.py` ships, whose diff holds a path that a release ships,
+as `is_shipped` of `targets.py` says (QS-579 D3, QS-612): a PR that
+changes only the product's tests or docs brings none. It does not depend on a `release_step` being set:
 a project with none that follows it gets the release's refusal, which
 says what to set.
 

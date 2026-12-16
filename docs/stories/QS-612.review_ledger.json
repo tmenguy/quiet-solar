@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "cad355c7bf30d181c1077905aae337f039a6c48e",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_project_check_guard.py:381",
+      "title": "_code_doc_readers works out \"marked project_check and not a helper\" a second time",
+      "note": "Duplicates: SPHarness/tests/test_project_check_guard.py:124 - `_Module` already parses a file into `tree` and sets `marked = not self.helper and _declares_mark(self.tree)`. `_code_doc_readers` can build the path-to-`_Module` map as `check` does (line 312), filter on `module.marked`, and pass each `module.tree` to `harness_select._Tests`, with the same result.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_project_check_guard.py:124-129 (_Module: tree, helper, marked) against :381-386 (the same parse and the same condition written again)",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/finish_task.py:507",
+      "title": "_touches_shipped does not see a file moved out of the shipped paths",
+      "note": "Hypothetical: it needs a PR whose only shipped change is a file moved out of `custom_components/`, with no other edit there; the reviewer found no such PR in the history, and only the release reminder would be missing.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory",
+  "closed": {
+    "round": 1,
+    "note": null,
+    "decision": "fixed"
+  }
+}
