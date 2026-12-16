@@ -494,6 +494,7 @@ def _brief(
 def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     head = _sync(ctx)
     discarded = False
+    interrupted: bytes | None = None  # the ledger of the unfinished round this call discards
     flags = {name for name, given in zip(ROUND_FLAGS, (args.force_full, args.fixed_no_commit), strict=True) if given}
     working = _recovery_copy(ctx) if _dirty(ctx) else None
     if working is not None:
@@ -521,6 +522,7 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
                 )
             # Redo the interrupted round as it was asked for.
             flags |= {name for name in unfinished.get("flags") or [] if name in ROUND_FLAGS}
+            interrupted = ctx.path.read_bytes()
         if _git(ctx.root, "cat-file", "-e", f"HEAD:{ctx.rel}").returncode == 0:
             restore = _git(ctx.root, "checkout", "HEAD", "--", ctx.rel)
         else:
@@ -590,7 +592,13 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             if n == 1:
                 data["lane"] = lane
         roster = _roster(bool(bug_product), mode, n)
-        merge_base = _merge_base(ctx, head) if roster else None  # before the round is written: it may fail
+        try:
+            merge_base = _merge_base(ctx, head) if roster else None
+        except LedgerError:
+            # No round is written; the one being redone is put back, or what it was asked for would be lost.
+            if interrupted is not None:
+                ctx.path.write_bytes(interrupted)
+            raise
         rnd = {
             "n": n,
             "head": head,

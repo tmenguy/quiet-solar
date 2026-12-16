@@ -2116,9 +2116,7 @@ def test_no_deleted_patch_is_left_when_the_round_deletes_nothing(based: Ledger) 
 
 
 def test_a_delta_round_gives_the_diff_of_the_whole_pr_too(based: Ledger) -> None:
-    for n in range(2):
-        based.round(_obj())
-        _commit(based.repo, "b.py", f"fix {n}\n")
+    _empty_rounds(based, 2)
     out = based.start()
     assert out["mode"] == "delta"
     assert f"Diff to review: `git diff {out['base']}..{out['head']} -- . " in out["brief"]
@@ -2138,12 +2136,29 @@ def test_start_round_writes_no_round_when_the_base_cannot_be_fetched(based: Ledg
 
 
 def test_a_delta_round_is_not_opened_either_when_the_base_cannot_be_fetched(based: Ledger) -> None:
-    for n in range(2):
-        based.round(_obj())
-        _commit(based.repo, "b.py", f"fix {n}\n")
+    _empty_rounds(based, 2)
     _no_base(based)
     assert SAMPLE_BASE in based.fail("start-round")["error"]
     assert len(based.data()["rounds"]) == 2
+
+
+@pytest.mark.parametrize("first", [True, False], ids=["round-1", "round-2"])
+def test_an_interrupted_round_is_kept_when_the_base_cannot_be_fetched(based: Ledger, first: bool) -> None:
+    """Review F-001: the round the user asked for is still there, with its flags, for the next try."""
+    if not first:
+        based.round(_obj())
+    n = based.start("--force-full")["round"]
+    before = based.path.read_bytes()
+    _git(based.repo, "fetch", "-q", "origin", SAMPLE_BASE)
+    tip = _git(based.repo, "rev-parse", "FETCH_HEAD")
+    _no_base(based)
+    assert SAMPLE_BASE in based.fail("start-round")["error"]
+    assert based.path.read_bytes() == before
+    assert based.next()["action"] == "review"
+    _git(based.repo, "push", "-q", "origin", f"{tip}:refs/heads/{SAMPLE_BASE}")
+    redo = based.start()  # the resumed session passes no flag
+    assert (redo["status"], redo["discarded"], redo["round"], redo["mode"]) == ("new", True, n, "full")
+    assert based.data()["rounds"][-1]["flags"] == ["force-full"]
 
 
 def test_start_round_writes_no_round_when_the_pr_cannot_be_read(based: Ledger, mod: ModuleType) -> None:
@@ -2179,19 +2194,12 @@ def test_consolidate_fails_when_the_diff_cannot_be_read(led: Ledger) -> None:
 
 
 def test_a_check_round_does_not_read_the_base(based: Ledger) -> None:
-    based.ok("start-round", "--bug-product")
-    data = based.data()
-    data["lane"] = "feature-factory"
-    based.write(data)
-    based.add(_obj([_finding()]))
-    based.set("F-001", "accepted")
-    based.ok("close-round")
-    _commit(based.repo, "b.py", "fixed\n")
+    _f_must_fix_round_1(based)
     _no_base(based)
     out = based.start()
     assert (out["mode"], out["brief"]) == ("check", None)
     based.consolidate(0)
-    assert "+fixed" in _input(based, "diff.patch").read_text()
+    assert "+the fix" in _input(based, "diff.patch").read_text()
 
 
 @pytest.mark.parametrize("new_code", [False, True])
