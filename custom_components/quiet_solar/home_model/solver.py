@@ -124,21 +124,18 @@ class PeriodSolver:
 
         self._battery_charge_power_by_inverter_AC_clamping = None
 
-        # fill the battery if we do have some production clamping at inverter level
-        if not (
-            self._battery is None
-            or self._battery.is_dc_coupled is False
-            or max_inverter_dc_to_ac_power is None
-            or max_inverter_dc_to_ac_power == MAX_POWER_INFINITE
-        ):
-            self._battery_charge_power_by_inverter_AC_clamping = np.maximum(
-                pv_consumption - max_inverter_dc_to_ac_power, 0
-            )
-            # reduce the available power to what is really available for the home: it is clamped by the maximum capacity of the inverter
-            self._available_power = self._available_power + self._battery_charge_power_by_inverter_AC_clamping
-
         if max_inverter_dc_to_ac_power is not None:
-            # Clamp so values are >= -max_inverter_dc_to_ac_power (limit excess production magnitude, in case of battery it is covered by the above)
+            # The inverter limits the solar production itself, before the house takes its part:
+            # the solar above the limit never reaches the home, whatever the battery
+            solar_above_inverter_limit = np.maximum(pv_consumption - max_inverter_dc_to_ac_power, 0)
+            self._available_power = self._available_power + solar_above_inverter_limit
+
+            if self._battery is not None and self._battery.is_dc_coupled:
+                # only a DC-coupled battery, on the panels' side of the inverter, can store it
+                self._battery_charge_power_by_inverter_AC_clamping = solar_above_inverter_limit
+
+            # The house forecast can be slightly negative (measured total minus the controlled loads):
+            # keep the surplus within the inverter limit then too
             self._available_power = np.maximum(self._available_power, -float(max_inverter_dc_to_ac_power))
 
         self._available_power_no_battery = self._available_power.copy()

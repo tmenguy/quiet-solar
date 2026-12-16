@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 import numpy as np
+import pytest
 import pytz
 
 from custom_components.quiet_solar.const import (
@@ -205,6 +206,22 @@ def test_max_production_inverter_clamps_dc():
     # pv (raw) = 10000, possible = 5000, DC: min(10000+5000, 6000) = 6000
     for i in range(num_slots):
         assert result[i] == 6000.0, f"Slot {i}: expected 6000, got {result[i]}"
+
+
+# ---------------------------------------------------------------------------
+# QS-607 — surplus when the sun exceeds the inverter limit
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("dc_coupled", [None, False, True], ids=["no_battery", "ac_coupled", "dc_coupled"])
+def test_surplus_is_inverter_limit_minus_house(dc_coupled: bool | None) -> None:
+    """QS-607 AC-1: the inverter limits the solar production, before the house takes its part."""
+    battery = None if dc_coupled is None else _make_battery(dc_coupled=dc_coupled, current_charge=5000)
+    solver = _make_solver(solar_w=10000, ua_w=500, battery=battery, max_inverter=6000)
+
+    # min(10000, 6000) - 500 = 5500 of surplus, negative when available
+    np.testing.assert_allclose(solver._available_power, -5500.0)
+    np.testing.assert_allclose(solver._available_power_no_battery, -5500.0)
 
 
 # ---------------------------------------------------------------------------

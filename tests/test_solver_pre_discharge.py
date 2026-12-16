@@ -39,6 +39,7 @@ from custom_components.quiet_solar.const import (
 from custom_components.quiet_solar.home_model.battery import Battery
 from custom_components.quiet_solar.home_model.commands import (
     CMD_AUTO_FROM_CONSIGN,
+    CMD_GREEN_CHARGE_ONLY,
     LoadCommand,
     copy_command,
 )
@@ -690,7 +691,7 @@ def _big_sun_surplus_scenario(
     max_inverter_w: float | None = None,
     sun_w: float = 8_000.0,
     evening_ua_w: float = 500.0,
-    cheap_night: bool = False,
+    cheap_until_h: int | None = None,
     car_powers_w: Iterable[float] = tuple(a * 3 * 230 for a in range(7, 17)),
     car_target_wh: float = 7_000.0,
     car_deadline_h: int = 4,
@@ -700,8 +701,8 @@ def _big_sun_surplus_scenario(
     probe_window_start = 0.
 
     The sun shines from 6:00 to 18:00. The house takes 500 W, then
-    `evening_ua_w` once the sun is down; `cheap_night` makes the energy three
-    times cheaper until 6:00. The car has 2 000 Wh of its target."""
+    `evening_ua_w` once the sun is down; `cheap_until_h` makes the energy three
+    times cheaper until that hour. The car has 2 000 Wh of its target."""
     start = datetime(2024, 6, 1, 0, 0, tzinfo=pytz.UTC)
     end = start + timedelta(hours=24)
 
@@ -743,8 +744,8 @@ def _big_sun_surplus_scenario(
         battery=bat,
         loads=[car],
         max_inverter=max_inverter_w,
-        tariffs=[(start, 0.10 / 1000.0), (start + timedelta(hours=6), 0.30 / 1000.0)]
-        if cheap_night
+        tariffs=[(start, 0.10 / 1000.0), (start + timedelta(hours=cheap_until_h), 0.30 / 1000.0)]
+        if cheap_until_h is not None
         else 0.20 / 1000.0,
     )
     return s, car
@@ -818,7 +819,7 @@ def test_surplus_adds_no_import_when_battery_is_held(max_inverter_w: float | Non
         max_discharge_w=5_000.0,
         max_inverter_w=max_inverter_w,
         evening_ua_w=2_500.0,
-        cheap_night=True,
+        cheap_until_h=6,
     )
 
 
@@ -831,6 +832,30 @@ def test_surplus_keeps_charge_until_sunrise_after_early_deadline() -> None:
         charge_wh=5_000.0,
         car_deadline_h=2,
     )
+
+
+def test_held_battery_load_stays_within_inverter_surplus() -> None:
+    """QS-607 AC-2: while the battery is held for an expensive evening, a car
+    that the surplus can serve in time takes no more than the inverter limit
+    minus the house, although the sun exceeds that limit."""
+    s, car = _big_sun_surplus_scenario(
+        sun_w=10_000.0,
+        max_inverter_w=6_000.0,
+        max_discharge_w=5_000.0,
+        evening_ua_w=2_500.0,
+        cheap_until_h=18,
+        car_powers_w=(5_500.0, 6_000.0),
+        car_target_wh=8_000.0,
+        car_deadline_h=14,
+    )
+    s.solve(with_self_test=True)
+
+    car_w = s._load_power_usage_for_test[: len(s._solar_production)]
+    held = np.array([c.is_like(CMD_GREEN_CHARGE_ONLY) for c in s._final_battery_commands])
+    sunny_and_held = held & (s._solar_production > 6_000.0)
+
+    assert np.any(car_w[sunny_and_held] > 0.0), "the car must charge in a sunny slot where the battery is held"
+    assert float(np.max(car_w[sunny_and_held])) <= 5_500.0
 
 
 def _run_surplus_and_capture(
