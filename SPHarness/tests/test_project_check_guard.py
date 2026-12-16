@@ -306,10 +306,15 @@ def _module_offences(root: Path, module: _Module, modules: dict[Path, _Module]) 
     return found
 
 
+def _modules(root: Path) -> dict[Path, _Module]:
+    """Every module under ``root``, parsed (``_paths.py`` excepted)."""
+    paths = sorted(p for p in root.rglob("*.py") if p.name != "_paths.py" or p.parent != root)
+    return {path: _Module(root, path) for path in paths}
+
+
 def check(root: Path) -> list[str]:
     """Every offence of the modules under ``root`` (``_paths.py`` excepted), as ``<path>:<line>: <rule>``."""
-    paths = sorted(p for p in root.rglob("*.py") if p.name != "_paths.py" or p.parent != root)
-    modules = {path: _Module(root, path) for path in paths}
+    modules = _modules(root)
     found = []
     for path, module in modules.items():
         for line, rule in sorted(set(_module_offences(root, module, modules))):
@@ -378,15 +383,14 @@ def _code_doc_readers(root: Path) -> set[str]:
     import targets  # type: ignore[import-not-found]
 
     code_docs = targets.CODE_DOCS_ROOT.rstrip("/")
-    trees = {path: ast.parse(path.read_text(encoding="utf-8")) for path in sorted(root.rglob("*.py"))}
+    modules = _modules(root)
     naming = {
         path
-        for path, tree in trees.items()
-        if not _is_helper(path)
-        and _declares_mark(tree)
-        and any(code_docs in text for text in harness_select._string_constants(tree))
+        for path, module in modules.items()
+        if module.marked and any(code_docs in text for text in harness_select._string_constants(module.tree))
     }
-    readers = harness_select._carry(harness_select._Tests(root, list(trees), trees), naming)
+    tests = harness_select._Tests(root, list(modules), {path: module.tree for path, module in modules.items()})
+    readers = harness_select._carry(tests, naming)
     return {f"{harness_select.HARNESS_TESTS}/{path.relative_to(root).as_posix()}" for path in readers}
 
 
