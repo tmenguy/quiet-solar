@@ -98,13 +98,13 @@ the project's environment is the project's.
   machine, and in a worktree made before the environment existed.
 - **What runs on it** — the hooks of `.claude/settings.json` (the archive
   guard, [harness.md](harness.md)); the doc-drift checker and the
-  harness tests' runs that `verify.py` starts; the finish's render of
-  main's agents and its `verify.py --after-merge`, on the main checkout's
+  harness tests' runs that `verify.py` starts; the finish's and the
+  release's render of main's agents, and the finish's `verify.py --after-merge`, on the main checkout's
   environment. A brick never does: it starts in the caller's environment
   without the harness's (`SPHarness/scripts/bricks.py`). Every other script of `SPHarness/scripts/` uses the standard
   library only and runs on the `python` the agent calls.
 - **The re-run** — the scripts that import a package (`check_doc_drift.py`
-  needs `yaml`; `render_agents.py`, and `next_step.py`, `release.py` and
+  needs `yaml`; `render_agents.py`, and `next_step.py` and
   `setup_task.py`, which render in-process, need `jinja2`), started on an
   interpreter that cannot import it, re-run themselves on their tree's
   harness interpreter with the same arguments, before anything else.

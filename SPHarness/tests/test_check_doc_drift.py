@@ -237,7 +237,9 @@ def test_a_page_with_no_header_is_left_alone(tmp_path: Path, capsys: pytest.Capt
 
 
 @pytest.mark.parametrize(
-    "text", ["---\n# no closing line\n", "---", "--- \ntitle: x\n"], ids=["open", "alone", "trailing-space"]
+    "text",
+    ["---\ntitle: bad\nslug: bad\n# never closed\n", "---", "--- \ntitle: x\n"],
+    ids=["open", "alone", "trailing-space"],
 )
 def test_malformed_frontmatter_exits_2(tmp_path: Path, text: str) -> None:
     """A header that is opened and never closed → exit 2."""
@@ -445,17 +447,6 @@ def test_staged_diff_git_failure_handled(
     exit_code = mod.main(["--repo-root", str(repo)])
     assert exit_code == 0
     assert "git diff failed" in capsys.readouterr().err
-
-
-def test_malformed_missing_closing_delimiter(tmp_path: Path) -> None:
-    """Frontmatter with no closing ``---`` → malformed, exit 2."""
-    repo = _setup_repo(tmp_path)
-    bad = repo / "docs" / "product" / "concepts" / "bad.md"
-    bad.parent.mkdir(parents=True, exist_ok=True)
-    bad.write_text("---\ntitle: bad\nslug: bad\n# never closed\n", encoding="utf-8")
-
-    mod = _import_module()
-    assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
 
 
 def test_malformed_yaml_payload(tmp_path: Path) -> None:

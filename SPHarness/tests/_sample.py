@@ -117,12 +117,17 @@ class Sample:
         )
 
 
-def write_sample_pages(root: Path) -> None:
-    """:data:`SAMPLE_PAGES` under ``root``: a render in a bare directory needs them."""
-    for relative, text in SAMPLE_PAGES.items():
+def _write_files(root: Path, files: dict[str, str]) -> None:
+    """``files`` (path relative to ``root`` → text) under ``root``."""
+    for relative, text in files.items():
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+
+
+def write_sample_pages(root: Path) -> None:
+    """:data:`SAMPLE_PAGES` under ``root``: a render in a bare directory needs them."""
+    _write_files(root, SAMPLE_PAGES)
 
 
 def make_sample(
@@ -178,10 +183,7 @@ def make_sample(
         **SAMPLE_PAGES,
         **(files or {}),
     }
-    for relative, text in content.items():
-        path = main / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+    _write_files(main, content)
     sample.git("add", "-A")
     sample.git("commit", "-q", "-m", "sample")
     sample.git("push", "-q", "-u", "origin", base)
