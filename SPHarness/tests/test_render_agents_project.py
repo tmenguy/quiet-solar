@@ -76,8 +76,8 @@ def test_the_matcher_finds_a_word_of_this_installation(tmp_path: Path) -> None:
     assert _words_in(tmp_path) == {"sph-x": [_IDENTIFIERS[2]]}
 
 
-_CONTEXT = "`docs/workflow/project-context.md`"
-_RULES = "`docs/workflow/project-rules.md`"
+_CONTEXT = "`docs/project/context.md`"
+_RULES = "`docs/project/rules.md`"
 
 # QS-581 AC-6: (agent, the passage's first line, the line after it, the pages it names).
 _PAGES_READ = [

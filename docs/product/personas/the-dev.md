@@ -21,7 +21,7 @@ you commit" is friction that erodes velocity.
 
 - Designing a workflow phase, slash command, or static agent.
 - Adding a quality-gate check, a test fixture, or a CI job.
-- Writing documentation under `docs/workflow/` or `docs/agents/`.
+- Writing documentation under `docs/project/` or `docs/product/`.
 - Choosing between "build a tool" vs "add a rule to docs".
 
 ## Core idea
@@ -66,5 +66,5 @@ Idea → /sph-setup-task → worktree on QS_<N>
   serving.
 - [../../../SPHarness/docs/overview.md](../../../SPHarness/docs/overview.md) — the
   static-agent pipeline TheDev runs against.
-- [../../workflow/project-rules.md](../../workflow/project-rules.md)
+- [docs/project/rules.md](../../project/rules.md)
   — the rules TheDev's code must follow.

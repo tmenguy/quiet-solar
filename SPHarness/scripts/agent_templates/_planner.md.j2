@@ -30,7 +30,7 @@ python SPHarness/scripts/context.py
 
 Take `story_exists`, `parent`, `parent_story`, `links_state` and
 `open_blockers` from its JSON. Read `SPHarness/docs/rules.md`, then
-`docs/workflow/project-rules.md` and `docs/workflow/project-context.md`
+`docs/project/rules.md` and `docs/project/context.md`
 if you have not in this session.
 
 [% block lane %]
@@ -71,7 +71,7 @@ out) and the acceptance (how the user will tell that it works).
 [% else %]
 diagnoses or fixes. For a bug, the usual gaps are the symptom (what
 exactly goes wrong), expected against actual, and the evidence at hand
-(logs, a config, the diagnostics that `docs/workflow/project-context.md`
+(logs, a config, the diagnostics that `docs/project/context.md`
 lists).
 [% endif %]
 
@@ -81,7 +81,7 @@ lists).
 **Docs to maintain.** When the [[ "plan" if plan else "fix plan" ]] touches files under
 the product's paths ([[ "`" ~ product_paths | join("`, `") ~ "`" ]]), run
 `python SPHarness/scripts/check_doc_drift.py --paths <those files>`. Each
-`stale:` line (with exit 1) names a doc under `docs/agents/` that
+`stale:` line (with exit 1) names a doc under `docs/product/` that
 describes one of them. Decide for each doc, in the story — the quality
 gate fails the commit of such a file when its doc is neither changed
 nor declared:
@@ -329,9 +329,12 @@ departs from a rule, a convention or an architectural decision that a
 repo doc states or should state, and no doc update planned in the story
 records it. Mark its `Decisions` row `(durable → <doc path>)`: the doc
 that states the rule, else `SPHarness/docs/rules.md` (a rule of the
-method), `docs/workflow/project-rules.md` (a rule of this project),
-`docs/product/architecture.md` (an architectural direction) or
-`docs/agents/principles/` (a domain principle). One that appears during
+method), `docs/project/rules.md` (a rule of this project),
+[% if "docs/product/architecture.md" in optional_pages %]
+`docs/product/architecture.md` (an architectural direction)
+[% endif %]
+or the page under `docs/product/` that states it (a decision on how the
+product works). One that appears during
 the check, from an integrated answer, is marked and routed without a
 new question.
 The owner of that doc is `product` or `factory`: `product` when

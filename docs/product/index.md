@@ -1,21 +1,22 @@
 ---
-title: docs/agents/ index
+title: docs/product/ index
 slug: index
 kind: principle
 last_verified: 2026-05-19
 ---
 
-# docs/agents/ — addressable knowledge for AI agents
+# docs/product/ — what quiet-solar is and how it works
 
-This tree is the **single entry point** for plan / implement / review
-agents that need a slice of quiet-solar domain knowledge. Every file
-is short and scoped to one topic; pull the file, get the answer,
-move on. Drift between docs and code is caught by
+This directory documents the product, for the people and the agents who
+change it. This page is the **single entry point** for plan / implement /
+review agents that need a slice of quiet-solar domain knowledge. Every
+concept, principle, persona and use-case file is short and scoped to one
+topic; pull the file, get the answer, move on. Drift between docs and code is caught by
 `SPHarness/scripts/check_doc_drift.py` (see "Maintenance contract" at the
 bottom).
 
 For broader architectural context (decisions, validation tables, CI
-strategy), see [../product/architecture.md](../product/architecture.md).
+strategy), see [architecture.md](architecture.md).
 For the workflow itself, see
 [../../SPHarness/docs/overview.md](../../SPHarness/docs/overview.md).
 
@@ -92,19 +93,21 @@ docs covering it before you write the change.
 | External override | [use-cases/external-override.md](use-cases/external-override.md) | [external-control-detection.md](concepts/external-control-detection.md), [user-override.md](concepts/user-override.md) |
 | Solver replans on state change | [use-cases/solver-replans-on-state-change.md](use-cases/solver-replans-on-state-change.md) | [event-driven-with-fallback.md](principles/event-driven-with-fallback.md), [qs-home-orchestrator.md](concepts/qs-home-orchestrator.md) |
 
-## Out of tree — other docs
+## Other docs
+
+In this directory:
 
 - [glossary.md](glossary.md) — ~40 domain terms.
-- [lsp-evaluation.md](lsp-evaluation.md) — should agents pair with a
-  Python LSP server? (Decision: adopted in QS-248, retired in QS-486 —
-  never used.)
-- [../workflow/project-rules.md](../workflow/project-rules.md) —
-  the quality-gate rules and the "Doc maintenance" subsection.
-- [../workflow/project-context.md](../workflow/project-context.md)
-  — the 42-rule code-style reference.
-- [../product/architecture.md](../product/architecture.md) — the
+- [architecture.md](architecture.md) — the
   decisions log + validation tables + CI strategy (everything not
-  covered by this tree).
+  covered by the files above).
+
+Out of it:
+
+- [docs/project/rules.md](../project/rules.md) —
+  the quality-gate rules and the "Doc maintenance" subsection.
+- [docs/project/context.md](../project/context.md)
+  — the 42-rule code-style reference.
 
 ## Maintenance contract
 
@@ -120,7 +123,7 @@ This tree stays in sync with the code via three layered defences:
   story. In a product task, the create-plan and diagnose-task agents also
   run it on the files their plan touches, to list the docs to update. See
   [../../SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) and
-  [../workflow/project-rules.md](../workflow/project-rules.md) ("Doc
+  [docs/project/rules.md](../project/rules.md) ("Doc
   maintenance" in both) for the contract.
 - **`last_verified` frontmatter** — every doc records the date the
   content was last cross-checked. A reviewer can say "still

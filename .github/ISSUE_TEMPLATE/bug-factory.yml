@@ -20,7 +20,7 @@ body:
         - Agents / phase protocols
         - Scripts (SPHarness/scripts/)
         - CI workflows (.github/)
-        - Docs (SPHarness/docs/, docs/workflow/, docs/agents/)
+        - Docs (SPHarness/docs/, docs/project/, docs/product/)
         - Other
     validations:
       required: true

@@ -91,7 +91,7 @@ class QSBiStateDuration(HADeviceMixin, AbstractLoad):
     MUST treat the two as decoupled — the raw HVAC mode and the
     namespaced bistate literal share no namespace and may legitimately
     differ for the same logical state. See
-    ``docs/agents/concepts/bistate-duration-devices.md`` for the
+    ``docs/product/concepts/bistate-duration-devices.md`` for the
     full convention.
     """
 
@@ -713,7 +713,7 @@ class QSBiStateDuration(HADeviceMixin, AbstractLoad):
         # we want to check that the load hasn't been changed externally from the system:
         # QS-307: only override DETECTION is gated on `is_load_command_set` (below);
         # the lifecycle branches read no entity state, so an unresponsive device must
-        # not freeze them. See `docs/agents/concepts/bistate-duration-devices.md`.
+        # not freeze them. See `docs/product/concepts/bistate-duration-devices.md`.
         if self.qs_enable_device is not False and self.support_user_override():
             # we need to know if the state we have is compatible with the current command
             # well more if it has been set ON or any other stuff externally so that we don't want to reset it to OFF

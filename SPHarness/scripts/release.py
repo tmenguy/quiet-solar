@@ -54,7 +54,7 @@ import project_settings  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
-from utils import get_current_branch, get_main_worktree, output_json, run_gh, run_git
+from utils import get_current_branch, get_main_worktree, last_line, output_json, run, run_gh, run_git
 
 
 class ReleaseError(Exception):
@@ -126,17 +126,21 @@ def run_step(step: Path, version: str, main_dir: Path) -> None:
 
 
 def render_agents_after_pull() -> None:
-    """Re-render the main checkout's agents; warn on failure, never stop the release."""
-    main_dir = get_main_worktree()
-    try:
-        import render_agents  # noqa: PLC0415 — local so a missing jinja2 is caught here
+    """Re-render the main checkout's agents; warn on failure, never stop the release.
 
-        render_agents.render_all(main_dir)
-    except ImportError as exc:
-        why = harness_env.explain(exc, "jinja2")
+    In a process of its own: this one loaded its modules before the pull, and
+    the pulled renderer may need the pulled ones.
+    """
+    main_dir = get_main_worktree()
+    script = main_dir / "SPHarness" / "scripts" / "render_agents.py"
+    try:
+        command = [harness_env.python(main_dir), str(script), "--work-dir", str(main_dir)]
+        result = run(command, check=False, cwd=str(main_dir))
+        why = last_line(result) if result.returncode != 0 else None
+    except harness_env.Missing as exc:
+        why = str(exc)
+    if why is not None:
         print(f"warning: agent render failed ({why}); run python SPHarness/scripts/render_agents.py", file=sys.stderr)
-    except render_agents.RenderError as exc:
-        print(f"warning: agent render failed ({exc}); run python SPHarness/scripts/render_agents.py", file=sys.stderr)
 
 
 def prepare(base: str) -> tuple[str, str]:
@@ -225,8 +229,6 @@ def publish(tag: str, version: str, base: str, step: Path) -> dict:
 
 
 def main() -> int:
-    # QS-589 D5: on an interpreter without jinja2, re-run on the harness's; with none, the render warns.
-    harness_env.reach("jinja2")
     parser = argparse.ArgumentParser(description="Create release")
     parser.add_argument("--dry-run", action="store_true", help="Show the tag and HEAD to approve")
     parser.add_argument("--tag", help="The approved dry run's tag")

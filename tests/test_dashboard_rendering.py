@@ -4448,7 +4448,7 @@ def test_car_card_caps_raf_dt_at_lerp_dt_ceil():
 def test_dashboard_and_cards_doc_pins_qs_232_paragraph():
     """QS-232 AC-13: a new H3 section
     `### QS-232 — Car-card electron-soup animation` exists in
-    `docs/agents/concepts/dashboard-and-cards.md` AFTER the existing
+    `docs/product/concepts/dashboard-and-cards.md` AFTER the existing
     `### QS-217` section and BEFORE the `## Hardened JS-card patterns`
     H2 header. The section body mentions the key concepts:
     single-layer wave, dual-opacity cross-fade, sparkle palette switch
@@ -4461,7 +4461,7 @@ def test_dashboard_and_cards_doc_pins_qs_232_paragraph():
     `feturbulence` / `grain` key-concept pins are dropped here (the
     grain's absence is pinned by `test_car_card_grain_filter_removed`).
     """
-    doc_path = Path(__file__).parent.parent / "docs" / "agents" / "concepts" / "dashboard-and-cards.md"
+    doc_path = Path(__file__).parent.parent / "docs" / "product" / "concepts" / "dashboard-and-cards.md"
     doc = doc_path.read_text(encoding="utf-8")
 
     headline = "### QS-232 — Car-card electron-soup animation"
@@ -5789,7 +5789,7 @@ def test_climate_card_override_btn_carve_out():
 
 def test_dashboard_and_cards_doc_pins_qs_217_carve_paragraph():
     """QS-217 review-fix #01 should-fix #2: pin the QS-217 doc
-    paragraph in `docs/agents/concepts/dashboard-and-cards.md` so a
+    paragraph in `docs/product/concepts/dashboard-and-cards.md` so a
     future edit can't silently strip the AC-8-required content.
 
     AC-8 mandates the new "QS-217 — Override-button carve-out" section
@@ -5829,7 +5829,7 @@ def test_dashboard_and_cards_doc_pins_qs_217_carve_paragraph():
     `var(--card-background-color)`, the two new identifiers for
     the cover-overlay approach.
     """
-    doc_path = Path(__file__).parent.parent / "docs" / "agents" / "concepts" / "dashboard-and-cards.md"
+    doc_path = Path(__file__).parent.parent / "docs" / "product" / "concepts" / "dashboard-and-cards.md"
     doc = doc_path.read_text(encoding="utf-8")
 
     headline = "### QS-217 — Override-button cover overlay"
@@ -5966,7 +5966,7 @@ def test_dashboard_and_cards_doc_pins_qs_217_carve_paragraph():
 
 def test_dashboard_and_cards_doc_pins_qs_211_steam_paragraph():
     """Review-fix #01 finding #3: pin the QS-211 doc paragraph in
-    `docs/agents/concepts/dashboard-and-cards.md` so a future edit
+    `docs/product/concepts/dashboard-and-cards.md` so a future edit
     can't silently strip the headline, move it, or stale the
     `last_verified` field without flipping this test red.
 
@@ -5996,7 +5996,7 @@ def test_dashboard_and_cards_doc_pins_qs_211_steam_paragraph():
     """
     import re
 
-    doc_path = Path(__file__).parent.parent / "docs" / "agents" / "concepts" / "dashboard-and-cards.md"
+    doc_path = Path(__file__).parent.parent / "docs" / "product" / "concepts" / "dashboard-and-cards.md"
     doc = doc_path.read_text(encoding="utf-8")
 
     headline = "**QS-211 — boiling steam puffs.**"
@@ -8438,7 +8438,7 @@ def test_pool_card_uses_safenumber_for_sensor_reads():
     """Review-fix #01 S3 — AC-6 dedicated test. Pool reads its three
     sensor states via `this._safeNumber(sensor, default)` for
     `targetHours`, `hoursRun`, and `defaultDuration`. This is the
-    hardened family pattern (`docs/agents/concepts/dashboard-and-cards.md`,
+    hardened family pattern (`docs/product/concepts/dashboard-and-cards.md`,
     "Hardened JS-card patterns", S8 bullet "Safe numeric coercion") that
     guards against `NaN` propagation from degenerate sensor states
     (`""` / `unknown` / `unavailable`).

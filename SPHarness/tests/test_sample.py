@@ -11,6 +11,7 @@ import pytest
 from SPHarness.tests._sample import (
     SAMPLE_BASE,
     SAMPLE_NAMES,
+    SAMPLE_PAGES,
     SAMPLE_PREFIX,
     SAMPLE_PRODUCT,
     SAMPLE_SETTINGS,
@@ -49,8 +50,11 @@ def test_the_main_checkout_tracks_the_base_and_is_clean(sample: Sample) -> None:
 
 
 def test_the_tracked_files_are_there(sample: Sample) -> None:
+    import targets  # type: ignore[import-not-found]
+
     tracked = set(_git(sample, "ls-files").splitlines())
-    assert {".sph/settings.json", "src/sample/__init__.py", "README.md"} <= tracked
+    assert {".sph/settings.json", "src/sample/__init__.py", "README.md", *SAMPLE_PAGES} <= tracked
+    assert sorted(SAMPLE_PAGES) == sorted(targets.REQUIRED_PAGES)
     assert json.loads((sample.main / ".sph" / "settings.json").read_text(encoding="utf-8")) == SAMPLE_SETTINGS
 
 

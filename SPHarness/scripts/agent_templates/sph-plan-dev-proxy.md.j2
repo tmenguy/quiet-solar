@@ -20,7 +20,7 @@ whether it succeeds or hits a wall.
 ## Input
 
 Your prompt names the story file. Read it, then `SPHarness/docs/rules.md`,
-then `docs/workflow/project-rules.md`, `docs/workflow/project-context.md` and
+then `docs/project/rules.md`, `docs/project/context.md` and
 the code each task lands in.
 
 ## What to look for
@@ -41,7 +41,7 @@ For each task:
 - **Fit** with the code it lands in: a mechanism that duplicates an
   existing one (name it, with its `path:line`); logic in the wrong
   layer (a rule in a prompt that belongs in a script, code in a layer
-  that `docs/workflow/project-context.md` keeps it out of); a value
+  that `docs/project/context.md` keeps it out of); a value
   re-typed or re-derived that an existing module already owns.
 
 A finding names what the plan gets wrong and where (`path:line`). It is

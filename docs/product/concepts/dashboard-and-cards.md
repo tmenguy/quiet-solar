@@ -476,8 +476,8 @@ conventions for any future template additions.
 
 **QS-200 — boiler card visual upgrade.** The water-boiler card
 adopted three layered visual changes on top of the QS-194 baseline,
-overriding the project-context "don't modify JS cards without explicit
-instruction" rule via direct issue-#200 authorisation:
+overriding the "don't modify JS cards without explicit instruction" rule
+of `docs/project/context.md` via direct issue-#200 authorisation:
 
 - **Heat palette.** The `const colors = { ... }` block was swapped
   from the cool-blue scheme (`#2196F3` / `#00bcd4` / `#8bc34a` /

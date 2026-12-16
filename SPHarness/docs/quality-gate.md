@@ -5,10 +5,10 @@ before changing the gate or CI. This page describes the contract between
 the harness and the project's checks and tests, the harness's environment, and the
 harness's own checks: the lane check, doc drift, the harness tests, the
 harness's CI workflow and the ratchet. The project's gate — its runs,
-its own CI workflow — is described in the project's pages, which
-[project-rules.md](../../docs/workflow/project-rules.md) "The quality
-gate" links. The rules every phase follows are in [rules.md](rules.md)
-and [project-rules.md](../../docs/workflow/project-rules.md) "The quality
+its own CI workflow — is described in the project's pages:
+[docs/project/rules.md](../../docs/project/rules.md) "The quality
+gate" and, when the project has one, `docs/project/quality-gate.md`. The rules every phase follows are in [rules.md](rules.md)
+and [docs/project/rules.md](../../docs/project/rules.md) "The quality
 gate";
 `python SPHarness/scripts/verify.py --help`, the project's gate's `--help` and
 their module docstrings are the reference.
@@ -98,13 +98,13 @@ the project's environment is the project's.
   machine, and in a worktree made before the environment existed.
 - **What runs on it** — the hooks of `.claude/settings.json` (the archive
   guard, [harness.md](harness.md)); the doc-drift checker and the
-  harness tests' runs that `verify.py` starts; the finish's render of
-  main's agents and its `verify.py --after-merge`, on the main checkout's
+  harness tests' runs that `verify.py` starts; the finish's and the
+  release's render of main's agents, and the finish's `verify.py --after-merge`, on the main checkout's
   environment. A brick never does: it starts in the caller's environment
   without the harness's (`SPHarness/scripts/bricks.py`). Every other script of `SPHarness/scripts/` uses the standard
   library only and runs on the `python` the agent calls.
 - **The re-run** — the scripts that import a package (`check_doc_drift.py`
-  needs `yaml`; `render_agents.py`, and `next_step.py`, `release.py` and
+  needs `yaml`; `render_agents.py`, and `next_step.py` and
   `setup_task.py`, which render in-process, need `jinja2`), started on an
   interpreter that cannot import it, re-run themselves on their tree's
   harness interpreter with the same arguments, before anything else.
@@ -441,7 +441,7 @@ checks fail.
 
 The project's checks are its own workflow's, here
 `.github/workflows/pr-quality.yml`, described with the required status
-check in [project-quality-gate.md](../../docs/workflow/project-quality-gate.md).
+check in `docs/project/quality-gate.md`, when the project has one.
 
 ## The ratchet on the project's traces
 
@@ -455,7 +455,7 @@ files are five parts, found on disk, untracked files included:
 `SPHarness/**/*.py`, `SPHarness/**/*.j2`, `SPHarness/**/*.sh`,
 `SPHarness/**/*.md` and `.claude/commands/sph-*.md`; below a part's
 directory, a name that starts with `.` is skipped. The project's pages,
-`docs/workflow/project-*.md`, are outside them.
+`docs/project/`, are outside them.
 
 The baseline `.sph/traces-baseline.json` maps each traced file to its
 count. A file's count may go down, never up, and no other file may hold

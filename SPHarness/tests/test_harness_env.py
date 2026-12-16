@@ -554,32 +554,6 @@ def test_next_step_without_the_environment_warns_with_the_message_and_hands_off(
     assert json.loads(out)["agent"] == "sph-create-plan"
 
 
-def test_release_reruns_before_anything(monkeypatch: pytest.MonkeyPatch) -> None:
-    import release  # type: ignore[import-not-found]
-
-    asked = _reach(monkeypatch, Exec)
-    monkeypatch.setattr(release, "get_main_worktree", lambda: pytest.fail("the re-run comes first"))
-    monkeypatch.setattr(sys, "argv", ["release.py", "--dry-run"])
-    with pytest.raises(Exec):
-        release.main()
-    assert asked == ["jinja2"]
-
-
-def test_release_without_the_environment_warns_with_the_message(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    import harness_env  # type: ignore[import-not-found]
-    import release  # type: ignore[import-not-found]
-
-    _without_jinja2(monkeypatch)
-    monkeypatch.setattr(release, "get_main_worktree", lambda: Path("/x"))
-    release.render_agents_after_pull()
-    missing = harness_env.missing_message(harness_env.TREE)
-    assert capsys.readouterr().err == (
-        f"warning: agent render failed ({missing}); run python SPHarness/scripts/render_agents.py\n"
-    )
-
-
 def test_setup_task_builds_a_missing_environment_before_anything(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

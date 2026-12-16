@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._sample import SAMPLE_BASE
-from SPHarness.tests.conftest import write_brick, write_settings
+from SPHarness.tests.conftest import harness_missing, write_brick, write_harness_python, write_settings
 
 _SHA = "a" * 40
 _STEP = """printf '%s|%s\\n' "$PWD" "$*" >> step.log
@@ -91,12 +91,12 @@ def _run(
     tmp_path: Path,
     repo: FakeRepo,
     argv: list[str],
-    render: Any = None,
     *,
+    render: tuple[int, str] = (0, ""),
     branch: str = SAMPLE_BASE,
 ) -> int:
+    """``release.main`` on the fakes; ``render`` is the exit code and the stderr of the render's subprocess."""
     import release
-    import render_agents
 
     if not (tmp_path / ".sph" / "settings.json").exists():
         _project(tmp_path)
@@ -105,11 +105,13 @@ def _run(
     monkeypatch.setattr(release, "get_current_branch", lambda: branch)
     monkeypatch.setattr(release, "get_main_worktree", lambda: tmp_path)
 
-    def record_render(wd: Any) -> list[Any]:
+    def run_render(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        assert cmd[1:] == [str(tmp_path / "SPHarness/scripts/render_agents.py"), "--work-dir", str(tmp_path)]
         repo.calls.append(("render",))
-        return []
+        return subprocess.CompletedProcess(cmd, render[0], "", render[1])
 
-    monkeypatch.setattr(render_agents, "render_all", render or record_render)
+    write_harness_python(tmp_path)
+    monkeypatch.setattr(release, "run", run_render)
     monkeypatch.setattr(sys, "argv", ["release.py", *argv])
     return release.main()
 
@@ -134,14 +136,12 @@ def test_dry_run_pulls_renders_and_names_tag_and_head(
 def test_a_failed_render_warns_and_the_release_goes_on(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import render_agents
-
-    def boom(wd: Any) -> None:
-        raise render_agents.RenderError("broken template")
-
-    assert _run(monkeypatch, tmp_path, FakeRepo(), ["--dry-run"], render=boom) == 0
+    render = (1, "a line\nerror: broken template\n")
+    assert _run(monkeypatch, tmp_path, FakeRepo(), ["--dry-run"], render=render) == 0
     captured = capsys.readouterr()
-    assert "broken template" in captured.err
+    assert captured.err == (
+        "warning: agent render failed (error: broken template); run python SPHarness/scripts/render_agents.py\n"
+    )
     assert json.loads(captured.out)["dry_run"] is True
 
 
@@ -249,22 +249,39 @@ def test_workflow_state(monkeypatch: pytest.MonkeyPatch, runs: str, expected: st
     assert release.workflow_state("v1") == expected
 
 
-@pytest.mark.real_task_names
-def test_bad_project_settings_make_the_render_warn(
-    monkeypatch: pytest.MonkeyPatch, git_main: Path, capsys: pytest.CaptureFixture[str]
+def test_the_render_runs_the_pulled_scripts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """QS-521 AC-8 (D7): the render after the pull fails with its warning, which names the file, and returns
-    (QS-579 D10: the release itself stops on settings it cannot read, before the pull)."""
+    """QS-617 F-003: the pull may change any script; the render reads them all from the tree, none from the modules
+    the release loaded before the pull."""
+    import release
+    import targets  # type: ignore[import-not-found]
+
+    assert not hasattr(targets, "PULLED")
+    scripts = tmp_path / "SPHarness" / "scripts"
+    scripts.mkdir(parents=True)
+    (scripts / "targets.py").write_text("PULLED = 'new'\n", encoding="utf-8")
+    (scripts / "render_agents.py").write_text(
+        "import pathlib, sys, targets\npathlib.Path(sys.argv[2], 'rendered').write_text(targets.PULLED)\n",
+        encoding="utf-8",
+    )
+    write_harness_python(tmp_path)
+    monkeypatch.setattr(release, "get_main_worktree", lambda: tmp_path)
+    release.render_agents_after_pull()
+    assert capsys.readouterr() == ("", "")
+    assert (tmp_path / "rendered").read_text(encoding="utf-8") == "new"
+
+
+def test_without_the_harness_environment_the_render_warns(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     import release
 
-    from SPHarness.tests.conftest import write_settings
-
-    path = write_settings(git_main, "not json")
-    monkeypatch.setattr(release, "get_main_worktree", lambda: git_main)
+    monkeypatch.setattr(release, "get_main_worktree", lambda: tmp_path)
     release.render_agents_after_pull()
-    err = capsys.readouterr().err
-    assert err.startswith("warning: agent render failed (")
-    assert str(path) in err
+    assert capsys.readouterr().err == (
+        f"warning: agent render failed ({harness_missing(tmp_path)}); run python SPHarness/scripts/render_agents.py\n"
+    )
 
 
 # --------------------------------------------------------------------------- #

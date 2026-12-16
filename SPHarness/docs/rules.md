@@ -2,7 +2,7 @@
 
 The rules every phase of the pipeline follows. The project's part of
 each rule, under the same heading, is in
-[project-rules.md](../../docs/workflow/project-rules.md). Everything else is read on demand:
+[docs/project/rules.md](../../docs/project/rules.md). Everything else is read on demand:
 
 | Read | When |
 |---|---|
@@ -11,7 +11,7 @@ each rule, under the same heading, is in
 | [lanes/bug-product.md](lanes/bug-product.md) | the task's lane is `bug-product` |
 | [lane-model.md](lane-model.md) | you must decide or question a task's `kind` or `target` |
 | [adversarial-review.md](adversarial-review.md) | you spawn reviewers or run the code-review loop |
-| [quality-gate.md](quality-gate.md) | a gate run fails in a way its output does not explain, or you change the gate or CI; the project's gate has its own page, which [project-rules.md](../../docs/workflow/project-rules.md) "The quality gate" links |
+| [quality-gate.md](quality-gate.md) | a gate run fails in a way its output does not explain, or you change the gate or CI; the project's gate has its own page, `docs/project/quality-gate.md`, when the project has one: [docs/project/rules.md](../../docs/project/rules.md) "The quality gate" links it |
 | [issue-links.md](issue-links.md) | you file an issue from a task, record a discovery, or read what blocks an issue |
 | [explaining.md](explaining.md) | the user's free answer to a question is a doubt |
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
@@ -26,6 +26,24 @@ each rule, under the same heading, is in
   context. Never write
   Claude Code auto-memory for this project: it lives on one machine and
   nobody reviews it.
+- The docs of a project have fixed places, the same in every project:
+  `docs/product/` says what the product is and how it works,
+  `docs/project/` says how work is done here, `docs/stories/` holds the
+  tasks' stories. `SPHarness/scripts/targets.py` is the one script that
+  holds the pages the harness names:
+
+  | Page | | Holds |
+  |---|---|---|
+  | `docs/project/context.md` | required | what the project is, and its code rules |
+  | `docs/project/rules.md` | required | the project's part of the method's rules |
+  | `docs/project/quality-gate.md` | optional | the project's gate |
+  | `docs/product/index.md` | optional | the docs of the product's code, by source file |
+  | `docs/product/architecture.md` | optional | the architectural decisions |
+
+  A missing required page stops the render of the agents, and so the
+  setup of a task, with an error that names it. A missing optional page
+  is never named to an agent. The project organizes the rest of the two
+  directories as it wants.
 - A task is GitHub issue `#<N>`, branch `<prefix>_<N>`, worktree
   `<prefix>_<N>/` in the worktrees directory of the project settings —
   `<repo>-worktrees/` as shipped
@@ -89,10 +107,8 @@ each rule, under the same heading, is in
 - No pipeline file gains a trace of the project: a term of the setting
   `project_terms` or the prefix outside a past-task reference, in the
   five parts the ratchet counts (`SPHarness/scripts/project_traces.py`,
-  [quality-gate.md](quality-gate.md)). The project's pages,
-  `docs/workflow/project-*.md` (`project-rules.md`, `project-context.md`
-  and any other the project adds), are the project's, outside those
-  parts. A change that removes traces lowers the baseline (`--lower`); a raise is a hand edit of
+  [quality-gate.md](quality-gate.md)). The project's pages, all of
+  `docs/project/`, are the project's, outside those parts. A change that removes traces lowers the baseline (`--lower`); a raise is a hand edit of
   `.sph/traces-baseline.json`, its reason in the commit message. The rule
   is the method's; only the word list is the project's.
 - How such a file writes about a task name, from now on (no existing
@@ -175,8 +191,11 @@ stop and ask the user.
 
 ## Doc maintenance
 
-The project's code docs are short docs tied to the source they describe
-by a `covers:` frontmatter list. The planner decides, for each doc the
+The project's code docs are short docs under `docs/product/`, tied to the
+source they describe by a `covers:` frontmatter list. A page there that
+does not start with a `---` frontmatter is tied to no source, and the
+doc-drift check leaves it alone; a frontmatter that is opened and broken
+is an error. The planner decides, for each doc the
 plan makes stale: an acceptance criterion to update it, or a story line
 `Doc-OK: <doc path> — <why the doc stays true>`. The implementer does
 the same for a stale doc the plan did not foresee. The doc-drift check,

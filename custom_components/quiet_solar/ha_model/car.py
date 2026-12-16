@@ -860,7 +860,7 @@ class QSCar(HADeviceMixin, AbstractDevice):
         QS-265 manual-trust override: a manually-assigned car whose tracker is
         wrongly "away" is reset (user-originated marker + inferred flags wiped)
         after `CAR_NOT_HOME_AUTO_RESET_S`. See the manual-trust ceiling note in
-        `docs/agents/concepts/car-soc-estimation.md`.
+        `docs/product/concepts/car-soc-estimation.md`.
 
         The ceiling is **tracker-only**: it returns early when ``raw_home is
         True``, so a plug-only contradiction (tracker genuinely home, plug
@@ -1859,7 +1859,7 @@ class QSCar(HADeviceMixin, AbstractDevice):
           the BATTERY/MEASUREMENT sensor (fix-plan #04 #05) — consistent with
           the load-path guard.
 
-        See `docs/agents/concepts/car-soc-estimation.md` for the full rationale.
+        See `docs/product/concepts/car-soc-estimation.md` for the full rationale.
         """
         if time is None:
             time = datetime.now(tz=pytz.UTC)

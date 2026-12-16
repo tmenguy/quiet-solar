@@ -79,7 +79,7 @@ yes: follow-up issues, and a split ([split.md](split.md)).
 `Design`, `Acceptance criteria` (each `AC-<n>` with a `Verified by:`;
 in a product story, a criterion about a doc is a named manual check),
 `Task breakdown`, and `Notes for the implementer` when a review left
-any. Each `docs/agents/` doc the plan makes stale gets an acceptance
+any. Each `docs/product/` doc the plan makes stale gets an acceptance
 criterion to update it or a `Doc-OK: <doc> — <reason>` line.
 **Next phase**: from the declared target — `implement-task` for
 `target:product`, `implement-setup-task` for `target:factory`.
@@ -127,7 +127,7 @@ record and `.sph/explain/`.
 **Runs on**: the worktree.
 **Input**: the story.
 **Edit scope**: `implement-task` — the product's paths
-([project-rules.md](../../docs/workflow/project-rules.md) "Lanes"), the story and
+([docs/project/rules.md](../../docs/project/rules.md) "Lanes"), the story and
 explanation pages under `.sph/explain/`;
 `implement-setup-task` — `SPHarness/`, `.sph/`,
 `scripts/`, `.claude/`, `docs/`, `.github/`,
@@ -143,14 +143,14 @@ its follow-ups offered, and one PR comment summarising the review.
 2. Task by task, every change proven by tests, test-first where the
    project's rules ask for it. Record discoveries in the story
    ([issue-links.md](issue-links.md)). When the gate reports a stale
-   `docs/agents/` doc the plan did not foresee, update the doc or add a
+   `docs/product/` doc the plan did not foresee, update the doc or add a
    `Doc-OK` line to the story. A story that
    turns out to hold several releases may still be split before the PR
    opens, on the user's yes ([split.md](split.md), "During
    implementation"); after that, what is left becomes discoveries.
 3. `python SPHarness/scripts/verify.py --commit` until green (see
    [rules.md](rules.md) "The quality gate"; the commands in
-   [project-rules.md](../../docs/workflow/project-rules.md) "The quality gate").
+   [docs/project/rules.md](../../docs/project/rules.md) "The quality gate").
 4. Commit, push, open the PR with `SPHarness/scripts/create_pr.py`, without
    asking.
 5. The review loop: repeat `review_ledger.py next-round` and do its

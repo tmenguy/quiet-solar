@@ -22,7 +22,15 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_BRICKS, SAMPLE_NAMES, SAMPLE_SETTINGS, Sample, make_sample
+from SPHarness.tests._sample import (
+    SAMPLE_BASE,
+    SAMPLE_BRICKS,
+    SAMPLE_NAMES,
+    SAMPLE_PAGES,
+    SAMPLE_SETTINGS,
+    Sample,
+    make_sample,
+)
 from SPHarness.tests.conftest import FakeClaude, write_harness_python
 
 ISSUE = 7
@@ -205,7 +213,9 @@ def chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClau
 def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain, fake_claude: FakeClaude) -> None:
     main = chain.sample.main
     tops = {path.split("/", 1)[0] for path in chain.sample.git("ls-files").stdout.splitlines()}
-    assert tops == {".gitignore", ".sph", "README.md", "SPHarness", "scripts", "src"}
+    assert tops == {".gitignore", ".sph", "README.md", "SPHarness", "docs", "scripts", "src"}
+    # The two required pages, and no optional one.
+    assert set(chain.sample.git("ls-files", "docs").stdout.splitlines()) == set(SAMPLE_PAGES)
     assert json.loads((main / ".sph" / "settings.json").read_text(encoding="utf-8")).keys() >= SAMPLE_SETTINGS.keys()
 
     # Setup: the worktree, its environment, its agents, the plan's session.

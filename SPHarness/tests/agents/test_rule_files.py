@@ -1,6 +1,6 @@
 """The method's rules and the project's, in two files, and the agents that read them.
 
-``SPHarness/docs/rules.md`` holds the method's rules; ``docs/workflow/project-rules.md``
+``SPHarness/docs/rules.md`` holds the method's rules; ``docs/project/rules.md``
 holds the project's part, under the same headings, each section pointing to the
 method's. ``SPHarness/docs/method.md`` is the page ``CLAUDE.md`` imports: the code
 reviewers review it as code, like the root ``CLAUDE.md``.
@@ -18,7 +18,7 @@ from pathlib import Path
 from SPHarness.tests.agents._rendered import agents_dir, without_fences
 
 RULES_PATH = "SPHarness/docs/rules.md"
-PROJECT_RULES_PATH = "docs/workflow/project-rules.md"
+PROJECT_RULES_PATH = "docs/project/rules.md"
 
 
 def _sections(path: Path) -> list[tuple[str, str]]:

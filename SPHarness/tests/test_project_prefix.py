@@ -86,10 +86,10 @@ def _source() -> str:
 
 @pytest.fixture
 def repo(git_main: Path, tmp_path: Path) -> Repo:
-    """``git_main`` with a commit, a doc of ``docs/agents/`` covering :func:`_source`, and its worktree ``ZZ_7``."""
+    """``git_main`` with a commit, a doc of ``docs/product/`` covering :func:`_source`, and its worktree ``ZZ_7``."""
     source = _source()
-    (git_main / "docs" / "agents" / "concepts").mkdir(parents=True)
-    (git_main / "docs" / "agents" / "concepts" / "foo.md").write_text(
+    (git_main / "docs" / "product" / "concepts").mkdir(parents=True)
+    (git_main / "docs" / "product" / "concepts" / "foo.md").write_text(
         f"---\ncovers:\n  - {source}\nlast_verified: 2026-12-01\n---\n# Foo\n", encoding="utf-8"
     )
     (git_main / source).parent.mkdir(parents=True)

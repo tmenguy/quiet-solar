@@ -50,7 +50,8 @@ SHIPPED = [
         ("SPHarness/tests/agents/test_lane_steps_parity.py", "factory"),
         (".claude/agents/sph-setup-task.md", "factory"),
         (".github/workflows/pr-quality.yml", "factory"),
-        ("docs/workflow/project-rules.md", "factory"),
+        ("docs/project/rules.md", "factory"),
+        ("docs/project/a-page-of-the-project.md", "factory"),
         ("SPHarness/docs/lanes/bug-product.md", "factory"),
         (".sph/settings.json", "factory"),
         ("SPHarness/pytest.ini", "factory"),
@@ -67,7 +68,7 @@ SHIPPED = [
         *SHIPPED,
         ("tests/test_solver.py", "product"),
         ("tests/ha_tests/test_home.py", "product"),
-        ("docs/agents/concepts/solver.md", "product"),
+        ("docs/product/concepts/solver.md", "product"),
         ("docs/product/roadmap.md", "product"),
         # --- known top-level files (review-fix #01: enumerable now,
         # instead of a perpetual unknown-FYI) ---
@@ -102,8 +103,8 @@ def test_a_release_ships_the_package_and_its_manifest(targets, path: str, target
     "path",
     [
         "tests/test_module.py",
-        "docs/agents/glossary.md",
-        "docs/product/roadmap.md",
+        "docs/product/glossary.md",
+        "docs/project/rules.md",
         "SPHarness/scripts/verify.py",
         "CLAUDE.md",
         "README.md",
@@ -116,6 +117,17 @@ def test_a_release_ships_the_package_and_its_manifest(targets, path: str, target
 def test_a_release_ships_nothing_else(targets, path: str) -> None:
     """QS-612 AC-5: the product's tests and docs are product paths that no release ships."""
     assert not targets.is_shipped(path)
+
+
+def test_the_places_of_the_docs(targets) -> None:
+    """QS-617: the project's pages have fixed places; the required and the optional ones."""
+    assert (targets.CODE_DOCS_ROOT, targets.PROJECT_DOCS_ROOT) == ("docs/product/", "docs/project/")
+    assert targets.REQUIRED_PAGES == ("docs/project/context.md", "docs/project/rules.md")
+    assert targets.OPTIONAL_PAGES == (
+        "docs/product/index.md",
+        "docs/product/architecture.md",
+        "docs/project/quality-gate.md",
+    )
 
 
 # ---------------------------------------------------------------------------

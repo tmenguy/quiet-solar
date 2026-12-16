@@ -3,9 +3,9 @@
 Quiet Solar, a Home Assistant custom component, is developed with the
 pipeline of [SPHarness/docs/method.md](SPHarness/docs/method.md), which
 this file imports. Its part of the rules:
-[docs/workflow/project-rules.md](docs/workflow/project-rules.md); what
+[docs/project/rules.md](docs/project/rules.md); what
 it is and its code rules:
-[docs/workflow/project-context.md](docs/workflow/project-context.md).
+[docs/project/context.md](docs/project/context.md).
 
 @SPHarness/docs/method.md
 

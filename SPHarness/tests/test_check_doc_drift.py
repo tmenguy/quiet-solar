@@ -1,9 +1,9 @@
 """Tests for ``SPHarness/scripts/check_doc_drift.py``.
 
-The drift checker exists so the doc hierarchy under ``docs/agents/``
+The drift checker exists so the doc hierarchy under ``docs/product/``
 stays anchored to the source files it claims to ``covers:``. Every
 test here drives the script through an isolated ``tmp_path`` repo —
-no dependency on the real ``docs/agents/`` contents (which don't
+no dependency on the real ``docs/product/`` contents (which don't
 exist yet at the time these tests were written).
 
 The 12 acceptance-criterion tests from AC-8 are present and named
@@ -49,12 +49,12 @@ CHECK_DOC_DRIFT_PATH = HARNESS_SCRIPTS / "check_doc_drift.py"
 def _setup_repo(tmp_path: Path) -> Path:
     """Create a minimal ``repo_root`` layout under ``tmp_path``.
 
-    The drift checker expects ``docs/agents/`` and the tracked product
+    The drift checker expects ``docs/product/`` and the tracked product
     (the sample's, ``src/sample/``) to live at the repo root. We
     materialize both directories so the tests can drop docs and
     source files into them without further setup.
     """
-    (tmp_path / "docs" / "agents").mkdir(parents=True)
+    (tmp_path / "docs" / "product").mkdir(parents=True)
     (tmp_path / SAMPLE_PRODUCT).mkdir(parents=True)
     return tmp_path
 
@@ -92,7 +92,7 @@ def _write_doc(
         for entry in covers:
             lines.append(f"  - {entry}")
     lines.extend([f"last_verified: {last_verified}", "---", "", f"# {slug}", "", "body", ""])
-    doc_path = repo / "docs" / "agents" / subdir / f"{slug}.md"
+    doc_path = repo / "docs" / "product" / subdir / f"{slug}.md"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     doc_path.write_text("\n".join(lines), encoding="utf-8")
     return doc_path
@@ -204,12 +204,49 @@ def test_handles_deleted_source_exits_2(tmp_path: Path) -> None:
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
 
 
-def test_malformed_frontmatter_exits_2(tmp_path: Path) -> None:
-    """A doc without the YAML frontmatter delimiters → exit 2."""
+@pytest.mark.parametrize(
+    "text",
+    [
+        "# no frontmatter at all\n",
+        "",
+        "\n---\ntitle: not on the first line\n---\n",
+        "--- a dash line of prose\n",
+        "----\nfour dashes\n",
+        "# a title\n\n---\n\na rule in the body\n",
+    ],
+    ids=["prose", "empty", "late", "prose-dashes", "four-dashes", "rule"],
+)
+def test_a_page_with_no_header_is_left_alone(tmp_path: Path, capsys: pytest.CaptureFixture[str], text: str) -> None:
+    """QS-617 AC-7: a page that does not start with a ``---`` line covers no source; nothing is said of it, and the
+    pages next to it are read as before."""
     repo = _setup_repo(tmp_path)
-    bad = repo / "docs" / "agents" / "concepts" / "bad.md"
+    source = f"{SAMPLE_PRODUCT}/foo.py"
+    _make_source(repo, source)
+    _write_doc(repo, "foo", covers=[source])
+    plain = repo / "docs" / "product" / "plain.md"
+    plain.write_text(text, encoding="utf-8")
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--paths"]) == 0
+    captured = capsys.readouterr()
+    assert "plain.md" not in captured.out + captured.err
+    assert mod.main(["--repo-root", str(repo), "--paths", source]) == 1
+    captured = capsys.readouterr()
+    assert "stale: docs/product/concepts/foo.md" in captured.out
+    assert "plain.md" not in captured.out + captured.err
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["---\ntitle: bad\nslug: bad\n# never closed\n", "---", "--- \ntitle: x\n"],
+    ids=["open", "alone", "trailing-space"],
+)
+def test_malformed_frontmatter_exits_2(tmp_path: Path, text: str) -> None:
+    """A header that is opened and never closed → exit 2."""
+    repo = _setup_repo(tmp_path)
+    bad = repo / "docs" / "product" / "concepts" / "bad.md"
     bad.parent.mkdir(parents=True, exist_ok=True)
-    bad.write_text("# no frontmatter at all\n", encoding="utf-8")
+    bad.write_text(text, encoding="utf-8")
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
@@ -305,26 +342,28 @@ def test_a_covered_test_file_of_the_product_is_tracked(tmp_path: Path, capsys: p
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--paths", "tests/factories.py"]) == 1
-    assert "stale: docs/agents/concepts/testing.md" in capsys.readouterr().out
-    assert mod.main(["--repo-root", str(repo), "--paths", "tests/factories.py", "docs/agents/concepts/testing.md"]) == 0
+    assert "stale: docs/product/concepts/testing.md" in capsys.readouterr().out
+    assert (
+        mod.main(["--repo-root", str(repo), "--paths", "tests/factories.py", "docs/product/concepts/testing.md"]) == 0
+    )
     assert "ignored" not in capsys.readouterr().err
 
 
 def test_an_entry_under_the_code_docs_root_is_not_tracked(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """QS-580 D8: the code docs are product, but a doc covering another doc is not drift-tracked."""
     repo = _setup_repo(tmp_path)
-    _write_doc(repo, "index", covers=["docs/agents/concepts/other.md"])
+    _write_doc(repo, "index", covers=["docs/product/concepts/other.md"])
 
     mod = _import_module()
-    assert mod.main(["--repo-root", str(repo), "--paths", "docs/agents/concepts/other.md"]) == 0
-    assert "docs/agents/concepts/other.md" in capsys.readouterr().err
+    assert mod.main(["--repo-root", str(repo), "--paths", "docs/product/concepts/other.md"]) == 0
+    assert "docs/product/concepts/other.md" in capsys.readouterr().err
 
 
 def test_the_code_docs_root_is_read_from_targets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """QS-580 D9: the checker scans ``targets.CODE_DOCS_ROOT``, not a path of its own."""
     import targets  # type: ignore[import-not-found]
 
-    assert targets.CODE_DOCS_ROOT == "docs/agents/"
+    assert targets.CODE_DOCS_ROOT == "docs/product/"
     monkeypatch.setattr(targets, "CODE_DOCS_ROOT", "handbook/")
     repo = _setup_repo(tmp_path)
     _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
@@ -410,21 +449,10 @@ def test_staged_diff_git_failure_handled(
     assert "git diff failed" in capsys.readouterr().err
 
 
-def test_malformed_missing_closing_delimiter(tmp_path: Path) -> None:
-    """Frontmatter with no closing ``---`` → malformed, exit 2."""
-    repo = _setup_repo(tmp_path)
-    bad = repo / "docs" / "agents" / "concepts" / "bad.md"
-    bad.parent.mkdir(parents=True, exist_ok=True)
-    bad.write_text("---\ntitle: bad\nslug: bad\n# never closed\n", encoding="utf-8")
-
-    mod = _import_module()
-    assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
-
-
 def test_malformed_yaml_payload(tmp_path: Path) -> None:
     """YAML that can't be parsed → malformed, exit 2."""
     repo = _setup_repo(tmp_path)
-    bad = repo / "docs" / "agents" / "concepts" / "yaml_bad.md"
+    bad = repo / "docs" / "product" / "concepts" / "yaml_bad.md"
     bad.parent.mkdir(parents=True, exist_ok=True)
     bad.write_text(
         "---\n:\n  - this is\n   - intentionally invalid yaml mapping\n---\n\nbody\n",
@@ -438,7 +466,7 @@ def test_malformed_yaml_payload(tmp_path: Path) -> None:
 def test_malformed_frontmatter_not_a_mapping(tmp_path: Path) -> None:
     """Frontmatter whose YAML payload is a list (not a dict) → malformed."""
     repo = _setup_repo(tmp_path)
-    bad = repo / "docs" / "agents" / "concepts" / "list_fm.md"
+    bad = repo / "docs" / "product" / "concepts" / "list_fm.md"
     bad.parent.mkdir(parents=True, exist_ok=True)
     bad.write_text("---\n- foo\n- bar\n---\n\nbody\n", encoding="utf-8")
 
@@ -449,7 +477,7 @@ def test_malformed_frontmatter_not_a_mapping(tmp_path: Path) -> None:
 def test_malformed_covers_not_a_list(tmp_path: Path) -> None:
     """``covers: <string>`` instead of a list → malformed."""
     repo = _setup_repo(tmp_path)
-    bad = repo / "docs" / "agents" / "concepts" / "bad_covers_scalar.md"
+    bad = repo / "docs" / "product" / "concepts" / "bad_covers_scalar.md"
     bad.parent.mkdir(parents=True, exist_ok=True)
     bad.write_text(
         f"---\ntitle: x\nslug: x\nkind: concept\ncovers: {SAMPLE_PRODUCT}/x.py\n---\n\nbody\n",
@@ -463,7 +491,7 @@ def test_malformed_covers_not_a_list(tmp_path: Path) -> None:
 def test_malformed_covers_item_not_string(tmp_path: Path) -> None:
     """A ``covers:`` list with a non-string item → malformed."""
     repo = _setup_repo(tmp_path)
-    bad = repo / "docs" / "agents" / "concepts" / "bad_covers_item.md"
+    bad = repo / "docs" / "product" / "concepts" / "bad_covers_item.md"
     bad.parent.mkdir(parents=True, exist_ok=True)
     bad.write_text(
         "---\ntitle: x\nslug: x\nkind: concept\ncovers:\n  - 123\n---\n\nbody\n",
@@ -484,8 +512,8 @@ def test_doc_without_covers_is_not_tracked(tmp_path: Path) -> None:
 
 
 def test_docs_root_missing_is_clean(tmp_path: Path) -> None:
-    """No ``docs/agents/`` tree → clean (nothing to check)."""
-    # Don't call _setup_repo here — we want docs/agents/ to NOT exist.
+    """No ``docs/product/`` tree → clean (nothing to check)."""
+    # Don't call _setup_repo here — we want docs/product/ to NOT exist.
     (tmp_path / SAMPLE_PRODUCT).mkdir(parents=True)
 
     mod = _import_module()
@@ -529,9 +557,9 @@ def test_text_output_for_missing_covers(tmp_path: Path, capsys: pytest.CaptureFi
 def test_text_output_for_malformed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Non-JSON mode prints malformed-doc lines to stdout."""
     repo = _setup_repo(tmp_path)
-    bad = repo / "docs" / "agents" / "concepts" / "bad.md"
+    bad = repo / "docs" / "product" / "concepts" / "bad.md"
     bad.parent.mkdir(parents=True, exist_ok=True)
-    bad.write_text("no frontmatter\n", encoding="utf-8")
+    bad.write_text("---\nnever closed\n", encoding="utf-8")
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
@@ -550,7 +578,7 @@ def test_last_verified_non_date_string_stringified(tmp_path: Path, capsys: pytes
     """
     repo = _setup_repo(tmp_path)
     _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
-    bad_lv = repo / "docs" / "agents" / "concepts" / "foo.md"
+    bad_lv = repo / "docs" / "product" / "concepts" / "foo.md"
     bad_lv.parent.mkdir(parents=True, exist_ok=True)
     bad_lv.write_text(
         "---\n"
@@ -614,9 +642,9 @@ def test_json_schema_for_missing_and_malformed(tmp_path: Path, capsys: pytest.Ca
     """JSON output carries both ``missing_covers`` and ``malformed_frontmatter``."""
     repo = _setup_repo(tmp_path)
     _write_doc(repo, "gone", covers=[f"{SAMPLE_PRODUCT}/gone.py"])
-    bad = repo / "docs" / "agents" / "concepts" / "bad.md"
+    bad = repo / "docs" / "product" / "concepts" / "bad.md"
     bad.parent.mkdir(parents=True, exist_ok=True)
-    bad.write_text("no frontmatter\n", encoding="utf-8")
+    bad.write_text("---\nnever closed\n", encoding="utf-8")
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--paths", "--json"]) == 2
@@ -808,7 +836,7 @@ def test_frontmatter_without_trailing_newline_is_valid(tmp_path: Path) -> None:
     """A doc that ends with ``---`` (no trailing newline) is accepted."""
     repo = _setup_repo(tmp_path)
     _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
-    doc_path = repo / "docs" / "agents" / "concepts" / "foo.md"
+    doc_path = repo / "docs" / "product" / "concepts" / "foo.md"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     doc_path.write_text(
         "---\n"
@@ -830,7 +858,7 @@ def test_frontmatter_with_bare_cr_lineendings_is_normalized(tmp_path: Path) -> N
     """Bare ``\\r`` line endings (legacy macOS / corrupted files) parse correctly."""
     repo = _setup_repo(tmp_path)
     _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
-    doc_path = repo / "docs" / "agents" / "concepts" / "foo.md"
+    doc_path = repo / "docs" / "product" / "concepts" / "foo.md"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     doc_path.write_bytes(
         b"---\r"
@@ -854,7 +882,7 @@ def test_doc_with_utf8_bom_parses_correctly(tmp_path: Path) -> None:
     """A doc saved with a UTF-8 BOM (Windows editors) is not flagged malformed."""
     repo = _setup_repo(tmp_path)
     _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
-    doc_path = repo / "docs" / "agents" / "concepts" / "foo.md"
+    doc_path = repo / "docs" / "product" / "concepts" / "foo.md"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     doc_path.write_bytes(
         b"\xef\xbb\xbf"  # UTF-8 BOM
@@ -879,7 +907,7 @@ def test_duplicate_covers_entries_dedup_in_json_output(tmp_path: Path, capsys: p
     """A doc with the same source in ``covers:`` twice de-dups in the JSON report."""
     repo = _setup_repo(tmp_path)
     _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
-    doc_path = repo / "docs" / "agents" / "concepts" / "foo.md"
+    doc_path = repo / "docs" / "product" / "concepts" / "foo.md"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     doc_path.write_text(
         "---\n"
@@ -953,7 +981,7 @@ def test_covers_entry_with_stray_whitespace_is_normalized(tmp_path: Path) -> Non
     """
     repo = _setup_repo(tmp_path)
     _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
-    doc_path = repo / "docs" / "agents" / "concepts" / "foo.md"
+    doc_path = repo / "docs" / "product" / "concepts" / "foo.md"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     doc_path.write_text(
         "---\n"
@@ -1004,7 +1032,7 @@ def test_covers_entry_pointing_to_directory_is_malformed(tmp_path: Path) -> None
 
 
 def test_rglob_skips_symlinks(tmp_path: Path) -> None:
-    """Symlinked docs inside ``docs/agents/`` are skipped to avoid cycles.
+    """Symlinked docs inside ``docs/product/`` are skipped to avoid cycles.
 
     Review-fix #01 N9: ``Path.rglob('*.md')`` follows symlinks by
     default. A self-referential symlink would hang the scan; a
@@ -1017,7 +1045,7 @@ def test_rglob_skips_symlinks(tmp_path: Path) -> None:
     _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
     real_doc = _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
 
-    symlink_target = repo / "docs" / "agents" / "concepts" / "symlinked.md"
+    symlink_target = repo / "docs" / "product" / "concepts" / "symlinked.md"
     try:
         os.symlink(real_doc, symlink_target)
     except OSError, NotImplementedError:  # pragma: no cover — Windows without admin
@@ -1044,7 +1072,7 @@ def test_rglob_skips_symlinks(tmp_path: Path) -> None:
 def test_null_covers_value_emits_clear_message(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """``covers:`` with no value yields a help-tier message, not 'NoneType'."""
     repo = _setup_repo(tmp_path)
-    doc_path = repo / "docs" / "agents" / "concepts" / "nullc.md"
+    doc_path = repo / "docs" / "product" / "concepts" / "nullc.md"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     doc_path.write_text(
         "---\n"
@@ -1086,7 +1114,7 @@ def test_nonexistent_repo_root_exits_nonzero(tmp_path: Path, capsys: pytest.Capt
 
 
 SOURCE = f"{SAMPLE_PRODUCT}/foo.py"
-DOC = "docs/agents/concepts/foo.md"
+DOC = "docs/product/concepts/foo.md"
 
 
 def _stale_repo(tmp_path: Path) -> Path:
@@ -1134,7 +1162,7 @@ def test_doc_ok_line_tolerates_markdown_dressing(tmp_path: Path, line: str) -> N
     [
         f"Doc-OK: {DOC}",
         f"Doc-OK: {DOC} —",
-        "Doc-OK: docs/agents/concepts/other.md — the wrong doc",
+        "Doc-OK: docs/product/concepts/other.md — the wrong doc",
         f"Doc OK {DOC} — not the form",
     ],
     ids=["no-reason", "empty-reason", "another-doc", "another-form"],

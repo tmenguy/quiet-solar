@@ -389,7 +389,7 @@ def test_the_pipeline_files_are_the_five_parts(tree: Path, capsys: pytest.Captur
         "SPHarness/docs/.z.md",
         "SPHarness/docs/a.txt",
         # QS-582 D6, D8: the project's pages are the project's.
-        "docs/workflow/project-rules.md",
+        "docs/project/rules.md",
         "docs/other.md",
         ".sph/x.py",
         ".claude/commands/x.md",
@@ -621,7 +621,7 @@ def test_the_baseline_gets_the_mode_of_a_plain_file(tree: Path, capsys: pytest.C
         '{"SPHarness/scripts//x.py": 1}',
         '{"SPHarness/scripts\\\\x.py": 1}',
         '{"SPHarness/scripts/x.txt": 1}',
-        '{"docs/workflow/project-rules.md": 1}',
+        '{"docs/project/rules.md": 1}',
         '{"SPHarness/scripts/worktree-setup.sh/x": 1}',
         '{"": 1}',
         "[" * 100_000 + "]" * 100_000,
